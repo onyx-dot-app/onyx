@@ -4,6 +4,7 @@ backend (with fake host agents) and the idle timeout by tier."""
 
 import time
 from collections.abc import Callable, Generator
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -287,9 +288,30 @@ def test_cache_error_in_the_running_check_lets_the_start_run(
         raise RedisError("cache down")
 
     started = False
-    with sandbox_start_admission(tenant, uuid4(), running=broken):
-        started = True
+    with patch.object(fair_use, "record_sandbox_start") as record:
+        with sandbox_start_admission(tenant, uuid4(), running=broken):
+            started = True
     assert started
+    record.assert_called_once_with(SandboxTier.NON_PAYING.value, "unchecked")
+
+
+def test_a_start_that_outlives_its_mark_is_counted_again(
+    plans: SetPlan, new_tenant: NewTenant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A start slower than its mark is dropped by another check; its success
+    adds it back."""
+    tenant = new_tenant()
+    plans(tenant, NON_PAYING)
+    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_MAX_PER_TENANT", 3)
+    tenant_cache = get_cache_backend(tenant_id=tenant)
+    slow = uuid4()
+    with sandbox_start_admission(tenant, slow, running=lambda: False):
+        tenant_cache.delete(fair_use._STARTING_PREFIX + str(slow))
+        _start(tenant)
+        _start(tenant)
+        set_container_record(tenant_cache, slow, _record(slow))
+    with pytest.raises(SandboxBusyError):
+        _start(tenant)
 
 
 def test_limits_off_admit_everything(

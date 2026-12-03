@@ -367,14 +367,22 @@ def sandbox_start_admission(
     `start_may_run()` is False; else the mark expires after
     `START_MARK_SECONDS`, by which time a VM with an unknown Create outcome
     is adopted into a placement or stopped as an orphan."""
-    if not SANDBOX_FAIR_USE_LIMITS_ENABLED or _runs(tenant_id, sandbox_id, running):
+    if not SANDBOX_FAIR_USE_LIMITS_ENABLED:
+        yield
+        return
+    runs = _runs(tenant_id, sandbox_id, running)
+    if runs is True:
         yield
         return
     plan = tenant_sandbox_plan(tenant_id)
     tenant_cache = get_cache_backend(tenant_id=tenant_id)
     outcome: SandboxStartOutcome
     try:
-        outcome = _admit(tenant_id, sandbox_id, plan, tenant_cache)
+        outcome = (
+            "unchecked"
+            if runs is None
+            else _admit(tenant_id, sandbox_id, plan, tenant_cache)
+        )
     except SandboxBusyError as e:
         record_sandbox_start(plan.tier.value, e.outcome)
         raise
@@ -394,11 +402,11 @@ def sandbox_start_admission(
             _end_start_mark(tenant_cache, sandbox_id, keep=start_may_run)
         raise
     if outcome == "admitted":
-        _end_start_mark(tenant_cache, sandbox_id, keep=lambda: False)
+        _end_started(tenant_cache, tenant_id, sandbox_id, plan)
 
 
-def _runs(tenant_id: str, sandbox_id: UUID, running: Callable[[], bool]) -> bool:
-    """`running()`; a cache error lets the start run unchecked."""
+def _runs(tenant_id: str, sandbox_id: UUID, running: Callable[[], bool]) -> bool | None:
+    """`running()`, or None on a cache error: the start runs unchecked."""
     try:
         return running()
     except CACHE_TRANSIENT_ERRORS:
@@ -408,7 +416,29 @@ def _runs(tenant_id: str, sandbox_id: UUID, running: Callable[[], bool]) -> bool
             sandbox_id,
             exc_info=True,
         )
-        return True
+        return None
+
+
+def _end_started(
+    tenant_cache: CacheBackend,
+    tenant_id: str,
+    sandbox_id: UUID,
+    plan: TenantSandboxPlan,
+) -> None:
+    """After a start that succeeded: add the sandbox to its sets again (a
+    check may have dropped it if the start outlived its mark; adding is
+    idempotent), then delete the mark: its record now counts it."""
+    try:
+        tenant_cache.set_add(_TENANT_SET_KEY, str(sandbox_id))
+        if plan.tier is SandboxTier.NON_PAYING:
+            get_shared_cache_backend().set_add(
+                _NON_PAYING_SET_KEY, _non_paying_member(tenant_id, sandbox_id)
+            )
+    except CACHE_TRANSIENT_ERRORS:
+        logger.warning(
+            "sandbox_fair_use_membership_write_failed sandbox=%s", sandbox_id
+        )
+    _end_start_mark(tenant_cache, sandbox_id, keep=lambda: False)
 
 
 def _end_start_mark(
