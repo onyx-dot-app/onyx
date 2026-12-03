@@ -297,11 +297,12 @@ SANDBOX_NON_PAYING_MAX_PER_TENANT = _env_number(
     int,
 )
 # The share of the cluster's sandbox capacity that all non-paying tenants
-# together may use.
+# together may use. 0 (the default) turns the share off: no capacity read,
+# and a full cluster refuses no start because of it.
 SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT = _env_number(
     "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT",
     os.environ.get("SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT"),
-    30.0,
+    0.0,
     float,
 )
 if SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT > 100:
@@ -330,8 +331,9 @@ SANDBOX_PAID_MAX_PER_TENANT = _env_number(
     50,
     int,
 )
-# The container backend's sandbox capacity, for the non-paying share.
-# Firecracker capacity comes from the nodes' VM caps. 0: unknown.
+# The container backend's sandbox capacity, for the non-paying share (used
+# only while the share is on). Firecracker capacity comes from the nodes' VM
+# caps. 0: unknown.
 SANDBOX_FAIR_USE_CONTAINER_CAPACITY = _env_number(
     "SANDBOX_FAIR_USE_CONTAINER_CAPACITY",
     os.environ.get("SANDBOX_FAIR_USE_CONTAINER_CAPACITY"),

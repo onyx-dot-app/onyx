@@ -381,17 +381,20 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   non-paying, like the usage-limit trial check). CE has no billing: every
   tenant is paying with no seat count, so it gets `SANDBOX_PAID_MAX_PER_TENANT`.
   Defaults: a non-paying tenant gets 2 running sandboxes
-  (`SANDBOX_NON_PAYING_MAX_PER_TENANT`) and all non-paying tenants together
-  30% of the capacity (`SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT`; capacity is
-  `max_vms` of live nodes that are not draining plus
-  `SANDBOX_FAIR_USE_CONTAINER_CAPACITY`; the share is not enforced when the
-  capacity is 0). A paying tenant gets 1 per seat
+  (`SANDBOX_NON_PAYING_MAX_PER_TENANT`). The cluster share of all non-paying
+  tenants (`SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT`) is off at 0, the
+  default: then no check reads capacity and a full cluster refuses no start
+  because of it (capacity refusals come from the host agent). When on, the
+  capacity is `max_vms` of live nodes that are not draining plus
+  `SANDBOX_FAIR_USE_CONTAINER_CAPACITY`, and an unknown capacity (0) does not
+  enforce it. A paying tenant gets 1 per seat
   (`SANDBOX_PAID_MAX_PER_SEAT`), at most 50 (`SANDBOX_PAID_MAX_PER_TENANT`).
   A refused start raises `SandboxBusyError`, a `HarnessSandboxError`, so the
   tool call gets "Sandboxes are busy"; nothing running is stopped. The
-  admitted sets (per tenant in the tenant cache, non-paying in the shared
-  cache) drop a member at the next check when it has no start mark (a failed
-  start whose VM or container may still run keeps it until its TTL), no
+  admitted sets (per tenant in the tenant cache; non-paying in the shared
+  cache, only while the share is on) drop a member at the next check when
+  it has no start mark (a failed start whose VM or container may still run
+  keeps it until its TTL), no
   container record that the container sweep saw lately or that has recent
   activity (a record outlives a deleted pod), and no placement on a live
   node, so stop paths need no hook. A cache error, a lost lock or a lock wait

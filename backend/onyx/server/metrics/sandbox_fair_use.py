@@ -3,7 +3,7 @@
 
 Labels are closed enums (tier, outcome); no tenant label. The gauges hold the
 values that the last non-paying start check in this process read, so they
-move only when a non-paying sandbox starts.
+move only when a non-paying sandbox starts while the cluster share is on.
 """
 
 from typing import Literal

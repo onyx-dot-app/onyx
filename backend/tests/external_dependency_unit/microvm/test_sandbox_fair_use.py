@@ -67,9 +67,9 @@ def plans(monkeypatch: pytest.MonkeyPatch) -> Generator[SetPlan, None, None]:
     monkeypatch.setattr(fair_use, "SANDBOX_FAIR_USE_LIMITS_ENABLED", True)
     monkeypatch.setattr(fair_use, "HARNESS_SANDBOX_ENABLED", True)
     monkeypatch.setattr(fair_use, "CONTAINER_HARNESS_ENABLED", False)
-    # The defaults, pinned so the environment cannot change them.
+    # The defaults, pinned so the environment cannot change them. The cluster
+    # share keeps its default (off); the share tests turn it on.
     monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_MAX_PER_TENANT", 2)
-    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT", 30.0)
     monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS", 600)
     monkeypatch.setattr(fair_use, "SANDBOX_PAID_MAX_PER_SEAT", 1.0)
     monkeypatch.setattr(fair_use, "SANDBOX_PAID_MAX_PER_TENANT", 50)
@@ -231,12 +231,8 @@ def test_paying_tenant_cap_per_seat_and_maximum(
         _start(large)
 
 
-def test_non_paying_cluster_share(
-    plans: SetPlan,
-    new_tenant: NewTenant,
-    add_node: AddNode,
-    shared_cache: CacheBackend,
-) -> None:
+def _full_node(add_node: AddNode, shared_cache: CacheBackend) -> None:
+    """A live node with 10 VM slots."""
     node_id = f"fairuse-{uuid4().hex[:6]}"
     add_node(node_id)
     record_node_report(shared_cache, node_id, int(time.time()))
@@ -259,6 +255,16 @@ def test_non_paying_cluster_share(
         registration=get_node_registration(shared_cache, node_id),
     )
 
+
+def test_non_paying_cluster_share(
+    plans: SetPlan,
+    new_tenant: NewTenant,
+    add_node: AddNode,
+    shared_cache: CacheBackend,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT", 30.0)
+    _full_node(add_node, shared_cache)
     # 30% of 10 VM slots: three non-paying sandboxes in the cluster.
     trials = [new_tenant() for _ in range(4)]
     for tenant in trials:
@@ -275,6 +281,28 @@ def test_non_paying_cluster_share(
     _start(new_tenant())
     _stop(trials[0], first)
     _start(trials[3])
+
+
+def test_cluster_share_is_off_by_default_and_a_full_cluster_still_starts(
+    plans: SetPlan,
+    new_tenant: NewTenant,
+    add_node: AddNode,
+    shared_cache: CacheBackend,
+) -> None:
+    assert fair_use.SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT == 0
+    _full_node(add_node, shared_cache)
+    # Far more non-paying sandboxes than 10 slots; no capacity read at all.
+    with patch.object(
+        fair_use,
+        "cluster_sandbox_capacity",
+        side_effect=AssertionError("capacity read while the share is off"),
+    ):
+        for _ in range(12):
+            tenant = new_tenant()
+            plans(tenant, NON_PAYING)
+            _start(tenant)
+            _start(tenant)
+    assert not shared_cache.set_members(fair_use._NON_PAYING_SET_KEY, limit=10)
 
 
 def test_cache_error_in_the_running_check_lets_the_start_run(

@@ -4,8 +4,9 @@ cloud only, `SANDBOX_FAIR_USE_LIMITS_ENABLED`).
 A tenant is paying or non-paying from its billing (EE
 `get_tenant_sandbox_plan`; CE: always paying, no seat count). Limits:
 - non-paying: `SANDBOX_NON_PAYING_MAX_PER_TENANT` running sandboxes per
-  tenant, and all non-paying tenants together at most
-  `SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT` of the cluster capacity;
+  tenant; with `SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT` above 0 (default
+  0, off), all non-paying tenants together at most that share of the
+  cluster capacity;
 - paying: `SANDBOX_PAID_MAX_PER_SEAT` per seat, at most
   `SANDBOX_PAID_MAX_PER_TENANT`.
 Non-paying sandboxes also stop sooner when idle
@@ -16,9 +17,10 @@ backend before it creates a VM or container); a running sandbox is never
 stopped by a limit. A refused start raises `SandboxBusyError`, which the
 sandbox tools return to the model as a tool error.
 
-State: a set of admitted sandboxes per tenant (tenant cache) and one set of
-admitted non-paying sandboxes (shared cache). Each check, under the tenant
-lock (and the non-paying lock first for a non-paying tenant), drops the
+State: a set of admitted sandboxes per tenant (tenant cache) and, while the
+share is on, one set of admitted non-paying sandboxes (shared cache). Each
+check, under the tenant lock (and the non-paying lock first when the share
+applies), drops the
 members that no longer run: no start mark (a TTL; a failed start whose VM
 may still run keeps it), no container record that the container sweep saw
 lately or that has recent activity, and no placement on a live Firecracker
@@ -151,6 +153,14 @@ def cluster_sandbox_capacity(shared_cache: CacheBackend, now: int) -> int:
     if CONTAINER_HARNESS_ENABLED:
         capacity += SANDBOX_FAIR_USE_CONTAINER_CAPACITY
     return capacity
+
+
+def _in_share(plan: TenantSandboxPlan) -> bool:
+    """Whether the non-paying cluster share applies: off at 0 percent."""
+    return (
+        plan.tier is SandboxTier.NON_PAYING
+        and SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT > 0
+    )
 
 
 def non_paying_share_limit(capacity: int) -> int | None:
@@ -287,7 +297,7 @@ def _hold_locks(
     """Take the locks that guard the sets the plan writes, released with
     `stack`. None, with no lock held, when a wait runs out."""
     caches = [(tenant_cache, _TENANT_LOCK)]
-    if plan.tier is SandboxTier.NON_PAYING:
+    if _in_share(plan):
         # The cluster lock first: every holder takes both in this order.
         caches.insert(0, (shared_cache, _NON_PAYING_LOCK))
     locks: list[CacheLock] = []
@@ -312,7 +322,7 @@ def _admit(
     shared_cache = get_shared_cache_backend()
     now = int(time.time())
     liveness = _Liveness(shared_cache, now)
-    non_paying = plan.tier is SandboxTier.NON_PAYING
+    in_share = _in_share(plan)
     member = _non_paying_member(tenant_id, sandbox_id)
     with ExitStack() as stack:
         locks = _hold_locks(stack, plan, tenant_cache, shared_cache, _LOCK_WAIT_SECONDS)
@@ -344,7 +354,7 @@ def _admit(
                 "Try again in a few minutes, after another sandbox stops.",
                 "tenant_limit",
             )
-        if non_paying:
+        if in_share:
             capacity = cluster_sandbox_capacity(shared_cache, now)
             share_limit = non_paying_share_limit(capacity)
             share_running = _running_non_paying_sandboxes(
@@ -367,7 +377,7 @@ def _admit(
             record_non_paying_usage(share_running + 1, share_limit, capacity)
 
         tenant_cache.set_add(_TENANT_SET_KEY, str(sandbox_id))
-        if non_paying:
+        if in_share:
             shared_cache.set_add(_NON_PAYING_SET_KEY, member)
         # Last: a write that fails before it leaves no mark to clean up.
         tenant_cache.set(
@@ -471,7 +481,7 @@ def _end_started(
                     sandbox_id,
                 )
             tenant_cache.set_add(_TENANT_SET_KEY, str(sandbox_id))
-            if plan.tier is SandboxTier.NON_PAYING:
+            if _in_share(plan):
                 shared_cache.set_add(
                     _NON_PAYING_SET_KEY, _non_paying_member(tenant_id, sandbox_id)
                 )
