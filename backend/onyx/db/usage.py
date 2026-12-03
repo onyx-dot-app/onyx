@@ -274,8 +274,8 @@ def count_connectors(db_session: Session) -> int:
 
 
 def count_stored_upload_bytes(db_session: Session) -> int:
-    """Bytes of the uploaded files the tenant stores: user files (chat,
-    project and Craft library files) and File connector uploads, which
+    """Bytes of the uploaded files the tenant stores: user files (chat and
+    project files) and File connector uploads, which
     ``upload_files`` marks with their sha256. Files that connectors save
     while indexing, generated files and caches are left out. A file with no
     known size counts as 0. Deleting a file, or the connector that holds it,

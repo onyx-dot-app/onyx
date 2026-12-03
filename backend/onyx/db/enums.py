@@ -1222,8 +1222,8 @@ class UsageType(str, PyEnum):
     MESSAGES = "messages"
     DEEP_RESEARCH_RUNS = "deep_research_runs"
     CONNECTORS = "connectors"
-    # Bytes of the files users and admins uploaded: chat, project and Craft
-    # library files, and File connector uploads.
+    # Bytes of the files users and admins uploaded: chat and project files,
+    # and File connector uploads.
     STORAGE_BYTES = "storage_bytes"
 
 
