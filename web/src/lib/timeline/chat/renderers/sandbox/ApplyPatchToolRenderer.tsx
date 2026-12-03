@@ -80,12 +80,35 @@ export function ApplyPatchToolRenderer({
       ? null
       : codeSpan(stripBidiControls(progressPath));
 
+  // A call on one file names it: the file its patch reads, then the file
+  // its end reports.
+  const [patchFile] =
+    parsed?.files.length === 1 && parsed.omittedFiles === 0 ? parsed.files : [];
+  const failedPath = patchFile?.movedFrom ?? patchFile?.path;
+  const [changedFile] = end?.files.length === 1 ? end.files : [];
+
   const status = stopped
     ? t("sandbox.stopped.status")
     : error !== null
-      ? t("sandbox.patch.failed.status")
+      ? failedPath && start !== null
+        ? markdown(
+            t("sandbox.patch.failed.named.status", {
+              tool: start.tool_name,
+              path: codeSpan(stripBidiControls(failedPath)),
+            })
+          )
+        : t("sandbox.patch.failed.status")
       : end !== null
-        ? t("sandbox.patch.edited.status", { count: end.files.length })
+        ? changedFile
+          ? markdown(
+              t("sandbox.patch.named.status", {
+                change: changedFile.change,
+                path: codeSpan(
+                  stripBidiControls(changedFile.move_path ?? changedFile.path)
+                ),
+              })
+            )
+          : t("sandbox.patch.edited.status", { count: end.files.length })
         : liveProgress === null
           ? t("header.editingFiles.label")
           : liveProgress.tool_name === "apply_patch"

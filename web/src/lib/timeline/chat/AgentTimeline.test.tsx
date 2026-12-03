@@ -110,19 +110,21 @@ describe("AgentTimeline's handover to the run card", () => {
       <AgentTimeline turnGroups={commandOnly} chatState={{ agent }} />
     );
 
-    await user.click(screen.getByRole("button", { name: /Running command/ }));
+    await user.click(
+      screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
+    );
     expect(await screen.findByText("all tests passed")).toBeVisible();
 
     view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
 
-    expect(
-      screen.getByRole("button", { name: /Running npm/, expanded: true })
-    ).toBeInTheDocument();
+    // The card's title names the running step, so both buttons share a name.
+    const [card, step] = screen.getAllByRole("button", {
+      name: /^Fold Running npm/,
+    });
+    expect(card).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("all tests passed")).toBeVisible();
     // Focus follows the step into the run card.
-    expect(
-      screen.getByRole("button", { name: /Running command/ })
-    ).toHaveFocus();
+    expect(step).toHaveFocus();
   });
 
   it("moves the focus to the same step inside the run card", async () => {
@@ -132,15 +134,17 @@ describe("AgentTimeline's handover to the run card", () => {
       <AgentTimeline turnGroups={commandOnly} chatState={{ agent }} />
     );
 
-    await user.click(screen.getByRole("button", { name: /Running command/ }));
+    await user.click(
+      screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
+    );
     expect(
-      screen.getByRole("button", { name: /Running command/ })
+      screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
     ).toHaveFocus();
 
     view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
 
     expect(
-      screen.getByRole("button", { name: /Fold Running command/ })
+      screen.getAllByRole("button", { name: /^Fold Running npm/ })[1]
     ).toHaveFocus();
   });
 });
@@ -149,7 +153,7 @@ describe("AgentTimeline's collapsed run card", () => {
   it("titles a working run by its current step", () => {
     render(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
 
-    expect(screen.getByText("Running npm...")).toBeVisible();
+    expect(screen.getAllByText("Running npm...")[0]).toBeVisible();
   });
 
   it("says what a finished run did and how long it worked", () => {

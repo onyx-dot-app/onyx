@@ -17,6 +17,7 @@ import {
   isExpectedInterrupt,
   isInterruptInput,
 } from "@/lib/timeline/chat/transformers";
+import { commandProgramName } from "@/lib/timeline/chat/commandProgramName";
 import { CommandBody } from "@/lib/timeline/components/bodies/CommandBody";
 import {
   SandboxCallContent,
@@ -96,39 +97,49 @@ export function ExecToolRenderer({
       : end?.completion === "canceled"
         ? "canceled"
         : "done";
-  const showDeadlineInTitle =
-    isComplete && !stopped && end?.completion === "deadline_exceeded";
-  // Input or a poll that ends the command in failure names how it ended.
-  const showPollFailure =
-    isComplete &&
-    !stopped &&
-    commandFailed &&
-    error === null &&
-    start.type === PacketType.WRITE_STDIN_START;
+  // A process that ran and failed names how it ended.
+  const processFailed = commandFailed && error === null;
+  const completionInTitle =
+    processFailed &&
+    (end?.completion === "deadline_exceeded" || end?.completion === "signaled");
+  const program =
+    start.type === PacketType.EXEC_COMMAND_START
+      ? commandProgramName(start.cmd.trim())
+      : null;
+  // A command still running at its exec_end has only started
+  const execPhase = phase === "done" && end?.session_id ? "started" : phase;
   const status = stopped
     ? t("sandbox.stopped.status")
-    : showDeadlineInTitle || (showPollFailure && end?.completion === "signaled")
+    : completionInTitle
       ? t("sandbox.completion.label", {
           completion: end?.completion ?? "exited",
         })
-      : showPollFailure && end?.exit_code != null
-        ? t("sandbox.exitCode.label", { exitCode: end.exit_code })
+      : processFailed && end?.exit_code != null
+        ? t("sandbox.exec.exited.status", {
+            named: program === null ? "no" : "yes",
+            program: program ?? "",
+            exitCode: end.exit_code,
+          })
         : start.type === PacketType.EXEC_COMMAND_START
-          ? t("sandbox.exec.status", {
-              // A command still running at its exec_end has only started
-              phase: phase === "done" && end?.session_id ? "started" : phase,
-            })
-          : start.session_id
-            ? t("sandbox.stdin.status", {
-                kind: start.chars ? "send" : "check",
-                phase,
-                sessionId: start.session_id,
-              })
-            : // Interrupted or wrong-typed arguments have no session ID
+          ? program === null
+            ? t("sandbox.exec.status", { phase: execPhase })
+            : t("sandbox.exec.named.status", { phase: execPhase, program })
+          : !start.session_id
+            ? // Interrupted or wrong-typed arguments have no session ID
               t("sandbox.stdin.noSession.status", {
                 kind: start.chars ? "send" : "check",
                 phase,
-              });
+              })
+            : sentInterrupt
+              ? t("sandbox.stdin.interrupt.status", {
+                  phase,
+                  sessionId: start.session_id,
+                })
+              : t("sandbox.stdin.status", {
+                  kind: start.chars ? "send" : "check",
+                  phase,
+                  sessionId: start.session_id,
+                });
 
   // The output shares the command's panel: it streams into the output band,
   // which waits with a loading shimmer until the first output arrives. A
@@ -201,8 +212,7 @@ export function ExecToolRenderer({
 
       {end?.completion &&
         end.completion !== "exited" &&
-        !showDeadlineInTitle &&
-        !(showPollFailure && end.completion === "signaled") && (
+        !completionInTitle && (
           // A kill or a time limit fails the step, so it reads as an error.
           <Text
             font="secondary-body"
