@@ -41,7 +41,10 @@ from onyx.connectors.exceptions import (
     NothingToCheckError,
     ValidationError,
 )
-from onyx.connectors.factory import identify_connector_class, instantiate_connector
+from onyx.connectors.factory import (
+    identify_connector_class,
+    instantiate_connector_isolated,
+)
 from onyx.connectors.interfaces import BaseConnector
 from onyx.connectors.models import CheckRowText, InputType
 from onyx.connectors.registry import CONNECTOR_CLASS_MAP
@@ -49,8 +52,6 @@ from onyx.connectors.source_operations import (
     SourceOperations,
     get_source_operations_class,
 )
-from onyx.db.credentials import fetch_credential_by_id
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, CapabilityCheckTrigger
 from onyx.db.models import Credential
 from onyx.utils.credential_audit import emit_credential_access
@@ -1016,48 +1017,6 @@ def _unrunnable_outcome(
             )
 
 
-def _instantiate_connector_isolated(
-    *,
-    source: DocumentSource,
-    input_type: InputType | None,
-    connector_specific_config: dict[str, Any],
-    credential_id: int,
-) -> tuple[BaseConnector, dict[str, Any]]:
-    """Instantiates the connector on a session owned by the calling thread.
-
-    ``run_with_timeout`` abandons its thread on timeout while the thread keeps
-    executing, and instantiation can write: ``load_credentials`` may return
-    refreshed tokens, which ``backend_update_credential_json`` persists with a
-    commit. Owning the session and the credential instance here keeps an
-    abandoned thread from committing through state the caller still uses.
-    Returns the connector and the credential material as loaded after
-    instantiation, so a refreshed token reaches checks instead of the caller's
-    pre-refresh copy.
-    """
-    with get_session_with_current_tenant() as db_session:
-        credential = fetch_credential_by_id(credential_id, db_session)
-        if credential is None:
-            raise RuntimeError(
-                f"Credential {credential_id} was deleted while the run was in flight."
-            )
-        connector = instantiate_connector(
-            db_session=db_session,
-            source=source,
-            input_type=input_type,
-            connector_specific_config=connector_specific_config,
-            credential=credential,
-        )
-        credential_json = to_source_credential_json(
-            source,
-            (
-                credential.credential_json.get_value(apply_mask=False)
-                if credential.credential_json
-                else {}
-            ),
-        )
-        return connector, credential_json
-
-
 def generate_capability_report(
     credential: Credential,
     source: DocumentSource | None = None,
@@ -1127,7 +1086,7 @@ def generate_capability_report(
             # own, and the stale-run sweep trusts the lease.
             connector, fresh_credential_json = run_with_timeout(
                 _capped(CAPABILITY_CHECK_TIMEOUT_SECONDS, timeout_cap_seconds),
-                _instantiate_connector_isolated,
+                instantiate_connector_isolated,
                 source=source,
                 input_type=input_type,
                 connector_specific_config=instantiation_config,
