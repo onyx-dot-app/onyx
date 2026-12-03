@@ -45,7 +45,13 @@ such as AWS EKS or Google GKE. The [Terraform modules](/deployment/local/terrafo
 and Azure include node pool sizes for small, medium, and large deployments.
 
 See the [Onyx Helm chart](https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/charts/onyx/values.yaml)
-`values.yaml` for our default requests and limits.
+`values.yaml` for our default requests and limits. The chart sets CPU requests and memory limits,
+but no CPU limits on the Onyx services. A CPU limit slows a container even when the node has free CPU.
+If you set your own resources, keep a memory limit and do not add a CPU limit.
+To set the maximum CPU threads of a model server,
+set `inferenceCapability.numThreads` or `indexCapability.numThreads` (Helm),
+or `MODEL_SERVER_NUM_THREADS` (Docker Compose). If a model server has a CPU limit, Helm ignores `numThreads`,
+and the CPU limit sets the maximum threads.
 The chart's [sizing guide](https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/charts/onyx/SIZING.md)
 has small, medium, and large values snippets.
 
@@ -138,6 +144,10 @@ For self-managed OpenSearch, set the heap with `OPENSEARCH_JAVA_OPTS` (Docker Co
 - Keep the heap at or below 31 GB. Above about 32 GB, Java turns off compressed object pointers, and performance drops.
 - When you give OpenSearch more RAM, raise the heap setting to match. The defaults are 2 GB (Docker Compose)
   and 4 GB (Helm).
+
+In Helm, keep `-XX:ActiveProcessorCount` in `opensearchJavaOpts` when you change the heap.
+If OpenSearch has a CPU limit, set `-XX:ActiveProcessorCount` to that limit in whole cores (`2` for `2000m`,
+`1` for `1.5`), or remove the flag. The flag accepts only a whole number.
 
 Amazon OpenSearch Service sets the heap for you.
 

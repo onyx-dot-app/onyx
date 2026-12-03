@@ -17,7 +17,11 @@ from transformers import logging as transformer_logging
 from model_server.ca_certs import configure_trusted_ca_bundle
 from model_server.encoders import router as encoders_router
 from model_server.management_endpoints import router as management_router
-from model_server.utils import get_cgroup_cpu_limit, get_gpu_type
+from model_server.utils import (
+    get_cgroup_cpu_limit,
+    get_gpu_type,
+    resolve_torch_num_threads,
+)
 from onyx import __version__
 from onyx.utils.logger import setup_logger, setup_uvicorn_logger
 from onyx.utils.middleware import (
@@ -26,7 +30,7 @@ from onyx.utils.middleware import (
 )
 from shared_configs.configs import (
     INDEXING_ONLY,
-    MIN_THREADS_ML_MODELS,
+    MODEL_SERVER_NUM_THREADS,
     MODEL_SERVER_PORT,
     SENTRY_DSN,
     SENTRY_TRACES_SAMPLE_RATE,
@@ -97,21 +101,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
             e,
         )
 
-    # torch sizes its intra-op thread pool from the host core count, ignoring the
-    # container's cgroup CPU quota. On a large node this oversubscribes threads against
-    # a small quota, causing thread thrash and CFS throttling. Cap to the quota (while
-    # keeping the historical MIN_THREADS_ML_MODELS floor).
+    # torch sizes its intra-op thread pool from the host core count and ignores
+    # the container's CPU request and quota.
     torch_default_threads = torch.get_num_threads()
     cpu_limit = get_cgroup_cpu_limit()
-    num_threads = (
-        torch_default_threads
-        if cpu_limit is None
-        else min(torch_default_threads, cpu_limit)
+    num_threads, num_threads_source = resolve_torch_num_threads(
+        MODEL_SERVER_NUM_THREADS, torch_default_threads, cpu_limit
     )
-    torch.set_num_threads(max(MIN_THREADS_ML_MODELS, num_threads))
+    torch.set_num_threads(num_threads)
     logger.notice(
-        "Torch Threads: %s (torch default: %s, cgroup cpu limit: %s)",
+        "Torch Threads: %s (source: %s, torch default: %s, cgroup cpu limit: %s)",
         torch.get_num_threads(),
+        num_threads_source,
         torch_default_threads,
         cpu_limit,
     )

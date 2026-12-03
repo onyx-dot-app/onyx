@@ -19,6 +19,25 @@ def _int_env_or_default(name: str, default: int) -> int:
         return default
 
 
+def _positive_int_env_or_none(name: str) -> int | None:
+    """Parse a positive int env var: None when unset, not an integer, or not
+    above 0. A bad value is logged, so it does not stop the import of this
+    module."""
+    raw = os.environ.get(name)
+    if not raw:
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value > 0:
+        return value
+    logging.getLogger(__name__).warning(
+        "%s=%r is not a positive integer; ignoring it", name, raw
+    )
+    return None
+
+
 # Used for logging
 SLACK_CHANNEL_ID = "channel_id"
 
@@ -75,9 +94,10 @@ DISABLE_RERANK_FOR_STREAMING = (
     os.environ.get("DISABLE_RERANK_FOR_STREAMING", "").lower() == "true"
 )
 
-# This controls the minimum number of pytorch "threads" to allocate to the embedding
-# model. If torch finds more threads on its own, this value is not used.
-MIN_THREADS_ML_MODELS = int(os.environ.get("MIN_THREADS_ML_MODELS") or 1)
+# Upper bound of the torch intra-op thread count of the model server. The count is
+# the smallest of this value, the torch default (physical cores) and the container
+# CPU limit when one is set. Unset or invalid: no bound from this setting.
+MODEL_SERVER_NUM_THREADS = _positive_int_env_or_none("MODEL_SERVER_NUM_THREADS")
 
 # Model server that has indexing only set will throw exception if used for reranking
 # or intent classification

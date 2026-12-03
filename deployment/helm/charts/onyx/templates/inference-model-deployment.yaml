@@ -67,6 +67,12 @@ spec:
           {{- with include "onyx.customCACerts.modelServerEnv" . }}
           {{- . | nindent 12 }}
           {{- end }}
+          {{- $limits := (.Values.inferenceCapability.resources | default dict).limits | default dict }}
+          {{- $numThreads := int (.Values.inferenceCapability.numThreads | default 0) }}
+          {{- if and (gt $numThreads 0) (not $limits.cpu) }}
+            - name: MODEL_SERVER_NUM_THREADS
+              value: {{ $numThreads | quote }}
+          {{- end }}
           {{- with .Values.inferenceCapability.extraEnv }}
           {{- toYaml . | nindent 12 }}
           {{- end }}

@@ -32,7 +32,6 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "${API_SERVER_CPU_LIMIT:-0}"
           memory: "${API_SERVER_MEM_LIMIT:-0}"
     healthcheck:
       # 2s rather than 1s: the probe starts a python interpreter, and it runs
