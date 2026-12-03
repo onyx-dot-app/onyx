@@ -131,7 +131,7 @@ def _build_update_requests(
     return update_requests
 
 
-def _plan_cleanup_batch(
+def _plan_cleanup_batch__no_commit(
     db_session: Session,
     active_search_settings: ActiveSearchSettings,
     document_ids: list[str],
@@ -139,7 +139,7 @@ def _plan_cleanup_batch(
     credential_id: int,
 ) -> CleanupBatchPlan:
     """Phase 1: lock the batch, unlink the shared docs from this cc_pair and record
-    port candidates for the docs about to be deleted, in one commit. The commit
+    port candidates for the docs about to be deleted, for one commit. The commit
     lands before any index write, so a failed or concurrent write retries safely
     off the stale watermark."""
     docs = get_documents_for_update(document_ids, db_session)
@@ -196,7 +196,6 @@ def _plan_cleanup_batch(
             active_search_settings.secondary,
         )
 
-    db_session.commit()
     return plan
 
 
@@ -271,13 +270,15 @@ def _cleanup_documents(
         ) as confirm_held:
             with get_session_with_current_tenant() as db_session:
                 active_search_settings = get_active_search_settings(db_session)
-                plan = _plan_cleanup_batch(
+                plan = _plan_cleanup_batch__no_commit(
                     db_session,
                     active_search_settings,
                     document_ids,
                     connector_id,
                     credential_id,
                 )
+                confirm_held()
+                db_session.commit()
 
             if not plan.delete_ids and not plan.update_ids:
                 completion_status = OnyxCeleryTaskCompletionStatus.SKIPPED
@@ -319,6 +320,7 @@ def _cleanup_documents(
                     _clear_port_orphan_candidates_for_live_docs(
                         db_session, connector_id, credential_id, plan.update_ids
                     )
+                    confirm_held()
                     db_session.commit()
 
             completion_status = OnyxCeleryTaskCompletionStatus.SUCCEEDED

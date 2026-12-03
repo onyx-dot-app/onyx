@@ -4,7 +4,11 @@ from collections.abc import Callable, Generator, Iterable
 from uuid import uuid4
 
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheLockLostError
+from onyx.cache.interface import (
+    CACHE_TRANSIENT_ERRORS,
+    CacheLockAcquisitionError,
+    CacheLockLostError,
+)
 from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from onyx.utils.logger import setup_logger
 
@@ -32,8 +36,8 @@ def document_write_lock(
     background thread renews each lock from when it is taken. The block gets
     `confirm_held`, which renews every lock and raises CacheLockLostError when
     one is gone. Call it just before a commit of work the locks guard: a lock
-    it renewed stays held for a whole lease. Raises RuntimeError when a lock
-    is not free within `wait_s`.
+    it renewed stays held for a whole lease. Raises CacheLockAcquisitionError
+    when a lock is not free within `wait_s`.
     """
     cache = get_cache_backend(tenant_id=tenant_id)
     token = uuid4().hex.encode()
@@ -70,7 +74,7 @@ def document_write_lock(
                             "A document write lock expired while waiting for the others"
                         )
                     if time.monotonic() - acquire_start >= wait_s:
-                        raise RuntimeError(
+                        raise CacheLockAcquisitionError(
                             f"Timed out waiting for the write locks of documents: {keys}"
                         )
                     time.sleep(_WRITE_LOCK_POLL_S)

@@ -16,8 +16,12 @@ def update_chunk_boost_components__no_commit(
     for data in chunk_data:
         if data.chunk_id < 0:
             raise ValueError(f"Chunk ID is empty for chunk {data}")
+    # Keyed as stored: NullFilteredString drops NUL characters from the ids.
     chunk_data = list(
-        {(data.document_id, data.chunk_id): data for data in chunk_data}.values()
+        {
+            (data.document_id.replace("\x00", ""), data.chunk_id): data
+            for data in chunk_data
+        }.values()
     )
     if not chunk_data:
         return

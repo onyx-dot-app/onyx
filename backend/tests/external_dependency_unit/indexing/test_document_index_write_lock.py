@@ -20,6 +20,7 @@ from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.shared.tasks import (
+    _cleanup_documents,
     document_batch_by_cc_pair_cleanup_task,
 )
 from onyx.cache.factory import get_cache_backend
@@ -30,10 +31,13 @@ from onyx.connectors.models import (
     IndexAttemptMetadata,
     IndexingDocument,
 )
+from onyx.db.document import upsert_document_by_connector_credential_pair
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.models import ConnectorCredentialPair
 from onyx.db.models import Document as DbDocument
 from onyx.document_index.interfaces import DocumentInsertionRecord, IndexingMetadata
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.indexing import document_write_lock
 from onyx.indexing.adapters.document_indexing_adapter import (
     DocumentIndexingBatchAdapter,
@@ -45,6 +49,7 @@ from onyx.indexing.models import (
     DocMetadataAwareIndexChunk,
     IndexChunk,
 )
+from onyx.server.onyx_api import ingestion
 from onyx.server.onyx_api.ingestion import delete_ingestion_doc
 from onyx.utils.pydantic_util import shallow_model_dump
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -469,6 +474,79 @@ def test_cleanup_deletes_a_document_only_after_its_write(
     assert get_doc_row(db_session, doc_id) is None
 
 
+class _CleanupRetried(Exception):
+    pass
+
+
+def _cleanup_taking_over_its_lock(
+    pair_ids: tuple[int, int], doc_id: str, index_call: str
+) -> None:
+    """Runs the cleanup of `doc_id` for the pair. Another writer takes the
+    document's lock during the index call named `index_call`. Raises
+    _CleanupRetried when the cleanup fails and asks for a retry."""
+    connector_id, credential_id = pair_ids
+    lock_key = f"document_index_write_lock:{doc_id}"
+    cache = get_cache_backend()
+    document_index = MagicMock()
+    document_index.configure_mock(
+        **{
+            f"{index_call}.side_effect": lambda *_args, **_kwargs: cache.set(
+                lock_key, b"another-writer", ex=60
+            )
+        }
+    )
+    task = MagicMock(max_retries=3)
+    task.request.retries = 0
+    task.retry.side_effect = _CleanupRetried
+    try:
+        with patch(
+            "onyx.background.celery.tasks.shared.tasks.get_default_document_index",
+            return_value=document_index,
+        ):
+            _cleanup_documents(
+                task,
+                [doc_id],
+                connector_id,
+                credential_id,
+                POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+                None,
+            )
+    finally:
+        cache.delete(lock_key)
+
+
+def test_cleanup_that_lost_its_lock_keeps_the_document_row(
+    db_session: Session, pair_ids: tuple[int, int]
+) -> None:
+    doc_id = f"write-lock-cleanup-lost-{uuid4().hex[:8]}"
+    _index_batch(pair_ids, [make_doc(doc_id)], _RecordingIndex(lambda _ids: None))
+
+    with pytest.raises(_CleanupRetried):
+        _cleanup_taking_over_its_lock(pair_ids, doc_id, "delete_documents")
+    assert get_doc_row(db_session, doc_id) is not None
+
+
+def test_cleanup_that_lost_its_lock_leaves_a_shared_document_unsynced(
+    db_session: Session, pair_ids: tuple[int, int]
+) -> None:
+    doc_id = f"write-lock-cleanup-shared-{uuid4().hex[:8]}"
+    _index_batch(pair_ids, [make_doc(doc_id)], _RecordingIndex(lambda _ids: None))
+    other_pair = make_cc_pair(db_session)
+    try:
+        upsert_document_by_connector_credential_pair(
+            db_session, other_pair.connector_id, other_pair.credential_id, [doc_id]
+        )
+        db_session.commit()
+
+        with pytest.raises(_CleanupRetried):
+            _cleanup_taking_over_its_lock(pair_ids, doc_id, "update")
+        row = get_doc_row(db_session, doc_id)
+        assert row is not None and row.last_synced is None
+    finally:
+        db_session.rollback()
+        cleanup_cc_pair(db_session, other_pair)
+
+
 def test_ingestion_delete_waits_for_the_write(
     db_session: Session,
     pair_ids: tuple[int, int],
@@ -524,6 +602,35 @@ def test_ingestion_delete_waits_for_the_write(
     assert delete_errors == []
     assert order == ["write end", "ingestion delete"]
     assert get_doc_row(db_session, doc_id) is None
+
+
+def test_ingestion_delete_of_a_busy_document_is_a_conflict(
+    pair_ids: tuple[int, int], make_test_user: MakeTestUser
+) -> None:
+    doc_id = f"write-lock-ingestion-busy-{uuid4().hex[:8]}"
+    _index_batch(
+        pair_ids,
+        [make_doc(doc_id, from_ingestion_api=True)],
+        _RecordingIndex(lambda _ids: None),
+    )
+    user = make_test_user("ingestion_delete_busy", is_admin=True)
+    lock_key = f"document_index_write_lock:{doc_id}"
+    cache = get_cache_backend()
+    cache.set(lock_key, b"another-writer", ex=60)
+    try:
+        with (
+            patch.object(ingestion, "_DELETE_WRITE_LOCK_WAIT_S", 0.5),
+            patch.object(ingestion, "get_default_document_index") as get_index,
+            get_session_with_current_tenant() as request_session,
+            pytest.raises(OnyxError) as raised,
+        ):
+            delete_ingestion_doc(
+                document_id=doc_id, user=user, db_session=request_session
+            )
+        assert raised.value.error_code == OnyxErrorCode.CONFLICT
+        get_index.return_value.delete.assert_not_called()
+    finally:
+        cache.delete(lock_key)
 
 
 def test_no_transaction_is_open_during_the_ingestion_delete(

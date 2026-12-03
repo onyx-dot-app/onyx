@@ -161,9 +161,10 @@ before the files are gone.
 
 **The cleanup task.** `background/celery/tasks/shared/tasks.py:document_batch_by_cc_pair_cleanup_task`
 serves both flows and takes a batch of documents. It holds the document write
-lock of each document until it is done
+lock of each document across its row and index writes
 ([[indexing-pipeline#no-transaction-across-index-write]]), so an indexing batch
-cannot write a document while it is deleted. It locks the batch rows in id
+cannot write a document while it is deleted. The last-retry fallback writes
+only rows and runs without the lock. It locks the batch rows in id
 order. For a document that only this pair links, it deletes the chunks from both
 index generations with one `terms` delete per index, then the `Document` row.
 For a document another pair still links, it removes this pair's link, bumps
