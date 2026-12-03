@@ -237,3 +237,18 @@ func TestStampStackApprovesGitHubStack(t *testing.T) {
 		}
 	}
 }
+
+func TestStampStackReportsStackLookupError(t *testing.T) {
+	gitrelFakeGH(t, `
+"repo view "*) echo main ;;
+"api repos/onyx-dot-app/onyx/stacks/20") echo 'gh: Resource not accessible (HTTP 403)' >&2; exit 1 ;;
+"pr view 20 "*) echo 'Could not resolve to a PullRequest' >&2; exit 1 ;;`)
+	cmd := NewStampCommand()
+	cmd.SetArgs([]string{"-s", "20"})
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "look up onyx-dot-app/onyx#20") || !strings.Contains(err.Error(), "as a GitHub stack: gh: Resource not accessible (HTTP 403)") {
+		t.Fatalf("expected both lookup errors, got %v", err)
+	}
+}

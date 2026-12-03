@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os/exec"
@@ -100,11 +101,11 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 	seen := map[int]bool{}
 	for _, number := range numbers {
 		label := "Stack for #" + number
-		stack, ok := stampGitHubStack(cmd, repoName, number)
-		if ok {
+		stack, stackErr := stampGitHubStack(cmd, repoName, number)
+		if stackErr == nil {
 			label = "Stack #" + number
 		} else if stack, err = stampStack(cmd, repoName, strings.TrimSpace(string(defaultBranch)), number); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w (as a GitHub stack: %v)", err, stackErr)
 		}
 		labels := make([]string, 0, len(stack))
 		for _, pr := range stack {
@@ -122,20 +123,29 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 }
 
 // stampGitHubStack reads a GitHub stack. Stacks and PRs share one number
-// space, so a lookup failure means the number is a PR.
-func stampGitHubStack(cmd *cobra.Command, repoName, number string) ([]stampStackPR, bool) {
-	out, err := exec.CommandContext(cmd.Context(), "gh", "api", "repos/onyx-dot-app/"+repoName+"/stacks/"+number).Output()
+// space, so a lookup failure usually means the number is a PR.
+func stampGitHubStack(cmd *cobra.Command, repoName, number string) ([]stampStackPR, error) {
+	var stderr bytes.Buffer
+	lookup := exec.CommandContext(cmd.Context(), "gh", "api", "repos/onyx-dot-app/"+repoName+"/stacks/"+number)
+	lookup.Stderr = &stderr
+	out, err := lookup.Output()
 	if err != nil {
-		return nil, false
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return nil, fmt.Errorf("%s", msg)
+		}
+		return nil, err
 	}
 	var stack struct {
 		Number       int
 		PullRequests []stampStackPR `json:"pull_requests"`
 	}
-	if json.Unmarshal(out, &stack) != nil || strconv.Itoa(stack.Number) != number {
-		return nil, false
+	if err := json.Unmarshal(out, &stack); err != nil {
+		return nil, fmt.Errorf("read stack: %w", err)
 	}
-	return stack.PullRequests, true
+	if strconv.Itoa(stack.Number) != number || len(stack.PullRequests) == 0 {
+		return nil, fmt.Errorf("unexpected stack response")
+	}
+	return stack.PullRequests, nil
 }
 
 // stampStack follows base branches down to the default branch, then adds
