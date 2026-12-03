@@ -33,11 +33,7 @@ backend/
 
 ### 1. Installing uv
 
-If you don't have `uv` installed, follow the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/). On macOS/Linux:
-
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
+Install the version specified by `tool.uv.required-version` in the root `pyproject.toml`. See the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
 
 ### 2. Adding/Updating Dependencies
 

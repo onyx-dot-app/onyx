@@ -18,7 +18,8 @@ import {
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
 import { Section } from "@opal/layouts";
-import { codeSpan, markdown, stripBidiControls } from "@opal/utils";
+import { codeSpan, markdown } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
@@ -42,7 +43,7 @@ export interface PublishedFilesPanel {
 export const PublishedFilesPanelContext =
   createContext<PublishedFilesPanel | null>(null);
 
-// As Craft's turn outputs: the panel's Files list shows the rest
+// The panel's Files list shows the rest
 const MAX_CARDS = 5;
 
 interface PublishedFileCardsProps {

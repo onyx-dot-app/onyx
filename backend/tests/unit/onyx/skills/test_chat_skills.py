@@ -8,6 +8,7 @@ from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
 from onyx.chat.mention_models import SkillMention
+from onyx.chat.models import picked_skill_messages
 from onyx.db.models import User
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -20,6 +21,7 @@ from onyx.skills.chat import (
     render_skills_catalog,
 )
 from onyx.skills.models import ChatSkill
+from onyx.skills.naming import skill_folder
 from onyx.tools.constants import SKILLS_READ_TOOL_NAME
 from onyx.tools.models import ToolCallException, ToolContext
 from onyx.tools.tool_implementations.skills.skill_tools import (
@@ -39,6 +41,7 @@ def _skill(
 ) -> ChatSkill:
     return ChatSkill(
         name=name,
+        folder=skill_folder(name),
         description=description,
         short_description=short_description,
         version_id=uuid4(),
@@ -201,6 +204,7 @@ def test_skills_list_shows_the_full_description_capped() -> None:
 def test_chat_skill_descriptions_are_one_line() -> None:
     skill = ChatSkill(
         name="notes",
+        folder="notes",
         description="Write\n  release   notes.",
         short_description=" \n ",
         version_id=uuid4(),
@@ -285,6 +289,61 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
     ]
 
 
+def test_two_picks_from_one_plugin_version_give_two_skill_messages() -> None:
+    version_id = uuid4()
+    review = ChatSkill(
+        name="kit:review",
+        folder="kit--review",
+        description="Review.",
+        version_id=version_id,
+        path="skills/review",
+    )
+    lint = ChatSkill(
+        name="kit:lint",
+        folder="kit--lint",
+        description="Lint.",
+        version_id=version_id,
+        path="skills/lint",
+    )
+    read = Mock(
+        return_value={
+            (version_id, "skills/review"): "Review it.",
+            (version_id, "skills/lint"): "Lint it.",
+        }
+    )
+    tokenizer = Mock()
+    tokenizer.encode.side_effect = list
+    with (
+        patch("onyx.skills.chat.read_chat_skills_md", read),
+        patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
+    ):
+        [accepted] = accept_picked_skills(
+            [[SkillMention(name="kit:review"), SkillMention(name="kit:lint")]],
+            [review, lint],
+            uuid4(),
+            Mock(),
+            with_sandbox=False,
+        )
+
+    assert [(mention.name, mention.path) for mention in accepted.mentions] == [
+        ("kit:review", "skills/review"),
+        ("kit:lint", "skills/lint"),
+    ]
+    history = picked_skill_messages(
+        "chat:1", accepted.mentions, accepted.skill_messages
+    )
+    assert [(message.id, message.text) for message in history] == [
+        (
+            f"chat:1:skill:{version_id}:skills/review",
+            "<skill>\n<name>kit:review</name>\nReview it.\n</skill>",
+        ),
+        (
+            f"chat:1:skill:{version_id}:skills/lint",
+            "<skill>\n<name>kit:lint</name>\nLint it.\n</skill>",
+        ),
+    ]
+
+
 def test_send_request_accepts_a_recorded_mention_on_resend() -> None:
     request = SendMessageRequest.model_validate(
         {
@@ -323,8 +382,8 @@ def test_an_unknown_skill_names_the_list_tool_as_the_model_calls_it(
             "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant"
         ),
         patch(
-            "onyx.tools.tool_implementations.skills.skill_tools.list_chat_skills",
-            return_value=[_skill("notes", "Write release notes.")],
+            "onyx.tools.tool_implementations.skills.skill_tools.find_chat_skill",
+            return_value=None,
         ),
         pytest.raises(ToolCallException) as error,
     ):

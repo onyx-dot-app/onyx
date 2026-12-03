@@ -1,5 +1,5 @@
 /**
- * An output panel's preferences per chat or Craft session, in session
+ * An output panel's preferences per chat, in session
  * storage: they last through a reload of the browser tab, and logout clears
  * them. Each panel parses its own values; these only read and write them.
  */
@@ -25,14 +25,5 @@ export function savePanelPreferences<T>(key: string, value: T): void {
     window.sessionStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Panel controls remain usable when browser storage is unavailable.
-  }
-}
-
-export function clearPanelPreferences(key: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.removeItem(key);
-  } catch {
-    // Browser storage may be unavailable.
   }
 }

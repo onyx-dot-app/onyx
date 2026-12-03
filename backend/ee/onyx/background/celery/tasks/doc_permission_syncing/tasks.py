@@ -36,7 +36,6 @@ from onyx.background.celery.celery_redis import (
     celery_get_queued_task_ids,
     celery_get_unacked_task_ids,
 )
-from onyx.background.celery.tasks.shared.lease_heartbeat import LeaseHeartbeat
 from onyx.configs.app_configs import JOB_TIMEOUT
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
@@ -100,6 +99,7 @@ from onyx.server.metrics.perm_sync_metrics import (
     observe_doc_perm_sync_duration,
 )
 from onyx.server.runtime.onyx_runtime import OnyxRuntime
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from onyx.utils.logger import (
     LoggerContextVars,
     doc_permission_sync_ctx,

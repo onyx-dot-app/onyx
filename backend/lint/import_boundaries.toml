@@ -78,7 +78,7 @@ name = "sandbox-daemon-is-standalone"
 rule = "The sandbox image code must not import a backend package"
 reason = "sandbox_daemon ships alone in the sandbox image as the top-level package `sandbox_daemon`."
 instead = "Keep the code inside sandbox_daemon/. Where the API server needs the same value, define it on both sides and name the twin in a comment."
-source = ["onyx/server/features/build/sandbox/image/"]
+source = ["onyx/server/features/sandbox/image/"]
 standalone = true
 forbidden = ["onyx", "ee", "shared_configs", "model_server", "scripts", "lint", "tests"]
 

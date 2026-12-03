@@ -145,27 +145,27 @@ from onyx.microvm.daemon_client import SandboxDaemonErrorReason
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2
 from onyx.prompts.sandbox_tools import ATTACHMENTS_NOT_SAVED_NOTE, CHAT_FILES_LAYOUT
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.build.sandbox import daemon_harness, harness_factory
-from onyx.server.features.build.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
-from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
-from onyx.server.features.build.sandbox.firecracker import (
+from onyx.server.features.sandbox import daemon_harness, harness_factory
+from onyx.server.features.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
+from onyx.server.features.sandbox.file_copy_state import copy_generation_key
+from onyx.server.features.sandbox.firecracker import (
     harness_state,
     purge,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_state import (
+from onyx.server.features.sandbox.firecracker.harness_state import (
     EXEC_SESSIONS_PREFIX,
 )
-from onyx.server.features.build.sandbox.firecracker.models import ExecSessionTable
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.firecracker.models import ExecSessionTable
+from onyx.server.features.sandbox.harness_base import (
     ONYX_VM_FILES_ROOT,
     RENDER_PREVIEW_ROOT,
     TOOL_RESULTS_ROOT,
     ExecSessionNotFoundError,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
     ExecEvent,
     ExecOutputDelta,
@@ -5677,10 +5677,10 @@ def test_only_load_skill_puts_the_skill_files_in_the_vm(
     )
     llm = ChatLLM(
         [
-            tool_step(SKILLS_READ_TOOL_NAME, "read", {"name": "pptx"}),
+            tool_step(SKILLS_READ_TOOL_NAME, "read", {"name": "onyx:pptx"}),
             tool_step(EXEC_COMMAND_TOOL_NAME, "exec", {"cmd": "echo hi"}),
-            tool_step(LOAD_SKILL_TOOL_NAME, "load", {"name": "pptx"}),
-            tool_step(LOAD_SKILL_TOOL_NAME, "again", {"name": "pptx"}),
+            tool_step(LOAD_SKILL_TOOL_NAME, "load", {"name": "onyx:pptx"}),
+            tool_step(LOAD_SKILL_TOOL_NAME, "again", {"name": "onyx:pptx"}),
             tool_step(LOAD_SKILL_TOOL_NAME, "custom", {"name": custom}),
             tool_step(LOAD_SKILL_TOOL_NAME, "missing", {"name": "nope"}),
             Delta(content="Done."),
@@ -5693,9 +5693,10 @@ def test_only_load_skill_puts_the_skill_files_in_the_vm(
         for bundle_id in delete_skill(plugin, db_session):
             delete_bundle_blob(get_default_file_store(), bundle_id)
         db_session.commit()
-    assert [name for _, name in node.agent.skill_installs] == ["pptx", custom]
+    # A skill goes in its folder: the name with ":" replaced by "--".
+    assert [name for _, name in node.agent.skill_installs] == ["onyx--pptx", custom]
     files = {path for _, _, path in node.agent.files}
-    assert f"{CHAT_SKILLS_PATH}/pptx/scripts/lint.py" in files
+    assert f"{CHAT_SKILLS_PATH}/onyx--pptx/scripts/lint.py" in files
     assert f"{CHAT_SKILLS_PATH}/{custom}/scripts/run.py" in files
-    assert f"{CHAT_SKILLS_PATH}/pptx/" in last_tool_text(llm, "again")
+    assert f"{CHAT_SKILLS_PATH}/onyx--pptx/" in last_tool_text(llm, "again")
     assert "No skill is named 'nope'" in last_tool_text(llm, "missing")

@@ -6,6 +6,7 @@ import {
   InputPasswordTypeIn,
   InputSingleSelect,
   InputTypeIn,
+  Text,
 } from "@opal/components";
 import { SvgPlus, SvgTrash } from "@opal/icons";
 import { InputVertical, Section } from "@opal/layouts";
@@ -20,6 +21,7 @@ import {
   methodsForMode,
   PROVIDER_MODES,
   signInErrors,
+  usesClientFields,
   type HeaderDraft,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
@@ -144,6 +146,7 @@ export function SignInMethodFields({
     api_key: t("method.apiKey"),
     onyx_login: t("method.onyxLogin"),
     managed: t("method.managed"),
+    client_credentials: t("method.clientCredentials"),
   };
 
   if (draft.authMode === "none") return null;
@@ -276,99 +279,104 @@ export function SignInMethodFields({
           </Section>
         </>
       )}
-      {draft.authMethod === "oauth2" && (
+      {draft.authMethod === "client_credentials" && (
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("clientCredentials.description")}
+        </Text>
+      )}
+      {draft.authMethod === "oauth2" && providerModes.length > 1 && (
+        <InputVertical title={t("oauth.providerMode.title")}>
+          <InputSingleSelect
+            placeholder={t("oauth.providerMode.title")}
+            value={draft.providerMode}
+            defaultOption={providerModes[0]}
+            disabled={disabled}
+            options={providerModes.map((mode) => ({
+              value: mode,
+              title: t(`oauth.providerMode.${mode}`),
+            }))}
+            onValueChange={(value) => {
+              const mode = providerModes.find((option) => option === value);
+              if (mode) update({ providerMode: mode });
+            }}
+          />
+        </InputVertical>
+      )}
+      {draft.authMethod === "oauth2" && draft.providerMode === "manual" && (
+        <InputVertical
+          title={t("oauth.authorizationUrl")}
+          error={errorFor("authorizationUrl", t("oauth.urlError"))}
+        >
+          <InputTypeIn
+            aria-label={t("oauth.authorizationUrl")}
+            placeholder={t("oauth.urlPlaceholder")}
+            value={draft.authorizationUrl}
+            variant={variant}
+            onChange={(event) =>
+              update({ authorizationUrl: event.target.value })
+            }
+          />
+        </InputVertical>
+      )}
+      {usesClientFields(draft) && (
         <>
-          {providerModes.length > 1 && (
-            <InputVertical title={t("oauth.providerMode.title")}>
-              <InputSingleSelect
-                placeholder={t("oauth.providerMode.title")}
-                value={draft.providerMode}
-                defaultOption={providerModes[0]}
-                disabled={disabled}
-                options={providerModes.map((mode) => ({
-                  value: mode,
-                  title: t(`oauth.providerMode.${mode}`),
-                }))}
-                onValueChange={(value) => {
-                  const mode = providerModes.find((option) => option === value);
-                  if (mode) update({ providerMode: mode });
-                }}
-              />
-            </InputVertical>
-          )}
-          {draft.providerMode === "manual" && (
-            <>
-              <InputVertical
-                title={t("oauth.authorizationUrl")}
-                error={errorFor("authorizationUrl", t("oauth.urlError"))}
-              >
-                <InputTypeIn
-                  aria-label={t("oauth.authorizationUrl")}
-                  placeholder={t("oauth.urlPlaceholder")}
-                  value={draft.authorizationUrl}
-                  variant={variant}
-                  onChange={(event) =>
-                    update({ authorizationUrl: event.target.value })
-                  }
-                />
-              </InputVertical>
-              <InputVertical
-                title={t("oauth.tokenUrl")}
-                error={errorFor("tokenUrl", t("oauth.urlError"))}
-              >
-                <InputTypeIn
-                  aria-label={t("oauth.tokenUrl")}
-                  placeholder={t("oauth.urlPlaceholder")}
-                  value={draft.tokenUrl}
-                  variant={variant}
-                  onChange={(event) => update({ tokenUrl: event.target.value })}
-                />
-              </InputVertical>
-              <InputVertical
-                title={t("oauth.clientId")}
-                error={errorFor("clientId", t("oauth.clientIdError"))}
-              >
-                <InputTypeIn
-                  aria-label={t("oauth.clientId")}
-                  placeholder={t("oauth.clientIdPlaceholder")}
-                  value={draft.clientId}
-                  variant={variant}
-                  onChange={(event) => update({ clientId: event.target.value })}
-                />
-              </InputVertical>
-              <InputVertical title={t("oauth.clientSecret")}>
-                <InputPasswordTypeIn
-                  aria-label={t("oauth.clientSecret")}
-                  placeholder={
-                    draft.hasClientSecret
-                      ? t("oauth.clientSecretSaved")
-                      : t("oauth.clientSecretPlaceholder")
-                  }
-                  value={draft.clientSecret}
-                  disabled={disabled}
-                  onChange={(event) =>
-                    update({ clientSecret: event.target.value })
-                  }
-                />
-              </InputVertical>
-            </>
-          )}
-          {/* A preset's setup panel lists its scopes. */}
-          {draft.providerMode !== "preset" && (
-            <InputVertical
-              title={t("oauth.scopes.title")}
-              description={t("oauth.scopes.description")}
-            >
-              <InputTypeIn
-                aria-label={t("oauth.scopes.title")}
-                placeholder={t("oauth.scopes.placeholder")}
-                value={draft.scopes}
-                variant={variant}
-                onChange={(event) => update({ scopes: event.target.value })}
-              />
-            </InputVertical>
-          )}
+          <InputVertical
+            title={t("oauth.tokenUrl")}
+            error={errorFor("tokenUrl", t("oauth.urlError"))}
+          >
+            <InputTypeIn
+              aria-label={t("oauth.tokenUrl")}
+              placeholder={t("oauth.urlPlaceholder")}
+              value={draft.tokenUrl}
+              variant={variant}
+              onChange={(event) => update({ tokenUrl: event.target.value })}
+            />
+          </InputVertical>
+          <InputVertical
+            title={t("oauth.clientId")}
+            error={errorFor("clientId", t("oauth.clientIdError"))}
+          >
+            <InputTypeIn
+              aria-label={t("oauth.clientId")}
+              placeholder={t("oauth.clientIdPlaceholder")}
+              value={draft.clientId}
+              variant={variant}
+              onChange={(event) => update({ clientId: event.target.value })}
+            />
+          </InputVertical>
+          <InputVertical
+            title={t("oauth.clientSecret")}
+            error={errorFor("clientSecret", t("oauth.clientSecretError"))}
+          >
+            <InputPasswordTypeIn
+              aria-label={t("oauth.clientSecret")}
+              placeholder={
+                draft.hasClientSecret
+                  ? t("oauth.clientSecretSaved")
+                  : t("oauth.clientSecretPlaceholder")
+              }
+              value={draft.clientSecret}
+              disabled={disabled}
+              onChange={(event) => update({ clientSecret: event.target.value })}
+            />
+          </InputVertical>
         </>
+      )}
+      {/* A preset's setup panel lists its scopes. */}
+      {(draft.authMethod === "client_credentials" ||
+        (draft.authMethod === "oauth2" && draft.providerMode !== "preset")) && (
+        <InputVertical
+          title={t("oauth.scopes.title")}
+          description={t("oauth.scopes.description")}
+        >
+          <InputTypeIn
+            aria-label={t("oauth.scopes.title")}
+            placeholder={t("oauth.scopes.placeholder")}
+            value={draft.scopes}
+            variant={variant}
+            onChange={(event) => update({ scopes: event.target.value })}
+          />
+        </InputVertical>
       )}
     </Section>
   );

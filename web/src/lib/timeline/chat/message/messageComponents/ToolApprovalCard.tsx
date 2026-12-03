@@ -8,7 +8,10 @@ import { getModelIcon } from "@/lib/languageModels/utils";
 import type { MultiModelResponse } from "@/lib/timeline/chat/message/types";
 import { useNudgedCard, useToolApprovalDecision } from "@/lib/chat/hooks";
 import type { ToolApproval } from "@/lib/chat/toolApprovals";
+import { isScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
+import PayloadView from "@/sections/approvals/PayloadView";
+import ScheduledTaskApprovalCard from "@/sections/scheduledTasks/ScheduledTaskApprovalCard";
 
 interface ToolApprovalCardProps {
   approval: ToolApproval;
@@ -51,19 +54,29 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
             description={model && agentRequest}
           />
         )}
-        <ApprovalCard
-          actions={[{ id: request.tool_name, name: request.display_name }]}
-          appName={request.app_name ?? undefined}
-          payload={request.arguments}
-          expiresAt={request.expires_at}
-          sessionScope={request.can_approve_for_command ? "command" : "chat"}
-          canApproveForSession={
-            request.can_approve_for_command === true ||
-            request.can_approve_for_chat !== false
-          }
-          status={approval.status}
-          onDecide={decide}
-        />
+        {isScheduledTaskApproval(request.tool_name, request.arguments) ? (
+          <ScheduledTaskApprovalCard
+            task={request.arguments}
+            toolName={request.tool_name}
+            expiresAt={request.expires_at}
+            status={approval.status}
+            onDecide={decide}
+          />
+        ) : (
+          <ApprovalCard
+            actions={[{ id: request.tool_name, name: request.display_name }]}
+            appName={request.app_name ?? undefined}
+            body={<PayloadView payload={request.arguments} />}
+            expiresAt={request.expires_at}
+            sessionScope={request.can_approve_for_command ? "command" : "chat"}
+            canApproveForSession={
+              request.can_approve_for_command === true ||
+              request.can_approve_for_chat !== false
+            }
+            status={approval.status}
+            onDecide={decide}
+          />
+        )}
       </Section>
     </div>
   );

@@ -46,7 +46,7 @@ import {
   getNewSessionNavigation,
   useAppPosition,
 } from "@/lib/navigation/hooks";
-import { PendingRoute, useNavigation } from "@opal/navigation";
+import { NavLink, PendingRoute, useNavigation } from "@opal/navigation";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
@@ -66,7 +66,7 @@ interface ChatTitleProps {
 
 /** The chat's title; with a subagent open, `chat / subagent`, as T3 Code. */
 function ChatTitle({ sessionId, title }: ChatTitleProps) {
-  const { shownId } = useSubagentNavigation();
+  const { shownId, hrefFor } = useSubagentNavigation();
   const { agents } = useChatSubagents(sessionId);
   const agent = shownId
     ? agents.find((candidate) => candidate.id === shownId)
@@ -87,15 +87,22 @@ function ChatTitle({ sessionId, title }: ChatTitleProps) {
     <Section flexDirection="row" justifyContent="start" gap={0.5} height="fit">
       {/* The chat's title gives way to the subagent's */}
       <Section alignItems="stretch" height="fit" grow={0}>
-        <Text
-          as="p"
-          font="main-ui-action"
-          color="text-03"
-          maxLines={1}
-          overflowTooltip
+        <NavLink
+          href={hrefFor(null)}
+          shallow
+          prefetch={false}
+          className="min-w-0 hover:underline"
         >
-          {title}
-        </Text>
+          <Text
+            as="p"
+            font="main-ui-action"
+            color="text-03"
+            maxLines={1}
+            overflowTooltip
+          >
+            {title}
+          </Text>
+        </NavLink>
       </Section>
       <Text font="main-ui-action" color="text-03">
         /

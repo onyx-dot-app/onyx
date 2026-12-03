@@ -1,10 +1,10 @@
 ---
 title: "Firecracker on Amazon EKS"
-description: "Prepare EKS node groups for Craft Firecracker sandboxes"
+description: "Prepare EKS node groups for Firecracker sandboxes"
 icon: "aws"
 ---
 
-This guide prepares Amazon EKS for [Craft on Firecracker](/deployment/kubernetes/craft-firecracker).
+This guide prepares Amazon EKS for [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker).
 Use the Onyx Terraform modules, or prepare the node groups of your own EKS cluster. After the nodes are ready,
 configure Helm as the overview page shows.
 
@@ -42,7 +42,7 @@ See [Terraform](/deployment/local/terraform) for the full module.
       # craft_sandbox_runtime             = "auto"
       # craft_sandbox_node_instance_types = ["m8i.2xlarge"]
 
-      # Only if you use Craft pod sandboxes
+      # Only if you want sandbox pods on their own nodes
       enable_craft_pod_sandbox_node_group = true
     }
     ```
@@ -181,12 +181,12 @@ On a cluster that already runs pod sandboxes, do the steps in this order:
   </Step>
 
   <Step title="Apply the pod sandbox node group first">
-    Apply only the new node group. Wait until the prepuller pod runs on its node:
+    Apply only the new node group. Wait until its node is Ready:
 
     ```bash
     terraform apply \
       -target='module.onyx.module.eks.module.eks.module.eks_managed_node_group["sandbox_pod"]'
-    kubectl -n onyx-sandboxes get pods -o wide -l app.kubernetes.io/component=sandbox-image-prepuller
+    kubectl get nodes -l 'onyx.app/workload=sandbox,!onyx.app/kvm'
     ```
 
     The address is for the `aws/onyx` module. If you call `aws/eks` directly,
@@ -195,7 +195,7 @@ On a cluster that already runs pod sandboxes, do the steps in this order:
 
   <Step title="Apply the Firecracker node group">
     Run `terraform apply` without a target. EKS replaces the sandbox nodes with nodes that have nested virtualization,
-    the KVM label, and the KVM taint. Plan this step for a quiet time: the pod sandboxes on the old nodes stop.
+    the KVM label, and the KVM taint. Plan this step for a quiet time: the sandbox pods on the old nodes stop.
 
     The node replacement takes 20 to 30 minutes. EKS starts new nodes before it drains the old ones.
     The plan also shows in-place updates of IAM roles and policies with values known after apply. This is expected.
@@ -210,7 +210,7 @@ On a cluster that already runs pod sandboxes, do the steps in this order:
     kubectl -n onyx-sandboxes get pods -o wide --field-selector spec.nodeName=<kvm-node>
     ```
 
-    The second command must show no pod sandbox and no prepuller pod. Delete a prepuller pod that remains there.
+    The second command must show no sandbox pod.
   </Step>
 </Steps>
 

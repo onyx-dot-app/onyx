@@ -6,9 +6,16 @@ import httpx
 from pydantic import BaseModel
 
 from onyx.utils.external_endpoint import ExternalEndpointConfig, post_json_to_endpoint
+from onyx.utils.url import OutboundSSRFParams
 
 _CONFIG = ExternalEndpointConfig(
-    endpoint_url="https://endpoint.example.com/x", timeout_seconds=5.0
+    endpoint_url="https://endpoint.example.com/x",
+    timeout_seconds=5.0,
+    ssrf_policy=OutboundSSRFParams(
+        allow_private_network=False,
+        block_loopback_and_link_local=True,
+        block_link_local_only=False,
+    ),
 )
 
 
@@ -30,7 +37,7 @@ def test_http_error_body_not_leaked_into_error_message() -> None:
     response.raise_for_status.side_effect = httpx.HTTPStatusError(
         "500", request=MagicMock(), response=response
     )
-    with patch("httpx.Client") as mock_client_cls:
+    with patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls:
         _setup_client(mock_client_cls, response)
         outcome, model = post_json_to_endpoint(
             config=_CONFIG, payload={}, response_type=_StrictResponse
@@ -47,7 +54,7 @@ def test_fire_and_forget_accepts_empty_body_2xx() -> None:
     response.status_code = 204
     response.raise_for_status = MagicMock()
     response.json.side_effect = ValueError("no body")
-    with patch("httpx.Client") as mock_client_cls:
+    with patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls:
         _setup_client(mock_client_cls, response)
         outcome, model = post_json_to_endpoint(config=_CONFIG, payload={})
 
@@ -64,7 +71,7 @@ def test_typed_response_still_requires_json_object_body() -> None:
     response.status_code = 200
     response.raise_for_status = MagicMock()
     response.json.side_effect = json_lib.JSONDecodeError("no body", "", 0)
-    with patch("httpx.Client") as mock_client_cls:
+    with patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls:
         _setup_client(mock_client_cls, response)
         outcome, model = post_json_to_endpoint(
             config=_CONFIG, payload={}, response_type=_StrictResponse
@@ -80,7 +87,7 @@ def test_validation_error_input_values_not_leaked_into_error_message() -> None:
     response.status_code = 200
     response.raise_for_status = MagicMock()
     response.json.return_value = {"query": {"secret": "SENSITIVE-RESPONSE-VALUE"}}
-    with patch("httpx.Client") as mock_client_cls:
+    with patch("onyx.utils.external_endpoint.SSRFGuardClient") as mock_client_cls:
         _setup_client(mock_client_cls, response)
         outcome, model = post_json_to_endpoint(
             config=_CONFIG, payload={}, response_type=_StrictResponse
@@ -92,3 +99,19 @@ def test_validation_error_input_values_not_leaked_into_error_message() -> None:
     # The offending field location is named, but not the response's values.
     assert "query" in (outcome.error_message or "")
     assert "SENSITIVE-RESPONSE-VALUE" not in (outcome.error_message or "")
+
+
+def test_delivery_refuses_a_host_that_now_resolves_to_an_internal_address() -> None:
+    """The URL was checked when the hook was saved; delivery checks the address
+    it connects to, so a later DNS answer cannot move it inside the network."""
+    config = _CONFIG.model_copy(
+        update={"endpoint_url": "https://hook.example.com/x", "timeout_seconds": 1.0}
+    )
+    with patch(
+        "onyx.utils.url.socket.getaddrinfo",
+        return_value=[(2, 1, 6, "", ("10.0.0.5", 443))],
+    ):
+        outcome, _ = post_json_to_endpoint(config=config, payload={})
+
+    assert not outcome.is_success
+    assert "internal/private IP" in (outcome.error_message or "")

@@ -57,16 +57,6 @@ export function useLifecycleBadge(lifecycle: Lifecycle): BadgeProps {
   }, [t, lifecycle]);
 }
 
-export interface LifecycleBadgeProps {
-  lifecycle: Lifecycle;
-  tooltip?: string | RichStr;
-}
-
-/** A lifecycle badge on its own. */
-export function LifecycleBadge({ lifecycle, tooltip }: LifecycleBadgeProps) {
-  return <Badge {...useLifecycleBadge(lifecycle)} tooltip={tooltip} />;
-}
-
 // ---------------------------------------------------------------------------
 // Label
 // ---------------------------------------------------------------------------

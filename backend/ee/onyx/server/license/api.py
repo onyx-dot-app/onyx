@@ -321,7 +321,7 @@ def downgrade_to_community(
     user_groups_removed: int = remove_custom_user_groups__no_commit(db_session)
     user_delete_cleanup = disable_paid_features__no_commit(db_session)
     db_session.commit()
-    finish_user_delete(user_delete_cleanup, db_session)
+    finish_user_delete(user_delete_cleanup)
     # Listings are cached per group set, so a provider that just became public
     # would stay hidden from users outside its old groups until the TTL.
     invalidate_provider_listing_cache()

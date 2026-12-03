@@ -33,8 +33,6 @@ implementations, the tier gate middleware and the PostHog flag provider.
   [[access-control]], [[permission-sync]], [[cc-pairs-and-creds]],
   [[rate-and-usage-limits]], [[auth-and-identity]] and [[billing]]. In CE, an
   EE-only check is a no-op that returns a fixed value.
-- [[craft-sessions]] reads the craft flag and compares the tier with
-  `LLM_GATEWAY_MIN_TIER`.
 - [[llm-gateway]] is locked by its prefix in `PATH_PREFIX_MIN_TIER`.
 - The web client gates pages and options with `useTierAtLeast`, and on a 402
   shows the plan and an upgrade link to [[billing]].
@@ -60,7 +58,7 @@ Its neighbours own:
   license-state blocking (`GATED_ACCESS`, seat limit), cloud subscription gating
   and the Community downgrade.
 - [[access-control]]: the document ACL that the EE censoring adds to.
-- [[craft-external-apps]]: `GatedApp` and the Craft action policies. The name
+- [[craft-external-apps]]: `GatedApp` and the app action policies. The name
   says "gated", but this is not an edition or tier boundary.
 - [[multi-tenancy]]: the `MULTI_TENANT` switch and the tenant contextvar that the
   tier gate reads.
@@ -129,13 +127,6 @@ merges the fields the caller sent under the store's lock
 when their value changes: `search_ui_enabled` and
 `llm_gateway_enabled` need Business, and `maximum_chat_retention_days` needs
 Enterprise.
-
-**Craft availability.**
-`backend/onyx/server/features/build/utils.py:is_craft_available_for_deployment`
-needs the craft flag (PostHog `onyx-craft-enabled`, or `ENABLE_CRAFT` without
-PostHog) and `LLM_GATEWAY_MIN_TIER`, because every Craft turn uses the gateway.
-`is_craft_locked_by_tier` sets `onyx_craft_requires_upgrade` in the settings
-response, which drives the upgrade page.
 
 **Feature flags.**
 `backend/onyx/feature_flags/factory.py:get_default_feature_flag_provider`
@@ -230,8 +221,7 @@ to the no-op when no PostHog client is configured.
     (`backend/onyx/feature_flags/interface.py:NoOpFeatureFlagProvider`), which
     answers `False` for every flag. A flagged feature that must
     work self-hosted checks for `NoOpFeatureFlagProvider` and reads an env var
-    instead, as `backend/onyx/server/features/build/utils.py` does with
-    `ENABLE_CRAFT`.
+    instead.
 
 ---
 
@@ -261,7 +251,7 @@ to the no-op when no PostHog client is configured.
   empty, and no module imports
   `backend/onyx/feature_flags/feature_flags_keys.py`. Each feature defines its
   flag key at its call site, for example
-  `backend/onyx/server/features/build/utils.py:ONYX_CRAFT_ENABLED_FLAG`.
+  `backend/onyx/tools/tool_implementations/search/search_tool.py:SEARCH_DECISION_RERANK_EXPANSION_FLAG`.
 
 ---
 
@@ -303,8 +293,8 @@ to the no-op when no PostHog client is configured.
   check the tier where the value is read, or clear it on downgrade, as
   `backend/onyx/server/settings/store.py:clear_chat_retention` does from
   `downgrade_to_community`.
-- `add-feature-flag` **Add a feature flag.** Copy `ONYX_CRAFT_ENABLED_FLAG` and its reader in
-  `backend/onyx/server/features/build/utils.py`. Call
+- `add-feature-flag` **Add a feature flag.** Copy `SEARCH_DECISION_RERANK_EXPANSION_FLAG` and its reader in
+  `backend/onyx/tools/tool_implementations/search/search_tool.py`. Call
   `get_default_feature_flag_provider()` at request time, and decide what
   self-hosted gets ([[#flags-off-self-hosted]]). List the flags with
   `git grep -n "feature_enabled_for_user_tenant\|feature_variant_for_tenant" backend`.

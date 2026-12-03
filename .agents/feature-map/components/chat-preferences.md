@@ -257,8 +257,7 @@ paths read it; find them with `git grep -n load_settings backend`.
    a chosen place, not at the end, and run a prompt eval ([[context-assembly]]).
 7. `settings-fields-public` **Every `Settings` field is public.**
    `backend/onyx/server/settings/api.py:fetch_settings` returns the whole
-   `UserSettings` to every user and to anonymous visitors. It hides only
-   `craft_instructions`, and only from anonymous callers ([[craft-admin]]). Put
+   `UserSettings` to every user and to anonymous visitors. It hides nothing. Put
    an admin-only or secret value in its own store, or strip it in
    `fetch_settings`.
 8. `settings-write-under-lock` **Every read-modify-write of `Settings` holds the
@@ -364,8 +363,7 @@ paths read it; find them with `git grep -n load_settings backend`.
   `web/src/lib/settings/types.ts:Settings`, the web copy of the model. Every
   user can read it ([[#settings-fields-public]]). For an admin-only value,
   clear it for non-admins in
-  `backend/onyx/server/settings/api.py:fetch_settings`, as that function clears
-  `craft_instructions` for anonymous callers, or keep it out of `Settings` in a store behind an
+  `backend/onyx/server/settings/api.py:fetch_settings`, or keep it out of `Settings` in a store behind an
   admin route, such as `server/security/store.py:get_security_settings`
   ([[auth-and-identity]]).
 - `setup-memories` **Set up memories for a test.** Turn on the memory tool for the user, then

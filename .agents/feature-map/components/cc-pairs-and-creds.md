@@ -138,8 +138,7 @@ rules, [[permission-sync]]), `connectors/factory.py:validate_ccpair_for_user`
 (the credential use rule, then the pairing checks of
 [[connector-capability-checks]]), then `add_credential_to_connector`. Each then,
 unless the pair is `PAUSED`, sends `CHECK_FOR_INDEXING` at once so the first attempt does not wait for the
-beat. Craft's user library calls `add_credential_to_connector` directly for its
-own private pair ([[craft-sessions]]).
+beat.
 
 **Pause and resume.** `backend/onyx/server/documents/cc_pair.py:update_cc_pair_status`
 takes the pair's row lock (`lock_connector_credential_pair_row`) and holds it

@@ -10,7 +10,9 @@ import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).parent.resolve()
-INSTALLER = "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
+INSTALLER = "backend/onyx/server/features/sandbox/image/install-browser.sh"
+# Release branches cut before the sandbox rename keep the installer here.
+OLD_INSTALLER = "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
 
 
 def run(
@@ -116,6 +118,46 @@ class TaskPRTests(unittest.TestCase):
 
 
 class BrowserUpdatePRTests(unittest.TestCase):
+    def test_verifier_accepts_the_pre_rename_installer_path(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(run(root, "git", "init", "-b", "main").returncode, 0)
+            run(root, "git", "config", "user.name", "Test")
+            run(root, "git", "config", "user.email", "test@example.com")
+            target = root / OLD_INSTALLER
+            target.parent.mkdir(parents=True)
+            shutil.copyfile(SCRIPTS.parents[1] / INSTALLER, target)
+            run(root, "git", "add", ".")
+            run(root, "git", "commit", "-m", "release layout")
+            original = target.read_text()
+            updated = re.sub(
+                r"^version=.*$", "version=999.0.1.2", original, flags=re.MULTILINE
+            )
+            updated = re.sub(
+                r"^(    checksum=)[0-9a-f]{64}$",
+                lambda m: m.group(1) + "a" * 64,
+                updated,
+                count=1,
+                flags=re.MULTILINE,
+            )
+            updated = re.sub(
+                r"^(    checksum=)(?!a{64})[0-9a-f]{64}$",
+                lambda m: m.group(1) + "b" * 64,
+                updated,
+                count=1,
+                flags=re.MULTILINE,
+            )
+            target.write_text(updated)
+            run(root, "git", "commit", "-am", "pin")
+            verification = run(
+                root,
+                "python3",
+                str(SCRIPTS / "verify-browser-pin.py"),
+                "HEAD~1",
+                "HEAD",
+            )
+            self.assertEqual(verification.returncode, 0, verification.stderr)
+
     def test_publish_retry_and_reject_extra_changes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"

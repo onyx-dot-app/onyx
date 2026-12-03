@@ -19,7 +19,6 @@ from collections.abc import Callable, Generator
 from typing import NamedTuple
 
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import (
     INDEX_BATCH_SIZE,
@@ -64,6 +63,7 @@ from onyx.indexing.adapters.document_indexing_adapter import (
 )
 from onyx.indexing.embedder import DefaultIndexingEmbedder, IndexingEmbedder
 from onyx.indexing.indexing_pipeline import run_indexing_pipeline
+from onyx.indexing.models import BatchTransactionOpener
 from onyx.utils.logger import setup_logger
 from onyx.utils.middleware import make_randomized_onyx_request_id
 
@@ -212,20 +212,27 @@ class _RechunkAdapter(DocumentIndexingBatchAdapter):
         }
 
     @contextlib.contextmanager
-    def lock_context(self, documents: list[Document]) -> Generator[Session, None, None]:
-        with super().lock_context(documents) as db_session:
-            # The scan checks this once a page; a batch embeds for minutes.
-            if get_current_search_settings(db_session).index_name != self.index_name:
-                raise IndexSwappedError(
-                    f"the live index left {self.index_name} while this batch embedded"
-                )
-            live = {
-                db_doc.id: _DocumentVersion.from_row(db_doc)
-                for db_doc in get_documents_by_ids(
-                    db_session=db_session,
-                    document_ids=[document.id for document in documents],
-                )
-            }
+    def lock_context(
+        self, documents: list[Document]
+    ) -> Generator[BatchTransactionOpener, None, None]:
+        with super().lock_context(documents) as open_transaction:
+            # A read: as a step of its own it would count as part of the write.
+            with get_session_with_current_tenant() as db_session:
+                # The scan checks this once a page; a batch embeds for minutes.
+                if (
+                    get_current_search_settings(db_session).index_name
+                    != self.index_name
+                ):
+                    raise IndexSwappedError(
+                        f"the live index left {self.index_name} while this batch embedded"
+                    )
+                live = {
+                    db_doc.id: _DocumentVersion.from_row(db_doc)
+                    for db_doc in get_documents_by_ids(
+                        db_session=db_session,
+                        document_ids=[document.id for document in documents],
+                    )
+                }
             rewritten = [
                 document.id
                 for document in documents
@@ -235,7 +242,7 @@ class _RechunkAdapter(DocumentIndexingBatchAdapter):
                 # The pipeline retries a raising batch one document at a time,
                 # so the rest are still re-chunked.
                 raise DocumentChangedError(f"a crawl rewrote {rewritten}")
-            yield db_session
+            yield open_transaction
 
 
 def _rechunk_batch(

@@ -117,11 +117,7 @@ export default function AlwaysAllowList({
                         name: action.display_name,
                       })}
                       checked={saved}
-                      disabled={
-                        savingKey !== null ||
-                        action.always_asks ||
-                        (!canSave && !saved)
-                      }
+                      disabled={savingKey !== null || action.always_asks}
                       onCheckedChange={(checked) =>
                         void change(action, checked)
                       }

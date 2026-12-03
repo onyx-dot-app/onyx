@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Text } from "@opal/components";
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 /**
  * Shared behavior for segmented numeric fields (InputTime, InputDatePicker,

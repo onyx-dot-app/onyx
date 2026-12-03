@@ -32,7 +32,6 @@ def test_publish_fails_closed_when_settings_read_fails(
             MagicMock(marketplace=MagicMock(kind=MarketplaceKind.USER_UPLOADS)),
             uuid4(),
             MagicMock(),
-            "raise",
             db_session,
         )
     db_session.flush.assert_not_called()

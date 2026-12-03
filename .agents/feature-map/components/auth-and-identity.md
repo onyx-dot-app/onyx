@@ -82,7 +82,7 @@ Neighbours own:
 OAuth-provider bearer (onyx_oat_ prefix)    -> that grant's user; never falls back to the cookie
 session cookie or mobile bearer             -> fastapi-users strategy (AUTH_BACKEND)
 JWT bearer (if a JWT public key URL is set) -> _check_for_saml_and_jwt
-PAT                                         -> its owner; request.state.token_scopes = pat.scopes
+PAT (USER type only)                        -> its owner; request.state.token_scopes = pat.scopes
 API key                                     -> its SERVICE_ACCOUNT user, only if that user is active
 ```
 
@@ -202,20 +202,49 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `AUTH_BACKEND` when you change session code.
 3. `password-write-revokes-pats` **Password writes revoke PATs in the same
    commit.** `onyx/auth/users.py:UserManager._update` calls
-   `db/pat.py:revoke_all_pats_for_user__no_commit`. This includes Craft PATs; a
-   running sandbox gets a new PAT at its next reservation. API keys belong to
+   `db/pat.py:revoke_all_pats_for_user__no_commit`. API keys belong to
    service accounts and stay valid.
 4. `outbound-fetch-uses-ssrf-guard` **Every fetch from the Onyx backend to a
    URL that an admin, a user or the LLM sets goes through the SSRF guard.** Use
    `utils/url.py:ssrf_safe_get` or `ssrf_safe_request`, which resolve DNS once
    and connect to the checked IP, so a rebinding DNS server cannot swap the
-   target. A client that cannot use them checks the URL with
+   target. A `requests` session that a client library builds gets the same
+   guard on every request and redirect from `utils/url.py:mount_ssrf_guard`,
+   which checks the addresses when it opens each connection. Behind a proxy it
+   resolves the host once and sends the request to a checked address, with the
+   original Host header and TLS name. It guards only the adapters the session
+   has when it is called, so call it after the library mounts its adapters.
+   A name that the policy allows but that does not resolve raises
+   `requests.ConnectionError`, not `SSRFException`; a refused name is refused
+   before any lookup. Behind a proxy that cannot open a tunnel to one checked
+   address, it tries the next. An httpx client is
+   `utils/url.py:SSRFGuardClient` or `SSRFGuardAsyncClient` (or the
+   `SSRFGuardTransport` pair), which connect only to an address checked at
+   connect time, on every redirect hop, with the same `localhost` and
+   DNS-failure rules (`httpx.ConnectError`). Behind a proxy an http request
+   goes to a checked IPv4 address; an https tunnel, or a host with only IPv6
+   addresses, keeps the host name after its addresses are checked. Connectors with a
+   configured server address use `connectors/outbound_http.py:connector_http_session`.
+   The name `localhost` follows the loopback flags; the other
+   `BLOCKED_HOSTNAMES` stay refused at every level.
+   A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`
    before it navigates.
    Take the flags from the admin SSRF protection level:
    `backend/onyx/server/security/models.py:outbound_ssrf_params` for LLM-initiated and
-   admin-endpoint paths, `connector_ssrf_enforced` for connector URLs. Most
+   admin-endpoint paths, `connectors/outbound_http.py:connector_outbound_params`
+   for connector URLs (the Web connector reads `connector_ssrf_enforced`).
+   A connector checks its configured URL when it is built with
+   `connectors/outbound_http.py:validate_connector_url`. A host that does not
+   resolve passes it (`utils/url.py:HostnameResolutionError` is not a
+   refusal) and fails later, at connect time.
+   Custom tools and the server URLs of model, tracing and web search providers
+   use `backend/onyx/server/security/models.py:configured_server_ssrf_params` instead: strict on
+   multi-tenant, private hosts allowed on self-hosted, link-local always
+   blocked. A provider SDK that cannot take a guarded client (litellm, the
+   tracing SDKs, the voice clients) gets its URL checked on save and test with
+   `validate_provider_base_url`. Most
    callers read the level with the default env fallback; only
    `sandbox_proxy/destination_policy.py` reads it strictly
    ([[#security-settings-strict-read]]). Admin-set identity URLs
@@ -223,7 +252,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `validate_discovered_endpoints`; env-pinned URLs are trusted.
    `auth/jwt.py:verify_jwt_token` also throttles public-key refetches, because a
    caller can force one. List the current callers with
-   `git grep -l 'ssrf_safe_\|validate_outbound_http_url' backend`.
+   `git grep -l 'ssrf_safe_\|SSRFGuard\|mount_ssrf_guard\|validate_outbound_http_url\|validate_provider_base_url\|connector_http_session\|validate_connector_url' backend`.
 5. `user-auth-secret-signs-many` **`USER_AUTH_SECRET` signs many things.** It
    signs reset and verify tokens, OAuth state, the SSO workspace token,
    anonymous-user JWTs and the DNS proof for SSO domains
@@ -287,16 +316,16 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
     writes the user, and `_invalidate_license_cache_after_seat_change` after a
     seat change ([[billing#seat-lock-before-write]],
     [[billing#two-seat-counts]]).
-13. `logout-clears-craft-storage` **Logout clears Craft and chat panel
+13. `logout-clears-craft-storage` **Logout clears chat panel and old Craft
     browser storage by prefix.** `web/src/lib/users/svc.ts:logout` removes
     every `sessionStorage` key that starts with `onyx:craft:`,
     `onyx:draft:craft:` or `onyx:chat:output-panel:v1:` (the chat's right panel
     width, `web/src/lib/chat/rightPanel.ts:CHAT_PANEL_STORAGE_PREFIX`),
     every `localStorage` key that starts with `onyx:draft:chat:` (the chat
     composer's drafts) and the tab's `onyx:unseen-runs:v1` (the sidebar's unseen runs,
-    `web/src/lib/chat/runStatus.ts`), and clears the Craft thumbnail cache. New Craft browser storage must use the
-    `onyx:craft:` prefix, or it survives logout ([[craft-frontend]],
-    [[chat-frontend]]).
+    `web/src/lib/chat/runStatus.ts`). The Craft prefixes clear data that older
+    versions saved. New per-user browser storage needs a prefix in that list, or
+    it survives logout ([[chat-frontend]]).
 
 ---
 

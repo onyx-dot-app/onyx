@@ -29,7 +29,7 @@ import {
   isEmptyPayload,
   type ToolField,
 } from "@/lib/timeline/chat/toolPayload";
-import { readToolApprovals } from "@/lib/chat/toolApprovals";
+import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -59,15 +59,7 @@ function constructCustomToolState(
 
   const isRunning = Boolean(toolStart && !toolEnd);
   const isComplete = Boolean(toolStart && toolEnd);
-  // A call whose approval did not pass never ran. A background agent's
-  // request shows in the card of the call that started it, which ran.
-  const notRun = readToolApprovals(packets).entries.some(
-    (entry) =>
-      entry.request.agent_name === null &&
-      (entry.outcome === "rejected" ||
-        entry.outcome === "disabled" ||
-        entry.outcome === "cancelled")
-  );
+  const notRun = approvalStoppedCall(packets);
 
   return {
     toolName,

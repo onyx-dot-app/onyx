@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { usePathname } from "@opal/navigation/next";
+import type { LinkProps } from "@opal/navigation";
 import {
   Text,
   Button,
@@ -622,6 +623,7 @@ type SidebarHeaderBrandingProps =
       renderAppLogo: (folded: boolean) => IconFunctionComponent;
       logo?: never;
       wordmark?: never;
+      home?: never;
     }
   | {
       renderAppLogo?: never;
@@ -635,6 +637,11 @@ type SidebarHeaderBrandingProps =
        * row is the mark and the name only; the rail holds the fold button.
        */
       wordmark: React.ReactNode;
+      /**
+       * Under a rail, the brand row (the mark and the name) links here, e.g.
+       * to the shown window's home. `label` names the link.
+       */
+      home?: { link: LinkProps; label: string };
     };
 
 type SidebarHeaderProps = SidebarHeaderBrandingProps & {
@@ -680,6 +687,14 @@ function SidebarHeader(props: SidebarHeaderProps) {
   // together. The rail holds the fold control.
   if (railed) {
     const RailedLogo = props.renderAppLogo?.(false);
+    const railedBrand = (
+      <>
+        <div className="opal-sidebar-header__mark">{props.logo}</div>
+        <div className="opal-sidebar-header__railed-wordmark">
+          {props.wordmark}
+        </div>
+      </>
+    );
     return (
       <div className="opal-sidebar-header">
         {RailedLogo && (
@@ -695,15 +710,24 @@ function SidebarHeader(props: SidebarHeaderProps) {
         {/* Either part alone still makes a branding row. */}
         {(props.logo || props.wordmark) && (
           <div className="opal-sidebar-header__topbar">
-            <div
-              className="opal-sidebar-header__railed-brand"
-              style={{ minHeight: SIDEBAR_LOGO_HEIGHT_PX }}
-            >
-              <div className="opal-sidebar-header__mark">{props.logo}</div>
-              <div className="opal-sidebar-header__railed-wordmark">
-                {props.wordmark}
+            {props.home ? (
+              <a
+                {...props.home.link}
+                aria-label={props.home.label}
+                className="opal-sidebar-header__railed-brand"
+                data-home=""
+                style={{ minHeight: SIDEBAR_LOGO_HEIGHT_PX }}
+              >
+                {railedBrand}
+              </a>
+            ) : (
+              <div
+                className="opal-sidebar-header__railed-brand"
+                style={{ minHeight: SIDEBAR_LOGO_HEIGHT_PX }}
+              >
+                {railedBrand}
               </div>
-            </div>
+            )}
           </div>
         )}
         {children && (

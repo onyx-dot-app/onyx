@@ -36,7 +36,7 @@ from onyx.microvm.daemon_client import (
 )
 from onyx.microvm.generated.hostagent.v1 import hostagent_pb2, hostagent_pb2_grpc
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2, sandboxd_pb2_grpc
-from onyx.server.features.build.sandbox.models import CHAT_SKILLS_PATH
+from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH
 
 _REASON_CODES: dict[HostAgentErrorReason, grpc.StatusCode] = {
     HostAgentErrorReason.CAPACITY_MEMORY: grpc.StatusCode.RESOURCE_EXHAUSTED,
@@ -594,7 +594,9 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                 for frame in request_iterator:
                     conn.sendall(frame.data)
             except (OSError, grpc.RpcError):
-                conn.close()
+                # The relay loop below owns the socket and closes it. A close
+                # here would not wake its recv and would make hang_up fail.
+                hang_up()
 
         threading.Thread(target=upload, daemon=True).start()
         try:

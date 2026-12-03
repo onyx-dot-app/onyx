@@ -97,3 +97,10 @@ func matchesKey(line, key string, matchCommented bool) bool {
 	rest = strings.TrimLeft(rest, " ")
 	return rest != line && strings.HasPrefix(rest, key+"=")
 }
+
+// UnsetVar deletes every uncommented `KEY=` line.
+func UnsetVar(content, key string) string {
+	lines := strings.Split(content, "\n")
+	kept := slices.DeleteFunc(lines, func(line string) bool { return matchesKey(line, key, false) })
+	return strings.Join(kept, "\n")
+}

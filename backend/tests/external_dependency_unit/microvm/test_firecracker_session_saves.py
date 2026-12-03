@@ -37,20 +37,20 @@ from onyx.microvm.registry import (
     is_node_draining,
     set_node_draining,
 )
-from onyx.server.features.build.sandbox import daemon_harness, harness_factory
-from onyx.server.features.build.sandbox.firecracker import (
+from onyx.server.features.sandbox import daemon_harness, harness_factory
+from onyx.server.features.sandbox.firecracker import (
     harness_state,
     session_saves,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.models import ExecSessionRecord
-from onyx.server.features.build.sandbox.firecracker.session_saves import (
+from onyx.server.features.sandbox.firecracker.models import ExecSessionRecord
+from onyx.server.features.sandbox.firecracker.session_saves import (
     BackgroundIdleStop,
     SessionArchiveStore,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     ExecCapReachedError,
     ExecSessionEndedError,
     HarnessSandboxError,

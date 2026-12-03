@@ -576,6 +576,8 @@ class QuestionAnsweredVia(str, PyEnum):
 class ScheduledTaskStatus(str, PyEnum):
     ACTIVE = "ACTIVE"
     PAUSED = "PAUSED"
+    # The rule has no more fires (COUNT or UNTIL). The task keeps its runs.
+    COMPLETED = "COMPLETED"
 
 
 class ScheduledTaskRunStatus(str, PyEnum):
@@ -652,10 +654,6 @@ class SandboxStatus(str, PyEnum):
         """Check if sandbox is in a terminal state."""
         return self in (SandboxStatus.TERMINATED, SandboxStatus.FAILED)
 
-    def is_sleeping(self) -> bool:
-        """Check if sandbox is sleeping (pod terminated but can be restored)."""
-        return self == SandboxStatus.SLEEPING
-
 
 class ExternalAppType(str, PyEnum):
     """Discriminator for the External Apps OAuth dispatch layer.
@@ -720,7 +718,6 @@ class GatedAppKind(str, PyEnum):
 
 class PatType(str, PyEnum):
     USER = "USER"
-    CRAFT = "CRAFT"
 
 
 class ArtifactType(str, PyEnum):
@@ -1136,6 +1133,8 @@ class IntegrationAuthMethod(str, PyEnum):
     # Onyx sends the user's own Onyx login token.
     ONYX_LOGIN = "onyx_login"
     MANAGED = "managed"
+    # Onyx gets its own token with the OAuth client credentials grant.
+    CLIENT_CREDENTIALS = "client_credentials"
 
 
 class IntegrationActionSource(str, PyEnum):
@@ -1207,3 +1206,25 @@ class ConnectorEventStatus(str, PyEnum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+class UsageType(str, PyEnum):
+    """What a tenant usage limit counts."""
+
+    LLM_COST = "llm_cost_cents"
+    CHUNKS_INDEXED = "chunks_indexed"
+    API_CALLS = "api_calls"
+    NON_STREAMING_API_CALLS = "non_streaming_api_calls"
+    # Images the chat image tool generated for one user.
+    IMAGE_GENERATIONS = "image_generations"
+
+
+class WindowAnchor(str, PyEnum):
+    """What a limit's periods follow."""
+
+    # The same periods for every tenant. With the default
+    # USAGE_LIMIT_WINDOW_SECONDS, the calendar week from Monday 00:00 UTC.
+    CALENDAR = "calendar"
+    # Periods start at the tenant's trial start. With a 7-day length: days 1-7,
+    # then days 8-14, and so on. With no length: one period for the whole trial.
+    TENANT_START = "tenant_start"

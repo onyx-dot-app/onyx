@@ -97,9 +97,9 @@ def revalidate_message_from_original(
 ) -> ChatCompletionMessage:
     """Rebuild a mutated message using the original BaseModel type.
 
-    Some providers need to add cache metadata to messages. Re-run validation against
-    the original message's Pydantic class so union discrimination (by role) stays
-    intact.
+    Continuation merges suffix content into the last prefix message as a dict.
+    Re-run validation against the original message's Pydantic class so union
+    discrimination (by role) stays intact.
     """
     return type(original).model_validate(mutated)
 

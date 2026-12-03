@@ -16,17 +16,20 @@ from kubernetes import client, watch
 from kubernetes.client.rest import ApiException
 from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
+from onyx.configs.sandbox_configs import SANDBOX_NAMESPACE
 from onyx.sandbox_proxy.sandbox_identity.models import SandboxIdentity
 from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIPLookup
-from onyx.server.features.build.configs import SANDBOX_NAMESPACE
-from onyx.server.features.build.sandbox.kubernetes.k8s_client import build_core_v1_api
-from onyx.server.features.build.sandbox.labels import (
+from onyx.server.features.sandbox.kubernetes.k8s_client import build_core_v1_api
+from onyx.server.features.sandbox.labels import (
     LABEL_K8S_COMPONENT,
     LABEL_K8S_COMPONENT_SANDBOX,
     LABEL_K8S_MANAGED_BY,
     LABEL_K8S_MANAGED_BY_ONYX,
     LABEL_SANDBOX_ID,
+    LABEL_SANDBOX_KIND,
     LABEL_TENANT_ID,
+    SANDBOX_KIND_HARNESS,
+    is_harness_resource,
 )
 from onyx.utils.logger import setup_logger
 
@@ -52,6 +55,8 @@ _SANDBOX_POD_SELECTOR = ",".join(
     [
         f"{LABEL_K8S_COMPONENT}={LABEL_K8S_COMPONENT_SANDBOX}",
         f"{LABEL_K8S_MANAGED_BY}={LABEL_K8S_MANAGED_BY_ONYX}",
+        # Pods without it are leftover Craft sandboxes: no egress identity.
+        f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}",
     ]
 )
 
@@ -71,6 +76,8 @@ def _identity_from_pod(pod: client.V1Pod) -> SandboxIdentity | None:
     # Re-check managed-by even though the selector filters it, so loosening the
     # selector later can't enable label spoofing.
     if labels.get(LABEL_K8S_MANAGED_BY) != LABEL_K8S_MANAGED_BY_ONYX:
+        return None
+    if not is_harness_resource(labels):
         return None
     sandbox_id_raw = labels.get(LABEL_SANDBOX_ID)
     tenant_id = labels.get(LABEL_TENANT_ID)

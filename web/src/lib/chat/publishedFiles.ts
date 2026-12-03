@@ -6,7 +6,7 @@ import {
 import type { BackendChatSession } from "@/app/app/types";
 import type { MessageTreeState } from "@/app/app/services/messageTree";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 const publishedFileReads = new WeakMap<Packet[], CachedRead<PublishedFile[]>>();
 const PUBLISH_END_PACKETS: ReadonlySet<string> = new Set([

@@ -9,7 +9,7 @@ import {
   SvgQuestionMarkSmall,
 } from "@opal/icons";
 import { SourceIcon } from "@/components/SourceIcon";
-import { WebResultIcon } from "@/components/WebResultIcon";
+import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { timeAgo } from "@opal/time";
 import { useLocale } from "next-intl";

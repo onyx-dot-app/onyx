@@ -170,7 +170,12 @@ Agent (history, checkpoint, tools, feature, on_drained)
   of the call that started it (`agents/tool_execution.py:_NestedCallGate`).
 - `backend/onyx/agents/runtime.py:_compact_context` fits each request before the
   model call: it applies the saved checkpoint and summarizes through
-  `agents/compaction.py:compact_history` above the trigger. If the summary
+  `agents/compaction.py:compact_history` above the trigger. `compact_history`
+  selects the cutoff once, then asks for the summary with the cacheable prefix
+  of the step request plus one instruction message, so the provider reads the
+  cache. When that request does not apply or gives no usable summary
+  (`agents/compaction.py:_summarize_from_step_request`; `agents/README.md`,
+  "Compaction", lists the conditions), it uses transcript batches. If the summary
   fails while the request still fits the input limit, it sends the request
   unchanged. `_truncate_context` runs only when the request, or the summarized
   request, does not fit. It runs for every agent, child and model of a turn. A

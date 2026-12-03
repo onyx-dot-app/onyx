@@ -6,7 +6,10 @@ import {
   fireEvent,
   render as renderView,
   waitFor,
+  within,
 } from "@testing-library/react-native";
+import { PortalHost } from "@rn-primitives/portal";
+import { StyleSheet } from "react-native";
 
 import { postApprovalDecision } from "@/api/chat/approvals";
 import { ApiError } from "@/api/errors";
@@ -25,11 +28,17 @@ import {
 } from "@/chat/toolApprovals";
 import { MessageRow } from "@/components/chat/MessageRow";
 import { ToolApprovalCard } from "@/components/chat/ToolApprovalCard";
+import SvgArrowRight from "@/icons/arrow-right";
+import SvgPlug from "@/icons/plug";
+import SvgGmail from "@/logos/gmail";
+import SvgGoogleCalendar from "@/logos/google-calendar";
 import {
   recoverChatSession,
   watchBackgroundAgents,
 } from "@/hooks/useChatSessionController";
 import { useChatSessionStore } from "@/state/chatSessionStore";
+import { useSession } from "@/state/session";
+import { openUrl } from "@/chat/openSource";
 
 jest.mock("@/api/chat/approvals", () => ({ postApprovalDecision: jest.fn() }));
 jest.mock("@/hooks/useChatSessionController", () => ({
@@ -39,6 +48,10 @@ jest.mock("@/hooks/useChatSessionController", () => ({
 // These reach native modules that jest cannot load.
 jest.mock("@/state/storage");
 jest.mock("@/components/chat/StreamingMarkdown", () => ({}));
+jest.mock("@/chat/openSource", () => ({ openUrl: jest.fn() }));
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 
 const postMock = postApprovalDecision as unknown as Mock<
   (
@@ -64,6 +77,7 @@ function render(element: ReactElement) {
   return renderView(
     <QueryClientProvider client={new QueryClient()}>
       {element}
+      <PortalHost />
     </QueryClientProvider>,
   );
 }
@@ -93,6 +107,25 @@ describe("ToolApprovalCard", () => {
       ),
     ).toBeTruthy();
     expect(view.getByLabelText("Reject this action")).toBeTruthy();
+  });
+
+  it("shows the headline and arguments without bidi controls", () => {
+    const view = render(
+      <ToolApprovalCard
+        approval={{
+          turnIndex: 0,
+          request: {
+            ...request,
+            display_name: "Look\u202Eup",
+            arguments: { "qu\u2066ery": "wea\u200Fther" },
+          },
+          status: "pending",
+        }}
+      />,
+    );
+    expect(view.getByText("Approval requested: Lookup")).toBeTruthy();
+    expect(view.getByText("query")).toBeTruthy();
+    expect(view.getByText("weather")).toBeTruthy();
   });
 
   it("offers no approval for the chat when the action asks each time", () => {
@@ -256,6 +289,427 @@ describe("ToolApprovalCard", () => {
       view.getByLabelText("Reject this action").props.accessibilityState
         .disabled,
     ).toBe(false);
+  });
+});
+
+describe("ToolApprovalCard scheduled task approvals", () => {
+  const task = {
+    kind: "scheduled_task_create",
+    name: "Daily digest",
+    prompt: "Summarize my unread mail.",
+    schedule: "Every day at 9:00 AM",
+    editor_state: null,
+    timezone: "America/New_York",
+    next_runs: ["2026-12-03T14:00:00Z", "2026-12-04T14:00:00Z"],
+    integrations: [
+      {
+        id: 1,
+        name: "Gmail",
+        app_type: "GMAIL",
+        needs_sign_in: false,
+      },
+      {
+        id: 2,
+        name: "Linear",
+        app_type: null,
+        needs_sign_in: true,
+      },
+      {
+        id: 3,
+        name: "Team calendar",
+        app_type: "GOOGLE_CALENDAR",
+        needs_sign_in: false,
+      },
+    ],
+    skills: [
+      {
+        id: "0b6c1f0e-4d2a-4f4b-9a51-6a3c2f0d9e11",
+        source: "builtin",
+        name: "triage",
+        description: "Sorts mail",
+      },
+      {
+        id: "7e2a9c4d-1b3f-4e5a-8c6d-2f9b0a1e3c47",
+        source: "custom",
+        name: "digest",
+        description: null,
+      },
+    ],
+  };
+  const resume = {
+    ...task,
+    kind: "scheduled_task_resume",
+    task_id: "8d3f2c1e-5b7a-4c2d-9e6f-0a1b2c3d4e5f",
+  };
+  const longPrompt =
+    "Read every support channel and group the tickets. ".repeat(4);
+
+  function taskApproval(
+    args: Record<string, unknown>,
+    status: ApprovalStatus = "pending",
+    toolName = args.kind === "scheduled_task_resume"
+      ? "automations_update"
+      : "CronCreate",
+  ): ToolApproval {
+    return {
+      turnIndex: 0,
+      request: {
+        ...request,
+        tool_name: toolName,
+        display_name: "Create the scheduled task “Daily digest”",
+        can_approve_for_chat: false,
+        arguments: args,
+      },
+      status,
+    };
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useToolApprovalUi.setState({ localStatuses: new Map(), nudgeSeq: 0 });
+    useSession.setState({ serverUrl: "https://onyx.example.com" });
+  });
+
+  it("shows a compact card: title, schedule, prompt, and the meta line by the buttons", () => {
+    const view = render(<ToolApprovalCard approval={taskApproval(task)} />);
+
+    // The prompt names a new task, so the title does not.
+    expect(view.getByText("Create scheduled task")).toBeTruthy();
+    expect(
+      view.getByText("Every day at 9:00 AM · America/New_York"),
+    ).toBeTruthy();
+    expect(view.queryByText(/Daily digest/)).toBeNull();
+    // The header names the schedule for a screen reader too.
+    expect(
+      view.getByLabelText(
+        "Create scheduled task. Every day at 9:00 AM · America/New_York",
+      ),
+    ).toBeTruthy();
+    const integrations = view.getByLabelText("3 integrations, 1 need sign-in");
+    for (const logo of [SvgGmail, SvgPlug, SvgGoogleCalendar]) {
+      expect(within(integrations).UNSAFE_getByType(logo)).toBeTruthy();
+    }
+    expect(view.getByLabelText("2 skills")).toBeTruthy();
+    expect(view.getByText("Summarize my unread mail.")).toBeTruthy();
+    expect(view.getByText("Create")).toBeTruthy();
+    expect(view.getByText("Reject")).toBeTruthy();
+    for (const gone of [
+      "Approve for this chat",
+      "Next run",
+      "Open task",
+      "kind",
+      "Each run sends the prompt to a new chat with the default agent.",
+    ]) {
+      expect(view.queryByText(gone)).toBeNull();
+    }
+  });
+
+  it("lists the integrations by name, with their sign-in state", () => {
+    const view = render(<ToolApprovalCard approval={taskApproval(task)} />);
+    expect(view.queryByText("Gmail")).toBeNull();
+
+    fireEvent.press(view.getByLabelText("3 integrations, 1 need sign-in"));
+
+    expect(view.getByText("Integrations")).toBeTruthy();
+    for (const name of ["Gmail", "Linear", "Team calendar"]) {
+      expect(view.getByText(name)).toBeTruthy();
+    }
+    expect(view.getByText("Linear needs sign-in.")).toBeTruthy();
+    expect(view.queryByText("Gmail needs sign-in.")).toBeNull();
+    expect(view.queryByText(/allow/)).toBeNull();
+  });
+
+  it("lists the skills with their descriptions", () => {
+    const consoleError = jest.spyOn(console, "error");
+    const view = render(
+      <ToolApprovalCard
+        approval={taskApproval({
+          ...task,
+          // A built-in and a custom skill can share a name.
+          skills: [
+            ...task.skills,
+            { ...task.skills[1], id: "x", name: "triage" },
+          ],
+        })}
+      />,
+    );
+
+    fireEvent.press(view.getByLabelText("3 skills"));
+
+    expect(view.getByText("Skills")).toBeTruthy();
+    expect(view.getByText("Sorts mail")).toBeTruthy();
+    expect(view.getByText("digest")).toBeTruthy();
+    expect(view.getAllByText("triage")).toHaveLength(2);
+    expect(
+      consoleError.mock.calls.some((call) =>
+        String(call[0]).includes("same key"),
+      ),
+    ).toBe(false);
+    consoleError.mockRestore();
+  });
+
+  // The layouts that the two-line preview and the hidden full copy of the prompt report, for a
+  // prompt of this many 16pt lines.
+  function layOutPrompt(view: ReturnType<typeof render>, lineCount: number) {
+    const [preview, full] = view.getAllByTestId(/^scheduled-task-prompt/, {
+      includeHiddenElements: true,
+    });
+    fireEvent(preview, "layout", {
+      nativeEvent: { layout: { height: 16 * Math.min(lineCount, 2) } },
+    });
+    fireEvent(full, "layout", {
+      nativeEvent: { layout: { height: 16 * lineCount } },
+    });
+  }
+
+  it("expands only the prompt", () => {
+    const view = render(
+      <ToolApprovalCard
+        approval={taskApproval({ ...task, prompt: longPrompt })}
+      />,
+    );
+    layOutPrompt(view, 4);
+    const prompt = view.getByText(longPrompt.trimEnd(), { exact: false });
+    expect(prompt.props.numberOfLines).toBe(2);
+
+    fireEvent.press(view.getByText("Show more"));
+
+    expect(prompt.props.numberOfLines).toBeUndefined();
+    expect(view.getByText("Show less")).toBeTruthy();
+    // The rest of the card stays as it was.
+    expect(view.getByLabelText("3 integrations, 1 need sign-in")).toBeTruthy();
+  });
+
+  it("shows the prompt, then the integrations and skills in the footer before the buttons", () => {
+    const view = render(<ToolApprovalCard approval={taskApproval(task)} />);
+    const tree = JSON.stringify(view.toJSON());
+    expect(tree.indexOf("Summarize my unread mail.")).toBeLessThan(
+      tree.indexOf("3 integrations"),
+    );
+    expect(tree.indexOf("2 skills")).toBeLessThan(tree.indexOf('Create"'));
+    const footer = view.getByTestId("tool-approval-footer");
+    expect(
+      within(footer).getByLabelText("3 integrations, 1 need sign-in"),
+    ).toBeTruthy();
+    expect(within(footer).getByLabelText("2 skills")).toBeTruthy();
+    expect(within(footer).getByText("Create")).toBeTruthy();
+  });
+
+  it("gives each meta line part a 44pt touch target", () => {
+    const view = render(<ToolApprovalCard approval={taskApproval(task)} />);
+    for (const label of ["3 integrations, 1 need sign-in", "2 skills"]) {
+      const style = StyleSheet.flatten(view.getByLabelText(label).props.style);
+      expect(style.minHeight).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  it("offers no Show more for a prompt that fits in two lines", () => {
+    const view = render(<ToolApprovalCard approval={taskApproval(task)} />);
+    layOutPrompt(view, 2);
+    expect(view.queryByText("Show more")).toBeNull();
+  });
+
+  it("offers Show more for a short prompt that wraps past two lines", () => {
+    const view = render(
+      <ToolApprovalCard
+        approval={taskApproval({
+          ...task,
+          prompt: "每天早上总结我的未读邮件，并按客户和紧急程度分组。",
+        })}
+      />,
+    );
+    layOutPrompt(view, 3);
+    expect(view.getByText("Show more")).toBeTruthy();
+  });
+
+  it.each([task, resume])(
+    "names a failed integration lookup ($kind)",
+    (args) => {
+      const view = render(
+        <ToolApprovalCard
+          approval={taskApproval({ ...args, integrations: null })}
+        />,
+      );
+      expect(view.getByText("Could not load the integrations")).toBeTruthy();
+      expect(view.queryByLabelText(/integrations?,|integrations?$/)).toBeNull();
+    },
+  );
+
+  it("names a failed skill lookup and leaves out an empty list", () => {
+    const empty = render(
+      <ToolApprovalCard
+        approval={taskApproval({ ...task, integrations: [], skills: null })}
+      />,
+    );
+    expect(empty.queryByText(/integration/i)).toBeNull();
+    expect(empty.getByText("Could not load the skills")).toBeTruthy();
+    empty.unmount();
+
+    const noSkills = render(
+      <ToolApprovalCard approval={taskApproval({ ...task, skills: [] })} />,
+    );
+    expect(
+      noSkills.getByLabelText("3 integrations, 1 need sign-in"),
+    ).toBeTruthy();
+    expect(noSkills.queryByText(/skill/i)).toBeNull();
+  });
+
+  it("asks to resume a paused task and links to its page", async () => {
+    postMock.mockResolvedValue({
+      decision: "APPROVED",
+      decided_via: "USER",
+      continuation: null,
+    });
+    const view = render(<ToolApprovalCard approval={taskApproval(resume)} />);
+
+    expect(view.getByText("Resume scheduled task")).toBeTruthy();
+    // A resume names its task in the subtitle, which wraps so that the time zone stays.
+    expect(
+      view.getByText("Daily digest · Every day at 9:00 AM · America/New_York")
+        .props.numberOfLines,
+    ).toBeUndefined();
+    expect(view.queryByText("Create")).toBeNull();
+    // The link sits with the skills, before the buttons.
+    const tree = JSON.stringify(view.toJSON());
+    expect(tree.indexOf("2 skills")).toBeLessThan(tree.indexOf("Open task"));
+    expect(tree.indexOf("Open task")).toBeLessThan(tree.indexOf('Resume"'));
+    expect(
+      within(view.getByTestId("tool-approval-footer")).getByText("Open task"),
+    ).toBeTruthy();
+    expect(view.queryByText("Approve for this chat")).toBeNull();
+
+    // A 44pt touch target; the button's Pressable takes the class.
+    const openTask = view.getByRole("button", { name: "Open task" });
+    expect(openTask.props.className).toContain("min-h-44");
+    expect(within(openTask).UNSAFE_getByType(SvgArrowRight)).toBeTruthy();
+
+    fireEvent.press(view.getByText("Open task"));
+    expect(openUrl).toHaveBeenCalledWith(
+      "https://onyx.example.com/app/scheduled-tasks/8d3f2c1e-5b7a-4c2d-9e6f-0a1b2c3d4e5f",
+    );
+
+    fireEvent.press(view.getByLabelText("Resume this scheduled task"));
+    await waitFor(() =>
+      expect(useToolApprovalUi.getState().localStatuses.get("a1")).toBe(
+        "approved",
+      ),
+    );
+    expect(postMock).toHaveBeenCalledWith("a1", "approve_once");
+  });
+
+  it("Create approves the request once", async () => {
+    postMock.mockResolvedValue({
+      decision: "APPROVED",
+      decided_via: "USER",
+      continuation: null,
+    });
+    const view = render(<ToolApprovalCard approval={taskApproval(task)} />);
+
+    fireEvent.press(view.getByLabelText("Create this scheduled task"));
+
+    await waitFor(() =>
+      expect(useToolApprovalUi.getState().localStatuses.get("a1")).toBe(
+        "approved",
+      ),
+    );
+    expect(postMock).toHaveBeenCalledWith("a1", "approve_once");
+  });
+
+  it("opens the compact summary from the decided record", () => {
+    const view = render(
+      <ToolApprovalCard approval={taskApproval(task, "approved")} />,
+    );
+    const record = view.getByLabelText("Approved: Create scheduled task");
+    expect(view.queryByText("Summarize my unread mail.")).toBeNull();
+
+    fireEvent.press(record);
+
+    expect(
+      view.getByText("Every day at 9:00 AM · America/New_York"),
+    ).toBeTruthy();
+    expect(view.getByLabelText("2 skills")).toBeTruthy();
+    expect(view.getByText("Summarize my unread mail.")).toBeTruthy();
+    expect(view.queryByText("Create")).toBeNull();
+  });
+
+  it("keeps the task link in the record of a resume request", () => {
+    const view = render(
+      <ToolApprovalCard approval={taskApproval(resume, "approved")} />,
+    );
+    fireEvent.press(view.getByLabelText("Approved: Resume scheduled task"));
+
+    fireEvent.press(view.getByText("Open task"));
+    expect(openUrl).toHaveBeenCalledWith(
+      "https://onyx.example.com/app/scheduled-tasks/8d3f2c1e-5b7a-4c2d-9e6f-0a1b2c3d4e5f",
+    );
+  });
+
+  it("shows the task's strings without bidi controls", () => {
+    const view = render(
+      <ToolApprovalCard
+        approval={taskApproval({
+          ...resume,
+          name: "Daily\u202E digest",
+          prompt: "Summarize\u2066 my unread mail.",
+        })}
+      />,
+    );
+    expect(
+      view.getByText("Daily digest · Every day at 9:00 AM · America/New_York"),
+    ).toBeTruthy();
+    expect(view.getByText("Summarize my unread mail.")).toBeTruthy();
+  });
+
+  it.each<[string, Record<string, unknown>, string | undefined]>([
+    ["another kind", { ...task, kind: "artifact_delete" }, undefined],
+    ["a missing prompt", { ...task, prompt: undefined }, undefined],
+    [
+      "a malformed integration",
+      { ...task, integrations: [{ id: 1 }] },
+      undefined,
+    ],
+    [
+      "a skill with no id",
+      { ...task, skills: [{ ...task.skills[0], id: undefined }] },
+      undefined,
+    ],
+    ["next runs that are not strings", { ...task, next_runs: [1] }, undefined],
+    [
+      "a next run that is not an instant",
+      { ...task, next_runs: ["soon"] },
+      undefined,
+    ],
+    [
+      "a time zone the device does not know",
+      { ...task, timezone: "Mars/Olympus" },
+      undefined,
+    ],
+    [
+      "a resume with no task id",
+      { ...task, kind: "scheduled_task_resume" },
+      undefined,
+    ],
+    [
+      "a resume whose task id is not a UUID",
+      { ...resume, task_id: "../admin" },
+      undefined,
+    ],
+    // Only the scheduled task tools get the task card, so Create cannot approve another tool.
+    ["a task payload from another tool", task, "mcp_create_task"],
+    ["a create payload from the update tool", task, "automations_update"],
+    ["a resume payload from a create tool", resume, "automations_create"],
+  ])("shows the generic card for %s", (_, args, toolName) => {
+    const view = render(
+      <ToolApprovalCard approval={taskApproval(args, "pending", toolName)} />,
+    );
+
+    expect(
+      view.getByText(
+        "Approval requested: Create the scheduled task “Daily digest”",
+      ),
+    ).toBeTruthy();
+    expect(view.getByText("kind")).toBeTruthy();
+    expect(view.getByText("Approve once")).toBeTruthy();
   });
 });
 

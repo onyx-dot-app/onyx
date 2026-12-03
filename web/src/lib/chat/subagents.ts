@@ -44,6 +44,8 @@ interface SubagentNavigation {
   shownId: string | null;
   /** Shows a subagent of the open chat in the main view. */
   open: (agent: Pick<ChatSubagent, "id">) => void;
+  /** The chat URL for an agent, or for the root chat when the ID is null. */
+  hrefFor: (agentId: string | null) => `?${string}`;
   /** Shows the open chat again. */
   openParent: () => void;
 }
@@ -52,16 +54,17 @@ interface SubagentNavigation {
 export function useSubagentNavigation(): SubagentNavigation {
   const navigation = useNavigation();
   const searchParams = useSearchParams();
-  const go = (agentId: string | null) => {
+  const hrefFor = (agentId: string | null): `?${string}` => {
     const params = new URLSearchParams(searchParams?.toString() ?? "");
     if (agentId === null) params.delete(SEARCH_PARAM_NAMES.SUBAGENT_ID);
     else params.set(SEARCH_PARAM_NAMES.SUBAGENT_ID, agentId);
-    navigation.go(`?${params.toString()}`, { shallow: true });
+    return `?${params.toString()}`;
   };
   return {
+    hrefFor,
     shownId: searchParams?.get(SEARCH_PARAM_NAMES.SUBAGENT_ID) ?? null,
-    open: (agent) => go(agent.id),
-    openParent: () => go(null),
+    open: (agent) => navigation.go(hrefFor(agent.id), { shallow: true }),
+    openParent: () => navigation.go(hrefFor(null), { shallow: true }),
   };
 }
 

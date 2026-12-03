@@ -21,7 +21,6 @@ const mockPush = jest.fn();
 const mockReplace = jest.fn();
 let mockGlobalHolder = true;
 let mockScopedManager = false;
-let mockCraftAvailable = true;
 const mockProbe = jest.fn();
 
 jest.mock("next/navigation", () => ({
@@ -38,7 +37,7 @@ jest.mock("@/lib/permissions/hooks", () => ({
   }),
 }));
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ onyx_craft_available: mockCraftAvailable }),
+  useSettings: () => ({}),
 }));
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
@@ -78,7 +77,6 @@ beforeEach(() => {
   mockProbe.mockReset();
   mockGlobalHolder = true;
   mockScopedManager = false;
-  mockCraftAvailable = true;
 });
 afterEach(() => jest.restoreAllMocks());
 

@@ -142,7 +142,9 @@ rolls back everything, including the linked row, on failure.
 6. `tts-activation-needs-models` **TTS activation needs TTS models.**
    `server/manage/voice/api.py:_validate_tts_activation_supported` rejects a provider whose
    `get_available_tts_models()` is empty. Zoom is STT only. The factory does not
-   stop this. The activation check does.
+   stop this. The activation check does. A TTS model override is passed to the
+   factory before any default or model change is persisted. Failed candidate
+   validation rolls back the transaction without changing the stored row.
 7. `session-limit-fails-fast` **A session limit fails fast.**
    `redis/redis_pool.py:VoiceSessionLimitExceeded` stops the session before the provider is called.
    REST returns `RATE_LIMITED`. The WebSocket sends an error frame. It is not a

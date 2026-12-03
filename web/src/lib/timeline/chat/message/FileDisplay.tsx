@@ -1,13 +1,11 @@
 "use client";
 
-import { ReactNode, useMemo, useState } from "react";
+import { ReactNode, useState } from "react";
 import { cn } from "@opal/utils";
-import { useCreateModal } from "@opal/components";
 import { ChatFileType, FileDescriptor } from "@/app/app/types";
 import Attachment from "@/refresh-components/Attachment";
 import { InMessageImage } from "@/app/app/components/files/images/InMessageImage";
 import SpreadsheetContent from "@/components/tools/SpreadsheetContent";
-import PreviewModal from "@/sections/modals/PreviewModal";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import ExpandableContentWrapper from "@/components/tools/ExpandableContentWrapper";
 
@@ -19,6 +17,8 @@ interface FileContainerProps {
 
 interface FileDisplayProps {
   files: FileDescriptor[];
+  // Opens a text file's preview, such as in the chat's right panel
+  setPresentingDocument: (document: MinimalOnyxDocument) => void;
 }
 
 function FileContainer({ children, className, id }: FileContainerProps) {
@@ -32,12 +32,11 @@ function FileContainer({ children, className, id }: FileContainerProps) {
   );
 }
 
-export default function FileDisplay({ files }: FileDisplayProps) {
+export default function FileDisplay({
+  files,
+  setPresentingDocument,
+}: FileDisplayProps) {
   const [close, setClose] = useState(true);
-  const [previewingFile, setPreviewingFile] = useState<FileDescriptor | null>(
-    null
-  );
-  const previewModal = useCreateModal();
   const textFiles = files.filter(
     (file) =>
       file.type === ChatFileType.PLAIN_TEXT ||
@@ -48,37 +47,20 @@ export default function FileDisplay({ files }: FileDisplayProps) {
     (file) => file.type === ChatFileType.TABULAR
   );
 
-  // Stable per file: PreviewModal refetches when this object changes, which
-  // would reload the closing card on every rerender.
-  const presentingDocument = useMemo<MinimalOnyxDocument>(
-    () => ({
-      document_id: previewingFile?.id ?? "",
-      semantic_identifier: previewingFile?.name ?? "",
-    }),
-    [previewingFile]
-  );
-
   return (
     <>
-      <previewModal.Provider>
-        {previewingFile && (
-          <PreviewModal
-            presentingDocument={presentingDocument}
-            onClose={() => previewModal.toggle(false)}
-          />
-        )}
-      </previewModal.Provider>
-
       {textFiles.length > 0 && (
         <FileContainer id="onyx-file">
           {textFiles.map((file) => (
             <Attachment
               key={file.id}
               fileName={file.name || file.id}
-              open={() => {
-                setPreviewingFile(file);
-                previewModal.toggle(true);
-              }}
+              open={() =>
+                setPresentingDocument({
+                  document_id: file.id,
+                  semantic_identifier: file.name ?? null,
+                })
+              }
             />
           ))}
         </FileContainer>

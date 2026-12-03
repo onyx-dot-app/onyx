@@ -374,7 +374,7 @@ def _handle_anthropic_call(
         request=request,
         provider=provider,
         model_config=provider.model_configurations[0],
-        flow=LLMFlow.CRAFT_LLM_GENERATION,
+        flow=LLMFlow.LLM_GATEWAY,
     )
 
 
@@ -557,7 +557,7 @@ def _anthropic_stream_events(
                 gateway_api._anthropic_stream_worker,
                 {
                     "llm": llm,
-                    "flow": LLMFlow.CRAFT_LLM_GENERATION,
+                    "flow": LLMFlow.LLM_GATEWAY,
                     "messages": [UserMessage(content="hi")],
                     "tools": tools,
                     "tool_choice": None,

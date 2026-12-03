@@ -1,20 +1,15 @@
 import useSWR, { SWRConfig } from "swr";
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
-import {
-  usePluginBulkSelection,
-  usePluginEnablement,
-} from "@/lib/skills/hooks";
+import { usePluginBulkSelection } from "@/lib/skills/hooks";
 import type { CustomSkill, SkillsList } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { toast } from "@opal/layouts";
 
 const mockBulkUpdateSkills = jest.fn();
-const mockSetSkillEnabled = jest.fn();
 jest.mock("@/lib/skills/api", () => ({
   ...jest.requireActual("@/lib/skills/api"),
   bulkUpdateSkills: (...args: unknown[]) => mockBulkUpdateSkills(...args),
-  setSkillEnabled: (...args: unknown[]) => mockSetSkillEnabled(...args),
 }));
 jest.mock("@/lib/skills/cache", () => ({
   refreshSkillListsChecked: () => Promise.resolve(true),
@@ -57,10 +52,6 @@ function Harness({ items }: { items: CustomSkill[] }) {
         select locked
       </button>
       <button onClick={() => void bulk.run("enable")}>run enable</button>
-      <button onClick={() => bulk.select(new Set(items.map(({ id }) => id)))}>
-        select all
-      </button>
-      <button onClick={() => void bulk.run("disable")}>run disable</button>
       <p data-testid="delete-open">{String(bulk.deleteModal.isOpen)}</p>
       <p data-testid="selection">{[...bulk.selectedIds].join(",")}</p>
       <p data-testid="busy">{String(bulk.busy)}</p>
@@ -256,156 +247,4 @@ test("a bulk enable of only locked plugins sends nothing and says so", async () 
   );
   expect(mockBulkUpdateSkills).not.toHaveBeenCalled();
   info.mockRestore();
-});
-
-test("a bulk disable also sends a plugin that shows off but is saved on", async () => {
-  mockBulkUpdateSkills.mockResolvedValue({
-    succeeded: [target.id, "loser"],
-    failed: [],
-  });
-  const loser = customFixture({
-    id: "loser",
-    name: "loser",
-    enabled: false,
-    name_held_by: ["target"],
-  });
-  const available = customFixture({
-    id: "available",
-    name: "available",
-    enabled: false,
-  });
-  const user = setupUser();
-  render(<Harness items={[target, loser, available]} />);
-
-  await user.click(screen.getByRole("button", { name: "select all" }));
-  await user.click(screen.getByRole("button", { name: "run disable" }));
-
-  await waitFor(() =>
-    expect(mockBulkUpdateSkills).toHaveBeenCalledWith({
-      action: "disable",
-      skill_ids: [target.id, "loser"],
-    })
-  );
-});
-
-function EnablementHarness({ items }: { items: CustomSkill[] }) {
-  const enablement = usePluginEnablement(items, jest.fn());
-  return (
-    <>
-      <button onClick={() => void enablement.setEnabled(items[1]!, true)}>
-        turn on second
-      </button>
-      <p data-testid="switch-open">{String(enablement.switchModal.isOpen)}</p>
-    </>
-  );
-}
-
-test("turning on a skill whose name a required skill holds does not offer a switch", async () => {
-  const error = jest.spyOn(toast, "error");
-  const required = customFixture({
-    id: "required",
-    name: "shared",
-    enabled: true,
-    can_toggle: false,
-    required_for_user: true,
-  });
-  const candidate = customFixture({
-    id: "candidate",
-    name: "shared",
-    enabled: false,
-  });
-  const user = setupUser();
-  render(<EnablementHarness items={[required, candidate]} />);
-
-  await user.click(screen.getByRole("button", { name: "turn on second" }));
-
-  await waitFor(() =>
-    expect(error).toHaveBeenCalledWith(
-      "shared cannot be turned on. A required skill already has this name."
-    )
-  );
-  expect(screen.getByTestId("switch-open")).toHaveTextContent("false");
-  expect(mockSetSkillEnabled).not.toHaveBeenCalled();
-  error.mockRestore();
-});
-
-test("a plugin with another plugin's label turns on without a switch prompt", async () => {
-  mockSetSkillEnabled.mockResolvedValue(
-    customFixture({ id: "candidate", kind: "plugin", enabled: true })
-  );
-  const holder = customFixture({
-    id: "holder",
-    kind: "plugin",
-    name: "shared",
-    enabled: true,
-  });
-  const candidate = customFixture({
-    id: "candidate",
-    kind: "plugin",
-    name: "shared",
-    enabled: false,
-  });
-  const user = setupUser();
-  render(<EnablementHarness items={[holder, candidate]} />);
-
-  await user.click(screen.getByRole("button", { name: "turn on second" }));
-
-  await waitFor(() => expect(mockSetSkillEnabled).toHaveBeenCalled());
-  expect(screen.getByTestId("switch-open")).toHaveTextContent("false");
-});
-
-test("a required plugin with a skill's name does not block the skill", async () => {
-  mockSetSkillEnabled.mockResolvedValue(
-    customFixture({ id: "candidate", name: "shared", enabled: true })
-  );
-  const error = jest.spyOn(toast, "error");
-  const required = customFixture({
-    id: "required",
-    kind: "plugin",
-    name: "shared",
-    enabled: true,
-    can_toggle: false,
-    required_for_user: true,
-  });
-  const candidate = customFixture({
-    id: "candidate",
-    name: "shared",
-    enabled: false,
-  });
-  const user = setupUser();
-  render(<EnablementHarness items={[required, candidate]} />);
-
-  await user.click(screen.getByRole("button", { name: "turn on second" }));
-
-  await waitFor(() => expect(mockSetSkillEnabled).toHaveBeenCalled());
-  expect(error).not.toHaveBeenCalled();
-  error.mockRestore();
-});
-
-test("a required plugin with the same label does not block turning on another", async () => {
-  mockSetSkillEnabled.mockResolvedValue(
-    customFixture({ id: "candidate", kind: "plugin", enabled: true })
-  );
-  const error = jest.spyOn(toast, "error");
-  const required = customFixture({
-    id: "required",
-    kind: "plugin",
-    name: "shared",
-    enabled: true,
-    can_toggle: false,
-    required_for_user: true,
-  });
-  const candidate = customFixture({
-    id: "candidate",
-    kind: "plugin",
-    name: "shared",
-    enabled: false,
-  });
-  const user = setupUser();
-  render(<EnablementHarness items={[required, candidate]} />);
-
-  await user.click(screen.getByRole("button", { name: "turn on second" }));
-
-  expect(error).not.toHaveBeenCalled();
-  error.mockRestore();
 });

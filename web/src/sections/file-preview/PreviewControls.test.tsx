@@ -15,7 +15,7 @@ it("resizes thumbnails with quick pointer release and keyboard limits", async ()
         previewWidth={0}
         hidden={false}
       >
-        {() => <div />}
+        <div />
       </PreviewSidebar>
     </div>
   );
@@ -54,7 +54,7 @@ it("keeps the resized width when thumbnails are hidden and shown", () => {
         previewWidth={0}
         hidden={hidden}
       >
-        {() => <div />}
+        <div />
       </PreviewSidebar>
     </div>
   );

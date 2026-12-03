@@ -174,7 +174,7 @@ def test_search_ui_skips_budget_for_keyword_only_search(
 
 @pytest.mark.parametrize("reply_fails", [False, True])
 def test_slack_bot_replies_with_budget_message_instead_of_answering(
-    db_session: Session, over_budget_user: User, reply_fails: bool
+    over_budget_user: User, reply_fails: bool
 ) -> None:
     persona = MagicMock()
     persona.id = 123
@@ -236,7 +236,6 @@ def test_slack_bot_replies_with_budget_message_instead_of_answering(
             client=client,
             channel="C123",
             logger=MagicMock(),
-            db_session=db_session,
             feedback_reminder_id="scheduled-reminder",
         )
 

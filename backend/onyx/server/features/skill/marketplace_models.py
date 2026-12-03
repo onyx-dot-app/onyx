@@ -16,6 +16,7 @@ from onyx.skills.marketplace.models import (
     MarketplaceEntryStatus,
     MarketplaceReasonCode,
 )
+from onyx.skills.models import PluginUnusedPart
 from onyx.utils.github import GitHubRevision, GitHubSource, parse_github_source
 
 
@@ -86,11 +87,14 @@ class MarketplacePreviewEntry(BaseModel):
     status: MarketplaceEntryStatus
     reason: str | None
     reason_code: MarketplaceReasonCode | None = None
+    unused_parts: list[PluginUnusedPart] = Field(default_factory=list)
     description: str | None = None
     version: str | None = None
     skills: list[MarketplacePreviewSkill] = Field(default_factory=list)
     needs: list[PluginNeedView] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    # The other repository, as owner/repo, of an entry the sync checks.
+    source: str | None = None
 
 
 class MarketplacePreviewResponse(BaseModel):
@@ -134,6 +138,7 @@ class MarketplaceEntryView(BaseModel):
     status: MarketplaceEntryStatus
     reason: str | None
     reason_code: MarketplaceReasonCode | None = None
+    unused_parts: list[PluginUnusedPart] = Field(default_factory=list)
     plugin_id: UUID | None
 
 

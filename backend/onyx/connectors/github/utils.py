@@ -6,10 +6,9 @@ from onyx.access.models import ExternalAccess
 from onyx.configs.app_configs import GITHUB_CONNECTOR_BASE_URL
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.github.models import GitHubRepository
-from onyx.server.security.models import connector_ssrf_enforced
-from onyx.server.security.store import get_security_settings
+from onyx.connectors.outbound_http import validate_connector_url
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import SSRFException
 from onyx.utils.variable_functionality import (
     fetch_versioned_implementation,
     global_version,
@@ -63,16 +62,8 @@ def validate_credential_base_url(base_url: str) -> None:
     When an admin relaxes it, a private Enterprise Server becomes reachable but
     cloud metadata stays blocked.
     """
-    enforced: bool = connector_ssrf_enforced(
-        get_security_settings().ssrf_protection_level
-    )
     try:
-        validate_outbound_http_url(
-            base_url,
-            https_only=True,
-            allow_private_network=not enforced,
-            block_link_local_only=not enforced,
-        )
+        validate_connector_url(base_url, https_only=True)
     except (SSRFException, ValueError) as e:
         raise ConnectorValidationError(
             f"Invalid GitHub Enterprise Server URL '{base_url}': {e}",

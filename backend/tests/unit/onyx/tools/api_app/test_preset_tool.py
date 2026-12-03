@@ -14,6 +14,7 @@ from onyx.external_apps.providers.registry import get_endpoint_catalog
 from onyx.integrations.models import CallCredentials
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
+from onyx.server.security import models as security_models
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.tools.models import CustomToolCallSummary, ToolContext
 from onyx.tools.tool_implementations import http_request
@@ -33,6 +34,7 @@ def _self_hosted(monkeypatch: pytest.MonkeyPatch) -> None:
     settings.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
     monkeypatch.setattr(http_request, "get_security_settings", lambda: settings)
     monkeypatch.setattr(http_request, "MULTI_TENANT", False)
+    monkeypatch.setattr(security_models, "MULTI_TENANT", False)
 
 
 def _tool(

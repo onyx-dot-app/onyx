@@ -164,7 +164,6 @@ for attempt in $(seq 1 "$HELM_ATTEMPTS"); do
   if helm upgrade --install onyx "$CHART_DIR" \
       -n "$NAMESPACE" \
       -f "$VALUES_OVERLAY" \
-      --set-string "configMap.SANDBOX_CONTAINER_IMAGE=${SANDBOX_IMAGE:-onyxdotapp/sandbox:dev}" \
       ${PW_FLAG[@]+"${PW_FLAG[@]}"}; then
     break
   fi

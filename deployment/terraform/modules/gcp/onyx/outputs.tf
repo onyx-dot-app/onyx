@@ -70,7 +70,7 @@ output "gcs_project_id" {
 }
 
 output "sandbox_archive_bucket_name" {
-  description = "Craft sandbox archive bucket. Null unless enable_sandbox_archive_bucket is true."
+  description = "sandbox archive bucket. Null unless enable_sandbox_archive_bucket is true."
   value       = var.enable_sandbox_archive_bucket ? module.gcs_sandbox_archive[0].bucket_name : null
 }
 

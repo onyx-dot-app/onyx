@@ -1,10 +1,10 @@
 ---
 title: "Firecracker Operations"
-description: "Upgrade, drain, rotate, purge, monitor, and troubleshoot Craft Firecracker sandboxes"
+description: "Upgrade, drain, rotate, purge, monitor, and troubleshoot Firecracker sandboxes"
 icon: "wrench"
 ---
 
-This page is for operators who run [Craft on Firecracker](/deployment/kubernetes/craft-firecracker).
+This page is for operators who run [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker).
 It gives the procedures for upgrades, node drains, secret rotation, and data purge, and one runbook for each alert.
 
 The examples use the default names. Change them to match your install:
@@ -272,8 +272,6 @@ the changes after the last save of each session are lost.
 
 The API server deletes the Firecracker data of a session or a user when you delete them in Onyx:
 
-- **Craft session delete.** The API server deletes the saves of the session from the file store,
-  and the session directory on the running microVM. It cancels the commands of the session.
 - **User delete.** The API server stops the microVM of the user. The host agent removes the microVM disk.
   The API server deletes all saves of the user's sandbox from the file store.
 - **Chat retention.** {/* depends: #17841 */} When a session had no activity for the retention window

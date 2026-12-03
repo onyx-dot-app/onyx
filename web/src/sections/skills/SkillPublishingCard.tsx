@@ -43,7 +43,7 @@ function isDefaultAccessPolicy(
 /** The admin skill policies: Publishing, Default access of the Organization
  * library, and Sharing. */
 export default function SkillPublishingCard() {
-  const t = useTranslations("admin.craftPreferences.publishing");
+  const t = useTranslations("admin.skillPublishing");
   const settings = useSettings();
   const policy = settings.plugin_publishing ?? PluginPublishingPolicy.OPEN;
   const sharing = settings.plugin_sharing ?? true;

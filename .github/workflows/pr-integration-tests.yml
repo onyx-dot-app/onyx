@@ -80,23 +80,17 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read # Download test durations from the last main run.
     outputs:
       # A draft PR, or a PR with an open, ready child PR, skips the suite (see
       # .github/actions/stack-position). The path filters of a stacked tip
       # see every change in its stack.
       skip_reason: ${{ steps.stack.outputs.skip_reason }}
-      integration: ${{ github.event_name != 'pull_request' && 'true' || steps.stack.outputs.skip_reason != '' && 'false' || (steps.filter.outputs.integration == 'true' || steps.backend_src.outputs.backend == 'true') && 'true' || 'false' }}
-      gateway: ${{ steps.filter.outputs.gateway || 'true' }}
-      # Live connector suites that this run skips. See the "Pick live connector
-      # suites" step.
-      skipped_connector_suites: ${{ steps.connectors.outputs.skipped }}
-      # The reindex port suite is slow (each test waits for a full re-embed and
-      # swap). PRs run it only for related changes, and main runs skip it; the
-      # daily run and tag runs always include it.
-      reindex_port: ${{ github.event_name == 'pull_request' && steps.filter.outputs.reindex_port || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'false' || 'true' }}
+      integration: ${{ steps.run.outputs.integration }}
+      test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
+      editions: ${{ steps.set-editions.outputs.editions }}
     steps:
       - name: Checkout code
-        if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
@@ -229,32 +223,29 @@ jobs:
           fi
           echo "skipped=${skipped# }" >> "$GITHUB_OUTPUT"
 
-  discover-test-dirs:
-    # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
-    needs: changes
-    if: needs.changes.outputs.integration == 'true'
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    outputs:
-      test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
-      editions: ${{ steps.set-editions.outputs.editions }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
-        with:
-          persist-credentials: false
+      - name: Decide whether the suite runs
+        id: run
+        env:
+          INTEGRATION: ${{ github.event_name != 'pull_request' && 'true' || steps.stack.outputs.skip_reason != '' && 'false' || (steps.filter.outputs.integration == 'true' || steps.backend_src.outputs.backend == 'true') && 'true' || 'false' }}
+          # The reindex port suite is slow (each test waits for a full
+          # re-embed and swap). PRs run it only for related changes, and main
+          # runs skip it; the daily run and tag runs always include it.
+          REINDEX_PORT: ${{ github.event_name == 'pull_request' && steps.filter.outputs.reindex_port || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'false' || 'true' }}
+        run: |
+          echo "integration=$INTEGRATION" >> "$GITHUB_OUTPUT"
+          echo "reindex_port=$REINDEX_PORT" >> "$GITHUB_OUTPUT"
 
       - name: Discover test directories
+        if: steps.run.outputs.integration == 'true'
         id: set-matrix
         env:
-          GATEWAY_CHANGED: ${{ needs.changes.outputs.gateway }}
-          SKIPPED_CONNECTOR_SUITES: ${{ needs.changes.outputs.skipped_connector_suites }}
-          REINDEX_PORT_CHANGED: ${{ needs.changes.outputs.reindex_port }}
+          GATEWAY_CHANGED: ${{ steps.filter.outputs.gateway || 'true' }}
+          SKIPPED_CONNECTOR_SUITES: ${{ steps.connectors.outputs.skipped }}
+          REINDEX_PORT_CHANGED: ${{ steps.run.outputs.reindex_port }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           # Find all leaf-level directories in both test directories.
-          # ``craft`` excluded: needs sandbox infra this lane doesn't set up;
-          tests_dirs=$(find backend/tests/integration/tests -mindepth 1 -maxdepth 1 -type d ! -name "__pycache__" ! -name "mcp" ! -name "no_vectordb" ! -name "migrations" ! -name "craft" ! -name "gateway_clients" ! -name "reindex_port" -exec basename {} \; | sort)
+          tests_dirs=$(find backend/tests/integration/tests -mindepth 1 -maxdepth 1 -type d ! -name "__pycache__" ! -name "mcp" ! -name "no_vectordb" ! -name "migrations" ! -name "gateway_clients" ! -name "reindex_port" -exec basename {} \; | sort)
           if [[ "$GATEWAY_CHANGED" == "true" ]]; then
             tests_dirs="$tests_dirs gateway_clients"
           fi
@@ -262,8 +253,9 @@ jobs:
             tests_dirs="$tests_dirs reindex_port"
           fi
           # The Drive suite creates and deletes a shared drive in the live test
-          # Workspace, so it runs once a day, not on every PR and merge.
-          daily_connector_dirs="google"
+          # Workspace, and the Zendesk suite indexes the live test account, so
+          # they run once a day, not on every PR and merge.
+          daily_connector_dirs="google zendesk"
           connector_dirs=""
           for dir in $(find backend/tests/integration/connector_job_tests -mindepth 1 -maxdepth 1 -type d ! -name "__pycache__" -exec basename {} \; | sort); do
             if [[ " $SKIPPED_CONNECTOR_SUITES $daily_connector_dirs " != *" $dir "* ]]; then
@@ -280,29 +272,49 @@ jobs:
             code_mode_dirs=""
           fi
 
-          # These suites would outlast the slowest connector suite in one job,
-          # so pytest-split runs each one across this many jobs. It balances
-          # the jobs with backend/tests/integration/.test_durations; refresh
-          # that file with `pytest --store-durations` after a suite changes.
-          declare -A splits=([usergroup]=2 [connector]=2 [indexing]=2 [permissions_membership]=2 [reindex_port]=3 [skills]=3 [llm_provider]=2 [query_history]=2)
+          # These suites need their own job setup, so each runs alone:
+          # indexing starts the mock services, cli needs the CLI binary, and
+          # gateway_clients runs its own api_server.
+          solo_dirs="indexing cli gateway_clients reindex_port"
+          declare -A splits=([indexing]=5 [reindex_port]=6)
+          # The other suites run as one pool, and the code mode suites as a
+          # second pool. pytest-split cuts each pool into jobs of equal
+          # duration with backend/tests/integration/.test_durations.
+          pool_jobs=45
+          code_mode_pool_jobs=6
 
-          # Create JSON array with directory info
           all_dirs=""
-          for dir in $tests_dirs; do
-            count=${splits[$dir]:-1}
-            if [ "$count" -eq 1 ]; then
-              all_dirs="$all_dirs{\"path\":\"tests/$dir\",\"name\":\"tests-$dir\"},"
-              continue
+          # Args: job name, pytest paths, job count, code mode.
+          add_jobs() {
+            if [ "$3" -eq 1 ]; then
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4},"
+              return
             fi
-            for group in $(seq 1 "$count"); do
-              all_dirs="$all_dirs{\"path\":\"tests/$dir\",\"name\":\"tests-$dir-$group\",\"splits\":$count,\"group\":$group},"
+            for group in $(seq 1 "$3"); do
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1-$group\",\"splits\":$3,\"group\":$group,\"code_mode\":$4},"
             done
+          }
+
+          pool=""
+          for dir in $tests_dirs; do
+            if [[ " $solo_dirs " == *" $dir "* ]]; then
+              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false
+            else
+              pool="$pool tests/integration/tests/$dir"
+            fi
           done
+          if [ -n "$pool" ]; then
+            add_jobs "tests-pool" "${pool# }" "$pool_jobs" false
+          fi
+          code_mode_pool=""
           for dir in $code_mode_dirs; do
-            all_dirs="$all_dirs{\"path\":\"tests/$dir\",\"name\":\"tests-$dir-code-mode\",\"code_mode\":true},"
+            code_mode_pool="$code_mode_pool tests/integration/tests/$dir"
           done
+          if [ -n "$code_mode_pool" ]; then
+            add_jobs "tests-code-mode" "${code_mode_pool# }" "$code_mode_pool_jobs" true
+          fi
           for dir in $connector_dirs; do
-            all_dirs="$all_dirs{\"path\":\"connector_job_tests/$dir\",\"name\":\"connector-$dir\"},"
+            add_jobs "connector-$dir" "tests/integration/connector_job_tests/$dir" 1 false
           done
 
           # Remove trailing comma and wrap in array
@@ -310,6 +322,7 @@ jobs:
           echo "test-dirs=$all_dirs" >> $GITHUB_OUTPUT
 
       - name: Determine editions to test
+        if: steps.run.outputs.integration == 'true'
         id: set-editions
         run: |
           # On PRs, only run EE tests. On other events, run both EE and MIT.
@@ -319,9 +332,50 @@ jobs:
             echo 'editions=["ee","mit"]' >> $GITHUB_OUTPUT
           fi
 
+      # pytest-split balances jobs by test duration. Durations come from the
+      # last main run, over the committed .test_durations for tests it did
+      # not run.
+      - name: Find the last main run
+        if: steps.run.outputs.integration == 'true'
+        id: last-main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow pr-integration-tests.yml \
+            --branch main --event push --status completed --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty') || run_id=""
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download test durations from the last main run
+        if: steps.run.outputs.integration == 'true' && steps.last-main.outputs.run-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.last-main.outputs.run-id }}
+          github-token: ${{ github.token }}
+          pattern: test-durations-ee-*
+          path: main-durations
+
+      - name: Merge test durations
+        if: steps.run.outputs.integration == 'true'
+        run: |
+          shopt -s nullglob
+          # A truncated artifact fails the merge; split by the committed file then.
+          jq -s 'add' backend/tests/integration/.test_durations main-durations/*/test_durations.json > test_durations.json \
+            || cp backend/tests/integration/.test_durations test_durations.json
+          echo "Durations for $(jq length test_durations.json) tests"
+
+      - name: Upload merged test durations
+        if: steps.run.outputs.integration == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: test-durations-latest
+          path: test_durations.json
+
+
   build-model-server-image:
-    needs: changes
-    if: needs.changes.outputs.integration == 'true'
+    # Starts with `changes` instead of after it. A draft PR skips the suite.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       actions: read
       contents: read
@@ -360,8 +414,8 @@ jobs:
           persist-pr-digest: "true"
 
   build-devcontainer-image:
-    needs: changes
-    if: needs.changes.outputs.integration == 'true'
+    # Starts with `changes` instead of after it. A draft PR skips the suite.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       actions: read
       contents: read
@@ -444,12 +498,9 @@ jobs:
           persist-pr-digest: "true"
 
   integration-tests:
-    needs:
-      [
-        discover-test-dirs,
-        build-model-server-image,
-        build-devcontainer-image,
-      ]
+    name: integration-tests (${{ matrix.test-dir.name }}, ${{ matrix.edition }})
+    needs: [changes, build-model-server-image, build-devcontainer-image]
+    if: needs.changes.outputs.integration == 'true'
     permissions:
       id-token: write # Required for OIDC-based AWS credential exchange
       contents: read
@@ -469,8 +520,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test-dir: ${{ fromJson(needs.discover-test-dirs.outputs.test-dirs) }}
-        edition: ${{ fromJson(needs.discover-test-dirs.outputs.editions) }}
+        test-dir: ${{ fromJson(needs.changes.outputs.test-dirs) }}
+        edition: ${{ fromJson(needs.changes.outputs.editions) }}
 
     env:
       CODE_MODE_ENABLED: ${{ matrix.test-dir.code_mode && 'true' || 'false' }}
@@ -519,14 +570,8 @@ jobs:
           MCP_SERVER_ALLOW_PRIVATE_NETWORK=true
           MCP_SERVER_ALLOW_LOOPBACK=true
           AUTO_LLM_UPDATE_INTERVAL_SECONDS=10
-          ENABLE_CRAFT=true
-          # Lowered upload/bundle caps so cap-enforcement tests can use
-          # small payloads instead of multi-MiB allocations.
-          BUILD_MAX_UPLOAD_FILE_SIZE_MB=2
-          BUILD_MAX_TOTAL_UPLOAD_SIZE_MB=4
-          BUILD_MAX_UPLOAD_FILES_PER_SESSION=5
+          # Lowered caps so cap-enforcement tests can use small payloads.
           MAX_EMBEDDED_IMAGES_PER_FILE=50
-          USER_LIBRARY_MAX_FILES_PER_UPLOAD=5
           EOF
 
           # EE-only config
@@ -549,22 +594,28 @@ jobs:
           devcontainer-image: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
           save-cache: ${{ strategy.job-index == 0 }}
 
+      - name: Download test durations
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v4
+        with:
+          name: test-durations-latest
+          path: test_durations_latest
+
       - name: Start Mock Services
-        if: matrix.test-dir.path == 'tests/indexing'
+        if: matrix.test-dir.path == 'tests/integration/tests/indexing'
         run: |
           cd backend/tests/integration/mock_services
           docker compose -f docker-compose.mock-it-services.yml \
             -p mock-it-services-stack up -d
 
       - name: Build CLI binary (for CLI integration tests)
-        if: contains(matrix.test-dir.path, 'tests/cli')
+        if: matrix.test-dir.path == 'tests/integration/tests/cli'
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # zizmor: ignore[cache-poisoning]
         with:
           go-version: "1.27.4"
           cache-dependency-path: "cli/go.sum"
 
       - name: Compile CLI binary
-        if: contains(matrix.test-dir.path, 'tests/cli')
+        if: matrix.test-dir.path == 'tests/integration/tests/cli'
         run: |
           cd cli
           GOARCH=arm64 GOOS=linux go build -o ${{ github.workspace }}/onyx-cli-test .
@@ -577,14 +628,22 @@ jobs:
           max_attempts: 3
           retry_wait_seconds: 10
           command: |
-            echo "Running ${{ matrix.edition }} integration tests for ${{ matrix.test-dir.path }}..."
+            echo "Running ${{ matrix.edition }} integration tests for ${{ matrix.test-dir.name }}..."
 
             # gateway_clients drives real CLI subprocesses, which need a real
             # TCP api_server; run one inside the test container and make every
             # missing prerequisite a hard failure instead of a skip.
             GATEWAY_CLIENTS_STRICT=""
-            RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs tests/integration/${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1} --durations-path tests/integration/.test_durations', matrix.test-dir.splits, matrix.test-dir.group) || '' }}"
-            if [ "${{ matrix.test-dir.path }}" = "tests/gateway_clients" ]; then
+            # pytest-split reads and writes one durations file. Jobs other than
+            # code mode replace it with the durations of the tests they ran,
+            # for the next run's split. Code mode reruns the same test ids.
+            cp test_durations_latest/test_durations.json test_durations.json
+            DURATIONS="--durations-path /workspace/test_durations.json"
+            if [ "${{ matrix.test-dir.code_mode }}" != "true" ]; then
+              DURATIONS="$DURATIONS --store-durations --clean-durations"
+            fi
+            RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs ${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1}', matrix.test-dir.splits, matrix.test-dir.group) || '' }} $DURATIONS"
+            if [ "${{ matrix.test-dir.path }}" = "tests/integration/tests/gateway_clients" ]; then
               GATEWAY_CLIENTS_STRICT="true"
               RUN_CMD="bash tests/integration/tests/gateway_clients/run_with_server.sh"
             fi
@@ -596,10 +655,10 @@ jobs:
               CLI_VOLUME="$CLI_VOLUME -e ONYX_CLI_BINARY=/usr/local/bin/onyx-cli-test"
             fi
 
+            STATUS=0
             docker run --rm --network onyx_default \
               --name test-runner \
               --env-file deployment/docker_compose/.env \
-              -e CELERY_BEAT_SCHEDULER="${{ startsWith(matrix.test-dir.path, 'connector_job_tests/') && 'tests.integration.common_utils.beat_scheduler:ConnectorTestScheduler' || '' }}" \
               -v ${{ github.workspace }}:/workspace \
               -w /workspace/backend \
               $CLI_VOLUME \
@@ -647,10 +706,17 @@ jobs:
               -e MOCK_CONNECTOR_SERVER_HOST=mock_connector_server \
               -e MOCK_CONNECTOR_SERVER_PORT=8001 \
               -e RUN_EE_TESTS=${{ matrix.edition == 'ee' && 'true' || 'false' }} \
-              -e ENABLE_CRAFT=true \
               -e ONYX_DEV_LICENSE \
               ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }} \
-              $RUN_CMD
+              $RUN_CMD || STATUS=$?
+            # pytest-split can leave the last groups of a pool empty, and pytest
+            # exits 5 when it collects no tests. Group 1 always has tests unless
+            # the pool collected none, so it still fails.
+            if [ "$STATUS" -eq 5 ] && [ "${{ matrix.test-dir.group || 1 }}" != "1" ]; then
+              echo "No tests in this group."
+              STATUS=0
+            fi
+            exit "$STATUS"
 
       # ------------------------------------------------------------
       - name: Report integration retry pass
@@ -676,6 +742,23 @@ jobs:
           name: docker-all-logs-${{ matrix.edition }}-${{ matrix.test-dir.name }}
           path: ${{ github.workspace }}/docker-compose.log
 
+      # A file pytest did not rewrite holds old durations; do not upload it.
+      # A separate step also covers a final attempt that hit its timeout.
+      - name: Drop unchanged test durations
+        if: always()
+        run: |
+          if cmp -s test_durations.json test_durations_latest/test_durations.json; then
+            rm test_durations.json
+          fi
+
+      - name: Upload test durations
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: test-durations-${{ matrix.edition }}-${{ matrix.test-dir.name }}
+          path: ${{ github.workspace }}/test_durations.json
+          if-no-files-found: ignore
+
       # The worker and beat logs, only when the tests fail or time out: a job
       # that hits timeout-minutes counts as cancelled, not failed.
       - name: Upload worker logs on failure
@@ -689,9 +772,9 @@ jobs:
       # ------------------------------------------------------------
 
   onyx-lite-tests:
-    needs: [build-devcontainer-image]
+    needs: [changes, build-devcontainer-image]
     # The daily run covers only the reindex port suite.
-    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    if: needs.changes.outputs.integration == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     permissions:
       id-token: write # Required for OIDC-based AWS credential exchange
       contents: read
@@ -806,19 +889,23 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.onyx-lite.yml -f docker-compose.dev.yml down -v
 
   multitenant-tests:
-    needs: [build-model-server-image, build-devcontainer-image]
+    name: multitenant-tests (${{ matrix.group }}/3)
+    needs: [changes, build-model-server-image, build-devcontainer-image]
     # The daily run covers only the reindex port suite.
-    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    if: needs.changes.outputs.integration == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on:
       [
         runs-on,
-        runner=8cpu-linux-arm64,
-        "run-id=${{ github.run_id }}-multitenant-tests",
+        runner=4cpu-linux-arm64,
+        "run-id=${{ github.run_id }}-multitenant-tests-${{ matrix.group }}",
         "extras=ecr-cache",
         "volume=100gb",
-        spot=false,
       ]
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
 
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
@@ -896,7 +983,9 @@ jobs:
             -e DEV_MODE=true \
             ${DEVCONTAINER_IMAGE} \
             uv run --no-sync pytest -v --tb=short -rs \
-              tests/integration/multitenant_tests
+              tests/integration/multitenant_tests \
+              --splits 3 --group ${{ matrix.group }} \
+              --durations-path=tests/integration/.test_durations
 
       - name: Dump all-container logs (multi-tenant)
         if: always()
@@ -908,7 +997,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: docker-all-logs-multitenant
+          name: docker-all-logs-multitenant-${{ matrix.group }}
           path: ${{ github.workspace }}/docker-compose-multitenant.log
 
       # The worker and beat logs, only when the tests fail or time out: a job
@@ -917,7 +1006,7 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: worker-logs-multitenant
+          name: worker-logs-multitenant-${{ matrix.group }}
           path: ${{ github.workspace }}/backend/log/*.log
           retention-days: 7
           if-no-files-found: ignore

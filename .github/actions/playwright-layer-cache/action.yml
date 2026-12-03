@@ -1,5 +1,5 @@
 name: Playwright image layer cache
-description: Store BuildKit layers in ECR and their digest in GitHub's ref-scoped cache.
+description: Store BuildKit layers in ECR and their immutable digest in GitHub.
 inputs:
   image:
     description: Short image name.
@@ -13,7 +13,9 @@ inputs:
 outputs:
   cache-from:
     description: BuildKit registry cache reference, or empty on a miss.
-    value: ${{ steps.read.outputs.cache-from }}
+    value: >-
+      ${{ steps.read.outputs.cache-from || (steps.artifact.outputs.digest &&
+      format('type=registry,ref={0}@{1}', inputs.repository, steps.artifact.outputs.digest)) || '' }}
   cache-to:
     description: BuildKit registry exporter for runs that publish layers.
     value: ${{ steps.export.outputs.cache-to }}
@@ -29,17 +31,28 @@ runs:
         key: playwright-layers-${{ inputs.image }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: playwright-layers-${{ inputs.image }}-${{ runner.arch }}-
 
-    - name: Read the layer cache digest
+    - name: Check that the cached layers still exist
       id: read
       if: steps.restore.outputs.cache-matched-key != ''
       shell: bash
       env:
         REPOSITORY: ${{ inputs.repository }}
       run: |
-        read -r digest < "$RUNNER_TEMP/playwright-layer-digest"
-        if [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+        if read -r digest < "$RUNNER_TEMP/playwright-layer-digest" &&
+           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] &&
+           timeout 8 docker buildx imagetools inspect "$REPOSITORY@$digest" >/dev/null; then
           echo "cache-from=type=registry,ref=${REPOSITORY}@${digest}" >> "$GITHUB_OUTPUT"
         fi
+
+    - name: Restore a retained layer digest
+      id: artifact
+      if: inputs.digest == '' && steps.read.outputs.cache-from == ''
+      uses: ./.github/actions/prebuilt-image/artifact
+      with:
+        prefix: playwright-layers-${{ inputs.image }}-${{ runner.arch }}-
+        repository: ${{ inputs.repository }}
+        # Only main publishes retained layer digests.
+        lookup-pr: "false"
 
     # Main seeds all PRs. A fork can also reuse its own changed dependencies on
     # its next push. Same-repo PRs keep the export off the required check.
@@ -75,3 +88,10 @@ runs:
       with:
         path: ${{ runner.temp }}/playwright-layer-digest
         key: playwright-layers-${{ inputs.image }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Retain the layer digest for future runs
+      if: inputs.digest != ''
+      uses: ./.github/actions/prebuilt-image/artifact
+      with:
+        prefix: playwright-layers-${{ inputs.image }}-${{ runner.arch }}-
+        digest: ${{ inputs.digest }}

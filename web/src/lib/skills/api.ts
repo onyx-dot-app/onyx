@@ -28,7 +28,6 @@ type HttpMethod = "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface SkillEnabledRequest {
   enabled: boolean;
-  replace_conflict: boolean;
 }
 
 interface SkillOwnershipTransfer {
@@ -72,10 +71,6 @@ function send<T>(
 
 function pluginUrl(pluginId: string): string {
   return `${SWR_KEYS.userSkills}/${pluginId}`;
-}
-
-function hasErrorCode(error: unknown, errorCode: string): boolean {
-  return error instanceof FetchError && error.info?.error_code === errorCode;
 }
 
 // ---------------------------------------------------------------------------
@@ -166,7 +161,6 @@ export interface PluginUploadResult {
   plugin: CustomSkill;
   enabled: boolean;
   unchanged: boolean;
-  name_conflicts: string[];
 }
 
 export async function savePluginUpload(
@@ -185,7 +179,6 @@ export interface CreateCustomSkillInput {
   name: string;
   description: string;
   instructions_markdown: string;
-  auto_enable?: boolean;
   sharing?: PluginShareUpdatePayload;
 }
 
@@ -197,27 +190,10 @@ export async function createCustomSkillFromEditor(
   form.append("name", input.name);
   form.append("description", input.description);
   form.append("instructions_markdown", input.instructions_markdown);
-  form.append("auto_enable", String(input.auto_enable ?? true));
   if (input.sharing) form.append("sharing", JSON.stringify(input.sharing));
   if (upload) form.append("upload", upload);
 
   return send(`${SWR_KEYS.userSkills}/editor`, "POST", form);
-}
-
-export function isSkillNameConflict(error: unknown): boolean {
-  return hasErrorCode(error, "SKILL_NAME_CONFLICT");
-}
-
-/** The skills that a turn-on would turn off, from a name-conflict error. */
-export function skillNameConflictNames(error: unknown): string[] {
-  if (!(error instanceof FetchError)) return [];
-  const names: unknown =
-    error.info && "conflict_names" in error.info
-      ? error.info.conflict_names
-      : undefined;
-  return Array.isArray(names)
-    ? names.filter((name): name is string => typeof name === "string")
-    : [];
 }
 
 /** The plugin name that a 409 refused because its marketplace holds it. */
@@ -227,7 +203,10 @@ export function takenPluginName(error: unknown): string | null {
 }
 
 export function isSkillVersionStale(error: unknown): boolean {
-  return hasErrorCode(error, "PLUGIN_VERSION_STALE");
+  return (
+    error instanceof FetchError &&
+    error.info?.error_code === "PLUGIN_VERSION_STALE"
+  );
 }
 
 export interface PatchPluginInput {
@@ -240,13 +219,9 @@ export interface PatchPluginInput {
 
 export async function setSkillEnabled(
   skillId: string,
-  enabled: boolean,
-  replaceConflict = false
+  enabled: boolean
 ): Promise<Skill> {
-  return send(`${SWR_KEYS.userSkill(skillId)}/enabled`, "PUT", {
-    enabled,
-    replace_conflict: replaceConflict,
-  });
+  return send(`${SWR_KEYS.userSkill(skillId)}/enabled`, "PUT", { enabled });
 }
 
 export interface PluginGroupSettingPayload {

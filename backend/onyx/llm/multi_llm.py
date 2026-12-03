@@ -816,12 +816,11 @@ def prepare_request_messages(
             messages, cacheable_prefix
         )
     if cacheable_prefix:
-        messages, _ = process_with_prompt_cache(
+        messages = process_with_prompt_cache(
             llm_config=config,
             cacheable_prefix=messages[:cacheable_prefix],
             suffix=messages[cacheable_prefix:],
             continuation=False,
-            with_metadata=False,
         )
     return messages, cache_split_stats(request, request_prefix)
 
@@ -1002,7 +1001,9 @@ class LitellmLLM(LLM):
             return
         # Import here to avoid circular imports
         from onyx.db.engine.sql_engine import get_session_with_current_tenant
-        from onyx.db.usage import UsageType, increment_usage
+        from onyx.db.usage import UsageType
+        from onyx.server.usage_limits import record_usage
+        from shared_configs.contextvars import get_current_tenant_id
 
         provider = self._custom_llm_provider or self._model_provider
 
@@ -1022,7 +1023,9 @@ class LitellmLLM(LLM):
                 cost_cents = input_cents + output_cents
                 if cost_cents <= 0:
                     return
-                increment_usage(db_session, UsageType.LLM_COST, cost_cents)
+                record_usage(
+                    db_session, UsageType.LLM_COST, cost_cents, get_current_tenant_id()
+                )
                 db_session.commit()
         except Exception as e:
             # Log but don't fail the LLM call if tracking fails

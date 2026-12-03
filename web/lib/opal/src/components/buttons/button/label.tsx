@@ -8,6 +8,8 @@ import { cn, prefersReducedMotion } from "@opal/utils";
 interface ButtonLabelProps {
   children: string | RichStr;
   font: TextFont;
+  /** The button's own disabled state, kept once a label change ends. */
+  disabled: boolean;
   /** Hide the label below the `md` breakpoint. */
   responsiveHide: boolean;
 }
@@ -25,11 +27,16 @@ function textOf(label: string | RichStr): string {
 
 /**
  * The button's label. When its text changes, the old text fades out, the
- * width adjusts to the new text, then the new text fades in. Clicks are ignored
- * until the new text starts to fade in. Labels that never change cost
- * nothing: no observer, no measuring.
+ * width adjusts to the new text, then the new text fades in. The button is
+ * `aria-disabled` and ignores clicks until the new text starts to fade in.
+ * Labels that never change cost nothing: no observer, no measuring.
  */
-function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
+function ButtonLabel({
+  children,
+  font,
+  disabled,
+  responsiveHide,
+}: ButtonLabelProps) {
   const ref = useRef<HTMLSpanElement>(null);
   // The label on screen: the old text until it has faded out.
   const [shown, setShown] = useState(children);
@@ -65,7 +72,8 @@ function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
 
   // While the label is stale (fading out, or hidden during the resize), the
   // button must not run an action its label does not show yet. A capture
-  // listener on the button stops the click before React's handler sees it.
+  // listener on the button stops the click before React's handler sees it,
+  // and `aria-disabled` marks the button as unavailable.
   useLayoutEffect(() => {
     if (phase !== "out" && phase !== "resize") return;
     const control = ref.current?.closest("button, a");
@@ -75,8 +83,14 @@ function ButtonLabel({ children, font, responsiveHide }: ButtonLabelProps) {
       event.stopPropagation();
     };
     control.addEventListener("click", block, true);
-    return () => control.removeEventListener("click", block, true);
-  }, [phase]);
+    control.setAttribute("aria-disabled", "true");
+    // React applies the button's own `aria-disabled` after this cleanup, so a
+    // `disabled` that changes in the same render still ends correct.
+    return () => {
+      control.removeEventListener("click", block, true);
+      if (!disabled) control.removeAttribute("aria-disabled");
+    };
+  }, [phase, disabled]);
 
   // Resize: hold the old width, then transition to the new text's width.
   useLayoutEffect(() => {

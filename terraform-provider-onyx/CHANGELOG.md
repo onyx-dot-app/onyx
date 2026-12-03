@@ -46,6 +46,12 @@ DEPRECATIONS:
   3. Remove the old resource from state with `terraform state rm`.
   4. Remove the old resource block from the configuration. If you keep the block, the next
      plan creates the old resource again.
+* Onyx Craft was removed, so these attributes have no effect: `craft_provider_id` and
+  `craft_model_name` on `onyx_llm_provider_default`, `craft_default_enabled` and
+  `craft_instructions` on `onyx_settings` and its data source, and `available_in_craft` on
+  `onyx_mcp_server`. The provider no longer sends or reads them. The resources keep the
+  configured value in state, so existing configurations plan with no change. The data source
+  returns null. A later release removes them.
 
 ENHANCEMENTS:
 
@@ -60,7 +66,6 @@ ENHANCEMENTS:
   `openai_compatible` (Onyx v5.1+). A configured key is sent with `api_key_changed`.
 * resource/onyx_llm_provider: new `model_configurations` attributes `reasoning_effort_max`,
   `reasoning_effort_default` and `temperature_default`.
-* resource/onyx_llm_provider_default: new `craft_provider_id` and `craft_model_name`.
 * resource/onyx_llm_provider_default: new `search_selection_provider_id` and
   `search_selection_model_name` (Onyx v5.0+).
 * resource/onyx_settings: new `reasoning_override_enabled` and `hide_provider_grouping`. New
@@ -72,6 +77,8 @@ ENHANCEMENTS:
 
 BUG FIXES:
 
+* resource/onyx_llm_provider_default: apply and destroy no longer call
+  `/admin/llm/default-craft`, which Onyx removed.
 * resource/onyx_connector: an unset `prune_freq` is no longer sent as null, which turns
   pruning off on Onyx v5.1 and later.
 * resource/onyx_user_group: roster changes no longer resend connector links, which could

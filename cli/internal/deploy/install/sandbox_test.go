@@ -92,7 +92,7 @@ func TestDefaultInstallHasNoSandboxOverlay(t *testing.T) {
 	root := t.TempDir()
 	deps := testDeps(t, runner, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, IncludeCraft: true, Tag: "edge", Dir: root, NoWait: true,
+		NoPrompt: true, Standard: true, Tag: "edge", Dir: root, NoWait: true,
 	}); err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
@@ -123,10 +123,10 @@ func TestSandboxFlagConflicts(t *testing.T) {
 	}
 }
 
-func TestSandboxOverlayFollowsCraftInComposeFiles(t *testing.T) {
-	in := &installer{craft: true, sandbox: true}
+func TestSandboxOverlayInComposeFiles(t *testing.T) {
+	in := &installer{sandbox: true, dev: true}
 	got := strings.Join(in.managedComposeFiles(false), " ")
-	if got != "docker-compose.yml docker-compose.craft.yml docker-compose.sandbox.yml" {
+	if got != "docker-compose.yml docker-compose.sandbox.yml docker-compose.dev.yml" {
 		t.Errorf("compose files = %q", got)
 	}
 	in = &installer{prod: true, sandbox: true}

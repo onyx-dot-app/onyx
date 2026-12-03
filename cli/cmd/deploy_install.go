@@ -14,7 +14,7 @@ func newDeployInstallCmd(ios *iostreams.IOStreams) *cobra.Command {
 // newDeployInstallCmdWithDeps lets tests inject fake dependencies.
 func newDeployInstallCmdWithDeps(ios *iostreams.IOStreams, deps *install.Deps) *cobra.Command {
 	opts := install.Options{}
-	var legacyShutdown, legacyDeleteData bool
+	var legacyShutdown, legacyDeleteData, legacyIncludeCraft bool
 
 	cmd := &cobra.Command{
 		Use:   "install",
@@ -29,7 +29,7 @@ confirmation. Run non-interactively with --no-prompt (defaults are applied to
 every prompt, including Lite mode).`,
 		Example: `  onyx-cli deploy install
   onyx-cli deploy install --lite --no-prompt
-  onyx-cli deploy install --include-craft
+  onyx-cli deploy install --standard --no-prompt
   onyx-cli deploy install --include-sandbox
   onyx-cli deploy install --dev
   onyx-cli deploy install --tag v4.4.6
@@ -44,6 +44,10 @@ every prompt, including Lite mode).`,
 				return exitcodes.New(exitcodes.BadRequest,
 					"--delete-data has moved: run `onyx-cli deploy uninstall`")
 			}
+			if legacyIncludeCraft {
+				return exitcodes.New(exitcodes.BadRequest,
+					"--include-craft is gone: Onyx Craft was removed. Use --include-sandbox to turn on chat sandboxes")
+			}
 			d := install.NewDeps(ios, fullVersion())
 			if deps != nil {
 				d = *deps
@@ -54,7 +58,7 @@ every prompt, including Lite mode).`,
 
 	// Flag names match install.sh so bootstrap passthrough keeps working.
 	cmd.Flags().BoolVar(&opts.Lite, "lite", false, "Deploy Onyx Lite (no OpenSearch, Redis, or model servers)")
-	cmd.Flags().BoolVar(&opts.IncludeCraft, "include-craft", false, "Enable Onyx Craft (AI-powered web app building)")
+	cmd.Flags().BoolVar(&opts.Standard, "standard", false, "Deploy standard Onyx (full search, connectors, and RAG); also switches a lite deployment to standard")
 	cmd.Flags().BoolVar(&opts.IncludeSandbox, "include-sandbox", false, "Run chat sandboxes as Docker containers (mounts the Docker socket on api_server and background; trusted hosts only)")
 	cmd.Flags().StringVar(&opts.SandboxDockerRuntime, "sandbox-docker-runtime", "", "OCI runtime of the chat sandbox containers, for example runsc (gVisor, not yet supported); needs --include-sandbox")
 	cmd.Flags().BoolVar(&opts.Prod, "prod", false, "Restart an existing prod deployment (the standalone docker-compose.prod.yml); fresh prod installs are not created here")
@@ -74,8 +78,10 @@ every prompt, including Lite mode).`,
 	// redirect message instead of a raw unknown-flag error.
 	cmd.Flags().BoolVar(&legacyShutdown, "shutdown", false, "")
 	cmd.Flags().BoolVar(&legacyDeleteData, "delete-data", false, "")
+	cmd.Flags().BoolVar(&legacyIncludeCraft, "include-craft", false, "")
 	_ = cmd.Flags().MarkHidden("shutdown")
 	_ = cmd.Flags().MarkHidden("delete-data")
+	_ = cmd.Flags().MarkHidden("include-craft")
 
 	return cmd
 }

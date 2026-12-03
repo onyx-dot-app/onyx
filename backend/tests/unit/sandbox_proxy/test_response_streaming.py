@@ -106,14 +106,6 @@ class _StubResolver(SandboxIdentityResolver):
             sandbox_ip="127.0.0.1",
         )
 
-    def resolve_session_by_id(
-        self,
-        session_id: UUID,  # noqa: ARG002
-        user_id: UUID,  # noqa: ARG002
-        tenant_id: str,  # noqa: ARG002
-    ) -> UUID | None:
-        return None
-
     def resolve_chat_session(
         self,
         session_id: UUID,  # noqa: ARG002

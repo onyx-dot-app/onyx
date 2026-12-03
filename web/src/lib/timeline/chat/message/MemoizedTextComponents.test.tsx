@@ -112,6 +112,8 @@ describe("artifact link", () => {
   const respond = (file: ChatArtifactFile) => responders[0]?.(file);
 
   beforeEach(() => {
+    // The store reads each chat's panel from session storage
+    window.sessionStorage.clear();
     useChatSessionStore.setState({
       sessions: new Map(),
       currentSessionId: "a",
@@ -145,8 +147,10 @@ describe("artifact link", () => {
   }
 
   function fileTabs(sessionId: string) {
-    return useChatSessionStore.getState().sessions.get(sessionId)?.rightPanel
-      .fileTabs;
+    return useChatSessionStore
+      .getState()
+      .sessions.get(sessionId)
+      ?.rightPanel.tabs.filter((tab) => typeof tab === "object");
   }
 
   test("a link that names a version opens its tab pinned to it", async () => {

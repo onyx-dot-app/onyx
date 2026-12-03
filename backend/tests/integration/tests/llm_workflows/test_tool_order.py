@@ -58,6 +58,7 @@ class _FamilyTools(BaseModel):
     skills: list[str]
     agents: list[str]
     question: str
+    scheduled_tasks: list[str]
 
 
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
@@ -73,6 +74,12 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
             "wait_agent",
         ],
         question="request_user_input",
+        scheduled_tasks=[
+            "automations_create",
+            "automations_peek",
+            "automations_run_now",
+            "automations_update",
+        ],
     ),
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
@@ -80,6 +87,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
         skills=["skills_list", "skill"],
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
         question="ask_user_question",
+        scheduled_tasks=["CronCreate", "CronDelete", "CronList"],
     ),
 }
 
@@ -180,10 +188,16 @@ def test_the_model_reads_the_tools_in_rank_order(
                 *family.skills,
                 *family.agents,
                 family.question,
+                *family.scheduled_tasks,
             ]
             assert offered[-1].startswith(custom_name)
             return
-        assert offered == [*family.code_mode, *family.agents, family.question]
+        assert offered == [
+            *family.code_mode,
+            *family.agents,
+            family.question,
+            *family.scheduled_tasks,
+        ]
         description = definitions[0]["description"]
         listed = [
             description.index(f"async def {function}(")

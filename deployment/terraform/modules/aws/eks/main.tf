@@ -1,4 +1,4 @@
-# The Craft sandbox node group's map key was `craft_sandbox`; it is now
+# The sandbox node group's map key was `craft_sandbox`; it is now
 # `sandbox`. The key is part of the upstream module's instance address, so
 # without this the group is destroyed and recreated, evicting its workloads.
 moved {
@@ -225,7 +225,7 @@ locals {
     "k8s.io/cluster-autoscaler/${var.cluster_name}" = "owned"
   }
 
-  # Optional dedicated Craft sandbox node group. Sandbox pods pin here
+  # Optional dedicated sandbox node group. Sandbox pods pin here
   # via nodeSelector onyx.app/workload=sandbox + toleration of the workload taint.
   # IMDSv2 hop-limit 1 blocks sandboxed containers from the node metadata service.
   # The root disk is sized via craft_sandbox_node_disk_size_gb so ephemeral-storage
@@ -244,7 +244,7 @@ locals {
       )
       # Kubelet does not count microVM memory, so a Firecracker node also
       # carries the onyx.app/kvm taint. Only the host agent and preflight
-      # tolerate it; pod sandboxes and the image prepuller stay off.
+      # tolerate it; pod sandboxes stay off.
       taints = concat(
         [local.craft_sandbox_workload_taint],
         local.craft_sandbox_firecracker ? [{
@@ -289,7 +289,7 @@ locals {
 
   # Optional pod sandbox group beside a Firecracker group. It has the same
   # label and taint as a pod-runtime sandbox group but no onyx.app/kvm, so pod
-  # sandboxes and the image prepuller land here and not on the KVM nodes.
+  # sandboxes land here and not on the KVM nodes.
   craft_pod_sandbox_node_groups = var.enable_craft && local.craft_sandbox_firecracker && var.enable_craft_pod_sandbox_node_group ? {
     sandbox_pod = {
       name             = "sandbox-pod-group"

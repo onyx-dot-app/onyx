@@ -365,7 +365,7 @@ class CCPairManager:
             print(
                 f"Indexing wait for inactive still waiting: cc_pair={cc_pair.id} elapsed={elapsed:.2f} timeout={timeout}s"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def wait_for_indexing_in_progress(
@@ -414,7 +414,7 @@ class CCPairManager:
             print(
                 f"Indexing in progress waiting: cc_pair={cc_pair.id} elapsed={elapsed:.2f} timeout={timeout}s"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def wait_for_indexing_completion(
@@ -464,7 +464,7 @@ class CCPairManager:
             print(
                 f"Indexing wait for completion: cc_pair={cc_pair.id} elapsed={elapsed:.2f} timeout={timeout}s"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def prune(
@@ -522,7 +522,7 @@ class CCPairManager:
             print(
                 f"Waiting for CC pruning to complete. elapsed={elapsed:.2f} timeout={timeout}"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def sync(
@@ -689,11 +689,11 @@ class CCPairManager:
             print(
                 f"Waiting for CC sync to complete. elapsed={elapsed:.2f} timeout={timeout}"
             )
-            time.sleep(5)
+            time.sleep(1)
 
         # TODO: remove this sleep,
         # this shouldnt be necessary but something is off with the timing for the sync jobs
-        time.sleep(5)
+        time.sleep(1)
 
         if not should_wait_for_index_sync:
             return
@@ -735,7 +735,7 @@ class CCPairManager:
             print(
                 f"Waiting for document index sync to complete. elapsed={elapsed:.2f} timeout={timeout}"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def wait_for_deletion_completion(
