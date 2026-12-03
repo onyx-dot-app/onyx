@@ -15,7 +15,11 @@ The backfill covers the current UTC month and the current UTC week (from
 Monday), whichever starts first: the windows the spend periods can still
 enforce. It fills a row only when its (model, provider) matches exactly one
 configuration; ambiguous rows stay NULL. The dedup indexes gain the column in
-the next revision, built CONCURRENTLY.
+the next revision.
+
+The upgrade commits after it adds the column, but Alembic records this revision
+later in the run. A failure later in the run leaves the column without the
+version row, so the rerun adds the column only if it is missing.
 """
 
 from alembic import op
@@ -33,6 +37,7 @@ def upgrade() -> None:
     op.add_column(
         "user_usage",
         sa.Column("model_configuration_id", sa.Integer(), nullable=True),
+        if_not_exists=True,
     )
     # Release the ACCESS EXCLUSIVE lock from add_column before the backfill
     # scans the table. env.py commits the next autobegun transaction.

@@ -494,3 +494,23 @@ def test_upgrade_fails_cleanly_while_a_writer_holds_user_usage(
         database="postgres", config_name="alembic", revision=INDEX_REVISION
     )
     _assert_new_indexes_only(engine)
+
+
+def test_upgrade_reruns_after_a_failure_left_the_column_committed(
+    engine: Engine,
+) -> None:
+    """The column revision commits its column before Alembic records it. When a
+    later revision in the same run fails, the rerun starts at the previous
+    revision with the column already in place, and completes."""
+    downgrade_postgres(
+        database="postgres", config_name="alembic", revision=PREVIOUS_REVISION
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text("ALTER TABLE user_usage ADD COLUMN model_configuration_id INTEGER")
+        )
+
+    upgrade_postgres(
+        database="postgres", config_name="alembic", revision=INDEX_REVISION
+    )
+    _assert_new_indexes_only(engine)
