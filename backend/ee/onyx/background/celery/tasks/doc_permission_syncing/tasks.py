@@ -52,6 +52,7 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
     OnyxRedisLocks,
 )
+from onyx.connectors.capability_checks.runner import CAPABILITY_CHECK_TIMEOUT_SECONDS
 from onyx.connectors.config_hash import compute_connector_config_hash
 from onyx.connectors.factory import validate_ccpair_for_user
 from onyx.db.connector import mark_cc_pair_as_permissions_synced
@@ -530,6 +531,8 @@ def connector_permission_sync_generator_task(
                     enforce_creation=False,
                     trigger=CapabilityCheckTrigger.PERM_SYNC_ATTEMPT,
                     user=None,
+                    # No request waits on this attempt.
+                    time_limit_seconds=CAPABILITY_CHECK_TIMEOUT_SECONDS,
                 )
                 if not created:
                     task_logger.warning(

@@ -623,10 +623,9 @@ def validate_connector_credential_bindings(
 _SOURCES_WITHOUT_PAIRING_VALIDATION = frozenset(
     {DocumentSource.INGESTION_API, DocumentSource.MOCK_CONNECTOR}
 )
-# Pairing and edit validations, which an admin waits on. They run the named
-# checks, and their source calls stop at REQUEST_TIMEOUT_SECONDS. Indexing and
-# perm-sync attempts keep the legacy validation.
-_ADMIN_TRIGGERS = frozenset(
+# Pairing and edit validations run the named checks; indexing and perm-sync
+# attempts keep the legacy validation.
+_NAMED_CHECK_TRIGGERS = frozenset(
     {
         CapabilityCheckTrigger.CC_PAIR_VALIDATION,
         CapabilityCheckTrigger.CONNECTOR_CONFIG_UPDATE,
@@ -773,12 +772,16 @@ def validate_ccpair_for_user(
     trigger: CapabilityCheckTrigger = CapabilityCheckTrigger.CC_PAIR_VALIDATION,
     *,
     user: User | None,
+    time_limit_seconds: float | None = None,
 ) -> bool:
     """Validates pairing the connector with the credential. ``user`` is who
     asks for the pairing, held to ``assert_user_can_use_credential`` before
     anything builds the connector; None only for system work on an existing
-    pair (for example a perm-sync attempt). Commits ``db_session`` before it
-    calls the source (see ``_build_and_validate_connector``)."""
+    pair (for example a perm-sync attempt). ``time_limit_seconds`` bounds the
+    calls to the source; None means the request time limit, and work that no
+    request waits on passes a longer one.
+    Commits ``db_session`` before it calls the source (see
+    ``_build_and_validate_connector``)."""
     connector = fetch_connector_by_id(connector_id, db_session)
     credential = fetch_credential_by_id(
         credential_id,
@@ -817,6 +820,7 @@ def validate_ccpair_for_user(
         enforce_creation=enforce_creation,
         trigger=trigger,
         user_id=user.id if user is not None else None,
+        time_limit_seconds=time_limit_seconds,
     )
 
 
@@ -833,11 +837,14 @@ def validate_and_record_pairing(
     enforce_creation: bool,
     trigger: CapabilityCheckTrigger,
     user_id: UUID | None,
+    time_limit_seconds: float | None = None,
 ) -> bool:
     """Validates a pairing from the given values and records the outcome as
     the pairing's capability report under ``trigger``. ``cc_pair_id`` is the
     edited pair whose fresh dry-run results are reused; None for a new
     pairing. ``user_id`` is who asks for it, whose check skips are reused. An edit passes its proposed values before it writes them.
+    ``time_limit_seconds`` bounds the calls to the source; None means the
+    request time limit.
     Commits ``db_session`` before it calls the source (see
     ``_build_and_validate_connector``).
 
@@ -872,11 +879,8 @@ def validate_and_record_pairing(
     from onyx.connectors.capability_checks.registry import (
         has_named_capability_checks,
     )
-    from onyx.connectors.capability_checks.runner import (
-        CAPABILITY_CHECK_TIMEOUT_SECONDS,
-    )
 
-    use_named_checks = trigger in _ADMIN_TRIGGERS and has_named_capability_checks(
+    use_named_checks = trigger in _NAMED_CHECK_TRIGGERS and has_named_capability_checks(
         source
     )
     try:
@@ -888,11 +892,10 @@ def validate_and_record_pairing(
             credential=credential,
             access_type=access_type,
             run_legacy_validation=not use_named_checks,
-            # A background attempt gets the capability checks' hang guard.
             time_limit_seconds=(
                 REQUEST_TIMEOUT_SECONDS
-                if trigger in _ADMIN_TRIGGERS
-                else CAPABILITY_CHECK_TIMEOUT_SECONDS
+                if time_limit_seconds is None
+                else time_limit_seconds
             ),
         )
     except ValidationError as e:

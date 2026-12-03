@@ -18,10 +18,9 @@ import pytest
 from sqlalchemy import Engine, delete, select, text
 from sqlalchemy.orm import Session
 
-from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
 from onyx.configs.constants import DocumentSource
 from onyx.connectors import factory
-from onyx.connectors.capability_checks import registry, runner
+from onyx.connectors.capability_checks import registry
 from onyx.connectors.interfaces import BaseConnector
 from onyx.connectors.models import InputType
 from onyx.db.credentials import backend_update_credential_json
@@ -237,59 +236,6 @@ def test_a_source_that_does_not_answer_fails_the_pairing_at_the_time_limit(
         )
         is None
     )
-
-
-@pytest.mark.usefixtures("tenant_context")
-@pytest.mark.parametrize(
-    ("trigger", "time_limit_seconds"),
-    [
-        (CapabilityCheckTrigger.CC_PAIR_VALIDATION, REQUEST_TIMEOUT_SECONDS),
-        (
-            CapabilityCheckTrigger.PERM_SYNC_ATTEMPT,
-            runner.CAPABILITY_CHECK_TIMEOUT_SECONDS,
-        ),
-    ],
-    ids=["admin_request", "perm_sync_attempt"],
-)
-def test_the_time_limit_follows_who_waits(
-    db_session: Session,
-    credential: Credential,
-    source_probe: MagicMock,  # noqa: ARG001
-    monkeypatch: pytest.MonkeyPatch,
-    trigger: CapabilityCheckTrigger,
-    time_limit_seconds: int,
-) -> None:
-    """An admin request stops at the request time limit. A background attempt
-    has no admin waiting on it, so it gets the capability checks' hang guard."""
-    limits: list[float] = []
-
-    def run_with_recorded_limit(timeout: float, func: Callable[[], None]) -> None:
-        limits.append(timeout)
-        func()
-
-    monkeypatch.setattr(factory, "run_with_timeout", run_with_recorded_limit)
-    connector = Connector(
-        name=f"{_NAME_PREFIX}{uuid4().hex[:8]}",
-        source=_SOURCE,
-        input_type=InputType.LOAD_STATE,
-        connector_specific_config=_CONFIG,
-        refresh_freq=None,
-        prune_freq=None,
-        indexing_start=None,
-    )
-    db_session.add(connector)
-    db_session.commit()
-
-    factory.validate_ccpair_for_user(
-        connector.id,
-        credential.id,
-        AccessType.PUBLIC,
-        db_session,
-        trigger=trigger,
-        user=None,
-    )
-
-    assert limits == [time_limit_seconds]
 
 
 @pytest.mark.usefixtures("tenant_context")

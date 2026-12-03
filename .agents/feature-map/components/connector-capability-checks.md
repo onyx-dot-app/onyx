@@ -121,9 +121,9 @@ A background run finishes the rest. Index attempts keep the settings probe, and
 report that never replaces a richer one. Pairing validation
 (`connectors/factory.py:_build_and_validate_connector`) commits the caller's
 session first. Then it builds the connector, and unless it runs the named checks
-also the settings probe, on its own thread and session for at most
-`REQUEST_TIMEOUT_SECONDS` (a perm-sync attempt:
-`CAPABILITY_CHECK_TIMEOUT_SECONDS`). A timeout raises `TimedOutValidationError`.
+also the settings probe, on its own thread and session for at most the
+caller's time limit (default `REQUEST_TIMEOUT_SECONDS`; the perm-sync task
+passes `CAPABILITY_CHECK_TIMEOUT_SECONDS`). A timeout raises `TimedOutValidationError`.
 It then reloads the caller's credential, which construction can refresh. The
 named checks run after that, within their own budget.
 
