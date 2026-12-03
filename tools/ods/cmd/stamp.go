@@ -85,56 +85,20 @@ type stampStackPR struct {
 	IsCrossRepository        bool
 }
 
-// stampStacks expands each PR to its stack: the chain of open PRs whose head
-// branch is the next PR's base, then every open PR built on any of them. The default
-// branch never joins a stack. PRs are ordered bottom to top.
+const stampStackFields = "number,baseRefName,headRefName,isCrossRepository"
+
+// stampStacks replaces each PR with its stack and drops repeats.
 func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]string, error) {
-	repo := exec.CommandContext(cmd.Context(), "gh", "repo", "view", "onyx-dot-app/"+repoName,
-		"--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
-	repo.Stderr = cmd.ErrOrStderr()
-	out, err := repo.Output()
+	defaultBranch, err := stampGH(cmd, "repo", "view", "onyx-dot-app/"+repoName, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
 	if err != nil {
 		return nil, fmt.Errorf("find the default branch of onyx-dot-app/%s: %w", repoName, err)
 	}
-	defaultBranch := strings.TrimSpace(string(out))
 	var stacked []string
 	seen := map[int]bool{}
 	for _, number := range numbers {
-		prs, err := stampListPRs(cmd, repoName, "view", number)
+		stack, err := stampStack(cmd, repoName, strings.TrimSpace(string(defaultBranch)), number)
 		if err != nil {
 			return nil, err
-		}
-		start := prs[0]
-		below := []stampStackPR{}
-		visited := map[int]bool{start.Number: true}
-		for base := start.BaseRefName; base != defaultBranch; {
-			parents, err := stampListPRs(cmd, repoName, "--head", base)
-			if err != nil {
-				return nil, err
-			}
-			if len(parents) != 1 || visited[parents[0].Number] {
-				break
-			}
-			visited[parents[0].Number] = true
-			below = append([]stampStackPR{parents[0]}, below...)
-			base = parents[0].BaseRefName
-		}
-		stack := append(below, start)
-		for i := 0; i < len(stack); i++ {
-			if stack[i].IsCrossRepository || stack[i].HeadRefName == defaultBranch {
-				continue
-			}
-			children, err := stampListPRs(cmd, repoName, "--base", stack[i].HeadRefName)
-			if err != nil {
-				return nil, err
-			}
-			slices.SortFunc(children, func(a, b stampStackPR) int { return a.Number - b.Number })
-			for _, child := range children {
-				if !visited[child.Number] {
-					visited[child.Number] = true
-					stack = append(stack, child)
-				}
-			}
 		}
 		labels := make([]string, 0, len(stack))
 		for _, pr := range stack {
@@ -151,35 +115,76 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 	return stacked, nil
 }
 
-// stampListPRs runs "gh pr view <number>" or lists the open same-repository
-// PRs that match a "--head" or "--base" branch.
-func stampListPRs(cmd *cobra.Command, repoName, mode, value string) ([]stampStackPR, error) {
+// stampStack follows base branches down to the default branch, then adds
+// every open PR whose base is the head branch of a PR already in the stack.
+func stampStack(cmd *cobra.Command, repoName, defaultBranch, number string) ([]stampStackPR, error) {
 	repo := "onyx-dot-app/" + repoName
-	fields := "number,baseRefName,headRefName,isCrossRepository"
-	args := []string{"pr", "view", value, "--repo", repo, "--json", fields}
-	if mode != "view" {
-		args = []string{"pr", "list", "--repo", repo, "--state", "open", mode, value, "--limit", "100", "--json", fields}
-	}
-	list := exec.CommandContext(cmd.Context(), "gh", args...)
-	list.Stderr = cmd.ErrOrStderr()
-	out, err := list.Output()
+	out, err := stampGH(cmd, "pr", "view", number, "--repo", repo, "--json", stampStackFields)
 	if err != nil {
-		return nil, fmt.Errorf("find the stack of %s (%s %s): %w", repo, mode, value, err)
+		return nil, fmt.Errorf("look up %s#%s: %w", repo, number, err)
 	}
-	if mode == "view" {
-		out = append(append([]byte("["), out...), ']')
+	var start stampStackPR
+	if err := json.Unmarshal(out, &start); err != nil {
+		return nil, fmt.Errorf("read %s#%s: %w", repo, number, err)
+	}
+	stack := []stampStackPR{start}
+	visited := map[int]bool{start.Number: true}
+	for base := start.BaseRefName; base != defaultBranch; {
+		// A fork branch with the same name is not a parent.
+		parents, err := stampOpenPRs(cmd, repo, "--head", base)
+		if err != nil {
+			return nil, err
+		}
+		parents = slices.DeleteFunc(parents, func(pr stampStackPR) bool { return pr.IsCrossRepository })
+		if len(parents) == 0 {
+			break
+		}
+		if len(parents) > 1 {
+			return nil, fmt.Errorf("cannot find the stack of %s#%s: %d open PRs use %s as their head branch", repo, number, len(parents), base)
+		}
+		if visited[parents[0].Number] {
+			return nil, fmt.Errorf("cannot find the stack of %s#%s: its base branches form a cycle", repo, number)
+		}
+		visited[parents[0].Number] = true
+		stack = append([]stampStackPR{parents[0]}, stack...)
+		base = parents[0].BaseRefName
+	}
+	for i := 0; i < len(stack); i++ {
+		// Fork heads and the default branch are not branches of this stack.
+		if stack[i].IsCrossRepository || stack[i].HeadRefName == defaultBranch {
+			continue
+		}
+		children, err := stampOpenPRs(cmd, repo, "--base", stack[i].HeadRefName)
+		if err != nil {
+			return nil, err
+		}
+		slices.SortFunc(children, func(a, b stampStackPR) int { return a.Number - b.Number })
+		for _, child := range children {
+			if !visited[child.Number] {
+				visited[child.Number] = true
+				stack = append(stack, child)
+			}
+		}
+	}
+	return stack, nil
+}
+
+func stampOpenPRs(cmd *cobra.Command, repo, filter, branch string) ([]stampStackPR, error) {
+	out, err := stampGH(cmd, "pr", "list", "--repo", repo, "--state", "open", filter, branch, "--limit", "100", "--json", stampStackFields)
+	if err != nil {
+		return nil, fmt.Errorf("list open PRs in %s with %s %s: %w", repo, filter, branch, err)
 	}
 	var prs []stampStackPR
 	if err := json.Unmarshal(out, &prs); err != nil {
-		return nil, fmt.Errorf("read the stack of %s (%s %s): %w", repo, mode, value, err)
+		return nil, fmt.Errorf("read open PRs in %s with %s %s: %w", repo, filter, branch, err)
 	}
-	if mode == "view" && (len(prs) != 1 || prs[0].Number == 0) {
-		return nil, fmt.Errorf("could not find %s#%s", repo, value)
-	}
-	if mode == "view" {
-		return prs, nil
-	}
-	return slices.DeleteFunc(prs, func(pr stampStackPR) bool { return pr.IsCrossRepository }), nil
+	return prs, nil
+}
+
+func stampGH(cmd *cobra.Command, args ...string) ([]byte, error) {
+	gh := exec.CommandContext(cmd.Context(), "gh", args...)
+	gh.Stderr = cmd.ErrOrStderr()
+	return gh.Output()
 }
 
 // Ignore comment-only reviews when finding the runner's most recent decision.

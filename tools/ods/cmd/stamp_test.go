@@ -134,7 +134,7 @@ func TestStampStackApprovesWholeStack(t *testing.T) {
 		start, summary string
 		approved       []string
 	}{
-		{"3", "#1, #2, #3, #7, #4, #5, #6", []string{"1", "2", "3", "7", "4", "5", "6"}},
+		{"3", "#1, #2, #3, #7, #4, #5, #6, #11", []string{"1", "2", "3", "7", "4", "5", "6", "11"}},
 		{"8", "#8", []string{"8"}},
 		{"10", "#10", []string{"10"}},
 	} {
@@ -146,11 +146,12 @@ func TestStampStackApprovesWholeStack(t *testing.T) {
 "pr view 8 "*) echo '{"number":8,"baseRefName":"main","headRefName":"b3","isCrossRepository":true}' ;;
 "pr view 10 "*) echo '{"number":10,"baseRefName":"release","headRefName":"main"}' ;;
 *"--head b1 "*) echo '[{"number":1,"baseRefName":"main","headRefName":"b1"}]' ;;
-*"--head b2 "*) echo '[{"number":2,"baseRefName":"b1","headRefName":"b2"}]' ;;
+*"--head b2 "*) echo '[{"number":12,"baseRefName":"main","headRefName":"b2","isCrossRepository":true},{"number":2,"baseRefName":"b1","headRefName":"b2"}]' ;;
 *"--base b1 "*) echo '[{"number":2,"baseRefName":"b1","headRefName":"b2"},{"number":7,"baseRefName":"b1","headRefName":"b7"}]' ;;
 *"--base b2 "*) echo '[{"number":3,"baseRefName":"b2","headRefName":"b3"}]' ;;
 *"--base b3 "*) echo '[{"number":5,"baseRefName":"b3","headRefName":"b5"},{"number":4,"baseRefName":"b3","headRefName":"b4"}]' ;;
 *"--base b4 "*) echo '[{"number":6,"baseRefName":"b4","headRefName":"b6"}]' ;;
+*"--base b5 "*) echo '[{"number":11,"baseRefName":"b5","headRefName":"b5","isCrossRepository":true}]' ;;
 *"--base main "*) echo '[{"number":1,"baseRefName":"main","headRefName":"b1"}]' ;;
 "pr list "*) echo '[]' ;;
 "api graphql "*) echo '{"state":"OPEN"}' ;;`)
@@ -172,5 +173,22 @@ func TestStampStackApprovesWholeStack(t *testing.T) {
 				t.Fatalf("missing stack summary: %s", &output)
 			}
 		})
+	}
+}
+
+func TestStampStackRejectsAmbiguousParent(t *testing.T) {
+	calls := gitrelFakeGH(t, `
+"repo view "*) echo main ;;
+"pr view 3 "*) echo '{"number":3,"baseRefName":"b2","headRefName":"b3"}' ;;
+*"--head b2 "*) echo '[{"number":1,"baseRefName":"main","headRefName":"b2"},{"number":2,"baseRefName":"main","headRefName":"b2"}]' ;;`)
+	cmd := NewStampCommand()
+	cmd.SetArgs([]string{"--stack", "3"})
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "2 open PRs use b2") {
+		t.Fatalf("expected an ambiguous parent error, got %v", err)
+	}
+	if reviews := gitrelCallsWithPrefix(calls(), "pr", "review"); len(reviews) > 0 {
+		t.Fatalf("approved PRs despite the error: %v", reviews)
 	}
 }
