@@ -274,7 +274,12 @@ export function BrowserToolRenderer({
       status = t("waitFor.status", { phase });
       break;
     case "browser_evaluate":
-      status = t("evaluate.status", { phase });
+      // The model's own line for what the script does. A call that failed or
+      // was canceled says so.
+      status =
+        ((phase === "running" || phase === "done") &&
+          argString(call.args, "description")?.trim()) ||
+        t("evaluate.status", { phase });
       break;
     case "browser_dialog":
       status = t("dialog.status", { phase });
