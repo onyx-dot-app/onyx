@@ -23,9 +23,10 @@ import type {
   ContainerSizeVariants,
   ExtremaSizeVariants,
   IconFunctionComponent,
+  RichNodes,
   RichStr,
 } from "@opal/types";
-import { cn } from "@opal/utils";
+import { cn, isRichNodes } from "@opal/utils";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -76,7 +77,7 @@ interface ContentBaseProps {
   title: string | RichStr;
 
   /** Optional description below the title (`secondary-body`, `text-03`). */
-  description?: string | RichStr;
+  description?: string | RichStr | RichNodes;
 
   /**
    * Clamp the title to N lines; a cut title shows in full in a tooltip.
@@ -104,6 +105,9 @@ interface ContentBaseProps {
 
   /** ARIA role on the title element. */
   role?: string;
+
+  /** Makes the title a heading of this level, as a page title is. */
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
 
   /** Enable inline editing of the title. */
   editable?: boolean;
@@ -330,7 +334,7 @@ function ContentIcon({
 }
 
 interface ContentDescriptionProps {
-  description: string | RichStr;
+  description: string | RichStr | RichNodes;
   maxLines?: number;
 }
 
@@ -341,16 +345,23 @@ function ContentDescription({
 }: ContentDescriptionProps) {
   return (
     <div className="opal-content-description">
-      {/* Clamped, the full description shows in a tooltip when it is cut. */}
-      <Text
-        font="secondary-body"
-        color="inherit"
-        as="p"
-        maxLines={maxLines}
-        overflowTooltip={maxLines !== undefined}
-      >
-        {description}
-      </Text>
+      {isRichNodes(description) ? (
+        // Rich nodes have no plain text for the overflow tooltip.
+        <Text font="secondary-body" color="inherit" as="p" maxLines={maxLines}>
+          {description}
+        </Text>
+      ) : (
+        // Clamped, the full description shows in a tooltip when it is cut.
+        <Text
+          font="secondary-body"
+          color="inherit"
+          as="p"
+          maxLines={maxLines}
+          overflowTooltip={maxLines !== undefined}
+        >
+          {description}
+        </Text>
+      )}
     </div>
   );
 }
@@ -379,6 +390,7 @@ function Content({
   auxIcon,
   badge,
   role,
+  headingLevel,
   editable,
   editHandle,
   onTitleChange,
@@ -420,7 +432,8 @@ function Content({
     setEditing(false);
   }
 
-  const hasDescription = !!description && !!toPlainString(description);
+  const hasDescription =
+    !!description && (isRichNodes(description) || !!toPlainString(description));
   const badges = badge === undefined ? [] : [badge].flat();
   const hasIconRow = !!(icon || MoreIcon1 || moreIcon2);
 
@@ -510,7 +523,8 @@ function Content({
                     ? toPlainString(title)
                     : undefined
                 }
-                role={role}
+                role={headingLevel ? "heading" : role}
+                aria-level={headingLevel}
                 onClick={editable ? handleTitleClick : undefined}
               >
                 {title}

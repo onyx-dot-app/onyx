@@ -247,6 +247,8 @@ export async function* sendMessage({
     // Default to "unknown" for consistency with backend; callers should set explicitly
     origin: origin ?? "unknown",
     additional_context: additionalContext ?? null,
+    // The user's IANA time zone, for times the agent reads or schedules.
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     // The web chat shows responses that background agents start later.
     accepts_follow_ups: true,
     // The web chat updates the sidebar when the server names a new chat.

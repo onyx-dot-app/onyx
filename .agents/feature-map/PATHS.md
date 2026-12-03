@@ -99,7 +99,7 @@ covers new files that match it.
 | `backend/ee/onyx/external_permissions/`, `backend/onyx/db/permission_sync_attempt.py` | permission-sync |
 | `backend/ee/onyx/external_permissions/post_query_censoring.py` | access-control |
 | `backend/ee/onyx/background/celery/tasks/doc_permission_syncing/`, `backend/ee/onyx/background/celery/tasks/external_group_syncing/`, `backend/ee/onyx/db/external_perm.py`, `backend/ee/onyx/db/document.py` | permission-sync |
-| `backend/onyx/background/celery/tasks/shared/lease_heartbeat.py` | permission-sync |
+| `backend/onyx/utils/lease_heartbeat.py` | permission-sync, indexing-pipeline |
 | `backend/onyx/federated_connectors/`, `backend/onyx/db/federated.py`, `backend/onyx/server/federated/` | federated-search |
 | `backend/onyx/server/features/web_search/`, `backend/onyx/server/manage/web_search/`, `backend/onyx/db/web_search.py` | web-search |
 
@@ -242,6 +242,7 @@ covers new files that match it.
 | `web/src/sections/actions/PolicyEditor.tsx` | craft-external-apps |
 | `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend |
 | `backend/onyx/server/features/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
+| `backend/onyx/tools/tool_implementations/scheduled_tasks/`, `backend/onyx/prompts/scheduled_task_tools.py` | craft-scheduled-tasks, tools-framework |
 | `backend/onyx/server/features/sandbox/` | craft-sandboxes |
 | `backend/onyx/server/features/sandbox/fair_use.py`, `backend/ee/onyx/server/features/sandbox/` | craft-sandboxes, rate-and-usage-limits |
 | `backend/onyx/server/metrics/sandbox_fair_use.py` | craft-sandboxes, rate-and-usage-limits, observability |
@@ -266,7 +267,7 @@ covers new files that match it.
 | `web/src/app/api/[...path]/route.ts` | chat-frontend |
 | `web/next.config.js` | chat-frontend, plugins |
 | `web/src/hooks/useChatController.ts`, `web/src/hooks/useChatSessionController.ts`, `web/src/hooks/useFeedbackController.ts`, `web/src/hooks/useMultiModelChat.ts`, `web/src/hooks/useChatSessions.ts`, `web/src/hooks/useQueuedMessageNavigation.ts`, `web/src/hooks/useDeepResearchToggle.ts`, `web/src/hooks/useContentEditable.ts` | chat-frontend |
-| `web/src/sections/chat/`, `web/src/sections/sidebar/`, `web/src/lib/app/components/AccountPopover.tsx`, `web/src/lib/app/components/AboutDetails.tsx`, `web/src/sections/document-sidebar/`, `web/src/sections/input/`, `web/src/lib/chat/`, `web/src/lib/chatScroll/`, `web/src/lib/chatFind/`, `web/src/lib/multiModel/`, `web/src/lib/sandbox/`, `web/src/lib/sidebar/`, `web/src/lib/shortcuts/`, `web/src/lib/searchFilters/`, `web/src/sections/modals/ShareChatSessionModal.tsx` | chat-frontend |
+| `web/src/sections/chat/`, `web/src/sections/sidebar/`, `web/src/lib/app/components/AccountPopover.tsx`, `web/src/lib/app/components/AboutDetails.tsx`, `web/src/sections/input/`, `web/src/lib/chat/`, `web/src/lib/chatScroll/`, `web/src/lib/chatFind/`, `web/src/lib/multiModel/`, `web/src/lib/sandbox/`, `web/src/lib/sidebar/`, `web/src/lib/shortcuts/`, `web/src/lib/searchFilters/`, `web/src/sections/modals/ShareChatSessionModal.tsx` | chat-frontend |
 | `web/src/lib/navigation/`, `web/lib/opal/src/navigation/`, `web/tools/oxlint/navigation/` | chat-frontend |
 | `web/src/lib/timeline/` | chat-frontend |
 | `web/src/lib/outputPanel/`, `web/src/sections/output-panel/` | chat-frontend |
@@ -307,7 +308,7 @@ covers new files that match it.
 | `web/tools/prepare-pdf-assets.cjs` | chat-frontend |
 | `web/src/lib/docx/` | chat-frontend |
 | `web/src/lib/csv.ts` | chat-frontend |
-| `web/src/app/app/scheduled-tasks/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/` | craft-scheduled-tasks |
+| `web/src/app/app/scheduled-tasks/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/`, `web/src/lib/timeline/chat/renderers/scheduledTasks/` | craft-scheduled-tasks |
 | `web/src/app/admin/skills/` | skills |
 | `web/src/views/SkillsPage.tsx`, `web/src/views/SkillEditorPage.tsx`, `web/src/sections/skills/`, `web/src/sections/modals/skills/`, `web/src/hooks/useUserSkills.ts`, `web/src/lib/skills/`, `web/src/sections/modals/SkillPreviewModal.tsx` | skills |
 

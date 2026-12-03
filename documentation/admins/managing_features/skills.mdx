@@ -6,12 +6,14 @@ icon: "wand-magic-sparkles"
 
 Skills package reusable instructions and supporting files that teach an agent how to perform a kind of work.
 Open **Admin Panel → Skills** to manage custom Skills across your organization.
-The table shows each custom Skill with its **Source** (the owner, or **Organization library** for a published Skill),
-its **Version** (the newest version and the version that the organization uses),
-its **Audience** (the install setting or who has access), and its on/off switch. Select a row to open the Skill page,
-with **Overview**, **Contents**, and **Versions**. The row menu has **Share** and **Delete**.
-Plugins are not in this table. They are on **Admin Panel → Plugins**. See [Uploaded plugins](#uploaded-plugins).
-Open **Customize → Skills** in the sidebar to manage your own skills.
+The table shows each custom Skill with its **Audience** (the install setting or who has access), ten Skills to a page.
+To see the **Version** column (the newest version and the version that the organization uses),
+turn it on with the column button. Select a row to open the Skill page, with **Overview**, **Contents**,
+and **Versions**. The row menu has **Share** and **Uninstall**. Uninstall deletes the Skill.
+The table also lists each skill of a plugin, marked with its plugin, for example **from agent-teams**.
+It has the plugin's audience. Select it to read the skill on the plugin's page.
+Plugins themselves are on **Admin Panel → Plugins**, where you share and uninstall them.
+See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the sidebar to manage your own skills.
 
 <Note>
   Any user can create a Skill and manage the Skills they own or can edit.
@@ -98,8 +100,9 @@ the agent gets only the text of `SKILL.md`, so it cannot run a script step.
 
 In a chat with sandbox tools, the agent reads a relative path such as `scripts/validate.py` from the Skill folder.
 A command can also use `${CLAUDE_SKILL_DIR}`, as in `python ${CLAUDE_SKILL_DIR}/scripts/validate.py`.
-Onyx replaces `${CLAUDE_SKILL_DIR}` in `SKILL.md` with the Skill folder before the agent reads it.
-The stored `SKILL.md` keeps the variable. If expansion exceeds the file limit, Onyx skips that Skill and logs a warning.
+Onyx replaces `${CLAUDE_SKILL_DIR}` in `SKILL.md` and the other Markdown files of the Skill with the Skill folder before
+the agent reads them. The stored files keep the variable. If expansion exceeds the file limit,
+Onyx skips that Skill and logs a warning. For a Skill in a plugin, Onyx skips all Skills of that plugin.
 The saved bundle stays unchanged. Other Skills remain available.
 
 ### Bundle requirements
@@ -110,37 +113,38 @@ The saved bundle stays unchanged. Other Skills remain available.
 | Root instructions   | One UTF-8 `SKILL.md` with valid YAML frontmatter at the Skill root.                                                                         |
 | Skills per ZIP      | One. Select multiple ZIP files to import a batch. A plugin ZIP can hold several Skills. See [Uploaded plugins](#uploaded-plugins).          |
 | Maximum ZIP size    | 25 MiB for the ZIP file.                                                                                                                     |
-| Maximum file count  | 500 files. Folders do not count.                                                                                                            |
 | Maximum file size   | 25 MiB per file in the extracted bundle.                                                                                                     |
 | Maximum bundle size | 100 MiB total in the extracted bundle.                                                                                                       |
 | Maximum `SKILL.md`  | 256 KiB. Split longer instructions into several files and link them from `SKILL.md`.                                                         |
 
 Onyx checks each limit separately and counts the bytes that it extracts.
-The file count includes metadata that Onyx removes: `__MACOSX/`, `.DS_Store`, `Thumbs.db`, and `._*` files.
 The ZIP limit applies to both the uploaded ZIP and the ZIP that Onyx stores after normalization.
 Standalone files use the per-file limit before compression.
 Each plugin of a marketplace sync must also pass these limits. A marketplace entry over a limit is blocked.
 The `SKILL.md` limit also applies to each edit of a saved Skill.
 Single-bundle uploads over a limit return HTTP 413 with `limit` and `limit_value`.
 Batch uploads can return HTTP 200 with rejected Skills in `not_imported`, with a `reason` for each refusal.
-The ZIP file list (the names and metadata of all entries) must fit in 1 MiB.
-Skills saved before the ZIP-size and file-count limits keep working if their file list fits in 4 MiB.
+The ZIP file list (the names and metadata of all entries) must fit in 1 MiB. The limit is on the size of the list,
+so the number of files that fit depends on the length of their paths.
+Skills saved before the ZIP-size limit keep working if their file list fits in 4 MiB.
 You can edit their description and instructions and remove their files.
 Adding files or replacing the bundle applies the limits.
 
 If your reverse proxy sets a request size limit, allow space for the bundle and multipart form data.
 
 The upload is rejected when the bundle has unsafe paths, symbolic links, files ending in `.template`,
-missing or invalid frontmatter, an invalid slug source, a duplicate Skill slug,
-or a slug reserved by a built-in Skill or App.
+missing or invalid frontmatter, an invalid slug source, a duplicate Skill slug, or the name `onyx`,
+which is reserved for the built-in Skills.
 
 ### Uploaded plugins
 
 Users can upload a Claude Code or Codex plugin on **Customize → Plugins** with **Add → Upload plugin**.
 Admins can also open **Admin Panel → Plugins** (`/admin/plugins`) and click **Add → Upload plugin**.
-That page lists uploaded and synced plugins, including private uploads from other members, with an on/off switch,
-**Share** in the row menu, and a status filter. Only the member who added a personal marketplace sees its plugins,
-and those plugins have no **Share** in the row menu. Select a plugin to open its page. For an uploaded plugin,
+That page lists uploaded and synced plugins, including private uploads from other members, ten to a page,
+with **Share** and **Uninstall** in the row menu, and a status filter.
+The pills under the title show the plugins of one source, such as one marketplace.
+Only the member who added a personal marketplace sees its plugins, and those plugins have no **Share** in the row menu.
+Select a plugin to open its page. For an uploaded plugin,
 the **...** menu shows **Upload New Version** if you can edit it and **Delete Plugin** if you can delete it.
 To update a synced plugin, change it in GitHub and sync its marketplace.
 The plugin ZIP uses the same limits as a Skill bundle. Onyx uses only two parts of a plugin:
@@ -158,24 +162,26 @@ Onyx asks the user for a different name. You publish,
 share and set the installation policy of an uploaded plugin as of any other Skill.
 
 A plugin never gives access to an integration. Onyx matches each MCP server of the plugin to an integration by its URL,
-and each user sees their own state of that integration. The row of the plugin shows **N of M integrations available**.
+and each user sees their own state of that integration.
+The **Integrations** line in the plugin's **Overview** shows **N of M integrations available**.
 When a user turns a plugin on, Onyx turns on each needed integration that the user can already use.
 It does not share an integration and does not sign the user in. To let users get an integration that a plugin needs,
 add an MCP integration with the same server URL and give the users access.
 A user who manages integrations can click **Add for your team** on the plugin page,
 which opens the **Add an Integration** page with the name and the URL filled in. If two integrations have the same URL,
-the plugin shows **More than one match** until only one has it.
+the plugin uses the one that is closest to ready for the user: on, then off, then not signed in.
 See [Upload a plugin](/overview/core_features/plugins#upload-a-plugin).
 
 ### Marketplaces
 
 A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry becomes one plugin.
-Users add one on **Customize → Plugins** with **Add → Add marketplace**.
-Admins can also open **Admin Panel → Plugins** and click **Add → Add marketplace**. After you add the first marketplace,
-a **Marketplaces** section shows below the plugins. To add another marketplace, use **Add → Add marketplace** again.
-The section shows the personal marketplaces that you added and each company marketplace, with **Sync now**,
-**Default Access**, **Replace login** and **Remove** in the row menu. Members see each company marketplace read-only,
-with no row menu.
+Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**.
+**Manage marketplaces** opens the **Marketplaces** page.
+In **Customize → Plugins** it is **Marketplaces** at the right end of the source pills.
+In **Admin Panel → Plugins** it is **Marketplaces** next to **Add**. Click a marketplace to see its source,
+its sync and its entries on its own page. Click **Marketplaces** in the path at the top to go back to the list.
+The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**,
+**Default Access**, **Replace login** and **Uninstall**. Members see each company marketplace read-only.
 
 | Type | Who can add it | Who gets its plugins |
 | --- | --- | --- |
@@ -184,8 +190,7 @@ with no row menu.
 
 The **Default Access** of a company marketplace is **Available**, **Installed**, **Required** or **Not available**.
 With **Required**, every member gets each plugin of the marketplace and cannot turn it off.
-A **Required** plugin keeps its skill names. A member's own plugin with the same skill name turns off,
-and its row says which plugin holds the name. Set the installation policy of one plugin to override the default.
+Set the installation policy of one plugin to override the default.
 Only a user with the organization-wide `manage:plugins` permission manages a company marketplace.
 Members see it read-only.
 
@@ -204,7 +209,7 @@ Blocked and not supported entries keep their plugins. A sync that cannot read th
 The content of a synced plugin changes only in GitHub. Onyx refuses edits, uploaded versions, restores, publishes,
 transfers and deletes of a synced plugin with **Change this plugin in GitHub**.
 The sharing and installation policy of a company plugin still change in Onyx. A personal plugin has neither.
-**Remove** deletes the marketplace and all its plugins. When you delete a user,
+**Uninstall** removes the marketplace and all its plugins. When you delete a user,
 Onyx also removes the user's personal marketplaces and their plugins.
 See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
 
@@ -251,11 +256,10 @@ Publishing means reviewing that Skill and then sharing it with the intended audi
   </Step>
 
   <Step title="Choose who can use it">
-    Select **Edit sharing**. Under **Who can access**,
-    publish to the organization or use **Manage individual access** to grant **Can use** to specific users or groups.
-    Before you publish, the dialog tells you that you cannot undo it.
-    Grant **Can edit** only to people who maintain the Skill. Under **Installation**,
-    choose how the Skill is installed for everyone with access.
+    Select **Edit sharing**. Add specific users or groups with **Can use** in the field at the top,
+    or publish to the organization under **General access**. Before you publish,
+    the dialog tells you that you cannot undo it. Grant **Can edit** only to people who maintain the Skill.
+    Under **Installation**, choose how the Skill is installed for everyone with access.
 
     <img className="rounded-image" src="/assets/admins/skills/publish_warning.webp" alt="The sharing dialog warns that publishing a Skill to the organization cannot be undone"/>
   </Step>
@@ -382,33 +386,47 @@ A member in several groups gets the most open policy, in this order: **Required*
 **Not available**. Groups give access. They are not a security boundary:
 a person with a direct share still sees the Skill.
 
-To set a group policy, open the Skill, select **Share**, and use **Group Access**. Each row is a group and its policy.
-Choose **Organization setting** to remove the group policy.
-Select **Add a group** to add a group with a policy but no share.
+To set a group policy, open the Skill and select **Share**. Under **People with access**, each group row has two menus:
+its policy, then its access (**Can use** or **Can edit**). Add a group in the field at the top.
+Choose **Same as everyone** to remove the group policy.
+Choose **Not available** to remove the group's share and keep only the policy.
 
-On **Admin Panel → Skills**, the **Audience** column of each custom Skill lists its groups.
-Use **Filter by group** next to the search field to show only the Skills of one group.
+To see the groups of a Skill or a plugin, open it. **Overview** shows its **Audience** and its **Groups**.
+On **Admin Panel → Skills** and **Admin Panel → Plugins**,
+use **Filter by group** after the search field to show only the items of one group.
+The pills under the title show all Skills or the **Organization library** (the published Skills).
+For a Skill that only its owner can use, the **Audience** column shows the owner's email.
 
 A published Skill can have a group policy without a share. A group with a share (**Can use** or **Can edit**)
 cannot get **Not available**. Remove the share first.
 Only users with the organization-wide `manage:plugins` permission set a group policy.
 Group Managers can still share a private Skill with their groups.
 
-### Two Skills with the same name
+### Skill names
 
-A chat can use only one Skill for each name. If two Skills that a user has on have the same name,
-Onyx uses one of them in this order:
+Each Skill that a user has on gets a name. Chat and `@` mentions use this name.
 
-1. A built-in Skill.
-2. A Skill that is **Required** for the user.
-3. A Skill published to the organization.
-4. The user's own Skill.
-5. A Skill shared with the user.
+| Skill | Name |
+| --- | --- |
+| A built-in Skill | `onyx:` and its name, for example `onyx:pptx` |
+| A skill of a plugin, also of a plugin with one skill | The plugin name and the skill name, for example `review-kit:review` |
+| A Skill with its `SKILL.md` at the root, for example an upload or a Skill made in the editor | Its name, for example `review-kit` |
 
-If the two Skills are equal in this order, Onyx uses the older one. The other Skill shows as off.
+Two marketplaces can each have a plugin with the same name. If a user has on two plugins with the same name,
+each of their skills gets the name of its source in front, for example `acme-tools:review-kit:review`.
+The source is the marketplace name, `uploads` for a plugin in the user's **My uploads**,
+or the user name of the person who shared the plugin from their uploads,
+for example `alice:review-kit:review` from `alice@acme.com`.
+Two root Skills with the same name get their source in the same way, for example `uploads:review-kit`.
 
-Two Skills with the same name can both be **Installed** or **Required**. Onyx then uses the order above,
-and the other Skill shows as off.
+Only the name `onyx` is reserved. No plugin or root Skill can have it. A skill inside a plugin can,
+for example `review-kit:onyx`.
+
+If two skills still have the same name, Onyx uses only one of them. This happens, for example,
+when a user adds the same repository as a personal marketplace and the organization adds it as a company marketplace.
+Onyx uses the skill of a plugin that your organization publishes or of a company marketplace,
+else the skill of the older plugin. Only the other skill does not load. The other skills of its plugin still load.
+Its plugin or root Skill shows **Not loaded** with the name, and the plugin and source that use it.
 
 ### Skill limit for each user
 
@@ -475,13 +493,14 @@ Do not transfer ownership to bots, service accounts, limited accounts, or inacti
   <Step title="Select the Skills">
     Open **Admin Panel → Skills** and use the checkboxes in the table.
     Use the checkbox in the table header to select all visible custom Skills. Search first to limit the selection.
+    The count of selected Skills shows above the table.
   </Step>
 
   <Step title="Configure access and installation">
-    Select **Share**. Choose **Everyone in the organization** to publish all selected Skills to your staff.
-    Publishing cannot be undone. You can also add specific people or groups.
-    People and groups you list get the chosen permission. Other existing grants remain in place.
-    Settings left at **Keep unchanged** retain their current values.
+    Open the **…** menu next to the search and select **Edit sharing**.
+    Choose **Everyone in the organization** to publish all selected Skills to your staff. Publishing cannot be undone.
+    You can also add specific people or groups. People and groups you list get the chosen permission.
+    Other existing grants remain in place. Settings left at **Keep unchanged** retain their current values.
   </Step>
 
   <Step title="Apply the changes">
@@ -490,11 +509,10 @@ Do not transfer ownership to bots, service accounts, limited accounts, or inacti
   </Step>
 </Steps>
 
-**Enable for me** and **Disable for me** change your personal library only.
-Use **Installed** or **Required** under **Installation** to deploy Skills to people with access.
-Open **More actions** for personal enablement and deletion. **Delete** removes selected Skills for everyone with access.
-Only a user with the organization-wide `manage:plugins` permission can delete a Skill that is published to the
-organization. The confirmation lists each selected Skill before deletion.
+Use **Installed** or **Required** under **Installation** to deploy Skills to people with access. In the same **…** menu,
+**Uninstall** removes the selected Skills for everyone with access.
+Only a user with the organization-wide `manage:plugins` permission can uninstall a Skill that is published to the
+organization. The confirmation lists each selected Skill before it removes them.
 
 ### Set access during upload
 
@@ -533,9 +551,9 @@ Onyx reports invalid bundles separately.
   or make the Skill smaller.
 </Accordion>
 
-<Accordion title="A Skill is on but the agent uses a different Skill">
-  Another Skill the user has on probably has the same name. Onyx uses one Skill for each name.
-  See [Two Skills with the same name](#two-skills-with-the-same-name). Turn off the Skill that you do not want.
+<Accordion title="A plugin is on but shows Not loaded">
+  Another plugin uses the same skill names, even with the source in front. See [Skill names](#skill-names).
+  Turn off or remove the copy that you do not want.
 </Accordion>
 
 <Accordion title="The agent does not choose the Skill automatically">

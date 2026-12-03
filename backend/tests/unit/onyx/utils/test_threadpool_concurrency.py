@@ -645,3 +645,31 @@ def test_run_calls_in_parallel_raises_a_failure() -> None:
 
     with pytest.raises(ValueError):
         run_calls_in_parallel([lambda: 1, fail])
+
+
+def test_the_poll_goes_on_while_running_calls_finish_after_a_failure() -> None:
+    polled_after_failure = threading.Event()
+    failed = threading.Event()
+    slow_started = threading.Event()
+
+    def fail() -> str:
+        # A call that has not started is cancelled, so fail once slow runs.
+        assert slow_started.wait(timeout=5)
+        failed.set()
+        raise ValueError("boom")
+
+    def slow() -> str:
+        slow_started.set()
+        # Finishes only once the caller polled after the failure.
+        assert failed.wait(timeout=5)
+        polled_after_failure.wait(timeout=2)
+        return "slow"
+
+    def poll() -> None:
+        if failed.is_set():
+            polled_after_failure.set()
+
+    with pytest.raises(ValueError):
+        run_calls_in_parallel([fail, slow], max_workers=2, poll=poll, poll_seconds=0.01)
+
+    assert polled_after_failure.is_set()

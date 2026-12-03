@@ -1,5 +1,6 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timezone
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, func, or_, select, update
@@ -29,7 +30,7 @@ from onyx.skills.marketplace.models import (
     MarketplaceEntryStatus,
     MarketplaceSyncResult,
     MarketplaceSyncStatus,
-    ReadyPlugin,
+    ReadyEntry,
     UnsupportedPlugin,
 )
 from onyx.skills.models import PluginFileEntry, PluginVersionContent
@@ -37,6 +38,9 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
+MARKETPLACE_CHANGED_DURING_SYNC: Final = (
+    "The marketplace changed during the sync. Try again."
+)
 _SOURCE_INDEXES = (
     "uq_plugin_marketplace_personal_source",
     "uq_plugin_marketplace_company_source",
@@ -178,17 +182,31 @@ def list_github_marketplaces(
     )
 
 
-def list_synced_plugins(
-    marketplace_id: UUID, db_session: Session
-) -> list[CurrentSyncedPlugin]:
+def synced_plugin_ids(marketplace_id: UUID, db_session: Session) -> dict[str, UUID]:
+    """The marketplace's plugins by name, without their file lists."""
+    return dict(
+        db_session.execute(
+            select(Plugin.name, Plugin.id).where(
+                Plugin.marketplace_id == marketplace_id
+            )
+        )
+        .tuples()
+        .all()
+    )
+
+
+def get_synced_plugins(
+    marketplace_id: UUID, names: Collection[str], db_session: Session
+) -> dict[str, CurrentSyncedPlugin]:
+    """The current file list and skill folders of the named plugins."""
     skill_paths = (
         select(func.array_agg(PluginSkill.path))
         .where(PluginSkill.plugin_version_id == Plugin.current_version_id)
         .correlate(Plugin)
         .scalar_subquery()
     )
-    return [
-        CurrentSyncedPlugin(
+    return {
+        name: CurrentSyncedPlugin(
             plugin_id=plugin_id,
             name=name,
             file_manifest=(
@@ -201,10 +219,9 @@ def list_synced_plugins(
         for plugin_id, name, manifest, paths in db_session.execute(
             select(Plugin.id, Plugin.name, PluginVersion.file_manifest, skill_paths)
             .join(PluginVersion, PluginVersion.id == Plugin.current_version_id)
-            .where(Plugin.marketplace_id == marketplace_id)
-            .order_by(Plugin.name)
+            .where(Plugin.marketplace_id == marketplace_id, Plugin.name.in_(names))
         ).tuples()
-    ]
+    }
 
 
 def list_marketplace_plugins(marketplace_id: UUID, db_session: Session) -> list[Plugin]:
@@ -248,11 +265,15 @@ def apply_marketplace_sync__no_commit(
     marketplace_id: UUID,
     name: str,
     revision: str,
-    entries: Sequence[ReadyPlugin | BlockedPlugin | UnsupportedPlugin],
+    entries: Sequence[
+        ReadyEntry | BlockedPlugin | UnsupportedPlugin | MarketplaceEntryResult
+    ],
     staged: Mapping[str, PluginVersionContent],
     created_by: User | None,
     db_session: Session,
 ) -> MarketplaceSyncResult:
+    """A ReadyEntry is an entry with a bundle in ``staged``; an unchanged ready
+    entry comes as its MarketplaceEntryResult."""
     marketplace = get_github_marketplace(marketplace_id, db_session)
     if marketplace is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
@@ -260,8 +281,16 @@ def apply_marketplace_sync__no_commit(
     marketplace = lock_github_marketplace(marketplace_id, db_session)
     if marketplace is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
-    current = list_synced_plugins(marketplace_id, db_session)
-    plan = plan_marketplace_sync(entries, current)
+    # Only the stored bundles are compared again; the read settled the rest.
+    plan = plan_marketplace_sync(
+        entries,
+        synced_plugin_ids(marketplace_id, db_session),
+        get_synced_plugins(
+            marketplace_id,
+            [entry.entry_key for entry in entries if isinstance(entry, ReadyEntry)],
+            db_session,
+        ),
+    )
     blocked = [
         result.key
         for result in plan.results
@@ -269,7 +298,13 @@ def apply_marketplace_sync__no_commit(
     ]
     needed = set(plan.create) | set(plan.add_version)
     if not needed <= staged.keys():
-        raise RuntimeError("Bug: a marketplace change has no staged bundle.")
+        # A plugin changed after the read compared it, so its bundle is missing.
+        logger.warning(
+            "Marketplace %s has no staged bundle for %s",
+            marketplace_id,
+            sorted(needed - staged.keys()),
+        )
+        raise OnyxError(OnyxErrorCode.CONFLICT, MARKETPLACE_CHANGED_DURING_SYNC)
 
     cleanup = [item.bundle_file_id for key, item in staged.items() if key not in needed]
     # Plugin locks in id order, as bulk sharing takes them, so the two cannot

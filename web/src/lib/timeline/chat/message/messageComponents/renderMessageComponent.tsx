@@ -39,6 +39,10 @@ import {
   BrowserToolRenderer,
   isBrowserToolPacket,
 } from "@/lib/timeline/chat/renderers/sandbox/BrowserToolRenderer";
+import {
+  isScheduleToolPacket,
+  ScheduledTaskToolRenderer,
+} from "@/lib/timeline/chat/renderers/scheduledTasks/ScheduledTaskToolRenderer";
 import { FileReaderToolRenderer } from "@/lib/timeline/chat/renderers/filereader/FileReaderToolRenderer";
 import { FetchToolRenderer } from "@/lib/timeline/chat/renderers/fetch/FetchToolRenderer";
 import { MemoryToolRenderer } from "@/lib/timeline/chat/renderers/memory/MemoryToolRenderer";
@@ -208,6 +212,9 @@ export function findRenderer(
   }
   if (packets.some(isBrowserToolPacket)) {
     return BrowserToolRenderer;
+  }
+  if (packets.some(isScheduleToolPacket)) {
+    return ScheduledTaskToolRenderer;
   }
   if (packets.some(isCustomToolPacket)) {
     return CustomToolRenderer;

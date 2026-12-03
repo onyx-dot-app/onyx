@@ -52,7 +52,11 @@
   it and no time limit. The user picks Approve once, Approve for this chat, or
   Reject. Approve once runs the exact call. Approve for this chat also runs
   later calls of that tool in the chat session with no card. An action that
-  always asks (`integrations/policy.py:always_asks`) has no Approve for this
+  always asks (`integrations/policy.py:always_asks`: an app's other-request
+  action, and the built-in actions of
+  `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task and
+  an agent's update that turns a paused task on)
+  has no Approve for this
   chat, no saved grant skips its card, and `decide_approval` saves such an
   approval as a single one. Reject gives the
   model a "did not run" result. Once no request of the response waits, the
@@ -354,12 +358,16 @@ with its status. Only an error without a status is checked for auth words.
 presets, create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 `organization-connection` PUT/DELETE) and `server/features/integrations/api.py`
 (`/integrations`: list, detail, `connection` PUT/DELETE, `agent-catalog`; and
-`/action-policies/integration/{id}` GET/PUT for the user's Always allow). The
+`/action-policies/integration/{id}` GET/PUT for the user's own Allow, Ask or
+Blocked). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
 `db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
-cannot save Always allow on an action whose admin value is not Ask.
+can make an action stricter (Ask, Blocked) but not open an admin Blocked, and
+can save Allow only over an admin Ask. A value equal to the admin value is saved
+as no row, so it follows the admin, except Ask: a saved Ask is kept, because it
+is the user's only way to make an agent's Allow ask again.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
   `PUT /integrations/{id}/enabled` writes the user's on/off choice (Required
@@ -402,7 +410,7 @@ cannot save Always allow on an action whose admin value is not Ask.
   and a save decodes it. Then it runs the create checks except the server URL ones, so a
   spec that imports also creates. A document that is not a spec is
   `INVALID_INPUT`; a spec that fails is `VALIDATION_ERROR`, which stops the
-  add modal at step 1. `backend/onyx/tools/tool_implementations/api_app/openapi_parsing.py:openapi_to_method_specs` merges
+  add form at step 1. `backend/onyx/tools/tool_implementations/api_app/openapi_parsing.py:openapi_to_method_specs` merges
   path-level `parameters` into each operation and resolves local parameter
   `$ref`s. Users cannot create a URL-pattern app
   (a CUSTOM `external_app`). Only legacy ones exist: migration `933a21d46472`
@@ -994,8 +1002,9 @@ default agent, is Blocked.
     their agents, at any status; those show in that call's card, with the
     agent's name (`ToolApprovalRequest.agent_name`). Every request shows the
     arguments saved on its row, and the kind of its integration
-    (`SavedToolApproval.integration_kind`, read by `load_chat_approvals`)
-    decides Approve for this chat by `always_asks`, so a replayed card equals
+    (`SavedToolApproval.integration_kind`, read by `load_chat_approvals`;
+    none for a built-in action) decides Approve for this chat by
+    `always_asks`, so a replayed card equals
     the live one. An
     agent's request never shows in a live stream: the client sees
     `approvals_version` change in the session status
@@ -1179,11 +1188,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   in `backend/tests/integration/mock_services/mcp_test_server/` (list them with
   `ls`). Copy
   `backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_no_auth.py`
-  for a new one: it takes a port argument and serves `/mcp`. A loopback URL
-  passes the SSRF guard only when the admin SSRF Protection level is
-  `DISABLED` (or `MCP_SERVER_ALLOW_LOOPBACK` seeds it). Use `127.0.0.1`, not
-  `localhost`: `localhost` is in `utils/url.py:BLOCKED_HOSTNAMES` and fails at
-  every level.
+  for a new one: it takes a port argument and serves `/mcp`. A loopback URL,
+  `localhost` included, passes the SSRF guard only when the admin SSRF
+  Protection level is `DISABLED` (or `MCP_SERVER_ALLOW_LOOPBACK` seeds it).
 - `investigate-missing-mcp-tools` **Investigate "my MCP tools are missing in chat".** In order: the server
   must have an integration (`integration.mcp_server_id`) with `enabled` true;
   the agent must link it (`persona__integration`) and

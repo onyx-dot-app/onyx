@@ -1,12 +1,14 @@
 import json
+import socket
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.canvas.client import CanvasApiClient
 from onyx.connectors.exceptions import ConnectorValidationError
-from onyx.connectors.gitlab.connector import GitlabConnector
+from onyx.connectors.gitlab.connector import GitlabConnector, _GitlabSession
 from onyx.connectors.google_utils import google_auth, google_kv
 from onyx.connectors.google_utils.shared_constants import (
     DB_CREDENTIALS_DICT_APP_CREDENTIAL_KEY,
@@ -14,6 +16,7 @@ from onyx.connectors.google_utils.shared_constants import (
     DB_CREDENTIALS_DICT_TOKEN_KEY,
 )
 from onyx.connectors.highspot.utils import scrape_url_content
+from onyx.connectors.mediawiki import wiki
 from onyx.connectors.web.connector import (
     ScrapeSessionContext,
     WebConnector,
@@ -22,6 +25,7 @@ from onyx.connectors.web.connector import (
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.utils import playwright_fetch, sitemap
+from onyx.utils import url as url_module
 from onyx.utils.url import SSRFException
 
 
@@ -38,7 +42,7 @@ from onyx.utils.url import SSRFException
 )
 def test_canvas_rejects_checkpoint_destination(url: str) -> None:
     client = CanvasApiClient("test-token", "https://canvas.example")
-    with patch("onyx.connectors.canvas.client.rl_requests.get") as get:
+    with patch("requests.Session.get") as get:
         get.return_value.status_code = 200
         get.return_value.headers = {}
         with pytest.raises(OnyxError):
@@ -52,7 +56,7 @@ def test_gitlab_blocks_metadata_before_constructing_client(
 ) -> None:
     with (
         patch(
-            "onyx.connectors.gitlab.connector.get_security_settings", create=True
+            "onyx.connectors.outbound_http.get_security_settings", create=True
         ) as settings,
         patch("onyx.connectors.gitlab.connector.gitlab.Gitlab") as client,
     ):
@@ -218,7 +222,7 @@ def test_playwright_rechecks_final_url_before_returning_content(
 
 def test_gitlab_normalizes_credential_destination() -> None:
     with (
-        patch("onyx.connectors.gitlab.connector.get_security_settings") as settings,
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
         patch("onyx.connectors.gitlab.connector.gitlab.Gitlab") as client,
     ):
         settings.return_value.ssrf_protection_level = SSRFProtectionLevel.DISABLED
@@ -262,7 +266,7 @@ def test_gitlab_checks_each_redirect(destination: str) -> None:
         return response
 
     with (
-        patch("onyx.connectors.gitlab.connector.get_security_settings") as settings,
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
         patch(
             "socket.getaddrinfo",
             return_value=[
@@ -394,7 +398,7 @@ def test_canvas_checks_redirect_destinations(destination: str) -> None:
 
 @pytest.mark.parametrize("port", ["invalid", "65536"])
 def test_gitlab_invalid_port_is_validation_error(port: str) -> None:
-    with patch("onyx.connectors.gitlab.connector.get_security_settings") as settings:
+    with patch("onyx.connectors.outbound_http.get_security_settings") as settings:
         settings.return_value.ssrf_protection_level = SSRFProtectionLevel.DISABLED
         with pytest.raises(ConnectorValidationError):
             GitlabConnector("owner", "project").load_credentials(
@@ -454,3 +458,116 @@ def test_sitemap_keeps_configured_authorization_origin() -> None:
         connector = WebConnector(configured, web_connector_type="sitemap")
         list(connector.load_from_state(slim=True))
     assert guard.call_args.kwargs["authorization_url"] == configured
+
+
+def test_gitlab_session_refuses_a_plain_http_hop_to_the_same_host() -> None:
+    session = _GitlabSession("https://gitlab.example.com")
+    request = requests.Request(
+        "GET", "http://gitlab.example.com/api/v4/projects"
+    ).prepare()
+
+    with (
+        patch.object(requests.Session, "send") as send,
+        pytest.raises(ConnectorValidationError),
+    ):
+        session.send(request)
+    send.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("later_ip", "reached"), [("93.184.215.14", True), ("10.0.0.5", False)]
+)
+def test_gitlab_client_requests_are_checked_when_they_connect(
+    later_ip: str, reached: bool
+) -> None:
+    """A host that does not resolve when the credential is checked is left to
+    the client's session, which checks the address of each connection, so a
+    later private answer is refused."""
+    answers = iter([None, later_ip])
+    connected: list[str] = []
+
+    def resolve(_host: str, port: object, *_args: object, **_kwargs: object) -> list:
+        answer = next(answers)
+        if answer is None:
+            raise socket.gaierror(socket.EAI_NONAME, "unknown")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (answer, port))]
+
+    def connect(address: tuple[str, int], *_args: object, **_kwargs: object) -> None:
+        connected.append(address[0])
+        raise ConnectionRefusedError
+
+    with (
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
+        patch.object(url_module.socket, "getaddrinfo", side_effect=resolve),
+        patch.object(url_module, "create_connection", side_effect=connect),
+        # An unguarded connection must not reach the network either.
+        patch("urllib3.util.connection.create_connection", side_effect=connect),
+    ):
+        settings.return_value.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
+        connector = GitlabConnector(project_owner="team", project_name="repo")
+        connector.load_credentials(
+            {
+                "gitlab_url": "https://gitlab.example.com",
+                "gitlab_access_token": "token",
+            }
+        )
+        assert connector.gitlab_client is not None
+        with pytest.raises((SSRFException, requests.ConnectionError)) as raised:
+            connector.gitlab_client.session.get(
+                "https://gitlab.example.com/api/v4/projects", timeout=5
+            )
+
+    assert isinstance(raised.value, requests.ConnectionError) == reached
+    assert connected == ([later_ip] if reached else [])
+
+
+@pytest.mark.parametrize(
+    "level", [SSRFProtectionLevel.VALIDATE_ALL, SSRFProtectionLevel.DISABLED]
+)
+def test_a_connector_url_that_does_not_resolve_is_not_refused(
+    level: SSRFProtectionLevel,
+) -> None:
+    """A DNS failure is left to the request, which fails with a connection
+    error that a later run can clear, not a refusal that stops the connector."""
+    with (
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
+        patch(
+            "onyx.utils.url.socket.getaddrinfo",
+            side_effect=socket.gaierror(socket.EAI_NONAME, "unknown"),
+        ),
+        patch.object(
+            wiki, "family_class_dispatch", side_effect=RuntimeError("site detection")
+        ),
+        # The connector guards pywikibot's process-wide session.
+        patch.dict(wiki.pywikibot_http.session.adapters),
+        pytest.raises(RuntimeError, match="site detection"),
+    ):
+        settings.return_value.ssrf_protection_level = level
+        wiki.MediaWikiConnector(
+            hostname="wiki.example.com",
+            categories=[],
+            pages=["Main_Page"],
+            recurse_depth=0,
+        )
+
+
+def test_sharepoint_refuses_a_site_host_that_does_not_resolve() -> None:
+    """SharePoint's SDK requests have no connect-time guard, so its URL check
+    still refuses a host it cannot resolve at the strictest level."""
+    from onyx.connectors.sharepoint.connector_utils import (
+        SiteUrlBlockedError,
+        validate_site_url,
+    )
+
+    with (
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
+        patch(
+            "onyx.utils.url.socket.getaddrinfo",
+            side_effect=socket.gaierror(socket.EAI_NONAME, "unknown"),
+        ),
+        pytest.raises(SiteUrlBlockedError),
+    ):
+        settings.return_value.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
+        validate_site_url(
+            "https://tenant.sharepoint.com/sites/MySite", "sharepoint.com", "tenant"
+        )

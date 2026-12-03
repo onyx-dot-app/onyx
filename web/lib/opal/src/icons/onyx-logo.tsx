@@ -9,7 +9,7 @@ const SvgOnyxLogo = ({ size, ...props }: IconProps) => (
     xmlns="http://www.w3.org/2000/svg"
     {...props}
   >
-    <g clipPath="url(#clip0_586_577)">
+    <g>
       <path
         d="M8 4.00001L4.5 2.50002L8 1.00002L11.5 2.50002L8 4.00001Z"
         strokeOpacity={0.75}
@@ -39,11 +39,6 @@ const SvgOnyxLogo = ({ size, ...props }: IconProps) => (
         strokeLinejoin="round"
       />
     </g>
-    <defs>
-      <clipPath id="clip0_586_577">
-        <rect width={16} height={16} fill="white" />
-      </clipPath>
-    </defs>
   </svg>
 );
 export default SvgOnyxLogo;

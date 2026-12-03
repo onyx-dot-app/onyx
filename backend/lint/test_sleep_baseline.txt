@@ -18,7 +18,7 @@
 4 backend/tests/external_dependency_unit/connectors/google_drive/test_drive_entry_points.py
 2 backend/tests/external_dependency_unit/connectors/google_drive/test_drive_folder_subtree.py
 7 backend/tests/external_dependency_unit/connectors/google_drive/test_parallel_drive_listing.py
-2 backend/tests/external_dependency_unit/craft/test_skill_db_mutations.py
+1 backend/tests/external_dependency_unit/craft/test_skill_db_mutations.py
 2 backend/tests/external_dependency_unit/craft/test_skill_write_limit.py
 2 backend/tests/external_dependency_unit/db/test_index_attempt_stage_metrics.py
 3 backend/tests/external_dependency_unit/db/test_migration_lock.py

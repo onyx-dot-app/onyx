@@ -4,6 +4,7 @@ from typing import Any
 
 import requests
 
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_after import parse_retry_after_seconds
 
@@ -58,7 +59,7 @@ class OnyxLumApps:
         self.api_key = api_key
         self.service_user = service_user
         self.timeout = timeout
-        self._session = requests.Session()
+        self._session = connector_http_session()
         self._token: str | None = None
         self._token_expiry_monotonic: float = 0.0
 
@@ -87,7 +88,12 @@ class OnyxLumApps:
             timeout=self.timeout,
         )
         if response.status_code != 200:
-            raise LumAppsClientError(response.status_code, response.text)
+            logger.warning(
+                "LumApps token request answered %s: %s",
+                response.status_code,
+                response.text[:500],
+            )
+            raise LumAppsClientError(response.status_code, "Token request failed")
         # A 200 with an empty/HTML body or a payload missing access_token must
         # surface as LumAppsClientError so validate_connector_settings() can
         # translate it, not as a raw JSONDecodeError/KeyError.
@@ -122,7 +128,6 @@ class OnyxLumApps:
         url = f"{self.base_url}{path}"
         last_network_error: requests.RequestException | None = None
         last_http_status: int | None = None
-        last_http_text: str = ""
         token_refreshed = False
         for attempt in range(_MAX_RETRIES):
             is_last_attempt = attempt == _MAX_RETRIES - 1
@@ -162,7 +167,6 @@ class OnyxLumApps:
                 continue
             if response.status_code == 429 or response.status_code >= 500:
                 last_http_status = response.status_code
-                last_http_text = response.text
                 if not is_last_attempt:
                     delay = _backoff_seconds(response, attempt)
                     logger.warning(
@@ -175,7 +179,15 @@ class OnyxLumApps:
                     time.sleep(delay)
                 continue
             if response.status_code != 200:
-                raise LumAppsClientError(response.status_code, response.text)
+                logger.warning(
+                    "LumApps answered %s on %s: %s",
+                    response.status_code,
+                    path,
+                    response.text[:500],
+                )
+                raise LumAppsClientError(
+                    response.status_code, f"Request to {path} failed"
+                )
             # A 200 with an empty/non-JSON body must surface as LumAppsClientError,
             # matching the non-200 error path (not a raw JSONDecodeError).
             try:
@@ -189,7 +201,7 @@ class OnyxLumApps:
         # to 503 only for pure network exhaustion.
         if last_http_status is not None:
             raise LumAppsClientError(
-                last_http_status, f"Exhausted retries calling {path}: {last_http_text}"
+                last_http_status, f"Exhausted retries calling {path}"
             )
         detail = f": {last_network_error}" if last_network_error else ""
         raise LumAppsClientError(503, f"Exhausted retries calling {path}{detail}")

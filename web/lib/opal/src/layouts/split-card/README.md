@@ -2,7 +2,7 @@
 
 **Import:** `import { SplitCard, type SplitCardProps } from "@opal/layouts";`
 
-A bordered card in two panes: a narrow aside (14rem, 10rem on small screens) beside a main pane that
+A bordered card in two panes: a narrow aside (10rem, 8rem on small screens) beside a main pane that
 takes the rest. Use it for a list beside a viewer of the selected item, such as the files of a skill.
 
 ## Props

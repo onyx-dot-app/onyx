@@ -1,6 +1,7 @@
 import { type ComponentProps, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { codeSpan, markdown, stripBidiControls } from "@opal/utils";
+import { codeSpan, markdown } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import {
   ApplyPatchEnd,

@@ -12,11 +12,13 @@ import sys
 from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.exc import IntegrityError
 
@@ -28,6 +30,7 @@ from onyx.configs.app_configs import (
     POSTGRES_PORT,
     POSTGRES_USER,
 )
+from onyx.db.engine import migration_lock_wait
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from onyx.tools.models import ToolOptions
 from onyx.utils.encryption import encrypt_string_to_bytes
@@ -1932,7 +1935,8 @@ def test_migration_reads_each_ciphertext_format(
 
 
 def test_migration_imports_no_app_code() -> None:
-    """A later move or rename in the app must not break the revision."""
+    """A later move or rename in the app must not break the revision. Only the
+    shared lock wait for migrations is allowed."""
     path = (
         Path(__file__).resolve().parents[4]
         / "alembic"
@@ -1949,4 +1953,90 @@ def test_migration_imports_no_app_code() -> None:
             else:
                 modules.add(node.module)
     allowed_roots = sys.stdlib_module_names | {"alembic", "cryptography", "sqlalchemy"}
-    assert sorted(m for m in modules if m.split(".")[0] not in allowed_roots) == []
+    assert (
+        sorted(
+            m
+            for m in modules
+            if m.split(".")[0] not in allowed_roots
+            and m != migration_lock_wait.__name__
+        )
+        == []
+    )
+
+
+def test_tool_selection_drop_retries_and_fills_late_chats(
+    engine: Engine, seeded: Seeded, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Old app code adds a chat after the first fill commits, and a reader holds
+    a lock on chat_session when the upgrade drops tool_selection. The DROP
+    times out, the reader ends during the retry delay, and the retry fills the
+    late chat and drops the column."""
+    migration = _migration_module()
+    _migrate("upgrade", REVISION)
+    _migrate("downgrade", migration.down_revision)
+    monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
+    reader = engine.connect()
+    retries: list[float] = []
+    late_chat = uuid4()
+    selection = json.dumps(
+        {
+            "allowed_tool_ids": [seeded.built_in_tool],
+            "internal_search_filters": {"source_type": ["web"]},
+        }
+    )
+
+    def end_the_reader(delay: float) -> None:
+        # Count only the retries that the reader causes.
+        if reader.in_transaction():
+            retries.append(delay)
+            reader.rollback()
+
+    monkeypatch.setattr(
+        migration_lock_wait, "time", SimpleNamespace(sleep=end_the_reader)
+    )
+
+    def lock_chat_session_before_the_drop(
+        bind: Connection, change: Any, description: str
+    ) -> None:
+        if description == "Dropping chat_session.tool_selection":
+            with engine.begin() as old_app:
+                old_app.execute(
+                    text(
+                        "INSERT INTO chat_session (id, user_id, deleted, "
+                        "shared_status, onyxbot_flow, tool_selection) VALUES "
+                        "(:id, :u, false, 'PRIVATE', false, CAST(:selection AS jsonb))"
+                    ),
+                    {"id": late_chat, "u": seeded.owner, "selection": selection},
+                )
+            reader.execute(text("SELECT count(*) FROM chat_session"))
+        migration_lock_wait.with_bounded_lock_wait(bind, change, description)
+
+    monkeypatch.setattr(
+        migration, "with_bounded_lock_wait", lock_chat_session_before_the_drop
+    )
+    try:
+        with engine.connect() as conn:
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.upgrade()
+            conn.execute(
+                text("UPDATE alembic_version SET version_num = :revision"),
+                {"revision": REVISION},
+            )
+            conn.commit()
+        with engine.connect() as conn:
+            assert conn.execute(
+                text("SELECT tool_options FROM chat_session WHERE id = :id"),
+                {"id": late_chat},
+            ).scalar_one() == {
+                "allowed": [{"type": "capability", "tool_id": seeded.built_in_tool}],
+                "preferred": None,
+                "internal_search_filters": {"source_type": ["web"]},
+            }
+            assert _has_tool_selection(conn) is False
+    finally:
+        reader.close()
+        with engine.begin() as conn:
+            conn.execute(
+                text("DELETE FROM chat_session WHERE id = :id"), {"id": late_chat}
+            )
+    assert retries == [migration_lock_wait.RETRY_DELAY_SECONDS]

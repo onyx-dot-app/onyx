@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 interface PayloadViewProps {
   payload: Record<string, unknown>;

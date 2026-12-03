@@ -28,7 +28,7 @@ def test_exchange_rejects_invalid_token_payload(
     response = Mock(status_code=200)
     response.json.return_value = payload
     monkeypatch.setattr(
-        oauth_token_manager.requests, "post", Mock(return_value=response)
+        oauth_token_manager.requests.Session, "post", Mock(return_value=response)
     )
     with pytest.raises(ValueError, match="OAuth token response"):
         oauth_token_manager.exchange_oauth_code_for_token(
@@ -47,7 +47,7 @@ def test_exchange_uses_bounded_network_timeout(monkeypatch: pytest.MonkeyPatch) 
     response = Mock(status_code=200)
     response.json.return_value = {"access_token": "token"}
     post = Mock(return_value=response)
-    monkeypatch.setattr(oauth_token_manager.requests, "post", post)
+    monkeypatch.setattr(oauth_token_manager.requests.Session, "post", post)
     oauth_token_manager.exchange_oauth_code_for_token(
         OAuthFlowParams(
             authorization_url="https://provider.example/auth",
@@ -66,7 +66,7 @@ def test_exchange_rejects_token_endpoint_redirect(
     monkeypatch.setattr(oauth_token_manager, "validate_oauth_endpoint_url", Mock())
     response = Mock(status_code=307)
     post = Mock(return_value=response)
-    monkeypatch.setattr(oauth_token_manager.requests, "post", post)
+    monkeypatch.setattr(oauth_token_manager.requests.Session, "post", post)
     with pytest.raises(ValueError, match="must not redirect"):
         oauth_token_manager.exchange_oauth_code_for_token(
             OAuthFlowParams(

@@ -241,6 +241,8 @@ def test_perform_ttl_deletes_oldest_expired(
     """The worker hard-deletes the oldest batch of expired sessions."""
 
     retention_days = 30
+    settings = DATestSettings(maximum_chat_retention_days=retention_days)
+    SettingsManager.update_settings(settings, user_performing_action=admin_user)
     sessions = [_make_old_session(admin_user, f"Stale session {i}") for i in range(3)]
 
     _run_perform_ttl(retention_days)

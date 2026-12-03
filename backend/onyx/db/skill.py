@@ -26,7 +26,7 @@ Callers normally control the transaction boundary so multi-step operations can
 roll back atomically.
 """
 
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -88,9 +88,7 @@ from onyx.db.plugin_access import (
     UserPluginState,
     holds_one_root_skill,
     load_user_plugin_states,
-    name_order_key,
     not_others_personal_marketplace,
-    order_skill_names,
     plugin_editable_by_user,
     plugin_required_for_anyone,
     visible_plugin_ids,
@@ -101,6 +99,7 @@ from onyx.db.users import fetch_user_by_id
 from onyx.db.utils import UNSET, UnsetType, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.file_store.file_store import get_default_file_store
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     CHAT_BUILT_IN_SKILL_IDS,
@@ -111,10 +110,20 @@ from onyx.skills.built_in import (
 from onyx.skills.ingest import IngestedBundle
 from onyx.skills.models import (
     ChatSkill,
+    CustomSkillNames,
     PluginFileEntry,
     PluginVersionContent,
+    SkillNameInUse,
     SkillUsage,
 )
+from onyx.skills.naming import (
+    built_in_skill_address,
+    name_custom_skills,
+)
+from onyx.skills.validation import validate_stored_custom_skill
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 # A built-in skill row, or the plugin of a custom skill.
 type StoredSkill = Skill | Plugin
@@ -139,6 +148,9 @@ class RuntimeSkillVersion(BaseModel):
 
 
 class RuntimeSkillFolder(BaseModel):
+    """One skill of a plugin version: its path in the bundle ("" for a
+    standalone skill) and its name (``onyx.skills.naming``)."""
+
     model_config = ConfigDict(strict=True, frozen=True)
 
     path: str
@@ -150,8 +162,10 @@ class RuntimeSkill(BaseModel):
 
     id: UUID
     built_in_skill_id: str | None = None
+    # The plugin name, or the built-in's name.
     name: str
-    plugin_skills: tuple[RuntimeSkillFolder, ...] = ()
+    # The skills that load, each into its folder.
+    folders: tuple[RuntimeSkillFolder, ...]
     # None for a built-in skill.
     version: RuntimeSkillVersion | None = None
     # Recorded size of the version; None for a built-in or a version with no
@@ -168,9 +182,8 @@ class SkillUserState(BaseModel):
     can_toggle: bool
     # The install setting for this user is REQUIRED (company or group).
     required: bool = False
-    # The user turned the skill on, but these skills hold one of its names,
-    # so it does not load and shows as off.
-    name_held_by: tuple[str, ...] = ()
+    # A skill of the plugin does not load: another skill keeps its name.
+    name_in_use: SkillNameInUse | None = None
 
 
 def is_published(plugin: Plugin, db_session: Session) -> bool:
@@ -184,75 +197,50 @@ def is_published(plugin: Plugin, db_session: Session) -> bool:
 
 
 class _UserSkillSelection(BaseModel):
-    """The custom skills one user can see, their choices and the name order
-    (``onyx.db.plugin_access``). Only skills that can run take part in the
-    name order, with the names of the user's built-in skills reserved."""
+    """The custom skills one user can see, their choices, and the names of
+    the skills that can run (``onyx.skills.naming``)."""
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     states: dict[UUID, UserPluginState]
-    # Plugins that lose a skill name (``order_skill_names``).
-    hidden: frozenset[UUID]
+    names: CustomSkillNames
     built_ins: list[RuntimeSkill]
     built_in_app_skills: dict[str, int]
 
     def enabled(self, skill_id: UUID) -> bool:
         state = self.states.get(skill_id)
-        return state is not None and state.enabled and skill_id not in self.hidden
+        return state is not None and state.enabled
 
     def loaded(self) -> list[UserPluginState]:
-        """The plugins the sandbox gets: they can run, have a skill and lose
-        no name."""
+        """The plugins the sandbox gets: they can run and at least one of
+        their skills has a name."""
         return [
             state
             for state in self.states.values()
-            if state.can_run
-            and state.skill_names
-            and state.plugin_id not in self.hidden
-        ]
-
-    def other_skills_named(
-        self, names: Collection[str], skill_id: UUID | None
-    ) -> list[UserPluginState]:
-        """Skills other than ``skill_id`` that can run and hold one of the
-        names: the ones that take part in the name order."""
-        return [
-            state
-            for state in self.states.values()
-            if state.plugin_id != skill_id
-            and state.can_run
-            and not set(names).isdisjoint(state.skill_names)
+            if any(
+                (state.plugin_id, path) in self.names.addresses
+                for path in state.skill_paths
+            )
         ]
 
 
 def _user_skill_selection(
     user: User,
     db_session: Session,
-    left_out: Collection[UUID] = (),
+    states: dict[UUID, UserPluginState] | None = None,
 ) -> _UserSkillSelection:
-    """``left_out``: plugins that cannot run, such as versions the push just
-    found invalid."""
-    states = {
-        state.plugin_id: (
-            state.model_copy(update={"can_run": False})
-            if state.plugin_id in left_out
-            else state
-        )
-        for state in load_user_plugin_states([user.id], db_session)
-    }
+    """``states`` are the user's plugin states when the caller already loaded
+    them."""
+    if states is None:
+        states = {
+            state.plugin_id: state
+            for state in load_user_plugin_states([user.id], db_session)
+        }
     app_skills = built_in_app_skills(user.id, db_session)
-    built_ins = _runtime_built_in_skills(app_skills, db_session)
     return _UserSkillSelection(
         states=states,
-        hidden=order_skill_names(
-            states.values(),
-            reserved_names={
-                name
-                for skill in built_ins
-                for name in (skill.name, *(f.name for f in skill.plugin_skills))
-            },
-        ),
-        built_ins=built_ins,
+        names=name_custom_skills(states.values()),
+        built_ins=_runtime_built_in_skills(app_skills, db_session),
         built_in_app_skills=app_skills,
     )
 
@@ -320,10 +308,13 @@ def list_skills(*, db_session: Session, user: User) -> list[StoredSkill]:
 def _built_in_skill_folders(
     definition: BuiltInSkillDefinition,
 ) -> tuple[RuntimeSkillFolder, ...]:
-    if is_skill_version(skill.path for skill in definition.skills):
-        return ()
     return tuple(
-        RuntimeSkillFolder(path=skill.path, name=skill.name)
+        RuntimeSkillFolder(
+            path=skill.path,
+            name=built_in_skill_address(
+                definition.built_in_skill_id, skill.path, skill.name
+            ).name,
+        )
         for skill in definition.skills
     )
 
@@ -349,7 +340,7 @@ def _runtime_built_in_skills(
                 id=skill.id,
                 built_in_skill_id=built_in_skill_id,
                 name=skill.name,
-                plugin_skills=_built_in_skill_folders(definition)
+                folders=_built_in_skill_folders(definition)
                 if definition is not None
                 else (),
                 external_app_id=app_skills.get(built_in_skill_id),
@@ -362,26 +353,65 @@ def list_runtime_skills_for_user(
     *,
     db_session: Session,
     user: User,
-    left_out: Collection[UUID] = (),
 ) -> list[RuntimeSkill]:
     """The user's sandbox skills in the run-time keep order: built-ins, then
-    the custom skills the name order keeps, by ``UserPluginState.keep_key``.
-    Each custom skill has the plugin version the user runs."""
-    selection = _user_skill_selection(user, db_session, left_out)
+    the custom skills that load, by ``UserPluginState.keep_key``. Each custom
+    skill has the plugin version the user runs and only the skills that have
+    a name.
+
+    Each standalone version that was never validated is validated first and
+    the result recorded, so an invalid one takes no name and leaves its name
+    to the skills that load."""
+    states = {
+        state.plugin_id: state
+        for state in load_user_plugin_states([user.id], db_session)
+    }
+    unvalidated = [
+        state
+        for state in states.values()
+        if state.can_run
+        and state.version_is_valid is None
+        and is_skill_version(state.skill_paths)
+    ]
+    if unvalidated:
+        file_store = get_default_file_store()
+        validity_updates: list[SkillValidityUpdate] = []
+        for state in unvalidated:
+            is_valid = validate_stored_custom_skill(
+                state.plugin_name, state.bundle_file_id, file_store
+            ).is_valid
+            if is_valid is None:
+                continue
+            validity_updates.append(
+                SkillValidityUpdate(
+                    skill_id=state.plugin_id,
+                    bundle_file_id=state.bundle_file_id,
+                    is_valid=is_valid,
+                )
+            )
+            states[state.plugin_id] = state.model_copy(
+                update={
+                    "version_is_valid": is_valid,
+                    "can_run": is_valid,
+                }
+            )
+        try:
+            persist_skill_validity(validity_updates)
+        except Exception:
+            logger.exception("Failed to persist skill validity classifications")
+    selection = _user_skill_selection(user, db_session, states)
+    addresses = selection.names.addresses
     kept = sorted(selection.loaded(), key=lambda state: state.keep_key)
     return selection.built_ins + [
         RuntimeSkill(
             id=state.plugin_id,
             name=state.plugin_name,
-            plugin_skills=(
-                ()
-                if is_skill_version(state.skill_paths)
-                else tuple(
-                    RuntimeSkillFolder(path=path, name=name)
-                    for path, name in zip(
-                        state.skill_paths, state.skill_names, strict=True
-                    )
+            folders=tuple(
+                RuntimeSkillFolder(
+                    path=path, name=addresses[(state.plugin_id, path)].name
                 )
+                for path in state.skill_paths
+                if (state.plugin_id, path) in addresses
             ),
             version=RuntimeSkillVersion(
                 id=state.version_id,
@@ -402,7 +432,7 @@ def list_chat_built_in_skills(db_session: Session) -> list[RuntimeSkill]:
             id=row.id,
             built_in_skill_id=row.built_in_skill_id,
             name=row.name,
-            plugin_skills=_built_in_skill_folders(
+            folders=_built_in_skill_folders(
                 BUILT_IN_SKILLS[row.built_in_skill_id or ""]
             ),
         )
@@ -420,51 +450,68 @@ def list_chat_skills(
     """Built-ins only ``with_sandbox``: when the turn has the sandbox tools."""
     if user.is_anonymous:
         return []
+    selection = _user_skill_selection(user, db_session)
     skills: list[ChatSkill] = []
-    if with_sandbox:
-        skills += [
-            ChatSkill(
-                name=plugin_skill.name if plugin_skill.path else built_in.name,
-                description=plugin_skill.description,
-                version_id=built_in.id,
-                path=plugin_skill.path,
-                built_in_skill_id=built_in.built_in_skill_id,
+    for built_in in list_chat_built_in_skills(db_session) if with_sandbox else ():
+        built_in_skill_id = built_in.built_in_skill_id or ""
+        for plugin_skill in BUILT_IN_SKILLS[built_in_skill_id].skills:
+            address = built_in_skill_address(
+                built_in_skill_id, plugin_skill.path, plugin_skill.name
             )
-            for built_in in list_chat_built_in_skills(db_session)
-            for plugin_skill in BUILT_IN_SKILLS[built_in.built_in_skill_id or ""].skills
-        ]
-    states = _user_skill_selection(user, db_session).loaded()
-    names = {
-        (state.version_id, path): name
-        for state in states
-        for path, name in zip(state.skill_paths, state.skill_names, strict=True)
-    }
-    plugin_by_version = {state.version_id: state.plugin_id for state in states}
-    version_ids = list(plugin_by_version)
-    if version_ids:
-        skills += [
-            ChatSkill(
-                name=names[(version_id, path)],
-                description=description,
-                short_description=short_description,
-                version_id=version_id,
-                path=path,
-                plugin_id=plugin_by_version[version_id],
-            )
-            for version_id, path, description, short_description in (
-                db_session.execute(
-                    select(
-                        PluginSkill.plugin_version_id,
-                        PluginSkill.path,
-                        PluginSkill.frontmatter["description"].astext,
-                        PluginSkill.frontmatter[
-                            ("metadata", "short-description")
-                        ].astext,
-                    ).where(PluginSkill.plugin_version_id.in_(version_ids))
+            skills.append(
+                ChatSkill(
+                    name=address.name,
+                    folder=address.folder,
+                    description=plugin_skill.description,
+                    version_id=built_in.id,
+                    path=plugin_skill.path,
+                    built_in_skill_id=built_in_skill_id,
                 )
             )
-        ]
-    return sorted(skills, key=lambda skill: (skill.name, skill.version_id))
+    plugin_by_version = {
+        state.version_id: state.plugin_id for state in selection.loaded()
+    }
+    if plugin_by_version:
+        for version_id, path, description, short_description in db_session.execute(
+            select(
+                PluginSkill.plugin_version_id,
+                PluginSkill.path,
+                PluginSkill.frontmatter["description"].astext,
+                PluginSkill.frontmatter[("metadata", "short-description")].astext,
+            ).where(PluginSkill.plugin_version_id.in_(list(plugin_by_version)))
+        ):
+            plugin_id = plugin_by_version[version_id]
+            address = selection.names.addresses.get((plugin_id, path))
+            if address is None:
+                continue
+            skills.append(
+                ChatSkill(
+                    name=address.name,
+                    folder=address.folder,
+                    source=address.source,
+                    description=description,
+                    short_description=short_description,
+                    version_id=version_id,
+                    path=path,
+                    plugin_id=plugin_id,
+                )
+            )
+    return sorted(skills, key=lambda skill: skill.name)
+
+
+def find_chat_skill(
+    name: str, db_session: Session, user: User, *, with_sandbox: bool
+) -> ChatSkill | None:
+    """The user's chat skill with this name (``onyx.skills.naming``), as
+    ``list_chat_skills`` lists it."""
+    return next(
+        (
+            skill
+            for skill in list_chat_skills(db_session, user, with_sandbox=with_sandbox)
+            if skill.name == name
+        ),
+        None,
+    )
 
 
 def fetch_skill(
@@ -522,27 +569,13 @@ def add_new_skill__no_commit(
     return skill
 
 
-def enable_new_skill_if_name_available__no_commit(
-    plugin: Plugin,
-    user_id: UUID,
-    db_session: Session,
-) -> bool:
-    """Enable a new skill under the same user lock as toggles. Refused with
-    413 when it puts the user past the skill limit."""
-    lock_user_skill_preferences(user_id, db_session)
-    user = db_session.get(User, user_id)
-    if user is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "User not found.")
-    selection = _user_skill_selection(user, db_session)
-    state = selection.states.get(plugin.id)
-    if state is not None:
-        if state.installation_policy == PluginInstallationPolicy.REQUIRED:
-            return True
-        if selection.other_skills_named(state.skill_names, plugin.id):
-            return False
+def enable_new_skill__no_commit(
+    plugin_id: UUID, user_id: UUID, db_session: Session
+) -> None:
+    """Turn a new skill on for its author, under the same user lock as
+    toggles. Refused with 413 when it puts the user past the skill limit."""
     with check_skill_limit(db_session, user_id):
-        set_plugin_preferences__no_commit(user_id, [plugin.id], True, db_session)
-    return True
+        set_plugin_preferences__no_commit(user_id, [plugin_id], True, db_session)
 
 
 def create_custom_skill__no_commit(
@@ -571,7 +604,7 @@ def create_uploaded_plugin__no_commit(
     user: User,
     db_session: Session,
     name: str | None = None,
-) -> tuple[Plugin, bool]:
+) -> Plugin:
     """``name`` is the plugin name. The manifest name is the default."""
     if content.manifest is None:
         raise RuntimeError("Bug: an uploaded plugin has a manifest.")
@@ -580,10 +613,9 @@ def create_uploaded_plugin__no_commit(
         plugin = create_plugin__no_commit(
             plugin_id, name or content.manifest.name, content, user, db_session
         )
-    enabled = auto_enable and enable_new_skill_if_name_available__no_commit(
-        plugin, user.id, db_session
-    )
-    return plugin, enabled
+    if auto_enable:
+        enable_new_skill__no_commit(plugin.id, user.id, db_session)
+    return plugin
 
 
 def _add_plugin_version_for_user__no_commit(
@@ -640,26 +672,8 @@ def add_uploaded_plugin_version__no_commit(
 
 
 def skill_enabled_for_user(plugin_id: UUID, user: User, db_session: Session) -> bool:
-    """The user turned the skill on and it loses no name."""
+    """The skill is on for the user."""
     return _user_skill_selection(user, db_session).enabled(plugin_id)
-
-
-def skill_name_conflicts(
-    skill_names: Collection[str],
-    plugin_id: UUID | None,
-    user: User,
-    db_session: Session,
-) -> list[str]:
-    """The names of the other skills and plugins the user runs that hold one
-    of ``skill_names``. Each one keeps a new plugin with these names off
-    (``enable_new_skill_if_name_available__no_commit``)."""
-    selection = _user_skill_selection(user, db_session)
-    return sorted(
-        {
-            state.plugin_name
-            for state in selection.other_skills_named(skill_names, plugin_id)
-        }
-    )
 
 
 def restore_plugin_version__no_commit(
@@ -785,27 +799,14 @@ def skill_user_states(
             or built_in_skill_id in selection.built_in_app_skills,
             can_toggle=False,
         )
-    built_in_names = {skill.name for skill in selection.built_ins}
+    first_skipped: dict[UUID, SkillNameInUse] = {}
+    for (plugin_id, _), skipped in selection.names.skipped.items():
+        first_skipped.setdefault(plugin_id, skipped)
     for skill_id in requested_ids - states.keys():
         state = selection.states.get(skill_id)
-        name_held_by: tuple[str, ...] = ()
-        if state is not None and state.can_run and skill_id in selection.hidden:
-            name_held_by = tuple(
-                sorted(
-                    {
-                        other.plugin_name
-                        for other in selection.other_skills_named(
-                            state.skill_names, skill_id
-                        )
-                        # A holder that loses another name still wins this one.
-                        if name_order_key(other) < name_order_key(state)
-                    }
-                    | (built_in_names & set(state.skill_names))
-                )
-            )
         states[skill_id] = SkillUserState(
             enabled=selection.enabled(skill_id),
-            name_held_by=name_held_by,
+            name_in_use=first_skipped.get(skill_id),
             can_toggle=state is not None
             and state.version_is_valid is not False
             and state.installation_policy != PluginInstallationPolicy.REQUIRED,
@@ -819,7 +820,6 @@ def set_skill_enabled_for_user(
     *,
     skill_id: UUID,
     enabled: bool,
-    replace_conflict: bool = False,
     user: User,
     db_session: Session,
 ) -> StoredSkill:
@@ -827,72 +827,21 @@ def set_skill_enabled_for_user(
     skill = fetch_skill(skill_id, user=user, db_session=db_session)
     if skill is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
-
-    def checked_conflicts() -> list[UUID]:
-        """Refuse the switch, or return the skills it turns off."""
-        selection = _user_skill_selection(user, db_session)
-        state = skill_user_states(user, [skill.id], db_session, selection)[skill.id]
-        if not state.can_toggle:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                "This skill cannot be enabled or disabled.",
-            )
-        if not enabled:
-            return []
-        target = selection.states.get(skill.id)
-        names = target.skill_names if target is not None else (skill.name,)
-        # Only skills the user can see conflict. A hidden plugin's kept choice
-        # neither blocks the switch nor changes.
-        others = selection.other_skills_named(names, skill.id)
-        if any(
-            other.installation_policy == PluginInstallationPolicy.REQUIRED
-            for other in others
-        ):
-            raise OnyxError(
-                OnyxErrorCode.SKILL_NAME_CONFLICT,
-                "A required skill already uses this name.",
-            )
-        conflicts = sorted({other.plugin_id for other in others})
-        if conflicts and not replace_conflict:
-            raise OnyxError(
-                OnyxErrorCode.SKILL_NAME_CONFLICT,
-                f"Another skill named '{names[0]}' is already enabled.",
-                extra={
-                    "conflict_names": sorted({other.plugin_name for other in others})
-                },
-            )
-        return conflicts
-
-    conflicts = checked_conflicts()
-    # One id order for the target and its conflicts, so two users who switch
-    # between the same skills cannot deadlock on the plugin rows.
-    locked_plugin_ids = list(
-        db_session.scalars(
-            select(Plugin.id)
-            .where(Plugin.id.in_([skill.id, *conflicts]))
-            .order_by(Plugin.id)
-            .with_for_update(of=Plugin)
-        )
+    # Wait for a change to the plugin that is not committed yet, such as a new
+    # REQUIRED setting, so the check below reads it.
+    db_session.execute(
+        select(Plugin.id).where(Plugin.id == skill.id).with_for_update(of=Plugin)
     )
-    # An admin change committed while this waited for the locks can refuse
-    # the switch, such as a new REQUIRED setting.
-    if checked_conflicts() != conflicts:
+    if not skill_user_states(user, [skill.id], db_session)[skill.id].can_toggle:
         raise OnyxError(
-            OnyxErrorCode.CONFLICT, "This skill changed. Reload and try again."
+            OnyxErrorCode.INVALID_INPUT,
+            "This skill cannot be enabled or disabled.",
         )
-    if enabled:
-        limit: AbstractContextManager[None] = check_skill_limit(db_session, user.id)
-    else:
-        # A turn-off can let a same-name skill run, but is never refused.
-        lock_user_skill_preferences(user.id, db_session)
-        limit = nullcontext()
+    # A turn-off is never refused.
+    limit: AbstractContextManager[None] = (
+        check_skill_limit(db_session, user.id) if enabled else nullcontext()
+    )
     with limit:
-        set_plugin_preferences__no_commit(
-            user.id,
-            [plugin_id for plugin_id in locked_plugin_ids if plugin_id != skill.id],
-            False,
-            db_session,
-        )
         set_plugin_preferences__no_commit(user.id, [skill.id], enabled, db_session)
     return skill
 
@@ -1394,18 +1343,16 @@ def create_skill_from_bundle__no_commit(
     auto_enable: bool,
     user: User,
     db_session: Session,
-) -> tuple[Plugin, bool]:
-    """Create a skill from a stored bundle inside a savepoint, so a name
-    conflict or a rejected access change rolls back this skill only. Returns
-    the plugin and whether it was enabled for the user."""
+) -> Plugin:
+    """Create a skill from a stored bundle inside a savepoint, so a rejected
+    access change rolls back this skill only."""
     with db_session.begin_nested():
         plugin = create_custom_skill__no_commit(
             ingested, user, db_session, change=change
         )
-        enabled = auto_enable and enable_new_skill_if_name_available__no_commit(
-            plugin, user.id, db_session
-        )
-    return plugin, enabled
+        if auto_enable:
+            enable_new_skill__no_commit(plugin.id, user.id, db_session)
+    return plugin
 
 
 def bulk_update_skill__no_commit(

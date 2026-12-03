@@ -1029,7 +1029,9 @@ def _accepted_inputs(messages: list[UserMessage]) -> list[AcceptedChatInput]:
         mentions = recorded_mentions(message)
         skill_messages: list[PickedSkillMessage] = []
         for mention in mentions:
-            skill = skills.get(skill_message_id(message.id, mention.version_id))
+            skill = skills.get(
+                skill_message_id(message.id, mention.version_id, mention.path)
+            )
             if (
                 skill is None
                 or not isinstance(skill.metadata, PromptMetadata)
@@ -1039,6 +1041,7 @@ def _accepted_inputs(messages: list[UserMessage]) -> list[AcceptedChatInput]:
             skill_messages.append(
                 PickedSkillMessage(
                     version_id=mention.version_id,
+                    path=mention.path,
                     content=sanitize_string(skill.text),
                     token_count=skill.metadata.token_count,
                 )

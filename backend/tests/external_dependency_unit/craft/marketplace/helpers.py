@@ -40,8 +40,10 @@ def plugin_files(*names: str, body: str = "") -> dict[str, bytes]:
     return files
 
 
-def catalog_with(plugins: list[dict[str, JsonValue]]) -> bytes:
-    return json.dumps({"name": "acme-tools", "plugins": plugins}).encode()
+def catalog_with(
+    plugins: list[dict[str, JsonValue]], name: str = "acme-tools"
+) -> bytes:
+    return json.dumps({"name": name, "plugins": plugins}).encode()
 
 
 class Connections:

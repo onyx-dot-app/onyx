@@ -156,11 +156,12 @@ def map_custom_config_to_model_kwargs(
         key_normalized = _normalize_key(key)
         if key_normalized == f"{provider_normalized}APIKEY":
             consumed.add(key)
-            if not api_key and "api_key" not in kwargs:
+            # A blank alias is unset, as saving drops it, so a later alias applies.
+            if value and not api_key and "api_key" not in kwargs:
                 kwargs["api_key"] = value
         elif key_normalized == f"{provider_normalized}APIBASE":
             consumed.add(key)
-            if not api_base and "api_base" not in kwargs:
+            if value and not api_base and "api_base" not in kwargs:
                 kwargs["api_base"] = value
 
     return CustomConfigMapping(model_kwargs=kwargs, consumed_keys=frozenset(consumed))

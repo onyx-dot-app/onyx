@@ -150,10 +150,9 @@ celery_worker_docfetching:
   replicaCount: 2
 celery_worker_docprocessing:
   replicaCount: 2
-# For a very large Google Drive, turn on the conversion stage and scale its
-# worker on queue depth (documentation: deployment/production/conversion_stage).
+# For a very large Google Drive, scale the conversion stage worker on queue
+# depth (documentation: deployment/production/conversion_stage).
 # celery_worker_docconversion:
-#   enabled: true
 #   replicaCount: 3
   resources:
     requests: {cpu: 500m, memory: 2Gi}

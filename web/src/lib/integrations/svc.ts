@@ -14,6 +14,7 @@ import type {
   IntegrationSharesUpdate,
   IntegrationSharesView,
   MemberActionPolicies,
+  PolicyValue,
   OpenApiConfigView,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -32,7 +33,8 @@ type RequestBody =
   | { actions: Record<string, "allow" | null> }
   | { openapi_document: string }
   | { spec_url: string }
-  | { endpoint_url: string };
+  | { endpoint_url: string }
+  | { url: string };
 
 async function request(
   url: string,
@@ -222,9 +224,9 @@ export async function completeIntegrationOAuth(
 }
 
 /** Saves the user's "Don't ask me" choices: "allow" saves one, null clears it. */
-export async function saveAlwaysAllow(
+export async function saveMemberActionPolicies(
   id: number,
-  actions: Record<string, "allow" | null>
+  actions: Record<string, PolicyValue | null>
 ): Promise<MemberActionPolicies> {
   const res = await request(SWR_KEYS.integrationActionPolicies(id), "PUT", {
     actions,
@@ -240,6 +242,27 @@ export async function setIntegrationEnabled(
   const res = await request(`${SWR_KEYS.integration(id)}/enabled`, "PUT", {
     enabled,
   });
+  return res.json();
+}
+
+export async function linkIntegrationServerUrl(
+  id: number,
+  url: string
+): Promise<string[]> {
+  const res = await request(SWR_KEYS.adminIntegrationServerUrls(id), "PUT", {
+    url,
+  });
+  return res.json();
+}
+
+export async function unlinkIntegrationServerUrl(
+  id: number,
+  url: string
+): Promise<string[]> {
+  const res = await request(
+    `${SWR_KEYS.adminIntegrationServerUrls(id)}?${new URLSearchParams({ url })}`,
+    "DELETE"
+  );
   return res.json();
 }
 

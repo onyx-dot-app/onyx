@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,27 +16,33 @@ var stampRepoName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 func NewStampCommand() *cobra.Command {
 	var repo string
-	var allowOSS bool
+	var allowOSS, stack bool
 	cmd := &cobra.Command{
 		Use:   "stamp <pr-number> [pr-number...]",
 		Short: "Approve pull requests with your authenticated GitHub CLI account",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runStamp(cmd, repo, args, allowOSS)
+			return runStamp(cmd, repo, args, allowOSS, stack)
 		},
 	}
 	cmd.Flags().StringVarP(&repo, "repo", "R", "onyx", "Repository name within onyx-dot-app")
 	cmd.Flags().BoolVar(&allowOSS, "allow-oss", false, "Also approve PRs from external contributors")
+	cmd.Flags().BoolVarP(&stack, "stack", "s", false, "Also approve every open PR stacked below and above each given PR")
 	return cmd
 }
 
-func runStamp(cmd *cobra.Command, repoName string, args []string, allowOSS bool) error {
+func runStamp(cmd *cobra.Command, repoName string, args []string, allowOSS, stack bool) error {
 	if !stampRepoName.MatchString(repoName) || repoName == "." || repoName == ".." {
 		return fmt.Errorf("--repo expects a repository name within onyx-dot-app, such as onyx-internal")
 	}
 	numbers, err := stampPRNumbers(args)
 	if err != nil {
 		return err
+	}
+	if stack {
+		if numbers, err = stampStacks(cmd, repoName, numbers); err != nil {
+			return err
+		}
 	}
 	user := exec.CommandContext(cmd.Context(), "gh", "api", "user", "--jq", ".login")
 	user.Stderr = cmd.ErrOrStderr()
@@ -70,6 +77,121 @@ func stampPRNumbers(args []string) ([]string, error) {
 		numbers = append(numbers, strconv.FormatInt(number, 10))
 	}
 	return numbers, nil
+}
+
+type stampStackPR struct {
+	Number                   int
+	BaseRefName, HeadRefName string
+	IsCrossRepository        bool
+}
+
+const (
+	stampStackFields    = "number,baseRefName,headRefName,isCrossRepository"
+	stampStackListLimit = 100
+)
+
+// stampStacks replaces each PR with its stack and drops repeats.
+func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]string, error) {
+	defaultBranch, err := stampGH(cmd, "repo", "view", "onyx-dot-app/"+repoName, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
+	if err != nil {
+		return nil, fmt.Errorf("find the default branch of onyx-dot-app/%s: %w", repoName, err)
+	}
+	var stacked []string
+	seen := map[int]bool{}
+	for _, number := range numbers {
+		stack, err := stampStack(cmd, repoName, strings.TrimSpace(string(defaultBranch)), number)
+		if err != nil {
+			return nil, err
+		}
+		labels := make([]string, 0, len(stack))
+		for _, pr := range stack {
+			labels = append(labels, "#"+strconv.Itoa(pr.Number))
+			if !seen[pr.Number] {
+				seen[pr.Number] = true
+				stacked = append(stacked, strconv.Itoa(pr.Number))
+			}
+		}
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Stack for #%s: %s\n", number, strings.Join(labels, ", ")); err != nil {
+			return nil, err
+		}
+	}
+	return stacked, nil
+}
+
+// stampStack follows base branches down to the default branch, then adds
+// every open PR whose base is the head branch of a PR already in the stack.
+func stampStack(cmd *cobra.Command, repoName, defaultBranch, number string) ([]stampStackPR, error) {
+	repo := "onyx-dot-app/" + repoName
+	out, err := stampGH(cmd, "pr", "view", number, "--repo", repo, "--json", stampStackFields)
+	if err != nil {
+		return nil, fmt.Errorf("look up %s#%s: %w", repo, number, err)
+	}
+	var start stampStackPR
+	if err := json.Unmarshal(out, &start); err != nil {
+		return nil, fmt.Errorf("read %s#%s: %w", repo, number, err)
+	}
+	stack := []stampStackPR{start}
+	visited := map[int]bool{start.Number: true}
+	for base := start.BaseRefName; base != defaultBranch; {
+		// A fork branch with the same name is not a parent.
+		parents, err := stampOpenPRs(cmd, repo, "--head", base)
+		if err != nil {
+			return nil, err
+		}
+		parents = slices.DeleteFunc(parents, func(pr stampStackPR) bool { return pr.IsCrossRepository })
+		if len(parents) == 0 {
+			break
+		}
+		if len(parents) > 1 {
+			return nil, fmt.Errorf("cannot find the stack of %s#%s: %d open PRs use %s as their head branch", repo, number, len(parents), base)
+		}
+		if visited[parents[0].Number] {
+			return nil, fmt.Errorf("cannot find the stack of %s#%s: its base branches form a cycle", repo, number)
+		}
+		visited[parents[0].Number] = true
+		stack = append([]stampStackPR{parents[0]}, stack...)
+		base = parents[0].BaseRefName
+	}
+	for i := 0; i < len(stack); i++ {
+		// Fork heads and the default branch are not branches of this stack.
+		if stack[i].IsCrossRepository || stack[i].HeadRefName == defaultBranch {
+			continue
+		}
+		children, err := stampOpenPRs(cmd, repo, "--base", stack[i].HeadRefName)
+		if err != nil {
+			return nil, err
+		}
+		slices.SortFunc(children, func(a, b stampStackPR) int { return a.Number - b.Number })
+		for _, child := range children {
+			if !visited[child.Number] {
+				visited[child.Number] = true
+				stack = append(stack, child)
+			}
+		}
+	}
+	return stack, nil
+}
+
+func stampOpenPRs(cmd *cobra.Command, repo, filter, branch string) ([]stampStackPR, error) {
+	out, err := stampGH(cmd, "pr", "list", "--repo", repo, "--state", "open", filter, branch,
+		"--limit", strconv.Itoa(stampStackListLimit+1), "--json", stampStackFields)
+	if err != nil {
+		return nil, fmt.Errorf("list open PRs in %s with %s %s: %w", repo, filter, branch, err)
+	}
+	var prs []stampStackPR
+	if err := json.Unmarshal(out, &prs); err != nil {
+		return nil, fmt.Errorf("read open PRs in %s with %s %s: %w", repo, filter, branch, err)
+	}
+	if len(prs) > stampStackListLimit {
+		return nil, fmt.Errorf("more than %d open PRs in %s use %s %s", stampStackListLimit, repo, filter, branch)
+	}
+	return prs, nil
+}
+
+func stampGH(cmd *cobra.Command, args ...string) ([]byte, error) {
+	gh := exec.CommandContext(cmd.Context(), "gh", args...)
+	gh.Stderr = cmd.ErrOrStderr()
+	return gh.Output()
 }
 
 // Ignore comment-only reviews when finding the runner's most recent decision.

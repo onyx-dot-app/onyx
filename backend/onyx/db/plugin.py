@@ -623,6 +623,32 @@ def get_versions_needs(
     }
 
 
+class OrganizationPluginVersion(BaseModel):
+    plugin_id: UUID
+    name: str
+    version_id: UUID
+
+
+def list_organization_plugin_versions(
+    user_id: UUID, db_session: Session
+) -> list[OrganizationPluginVersion]:
+    """The published organization plugins that the user can see."""
+    return [
+        OrganizationPluginVersion(plugin_id=plugin_id, name=name, version_id=version_id)
+        for plugin_id, name, version_id in db_session.execute(
+            select(Plugin.id, Plugin.name, Plugin.published_version_id)
+            .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+            .where(
+                Marketplace.owner_user_id.is_(None),
+                Plugin.published_version_id.is_not(None),
+                Plugin.id.in_(visible_plugin_ids(user_id)),
+            )
+            .order_by(Plugin.name)
+        ).tuples()
+        if version_id is not None
+    ]
+
+
 def get_versions_manifests(
     version_ids: Iterable[UUID], db_session: Session
 ) -> dict[UUID, PluginManifest]:

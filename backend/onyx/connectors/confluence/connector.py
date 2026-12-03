@@ -81,6 +81,7 @@ from onyx.connectors.models import (
 from onyx.db.enums import HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 # Potential Improvements
@@ -1394,8 +1395,9 @@ class ConfluenceConnector(
                 raise InsufficientPermissionsError(
                     "Insufficient permissions to access Confluence resources (HTTP 403)."
                 )
+            logger.warning("Confluence validation failed: %s", e)
             raise UnexpectedValidationError(
-                f"Unexpected Confluence error (status={status_code}): {e}"
+                f"Unexpected Confluence error (HTTP {status_code})."
             )
         except Exception as e:
             raise UnexpectedValidationError(
@@ -1445,6 +1447,8 @@ class ConfluenceConnector(
         try:
             spaces_iter = source_operations.list_spaces(limit=1, fast=True)
             first_space = next(spaces_iter, None)
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning(
                 "Skipping REST space-permissions admin probe; could not "
@@ -1466,7 +1470,7 @@ class ConfluenceConnector(
                 space_key=first_space_key,
                 fast=True,
             )
-        except InsufficientPermissionsError:
+        except (InsufficientPermissionsError, SSRFException):
             raise
         except Exception as e:
             # Any other failure here is unexpected but not necessarily a

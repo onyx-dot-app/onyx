@@ -182,8 +182,3 @@ session to the session directory and passes the egress proxy to Chromium as a fl
 Browser state lives in `/home/sandbox/.agent-browser/`, outside the session
 workspace, so snapshots do not capture cookies or logins. This is intentional.
 
-### Measure image changes
-
-After you change the Dockerfile or `initial-requirements.txt`, run
-`kubernetes/scripts/bench-sandbox-spinup.sh` against kind and put the result table
-in the PR. The script header lists its options and limits.

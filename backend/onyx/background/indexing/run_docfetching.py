@@ -22,7 +22,6 @@ from onyx.background.indexing.checkpointing_utils import (
 from onyx.background.indexing.listing_backpressure import ListingBackpressure
 from onyx.background.indexing.memory_tracer import MemoryTracer
 from onyx.configs.app_configs import (
-    ENABLE_CONVERSION_STAGE,
     INDEX_BATCH_SIZE,
     INDEXING_SIZE_WARNING_THRESHOLD,
     INDEXING_TRACER_INTERVAL,
@@ -424,8 +423,7 @@ def connector_uses_conversion_stage(connector: BaseConnector) -> bool:
     conversion stage fetches them. The connector must list with a checkpoint
     and convert from its own listing payload."""
     return (
-        ENABLE_CONVERSION_STAGE
-        and isinstance(connector, CheckpointedSlimConnector)
+        isinstance(connector, CheckpointedSlimConnector)
         and isinstance(connector, Resolver)
         and connector.listing_payload_type is not None
     )

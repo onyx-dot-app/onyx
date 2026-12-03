@@ -226,7 +226,9 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
 });
 
 interface PublishedFilePreviewProps {
-  file: PublishedFile;
+  // The chat file to load, its name, which decides its format, and its
+  // title, which the preview's label prefers
+  file: Pick<PublishedFile, "file_id" | "name" | "title">;
 }
 
 function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
@@ -252,10 +254,12 @@ function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
 }
 
 /**
- * A published file's preview, the content of its tab. Memoized on the file,
- * so streamed packets that change nothing in the panel do not render it. Each
- * version mounts its own preview: a tab that moves to another version drops
- * the old bytes, stops the old download and starts with fresh controls.
+ * A chat file's preview, the content of its tab: a published file, or an
+ * uploaded file that the chat cites or that a question attached. Memoized on
+ * the file, so streamed packets that change nothing in the panel do not
+ * render it. Each file mounts its own preview: a tab that moves to another
+ * version drops the old bytes, stops the old download and starts with fresh
+ * controls.
  */
 export const PublishedFilePreview = memo(function PublishedFilePreview({
   file,

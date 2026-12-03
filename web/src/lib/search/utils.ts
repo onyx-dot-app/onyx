@@ -41,6 +41,14 @@ export function countDocumentsBySource(
   return counts;
 }
 
+/** The chat file behind a document. A citation saved before the backend kept
+ * `file_id` falls back to its ID without the file connector's prefix. */
+export function documentFileId(document: MinimalOnyxDocument): string {
+  return (
+    document.file_id ?? document.document_id.replace(/^FILE_CONNECTOR__/, "")
+  );
+}
+
 // If we have a link, open it in a new tab (including if it's a file)
 // If above fails and we have a file, update the presenting document
 export const openDocument = (

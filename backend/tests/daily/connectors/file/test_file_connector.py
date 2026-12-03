@@ -219,14 +219,13 @@ def test_tabular_file_sets_file_id_on_document(
 @patch(
     "onyx.file_processing.extract_file_text.get_unstructured_api_key", return_value=None
 )
-def test_non_tabular_file_leaves_file_id_none(
+def test_non_tabular_file_records_its_file_id(
     mock_get_unstructured_api_key: MagicMock,  # noqa: ARG001
     mock_get_filestore: MagicMock,  # noqa: ARG001
     mock_file_store: MagicMock,
 ) -> None:
-    """Non-tabular files don't carry file_id — the extracted text already
-    fully represents the Document, so no tool needs the raw blob.
-    """
+    """A non-tabular file's document names its uploaded file, so a preview
+    can load it."""
     txt_content = io.BytesIO(b"Some plain text content for the LLM.")
     file_id = str(uuid4())
     mock_file_store.read_file_record.return_value = MagicMock(
@@ -250,22 +249,20 @@ def test_non_tabular_file_leaves_file_id_none(
     assert len(docs) == 1
     doc = docs[0]
     assert not isinstance(doc, HierarchyNode)
-    assert doc.file_id is None
+    assert doc.file_id == file_id
 
 
 @patch("onyx.connectors.file.connector.get_default_file_store")
 @patch(
     "onyx.file_processing.extract_file_text.get_unstructured_api_key", return_value=None
 )
-def test_mixed_batch_only_tabular_gets_file_id(
+def test_mixed_batch_each_document_gets_its_file_id(
     mock_get_unstructured_api_key: MagicMock,  # noqa: ARG001
     mock_get_filestore: MagicMock,  # noqa: ARG001
     mock_file_store: MagicMock,
 ) -> None:
-    """When a batch mixes tabular and non-tabular files, file_id is set
-    per-document — only the CSV doc carries its file_id; the .txt doc
-    stays None. Confirms the check happens per-file, not once per batch.
-    """
+    """When a batch mixes tabular and non-tabular files, each document
+    carries its own file's id."""
     csv_id = str(uuid4())
     txt_id = str(uuid4())
     csv_content = io.BytesIO(b"col,val\nfoo,1\nbar,2\n")
@@ -294,4 +291,4 @@ def test_mixed_batch_only_tabular_gets_file_id(
     assert not isinstance(csv_doc, HierarchyNode)
     assert not isinstance(txt_doc, HierarchyNode)
     assert csv_doc.file_id == csv_id
-    assert txt_doc.file_id is None
+    assert txt_doc.file_id == txt_id

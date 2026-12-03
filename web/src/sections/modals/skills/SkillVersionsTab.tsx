@@ -1,21 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
 import { IconLoader } from "@opal/loaders";
-import {
-  Badge,
-  Button,
-  Card,
-  MessageCard,
-  Table,
-  Text,
-  type TableColumn,
-} from "@opal/components";
-import { Content, Section, toast } from "@opal/layouts";
-import { SvgArrowLeft, SvgHistory } from "@opal/icons";
-import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
+import { Button, MessageCard, Text } from "@opal/components";
+import { ContentAction, Section, toast } from "@opal/layouts";
+import { SvgHistory } from "@opal/icons";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   isSkillVersionStale,
@@ -24,14 +16,7 @@ import {
 } from "@/lib/skills/api";
 import { hasUnpublishedChanges } from "@/lib/skills/sharing";
 import { usePublishAction, useSkillLimitCopy } from "@/lib/skills/hooks";
-import type { PluginDetail } from "@/lib/plugins/types";
-import type {
-  CustomSkill,
-  SkillVersion,
-  SkillVersionPreview,
-} from "@/lib/skills/types";
-import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
-import PluginNeedList from "@/sections/plugins/PluginNeedList";
+import type { CustomSkill, SkillVersion } from "@/lib/skills/types";
 
 interface SkillVersionsTabProps {
   skill: CustomSkill;
@@ -51,7 +36,6 @@ export default function SkillVersionsTab({
   const { describeError } = useSkillLimitCopy();
   const editorCopy = useTranslations("skills.editor");
   const format = useFormatter();
-  const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [isStale, setIsStale] = useState(false);
   const publishAction = usePublishAction();
@@ -65,8 +49,6 @@ export default function SkillVersionsTab({
     errorHandlingFetcher
   );
   const currentVersion = versions.find((version) => version.is_current);
-  const previewVersion =
-    versions.find((version) => version.id === previewVersionId) ?? null;
 
   async function handleRestore(version: SkillVersion) {
     if (!currentVersion || busy) return;
@@ -90,7 +72,6 @@ export default function SkillVersionsTab({
         );
         onChanged();
       }
-      setPreviewVersionId(null);
       await refreshVersions();
     } catch (err) {
       if (isSkillVersionStale(err)) {
@@ -171,83 +152,38 @@ export default function SkillVersionsTab({
     );
   }
 
-  const showManifestVersion = versions.some(
-    (version) => version.manifest_version !== null
-  );
-  const columns: TableColumn<SkillVersion>[] = [
-    {
-      kind: "data",
-      field: "version_number",
-      title: t("columns.version"),
-      weight: 24,
-      cell: (versionNumber, row) => (
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          gap={1}
-          height="auto"
-        >
-          <Text font="main-ui-action" color="text-04">
-            {t("versionLabel", { number: versionNumber })}
-          </Text>
-          {row.is_current && <Badge title={t("currentBadge")} color="info" />}
-          {row.review_status === "published" && (
-            <Badge title={t("status.published")} color="success" />
-          )}
-          {row.review_status === "pending" && (
-            <Badge title={t("status.pending")} color="pending" />
-          )}
-        </Section>
-      ),
-    },
-    ...(showManifestVersion
-      ? [
-          {
-            kind: "data" as const,
-            field: "manifest_version" as const,
-            title: t("columns.manifestVersion"),
-            weight: 16,
-            cell: (manifestVersion: string | null) => (
-              <Text font="main-ui-body" color="text-03" maxLines={1}>
-                {manifestVersion ?? t("noManifestVersion")}
-              </Text>
-            ),
-          },
-        ]
-      : []),
-    {
-      kind: "data",
-      field: "created_by_email",
-      title: t("columns.madeBy"),
-      weight: 30,
-      truncate: true,
-      cell: (email) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {email ?? t("unknownAuthor")}
+  // The current version's row publishes it, as the older rows restore.
+  function publishControl() {
+    if (!canPublish || !unpublishedChanges || isPending || locked) return null;
+    if (publishAction === "off")
+      return (
+        <Text font="secondary-body" color="text-03">
+          {t("publishUpdate.offNotice")}
         </Text>
-      ),
-    },
-    {
-      kind: "data",
-      field: "created_at",
-      title: t("columns.date"),
-      weight: 28,
-      cell: (createdAt) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {format.dateTime(new Date(createdAt), {
-            dateStyle: "medium",
-            timeStyle: "short",
-          })}
-        </Text>
-      ),
-    },
-    {
-      kind: "actions",
-      showColumnVisibility: false,
-      showSorting: false,
-      cell: (row) => restoreButton(row),
-    },
-  ];
+      );
+    return (
+      <Button
+        size="sm"
+        disabled={busy || isStale || !currentVersion}
+        onClick={() => void handlePublishUpdate()}
+      >
+        {t("publishUpdate.label")}
+      </Button>
+    );
+  }
+
+  function versionDetails(version: SkillVersion): string {
+    return [
+      version.manifest_version,
+      version.created_by_email ?? t("unknownAuthor"),
+      format.dateTime(new Date(version.created_at), {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+    ]
+      .filter((part): part is string => part !== null)
+      .join(" · ");
+  }
 
   if (isLoading) {
     return (
@@ -292,163 +228,48 @@ export default function SkillVersionsTab({
           {t("locked")}
         </Text>
       )}
-      {canPublish && unpublishedChanges && !isPending && !locked && (
-        <Section flexDirection="row" justifyContent="end" height="auto">
-          {publishAction === "off" ? (
-            <Text font="secondary-body" color="text-03">
-              {t("publishUpdate.offNotice")}
-            </Text>
-          ) : (
-            <Button
-              disabled={busy || isStale || !currentVersion}
-              onClick={() => void handlePublishUpdate()}
-            >
-              {t("publishUpdate.label")}
-            </Button>
-          )}
-        </Section>
-      )}
-      {previewVersion ? (
-        <SkillVersionPreviewView
-          skillId={skillId}
-          version={previewVersion}
-          onBack={() => setPreviewVersionId(null)}
-          restoreAction={restoreButton(previewVersion)}
-        />
-      ) : (
-        <Table
-          label={t("tableLabel")}
-          items={versions}
-          columns={columns}
-          getRowId={(row) => row.id}
-          pageSize={false}
-          size={2.25}
-          onRowClick={(row) => setPreviewVersionId(row.id)}
-          getRowLabel={(row) =>
-            t("previewRow.ariaLabel", { number: row.version_number })
-          }
-        />
-      )}
-    </Section>
-  );
-}
-
-interface SkillVersionPreviewViewProps {
-  skillId: string;
-  version: SkillVersion;
-  onBack: () => void;
-  restoreAction: ReactNode;
-}
-
-function SkillVersionPreviewView({
-  skillId,
-  version,
-  onBack,
-  restoreAction,
-}: SkillVersionPreviewViewProps) {
-  const t = useTranslations("skills.modals.versions");
-  const modalCopy = useTranslations("skills.modals");
-  const {
-    data: preview,
-    error,
-    isLoading,
-  } = useSWR<SkillVersionPreview, Error>(
-    SWR_KEYS.pluginVersion(skillId, version.id),
-    errorHandlingFetcher
-  );
-
-  return (
-    <Section gap={4} height="auto" alignItems="stretch">
-      <Section
-        flexDirection="row"
-        justifyContent="between"
-        height="auto"
-        gap={2}
-      >
-        <Button prominence="secondary" icon={SvgArrowLeft} onClick={onBack}>
-          {t("preview.back")}
-        </Button>
-        {restoreAction}
-      </Section>
-      {isLoading && (
-        <Section height="auto" className="min-h-40">
-          <IconLoader />
-        </Section>
-      )}
-      {error && !isLoading && (
-        <MessageCard
-          outerPadding={1}
-          innerPadding={1}
-          variant="error"
-          title={t("preview.loadError.title")}
-          description={fetchErrorDetail(error) ?? t("loadError.description")}
-        />
-      )}
-      {preview && !isLoading && !error && (
-        <>
-          <Content
-            font="main-ui-action"
-            title={t("versionLabel", { number: version.version_number })}
-            description={preview.description}
-            badge={
-              version.manifest_version
-                ? {
-                    title: t("manifestVersion", {
-                      version: version.manifest_version,
-                    }),
-                  }
-                : undefined
-            }
-          />
-          {preview.plugin ? (
-            <PluginVersionDetail plugin={preview.plugin} />
-          ) : (
-            <SkillInstructionsPanel
-              instructionsMarkdown={
-                preview.instructions_markdown ||
-                modalCopy("preview.noInstructions.message")
+      <Section gap={0.25} alignItems="stretch" height="auto" role="list">
+        {versions.map((version) => (
+          <Section
+            key={version.id}
+            alignItems="stretch"
+            height="auto"
+            role="listitem"
+            aria-label={t("versionLabel", { number: version.version_number })}
+          >
+            <ContentAction
+              title={t("versionLabel", { number: version.version_number })}
+              titleMaxLines={1}
+              badge={[
+                ...(version.is_current
+                  ? [{ title: t("currentBadge"), color: "info" as const }]
+                  : []),
+                ...(version.review_status === "published"
+                  ? [
+                      {
+                        title: t("status.published"),
+                        color: "success" as const,
+                      },
+                    ]
+                  : version.review_status === "pending"
+                    ? [
+                        {
+                          title: t("status.pending"),
+                          color: "pending" as const,
+                        },
+                      ]
+                    : []),
+              ]}
+              description={versionDetails(version)}
+              descriptionMaxLines={1}
+              padding={2}
+              rightChildren={
+                version.is_current ? publishControl() : restoreButton(version)
               }
             />
-          )}
-        </>
-      )}
-    </Section>
-  );
-}
-
-interface PluginVersionDetailProps {
-  plugin: PluginDetail;
-}
-
-/** The skills and integrations of one plugin version. */
-function PluginVersionDetail({ plugin }: PluginVersionDetailProps) {
-  const t = useTranslations("skills.modals.versions.preview");
-  return (
-    <Section gap={4} alignItems="stretch" height="auto">
-      {plugin.skills.length > 0 && (
-        <Section gap={2} alignItems="stretch" height="auto">
-          <Text as="p" font="main-ui-action" color="text-04">
-            {t("skills", { count: plugin.skills.length })}
-          </Text>
-          {plugin.skills.map((skill) => (
-            <Card key={skill.path} padding={2}>
-              <Content
-                font="main-ui-action"
-                title={skill.name}
-                description={skill.description}
-              />
-            </Card>
-          ))}
-        </Section>
-      )}
-      {plugin.needs.length > 0 && (
-        <Section gap={2} alignItems="stretch" height="auto">
-          <Text as="p" font="main-ui-action" color="text-04">
-            {t("integrations", { count: plugin.needs.length })}
-          </Text>
-          <PluginNeedList needs={plugin.needs} interactive={false} />
-        </Section>
-      )}
+          </Section>
+        ))}
+      </Section>
     </Section>
   );
 }

@@ -9,24 +9,53 @@ uq_system_usage_dims, so two configurations sharing (model, provider) roll up
 into separate rows. COALESCE because Postgres before 15 has no NULLS NOT
 DISTINCT; the upserts name the same expression as their conflict target.
 
-user_usage takes a write on every LLM call, so each index is rebuilt
-CONCURRENTLY under a temporary name, the old one dropped and the new one
-renamed. CONCURRENTLY can't run in a transaction, and this project's env.py
-makes autocommit_block() unusable (see e0ea2ae62e51), so the migration commits
-its transaction and runs the DDL on a dedicated AUTOCOMMIT connection,
-schema-qualified from the migration connection's current_schema(). Every step
-checks the index state first, so a failed run can be rerun.
+The indexes are rebuilt without CONCURRENTLY, inside the schema's migration
+transaction. A concurrent build waits for the table's writers and then for
+every transaction in the database, in all schemas, whose snapshot is older
+than its second scan. A multi-tenant deployment runs this revision once per
+tenant schema, so those waits add up. A plain rebuild waits only for
+transactions that lock user_usage.
+
+user_usage holds one row per actor, day, model, flow, provider, incognito mode
+and model configuration that had LLM calls. No job deletes old rows, so the
+table grows with active users and days, not with calls. For example, 1,000
+users who each use two models in one flow every day add about 700k rows a
+year. A large self-hosted deployment with 10,000 such users adds about 7M rows
+a year. On 7M rows each index build takes about 5 seconds.
+
+A background recorder in each API server and worker writes user_usage. LLM
+calls put their usage in its buffer and do not wait for the write, which runs
+every few seconds. An admin who resets a user's usage or deletes a user also
+writes. The build blocks these writes until the schema's migration
+transaction commits, after the later revisions of the run. Users do not
+notice the blocked recorder writes: the buffer holds the usage until the write
+completes. The buffer is bounded, so if it fills first, the recorder drops new
+samples. The admin requests wait for the commit.
+
+The rebuild drops the old uq_* index, and the downgrade locks the table. Both
+take an ACCESS EXCLUSIVE lock, so reads of user_usage also wait until the same
+commit. When a spending limit exists, the checks in
+onyx/server/query_and_chat/token_limit.py read the table before each LLM
+request: chat, search, Slack bot answers, scheduled tasks and gateway calls.
+The admin usage views, exports and limit resets also read it. These requests
+wait for the index builds and the later revisions of the run.
+
+The rebuild runs through with_bounded_lock_wait, which retries short lock
+waits for about 40 seconds. A transaction that holds user_usage for a few
+seconds, such as a worker that the deploy has not stopped yet, delays the
+migration. When the last attempt times out, the migration fails and the
+schema's migration transaction rolls back, so a rerun starts from the same
+indexes.
+
+A schema can hold a uq_*_swap index, valid or INVALID, from a CONCURRENTLY build
+of this revision that did not finish. The upgrade and downgrade drop it.
 """
 
-import logging
-import time
-
-import asyncpg.exceptions
-import psycopg2.errors
-from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.exc import DBAPIError
+from alembic import op
 from pydantic import BaseModel
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -35,36 +64,28 @@ down_revision = "0437efc9ed01"
 branch_labels = None
 depends_on = None
 
-logger = logging.getLogger("alembic.runtime.migration")
-
 MODEL_KEY = "COALESCE(model_configuration_id, 0)"
-TEMP_SUFFIX = "_swap"
-
-# CONCURRENTLY waits on every older transaction in the database, whatever schema
-# it runs in. A bounded wait fails naming the schema instead of hanging the run.
-LOCK_TIMEOUT = "60s"
-MAX_ATTEMPTS = 10
-RETRY_DELAY_SEC = 5
+LEFTOVER_SUFFIX = "_swap"
 
 
 class _DedupIndex(BaseModel):
     name: str
-    columns: str
+    columns: list[str]
     predicate: str
 
 
-_USER_COLUMNS = "user_id, window_start, model, flow, provider, incognito"
-_SYSTEM_COLUMNS = "system_attribution, window_start, model, flow, provider"
+_USER_COLUMNS = ["user_id", "window_start", "model", "flow", "provider", "incognito"]
+_SYSTEM_COLUMNS = ["system_attribution", "window_start", "model", "flow", "provider"]
 
 NEW_INDEXES = [
     _DedupIndex(
         name="uq_user_usage_dims",
-        columns=f"{_USER_COLUMNS}, {MODEL_KEY}",
+        columns=[*_USER_COLUMNS, MODEL_KEY],
         predicate="actor_kind = 'USER'",
     ),
     _DedupIndex(
         name="uq_system_usage_dims",
-        columns=f"{_SYSTEM_COLUMNS}, {MODEL_KEY}",
+        columns=[*_SYSTEM_COLUMNS, MODEL_KEY],
         predicate="actor_kind = 'SYSTEM'",
     ),
 ]
@@ -114,122 +135,48 @@ WHERE u.id = ANY(g.ids) AND u.id <> g.keep_id
 """
 
 
-def _index_def(conn: sa.engine.Connection, schema: str, name: str) -> str | None:
-    """pg_get_indexdef of a valid index, or None. Drops an INVALID leftover of a
-    failed CONCURRENTLY build, which an existence check would mistake for done."""
-    row = conn.execute(
-        sa.text(
-            "SELECT i.indisvalid, pg_get_indexdef(i.indexrelid) FROM pg_index i "
-            "WHERE i.indexrelid = to_regclass(:qualified_name)"
-        ),
-        {"qualified_name": f'"{schema}"."{name}"'},
-    ).one_or_none()
-    if row is None:
-        return None
-    is_valid, definition = row
-    if not is_valid:
-        _run(conn, schema, f'DROP INDEX CONCURRENTLY "{schema}"."{name}"')
-        return None
-    return definition
-
-
-def _is_lock_timeout(e: DBAPIError) -> bool:
-    # Deployed runs use asyncpg, whose SQLAlchemy adapter raises its own error
-    # from the driver's. Migration tests run on a sync psycopg2 engine.
-    cause: BaseException | None = e.orig.__cause__ if e.orig is not None else None
-    return isinstance(cause, asyncpg.exceptions.LockNotAvailableError) or isinstance(
-        e.orig, psycopg2.errors.LockNotAvailable
-    )
-
-
-def _run(conn: sa.engine.Connection, schema: str, statement: str) -> None:
-    """Runs one DDL statement, retrying while another transaction outlasts
-    lock_timeout."""
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        try:
-            conn.exec_driver_sql(statement)
-            return
-        except DBAPIError as e:
-            if not _is_lock_timeout(e):
-                raise
-            if attempt == MAX_ATTEMPTS:
-                raise RuntimeError(
-                    f"user_usage on {schema}: another transaction blocked "
-                    f"{statement!r} for {MAX_ATTEMPTS} attempts of {LOCK_TIMEOUT}. "
-                    "End that transaction and rerun the migration"
-                ) from e
-            logger.warning(
-                "user_usage on %s: blocked by another transaction, attempt %d/%d",
-                schema,
-                attempt,
-                MAX_ATTEMPTS,
-            )
-            time.sleep(RETRY_DELAY_SEC)
-
-
-def _has_model_key(definition: str) -> bool:
-    return "model_configuration_id" in definition
-
-
-def _swap_index(
-    conn: sa.engine.Connection, schema: str, index: _DedupIndex, want_model_key: bool
-) -> None:
-    temp_name = f"{index.name}{TEMP_SUFFIX}"
-    current = _index_def(conn, schema, index.name)
-    if current is not None and _has_model_key(current) == want_model_key:
-        if _index_def(conn, schema, temp_name) is not None:
-            _run(conn, schema, f'DROP INDEX CONCURRENTLY "{schema}"."{temp_name}"')
-        return
-
-    if _index_def(conn, schema, temp_name) is None:
-        _run(
-            conn,
-            schema,
-            f'CREATE UNIQUE INDEX CONCURRENTLY "{temp_name}" '
-            f'ON "{schema}".user_usage ({index.columns}) WHERE {index.predicate}',
-        )
-    if current is not None:
-        _run(conn, schema, f'DROP INDEX CONCURRENTLY "{schema}"."{index.name}"')
-    _run(
-        conn,
-        schema,
-        f'ALTER INDEX "{schema}"."{temp_name}" RENAME TO "{index.name}"',
-    )
-
-
-def _release_migration_snapshot() -> tuple[sa.engine.Connection, str]:
-    """Commit the migration txn and return (bind, current tenant schema)."""
+def _rebuild(indexes: list[_DedupIndex], want_model_key: bool) -> None:
     bind = op.get_bind()
-    schema = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    # The next statement autobegins a transaction, which env.py starts with
-    # the tenant search_path; env.py commits it at the end of the schema's run.
-    bind.commit()
-    return bind, schema
-
-
-def _swap_all(
-    bind: sa.engine.Connection,
-    schema: str,
-    indexes: list[_DedupIndex],
-    want_model_key: bool,
-) -> None:
-    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.exec_driver_sql(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
-        # The plain SET outlives the transaction on this connection. Reset it so a
-        # pooled connection does not carry the timeout to its next user.
-        try:
-            for index in indexes:
-                _swap_index(conn, schema, index, want_model_key)
-        finally:
-            conn.exec_driver_sql("RESET lock_timeout")
+    for index in indexes:
+        op.drop_index(
+            f"{index.name}{LEFTOVER_SUFFIX}", table_name="user_usage", if_exists=True
+        )
+        definition = bind.execute(
+            sa.text(
+                "SELECT pg_get_indexdef(indexrelid) FROM pg_index "
+                "WHERE indexrelid = to_regclass(:name) AND indisvalid"
+            ),
+            {"name": index.name},
+        ).scalar_one_or_none()
+        if definition is not None and ("model_configuration_id" in definition) == (
+            want_model_key
+        ):
+            continue
+        op.drop_index(index.name, table_name="user_usage", if_exists=True)
+        op.create_index(  # migration-design: allow blocking-index - user_usage grows with active users and days, not with calls, and is mostly written by the background usage recorder; the lock lasts until this schema's migration commits
+            index.name,
+            "user_usage",
+            [sa.text(column) for column in index.columns],
+            unique=True,
+            postgresql_where=sa.text(index.predicate),
+        )
 
 
 def upgrade() -> None:
-    bind, schema = _release_migration_snapshot()
-    _swap_all(bind, schema, NEW_INDEXES, want_model_key=True)
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: _rebuild(NEW_INDEXES, want_model_key=True),
+        "Rebuilding the user_usage dedup indexes",
+    )
 
 
 def downgrade() -> None:
-    op.execute(sa.text(_MERGE_SPLIT_ROWS))
-    bind, schema = _release_migration_snapshot()
-    _swap_all(bind, schema, OLD_INDEXES, want_model_key=False)
+    def merge_and_rebuild() -> None:
+        # Locked before the merge, so no writer adds a split row before the rebuild.
+        op.execute(sa.text("LOCK TABLE user_usage IN ACCESS EXCLUSIVE MODE"))
+        op.execute(sa.text(_MERGE_SPLIT_ROWS))
+        _rebuild(OLD_INDEXES, want_model_key=False)
+
+    with_bounded_lock_wait(
+        op.get_bind(), merge_and_rebuild, "Rebuilding the user_usage dedup indexes"
+    )

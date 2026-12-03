@@ -11,7 +11,7 @@ import {
 } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgCalendar, SvgClock, SvgCode, SvgRefreshCw } from "@opal/icons";
-import { compileLocalPayloadToUtcCron } from "@/lib/scheduledTasks/schedule";
+import { scheduleError } from "@/lib/scheduledTasks/schedule";
 import type {
   AdvancedPayload,
   DailyWeeklyPayload,
@@ -44,11 +44,10 @@ interface ScheduleEditorProps {
   payload: EditorPayload;
   onPayloadChange: (payload: EditorPayload) => void;
   error?: string | null;
-  /** Show a third tab for a raw UTC cron expression. */
+  /** Show a third tab for a raw cron expression. */
   allowAdvanced?: boolean;
-  /** The date whose UTC offset converts local times; the next run of the
-   * task, so a daylight-saving change before it does not shift the cron. */
-  referenceDate?: Date;
+  /** The IANA time zone of the times in the editor. */
+  timeZone: string;
 }
 
 export default function ScheduleEditor({
@@ -58,7 +57,7 @@ export default function ScheduleEditor({
   onPayloadChange,
   error,
   allowAdvanced = false,
-  referenceDate,
+  timeZone,
 }: ScheduleEditorProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
   return (
@@ -69,14 +68,24 @@ export default function ScheduleEditor({
           gap={6}
           onValueChange={(next) => {
             if (next === "advanced" && allowAdvanced) {
-              const compiled = compileLocalPayloadToUtcCron(
-                mode,
-                payload,
-                referenceDate
-              );
               onModeChange(next);
-              if (!("cron" in payload))
-                onPayloadChange({ cron: compiled.ok ? compiled.cron : "" });
+              // Only a daily or weekly time has an exact cron form; an
+              // interval counts from its start, which cron cannot give.
+              if ("weekdays" in payload) {
+                const [hour, minute] = payload.time_of_day.split(":");
+                onPayloadChange({
+                  cron:
+                    scheduleError(mode, payload) === null
+                      ? `${Number(minute)} ${Number(hour)} * * ${
+                          Array.from(new Set(payload.weekdays))
+                            .sort((a, b) => a - b)
+                            .join(",") || "*"
+                        }`
+                      : "",
+                });
+              } else if (!("cron" in payload)) {
+                onPayloadChange({ cron: "" });
+              }
               return;
             }
             if (next !== "interval" && next !== "daily_weekly") return;
@@ -111,6 +120,7 @@ export default function ScheduleEditor({
             <DailyWeeklyEditor
               payload={"weekdays" in payload ? payload : DEFAULT_DAILY_WEEKLY}
               onChange={onPayloadChange}
+              timeZone={timeZone}
             />
           </Tabs.Content>
           {allowAdvanced && (
@@ -118,6 +128,7 @@ export default function ScheduleEditor({
               <AdvancedEditor
                 payload={"cron" in payload ? payload : { cron: "" }}
                 onChange={onPayloadChange}
+                timeZone={timeZone}
               />
             </Tabs.Content>
           )}
@@ -187,9 +198,10 @@ function IntervalEditor({ payload, onChange }: IntervalEditorProps) {
 interface AdvancedEditorProps {
   payload: AdvancedPayload;
   onChange: (payload: AdvancedPayload) => void;
+  timeZone: string;
 }
 
-function AdvancedEditor({ payload, onChange }: AdvancedEditorProps) {
+function AdvancedEditor({ payload, onChange, timeZone }: AdvancedEditorProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
   return (
     <Section height="auto" alignItems="stretch" gap={3}>
@@ -204,7 +216,7 @@ function AdvancedEditor({ payload, onChange }: AdvancedEditorProps) {
         data-testid="advanced-cron"
       />
       <Text as="p" font="secondary-body" color="text-03">
-        {t("advanced.hint")}
+        {t("advanced.hint", { timeZone })}
       </Text>
     </Section>
   );
@@ -213,9 +225,14 @@ function AdvancedEditor({ payload, onChange }: AdvancedEditorProps) {
 interface DailyWeeklyEditorProps {
   payload: DailyWeeklyPayload;
   onChange: (payload: DailyWeeklyPayload) => void;
+  timeZone: string;
 }
 
-function DailyWeeklyEditor({ payload, onChange }: DailyWeeklyEditorProps) {
+function DailyWeeklyEditor({
+  payload,
+  onChange,
+  timeZone,
+}: DailyWeeklyEditorProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
   const weekdaySet = new Set(payload.weekdays ?? []);
   const selectedDays = WEEKDAY_LABELS.filter((day) =>
@@ -280,8 +297,8 @@ function DailyWeeklyEditor({ payload, onChange }: DailyWeeklyEditorProps) {
             data-testid="daily-weekly-time"
           />
         </Section>
-        <Text font="secondary-body" color="text-03">
-          {t("localTimeHint")}
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("timeZoneHint", { timeZone })}
         </Text>
       </Section>
       <Card padding={3} color="background-tint-01">

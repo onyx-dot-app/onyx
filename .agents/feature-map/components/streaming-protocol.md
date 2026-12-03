@@ -81,10 +81,11 @@ send-chat-message -> chat/process_message.py:_stream_chat_turn   prepare, start_
        -> pending replay lines -> flush on the same EventDispatcher worker (50 ms or 32 KiB)
             -> StreamBufferWriter                   zlib chunks in the cache
 
-resume-stream: get_processing_stream_id (must match stream_id) -> read_stream_chunks(cursor, 32 per read)
+resume-stream: get_processing_stream (must match stream_id) -> read_stream_chunks(cursor, 32 per read)
   before the response starts (404 when it finds no buffer or a gap)
   -> StreamCursor line, then blocks + StreamCursor line per batch
-  -> poll until done or the owner lapses, with heartbeats
+  -> poll until done, with heartbeats; the turn releases the chat before its final
+     flush, so after the owner lapses it waits up to 10 s for done (a dead writer)
 
 background subagent run (chat/agent_stream.py:BackgroundRunStream, from ChatRunStore.register)
   -> its own ResponsePresenter -> StreamBufferWriter(agent session ID, stream_id = ms at start)
@@ -116,7 +117,7 @@ is the only kind. A queued or interrupting turn sends them in the first line
 of its own stream. Session history returns the
 same field on the question. A shared view empties `mentions` on question
 details and on replayed `user_message` packets. Packets and ID lines carry
-only the record of a pick (type, name and version id), never its skill text. A
+only the record of a pick (type, name, version id and skill path), never its skill text. A
 per-model error puts `model_index` in `StreamingError.details`. The resume
 endpoint adds a sixth kind,
 `backend/onyx/server/query_and_chat/streaming_models.py:StreamCursor`, first and after each batch. It
@@ -173,8 +174,10 @@ started the agent, with `agent_name` set
 and on replay (`db/chat_response.py`), so the card reads "{action} in {app}".
 A shared view clears it (`backend/onyx/server/query_and_chat/chat_backend.py:get_chat_session`): the viewer may
 not have access to the integration.
-`can_approve_for_chat` is false for an action that asks each time, the
-other-request action of an app (`integrations/policy.py:always_asks`): the
+`can_approve_for_chat` is false for an action that asks each time
+(`integrations/policy.py:always_asks`): the other-request action of an app,
+a new scheduled task of an agent (`onyx:scheduled_tasks.create`), and an
+agent's update that turns a paused task on (`onyx:scheduled_tasks.resume`): the
 card offers no approval for the chat, no saved grant skips its card, and the
 decision route saves such an approval as a single one. An exec_command or
 write_stdin call also sends both packets, from its progress, for an app
@@ -631,7 +634,8 @@ its background task end ([[#pure-asgi-middleware]]).
   continues the run. `resume_chat_stream` sends heartbeats until the session
   admission lease lapses (the `chat/chat_processing_checker.py:ChatTurnAdmission`
   owner key: 60 s after publish, 120 s during preparation), not the response
-  owner lease in `ChatRunStore`. It then ends with no done marker and no error line. The client
+  owner lease in `ChatRunStore`, and then waits 10 s more for a done marker
+  (`_WRITER_FINAL_FLUSH_GRACE_S`). It then ends with no done marker and no error line. The client
   must reload the saved session.
 - **The parse fallback cannot recover a packet.** When a line fails to parse,
   `handleSSEStream` and the mobile buffer extract flat `{...}` objects. Every

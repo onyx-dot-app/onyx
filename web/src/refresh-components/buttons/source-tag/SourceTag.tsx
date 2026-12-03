@@ -22,23 +22,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { SourceIcon } from "@/components/SourceIcon";
-import { WebResultIcon } from "@/components/WebResultIcon";
+import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { ValidSources } from "@/lib/connectors/types/source";
 import SourceTagDetailsCard, {
   SourceInfo,
 } from "@/refresh-components/buttons/source-tag/SourceTagDetailsCard";
 
 export type { SourceInfo };
-
-// Variant-specific styles
-const sizeClasses = {
-  tag: {
-    container: "rounded-08 p-1 gap-1",
-  },
-  button: {
-    container: "rounded-08 h-9 min-w-9 p-2 gap-1",
-  },
-} as const;
 
 /**
  * Hook to detect if text content is truncated within its container.
@@ -269,8 +259,8 @@ const QueryText = ({
  * Props for the SourceTag component.
  */
 export interface SourceTagProps {
-  /** Sizing variant: "inlineCitation" for compact in-text use, "button" for interactive contexts, "tag" (default) for standard display */
-  variant?: "inlineCitation" | "tag" | "button";
+  /** Sizing variant: "inlineCitation" for compact in-text use, "tag" (default) for standard display */
+  variant?: "inlineCitation" | "tag";
 
   /** Display name shown on the tag (e.g., "Google Drive", "Business Insider") */
   displayName: string;
@@ -296,9 +286,6 @@ export interface SourceTagProps {
   /** When true, hides icon, removes background, shows bg-background-tint-02 on hover */
   isMore?: boolean;
 
-  /** When true, no details card, no background, tint-02 on hover */
-  toggleSource?: boolean;
-
   /** Tooltip text shown when query is truncated (defaults to displayName) */
   tooltipText?: string;
 }
@@ -323,10 +310,6 @@ export interface SourceTagProps {
  *
  * **More Mode** (`isMore`):
  * - Hides icons, shows only text
- * - No default background, shows tint on hover
- *
- * **Toggle Source** (`toggleSource`):
- * - No details card on hover
  * - No default background, shows tint on hover
  *
  * @example
@@ -362,7 +345,6 @@ const SourceTagInner = ({
   className,
   isQuery,
   isMore,
-  toggleSource,
   tooltipText,
 }: SourceTagProps) => {
   const inlineCitation = variant === "inlineCitation";
@@ -383,8 +365,6 @@ const SourceTagInner = ({
 
   const extraCount = sources.length - 1;
 
-  const styles = sizeClasses[variant === "button" ? "button" : "tag"];
-
   // Shared text styling props
   const textStyle = useMemo<TextStyle>(
     () => ({
@@ -404,11 +384,11 @@ const SourceTagInner = ({
   // Background class based on mode and state
   const backgroundClass = useMemo(() => {
     if (isOpen) return "bg-background-tint-inverted-03";
-    if (isMore || toggleSource) return "hover:bg-background-tint-02";
+    if (isMore) return "hover:bg-background-tint-02";
     if (!showDetailsCard && !isQuery)
       return "bg-background-tint-02 hover:bg-background-tint-inverted-03";
     return "bg-background-tint-02";
-  }, [isOpen, isMore, toggleSource, showDetailsCard, isQuery]);
+  }, [isOpen, isMore, showDetailsCard, isQuery]);
 
   const handlePrev = useCallback(() => {
     setCurrentIndex((prev) => Math.max(0, prev - 1));
@@ -446,9 +426,7 @@ const SourceTagInner = ({
       // prevents pointer moves, so Radix never opens this card on hover.
       // Pointer enter is not prevented; Radix still closes the card.
       onPointerEnter={
-        showDetailsCard && !toggleSource
-          ? () => handleOpenChange(true)
-          : undefined
+        showDetailsCard ? () => handleOpenChange(true) : undefined
       }
     >
       <Badge title={displayName} />
@@ -461,7 +439,7 @@ const SourceTagInner = ({
         "group inline-flex items-center transition-all duration-150",
         "appearance-none border-none",
         backgroundClass,
-        styles.container,
+        "rounded-08 p-1 gap-1",
         isQuery && "gap-0",
         isQuery && expanded && "w-full max-w-full min-w-0",
         cursorClass,
@@ -528,7 +506,7 @@ const SourceTagInner = ({
     </button>
   );
 
-  if (!showDetailsCard || toggleSource) {
+  if (!showDetailsCard) {
     return buttonContent;
   }
 

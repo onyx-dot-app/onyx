@@ -92,8 +92,6 @@ spec:
                 name: {{ . }}
             {{- end }}
           env:
-            - name: ENABLE_CONVERSION_STAGE
-              value: "true"
             {{- include "onyx.envSecrets" . | nindent 12}}
             {{- with include "onyx.customCACerts.env" . }}
             {{- . | nindent 12 }}

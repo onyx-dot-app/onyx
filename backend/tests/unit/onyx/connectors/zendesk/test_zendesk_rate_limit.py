@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import types
 from typing import Any, Dict
 
 import pytest
+import requests
 
 
 class _FakeTime:
@@ -55,10 +55,11 @@ def test_zendesk_client_per_minute_rate_limiting(
     monkeypatch.setattr(rlw, "time", fake_time, raising=True)
     monkeypatch.setattr(zendesk_mod, "time", fake_time, raising=True)
 
-    # Stub out requests.get to avoid network and return a minimal valid payload
+    # Stub out Session.get to avoid network and return a minimal valid payload
     calls: list[str] = []
 
     def _fake_get(
+        _self: requests.Session,
         url: str,
         auth: Any,  # noqa: ARG001
         params: Dict[str, Any],  # noqa: ARG001
@@ -68,9 +69,7 @@ def test_zendesk_client_per_minute_rate_limiting(
         # minimal Zendesk list response (articles path)
         return _FakeResponse({"articles": [], "meta": {"has_more": False}})
 
-    monkeypatch.setattr(
-        zendesk_mod, "requests", types.SimpleNamespace(get=_fake_get), raising=True
-    )
+    monkeypatch.setattr(requests.Session, "get", _fake_get)
 
     # Build a gateway with a small limit: 2 calls per 60 seconds
     ops = ZendeskSourceOperations(

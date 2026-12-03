@@ -12,6 +12,7 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   type ChatRightPanelState,
   INITIAL_RIGHT_PANEL,
+  RIGHT_PANEL_BROWSER_TAB,
 } from "@/lib/chat/rightPanel";
 import {
   claimStreamReader,
@@ -1858,8 +1859,10 @@ describe("with a scripted fetch", () => {
       await new Promise<never>(() => {});
     });
     const browserShown = () =>
-      useChatSessionStore.getState().sessions.get("session")!.rightPanel
-        .browserOpen;
+      useChatSessionStore
+        .getState()
+        .sessions.get("session")!
+        .rightPanel.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
 
     void followChatSession({
       sessionId: "session",
@@ -2292,7 +2295,12 @@ describe("with a scripted fetch", () => {
       {
         ...savedMessage(3, "user", "@code-review the diff"),
         mentions: [
-          { type: "skill", name: "code-review", version_id: "v-code-review" },
+          {
+            type: "skill",
+            name: "code-review",
+            version_id: "v-code-review",
+            path: "",
+          },
         ],
       },
       savedMessage(4, "assistant", ""),
@@ -2312,7 +2320,12 @@ describe("with a scripted fetch", () => {
       .sessions.get("session")
       ?.messageTree.get(3);
     expect(question?.mentions).toEqual([
-      { type: "skill", name: "code-review", version_id: "v-code-review" },
+      {
+        type: "skill",
+        name: "code-review",
+        version_id: "v-code-review",
+        path: "",
+      },
     ]);
   });
 

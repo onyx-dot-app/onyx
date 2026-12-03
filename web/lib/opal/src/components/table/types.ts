@@ -14,6 +14,8 @@ import type { SortDirection } from "@opal/components/table/TableHead";
 // ---------------------------------------------------------------------------
 
 /** Width config for a data column (participates in proportional distribution). */
+export type TableAppearance = "cards" | "list";
+
 export interface DataColumnWidth {
   weight: number;
   minWidth?: number;
@@ -264,6 +266,8 @@ export interface DataTableFooterConfig {
   units?: string;
   /** Optional extra element rendered after the summary text, e.g. a download icon (summary mode only). */
   leftExtra?: ReactNode;
+  /** Show the selection count, its hint and its view and clear buttons (selection mode only). Turn off when the page shows the count itself: the footer then shows the range and the page list, as in summary mode, and the header checkbox still selects and clears. @default true */
+  selectionSummary?: boolean;
 }
 
 export interface DataTableProps<TData> {
@@ -311,6 +315,14 @@ export interface DataTableProps<TData> {
    * @default "primary"
    */
   prominence?: TableProminence;
+  /**
+   * `"cards"`: each row is a rounded tile with a gap. `"list"`: the rows rest
+   * on the page with a divider between them and tint only on hover and
+   * selection, like a settings list.
+   *
+   * @default "cards"
+   */
+  appearance?: TableAppearance;
   /** Called when a row is clicked (replaces the default selection toggle). */
   onRowClick?: (row: TData) => void;
   /** With `onRowClick`, rows that return false are not clickable or focusable; in a selectable table they select instead. */

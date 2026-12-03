@@ -31,7 +31,7 @@ from ee.onyx.server.log_export.storage import (
 from onyx import __version__
 from onyx.auth.permissions import require_permission
 from onyx.background.celery.versioned_apps.client import app as client_app
-from onyx.configs.app_configs import CACHE_BACKEND, ENABLE_CONVERSION_STAGE
+from onyx.configs.app_configs import CACHE_BACKEND
 from onyx.configs.constants import (
     CELERY_WORKER_QUEUES,
     CacheBackendType,
@@ -113,14 +113,9 @@ class _ExpiringLock:
 API_SERVER_WORKER_NAME = "api_server"
 
 # One collector task per worker type, routed to the first queue that worker
-# consumes, except heavy below. The docconversion worker runs only with the
-# conversion stage. An export waits for each worker that it asks, so it asks
-# this one only then. On Kubernetes, the API server does not get the setting;
-# the Kubernetes collection reads that worker's logs.
+# consumes, except heavy below.
 WORKER_COLLECT_QUEUES: dict[OnyxCeleryWorker, str] = {
-    worker: queues[0]
-    for worker, queues in CELERY_WORKER_QUEUES.items()
-    if worker != OnyxCeleryWorker.DOCCONVERSION or ENABLE_CONVERSION_STAGE
+    worker: queues[0] for worker, queues in CELERY_WORKER_QUEUES.items()
 } | {
     # The heavy worker's first queue, connector_pruning, can hold a long
     # backlog. csv_generation usually holds less.

@@ -338,13 +338,12 @@ def test_list_stub_batches_sends_a_folder_before_the_stubs_under_it() -> None:
     assert connector.listing_permissions == [False]
 
 
-def test_with_the_switch_on_docfetching_lists_and_conversion_makes_the_documents(
+def test_docfetching_lists_and_conversion_makes_the_documents(
     run: _Run,
 ) -> None:
     attempt = run.add_attempt(IndexingStatus.IN_PROGRESS, _WINDOW_END)
 
-    with patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True):
-        run.extract(attempt.id)
+    run.extract(attempt.id)
 
     # Two calls of three and two stubs, in batches of two: 2 + 1, then 2.
     doc_ids = run.connector.doc_ids
@@ -392,27 +391,10 @@ def test_the_listing_takes_the_permission_choice_of_the_attempt(run: _Run) -> No
     folder becomes public."""
     attempt = run.add_attempt(IndexingStatus.IN_PROGRESS, _WINDOW_END)
 
-    with patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True):
-        run.extract(attempt.id, include_permissions=True)
+    run.extract(attempt.id, include_permissions=True)
 
     assert run.connector.listing_permissions
     assert all(run.connector.listing_permissions)
-
-
-def test_with_the_switch_off_docfetching_fetches_the_documents(run: _Run) -> None:
-    attempt = run.add_attempt(IndexingStatus.IN_PROGRESS, _WINDOW_END)
-
-    # Off here even when the environment turns the switch on.
-    with patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", False):
-        run.extract(attempt.id)
-
-    row = run.attempt(attempt.id)
-    assert row.uses_conversion_stage is False
-    assert row.stub_batches_stored == 0
-    assert run.connector.listing_permissions == []
-    assert run.sent_batch_nums(OnyxCeleryTask.DOCCONVERSION_TASK) == []
-    assert run.sent_batch_nums(OnyxCeleryTask.DOCPROCESSING_TASK) == [0]
-    assert run.doc_batch_ids(attempt.id, 0) == run.connector.doc_ids
 
 
 def _failed_lister_attempt(run: _Run, uses_conversion_stage: bool) -> IndexAttempt:
@@ -449,7 +431,6 @@ def test_an_attempt_that_continues_takes_over_the_stub_batches(run: _Run) -> Non
     run.connector.listed = 3
 
     with (
-        patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True),
         patch.object(
             run_docfetching,
             "get_latest_valid_checkpoint",
@@ -484,7 +465,6 @@ def test_a_change_of_the_switch_starts_the_listing_again(run: _Run) -> None:
     )
 
     with (
-        patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True),
         patch.object(run_docfetching, "get_latest_valid_checkpoint") as load,
     ):
         run.extract(attempt.id)
@@ -546,8 +526,7 @@ def test_the_lister_drops_documents_that_did_not_change(run: _Run) -> None:
     _store_index_state(run)
     attempt = run.add_attempt(IndexingStatus.IN_PROGRESS, _WINDOW_END)
 
-    with patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True):
-        run.extract(attempt.id)
+    run.extract(attempt.id)
 
     # Only the changed and the new documents go to conversion.
     doc_ids = run.connector.doc_ids
@@ -564,8 +543,7 @@ def test_a_run_from_the_beginning_drops_no_document(run: _Run) -> None:
         IndexingStatus.IN_PROGRESS, _WINDOW_END, from_beginning=True
     )
 
-    with patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True):
-        run.extract(attempt.id)
+    run.extract(attempt.id)
 
     listed = [
         doc_id
@@ -606,8 +584,7 @@ def test_a_document_of_another_cc_pair_is_not_dropped(
         db_session.commit()
         attempt = run.add_attempt(IndexingStatus.IN_PROGRESS, _WINDOW_END)
 
-        with patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True):
-            run.extract(attempt.id)
+        run.extract(attempt.id)
 
         assert run.stub_doc_ids(attempt.id, 0) == run.connector.doc_ids[0:2]
         assert run.attempt(attempt.id).stubs_skipped == 0
@@ -625,8 +602,7 @@ def test_a_document_whose_hash_a_swap_cleared_is_not_dropped(run: _Run) -> None:
     _store_indexed_document(run, doc_ids[1], _MODIFIED, _SIZE)
     attempt = run.add_attempt(IndexingStatus.IN_PROGRESS, _WINDOW_END)
 
-    with patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True):
-        run.extract(attempt.id)
+    run.extract(attempt.id)
 
     # The first stub batch held documents 0 and 1. Only 1 is dropped.
     assert run.stub_doc_ids(attempt.id, 0) == [doc_ids[0]]
@@ -646,8 +622,7 @@ def test_documents_dropped_as_unchanged_count_for_the_failure_ratio(
         _store_indexed_document(run, doc_id, _MODIFIED, _SIZE)
     attempt = run.add_attempt(IndexingStatus.IN_PROGRESS, _WINDOW_END)
 
-    with patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True):
-        run.extract(attempt.id)
+    run.extract(attempt.id)
 
     row = run.attempt(attempt.id)
     assert (row.stubs_listed, row.stubs_skipped) == (60, 60)
@@ -658,7 +633,6 @@ def test_the_lister_sends_the_corpus_count_when_the_listing_ends(run: _Run) -> N
     attempt = run.add_attempt(IndexingStatus.IN_PROGRESS, _WINDOW_END)
 
     with (
-        patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True),
         patch.object(run_docfetching, "emit_corpus_count") as emit,
     ):
         run.extract(attempt.id)
@@ -677,8 +651,7 @@ def test_the_snapshot_reports_the_progress_of_a_conversion_attempt(run: _Run) ->
         is None
     ), "an attempt without the conversion stage has no progress"
 
-    with patch.object(run_docfetching, "ENABLE_CONVERSION_STAGE", True):
-        run.extract(attempt.id)
+    run.extract(attempt.id)
     run.convert(attempt.id, 0)
     row = run.attempt(attempt.id)
     row.time_started = datetime.now(timezone.utc) - timedelta(seconds=100)

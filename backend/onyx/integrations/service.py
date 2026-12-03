@@ -199,6 +199,9 @@ from onyx.utils.url import (
     BodyReadError,
     BodyReadFailure,
     SSRFException,
+    mcp_server_match_key,
+    mcp_server_url_problem,
+    normalize_mcp_server_url,
     read_bounded_body,
     ssrf_safe_get,
 )
@@ -1130,7 +1133,7 @@ def create_integration__no_commit(
         description=request.description,
         owner_user_id=user.id,
         installation_policy=(
-            PluginInstallationPolicy.AVAILABLE
+            (request.installation_policy or PluginInstallationPolicy.AVAILABLE)
             if request.for_organization
             else PluginInstallationPolicy.NOT_AVAILABLE
         ),
@@ -1693,6 +1696,7 @@ def _admin_views(
         org_status = statuses[integration.id]
         needs_setup = org_status.state is ConnectionState.NOT_SET_UP
         shape, preset_id = shapes[integration.id]
+        can_manage = manages_integration(user, integration)
         views.append(
             AdminIntegration(
                 id=integration.id,
@@ -1715,7 +1719,12 @@ def _admin_views(
                     if integration.auth_mode is IntegrationAuthMode.SHARED
                     else None
                 ),
-                can_manage=manages_integration(user, integration),
+                can_manage=can_manage,
+                can_delete=can_manage
+                and not (
+                    preset_id is not None
+                    and _is_onyx_managed(_preset_or_400(preset_id))
+                ),
             )
         )
     return views
@@ -1843,7 +1852,6 @@ def admin_detail(
             if managed
             else _oauth_client_view(get_oauth_client(db_session, integration.id))
         ),
-        can_delete=view.can_manage and not managed,
         group_settings=[
             IntegrationGroupSettingView(**setting.model_dump())
             for setting in load_integration_group_settings(integration.id, db_session)
@@ -1854,6 +1862,7 @@ def admin_detail(
                 integration.id, db_session
             ).group_shares
         ],
+        extra_server_urls=list(integration.extra_server_urls),
     )
 
 
@@ -2030,6 +2039,7 @@ def _member_views(
                 service_urls=craft_service_urls(app) if app is not None else [],
                 mcp_server_id=server.id if server is not None else None,
                 server_url=server.server_url if server is not None else None,
+                extra_server_urls=list(integration.extra_server_urls),
             )
         )
     return views
@@ -2126,8 +2136,8 @@ def member_actions(
         MemberAction(
             **view.model_dump(),
             user_policy=(
-                "allow"
-                if rows.user.get(view.key) is IntegrationActionPolicyValue.ALLOW
+                STORED_TO_EFFECTIVE[rows.user[view.key]]
+                if view.key in rows.user
                 else None
             ),
         )
@@ -2160,28 +2170,40 @@ def action_grants(
 def set_action_grants__no_commit(
     user: User,
     integration: Integration,
-    grants: Mapping[str, str | None],
+    grants: Mapping[str, EffectivePolicy | None],
     db_session: Session,
 ) -> None:
     lock_integration__no_commit(integration.id, db_session)
-    saves_allow = any(value == "allow" for value in grants.values())
-    if saves_allow and not integration.users_can_save_always_allow:
-        raise OnyxError(
-            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            f"Your admin does not let users save Always allow for {integration.name}.",
-        )
     _check_action_keys(integration, grants, db_session)
     admin_policies = {
         view.key: view.effective_admin_policy
         for view in action_views(integration, db_session)
     }
-    for key, value in sorted(grants.items()):
-        if value != "allow":
+    # A value equal to the admin value is not saved, so it follows the admin.
+    # Ask is always saved: it is the user's only way to make an agent's Allow
+    # ask again. None clears the choice.
+    values = {
+        key: (
+            None
+            if value == admin_policies[key] and value is not EffectivePolicy.ASK
+            else value
+        )
+        for key, value in grants.items()
+    }
+    for key, value in sorted(values.items()):
+        if value is None or value is EffectivePolicy.BLOCKED:
             continue
         if admin_policies[key] is EffectivePolicy.BLOCKED:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
-                f"Your admin blocks {key}. You cannot save Always allow for it.",
+                f"Your admin blocks {key}. You cannot change it.",
+            )
+        if value is not EffectivePolicy.ALLOW:
+            continue
+        if not integration.users_can_save_always_allow:
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                f"Your admin does not let users save Always allow for {integration.name}.",
             )
         if always_asks(integration.kind, key):
             raise OnyxError(
@@ -2189,18 +2211,10 @@ def set_action_grants__no_commit(
                 f"Onyx asks for approval for each {key} request. "
                 "You cannot save Always allow for it.",
             )
-        if admin_policies[key] is EffectivePolicy.ALLOW:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                f"Your admin already allows {key}. Always allow is not necessary.",
-            )
     set_policy_rows__no_commit(
         integration_id=integration.id,
         user_id=user.id,
-        values={
-            key: IntegrationActionPolicyValue.ALLOW if value == "allow" else None
-            for key, value in grants.items()
-        },
+        values={key: _stored_value(value) for key, value in values.items()},
         db_session=db_session,
     )
 
@@ -2237,3 +2251,39 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
             key=lambda integration: (integration.name.lower(), integration.id),
         )
     ]
+
+
+# Each member list and plugin check scans these, so one integration holds few.
+MAX_LINKED_SERVER_URLS = 20
+
+
+def link_server_url__no_commit(integration: Integration, url: str) -> list[str]:
+    problem = mcp_server_url_problem(url)
+    normalized = normalize_mcp_server_url(url)
+    if problem is not None or normalized is None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Enter the MCP server URL of the plugin."
+        )
+    key = mcp_server_match_key(normalized)
+    urls = list(integration.extra_server_urls)
+    if key not in {mcp_server_match_key(existing) for existing in urls}:
+        if len(urls) >= MAX_LINKED_SERVER_URLS:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"An integration can serve at most {MAX_LINKED_SERVER_URLS} "
+                "linked URLs. Remove one first.",
+            )
+        urls.append(normalized)
+    integration.extra_server_urls = urls
+    return urls
+
+
+def unlink_server_url__no_commit(integration: Integration, url: str) -> list[str]:
+    key = mcp_server_match_key(url)
+    urls = [
+        existing
+        for existing in integration.extra_server_urls
+        if mcp_server_match_key(existing) != key
+    ]
+    integration.extra_server_urls = urls
+    return urls

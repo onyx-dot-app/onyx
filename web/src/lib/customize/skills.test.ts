@@ -1,4 +1,8 @@
-import { groupSkills, type SkillListOptions } from "@/lib/customize/skills";
+import {
+  groupSkills,
+  type SkillListItem,
+  type SkillListOptions,
+} from "@/lib/customize/skills";
 import {
   builtinFixture,
   customFixture,
@@ -43,13 +47,19 @@ const LIST: SkillsList = {
   ],
 };
 
+function idOf(item: SkillListItem): string {
+  return item.type === "skill"
+    ? item.skill.id
+    : `${item.plugin.id}/${item.entry.path}`;
+}
+
 function ids(options: Partial<SkillListOptions> = {}) {
   const groups = groupSkills(LIST, { ...OPTIONS, ...options });
   return {
-    mine: groups.mine.map((skill) => skill.id),
-    organization: groups.organization.map((skill) => skill.id),
-    shared: groups.shared.map((skill) => skill.id),
-    builtin: groups.builtin.map((skill) => skill.id),
+    mine: groups.mine.map(idOf),
+    organization: groups.organization.map(idOf),
+    shared: groups.shared.map(idOf),
+    builtin: groups.builtin.map(idOf),
   };
 }
 
@@ -102,5 +112,43 @@ test("a skill synced from a marketplace is grouped by its marketplace, not its o
     OPTIONS
   );
   expect(groups.mine).toEqual([]);
-  expect(groups.marketplace.map((skill) => skill.id)).toEqual(["synced"]);
+  expect(groups.marketplace.map(idOf)).toEqual(["synced"]);
+});
+
+test("an installed plugin's skills are From plugins; an uninstalled one's are with its source", () => {
+  const plugin = (id: string, enabled: boolean) =>
+    customFixture({
+      id,
+      name: `${id}-kit`,
+      kind: "plugin",
+      enabled,
+      owner: { id: ME, email: "me@example.com" },
+      plugin: {
+        manifest: null,
+        needs: [],
+        skills: [
+          { path: "skills/plan", name: "plan", description: "Plan." },
+          { path: "skills/review", name: "review", description: "Review." },
+        ],
+      },
+    });
+  const groups = groupSkills(
+    { builtins: [], customs: [plugin("on", true), plugin("off", false)] },
+    OPTIONS
+  );
+  expect(groups.plugins.map(idOf)).toEqual([
+    "on/skills/plan",
+    "on/skills/review",
+  ]);
+  // The owner is the user, so the skills to install are under "mine".
+  expect(groups.mine.map(idOf)).toEqual([
+    "off/skills/plan",
+    "off/skills/review",
+  ]);
+  expect(
+    groupSkills(
+      { builtins: [], customs: [plugin("on", true)] },
+      { ...OPTIONS, query: "review" }
+    ).plugins.map(idOf)
+  ).toEqual(["on/skills/review"]);
 });

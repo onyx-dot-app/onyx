@@ -18,7 +18,8 @@ import {
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
 import { Section } from "@opal/layouts";
-import { codeSpan, markdown, stripBidiControls } from "@opal/utils";
+import { codeSpan, markdown } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";

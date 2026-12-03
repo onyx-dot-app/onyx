@@ -112,7 +112,7 @@ describe("SkillVersionsTab", () => {
 
     expect(await screen.findByText("Version 3")).toBeVisible();
     expect(screen.getByText("Current")).toBeVisible();
-    expect(screen.getAllByText("owner@example.com")).toHaveLength(3);
+    expect(screen.getAllByText(/owner@example\.com/)).toHaveLength(3);
     expect(
       screen.getByRole("button", { name: "Restore version 2" })
     ).toBeVisible();
@@ -142,66 +142,20 @@ describe("SkillVersionsTab", () => {
     expect(mockToast.error).not.toHaveBeenCalled();
   });
 
-  it("opens a preview of a version from its row", async () => {
-    const user = setupUser();
-    renderTab();
-
-    await user.click(
-      await screen.findByRole("row", { name: "Preview version 2" })
-    );
-
-    expect(await screen.findByText("Older instructions.")).toBeVisible();
-    expect(screen.getByText("Older description")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "All versions" }));
-    expect(await screen.findByText("Version 3")).toBeVisible();
-  });
-
-  it("opens a plugin version with its skills, integrations and plugin.json version", async () => {
+  it("lists each version with its plugin.json version and no preview", async () => {
     mockFetch.mockImplementation(async (url: string) => {
       if (url === "/api/plugins/skill-1/versions")
         return [
           version({ id: "v2", version_number: 2, is_current: true }),
           version({ id: "v1", version_number: 1, manifest_version: "1.0.0" }),
         ];
-      if (url === "/api/plugins/skill-1/versions/v1")
-        return {
-          description: "First kit",
-          instructions_markdown: "",
-          plugin: {
-            manifest: null,
-            skills: [
-              { path: "skills/plan", name: "plan", description: "Plan." },
-            ],
-            needs: [
-              {
-                kind: "mcp",
-                name: "linear",
-                url: "https://mcp.linear.app/mcp",
-                transport: "http",
-                url_problem: null,
-                supported: true,
-                state: "not_added",
-                integration_id: null,
-              },
-            ],
-          },
-        };
-      if (url === "/api/integrations") return [];
       throw new Error(`unexpected ${url}`);
     });
-    const user = setupUser();
     renderTab();
 
+    expect(await screen.findByText(/^1\.0\.0 · /)).toBeVisible();
     expect(
-      await screen.findByRole("columnheader", { name: "plugin.json" })
-    ).toBeVisible();
-    await user.click(screen.getByRole("row", { name: "Preview version 1" }));
-
-    expect(await screen.findByText("plan")).toBeVisible();
-    expect(screen.getByText("linear")).toBeVisible();
-    expect(screen.getByText("plugin.json 1.0.0")).toBeVisible();
-    expect(
-      screen.queryByText("No instructions found.")
+      screen.queryByRole("button", { name: /^Preview version/ })
     ).not.toBeInTheDocument();
   });
 
@@ -233,7 +187,7 @@ describe("SkillVersionsTab", () => {
       canPublish: false,
     });
 
-    await screen.findByRole("row", { name: "Preview version 3" });
+    await screen.findByText("Version 3");
     expect(
       screen.queryByRole("button", { name: "Publish update" })
     ).not.toBeInTheDocument();
@@ -257,9 +211,15 @@ describe("SkillVersionsTab", () => {
 
     mockIsManager = true;
     renderTab({ skill: { ...SKILL, published_version_number: 2 } });
-    expect(
-      await screen.findByRole("button", { name: "Publish update" })
-    ).toBeVisible();
+    const button = await screen.findByRole("button", {
+      name: "Publish update",
+    });
+    expect(button).toBeVisible();
+    // It sits in the current version's row.
+    expect(button.closest('[role="listitem"]')).toHaveAttribute(
+      "aria-label",
+      "Version 3"
+    );
   });
 
   it("hides the button while the current version is pending", async () => {

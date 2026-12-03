@@ -292,11 +292,13 @@ jobs:
         with:
           aws-oidc-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
 
+      # Test mode registers the mock connector that the pair tests use.
       - name: Write compose .env
         working-directory: deployment/docker_compose
         run: |
           cat <<'EOF' > .env
           AUTH_TYPE=basic
+          INTEGRATION_TESTS_MODE=true
           REQUIRE_EMAIL_VERIFICATION=false
           DISABLE_TELEMETRY=true
           USER_AUTH_SECRET=tf-provider-ci-only-dummy-secret
