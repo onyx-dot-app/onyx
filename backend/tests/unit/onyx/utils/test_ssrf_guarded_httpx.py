@@ -447,3 +447,40 @@ def test_a_slow_proxied_lookup_counts_against_the_connect_timeout(
 
     assert elapsed < 1.5
     assert server.paths == []
+
+
+def test_a_blackholed_address_leaves_time_for_the_next_one(server: _Server) -> None:
+    import anyio
+
+    second_ip = "93.184.215.15"
+    real_async = AnyIOBackend.connect_tcp
+
+    async def first_blackholed(
+        self: AnyIOBackend, host: str, port: int, timeout: float | None, *args: Any
+    ) -> httpcore.AsyncNetworkStream:
+        if host == _PUBLIC_IP:
+            try:
+                with anyio.fail_after(timeout):
+                    await anyio.sleep(5)
+            except TimeoutError as e:
+                raise httpcore.ConnectTimeout("blackholed") from e
+        return await real_async(self, "127.0.0.1", port, timeout, *args)
+
+    def two(_host: str, port: Any, *_args: Any, **_kwargs: Any) -> list:
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port or 0))
+            for ip in (_PUBLIC_IP, second_ip)
+        ]
+
+    async def run() -> httpx.Response:
+        async with SSRFGuardAsyncClient(_STRICT, trust_env=False) as client:
+            return await client.get(
+                f"http://public.test:{server.port}/ok",
+                timeout=httpx.Timeout(5, connect=1),
+            )
+
+    with (
+        patch("onyx.utils.url.socket.getaddrinfo", side_effect=two),
+        patch.object(AnyIOBackend, "connect_tcp", first_blackholed),
+    ):
+        assert asyncio.run(run()).text == "ok"

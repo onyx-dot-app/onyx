@@ -956,7 +956,9 @@ class _SSRFGuardAsyncBackend(httpcore.AsyncNetworkBackend):
         socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
     ) -> httpcore.AsyncNetworkStream:
         # The lookup and every address share the connect timeout, as in
-        # AnyIO's own connect_tcp.
+        # AnyIO's own connect_tcp. Each address gets an equal share of what
+        # is left, so one that drops packets cannot spend the whole budget.
+        deadline = None if timeout is None else anyio.current_time() + timeout
         try:
             with anyio.fail_after(timeout):
                 addresses = await to_thread.run_sync(
@@ -966,16 +968,21 @@ class _SSRFGuardAsyncBackend(httpcore.AsyncNetworkBackend):
                     self._policy,
                     abandon_on_cancel=True,
                 )
-                for address in addresses[:-1]:
+                for index, address in enumerate(addresses):
+                    share = (
+                        None
+                        if deadline is None
+                        else (deadline - anyio.current_time())
+                        / (len(addresses) - index)
+                    )
                     try:
                         return await self._backend.connect_tcp(
-                            address, port, timeout, local_address, socket_options
+                            address, port, share, local_address, socket_options
                         )
                     except (httpcore.ConnectError, httpcore.ConnectTimeout):
-                        continue
-                return await self._backend.connect_tcp(
-                    addresses[-1], port, timeout, local_address, socket_options
-                )
+                        if index == len(addresses) - 1:
+                            raise
+                raise AssertionError("_httpx_allowed_addresses returns an address")
         except TimeoutError as e:
             raise httpcore.ConnectTimeout(f"Connecting to '{host}' timed out") from e
 
