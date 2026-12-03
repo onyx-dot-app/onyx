@@ -49,7 +49,7 @@ from onyx.db.skill import (
     create_uploaded_plugin__no_commit,
     delete_skill_for_user__no_commit,
     deny_skill_review__no_commit,
-    enable_new_skill_if_name_available__no_commit,
+    enable_new_skill__no_commit,
     ensure_can_edit_org_visibility,
     fetch_editable_skill,
     fetch_new_skill_owner,
@@ -64,7 +64,6 @@ from onyx.db.skill import (
     set_skill_enabled_for_user,
     share_skill__no_commit,
     skill_enabled_for_user,
-    skill_name_conflicts,
     transfer_skill_ownership,
 )
 from onyx.db.skill_limit import lock_user_skill_preferences, users_past_write_limit
@@ -117,7 +116,6 @@ from onyx.server.features.skill.response_helpers import (
     skill_response_for_user,
     skills_list_response_for_user,
 )
-from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
     build_single_file_bundle,
@@ -151,13 +149,12 @@ from onyx.skills.limits import SKILL_WRITE_MAX_BYTES, SKILL_WRITE_MAX_FILES
 from onyx.skills.metadata import parse_skill_document
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
-    SKILL_NAME_MAX_LENGTH,
-    SKILL_NAME_PATTERN,
     ChatSkill,
     PluginBundle,
     PluginManifest,
     SkillBundleFile,
 )
+from onyx.skills.naming import name_error
 from onyx.skills.plugin_bundle import read_plugin_bundle
 
 plugin_router = APIRouter(prefix="/plugins")
@@ -192,7 +189,7 @@ def _import_skill_bundles(
     commit once. A rejected skill drops its blob and lands in not_imported; a
     failed commit drops every blob."""
     file_store = get_default_file_store()
-    created: list[tuple[Plugin, bool]] = []
+    created: list[Plugin] = []
     bundle_file_ids: list[str] = []
     try:
         for source in sources:
@@ -207,7 +204,7 @@ def _import_skill_bundles(
                 continue
             bundle_file_ids.append(ingested.bundle_file_id)
             try:
-                skill, enabled = create_skill_from_bundle__no_commit(
+                skill = create_skill_from_bundle__no_commit(
                     ingested, change, auto_enable, user, db_session
                 )
             except OnyxError as exc:
@@ -218,49 +215,24 @@ def _import_skill_bundles(
                     )
                 )
                 continue
-            created.append((skill, enabled))
+            created.append(skill)
         db_session.commit()
     except Exception:
         # Nothing references the stored blobs once the import fails.
         for file_id in bundle_file_ids:
             delete_bundle_blob(file_store, file_id)
         raise
-    return _import_response(created, not_imported, auto_enable, user, db_session)
-
-
-def _import_response(
-    created: list[tuple[Plugin, bool]],
-    not_imported: list[GitHubSkillNotImported],
-    auto_enable: bool,
-    user: User,
-    db_session: Session,
-) -> GitHubSkillsImportResponse:
-    imported: list[GitHubImportedSkill] = []
-    for skill, enabled in created:
-        response = skill_response_for_user(
-            skill, user, db_session, include_share_details=True
-        )
-        imported.append(
+    return GitHubSkillsImportResponse(
+        imported=[
             GitHubImportedSkill(
-                skill=response,
-                disabled_reason=(
-                    f"Another skill named “{response.name}” is already enabled."
-                    if auto_enable and not enabled
-                    else None
-                ),
+                skill=skill_response_for_user(
+                    skill, user, db_session, include_share_details=True
+                )
             )
-        )
-    return GitHubSkillsImportResponse(imported=imported, not_imported=not_imported)
-
-
-def _enable_new_skill__no_commit(
-    skill: Plugin, ingested: IngestedBundle, user: User, db_session: Session
-) -> None:
-    if not enable_new_skill_if_name_available__no_commit(skill, user.id, db_session):
-        raise OnyxError(
-            OnyxErrorCode.SKILL_NAME_CONFLICT,
-            f"A skill named '{ingested.canonical_name}' is already enabled.",
-        )
+            for skill in created
+        ],
+        not_imported=not_imported,
+    )
 
 
 def _skill_name(skill: Plugin, db_session: Session) -> str:
@@ -433,7 +405,6 @@ def set_skill_enabled_for_current_user(
     skill = set_skill_enabled_for_user(
         skill_id=plugin_id,
         enabled=request.enabled,
-        replace_conflict=request.replace_conflict,
         user=user,
         db_session=db_session,
     )
@@ -573,7 +544,7 @@ def create_custom_skill(
     ) as ingested:
         skill = create_custom_skill__no_commit(ingested, user, db_session)
         if auto_enable:
-            _enable_new_skill__no_commit(skill, ingested, user, db_session)
+            enable_new_skill__no_commit(skill.id, user.id, db_session)
         db_session.commit()
 
     return skill_response_for_user(
@@ -654,14 +625,8 @@ def _bound_upload_target(
 def _requested_name(name: str | None) -> str | None:
     if name is None:
         return None
-    if len(name) > SKILL_NAME_MAX_LENGTH or not SKILL_NAME_PATTERN.fullmatch(name):
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"The name '{name}' must use only lowercase letters, numbers and "
-            f"single hyphens, and at most {SKILL_NAME_MAX_LENGTH} characters.",
-        )
-    if name in BUILT_IN_SKILLS:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"The name '{name}' is reserved.")
+    if (error := name_error(name, f"name '{name}'")) is not None:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, error)
     return name
 
 
@@ -731,12 +696,6 @@ def inspect_plugin_upload(
         target = target.model_copy(
             update={"version_number": current_version.version_number}
         )
-    name_conflicts = skill_name_conflicts(
-        [skill.content.name for skill in plugin_bundle.skills],
-        target.plugin_id,
-        user,
-        db_session,
-    )
     return PluginUploadPreview(
         manifest=plugin_bundle.manifest,
         skills=[
@@ -754,9 +713,8 @@ def inspect_plugin_upload(
         will_enable=(
             skill_enabled_for_user(target.plugin_id, user, db_session)
             if target.plugin_id is not None
-            else not name_conflicts
+            else True
         ),
-        name_conflicts=name_conflicts,
         unchanged=current_version is not None,
     )
 
@@ -775,7 +733,6 @@ def save_plugin_upload(
     plugin_bundle = _read_plugin_upload(bundle)
     file_store = get_default_file_store()
     added = True
-    name_conflicts: list[str] = []
     with stored_plugin_bundle(plugin_bundle, file_store) as content:
         # Two uploads of one new name at the same time make one plugin with
         # two versions: the second one finds the first under the lock.
@@ -791,23 +748,11 @@ def save_plugin_upload(
                 update={"version_number": version.version_number}
             )
             enabled = skill_enabled_for_user(plugin.id, user, db_session)
-            name_conflicts = skill_name_conflicts(
-                [skill.content.name for skill in plugin_bundle.skills],
-                plugin.id,
-                user,
-                db_session,
-            )
         else:
-            plugin, enabled = create_uploaded_plugin__no_commit(
+            plugin = create_uploaded_plugin__no_commit(
                 content, auto_enable, user, db_session, target.plugin_name
             )
-            if auto_enable and not enabled:
-                name_conflicts = skill_name_conflicts(
-                    [skill.content.name for skill in plugin_bundle.skills],
-                    plugin.id,
-                    user,
-                    db_session,
-                )
+            enabled = auto_enable
         if added and enabled:
             _turn_on_needs__no_commit([plugin.id], user, db_session)
         db_session.commit()
@@ -826,7 +771,6 @@ def save_plugin_upload(
         ),
         enabled=enabled,
         unchanged=not added,
-        name_conflicts=name_conflicts,
     )
 
 
@@ -889,7 +833,7 @@ def create_custom_skill_from_editor(
             change=share_request.to_change() if share_request is not None else None,
         )
         if auto_enable:
-            _enable_new_skill__no_commit(skill, ingested, user, db_session)
+            enable_new_skill__no_commit(skill.id, user.id, db_session)
         db_session.commit()
 
     return _editable_skill_response(skill, user, db_session)

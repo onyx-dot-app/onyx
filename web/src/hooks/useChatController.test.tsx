@@ -1310,7 +1310,12 @@ test("a sent question shows its picks until the server records its skills", asyn
       user_message_id: 11,
       reserved_assistant_message_id: 12,
       mentions: [
-        { type: "skill", name: "code-review", version_id: "v-code-review" },
+        {
+          type: "skill",
+          name: "code-review",
+          version_id: "v-code-review",
+          path: "",
+        },
       ],
     };
     yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
@@ -1355,7 +1360,12 @@ test("a sent question shows its picks until the server records its skills", asyn
     await sent;
   });
   expect(question()?.mentions).toEqual([
-    { type: "skill", name: "code-review", version_id: "v-code-review" },
+    {
+      type: "skill",
+      name: "code-review",
+      version_id: "v-code-review",
+      path: "",
+    },
   ]);
 });
 

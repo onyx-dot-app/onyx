@@ -51,6 +51,7 @@ from tests.external_dependency_unit.craft.db_helpers import (
     make_user,
     set_current_version_validity,
     share_plugin_with_group,
+    share_plugin_with_user,
 )
 
 
@@ -225,14 +226,15 @@ def test_chat_skills_keep_app_skills_and_leave_out_invalid_skills(
     assert invalid_skill.name not in chat_names
 
 
-def test_chat_skills_follow_install_settings_and_the_name_order(
+def test_chat_skills_follow_install_settings_and_their_names(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
     users: tuple[User, User],
 ) -> None:
     """Chat gets the custom skills the sandbox loads: a group's Not available
-    hides a skill and its SKILL.md, Required turns a skill on, and one skill
-    keeps each name."""
+    hides a skill and its SKILL.md, Required turns a skill on, and
+    standalone skills with one name all load with their source in front: a
+    share from another user's uploads has the sharer's handle."""
     user, other = users
     group = make_group(db_session)
     add_user_to_group(db_session, user, group)
@@ -241,7 +243,9 @@ def test_chat_skills_follow_install_settings_and_the_name_order(
     name = f"chat-order-{uuid4().hex[:8]}"
     published = make_skill(db_session, name=name, is_public=True)
     own = make_skill(db_session, name=name, author_user_id=user.id)
-    for skill in (hidden, required, published, own):
+    shared = make_skill(db_session, name=name, author_user_id=other.id)
+    share_plugin_with_user(db_session, shared.id, user.id, SkillSharePermission.VIEWER)
+    for skill in (hidden, required, published, own, shared):
         set_current_version_validity(db_session, skill.id, True)
     for skill, policy in (
         (hidden, PluginInstallationPolicy.DEFAULT),
@@ -255,7 +259,7 @@ def test_chat_skills_follow_install_settings_and_the_name_order(
     share_plugin_with_group(
         db_session, required.id, group.id, None, PluginInstallationPolicy.REQUIRED
     )
-    set_plugin_preferences__no_commit(user.id, [own.id], True, db_session)
+    set_plugin_preferences__no_commit(user.id, [own.id, shared.id], True, db_session)
     db_session.commit()
 
     chat = {
@@ -263,7 +267,7 @@ def test_chat_skills_follow_install_settings_and_the_name_order(
         for skill in list_chat_skills(db_session, user, with_sandbox=False)
     }
     runtime = {
-        runtime.name: runtime.version.id
+        runtime.version.id
         for runtime in list_runtime_skills_for_user(db_session=db_session, user=user)
         if runtime.version is not None
     }
@@ -276,16 +280,21 @@ def test_chat_skills_follow_install_settings_and_the_name_order(
     assert required.name not in {
         skill.name for skill in list_chat_skills(db_session, other, with_sandbox=False)
     }
-    # One skill keeps the name: the published one beats the user's own, as in
-    # the sandbox.
-    assert [
-        skill.name for skill in list_chat_skills(db_session, user, with_sandbox=False)
-    ].count(name) == 1
-    assert {skill.name: skill.version_id for skill in chat.values()} == runtime
+    assert name not in chat
+    library_name = f"organization-library:{name}"
+    own_name = f"uploads:{name}"
+    assert (chat[library_name].source, chat[own_name].source) == (
+        "Organization library",
+        "My uploads",
+    )
+    assert chat[own_name].folder == f"uploads--{name}"
+    shared_name = f"{other.email.split('@')[0].replace('_', '-')}:{name}"
+    assert chat[shared_name].source == other.email
+    assert {skill.version_id for skill in chat.values()} == runtime
     published_plugin = db_session.get(Plugin, published.id)
     hidden_plugin = db_session.get(Plugin, hidden.id)
     assert published_plugin is not None and hidden_plugin is not None
-    assert chat[name].version_id == published_plugin.current_version_id
+    assert chat[library_name].version_id == published_plugin.current_version_id
     # A picked skill's SKILL.md is read only for a skill the user can see.
     assert not get_visible_versions_skill_md(
         [(hidden_plugin.current_version_id, "")], user.id, db_session
@@ -300,28 +309,49 @@ def test_chat_built_ins_need_the_sandbox_and_name_their_vm_folder(
     tenant_context: None,  # noqa: ARG001
     users: tuple[User, User],
 ) -> None:
+    """Built-ins are in the ``onyx`` namespace, so a custom skill can have a
+    built-in's name and keep it."""
     user, _ = users
+    custom_pptx = make_skill(db_session, name="pptx", author_user_id=user.id)
+    set_current_version_validity(db_session, custom_pptx.id, True)
+    set_plugin_preferences__no_commit(user.id, [custom_pptx.id], True, db_session)
     assert not any(
         skill.built_in_skill_id
         for skill in list_chat_skills(db_session, user, with_sandbox=False)
     )
 
-    built_ins = {
+    skills = {
         skill.name: skill
         for skill in list_chat_skills(db_session, user, with_sandbox=True)
+    }
+    built_ins = {
+        name: skill
+        for name, skill in skills.items()
         if skill.built_in_skill_id is not None
     }
-    assert "pptx" in built_ins
+    assert "onyx:pptx" in built_ins
     assert {skill.built_in_skill_id for skill in built_ins.values()} <= (
         CHAT_BUILT_IN_SKILL_IDS
     )
+    assert skills["pptx"].plugin_id == custom_pptx.id
 
-    pptx = built_ins["pptx"]
+    pptx = built_ins["onyx:pptx"]
+    assert pptx.folder == "onyx--pptx"
     skill_md = read_chat_skills_md([pptx], user.id, db_session, with_sandbox=True)[
         (pptx.version_id, pptx.path)
     ]
-    assert skill_md.startswith(f"Skill files: {CHAT_SKILLS_PATH}/pptx/")
-    assert f"python {CHAT_SKILLS_PATH}/pptx/scripts/lint.py" in skill_md
+    assert skill_md.startswith(f"Skill files: {CHAT_SKILLS_PATH}/onyx--pptx/")
+    assert f"python {CHAT_SKILLS_PATH}/onyx--pptx/scripts/lint.py" in skill_md
+    vm_files = build_chat_skill_files(pptx, user, db_session)
+    assert vm_files is not None
+    assert (
+        f"python {CHAT_SKILLS_PATH}/onyx--pptx/scripts/lint.py".encode()
+        in vm_files.files["onyx--pptx/SKILL.md"]
+    )
+    assert (
+        f"python {CHAT_SKILLS_PATH}/onyx--pptx/scripts/thumbnail.py".encode()
+        in vm_files.files["onyx--pptx/editing.md"]
+    )
 
 
 def _bundle_upload(files: dict[str, str]) -> UploadFile:
@@ -413,7 +443,7 @@ def test_a_renamed_skill_takes_its_plugin_name_everywhere(
     ]
 
     response = skill_response_for_user(moved, heir, db_session)
-    assert (response.name, response.name_held_by) == (renamed, [])
+    assert (response.name, response.name_in_use) == (renamed, None)
     assert skill_response_for_user(kept, heir, db_session).name == name
     runtime_names = {
         runtime.name

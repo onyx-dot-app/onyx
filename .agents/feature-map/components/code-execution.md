@@ -381,7 +381,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         DEFERRED; only for users with chat skills):
                                         skills/chat.py:load_chat_skill_files resolves the
                                         skill at the version the user runs now and builds its
-                                        files (skills/skill_files.py:build_chat_skill_files);
+                                        files (skills/skill_files.py:build_chat_skill_files) under
+                                        the folder of the run-time naming, which it returns;
                                         HarnessSandbox.install_skill then sends them as one tar
                                         to the daemon's InstallSkill and waits (guest-daemon
                                         README "Skills").

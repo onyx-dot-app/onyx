@@ -137,60 +137,6 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not on
   expect(within(dialog).getByText("Not supported")).toBeInTheDocument();
 });
 
-test("turning on a plugin whose skill name is taken asks to switch", async () => {
-  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
-  const plugin = customFixture({
-    id: PLUGIN_ID,
-    name: "review-kit",
-    enabled: false,
-    kind: "plugin",
-    plugin: {
-      manifest: null,
-      skills: [
-        { path: "skills/review", name: "review", description: "Review." },
-      ],
-      needs: [],
-    },
-  });
-  const fetchMock = mockFetch({
-    "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
-    [`/api/plugins/${PLUGIN_ID}`]: plugin,
-    [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: (init?: RequestInit) =>
-      typeof init?.body === "string" && JSON.parse(init.body).replace_conflict
-        ? { ...plugin, enabled: true }
-        : new Response(
-            JSON.stringify({
-              error_code: "SKILL_NAME_CONFLICT",
-              detail: "Another skill is named review.",
-              conflict_names: ["other-kit"],
-            }),
-            { status: 409 }
-          ),
-  });
-  const user = setupUser();
-  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
-
-  await user.click(
-    await screen.findByRole("switch", { name: "Use review-kit" })
-  );
-  const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText("Turn on “review-kit”?")).toBeInTheDocument();
-  expect(
-    within(dialog).getByText("Turning on “review-kit” turns off “other-kit”.")
-  ).toBeInTheDocument();
-
-  await user.click(within(dialog).getByRole("button", { name: "Switch" }));
-  await waitFor(() =>
-    expect(
-      fetchMock.mock.calls.filter(
-        ([, init]) =>
-          typeof init?.body === "string" &&
-          JSON.parse(init.body).replace_conflict === true
-      )
-    ).toHaveLength(1)
-  );
-});
-
 test("turning on a plugin refreshes the integration rows it turned on", async () => {
   window.history.replaceState(
     null,
@@ -324,7 +270,6 @@ test("the owner shares, uploads a new version and deletes the plugin from its pa
     user_permission: "OWNER",
     can_delete: true,
     enabled: false,
-    name_held_by: ["company-kit"],
     plugin: {
       manifest: null,
       skills: [
@@ -578,14 +523,18 @@ test("the overview says why the switch of a required plugin is disabled", async 
   ).toHaveAttribute("aria-disabled", "true");
 });
 
-test("the overview says which plugin holds the skill name of an off plugin", async () => {
+test("the overview says which plugin keeps the name of a skill that does not load", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const plugin = customFixture({
     id: PLUGIN_ID,
     name: "review-kit",
     kind: "plugin",
     enabled: true,
-    name_held_by: ["company-kit"],
+    name_in_use: {
+      name: "review-kit",
+      used_by_plugin: "review-kit",
+      used_by_source: "alice@acme.com",
+    },
     plugin: { manifest: null, skills: [], needs: [] },
   });
   mockFetch({
@@ -595,7 +544,9 @@ test("the overview says which plugin holds the skill name of an off plugin", asy
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
   expect(
-    await screen.findByText("Off: company-kit uses the same skill name")
+    await screen.findByText(
+      "Not loaded: review-kit is already used by review-kit (alice@acme.com)"
+    )
   ).toBeVisible();
 });
 

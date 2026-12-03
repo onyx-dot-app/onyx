@@ -196,9 +196,9 @@ def test_static_and_rendered_files_share_source_exclusions(
 
     static: dict[str, bytes] = {}
     _add_static_builtin(
-        static, [RuntimeSkillFolder(path="", name="zendesk")], definition
+        static, [RuntimeSkillFolder(path="", name="onyx:zendesk")], definition
     )
-    assert static == {"zendesk/helper.py": b"print('ready')"}
+    assert static == {"onyx--zendesk/helper.py": b"print('ready')"}
 
     rendered = render_external_app_files(
         cast(Session, None), None, ExternalAppType.ZENDESK, definition.source_dir

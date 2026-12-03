@@ -923,7 +923,6 @@ describe("`@` skill mentions", () => {
       skills: [
         {
           kind: "skill",
-          slug: "code-review",
           name: "code-review",
           description: "Review code",
         },
@@ -976,6 +975,7 @@ describe("`@` skill mentions", () => {
       skills = [
         {
           name: "code-review",
+          source: null,
           description: "Review code",
           short_description: null,
           version_id: "v1",
@@ -1083,6 +1083,7 @@ describe("`@` skill mentions", () => {
     const skills: ChatSkill[] = [
       {
         name: "code-review",
+        source: null,
         description: "Review code for bugs, style and missing tests",
         short_description: "Review code",
         version_id: "v1",
@@ -1091,6 +1092,7 @@ describe("`@` skill mentions", () => {
       },
       {
         name: "commit-message",
+        source: null,
         description: "Write a commit message",
         short_description: null,
         version_id: "v2",
@@ -1119,6 +1121,47 @@ describe("`@` skill mentions", () => {
     }
   });
 
+  test("a row shows the source of a name with a source prefix", async () => {
+    mockChatSkills = null;
+    const skills: ChatSkill[] = [
+      {
+        name: "acme:review-kit:review",
+        source: "Acme",
+        description: "Review code",
+        short_description: null,
+        version_id: "v1",
+        built_in_skill_id: null,
+        plugin_id: "p1",
+      },
+      {
+        name: "review-kit:plan",
+        source: null,
+        description: "Plan work",
+        short_description: null,
+        version_id: "v2",
+        built_in_skill_id: null,
+        plugin_id: "p2",
+      },
+    ];
+    const fetchSpy = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async () => new Response(JSON.stringify(skills)));
+    try {
+      render(<Composer />);
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "use @");
+
+      expect(
+        await screen.findByTestId("skill-picker-row-acme:review-kit:review")
+      ).toHaveTextContent("Acme");
+      expect(
+        screen.getByTestId("skill-picker-row-review-kit:plan")
+      ).toHaveTextContent(/^@review-kit:planPlan work$/);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   test.each([
     [false, true],
     [true, false],
@@ -1129,7 +1172,8 @@ describe("`@` skill mentions", () => {
       mockIncognitoEnabled = incognito;
       const skills: ChatSkill[] = [
         {
-          name: "pptx",
+          name: "onyx:pptx",
+          source: null,
           description: "Make decks",
           short_description: null,
           version_id: "b1",
@@ -1138,6 +1182,7 @@ describe("`@` skill mentions", () => {
         },
         {
           name: "plan",
+          source: null,
           description: "Plan work",
           short_description: null,
           version_id: "v1",
@@ -1155,9 +1200,11 @@ describe("`@` skill mentions", () => {
 
         await screen.findByTestId("skill-picker-row-plan");
         if (offersBuiltIns) {
-          expect(screen.getByTestId("skill-picker-row-pptx")).toBeVisible();
+          expect(
+            screen.getByTestId("skill-picker-row-onyx:pptx")
+          ).toBeVisible();
         } else {
-          expect(screen.queryByTestId("skill-picker-row-pptx")).toBeNull();
+          expect(screen.queryByTestId("skill-picker-row-onyx:pptx")).toBeNull();
         }
       } finally {
         fetchSpy.mockRestore();
@@ -1174,7 +1221,6 @@ describe("`@` skill mentions", () => {
       ...NO_SKILLS,
       skills: names.map((name) => ({
         kind: "skill",
-        slug: name,
         name,
         description: name,
       })),

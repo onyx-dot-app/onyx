@@ -558,7 +558,7 @@ test("Add turns on an organization skill the user has not added", async () => {
   await setupUser().click(screen.getByRole("button", { name: copy.add }));
   expect(
     requestBody(fetchMock, "PUT", "/api/plugins/custom-1/enabled")
-  ).toEqual({ enabled: true, replace_conflict: false });
+  ).toEqual({ enabled: true });
 });
 
 test("an owner restores a version from the Versions tab", async () => {
@@ -684,4 +684,24 @@ test("a failed delete with an empty error message shows the fallback toast", asy
     )
   );
   expect(window.location.pathname).toBe("/app/customize/skills/custom-1");
+});
+
+test("the Overview says when another skill keeps the skill's name", async () => {
+  open(
+    detail({
+      user_permission: "VIEWER",
+      owner: { id: "other", email: "alice@example.com" },
+      name_in_use: {
+        name: "alice:report-writer",
+        used_by_plugin: "report-writer",
+        used_by_source: "alice@example.com",
+      },
+    })
+  );
+
+  expect(
+    await screen.findByText(
+      "Not loaded: alice:report-writer is already used by report-writer (alice@example.com)"
+    )
+  ).toBeVisible();
 });

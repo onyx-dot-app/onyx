@@ -1,9 +1,8 @@
 """Deck-styled matplotlib baseline for slide charts.
 
-Usage (from the chat session folder):
+Usage (from the chat session folder), with this scripts folder on
+``sys.path`` as charts.md in the skill folder shows:
 
-    import sys
-    sys.path.insert(0, "/var/lib/onyx/skills/pptx/scripts")
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

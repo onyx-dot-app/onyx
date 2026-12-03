@@ -512,7 +512,7 @@ Community downgrade clears it ([[billing]]).
    clears citations and skips sources and tool calls when `persist_content` is
    false, and `save_response_content` keeps only `response_status`. Error text
    becomes a generic message. A question keeps its `mentions` record (for a
-   skill, its name and version id) in a content-free session, because a
+   skill, its name, version id and skill path) in a content-free session, because a
    mention identifies a record, not conversation content. The skill text is
    content: a content-free row leaves `chat_message.skill_messages` empty,
    and temporary history keeps the skill messages.

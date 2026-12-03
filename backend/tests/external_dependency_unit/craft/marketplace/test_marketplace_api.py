@@ -12,7 +12,12 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import has_global_permission
 from onyx.db.enums import Permission, PluginInstallationPolicy
 from onyx.db.models import Marketplace, User
-from onyx.db.skill import SkillUserState, set_skill_enabled_for_user, skill_user_states
+from onyx.db.skill import (
+    SkillUserState,
+    list_chat_skills,
+    set_skill_enabled_for_user,
+    skill_user_states,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.skill import marketplace_api as api
@@ -24,7 +29,7 @@ from onyx.server.features.skill.marketplace_models import (
 )
 from onyx.skills.marketplace import reader, sync
 from onyx.skills.marketplace.models import MarketplaceEntryStatus
-from onyx.skills.models import PluginUnusedPart
+from onyx.skills.models import PluginUnusedPart, SkillNameInUse
 from tests.external_dependency_unit.craft.db_helpers import make_skill, make_user
 from tests.external_dependency_unit.craft.fake_github import FakeGitHub
 from tests.external_dependency_unit.craft.marketplace.helpers import (
@@ -786,7 +791,7 @@ def test_replace_login_without_github_clears_a_gone_login(
     assert set(synced_plugins(db_session, marketplace_id)) == {"alpha"}
 
 
-def test_required_default_wins_a_member_skill_name(
+def test_a_required_plugin_and_a_member_skill_with_its_name_both_load(
     db_session: Session,
     users: tuple[User, User, User],
     manager: User,
@@ -824,9 +829,110 @@ def test_required_default_wins_a_member_skill_name(
     assert states[synced.id] == SkillUserState(
         enabled=True, can_toggle=False, required=True
     )
-    assert states[own.id] == SkillUserState(
-        enabled=False, can_toggle=True, name_held_by=("alpha",)
+    assert states[own.id] == SkillUserState(enabled=True, can_toggle=True)
+    assert {
+        skill.name: skill.plugin_id
+        for skill in list_chat_skills(
+            db_session, _fresh(db_session, member), with_sandbox=False
+        )
+        if skill.plugin_id in (synced.id, own.id)
+    } == {"alpha:alpha": synced.id, "alpha": own.id}
+
+
+def _chat_skill_names(db_session: Session, user: User) -> dict[str, UUID | None]:
+    return {
+        skill.name: skill.plugin_id
+        for skill in list_chat_skills(
+            db_session, _fresh(db_session, user), with_sandbox=False
+        )
+    }
+
+
+def test_two_marketplaces_with_one_plugin_name_load_under_their_names(
+    db_session: Session,
+    manager: User,
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    enqueued: list[UUID],  # noqa: ARG001
+) -> None:
+    """A marketplace named Onyx loads, and its prefix is not the built-ins'
+    ``onyx`` namespace."""
+    other_repo = f"{REPO}-other"
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    other_files = plugin_files("alpha")
+    other_files[CLAUDE] = catalog_with(
+        [{"name": "alpha", "source": "./plugins/alpha"}], name="Onyx"
     )
+    fake_github.push(OWNER, other_repo, other_files)
+    first_id = _create(
+        db_session,
+        manager,
+        MarketplaceScope.COMPANY,
+        default_installation_policy=PluginInstallationPolicy.DEFAULT,
+    )
+    second_id = api.create_marketplace(
+        http_request(),
+        MarketplaceCreateRequest(
+            repository=f"{OWNER}/{other_repo}",
+            scope=MarketplaceScope.COMPANY,
+            default_installation_policy=PluginInstallationPolicy.DEFAULT,
+        ),
+        BackgroundTasks(),
+        _fresh(db_session, manager),
+        db_session,
+    ).id
+    first = synced_plugins(db_session, first_id)["alpha"]
+    second = synced_plugins(db_session, second_id)["alpha"]
+
+    names = _chat_skill_names(db_session, manager)
+    assert names["acme-tools:alpha:alpha"] == first.id
+    assert names["onyx-marketplace:alpha:alpha"] == second.id
+    assert "alpha:alpha" not in names
+
+
+def test_a_company_copy_of_a_personal_marketplace_takes_its_skill_names(
+    db_session: Session,
+    manager: User,
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    enqueued: list[UUID],  # noqa: ARG001
+) -> None:
+    """The same repository as a personal and a company marketplace gives
+    one name to both copies of a skill, even with the source in front. The
+    company copy loads; the personal copy stays on and shows Not loaded."""
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    personal_id = _create(db_session, manager, MarketplaceScope.PERSONAL)
+    personal = synced_plugins(db_session, personal_id)["alpha"]
+    set_skill_enabled_for_user(
+        skill_id=personal.id,
+        enabled=True,
+        user=_fresh(db_session, manager),
+        db_session=db_session,
+    )
+    db_session.commit()
+    assert _chat_skill_names(db_session, manager)["alpha:alpha"] == personal.id
+
+    company_id = _create(
+        db_session,
+        manager,
+        MarketplaceScope.COMPANY,
+        default_installation_policy=PluginInstallationPolicy.DEFAULT,
+    )
+    company = synced_plugins(db_session, company_id)["alpha"]
+
+    names = _chat_skill_names(db_session, manager)
+    assert names["acme-tools:alpha:alpha"] == company.id
+    assert personal.id not in names.values()
+    states = skill_user_states(
+        _fresh(db_session, manager), [personal.id, company.id], db_session
+    )
+    assert states[personal.id].enabled
+    assert states[personal.id].name_in_use == SkillNameInUse(
+        name="acme-tools:alpha:alpha",
+        used_by_plugin="alpha",
+        used_by_source="acme-tools",
+    )
+    assert states[company.id].name_in_use is None
 
 
 def test_a_basic_token_cannot_manage_company_marketplaces(

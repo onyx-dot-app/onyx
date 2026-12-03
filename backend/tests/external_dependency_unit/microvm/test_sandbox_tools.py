@@ -5677,10 +5677,10 @@ def test_only_load_skill_puts_the_skill_files_in_the_vm(
     )
     llm = ChatLLM(
         [
-            tool_step(SKILLS_READ_TOOL_NAME, "read", {"name": "pptx"}),
+            tool_step(SKILLS_READ_TOOL_NAME, "read", {"name": "onyx:pptx"}),
             tool_step(EXEC_COMMAND_TOOL_NAME, "exec", {"cmd": "echo hi"}),
-            tool_step(LOAD_SKILL_TOOL_NAME, "load", {"name": "pptx"}),
-            tool_step(LOAD_SKILL_TOOL_NAME, "again", {"name": "pptx"}),
+            tool_step(LOAD_SKILL_TOOL_NAME, "load", {"name": "onyx:pptx"}),
+            tool_step(LOAD_SKILL_TOOL_NAME, "again", {"name": "onyx:pptx"}),
             tool_step(LOAD_SKILL_TOOL_NAME, "custom", {"name": custom}),
             tool_step(LOAD_SKILL_TOOL_NAME, "missing", {"name": "nope"}),
             Delta(content="Done."),
@@ -5693,9 +5693,10 @@ def test_only_load_skill_puts_the_skill_files_in_the_vm(
         for bundle_id in delete_skill(plugin, db_session):
             delete_bundle_blob(get_default_file_store(), bundle_id)
         db_session.commit()
-    assert [name for _, name in node.agent.skill_installs] == ["pptx", custom]
+    # A skill goes in its folder: the name with ":" replaced by "--".
+    assert [name for _, name in node.agent.skill_installs] == ["onyx--pptx", custom]
     files = {path for _, _, path in node.agent.files}
-    assert f"{CHAT_SKILLS_PATH}/pptx/scripts/lint.py" in files
+    assert f"{CHAT_SKILLS_PATH}/onyx--pptx/scripts/lint.py" in files
     assert f"{CHAT_SKILLS_PATH}/{custom}/scripts/run.py" in files
-    assert f"{CHAT_SKILLS_PATH}/pptx/" in last_tool_text(llm, "again")
+    assert f"{CHAT_SKILLS_PATH}/onyx--pptx/" in last_tool_text(llm, "again")
     assert "No skill is named 'nope'" in last_tool_text(llm, "missing")

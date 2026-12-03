@@ -395,7 +395,8 @@ class HarnessSandbox(abc.ABC):
     ) -> bool:
         """Put the skill's files (`<name>/<path>` to bytes) in the read-only
         folder `chat_skill_folder(name)`, unless the VM already has
-        `version`. True when it copied."""
+        `version`. `name` is the skill's folder (``onyx.skills.naming``).
+        True when it copied."""
 
     @abc.abstractmethod
     def exec_command(

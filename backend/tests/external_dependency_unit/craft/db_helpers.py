@@ -179,6 +179,7 @@ def make_skill(
     bundle_file_id: str | None = None,
     bundle_sha256: str = "0" * 64,
     marketplace_id: UUID | None = None,
+    is_valid: bool | None = True,
 ) -> Plugin:
     """Create the plugin of a custom skill: version 1 with one skill at the
     root. A public skill is in the Organization library, published; others are
@@ -188,7 +189,8 @@ def make_skill(
 
     Without ``bundle_file_id`` the bundle fields hold placeholder values;
     tests that need a real bundle should use the ``seeded_skill`` fixture
-    from ``conftest.py`` instead.
+    from ``conftest.py`` instead. The version is valid, as an upload records
+    it; ``is_valid=None`` makes a version that was never validated.
     """
     if author_user_id is None and not is_public:
         author_user_id = make_user(db_session, standard_account=True).id
@@ -220,6 +222,7 @@ def make_skill(
             version_number=1,
             bundle_file_id=bundle_file_id or f"bundle-{uuid4().hex[:8]}",
             bundle_sha256=bundle_sha256,
+            is_valid=is_valid,
         )
     )
     db_session.flush()

@@ -17,7 +17,6 @@ import { refreshSkillListsChecked } from "@/lib/skills/cache";
 import {
   createCustomSkillFromEditor,
   inspectSkillBundle,
-  isSkillNameConflict,
   takenPluginName,
 } from "@/lib/skills/api";
 import {
@@ -42,7 +41,6 @@ import {
   serializeSkillSharing,
   type SkillSharingDraft,
 } from "@/lib/skills/sharing";
-import SkillNameConflictModal from "@/sections/modals/skills/SkillNameConflictModal";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { useUser } from "@/providers/UserProvider";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -109,15 +107,11 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
     useState<SkillSharingDraft | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const confirmUploadModal = useCreateModal();
-  const nameConflictModal = useCreateModal();
   const [isSaving, setIsSaving] = useState(false);
   const [isPreparingFiles, setIsPreparingFiles] = useState(false);
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [bundleToConfirm, setBundleToConfirm] =
     useState<PreparedSkillFilesUpload | null>(null);
-  const [conflictingSkillName, setConflictingSkillName] = useState<
-    string | null
-  >(null);
   // Names a create refused because they are already in use.
   const [takenNames, setTakenNames] = useState<string[]>([]);
 
@@ -207,12 +201,9 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
     );
   }
 
-  async function handleSave(
-    event?: FormEvent<HTMLFormElement>,
-    createDisabled = false
-  ) {
-    event?.preventDefault();
-    if (!parsed.ok || (!canCreate && !createDisabled)) return;
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!parsed.ok || !canCreate) return;
     setIsSaving(true);
     try {
       // One upload with every file that is left, so the skill is created,
@@ -236,14 +227,12 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
           name: parsed.name,
           description: parsed.description,
           instructions_markdown: parsed.instructions,
-          auto_enable: !createDisabled,
           sharing: creationSharing
             ? serializeSkillSharing(creationSharing, canManageOrgSkills)
             : undefined,
         },
         upload
       );
-      nameConflictModal.toggle(false);
       if (draftId) discardSkillCreationDraft(draftId);
       // The skill page finds the new skill in the user's list; the other
       // lists refresh in the background.
@@ -254,14 +243,8 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
       toast.success(t("editor.toasts.created", { name: created.name }));
       navigation.go(skillHref(created.id), { replace: true });
     } catch (err) {
-      if (!createDisabled && isSkillNameConflict(err)) {
-        setConflictingSkillName(parsed.name);
-        nameConflictModal.toggle(true);
-        return;
-      }
       const taken = takenPluginName(err);
       if (taken !== null) {
-        nameConflictModal.toggle(false);
         setTakenNames((names) => [...names, taken]);
         toast.error(t("takenName.taken", { name: taken }));
         return;
@@ -380,17 +363,6 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
           </ConfirmationModalLayout>
         )}
       </confirmUploadModal.Provider>
-
-      <nameConflictModal.Provider>
-        {conflictingSkillName && (
-          <SkillNameConflictModal
-            skillName={conflictingSkillName}
-            onClose={() => nameConflictModal.toggle(false)}
-            onConfirm={() => void handleSave(undefined, true)}
-            pending={isSaving}
-          />
-        )}
-      </nameConflictModal.Provider>
 
       <UnsavedChangesModal
         open={unsavedChanges.confirmationOpen}

@@ -6,14 +6,7 @@ import {
   SkillMergeLimitError,
   type PreparedSkillFilesUpload,
 } from "@/lib/skills/bundleUpload";
-import {
-  act,
-  deferred,
-  render,
-  screen,
-  setupUser,
-  waitFor,
-} from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import SkillEditorPage from "@/views/SkillEditorPage";
 import type { SkillEditableDetail } from "@/lib/skills/types";
 import { toast } from "@opal/layouts";
@@ -227,7 +220,6 @@ describe("SkillEditorPage", () => {
           name: "report-writer",
           description: "Writes reports",
           instructions_markdown: "Write the requested report.",
-          auto_enable: true,
         },
         upload
       )
@@ -415,57 +407,6 @@ describe("SkillEditorPage", () => {
     expect(mockRouterReplace).toHaveBeenCalledWith("/app/customize/skills");
   });
 
-  it("requires confirmation before retrying a same-name creation disabled", async () => {
-    const user = setupUser();
-    const conflict = new FetchError("Name conflict", 409, {
-      error_code: "SKILL_NAME_CONFLICT",
-    });
-    const created = {
-      id: "created-id",
-      name: "report-writer",
-      enabled: false,
-    } as SkillEditableDetail;
-    mockCreateCustomSkillFromEditor
-      .mockRejectedValueOnce(conflict)
-      .mockResolvedValueOnce(created);
-
-    render(<SkillEditorPage />);
-    await fillRequiredFields(user);
-    await user.click(screen.getByRole("button", { name: "Create" }));
-
-    expect(
-      await screen.findByText("Create another “report-writer” skill?")
-    ).toBeInTheDocument();
-    expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledTimes(1);
-    expect(mockCreateCustomSkillFromEditor).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        name: "report-writer",
-        auto_enable: true,
-      }),
-      undefined
-    );
-    expect(mockRouterReplace).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: "Create anyway" }));
-
-    await waitFor(() => {
-      expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledTimes(2);
-      expect(mockCreateCustomSkillFromEditor).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          name: "report-writer",
-          auto_enable: false,
-        }),
-        undefined
-      );
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        "/app/customize/skills/created-id"
-      );
-    });
-    expect(
-      screen.queryByText("Create another “report-writer” skill?")
-    ).not.toBeInTheDocument();
-  });
-
   it("blocks Create for a name that a create refused as taken", async () => {
     const user = setupUser();
     const mockToastError = jest.spyOn(toast, "error");
@@ -485,9 +426,6 @@ describe("SkillEditorPage", () => {
         "report-writer is already in use. Pick a different name."
       )
     );
-    expect(
-      screen.queryByText("Create another “report-writer” skill?")
-    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Create" }));
     expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledTimes(1);
@@ -519,48 +457,5 @@ describe("SkillEditorPage", () => {
 
     expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
     mockToastError.mockRestore();
-  });
-
-  it("keeps the confirmation open when disabled creation fails", async () => {
-    const user = setupUser();
-    const consoleError = jest.spyOn(console, "error").mockImplementation();
-    const conflict = new FetchError("Name conflict", 409, {
-      error_code: "SKILL_NAME_CONFLICT",
-    });
-    const retry = deferred<SkillEditableDetail>();
-    mockCreateCustomSkillFromEditor
-      .mockRejectedValueOnce(conflict)
-      .mockReturnValueOnce(retry.promise);
-
-    render(<SkillEditorPage />);
-    await fillRequiredFields(user);
-    await user.click(screen.getByRole("button", { name: "Create" }));
-    await user.click(
-      await screen.findByRole("button", { name: "Create anyway" })
-    );
-
-    expect(screen.getByRole("button", { name: "Creating..." })).toBeDisabled();
-    expect(
-      screen.getByText("Create another “report-writer” skill?")
-    ).toBeInTheDocument();
-
-    await act(async () => {
-      retry.reject(new Error("Creation failed"));
-      await retry.promise.catch(() => undefined);
-    });
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Create anyway" })
-      ).toBeEnabled()
-    );
-    expect(
-      screen.getByText("Create another “report-writer” skill?")
-    ).toBeInTheDocument();
-    expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledTimes(2);
-    expect(consoleError).toHaveBeenCalledWith(
-      "Failed to save skill",
-      expect.any(Error)
-    );
   });
 });

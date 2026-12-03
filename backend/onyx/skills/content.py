@@ -142,7 +142,7 @@ def _has_other_files(paths: Iterable[str]) -> bool:
 
 def _files_line(skill: ChatSkill) -> str:
     return SKILL_FILES_LINE.format(
-        folder=chat_skill_folder(skill.name), load_tool=LOAD_SKILL_TOOL_NAME
+        folder=chat_skill_folder(skill.folder), load_tool=LOAD_SKILL_TOOL_NAME
     )
 
 
@@ -171,11 +171,9 @@ def read_chat_skills_md(
             key = (skill.version_id, skill.path)
             if key not in skill_md:
                 continue
-            text = skill_md[key]
-            if not skill.path:
-                text = with_skill_md_name(text, skill.name)
+            text = with_skill_md_name(skill_md[key], skill.name)
             if with_sandbox:
-                folder = chat_skill_folder(skill.name)
+                folder = chat_skill_folder(skill.folder)
                 text = resolve_skill_dir_placeholder(text, folder)
                 paths = bundle_paths.get(key)
                 prefix = f"{skill.path}/" if skill.path else ""
@@ -193,6 +191,10 @@ def read_chat_skills_md(
         except OnyxError:
             logger.warning("Could not read built-in skill %s", skill.name)
             continue
+        if with_sandbox:
+            instructions = resolve_skill_dir_placeholder(
+                instructions, chat_skill_folder(skill.folder)
+            )
         source_dir = definition.source_dir / skill.path
         if _has_other_files(
             path.relative_to(source_dir).as_posix()

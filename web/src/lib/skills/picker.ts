@@ -3,9 +3,10 @@ import type { CaretText } from "@/lib/contentEditable";
 
 export interface PickerSkill {
   kind: "skill";
-  slug: string;
   name: string;
   description: string;
+  /** The source's display name, when the name starts with a source prefix. */
+  source?: string | null;
   /** The plugin of a custom skill. */
   pluginId?: string | null;
 }
@@ -73,7 +74,7 @@ export function detectPickerTrigger(
 export function pickerEntryKey(entry: PickerEntry): string {
   switch (entry.kind) {
     case "skill":
-      return `skill:${entry.slug}`;
+      return `skill:${entry.name}`;
     case "app":
       return `app:${entry.externalAppId}`;
     case "mcp":
