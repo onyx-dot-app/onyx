@@ -303,3 +303,37 @@ test("the search matches the age that a row shows", () => {
   expect(screen.getByText("Board update")).toBeVisible();
   expect(screen.queryByText("Pricing decision")).toBeNull();
 });
+
+test("a row shows the age that the search matched, also after the age changes", () => {
+  jest.useFakeTimers({ now: new Date("2026-07-28T12:00:00Z") });
+  try {
+    seed();
+    const store = useChatSessionStore.getState();
+    const tree = store.sessions.get(SESSION_ID)!.messageTree;
+    const updated = "2026-07-28T11:01:00Z";
+    store.updateSessionData(SESSION_ID, {
+      messageTree: new Map(tree).set(2, {
+        ...tree.get(2)!,
+        documents: [
+          { ...sourceDocument("second", "Board update"), updated_at: updated },
+        ],
+      }),
+    });
+    render(<SourcesPanel setPresentingDocument={jest.fn()} />);
+    const before = timeAgo(updated, "en");
+    jest.setSystemTime(new Date("2026-07-28T12:30:00Z"));
+    const after = timeAgo(updated, "en");
+    if (before === null || after === null || before === after)
+      throw new Error("The age must change over the half hour");
+
+    act(() =>
+      useChatSessionStore.getState().updateCurrentRightPanel({
+        type: "setSourcesSearch",
+        search: after,
+      })
+    );
+    expect(screen.getByText(new RegExp(after))).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});

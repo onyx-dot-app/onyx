@@ -21,6 +21,7 @@ import {
   useSelectedNodeForDocDisplay,
 } from "@/app/app/stores/useChatSessionStore";
 import type { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
+import type { RichStr } from "@opal/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { getDocumentSourceTypes, openDocument } from "@/lib/search/utils";
@@ -70,29 +71,31 @@ function documentDetails(document: OnyxDocument, locale: string): string {
 
 interface SourceRowProps {
   document: OnyxDocument;
+  // The details line, which the search matches too
+  details: string;
   onPresent: (document: MinimalOnyxDocument) => void;
 }
 
 // Memoized: the panel renders again as answers stream
 const SourceRow = memo(function SourceRow({
   document,
+  details,
   onPresent,
 }: SourceRowProps) {
-  const locale = useLocale();
   return (
     <LineItemButton
       icon={documentIcon(document)}
       title={documentTitle(document)}
       titleMaxLines={2}
       // Plain text, so an address or URL in it is no link inside the button
-      description={documentDetails(document, locale)}
+      description={details}
       onClick={() => openDocument(document, onPresent)}
     />
   );
 });
 
 interface SourcesSectionProps {
-  title: string;
+  title: string | RichStr;
   children: ReactNode;
 }
 
@@ -171,6 +174,15 @@ export const SourcesPanel = memo(function SourcesPanel({
   const [onlySource] = available.filter((source) => sources.has(source));
   const singleSource = sources.size === 1 ? onlySource : undefined;
   const cutoff = time ? getTimeFilterDate(time) : null;
+  // One details line per document and render, for its row and the search
+  const details = new Map(
+    [...cited, ...others].map((document) => [
+      document.document_id,
+      documentDetails(document, locale),
+    ])
+  );
+  const detailsOf = (document: OnyxDocument) =>
+    details.get(document.document_id) ?? "";
   const shows = (document: OnyxDocument) =>
     (sources.size === 0 ||
       documentSources(document).some((source) => sources.has(source))) &&
@@ -178,8 +190,8 @@ export const SourcesPanel = memo(function SourcesPanel({
       (document.updated_at !== null &&
         new Date(document.updated_at) >= cutoff)) &&
     (!search ||
-      [documentTitle(document), documentDetails(document, locale)].some(
-        (text) => text.toLocaleLowerCase().includes(search)
+      [documentTitle(document), detailsOf(document)].some((text) =>
+        text.toLocaleLowerCase().includes(search)
       ));
   const shownCited = cited.filter(shows);
   const shownOthers = others.filter(shows);
@@ -200,6 +212,7 @@ export const SourcesPanel = memo(function SourcesPanel({
     <SourceRow
       key={document.document_id}
       document={document}
+      details={detailsOf(document)}
       onPresent={setPresentingDocument}
     />
   );

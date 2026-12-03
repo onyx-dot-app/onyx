@@ -5,7 +5,6 @@ import { getSourceMetadata } from "@/lib/connectors/utils";
 import type { OnyxDocument } from "@/lib/search/types";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { SvgOnyxLogo, SvgGitHub } from "@opal/logos";
-import { cn } from "@opal/utils";
 import { faviconIcon } from "@/lib/timeline/components/bodies/favicon";
 
 function hostnameOf(url: string): string | null {
@@ -28,12 +27,7 @@ export function WebResultIcon({
 }) {
   const hostname = hostnameOf(url);
   if (hostname === "onyx.app" || hostname?.endsWith(".onyx.app"))
-    return (
-      <SvgOnyxLogo
-        size={size}
-        className={cn("dark:text-white text-black", className)}
-      />
-    );
+    return <SvgOnyxLogo size={size} className={className} />;
   if (hostname === "github.com" || hostname?.endsWith(".github.com"))
     return <SvgGitHub size={size} className={className} />;
   const Favicon = faviconIcon(url);

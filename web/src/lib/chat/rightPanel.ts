@@ -392,14 +392,16 @@ export function parseStoredRightPanel(
     "tabs" in stored && Array.isArray(stored.tabs) ? stored.tabs : []
   )
     // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Parses untrusted browser storage at the I/O boundary.
-    .flatMap((tab: unknown): ChatPanelTab[] =>
-      tab === RIGHT_PANEL_FILES_TAB ||
-      tab === RIGHT_PANEL_SOURCES_TAB ||
-      storedFileTabSchema.isValidSync(tab, { strict: true }) ||
-      storedDocumentTabSchema.isValidSync(tab, { strict: true })
-        ? [tab]
-        : []
-    );
+    .flatMap((tab: unknown): ChatPanelTab[] => {
+      if (tab === RIGHT_PANEL_FILES_TAB || tab === RIGHT_PANEL_SOURCES_TAB)
+        return [tab];
+      // Only the validated fields, so a stray field cannot pick the other kind
+      if (storedFileTabSchema.isValidSync(tab, { strict: true }))
+        return [{ file: tab.file, pinned: tab.pinned }];
+      if (storedDocumentTabSchema.isValidSync(tab, { strict: true }))
+        return [{ document: tab.document }];
+      return [];
+    });
   const tabIds = tabs.map(idOf);
   // The history holds only open Files tabs
   const history = (

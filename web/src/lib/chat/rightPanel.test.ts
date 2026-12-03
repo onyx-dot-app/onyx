@@ -586,6 +586,17 @@ describe("parseStoredRightPanel", () => {
     });
   });
 
+  test("a stored file tab with a stray document field stays a file tab", () => {
+    expect(
+      panelOf({
+        mode: "medium",
+        tabs: [{ file: file("a"), pinned: false, document: null }],
+        activeId: FILE_A,
+        history: [FILE_A],
+      }).tabs
+    ).toEqual([{ file: file("a"), pinned: false }]);
+  });
+
   test("an active tab that is not restored gives way to the last shown Files tab, else the first tab", () => {
     const tabs = [
       RIGHT_PANEL_SOURCES_TAB,
