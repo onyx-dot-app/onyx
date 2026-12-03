@@ -11,6 +11,7 @@ import {
 } from "@/app/app/services/lib";
 import {
   getLatestMessageChain,
+  getMessageByMessageId,
   setMessageAsLatest,
   restoreIncognitoMessages,
 } from "@/app/app/services/messageTree";
@@ -346,8 +347,20 @@ export default function useChatSessionController({
           currentChatState == "cancelling"
         )
       ) {
+        // The answer the Sources showed stays, such as through a reload. A
+        // restored selection is already a message ID.
+        const selected = localSession?.selectedNodeIdForDocDisplay ?? null;
+        const selectedMessageId =
+          selected === null
+            ? undefined
+            : (localMessages?.get(selected)?.messageId ?? selected);
         updateCurrentSelectedNodeForDocDisplay(
-          newMessageHistory[newMessageHistory.length - 1]?.nodeId ?? null
+          (selectedMessageId === undefined
+            ? undefined
+            : getMessageByMessageId(newMessageMap, selectedMessageId)
+                ?.nodeId) ??
+            newMessageHistory[newMessageHistory.length - 1]?.nodeId ??
+            null
         );
 
         updateSessionAndMessageTree(chatSession.chat_session_id, newMessageMap);

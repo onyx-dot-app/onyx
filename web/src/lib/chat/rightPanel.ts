@@ -29,7 +29,7 @@ export const RIGHT_PANEL_SOURCES_TAB = "sources";
 export const RIGHT_PANEL_BROWSER_TAB = "browser";
 const FILE_TAB_PREFIX = "file:";
 const DOCUMENT_TAB_PREFIX = "document:";
-// Session storage of each chat's panel width.
+// Session storage of each chat's panel and the answer its Sources show.
 export const CHAT_PANEL_STORAGE_PREFIX = "onyx:chat:output-panel:v1:";
 
 /** The tab ID of a published file's artifact. */
@@ -368,6 +368,11 @@ const storedDocumentTabSchema = yup.object({
       semantic_identifier: yup.string().nullable().defined(),
     })
     .defined(),
+});
+
+// The saved message ID of the answer whose sources the Sources tab shows
+export const storedSourcesMessageSchema = yup.object({
+  sourcesMessageId: yup.number().integer().defined(),
 });
 
 /**

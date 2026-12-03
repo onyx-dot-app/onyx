@@ -354,7 +354,7 @@
   path, then the preview's actions: source toggle, copy and download. It
   opens at half the page; the user drags its edge, or uses the arrow keys on
   the edge, to resize it. A reload keeps each chat's panel: its width, size,
-  open tabs, active tab and history, but not the browser's pages, which come
+  open tabs, active tab, history and the answer that Sources shows, but not the browser's pages, which come
   back from the browser (`resumeBrowser`). A stored active tab that is not
   restored, such as the browser, gives way to another tab. A
   button expands it over the whole page and back. A page too narrow for both
@@ -786,14 +786,17 @@ counts as seen
 the panel marks the listed files seen once (`initializeSeen`). The store keeps one state per
 session and applies the reducer (`updateCurrentRightPanel`); the shared view
 applies it with `useReducer`. The store keeps each chat's width, mode, tabs
-without the browser, active tab and history in session storage
+without the browser, active tab, history and the Sources answer's message ID
+(from `selectedNodeIdForDocDisplay`) in session storage
 (`lib/outputPanel/preferences.ts`) on each change to them, except for an
 incognito chat, which ends once left; a chat that is still loading stores
 them once its load says it is not incognito (`initializeSession`). A new
 session reads them back (`lib/chat/rightPanel.ts:parseStoredRightPanel`),
 dropping malformed values; a stored active tab
 that is not restored gives way to the last shown Files tab, else the first
-tab, else a closed panel. Every load of a chat applies its approvals version and published
+tab, else a closed panel. A chat's load keeps the selected answer, matched by
+message ID, when the loaded tree holds it, else selects the last message
+(`hooks/useChatSessionController.ts`). Every load of a chat applies its approvals version and published
 files in one place (`app/app/stores/useChatSessionStore.ts:applyLoadedSession`). The panel shows one tab at a time. A move
 (`reorderTab`) names the tab that it drops on. The automatic close
 (`hideSources`) closes the panel only when Sources is active. The panel lives
