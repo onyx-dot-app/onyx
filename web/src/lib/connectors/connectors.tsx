@@ -10,6 +10,10 @@ import type {
   NumberOption,
 } from "@/lib/connectors/types";
 import { OneDriveScope } from "@/lib/connectors/types";
+import {
+  splitAtCommas,
+  splitAtCommasBeforeUrls,
+} from "@/lib/connectors/commaSeparatedEntries";
 import { googleCredentialKind } from "@/lib/credentials/utils";
 import type { CredentialValues } from "@/lib/credentials/types";
 
@@ -99,6 +103,7 @@ function buildOneDriveConfiguration(
                 type: "list",
                 label: text.usersLabel,
                 name: "users",
+                transform: splitAtCommas,
                 optional: true,
                 default: [],
                 description: text.usersDescription,
@@ -309,6 +314,7 @@ const zoomMeetingIdsOption: ListOption = {
   type: "list",
   label: "connectors.zoom.fields.meeting_ids.label",
   name: "meeting_ids",
+  transform: splitAtCommas,
   optional: true,
   description: "connectors.zoom.fields.meeting_ids.description",
 };
@@ -317,6 +323,7 @@ const zoomWebinarIdsOption: ListOption = {
   type: "list",
   label: "connectors.zoom.fields.webinar_ids.label",
   name: "webinar_ids",
+  transform: splitAtCommas,
   optional: true,
   description: "connectors.zoom.fields.webinar_ids.description",
 };
@@ -443,6 +450,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.lumapps.fields.instance_ids.label",
         name: "instance_ids",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.lumapps.fields.instance_ids.description",
       },
@@ -1184,6 +1192,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.sharepoint.fields.sites.label",
         name: "sites",
+        transform: splitAtCommasBeforeUrls,
         optional: true,
         description: "connectors.sharepoint.fields.sites.description",
       },
@@ -1221,6 +1230,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.sharepoint.fields.excluded_sites.label",
         name: "excluded_sites",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.sharepoint.fields.excluded_sites.description",
       },
@@ -1301,6 +1311,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.teams.fields.meeting_organizers.label",
         name: "meeting_organizers",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.teams.fields.meeting_organizers.description",
       },
@@ -1332,6 +1343,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.outlook.fields.mailboxes.label",
         name: "mailboxes",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.outlook.fields.mailboxes.description",
       },
@@ -1745,6 +1757,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.clickup.fields.connector_ids.label",
         name: "connector_ids",
+        transform: splitAtCommas,
         description: "connectors.clickup.fields.connector_ids.description",
         optional: true,
       },
@@ -1839,6 +1852,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.box.fields.folder_ids.label",
         name: "folder_ids",
+        transform: splitAtCommas,
         description: "connectors.box.fields.folder_ids.description",
         optional: true,
       },
@@ -2134,6 +2148,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.discord.fields.server_ids.label",
         name: "server_ids",
+        transform: splitAtCommas,
         description: "connectors.discord.fields.server_ids.description",
         optional: true,
       },
@@ -2184,6 +2199,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.zoom.fields.host_emails.label",
         name: "host_emails",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.zoom.fields.host_emails.description",
       },
