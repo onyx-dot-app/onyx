@@ -1,6 +1,6 @@
 # Craft local Kubernetes development
 
-Use kind for Craft sandbox pods and supporting services. Run the API, web server,
+Use kind for chat sandbox pods and supporting services. Run the API, web server,
 and workers locally with hot reload. Telepresence connects these processes to the
 cluster and routes API Service traffic to the local API.
 
