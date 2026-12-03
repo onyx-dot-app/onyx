@@ -27,6 +27,10 @@ jobs:
             justin-tahara
             nmgarza5
             evan-onyx
+            rohoswagger
+            raunakab
+            Bo-Onyx
+            Danelegend
         run: |
           assignee="$(printf '%s\n' "${ASSIGNEES}" | sed '/^$/d' | shuf -n 1)"
           echo "Assigning ${PR_URL} to ${assignee}"
