@@ -6,6 +6,8 @@ import { Button, Dropdown } from "@opal/components";
 import { SvgBookOpen, SvgCodeFile, SvgPlus, SvgServer } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { capReached } from "@/lib/playground/caps";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import {
   customizeTabHref,
   parseNewIntegrationPrefill,
@@ -27,6 +29,10 @@ export default function AddIntegrationMenu({
   openOnLoad = false,
 }: AddIntegrationMenuProps) {
   const t = useTranslations("admin.integrations.add");
+  const capsT = useTranslations("common.playground.caps");
+  const { caps } = usePlaygroundCaps();
+  const mcpAtCap = capReached(caps.mcp_servers);
+  const apiAtCap = capReached(caps.custom_apis);
   const navigation = useNavigation();
   const prefill = parseNewIntegrationPrefill(useSearchParams());
   const [start, setStart] = useState<AddIntegrationStart | null>(
@@ -61,6 +67,8 @@ export default function AddIntegrationMenu({
               id: "mcp_server",
               icon: SvgServer,
               title: t("menu.mcpServer"),
+              disabled: mcpAtCap,
+              tooltip: mcpAtCap ? capsT("mcpServersTooltip") : undefined,
               onSelect: () => setStart({ kind: "mcp_server" }),
             },
             {
@@ -68,6 +76,8 @@ export default function AddIntegrationMenu({
               id: "api",
               icon: SvgCodeFile,
               title: t("menu.customApi"),
+              disabled: apiAtCap,
+              tooltip: apiAtCap ? capsT("customApisTooltip") : undefined,
               onSelect: () => setStart({ kind: "api" }),
             },
             {

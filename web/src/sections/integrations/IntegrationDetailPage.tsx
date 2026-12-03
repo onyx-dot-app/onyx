@@ -36,6 +36,7 @@ import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewT
 import EditIntegrationDetailsModal from "@/sections/integrations/EditIntegrationDetailsModal";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
+import { refreshPlaygroundCaps } from "@/lib/playground/hooks";
 
 interface IntegrationDetailPageProps {
   integrationId: number;
@@ -79,6 +80,7 @@ export default function IntegrationDetailPage({
     try {
       await deleteIntegration(integrationId);
       await mutateKey(SWR_KEYS.adminIntegrations);
+      void refreshPlaygroundCaps();
       toast.success(overviewCopy("deleted", { name: data.name }));
       navigation.go(ADMIN_ROUTES.INTEGRATIONS.path, { replace: true });
     } catch (failure) {

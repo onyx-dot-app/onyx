@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import {
@@ -15,6 +15,7 @@ import {
   Modal,
   SelectCard,
   Text,
+  Tooltip,
 } from "@opal/components";
 import {
   CardGrid,
@@ -88,6 +89,11 @@ import {
   signInPayload,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
+import { capReached } from "@/lib/playground/caps";
+import {
+  refreshPlaygroundCaps,
+  usePlaygroundCaps,
+} from "@/lib/playground/hooks";
 
 export type AddIntegrationStart =
   | { kind: "mcp_server" }
@@ -178,6 +184,13 @@ export default function AddIntegrationModal({
   const canChooseOrganization = from === "admin" && isGlobalHolder;
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
+  const capsT = useTranslations("common.playground.caps");
+  const { caps } = usePlaygroundCaps();
+  const mcpAtCap = capReached(caps.mcp_servers);
+  // A deep link can open a kind the menu greys out at its cap.
+  const flowAtCap =
+    (flow === "mcp_server" && mcpAtCap) ||
+    (flow === "api" && capReached(caps.custom_apis));
   const presets = useIntegrationPresets(flow === "catalog");
   // A built-in app can be added once, so the catalog leaves out added presets.
   const integrations = useAdminIntegrations(flow === "catalog");
@@ -225,13 +238,25 @@ export default function AddIntegrationModal({
   // The owner belongs to the draft of one catalog item.
   const pickedTile = useRef<string | null>(null);
 
+  // The prefill's server is checked once: when the modal opens below the MCP
+  // cap, or later if the cap clears while it is open.
+  const prefillChecked = useRef(false);
   useEffect(() => {
-    if (prefill && !badPrefillUrl) {
+    if (prefill && !badPrefillUrl && !flowAtCap && !prefillChecked.current) {
+      prefillChecked.current = true;
       void probeMcp(prefill.name, prefill.serverUrl);
     }
-    return () => run.current?.abort();
-    // Runs once: the prefill is where this modal starts.
-  }, []);
+    // Only the cap can change: the prefill is where this modal starts.
+  }, [flowAtCap]);
+  useEffect(
+    () => () => {
+      run.current?.abort();
+      // An aborted check did not happen: development's Strict Mode replays
+      // the setup after this cleanup, and the replay must check again.
+      prefillChecked.current = false;
+    },
+    []
+  );
 
   const shape: Exclude<IntegrationShape, "custom"> =
     detection === null
@@ -455,6 +480,7 @@ export default function AddIntegrationModal({
         ...signInPayload(signIn),
         config: body,
       });
+      void refreshPlaygroundCaps();
       toast.success(t("created", { name: created.name }));
       if (prefill?.returnTo) {
         await Promise.all([
@@ -553,6 +579,7 @@ export default function AddIntegrationModal({
           name: preset.name,
           icon: presetLogo(preset),
           kind: labels.shape({ shape: "preset" }),
+          capped: false,
           onPick: () => pickPreset(preset),
         })),
       ...SUGGESTED_MCP_PLUGINS.map((server) => ({
@@ -560,6 +587,7 @@ export default function AddIntegrationModal({
         name: server.name,
         icon: server.icon,
         kind: labels.shape({ shape: "mcp_server" }),
+        capped: mcpAtCap,
         onPick: () => void probeMcp(server.name, server.serverUrl),
       })),
     ].sort((a, b) =>
@@ -571,44 +599,53 @@ export default function AddIntegrationModal({
           <MessageCard variant="error" title={t("preset.loadFailed")} />
         )}
         <CardGrid columns="one-to-four">
-          {tiles.map((tile) => (
-            <SelectCard
-              key={tile.id}
-              padding={2}
-              role="button"
-              aria-label={tile.name}
-              tabIndex={0}
-              state="empty"
-              onClick={() => {
-                // The same tile again restores its draft; a failed server
-                // check runs again.
-                const failedCheck =
-                  detection?.shape === "mcp_server" &&
-                  (detection.probe.kind === "unreachable" ||
-                    detection.probe.kind === "forbidden");
-                if (
-                  pickedTile.current === tile.id &&
-                  detection !== null &&
-                  !failedCheck
-                ) {
-                  setStep("setup");
-                  return;
-                }
-                // A detection of another tile is not this tile's draft.
-                setDetection(null);
-                setOwnerChoice(null);
-                pickedTile.current = tile.id;
-                tile.onPick();
-              }}
-            >
-              <Content
-                icon={tile.icon}
-                title={tile.name}
-                titleMaxLines={2}
-                description={tile.kind}
-              />
-            </SelectCard>
-          ))}
+          {tiles.map((tile) => {
+            const card = (
+              <SelectCard
+                padding={2}
+                role="button"
+                aria-label={tile.name}
+                tabIndex={0}
+                state="empty"
+                disabled={tile.capped}
+                onClick={() => {
+                  // The same tile again restores its draft; a failed server
+                  // check runs again.
+                  const failedCheck =
+                    detection?.shape === "mcp_server" &&
+                    (detection.probe.kind === "unreachable" ||
+                      detection.probe.kind === "forbidden");
+                  if (
+                    pickedTile.current === tile.id &&
+                    detection !== null &&
+                    !failedCheck
+                  ) {
+                    setStep("setup");
+                    return;
+                  }
+                  // A detection of another tile is not this tile's draft.
+                  setDetection(null);
+                  setOwnerChoice(null);
+                  pickedTile.current = tile.id;
+                  tile.onPick();
+                }}
+              >
+                <Content
+                  icon={tile.icon}
+                  title={tile.name}
+                  titleMaxLines={2}
+                  description={tile.kind}
+                />
+              </SelectCard>
+            );
+            return tile.capped ? (
+              <Tooltip key={tile.id} tooltip={capsT("mcpServersTooltip")}>
+                {card}
+              </Tooltip>
+            ) : (
+              <Fragment key={tile.id}>{card}</Fragment>
+            );
+          })}
         </CardGrid>
       </Section>
     );
@@ -903,9 +940,20 @@ export default function AddIntegrationModal({
           onClose={busy ? undefined : onClose}
         />
         <Modal.Body padding={4} gap={4} alignItems="stretch">
-          {step === "catalog" && catalogStep()}
-          {step === "connect" && connectStep()}
-          {step === "detecting" && (
+          {flowAtCap && (
+            <MessageCard
+              variant="warning"
+              title={capsT("title")}
+              description={capsT(
+                flow === "mcp_server"
+                  ? "mcpServersTooltip"
+                  : "customApisTooltip"
+              )}
+            />
+          )}
+          {!flowAtCap && step === "catalog" && catalogStep()}
+          {!flowAtCap && step === "connect" && connectStep()}
+          {!flowAtCap && step === "detecting" && (
             <Section
               flexDirection="row"
               justifyContent="start"
@@ -919,7 +967,8 @@ export default function AddIntegrationModal({
               </Text>
             </Section>
           )}
-          {step === "setup" &&
+          {!flowAtCap &&
+            step === "setup" &&
             detection &&
             (detection.shape === "preset" ? (
               // Narrow screens put the setup panel above the fields. Wide
@@ -952,7 +1001,7 @@ export default function AddIntegrationModal({
               setupStep(detection)
             ))}
         </Modal.Body>
-        {step !== "catalog" && (
+        {!flowAtCap && step !== "catalog" && (
           <Modal.Footer>
             <BasicModalFooter
               cancel={backButton}
