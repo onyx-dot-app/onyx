@@ -7,6 +7,7 @@ import { ChatFileType } from "@/app/app/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import type { OnyxDocument } from "@/lib/search/types";
 import { SourcesPanel } from "@/sections/chat/SourcesPanel";
+import { timeAgo } from "@opal/time";
 
 const SESSION_ID = "session-1";
 
@@ -205,7 +206,7 @@ test("the Sources search and the source filter narrow the list", async () => {
   expect(screen.getByText("No sources match.")).toBeVisible();
 });
 
-test("a connector filter from another answer hides none of this answer's sources", () => {
+test("a connector filter with no documents in this answer hides none of them", () => {
   seed();
   act(() =>
     useChatSessionStore.getState().updateCurrentRightPanel({
@@ -271,5 +272,34 @@ test("the search matches the ID that a row without a name shows as its title", (
     })
   );
   expect(screen.getByText("untitled-doc-7")).toBeVisible();
+  expect(screen.queryByText("Pricing decision")).toBeNull();
+});
+
+test("the search matches the age that a row shows", () => {
+  seed();
+  const store = useChatSessionStore.getState();
+  const tree = store.sessions.get(SESSION_ID)!.messageTree;
+  const hoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+  store.updateSessionData(SESSION_ID, {
+    messageTree: new Map(tree).set(2, {
+      ...tree.get(2)!,
+      documents: [
+        sourceDocument("first", "Pricing decision"),
+        { ...sourceDocument("second", "Board update"), updated_at: hoursAgo },
+      ],
+    }),
+  });
+  render(<SourcesPanel setPresentingDocument={jest.fn()} />);
+  const shownAge = timeAgo(hoursAgo, "en");
+  if (shownAge === null) throw new Error("The row shows no age");
+  expect(screen.getByText(new RegExp(shownAge))).toBeVisible();
+
+  act(() =>
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "setSourcesSearch",
+      search: shownAge,
+    })
+  );
+  expect(screen.getByText("Board update")).toBeVisible();
   expect(screen.queryByText("Pricing decision")).toBeNull();
 });

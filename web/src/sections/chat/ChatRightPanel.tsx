@@ -419,11 +419,14 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       return;
     }
     if (inside) return;
+    // Within the shown tab: a hidden tab can preview the same file
     const target =
       shownPreviewId !== undefined
-        ? body.querySelector<HTMLElement>(
-            `[data-published-preview="${CSS.escape(shownPreviewId)}"]`
-          )
+        ? document
+            .getElementById(panelContentDomId(shown))
+            ?.querySelector<HTMLElement>(
+              `[data-published-preview="${CSS.escape(shownPreviewId)}"]`
+            )
         : document.getElementById(panelTabDomId(shown));
     target?.focus({ preventScroll: true });
   }, [open, shown, browser.shown, shownFile, shownPinned, shownPreviewId]);

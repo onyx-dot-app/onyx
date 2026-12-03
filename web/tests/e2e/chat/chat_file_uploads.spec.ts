@@ -344,7 +344,7 @@ test.describe("Chat File Uploads", () => {
 
       const preview = new FilePreviewPanelPage(page, fileName);
       await preview.expectOpen();
-      await preview.expectText("greet", true);
+      await preview.expectText("def greet(name: str) -> str:");
       await preview.expectDownloadLink();
       await preview.screenshot("chat-code-preview-panel");
     });

@@ -15,8 +15,8 @@
 When the assistant answers from search results, numbered markers such as `[1]`
 appear in the text as it streams. Hovering a marker shows a source card with
 the title, source and a snippet. Clicking it opens the document's link, or,
-for an uploaded file, a preview in its own tab of the chat's right panel
-([[chat-frontend]]). The "Sources" button under the message opens and closes the
+for an uploaded file without a link, a preview in its own tab of the chat's
+right panel ([[chat-frontend]]), or a modal where the page has no right panel. The "Sources" button under the message opens and closes the
 sources panel, which lists the documents the message cites, then the other
 documents it found, with a search and source and time filters. A reloaded chat shows the same numbers pointing to
 the same documents. A temporary (incognito) chat saves citations like an

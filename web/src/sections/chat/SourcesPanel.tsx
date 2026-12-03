@@ -57,6 +57,17 @@ function documentOrigin(document: OnyxDocument): string {
   ).displayName;
 }
 
+// The row's details line: the connector or site, the age and the metadata
+function documentDetails(document: OnyxDocument, locale: string): string {
+  return [
+    documentOrigin(document),
+    timeAgo(document.updated_at, locale),
+    ...documentMetadata(document),
+  ]
+    .filter((part) => part)
+    .join(" · ");
+}
+
 interface SourceRowProps {
   document: OnyxDocument;
   onPresent: (document: MinimalOnyxDocument) => void;
@@ -68,20 +79,13 @@ const SourceRow = memo(function SourceRow({
   onPresent,
 }: SourceRowProps) {
   const locale = useLocale();
-  const details = [
-    documentOrigin(document),
-    timeAgo(document.updated_at, locale),
-    ...documentMetadata(document),
-  ]
-    .filter((part) => part)
-    .join(" · ");
   return (
     <LineItemButton
       icon={documentIcon(document)}
       title={documentTitle(document)}
       titleMaxLines={2}
       // Plain text, so an address or URL in it is no link inside the button
-      description={details}
+      description={documentDetails(document, locale)}
       onClick={() => openDocument(document, onPresent)}
     />
   );
@@ -125,6 +129,7 @@ export const SourcesPanel = memo(function SourcesPanel({
   onClose,
 }: SourcesPanelProps) {
   const t = useTranslations("chat.sourcesPanel");
+  const locale = useLocale();
   const nodeId = useSelectedNodeForDocDisplay();
   const tree = useCurrentMessageTree();
   const answer = nodeId === null ? undefined : tree?.get(nodeId);
@@ -173,11 +178,9 @@ export const SourcesPanel = memo(function SourcesPanel({
       (document.updated_at !== null &&
         new Date(document.updated_at) >= cutoff)) &&
     (!search ||
-      [
-        documentTitle(document),
-        documentOrigin(document),
-        ...documentMetadata(document),
-      ].some((text) => text.toLocaleLowerCase().includes(search)));
+      [documentTitle(document), documentDetails(document, locale)].some(
+        (text) => text.toLocaleLowerCase().includes(search)
+      ));
   const shownCited = cited.filter(shows);
   const shownOthers = others.filter(shows);
 

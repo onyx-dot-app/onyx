@@ -3,10 +3,7 @@
  */
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
-  CHAT_PANEL_STORAGE_PREFIX,
   contentTabId,
-  INITIAL_RIGHT_PANEL,
-  RIGHT_PANEL_BROWSER_TAB,
   RIGHT_PANEL_FILES_TAB,
   RIGHT_PANEL_SOURCES_TAB,
   rightPanelFileTab,

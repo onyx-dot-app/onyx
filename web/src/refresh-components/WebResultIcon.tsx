@@ -5,6 +5,7 @@ import { getSourceMetadata } from "@/lib/connectors/utils";
 import type { OnyxDocument } from "@/lib/search/types";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { SvgOnyxLogo, SvgGitHub } from "@opal/logos";
+import { cn } from "@opal/utils";
 import { faviconIcon } from "@/lib/timeline/components/bodies/favicon";
 
 function hostnameOf(url: string): string | null {
@@ -18,17 +19,25 @@ function hostnameOf(url: string): string | null {
 export function WebResultIcon({
   url,
   size = 18,
+  className,
 }: {
   url: string;
   size?: number;
+  // Such as a row's icon box, which sizes the icon
+  className?: string;
 }) {
   const hostname = hostnameOf(url);
-  if (hostname?.includes("onyx.app"))
-    return <SvgOnyxLogo size={size} className="dark:text-white text-black" />;
+  if (hostname === "onyx.app" || hostname?.endsWith(".onyx.app"))
+    return (
+      <SvgOnyxLogo
+        size={size}
+        className={cn("dark:text-white text-black", className)}
+      />
+    );
   if (hostname === "github.com" || hostname?.endsWith(".github.com"))
-    return <SvgGitHub size={size} />;
+    return <SvgGitHub size={size} className={className} />;
   const Favicon = faviconIcon(url);
-  return <Favicon size={size} />;
+  return <Favicon size={size} className={className} />;
 }
 
 /** A web result, as opposed to a document from a connector. */
@@ -47,7 +56,9 @@ export function documentIcon(document: OnyxDocument): IconFunctionComponent {
   let icon = siteIcons.get(hostname);
   if (!icon) {
     const url = hostname && `https://${hostname}`;
-    icon = ({ size }: IconProps) => <WebResultIcon url={url} size={size} />;
+    icon = ({ size, className }: IconProps) => (
+      <WebResultIcon url={url} size={size} className={className} />
+    );
     siteIcons.set(hostname, icon);
   }
   return icon;

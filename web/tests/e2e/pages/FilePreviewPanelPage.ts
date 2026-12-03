@@ -13,6 +13,8 @@ import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
  */
 export class FilePreviewPanelPage {
   private readonly panel: Locator;
+  private readonly preview: Locator;
+  private readonly downloadLink: Locator;
   private readonly pdfControls: Locator;
 
   constructor(
@@ -20,6 +22,10 @@ export class FilePreviewPanelPage {
     private readonly fileName: string
   ) {
     this.panel = page.getByRole("complementary", { name: fileName });
+    this.preview = this.panel.getByRole("region", {
+      name: `Preview of ${fileName}`,
+    });
+    this.downloadLink = this.panel.locator("a[download]").last();
     this.pdfControls = this.panel.getByRole("toolbar", {
       name: "PDF controls",
       exact: true,
@@ -34,7 +40,7 @@ export class FilePreviewPanelPage {
     const link = this.page
       .getByTestId("onyx-ai-message")
       .last()
-      .getByRole("button", { name: this.fileName });
+      .getByRole("button", { name: this.fileName, exact: true });
     await expect(link).toBeVisible({ timeout: 5000 });
     await link.click();
     await this.expectOpen();
@@ -48,15 +54,16 @@ export class FilePreviewPanelPage {
     await expect(
       this.panel.getByRole("tab", { name: this.fileName, exact: true })
     ).toHaveAttribute("aria-selected", "true");
-    await expect(
-      this.panel.getByRole("region", { name: `Preview of ${this.fileName}` })
-    ).toBeVisible();
+    await expect(this.preview).toBeVisible();
     await expect(this.page.getByRole("dialog")).toHaveCount(0);
   }
 
-  /** Checks that the preview shows `text`, as a whole text or inside one. */
-  async expectText(text: string | RegExp, exact = false): Promise<void> {
-    await expect(this.panel.getByText(text, { exact })).toBeVisible();
+  /**
+   * Checks that the preview's text holds `text`, also across the tokens that
+   * highlighted code splits it into.
+   */
+  async expectText(text: string): Promise<void> {
+    await expect(this.preview).toContainText(text);
   }
 
   /** Captures the panel for visual review. */
@@ -76,13 +83,13 @@ export class FilePreviewPanelPage {
 
   /** Checks the file's download link. */
   async expectDownloadLink(): Promise<void> {
-    await expect(this.panel.locator("a[download]")).toBeVisible();
+    await expect(this.downloadLink).toBeVisible();
   }
 
   /** Clicks the download link and returns the download that it starts. */
   async download(): Promise<Download> {
     const download = this.page.waitForEvent("download");
-    await this.panel.locator("a[download]").last().click();
+    await this.downloadLink.click();
     return download;
   }
 

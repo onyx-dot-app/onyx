@@ -1388,6 +1388,21 @@ describe("a document's tab", () => {
     expect(panel().mode).not.toBe("closed");
   });
 
+  test("focus goes to the shown tab's preview when a hidden tab previews the same file", async () => {
+    renderChat([[REPORT]]);
+    act(() => openPublishedFileInChat(REPORT));
+    expect(await preview("Q3 report")).toBeVisible();
+
+    update({
+      type: "openDocument",
+      document: {
+        document_id: `FILE_CONNECTOR__${REPORT.file_id}`,
+        semantic_identifier: "Cited report",
+      },
+    });
+    expect(await preview("Cited report")).toHaveFocus();
+  });
+
   test("puts its preview's actions in the URL bar and names the panel after the document", async () => {
     renderChat([[REPORT]]);
     update({ type: "openDocument", document: DOCUMENT });

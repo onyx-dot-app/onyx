@@ -826,8 +826,8 @@ entries), with none of the document's text; an attached file's row shows
 its name. The details are a plain string,
 not markdown, so an address or URL in them is no link inside the row's
 button. On the Sources tab the panel's URL bar is the search; it matches
-what a row shows (the title, origin and metadata) and an attached file's
-name. Two filter tiles under it filter by connector (a
+what a row shows (the title and the details line, from one
+`documentDetails` helper) and an attached file's name. Two filter tiles under it filter by connector (a
 multi-select over every connector of a document,
 `lib/search/utils.ts:getDocumentSourceTypes`; web results count as one,
 and only the shown answer's connectors apply) and by a time range on `updated_at`. The search and
