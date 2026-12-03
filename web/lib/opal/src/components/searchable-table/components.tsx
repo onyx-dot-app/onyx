@@ -41,6 +41,9 @@ export function SearchableTable<TData>({
   actions,
   ...tableProps
 }: SearchableTableProps<TData>) {
+  // The compiler treats an object that holds a ref as a ref, so read the
+  // search fields one by one.
+  const { ref: searchRef, value, onChange, placeholder, readOnly } = search;
   return (
     <Section gap={0} alignItems="stretch" height="auto">
       <Section
@@ -71,14 +74,14 @@ export function SearchableTable<TData>({
         >
           <Section width={20} height="auto">
             <InputTypeIn
-              ref={search.ref}
+              ref={searchRef}
               variant="internal"
               icon="search"
-              readOnly={search.readOnly}
-              value={search.value}
-              placeholder={search.placeholder}
-              aria-label={search.placeholder}
-              onChange={(event) => search.onChange(event.target.value)}
+              readOnly={readOnly}
+              value={value}
+              placeholder={placeholder}
+              aria-label={placeholder}
+              onChange={(event) => onChange(event.target.value)}
             />
           </Section>
           {filters && (

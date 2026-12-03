@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useMemo, useRef } from "react";
+import React, { useState, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Popover, SelectButton } from "@opal/components";
 import { getModelIcon } from "@/lib/languageModels/utils";
@@ -103,23 +103,23 @@ export default function ModelSelector({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Resolve the currently selected option from the ID
-  const currentOption = useMemo(() => {
+  function resolveCurrentOption() {
     if (value == null || !llmProviders) return null;
-    for (const provider of llmProviders) {
-      const mc = provider.model_configurations.find((m) => m.id === value);
-      if (mc) {
-        return {
-          provider: provider.provider,
-          modelName: mc.name,
-          displayName: mc.effectiveDisplayName,
-        };
-      }
-    }
-    return null;
-  }, [value, llmProviders]);
+    const provider = llmProviders.find((p) =>
+      p.model_configurations.some((m) => m.id === value)
+    );
+    const mc = provider?.model_configurations.find((m) => m.id === value);
+    if (!provider || !mc) return null;
+    return {
+      provider: provider.provider,
+      modelName: mc.name,
+      displayName: mc.effectiveDisplayName,
+    };
+  }
+  const currentOption = resolveCurrentOption();
 
   // When no model is explicitly selected, fall back to showing the global default.
-  const defaultModelOption = useMemo(() => {
+  function resolveDefaultModelOption() {
     if (!defaultText || !llmProviders) return null;
     const provider = llmProviders.find((p) => p.id === defaultText.provider_id);
     const mc = provider?.model_configurations.find(
@@ -131,7 +131,8 @@ export default function ModelSelector({
       modelName: mc.name,
       displayName: mc.custom_display_name ?? mc.display_name ?? mc.name,
     };
-  }, [defaultText, llmProviders]);
+  }
+  const defaultModelOption = resolveDefaultModelOption();
 
   const effectiveOption = currentOption ?? defaultModelOption;
   const isAutoSelected: boolean =
@@ -141,7 +142,7 @@ export default function ModelSelector({
   const currentDisplayName: string = isAutoSelected
     ? t("autoItem.label")
     : (effectiveOption?.displayName ?? t("trigger.noSelection.label"));
-  const globalDefaultDisplayName = useMemo(() => {
+  function resolveGlobalDefaultDisplayName() {
     if (!globalDefaultText || !globalProviderOptions) return null;
     const provider = globalProviderOptions.find(
       (option) => option.id === globalDefaultText.provider_id
@@ -151,26 +152,21 @@ export default function ModelSelector({
         (model) => model.name === globalDefaultText.model_name
       )?.effectiveDisplayName ?? null
     );
-  }, [globalDefaultText, globalProviderOptions]);
+  }
+  const globalDefaultDisplayName = resolveGlobalDefaultDisplayName();
 
-  const isSelected = useCallback(
-    (option: LLMOption) => {
-      if (option === GLOBAL_DEFAULT_LLM_OPTION) return value === null;
-      return option.modelConfigurationId != null
-        ? option.modelConfigurationId === value
-        : option.provider === currentOption?.provider &&
-            option.modelName === currentOption?.modelName;
-    },
-    [value, currentOption]
-  );
+  function isSelected(option: LLMOption) {
+    if (option === GLOBAL_DEFAULT_LLM_OPTION) return value === null;
+    return option.modelConfigurationId != null
+      ? option.modelConfigurationId === value
+      : option.provider === currentOption?.provider &&
+          option.modelName === currentOption?.modelName;
+  }
 
-  const handleSelect = useCallback(
-    (option: LLMOption) => {
-      onChange(option);
-      setOpen(false);
-    },
-    [onChange]
-  );
+  function handleSelect(option: LLMOption) {
+    onChange(option);
+    setOpen(false);
+  }
 
   const modelDetail = useModelDetailManagers(
     temperatureManager,
