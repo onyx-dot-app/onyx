@@ -6571,7 +6571,10 @@
         }
       },
       "noProviders": {
-        "title": "Configura un proveedor de LLM para empezar a chatear."
+        "title": "Configura un proveedor de LLM para empezar a chatear.",
+        "button": {
+          "label": "Conectar un proveedor"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -15474,6 +15477,9 @@
         },
         "sandboxStatus": {
           "label": "Estado del sandbox"
+        },
+        "aiProviders": {
+          "label": "Proveedores de IA"
         }
       },
       "sections": {

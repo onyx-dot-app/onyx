@@ -96,7 +96,8 @@ test("group permissions apply immediately when a user is added to the group", as
     await expect(page.getByRole("link", { name: "Users" })).toHaveCount(0);
 
     await page.goto(ADMIN_ROUTES.USERS.path);
-    await expect(page).toHaveURL(new RegExp(ADMIN_ROUTES.LLM_MODELS.path));
+    // The first page MANAGE_LLMS opens in the sidebar.
+    await expect(page).toHaveURL(new RegExp(ADMIN_ROUTES.AI_PROVIDERS.path));
   } finally {
     await page.context().clearCookies();
     await loginAs(page, "admin");

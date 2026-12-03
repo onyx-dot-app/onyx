@@ -4,11 +4,11 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 export class AdminDecisionModelsPage {
   constructor(readonly page: Page) {}
 
-  /** Decision models live on the AI Models page. */
+  /** Decision providers are set up on the AI Providers page. */
   async open(): Promise<void> {
-    await this.page.goto(ADMIN_ROUTES.LLM_MODELS.path);
+    await this.page.goto(ADMIN_ROUTES.AI_PROVIDERS.path);
     await expect(
-      this.page.getByLabel("admin-page-title").getByText("AI Models")
+      this.page.getByLabel("admin-page-title").getByText("AI Providers")
     ).toBeVisible();
   }
 

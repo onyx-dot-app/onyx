@@ -1,6 +1,7 @@
 /**
- * Page Object Model for the Language Models admin page
- * (/admin/ai-models): provider cards and the Cost Overrides panel.
+ * Page Object Model for the AI admin pages: provider cards on AI Providers
+ * (/admin/ai-providers) and the Cost Overrides panel on AI Models
+ * (/admin/ai-models).
  *
  * Provider and override cards are labelled with their bare names (a
  * provider's name, an override's model display name). An override card's

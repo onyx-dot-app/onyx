@@ -6571,7 +6571,10 @@
         }
       },
       "noProviders": {
-        "title": "Set up an LLM provider to start chatting."
+        "title": "Set up an LLM provider to start chatting.",
+        "button": {
+          "label": "Connect a Provider"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -15474,6 +15477,9 @@
         },
         "sandboxStatus": {
           "label": "Sandbox Status"
+        },
+        "aiProviders": {
+          "label": "AI Providers"
         }
       },
       "sections": {
