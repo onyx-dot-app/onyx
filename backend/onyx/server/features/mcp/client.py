@@ -5,7 +5,6 @@ This module provides a proper MCP client that follows the JSON-RPC 2.0 specifica
 and handles connection initialization, session management, and protocol communication.
 """
 
-import json
 from collections.abc import Callable, Coroutine, Iterator
 from enum import Enum
 from typing import Any, Dict, TypeVar
@@ -17,15 +16,15 @@ from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamablehttp_client
 from mcp.shared._httpx_utils import McpHttpClientFactory
 from mcp.types import (
-    AudioContent,
+    CallToolRequest,
+    CallToolRequestParams,
     CallToolResult,
-    ImageContent,
+    ClientRequest,
     InitializeResult,
     PaginatedRequestParams,
-    TextResourceContents,
 )
 from mcp.types import Tool as MCPLibTool
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
 from onyx.db.enums import MCPTransport
@@ -54,16 +53,6 @@ class MCPMessageType(str, Enum):
     REQUEST = "request"
     RESPONSE = "response"
     NOTIFICATION = "notification"
-
-
-class ContentBlockTypes(str, Enum):
-    """MCP content block types"""  # Unfortunstely these aren't exposed by the mcp library
-
-    TEXT = "text"
-    IMAGE = "image"
-    AUDIO = "audio"
-    RESOURCE = "resource"
-    RESOURCE_LINK = "resource_link"
 
 
 class MCPMessage(BaseModel):
@@ -271,46 +260,35 @@ async def call_mcp_client_function_async(
     return await run_client_function()
 
 
-def process_mcp_result(call_tool_result: CallToolResult) -> str:
-    """Flatten MCP CallToolResult->text (prefers text content blocks)."""
-    parts = []
-    media_notices: list[str] = []
-    for content_block in call_tool_result.content:
-        if content_block.type == ContentBlockTypes.TEXT.value:
-            parts.append(content_block.text or "")
-        if content_block.type == ContentBlockTypes.RESOURCE.value:
-            if isinstance(
-                content_block.resource,
-                TextResourceContents,
-            ):
-                parts.append(content_block.resource.text or "")
-            # TODO: handle blob resource content
-        if content_block.type == ContentBlockTypes.RESOURCE_LINK.value:
-            parts.append(
-                f"link: {content_block.uri} title: {content_block.title} description: {content_block.description}"
-            )
-        if isinstance(content_block, ImageContent | AudioContent):
-            media_notices.append(
-                f"[{content_block.type} omitted: {content_block.mimeType}]"
-            )
+class MCPCallResult(CallToolResult):
+    """A ``tools/call`` result. The current protocol lets ``structuredContent``
+    be any JSON value, also an array, a scalar or null, and a null differs
+    from no value: ``has_structured_content`` tells them apart."""
 
-    text = "\n\n".join(p for p in parts if p)
-    if text:
-        return text
-    if call_tool_result.structuredContent is not None:
-        return json.dumps(call_tool_result.structuredContent)
-    return "\n\n".join(media_notices)
+    structuredContent: JsonValue = None
+
+    @property
+    def has_structured_content(self) -> bool:
+        return "structuredContent" in self.model_fields_set
 
 
 def _call_mcp_tool(
     tool_name: str, arguments: dict[str, Any]
-) -> MCPClientFunction[CallToolResult]:
-    async def call_tool(session: ClientSession) -> CallToolResult:
+) -> MCPClientFunction[MCPCallResult]:
+    async def call_tool(session: ClientSession) -> MCPCallResult:
         await session.initialize()
-        # python-sdk#3513: an unknown tool makes call_tool fetch tools/list to
-        # validate output. Onyx does not rely on that validation, so skip it.
-        session._tool_output_schemas[tool_name] = None
-        return await session.call_tool(tool_name, arguments)
+        # Not `session.call_tool`: its result type cannot hold structured
+        # content that is not an object, and its output check fetches
+        # tools/list for a tool that this session did not list
+        # (python-sdk#3513). The caller checks the saved output schema.
+        return await session.send_request(
+            ClientRequest(
+                CallToolRequest(
+                    params=CallToolRequestParams(name=tool_name, arguments=arguments)
+                )
+            ),
+            MCPCallResult,
+        )
 
     return call_tool
 
@@ -323,7 +301,7 @@ def call_mcp_tool(
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
-) -> CallToolResult:
+) -> MCPCallResult:
     """Call a tool until it completes or the caller cancels the request."""
     return _call_mcp_client_function_sync(
         _call_mcp_tool(tool_name, arguments),

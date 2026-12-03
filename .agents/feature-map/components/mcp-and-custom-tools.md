@@ -781,10 +781,23 @@ default agent, is Blocked.
     `ToolResult`.** `tools/tool_implementations/mcp/mcp_tool.py:MCPTool._run`
     preserves `CallToolResult.isError` as a failed result without marking
     credentials for reauthentication. A code mode program gets that
-    CallToolResult and does not raise (see [[code-execution]]). Text content takes precedence; a result
-    with only `structuredContent` is JSON-encoded, then parsed for the model.
-    `server/features/mcp/client.py:process_mcp_result` uses image/audio omission
-    notices only when neither readable content nor structured content exists.
+    CallToolResult and does not raise (see [[code-execution]]). One typed
+    view (`tools/tool_implementations/mcp/results.py:result_view`) is what the
+    model reads, what `tool_result` saves and what the chat renders after a
+    reload: `{"tool_result": text}`, or `{"structured_content": value}` with
+    `"text"` only when the text says more than the value. A text block that
+    is the value's JSON, or the text of a `{"result": value}` wrapper, is
+    left out. Image, audio and blob blocks become chat files
+    (`file_store/utils.py:save_chat_output_file`, stamped with the chat
+    session, so only the chat's readers open them); `"media"` tells the model
+    which file each became, and `CustomToolCallSummary.files` lists them.
+    Result `_meta` stays out of the model's context. A successful result is
+    checked against the saved `output_schema`
+    (`tools/tool_implementations/mcp/results.py:output_schema_error`): no
+    catalog fetch, `$ref` resolves only inside the schema, and a schema or
+    value above the size bounds is not checked. A mismatch, or no
+    structured content for a tool with a schema, is an error result that
+    keeps the view under `"result"`.
     Transport exceptions report an auth error for a 401,
     `MCPReauthenticationRequired`, or auth words in the message.
     `tools/tool_implementations/api_app/rest_tool.py:ApiTool._run` returns a

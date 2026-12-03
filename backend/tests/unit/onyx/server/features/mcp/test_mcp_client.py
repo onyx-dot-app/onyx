@@ -1,5 +1,4 @@
 import asyncio
-import json
 import threading
 from collections.abc import Coroutine
 from typing import Any
@@ -8,13 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from mcp import ClientSession
 from mcp.types import (
-    AudioContent,
     CallToolRequest,
-    CallToolResult,
-    EmbeddedResource,
-    ImageContent,
     TextContent,
-    TextResourceContents,
 )
 
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
@@ -132,21 +126,6 @@ def test_runtime_keeps_raw_unauthorized_response(
     assert client.has_unauthorized_response(error.value)
 
 
-def test_call_tool_preserves_server_error_flag() -> None:
-    result = CallToolResult(
-        content=[TextContent(type="text", text="Tool request failed")], isError=True
-    )
-    session = AsyncMock(spec=ClientSession)
-    session._tool_output_schemas = {}
-    session.call_tool.return_value = result
-
-    received = asyncio.run(client._call_mcp_tool("lookup", {"id": 1})(session))
-
-    assert received is result
-    session.initialize.assert_awaited_once()
-    session.call_tool.assert_awaited_once_with("lookup", {"id": 1})
-
-
 def test_cancellation_stops_a_running_call(monkeypatch: pytest.MonkeyPatch) -> None:
     cancellation = CancellationSignal()
     stopped = threading.Event()
@@ -185,55 +164,18 @@ def test_cancellation_stops_a_running_call(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_call_tool_does_not_fetch_tools_list() -> None:
+    result = client.MCPCallResult(
+        content=[TextContent(type="text", text="Tool request failed")], isError=True
+    )
     session = ClientSession(MagicMock(), MagicMock())
     session.initialize = AsyncMock()
-    session.send_request = AsyncMock(return_value=CallToolResult(content=[]))
+    session.send_request = AsyncMock(return_value=result)
 
-    result = asyncio.run(client._call_mcp_tool("lookup", {"id": 1})(session))
+    received = asyncio.run(client._call_mcp_tool("lookup", {"id": 1})(session))
 
-    assert result == CallToolResult(content=[])
+    assert received is result
     session.send_request.assert_awaited_once()
-    request = session.send_request.await_args_list[0].args[0]
+    request, result_type = session.send_request.await_args_list[0].args
     assert isinstance(request.root, CallToolRequest)
-
-
-@pytest.mark.parametrize(
-    "media",
-    [
-        ImageContent(type="image", mimeType="image/png", data="aGVsbG8="),
-        AudioContent(type="audio", mimeType="audio/wav", data="aGVsbG8="),
-    ],
-)
-@pytest.mark.parametrize(
-    "readable", ["none", "empty_text", "text", "resource", "structured"]
-)
-def test_media_notice_is_only_a_fallback(
-    media: ImageContent | AudioContent, readable: str
-) -> None:
-    result = CallToolResult(content=[media])
-    payload = {"answer": 42}
-    expected = json.dumps(payload)
-    if readable == "text":
-        result.content.append(TextContent(type="text", text=expected))
-        result.structuredContent = {"answer": "secondary"}
-    elif readable == "resource":
-        result.content.append(
-            EmbeddedResource(
-                type="resource",
-                resource=TextResourceContents(
-                    uri="https://example.com/result", text=expected
-                ),
-            )
-        )
-    elif readable == "structured":
-        result.structuredContent = payload
-    else:
-        if readable == "empty_text":
-            result.content.append(TextContent(type="text", text=""))
-        expected = f"[{media.type} omitted: {media.mimeType}]"
-
-    actual = client.process_mcp_result(result)
-
-    assert actual == expected
-    if readable not in ("none", "empty_text"):
-        assert json.loads(actual) == payload
+    assert request.root.params.name == "lookup"
+    assert result_type is client.MCPCallResult

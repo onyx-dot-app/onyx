@@ -1,0 +1,312 @@
+"""MCP tool results through chat against a real server: media become chat
+files that only the chat's readers can open, structured content of any JSON
+type reaches the model once, the saved output schema checks it, and the
+result renders the same after a reload."""
+
+import base64
+import json
+from collections.abc import Generator, Sequence
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from pydantic import JsonValue
+from sqlalchemy import update
+from sqlalchemy.orm import Session
+
+from onyx.access.access import user_can_access_chat_file
+from onyx.chat.chat_utils import create_chat_session_from_request
+from onyx.db.enums import IntegrationActionPolicyValue
+from onyx.db.models import IntegrationAction, Persona, User
+from onyx.file_store.file_store import get_default_file_store
+from onyx.llm.model_response import Delta
+from onyx.server.query_and_chat.chat_backend import get_chat_session
+from onyx.server.query_and_chat.models import ChatSessionCreationRequest
+from onyx.server.query_and_chat.streaming_models import CustomToolDelta, Packet
+from onyx.tools.models import ToolResultFile
+from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
+from onyx.tools.tool_name import normalize_external_tool_name
+from tests.external_dependency_unit.answer.stream_test_utils import final_answer
+from tests.external_dependency_unit.code_mode_helpers import (
+    ChatLLM,
+    code_step,
+    last_tool_text,
+    send,
+    tool_step,
+)
+from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.integration_helpers import (
+    give_access,
+    link_persona,
+    make_mcp_integration,
+    set_policy,
+)
+from tests.external_dependency_unit.mcp_test_servers import (
+    raw_results_app,
+    serve_asgi,
+)
+
+PNG = b"\x89PNG\r\n\x1a\ntest image"
+MP3 = b"ID3\x03\x00\x00\x00\x00\x00\x00"
+PDF = b"%PDF-1.4 test"
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode()
+
+
+RESULTS: dict[str, dict[str, Any]] = {
+    "media": {
+        "content": [
+            {"type": "text", "text": "Here is the chart."},
+            {"type": "image", "mimeType": "image/png", "data": _b64(PNG)},
+            {"type": "audio", "mimeType": "audio/mpeg", "data": _b64(MP3)},
+            {
+                "type": "resource",
+                "resource": {
+                    "uri": "file:///reports/q2.pdf",
+                    "mimeType": "application/pdf",
+                    "blob": _b64(PDF),
+                },
+            },
+            {
+                "type": "resource",
+                "resource": {"uri": "file:///notes.txt", "text": "Sales rose."},
+            },
+            {
+                "type": "resource_link",
+                "uri": "https://example.com/q2",
+                "name": "q2",
+                "description": "The full report",
+            },
+        ],
+        "_meta": {"host.example/trace": "secret-trace-id"},
+    },
+    "rows": {
+        "content": [{"type": "text", "text": '[{"id": 1}, {"id": 2}]'}],
+        "structuredContent": [{"id": 1}, {"id": 2}],
+    },
+    "nothing": {"content": [], "structuredContent": None},
+    "count": {"content": [{"type": "text", "text": "3 rows"}], "structuredContent": 3},
+    "bad_forecast": {
+        "content": [{"type": "text", "text": "Oslo"}],
+        "structuredContent": {"city": "Oslo"},
+    },
+    "remote_ref": {"content": [], "structuredContent": {"city": "Oslo"}},
+}
+
+SCHEMAS: dict[str, dict[str, JsonValue]] = {
+    "bad_forecast": {
+        "type": "object",
+        "properties": {"city": {"type": "string"}, "high": {"type": "integer"}},
+        "required": ["city", "high"],
+    },
+    # Validation must not fetch this.
+    "remote_ref": {"$ref": "https://schemas.example.com/forecast.json"},
+    "rows": {"type": "array", "items": {"type": "object"}},
+}
+
+
+@pytest.fixture(scope="module")
+def server_url() -> Generator[str, None, None]:
+    with serve_asgi(raw_results_app(RESULTS)) as base:
+        yield f"{base}/mcp"
+
+
+def _persona(
+    db_session: Session, user: User, server_url: str, tools: Sequence[str]
+) -> tuple[Persona, str]:
+    integration, _ = make_mcp_integration(
+        db_session, server_url=server_url, name="raw", tools=tools
+    )
+    for name, schema in SCHEMAS.items():
+        db_session.execute(
+            update(IntegrationAction)
+            .where(
+                IntegrationAction.integration_id == integration.id,
+                IntegrationAction.key == name,
+            )
+            .values(output_schema=schema)
+        )
+    give_access(db_session, [integration])
+    persona = Persona(
+        name=f"Typed results {uuid4().hex[:8]}",
+        description="Persona with raw MCP tools",
+        system_prompt="You are a helpful assistant",
+        task_prompt="",
+        tools=[],
+        document_sets=[],
+        user_id=user.id,
+        groups=[],
+        is_listed=True,
+        is_public=True,
+        display_priority=None,
+        starter_messages=None,
+        deleted=False,
+    )
+    db_session.add(persona)
+    db_session.flush()
+    link_persona(db_session, persona.id, integration.id)
+    for name in tools:
+        set_policy(db_session, integration.id, name, IntegrationActionPolicyValue.ALLOW)
+    db_session.commit()
+    return persona, f"mcp__{integration.id}__raw"
+
+
+def _call(
+    db_session: Session,
+    user: User,
+    server_url: str,
+    tool: str,
+) -> tuple[str, list[CustomToolDelta], list[CustomToolDelta]]:
+    """Calls ``tool`` in a chat. Returns what the model read, and the
+    result packets live and after a reload."""
+    persona, namespace = _persona(db_session, user, server_url, [tool])
+    chat_session = create_chat_session_from_request(
+        chat_session_request=ChatSessionCreationRequest(persona_id=persona.id),
+        user=user,
+        db_session=db_session,
+    )
+    llm = ChatLLM(
+        [
+            tool_step(
+                normalize_external_tool_name(f"{namespace}__{tool}"),
+                "c",
+                {"name": "q2"},
+            ),
+            Delta(content="Done."),
+        ]
+    )
+    parts = send(chat_session.id, user, llm, "Run it.", code_mode=False)
+    assert final_answer(parts) == "Done."
+    live = [
+        part.obj
+        for part in parts
+        if isinstance(part, Packet) and isinstance(part.obj, CustomToolDelta)
+    ]
+    detail = get_chat_session(
+        session_id=chat_session.id, user=user, db_session=db_session
+    )
+    reloaded = [
+        packet.obj
+        for turn in detail.packets
+        for packet in turn
+        if isinstance(packet.obj, CustomToolDelta)
+    ]
+    return last_tool_text(llm, "c"), live, reloaded
+
+
+def test_media_become_chat_files_that_only_the_chats_readers_open(
+    db_session: Session, make_test_user: MakeTestUser, server_url: str
+) -> None:
+    owner = make_test_user("typed-media-owner")
+    stranger = make_test_user("typed-media-stranger")
+
+    text, live, reloaded = _call(db_session, owner, server_url, "media")
+
+    model_view = json.loads(text)
+    assert model_view["tool_result"] == (
+        "Here is the chart.\n\n[resource file:///notes.txt]\nSales rose.\n\n"
+        "link: https://example.com/q2 title: q2 description: The full report"
+    )
+    assert model_view["media"] == [
+        "image image/png saved as the file 'media-2.png', which the user can open",
+        "audio audio/mpeg saved as the file 'media-3.mp3', which the user can open",
+        "resource application/pdf saved as the file 'q2.pdf', which the user can "
+        "open from file:///reports/q2.pdf",
+    ]
+    # Host-only metadata stays out of the model's context.
+    assert "secret-trace-id" not in text
+
+    [delta] = live
+    assert delta.files is not None
+    assert [(f.name, f.mime_type) for f in delta.files] == [
+        ("media-2.png", "image/png"),
+        ("media-3.mp3", "audio/mpeg"),
+        ("q2.pdf", "application/pdf"),
+    ]
+    assert delta.file_ids == [f.file_id for f in delta.files]
+    assert delta.data == model_view
+    # The reload renders the same result and files.
+    assert [d.model_dump() for d in reloaded] == [delta.model_dump()]
+
+    store = get_default_file_store()
+    for file, content in zip(delta.files, (PNG, MP3, PDF), strict=True):
+        assert isinstance(file, ToolResultFile)
+        assert store.read_file(file.file_id).read() == content
+        assert user_can_access_chat_file(file.file_id, owner, db_session)
+        assert not user_can_access_chat_file(file.file_id, stranger, db_session)
+
+
+@pytest.mark.parametrize(
+    ("tool", "expected"),
+    [
+        pytest.param(
+            "rows", {"structured_content": [{"id": 1}, {"id": 2}]}, id="array"
+        ),
+        pytest.param("nothing", {"structured_content": None}, id="explicit-null"),
+        pytest.param(
+            "count", {"structured_content": 3, "text": "3 rows"}, id="scalar-and-text"
+        ),
+        pytest.param(
+            "remote_ref",
+            {"structured_content": {"city": "Oslo"}},
+            id="remote-ref-not-fetched",
+        ),
+    ],
+)
+def test_structured_content_reaches_the_model_once(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    server_url: str,
+    tool: str,
+    expected: dict[str, JsonValue],
+) -> None:
+    user = make_test_user(f"typed-{tool}")
+
+    text, _live, reloaded = _call(db_session, user, server_url, tool)
+
+    assert json.loads(text) == expected
+    assert [delta.data for delta in reloaded] == [expected]
+
+
+def test_a_result_that_fails_the_output_schema_is_an_error(
+    db_session: Session, make_test_user: MakeTestUser, server_url: str
+) -> None:
+    user = make_test_user("typed-invalid")
+
+    text, live, _reloaded = _call(db_session, user, server_url, "bad_forecast")
+
+    error = json.loads(text)["error"]
+    assert error["message"] == (
+        "raw returned an invalid result for bad_forecast. The structured content "
+        "does not match the tool's output schema at (root): 'high' is a required "
+        "property"
+    )
+    assert error["result"] == {
+        "structured_content": {"city": "Oslo"},
+        "text": "Oslo",
+    }
+    assert [delta.response_type for delta in live] == ["error"]
+
+
+def test_a_program_gets_structured_content_of_any_json_type(
+    db_session: Session, make_test_user: MakeTestUser, server_url: str
+) -> None:
+    user = make_test_user("typed-program")
+    persona, namespace = _persona(db_session, user, server_url, ["rows", "nothing"])
+    chat_session = create_chat_session_from_request(
+        chat_session_request=ChatSessionCreationRequest(persona_id=persona.id),
+        user=user,
+        db_session=db_session,
+    )
+    program = (
+        f"rows = await tools.{namespace}__rows(name='q2')\n"
+        f"nothing = await tools.{namespace}__nothing(name='q2')\n"
+        "print(type(rows['structuredContent']).__name__, len(rows['structuredContent']))\n"
+        "print('structuredContent' in nothing, nothing['structuredContent'])\n"
+    )
+    llm = ChatLLM([code_step(OPENAI_CODE_MODE, "code", program), Delta(content="Ok.")])
+
+    assert final_answer(send(chat_session.id, user, llm, "Read rows.")) == "Ok."
+    assert "list 2\nTrue None" in last_tool_text(llm, "code")
