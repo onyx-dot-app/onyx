@@ -75,12 +75,14 @@ from onyx.server.metrics.embedding import (
     observe_embedding_client,
     track_embedding_in_progress,
 )
+from onyx.server.security.models import configured_server_ssrf_params
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import traced_llm_call
 from onyx.utils.logger import setup_logger
 from onyx.utils.search_nlp_models_utils import pass_aws_key
 from onyx.utils.text_processing import remove_invalid_unicode_chars
 from onyx.utils.timing import log_function_time
+from onyx.utils.url import SSRFGuardAsyncClient
 from shared_configs.configs import (
     API_BASED_EMBEDDING_TIMEOUT,
     DOC_EMBEDDING_CONTEXT_SIZE,
@@ -377,7 +379,9 @@ class CloudEmbedding:
         self.api_version = api_version
         self.timeout = timeout
         self.auth = auth or build_embedding_auth(provider, api_key)
-        self.http_client = httpx.AsyncClient(timeout=timeout)
+        self.http_client: httpx.AsyncClient = SSRFGuardAsyncClient(
+            configured_server_ssrf_params(allow_loopback=True), timeout=timeout
+        )
         self._closed = False
         self.sanitized_api_key = (
             api_key[:4] + "********" + api_key[-4:] if api_key else None
@@ -413,6 +417,8 @@ class CloudEmbedding:
             api_key=self._resolve_api_key(),
             timeout=OPENAI_EMBEDDING_TIMEOUT,
             base_url=base_url,
+            # A configured base URL goes through the SSRF-guarded client.
+            http_client=self.http_client if base_url else None,
             max_retries=(
                 0 if self.policy.counts_every_request else openai.DEFAULT_MAX_RETRIES
             ),
@@ -884,7 +890,9 @@ async def litellm_rerank(
     query: str, docs: list[str], api_url: str, model_name: str, api_key: str | None
 ) -> list[float]:
     headers = {} if not api_key else {"Authorization": f"Bearer {api_key}"}
-    async with httpx.AsyncClient() as client:
+    async with SSRFGuardAsyncClient(
+        configured_server_ssrf_params(allow_loopback=True)
+    ) as client:
         response = await client.post(
             api_url,
             json={

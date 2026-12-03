@@ -4,6 +4,7 @@ trusted only when the IdP marks it verified, and the discovery document's
 issuer must own the configured discovery URL, so one provider's tokens cannot
 be replayed against another provider's callback (OIDC mix-up defense)."""
 
+from contextlib import AbstractAsyncContextManager as AsyncContextManager
 from typing import Literal
 from urllib.parse import unquote, urlsplit
 
@@ -12,7 +13,10 @@ from httpx_oauth.clients.openid import BASE_SCOPES, OpenID
 from httpx_oauth.exceptions import GetIdEmailError
 from httpx_oauth.oauth2 import GetAccessTokenError
 
+from onyx.server.security.models import outbound_ssrf_params
+from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import format_error_for_logging, setup_logger
+from onyx.utils.url import SSRFGuardAsyncClient
 
 logger = setup_logger()
 
@@ -159,6 +163,13 @@ class VerifiedEmailOpenID(OpenID):
             return url
         params = url.removeprefix(f"{self.authorize_endpoint}?")
         return f"{self.authorize_endpoint}&{params}"
+
+    def get_httpx_client(self) -> AsyncContextManager[httpx.AsyncClient]:
+        """Token, userinfo and revocation requests reach only addresses the SSRF
+        Protection setting allows, the same bound the discovery URL is held to."""
+        return SSRFGuardAsyncClient(
+            outbound_ssrf_params(get_security_settings().ssrf_protection_level)
+        )
 
     @property
     def expected_issuer(self) -> str:

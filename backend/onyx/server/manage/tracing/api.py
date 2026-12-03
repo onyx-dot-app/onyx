@@ -19,6 +19,7 @@ from onyx.server.manage.tracing.models import (
     TracingProviderUpsertRequest,
     TracingProviderView,
 )
+from onyx.server.security.models import validate_provider_base_url
 from onyx.tracing.provider_config import (
     BraintrustConfig,
     EffectiveTracingConfig,
@@ -123,6 +124,10 @@ def upsert_tracing_provider_endpoint(
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TracingProviderView:
+    # The tracing SDKs send to these URLs with their own HTTP clients.
+    config = request.config or {}
+    validate_provider_base_url(config.get("api_url"), field="API URL")
+    validate_provider_base_url(config.get("host"), field="host")
     upsert_tracing_provider(
         provider_type=request.provider_type,
         api_key=request.api_key,
