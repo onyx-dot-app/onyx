@@ -86,7 +86,7 @@ test.each([
   }
 );
 
-test("a run that exited non-zero is titled as failed and shows its exit code", () => {
+test("a run that exited non-zero is titled as failed and shows its exit code", async () => {
   const placement = { turn_index: 0 };
   const packets: PythonToolPacket[] = [
     {
@@ -106,7 +106,7 @@ test("a run that exited non-zero is titled as failed and shows its exit code", (
     { placement, obj: { type: PacketType.SECTION_END } },
   ];
 
-  render(
+  const { container } = render(
     <PythonToolRenderer
       packets={packets}
       nestedCalls={[]}
@@ -131,4 +131,7 @@ test("a run that exited non-zero is titled as failed and shows its exit code", (
 
   expect(screen.getByText("Python code failed")).toBeInTheDocument();
   expect(screen.getByText("Exit code 3")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(container.querySelector('span[style*="--shiki"]')).not.toBeNull()
+  );
 });

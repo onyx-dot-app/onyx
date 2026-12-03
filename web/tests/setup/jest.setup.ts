@@ -145,6 +145,13 @@ for (const method of consoleMethods) {
   console[method] = wrapper;
 }
 
+// Each test starts with the guarded console, even when an earlier test failed
+// before it restored its spy. The earlier test's own teardown still runs
+// against its spy.
+beforeEach(() => {
+  for (const [method, wrapper] of consoleWrappers) console[method] = wrapper;
+});
+
 // Network access in a test is a missing mock. Each test mocks the requests
 // it makes (jest.spyOn(global, "fetch"), a jest.fn() fetch, or a mocked API
 // module); any other fetch or XMLHttpRequest fails the test.
@@ -203,11 +210,5 @@ function failOnLeaks(): void {
   }
 }
 
-// A console spy ends with its test, even when the test fails before it
-// restores the spy. This runs after RTL's cleanup, so output during unmount
-// still goes to the test's spy.
-afterEach(() => {
-  for (const [method, wrapper] of consoleWrappers) console[method] = wrapper;
-});
 afterEach(failOnLeaks);
 afterAll(failOnLeaks);

@@ -69,7 +69,7 @@ A test fails when it makes a request that it does not mock, or when it writes to
   );
   ```
 
-  The setup removes console spies after each test, so a spy never hides output in a
+  The setup removes console spies before each test, so a spy never hides output in a
   later test.
 
 - **`not wrapped in act(...)`:** A state update happened after the test's last `act`.
