@@ -220,6 +220,7 @@ export interface PythonToolDelta extends BaseObj {
   stdout: string;
   stderr: string;
   file_ids: string[];
+  exit_code?: number | null;
 }
 
 export interface ToolCallArgumentDelta extends BaseObj {
@@ -402,6 +403,9 @@ export interface PostgresToolStart extends BaseObj {
 export interface PostgresToolDocuments extends BaseObj {
   type: "postgres_tool_documents";
   documents: OnyxDocument[];
+  // Set for a failed query, which has no documents. Empty when the
+  // backend withholds the text.
+  error?: string | null;
 }
 
 // Reasoning Packets
