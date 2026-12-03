@@ -514,8 +514,8 @@ const AppInputBar = React.memo(
       if (draft && !initialMessage && !hasMessage) {
         setMessage(draft.message, draft.mentions, { focus: false });
         setEditing(draft.edit ?? null);
-        if (draft.edit && restoreDeepResearch(draft.mentions))
-          editTurnedResearchOn.current = true;
+        const restored = restoreDeepResearch(draft.mentions);
+        if (draft.edit && restored) editTurnedResearchOn.current = true;
       }
     }, [
       chatDraftLoaded,
@@ -672,7 +672,10 @@ const AppInputBar = React.memo(
       // Stop TTS first to prevent overlapping voices.
       stopTTS();
       if (editing) {
+        // The submit resets the composer, which forgets the edit's marker.
+        const researchFromEdit = editTurnedResearchOn.current;
         onSubmit({ ...submitted, messageIdToResend: editing.messageId });
+        editTurnedResearchOn.current = researchFromEdit;
         endEdit(editing.stash);
         return;
       }

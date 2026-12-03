@@ -786,11 +786,9 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
                   target_response_id: pendingInputTarget(session?.messageTree)
                     .targetResponseId,
                   llm_override: turn.llmOverride,
-                  // A send goes to the running response, which keeps its mode.
-                  mentions: requestMentions(
-                    mentions,
-                    turn.deepResearch && delivery !== "send"
-                  ),
+                  // A send that the response no longer takes becomes a queued
+                  // turn, so it carries the Deep Research pick too.
+                  mentions: requestMentions(mentions, turn.deepResearch),
                 }),
               }
             );

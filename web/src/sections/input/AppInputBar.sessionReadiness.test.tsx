@@ -1304,7 +1304,7 @@ test.each([
   }
 );
 
-test("a send into a running response carries no Deep Research pick", async () => {
+test("a send into a running response carries the Deep Research pick", async () => {
   const user = setupUser();
   const activeAgent = {
     id: 0,
@@ -1320,7 +1320,10 @@ test("a send into a running response carries no Deep Research pick", async () =>
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("{Enter}");
   await waitFor(() => expect(pending).toHaveLength(2));
-  expect(pending.at(-1)).toMatchObject({ delivery: "send", mentions: [] });
+  expect(pending.at(-1)).toMatchObject({
+    delivery: "send",
+    mentions: [{ type: "skill", name: "onyx:deep-research" }],
+  });
 });
 
 test("a queued message runs with the model the picker shows", async () => {
