@@ -219,6 +219,23 @@ def test_llm_test_refuses_an_internal_provider(server: _Server) -> None:
         get_llm.assert_not_called()
 
 
+@pytest.mark.usefixtures("multi_tenant")
+def test_llm_test_refuses_an_internal_base_url_in_custom_config(
+    server: _Server,
+) -> None:
+    for target in _targets(server):
+        request = _llm_test_request(target).model_copy(
+            update={"api_base": None, "custom_config": {"OPENAI_API_BASE": target}}
+        )
+        with (
+            patch("onyx.server.manage.llm.api.get_llm") as get_llm,
+            pytest.raises(OnyxError) as error,
+        ):
+            llm_api.test_llm_configuration(request, MagicMock(), MagicMock())
+        _assert_refused_as_field_error(error)
+        get_llm.assert_not_called()
+
+
 # Embedding and rerank
 
 

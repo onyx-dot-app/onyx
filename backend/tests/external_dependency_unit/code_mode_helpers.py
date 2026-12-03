@@ -5,7 +5,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -32,6 +32,7 @@ from onyx.server.query_and_chat.streaming_models import (
     CodeModeStart,
     Packet,
 )
+from onyx.server.security.models import SSRFProtectionLevel
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.code_mode.shapes import CodeModeShape
@@ -129,9 +130,10 @@ def send(
     with (
         patch("onyx.chat.agent.CODE_MODE_ENABLED", code_mode),
         patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm),
+        # The test MCP server listens on loopback, which only Disabled allows.
         patch(
-            "onyx.server.features.mcp.ssrf.validate_mcp_outbound_url",
-            side_effect=lambda url, **_: url,
+            "onyx.server.features.mcp.ssrf.get_security_settings",
+            return_value=MagicMock(ssrf_protection_level=SSRFProtectionLevel.DISABLED),
         ),
     ):
         for part in handle_stream_message_objects(

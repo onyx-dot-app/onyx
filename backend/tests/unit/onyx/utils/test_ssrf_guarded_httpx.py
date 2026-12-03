@@ -370,3 +370,64 @@ def test_a_slow_lookup_counts_against_the_connect_timeout() -> None:
         asyncio.run(run())
 
     assert time.monotonic() - started < 1.5
+
+
+def test_every_address_shares_the_async_connect_timeout() -> None:
+    import time
+
+    import anyio
+
+    async def blackholed(*_args: Any, **_kwargs: Any) -> httpcore.AsyncNetworkStream:
+        await anyio.sleep(5)
+        raise AssertionError("unreachable")
+
+    def two(_host: str, port: Any, *_args: Any, **_kwargs: Any) -> list:
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port or 0))
+            for ip in (_PUBLIC_IP, "93.184.215.15")
+        ]
+
+    async def run() -> None:
+        async with SSRFGuardAsyncClient(_STRICT, trust_env=False) as client:
+            await client.get(
+                "http://public.test/ok", timeout=httpx.Timeout(5, connect=0.3)
+            )
+
+    started = time.monotonic()
+    with (
+        patch("onyx.utils.url.socket.getaddrinfo", side_effect=two),
+        patch.object(AnyIOBackend, "connect_tcp", blackholed),
+        pytest.raises(httpx.ConnectTimeout),
+    ):
+        asyncio.run(run())
+
+    assert time.monotonic() - started < 1
+
+
+def test_a_slow_proxied_lookup_counts_against_the_connect_timeout(
+    server: _Server,
+) -> None:
+    import time
+
+    def slow(host: str, port: Any, *args: Any, **kwargs: Any) -> list:
+        if host == "public.test":
+            threading.Event().wait(2)
+        return _fake_getaddrinfo(host, port, *args, **kwargs)
+
+    async def run() -> None:
+        async with SSRFGuardAsyncClient(
+            _STRICT, trust_env=False, proxy=f"http://127.0.0.1:{server.port}"
+        ) as client:
+            await client.get(
+                "http://public.test/ok", timeout=httpx.Timeout(5, connect=0.2)
+            )
+
+    started = time.monotonic()
+    with (
+        patch("onyx.utils.url.socket.getaddrinfo", side_effect=slow),
+        pytest.raises(httpx.ConnectTimeout),
+    ):
+        asyncio.run(run())
+
+    assert time.monotonic() - started < 1.5
+    assert server.paths == []

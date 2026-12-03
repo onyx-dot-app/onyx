@@ -82,7 +82,7 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.search_nlp_models_utils import pass_aws_key
 from onyx.utils.text_processing import remove_invalid_unicode_chars
 from onyx.utils.timing import log_function_time
-from onyx.utils.url import SSRFGuardAsyncClient
+from onyx.utils.url import SSRFException, SSRFGuardAsyncClient
 from shared_configs.configs import (
     API_BASED_EMBEDDING_TIMEOUT,
     DOC_EMBEDDING_CONTEXT_SIZE,
@@ -644,7 +644,7 @@ class CloudEmbedding:
                 raise EmbeddingRequestFailedError(
                     f"HTTP {e.response.status_code}: {_bifrost_error_message(e.response)}"
                 ) from e
-            except httpx.HTTPError as e:
+            except (httpx.HTTPError, SSRFException) as e:
                 raise EmbeddingRequestFailedError(f"{type(e).__name__}: {e}") from e
             data: list[dict[str, Any]] = sorted(
                 response.json()["data"], key=lambda item: item["index"]

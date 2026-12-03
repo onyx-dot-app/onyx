@@ -26,7 +26,7 @@ from onyx.tracing.framework.spans import Span
 from onyx.tracing.llm_utils import record_llm_span_output
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import start_thread_with_context
-from onyx.utils.url import SSRFException
+from onyx.utils.url import HostnameResolutionError, SSRFException
 
 logger = setup_logger()
 
@@ -139,7 +139,9 @@ def _stream_worker_guard(
             message, error_type = _RATE_LIMIT_ERROR
         elif isinstance(exc, LLMTimeoutError):
             message, error_type = _TIMEOUT_ERROR
-        elif isinstance(exc, SSRFException):
+        elif isinstance(exc, SSRFException) and not isinstance(
+            exc, HostnameResolutionError
+        ):
             message, error_type = _BLOCKED_DESTINATION_ERROR, "invalid_request_error"
         else:
             message, error_type = _UPSTREAM_ERROR

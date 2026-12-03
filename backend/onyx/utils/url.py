@@ -955,7 +955,8 @@ class _SSRFGuardAsyncBackend(httpcore.AsyncNetworkBackend):
         local_address: str | None = None,
         socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
     ) -> httpcore.AsyncNetworkStream:
-        # The lookup counts against the connect timeout, as httpcore's own does.
+        # The lookup and every address share the connect timeout, as in
+        # AnyIO's own connect_tcp.
         try:
             with anyio.fail_after(timeout):
                 addresses = await to_thread.run_sync(
@@ -965,18 +966,18 @@ class _SSRFGuardAsyncBackend(httpcore.AsyncNetworkBackend):
                     self._policy,
                     abandon_on_cancel=True,
                 )
-        except TimeoutError as e:
-            raise httpcore.ConnectTimeout(f"Resolving '{host}' timed out") from e
-        for address in addresses[:-1]:
-            try:
+                for address in addresses[:-1]:
+                    try:
+                        return await self._backend.connect_tcp(
+                            address, port, timeout, local_address, socket_options
+                        )
+                    except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                        continue
                 return await self._backend.connect_tcp(
-                    address, port, timeout, local_address, socket_options
+                    addresses[-1], port, timeout, local_address, socket_options
                 )
-            except (httpcore.ConnectError, httpcore.ConnectTimeout):
-                continue
-        return await self._backend.connect_tcp(
-            addresses[-1], port, timeout, local_address, socket_options
-        )
+        except TimeoutError as e:
+            raise httpcore.ConnectTimeout(f"Connecting to '{host}' timed out") from e
 
     async def sleep(self, seconds: float) -> None:
         await self._backend.sleep(seconds)
@@ -1062,8 +1063,20 @@ class SSRFGuardAsyncTransport(httpx.AsyncHTTPTransport):
             str(request.url), **self._policy._asdict(), resolve_dns=False
         )
         if self._proxied:
-            # Resolving the host blocks.
-            request = await to_thread.run_sync(_proxied_request, request, self._policy)
+            # The lookup blocks, and counts against the connect timeout.
+            connect_timeout = request.extensions.get("timeout", {}).get("connect")
+            try:
+                with anyio.fail_after(connect_timeout):
+                    request = await to_thread.run_sync(
+                        _proxied_request,
+                        request,
+                        self._policy,
+                        abandon_on_cancel=True,
+                    )
+            except TimeoutError as e:
+                raise httpx.ConnectTimeout(
+                    f"Resolving '{request.url.host}' timed out", request=request
+                ) from e
         return await super().handle_async_request(request)
 
 

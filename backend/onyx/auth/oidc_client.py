@@ -11,12 +11,12 @@ from urllib.parse import unquote, urlsplit
 import httpx
 from httpx_oauth.clients.openid import BASE_SCOPES, OpenID
 from httpx_oauth.exceptions import GetIdEmailError
-from httpx_oauth.oauth2 import GetAccessTokenError
+from httpx_oauth.oauth2 import GetAccessTokenError, OAuth2Token
 
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import format_error_for_logging, setup_logger
-from onyx.utils.url import SSRFGuardAsyncClient
+from onyx.utils.url import SSRFException, SSRFGuardAsyncClient
 
 logger = setup_logger()
 
@@ -177,12 +177,30 @@ class VerifiedEmailOpenID(OpenID):
         tokens or store per-provider metadata."""
         return str(self.openid_configuration["issuer"])
 
+    async def get_access_token(
+        self, code: str, redirect_uri: str, code_verifier: str | None = None
+    ) -> OAuth2Token:
+        try:
+            return await super().get_access_token(code, redirect_uri, code_verifier)
+        except SSRFException as e:
+            raise GetAccessTokenError(
+                "The token endpoint names an address Onyx does not connect to"
+            ) from e
+
     async def get_id_email(self, token: str) -> tuple[str, str | None]:
         async with self.get_httpx_client() as client:
-            response = await client.get(
-                self.openid_configuration["userinfo_endpoint"],
-                headers={**self.request_headers, "Authorization": f"Bearer {token}"},
-            )
+            try:
+                response = await client.get(
+                    self.openid_configuration["userinfo_endpoint"],
+                    headers={
+                        **self.request_headers,
+                        "Authorization": f"Bearer {token}",
+                    },
+                )
+            except SSRFException as e:
+                raise GetIdEmailError(
+                    "The userinfo endpoint names an address Onyx does not connect to"
+                ) from e
 
             if response.status_code >= 400:
                 raise GetIdEmailError(response=response)

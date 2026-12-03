@@ -462,3 +462,28 @@ async def test_queries_still_fail_on_provider_rate_limits() -> None:
                 model_name="openai/text-embedding-3-small",
             )
     assert len(gateway.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_refused_request_is_not_replayed_by_the_outer_retry() -> None:
+    from onyx.utils.url import SSRFException
+
+    attempts: dict[str, int] = {}
+
+    def refuse_b(payload: dict[str, Any]) -> httpx.Response | None:
+        text = payload["input"][0]
+        attempts[text] = attempts.get(text, 0) + 1
+        if text == "b":
+            raise SSRFException("refused")
+        return None
+
+    gateway = _FakeGateway(respond=refuse_b)
+    async with _bifrost(gateway, "https://bifrost.example") as embedding:
+        with pytest.raises(EmbeddingRequestFailedError, match="SSRFException"):
+            await embedding.embed(
+                texts=["a", "b", "c"],
+                text_type=EmbedTextType.PASSAGE,
+                model_name="gemini/gemini-embedding-001",
+            )
+
+    assert attempts == {"a": 1, "b": 1, "c": 1}

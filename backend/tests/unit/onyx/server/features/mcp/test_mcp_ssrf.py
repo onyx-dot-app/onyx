@@ -175,16 +175,16 @@ def test_client_follows_the_level_it_was_built_at(
     """At Disabled a loopback server is not refused; the closed port fails the
     connection instead."""
     _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
 
-    async def run() -> None:
+    async def run(port: int) -> None:
         async with mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
             await client.get(f"http://127.0.0.1:{port}/mcp")
 
-    with pytest.raises(httpx.ConnectError):
-        asyncio.run(run())
+    # The bound socket does not listen and holds the port, so the connection
+    # is refused and no other process can take the port.
+    with socket.socket() as probe, pytest.raises(httpx.ConnectError):
+        probe.bind(("127.0.0.1", 0))
+        asyncio.run(run(probe.getsockname()[1]))
 
 
 def test_oauth_challenge_transport_delegates_same_url_posts(
