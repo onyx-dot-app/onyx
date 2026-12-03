@@ -216,11 +216,7 @@ def build_integration_chat_tools(
                 and user_id
                 and (integration_tools or not actions[integration_id])
             ):
-                refresh_mcp_actions_in_background(
-                    integration_id,
-                    user_id,
-                    per_user=integration.auth_mode is IntegrationAuthMode.INDIVIDUAL,
-                )
+                refresh_mcp_actions_in_background(integration_id, user_id)
         except Exception:
             # One broken integration does not stop the turn.
             logger.exception(

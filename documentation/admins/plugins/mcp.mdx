@@ -139,12 +139,12 @@ Connect your account in [Customize → Integrations](/overview/core_features/plu
 
 Onyx also loads the tools again by itself, at most one time each hour, when a user chats with the server's tools.
 It uses the connection of that chat: the organization account, or the user's own account.
-For a server where each user signs in, the hour counts separately for each user.
-The **Actions** tab then shows the tools that any user's account showed.
-A user who calls a tool that their account cannot use gets the server's error.
-This refresh adds new tools and updates the descriptions and arguments of the other tools.
-It removes no tools and changes no policy: a tool that the server marks read-only later keeps its old default.
-If this refresh fails, a chat can start another one after the hour ends. To try again now, click **Refresh**.
+This refresh updates the descriptions and arguments of the tools.
+For a server with an organization account or no sign-in, it also adds new tools. For a server where each user signs in,
+it adds no tools: one user's account can show tools that other users cannot use.
+Click **Refresh** to add the new tools of such a server. It removes no tools and changes no policy:
+a tool that the server marks read-only later keeps its old default. If this refresh fails,
+a chat can start another one after the hour ends. To try again now, click **Refresh**.
 To remove the tools that the server no longer has, or to read new read-only marks, click **Refresh**.
 A new tool uses **Default for New Actions**, or its own default if that is not set.
 To examine new tools before anyone can run them, set **Default for New Actions** to **Blocked**. With **Ask**,

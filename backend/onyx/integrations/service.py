@@ -1049,6 +1049,21 @@ def _discover_and_sync(
                 "The server settings changed while Onyx loaded the actions. "
                 "Refresh the actions again.",
             )
+        if keep_missing and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
+            # One member's credential can list tools that other members
+            # cannot use, and the catalog shows every action to each member.
+            # Only an admin refresh adds the tools of such a server.
+            saved = {
+                action.key
+                for action in list_integration_actions(integration_id, db_session)
+            }
+            listing = listing.model_copy(
+                update={
+                    "actions": [
+                        action for action in listing.actions if action.key in saved
+                    ]
+                }
+            )
         _save_mcp_actions(
             integration_id, listing, db_session, keep_missing=keep_missing
         )
@@ -2008,23 +2023,19 @@ def refresh_actions__no_commit(
         _discover_and_sync(integration, user, db_session)
 
 
-def refresh_mcp_actions_in_background(
-    integration_id: int, user_id: UUID, *, per_user: bool
-) -> None:
+def refresh_mcp_actions_in_background(integration_id: int, user_id: UUID) -> None:
     """Load the server's tools again in a thread, at most once each
     MCP_ACTIONS_REFRESH_INTERVAL_S, so a tool change on the server reaches
     chat without an admin refresh. Onyx opens a session for each request, so
     a server cannot send ``list_changed``; this timer is the bound instead.
-    With ``per_user`` (a connection for each user), the timer runs for each
-    user, because each user's credential can show other tools. The saved
-    actions are the union of the listings. The refresh adds and updates
-    actions but removes none: one credential does not show the tools of the
-    others, and a removal deletes the action's policies. Only an admin
-    refresh removes actions."""
-    scope = f"{integration_id}:{user_id}" if per_user else str(integration_id)
+    The refresh updates actions and removes
+    none: the user's credential can show fewer tools than the server has,
+    and a removal deletes the action's policies. It adds new actions only
+    for a server with one shared connection or none: on a server where each
+    user connects, only an admin refresh adds them."""
     try:
         if not get_cache_backend().set_if_absent(
-            f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{scope}",
+            f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",
             1,
             ex=MCP_ACTIONS_REFRESH_INTERVAL_S,
         ):

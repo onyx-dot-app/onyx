@@ -4,7 +4,6 @@ users whose credentials show different tools."""
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
 
 import pytest
 from fastmcp import FastMCP
@@ -75,7 +74,8 @@ class ListingBehavior:
     """How the low-level server answers ``tools/list``, set by each test."""
 
     def __init__(self) -> None:
-        # "ok", "fail_second_page", "repeat_cursor" or "endless".
+        # "ok", "fail_second_page", "repeat_cursor", "endless" or
+        # "empty_cursor".
         self.mode = "ok"
 
 
@@ -111,6 +111,11 @@ def _lowlevel_server() -> Server:
         tools = [_tool(name) for name in names[start : start + 1]]
         if _behavior.mode == "repeat_cursor":
             return ListToolsResult(tools=tools, nextCursor="1")
+        if _behavior.mode == "empty_cursor" and cursor is None:
+            # An opaque cursor can be the empty string.
+            return ListToolsResult(tools=tools, nextCursor="")
+        if _behavior.mode == "empty_cursor" and cursor == "":
+            return ListToolsResult(tools=[_tool("after_empty_cursor")])
         if _behavior.mode == "endless":
             return ListToolsResult(tools=tools, nextCursor=str(page + 1))
         more = start + 1 < len(names)
@@ -231,11 +236,13 @@ def test_an_incomplete_listing_leaves_the_saved_actions(
     assert _keys(integration.id, db_session) == ["old_one", "old_two"]
 
 
-def _individual_integration(db_session: Session, admin: User, server_url: str) -> int:
+def _individual_integration(
+    db_session: Session, admin: User, server_url: str, tools: tuple[str, ...] = ()
+) -> int:
     integration, _ = make_mcp_integration(
         db_session,
         server_url=server_url,
-        tools=(),
+        tools=tools,
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"Authorization": "Bearer {api_key}"},
@@ -259,7 +266,7 @@ def _connect(db_session: Session, integration_id: int, user: User, key: str) -> 
     )
 
 
-def test_each_user_refresh_adds_that_users_tools(
+def test_a_members_refresh_adds_no_tools_on_a_per_user_server(
     db_session: Session,
     admin: User,
     created: list[int],
@@ -268,28 +275,13 @@ def test_each_user_refresh_adds_that_users_tools(
 ) -> None:
     integration_id = _individual_integration(db_session, admin, per_user_url)
     created.append(integration_id)
-    alice = make_test_user("discovery-alice")
-    bob = make_test_user("discovery-bob")
-    _connect(db_session, integration_id, alice, "alice-key")
-    _connect(db_session, integration_id, bob, "bob-key")
-
-    # Each user's chat starts a refresh with that user's own credential: the
-    # timer of one user does not hold back the refresh of another.
-    with patch.object(service, "start_thread_with_context") as start:
-        for user in (alice, bob, alice):
-            service.refresh_mcp_actions_in_background(
-                integration_id, user.id, per_user=True
-            )
-    started = [call.kwargs["args"] for call in start.call_args_list]
-    assert started == [(integration_id, alice.id), (integration_id, bob.id)]
-    for args in started:
-        service._refresh_mcp_actions(*args)
-
-    # The saved actions are the union of both listings.
-    assert _keys(integration_id, db_session) == ["alice_only", "bob_only", "shared"]
-
-    # An admin refresh with the admin's credential is authoritative.
     admin_api.refresh_integration_actions(integration_id, admin, db_session)
+    alice = make_test_user("discovery-alice")
+    _connect(db_session, integration_id, alice, "alice-key")
+
+    # Alice's credential lists a tool that other members cannot use; every
+    # member sees the catalog, so her refresh does not add it.
+    service._refresh_mcp_actions(integration_id, alice.id)
     assert _keys(integration_id, db_session) == ["shared"]
 
 
@@ -300,13 +292,13 @@ def test_a_tool_that_the_users_server_does_not_list_fails_its_call(
     make_test_user: MakeTestUser,
     per_user_url: str,
 ) -> None:
-    integration_id = _individual_integration(db_session, admin, per_user_url)
+    # The catalog has a tool that Bob's account cannot use.
+    integration_id = _individual_integration(
+        db_session, admin, per_user_url, tools=("alice_only",)
+    )
     created.append(integration_id)
-    alice = make_test_user("discovery-alice-call")
     bob = make_test_user("discovery-bob-call")
-    _connect(db_session, integration_id, alice, "alice-key")
     _connect(db_session, integration_id, bob, "bob-key")
-    service._refresh_mcp_actions(integration_id, alice.id)
 
     integration = service.get_integration_by_id(integration_id, db_session)
     assert integration is not None
@@ -339,15 +331,24 @@ def test_a_tool_that_the_users_server_does_not_list_fails_its_call(
     assert "Unknown tool: alice_only" in result.content
 
 
-def test_the_refresh_timer_is_per_integration_for_a_shared_credential(
-    make_test_user: MakeTestUser,
+def test_an_empty_string_cursor_reads_the_next_page(
+    db_session: Session,
+    admin: User,
+    created: list[int],
+    per_user_url: str,
+    behavior: ListingBehavior,
 ) -> None:
-    alice = make_test_user("discovery-timer-alice")
-    bob = make_test_user("discovery-timer-bob")
-    integration_id = -abs(hash(uuid4())) % 1_000_000_000
-    with patch.object(service, "start_thread_with_context") as start:
-        for user in (alice, bob):
-            service.refresh_mcp_actions_in_background(
-                integration_id, user.id, per_user=False
-            )
-    assert start.call_count == 1
+    integration, _ = make_mcp_integration(
+        db_session,
+        server_url=per_user_url,
+        tools=("after_empty_cursor",),
+        header_template={"Authorization": "Bearer alice-key"},
+    )
+    created.append(integration.id)
+    give_access(db_session, [integration])
+    behavior.mode = "empty_cursor"
+
+    admin_api.refresh_integration_actions(integration.id, admin, db_session)
+
+    # The tool on the page after "" stays, with its policies.
+    assert _keys(integration.id, db_session) == ["after_empty_cursor", "shared"]

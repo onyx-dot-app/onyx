@@ -349,11 +349,13 @@ async def _list_all_tools(session: ClientSession) -> list[MCPLibTool]:
     seen_cursors: set[str] = set()
     for _ in range(MAX_TOOL_LIST_PAGES):
         page = await session.list_tools(
-            params=PaginatedRequestParams(cursor=cursor) if cursor else None
+            params=PaginatedRequestParams(cursor=cursor) if cursor is not None else None
         )
         tools.extend(page.tools)
+        # Only an absent cursor ends the list: a cursor is opaque, and "" is
+        # one.
         cursor = page.nextCursor
-        if not cursor:
+        if cursor is None:
             return tools
         if cursor in seen_cursors:
             raise MCPToolListIncomplete(
