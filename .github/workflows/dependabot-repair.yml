@@ -1,0 +1,187 @@
+### Repairs a Dependabot PR whose CI failed because a generated file is stale.
+###
+### Dependabot cannot always update every file that CI checks. Bun has no
+### Dependabot security updates, so an npm security update edits a package.json
+### and leaves the bun.lock that owns it stale. When CI fails on a Dependabot PR,
+### this workflow runs the generators that CI checks (bun lockfiles, uv.lock and
+### its backend/requirements exports) and commits their output onto the PR.
+###
+### The regenerate job runs package-manager code with no secrets and a
+### read-only token. The publish job runs no PR code: it applies the patch,
+### which may touch only lockfiles and exports, and pushes it with the App
+### token, so CI runs again on the new head.
+
+name: Dependabot Repair
+
+on:
+  # workflow_run runs main's copy of this file with secrets, so the jobs below
+  # check out the PR only in the job that has no secrets.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["Quality Checks PR"]
+    types: [completed]
+    branches: ["dependabot/**"]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-repair-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  regenerate:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.pr.outputs.number }}
+      changed: ${{ steps.patch.outputs.changed }}
+    steps:
+      # Repair only the head of an open Dependabot PR: a newer push makes this
+      # failure stale.
+      - name: Find the Dependabot PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr="$(gh pr list --state open --head "${BRANCH}" --json number,headRefOid,author \
+            --jq '.[0] // empty')"
+          if [ -z "${pr}" ] || [ "$(jq -r .author.login <<< "${pr}")" != "app/dependabot" ]; then
+            echo "::notice::${BRANCH} has no open Dependabot PR."
+            exit 0
+          fi
+          if [ "$(jq -r .headRefOid <<< "${pr}")" != "${HEAD_SHA}" ]; then
+            echo "::notice::${HEAD_SHA} is no longer the head of ${BRANCH}."
+            exit 0
+          fi
+          number="$(jq -r .number <<< "${pr}")"
+          echo "number=${number}" >> "${GITHUB_OUTPUT}"
+          gh pr view "${number}" --json files --jq '.files[].path' > "${RUNNER_TEMP}/files.txt"
+
+      - name: Checkout the PR
+        if: steps.pr.outputs.number != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: repo
+
+      # Run main's script: the PR branch can predate it.
+      - name: Checkout trusted tooling
+        if: steps.pr.outputs.number != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          path: trusted
+          sparse-checkout: .github/scripts
+
+      - name: Set up bun
+        if: steps.pr.outputs.number != ''
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] ephemeral runner; the patch goes through the publish job's path check
+        with:
+          bun-version: "1.3.13"
+
+      - name: Set up uv
+        if: steps.pr.outputs.number != ''
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.13.8"
+          enable-cache: false
+
+      - name: Regenerate lockfiles and exports
+        if: steps.pr.outputs.number != ''
+        working-directory: repo
+        run: |
+          mapfile -t files < "${RUNNER_TEMP}/files.txt"
+          bash "${GITHUB_WORKSPACE}/trusted/.github/scripts/dependabot-regenerate.sh" "${files[@]}"
+
+      - name: Save the patch
+        id: patch
+        if: steps.pr.outputs.number != ''
+        working-directory: repo
+        run: |
+          mkdir -p "${RUNNER_TEMP}/repair"
+          git diff --binary > "${RUNNER_TEMP}/repair/changes.patch"
+          if [ -s "${RUNNER_TEMP}/repair/changes.patch" ]; then
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # ratchet:actions/upload-artifact@v4
+        if: steps.patch.outputs.changed == 'true'
+        with:
+          name: dependabot-repair
+          path: ${{ runner.temp }}/repair
+
+  publish:
+    needs: regenerate
+    if: needs.regenerate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v4
+        with:
+          name: dependabot-repair
+          path: ${{ runner.temp }}/repair
+
+      - name: Mint GitHub App installation token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ vars.CHERRY_PICK_APP_ID }}
+          private-key: ${{ secrets.CHERRY_PICK_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Checkout the PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: true
+          ref: ${{ github.event.workflow_run.head_sha }}
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Configure git identity as App
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          bot_user_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+
+      # The patch comes from a job that ran package-manager code, so it may
+      # only modify lockfiles and exports.
+      - name: Apply the patch
+        run: |
+          patch="${RUNNER_TEMP}/repair/changes.patch"
+          # --summary lists creates, deletes, renames, and mode changes.
+          if [ -n "$(git apply --summary "${patch}")" ]; then
+            echo "::error::The patch does more than modify files"
+            exit 1
+          fi
+          files="$(git apply --numstat "${patch}" | cut -f3)"
+          if unexpected="$(grep -vE '(^|/)bun\.lock$|^uv\.lock$|^backend/requirements/[^/]+\.txt$' <<< "${files}")"; then
+            echo "::error::Unexpected changes: ${unexpected}"
+            exit 1
+          fi
+          git apply "${patch}"
+
+      # A plain push fails if the branch moved since the failed run.
+      - name: Commit and push
+        run: |
+          git commit -am "chore(deps): regenerate lockfiles and exports"
+          git push origin "HEAD:refs/heads/${BRANCH}"
