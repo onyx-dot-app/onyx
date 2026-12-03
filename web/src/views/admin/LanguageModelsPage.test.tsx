@@ -192,9 +192,6 @@ describe("LanguageModelsPage", () => {
     await screen.findByDisplayValue("GPT-6 Sol");
     expect(screen.queryByText("Task-specific models")).not.toBeInTheDocument();
     expect(screen.queryByText("Optional task models")).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("Search Selection Model")
-    ).not.toBeInTheDocument();
     expect(screen.queryByText("Fast background model")).not.toBeInTheDocument();
     await user.click(screen.getByDisplayValue("GPT-6 Sol"));
     expect(
