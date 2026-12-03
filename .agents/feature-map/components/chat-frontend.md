@@ -960,9 +960,10 @@ it. A yield (status `running`) ends the program's turn: the model acts next.
 The header names a step's activity from its own first packet; nested packets
 do not decide it. A step with no activity of its own reads "Working". A
 command step names its program (`web/src/lib/timeline/chat/commandProgramName.ts`, from T3 Code).
-A reasoning step shows the title of its latest section, a bold line or a
-heading (`reasoningPreview`), or "Thinking" before the first title. Its own
-step card also shows this title while it streams. The
+A reasoning step shows the title of its latest section, a line of only bold
+text or a heading outside code blocks (`reasoningPreview`), or "Thinking" before the first title. Its own
+step card shows this title while it streams and keeps it once done; without a title a done step reads "Thought". A title that opens the
+reasoning is not repeated in the step's body (`reasoningBody`). The
 collapsed run card shows this header while it works. Once done, its title
 says what the run did by kind, in the order the run first did each ("Searched
 the web, ran 2 commands", `runStepKind`), with the duration beside the step
