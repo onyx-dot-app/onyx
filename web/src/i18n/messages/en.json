@@ -12663,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {Running command...} started {Started command} failed {Command failed} canceled {Canceled} done {Ran command} other {Ran command}}",
+            "status": "{phase, select, running {Running command...} started {Started command} failed {Could not run command} canceled {Canceled} done {Ran command} other {Ran command}}",
+            "named": {
+              "status": "{phase, select, running {Running {program}...} started {Started {program}} failed {Could not run {program}} canceled {Canceled} other {Ran {program}}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} exited with code {exitCode}} other {Command exited with code {exitCode}}}"
+            },
             "workdir": {
               "label": "in {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} was stopped by a signal} other {{program} was stopped at its time limit}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {Sending input to session {sessionId}...} failed {Could not send input to session {sessionId}} canceled {Canceled} done {Sent input to session {sessionId}} other {Sent input to session {sessionId}}}} check {{phase, select, running {Checking session {sessionId}...} failed {Could not check session {sessionId}} canceled {Canceled} done {Checked session {sessionId}} other {Checked session {sessionId}}}} other {Session {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {Sending input to the session...} failed {Could not send input to the session} canceled {Canceled} done {Sent input to the session} other {Sent input to the session}}} check {{phase, select, running {Checking the session...} failed {Could not check the session} canceled {Canceled} done {Checked the session} other {Checked the session}}} other {Session}}"
+            },
+            "interrupt": {
+              "status": "Interrupted session {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Sending Ctrl+C to session {sessionId}...} failed {Could not send Ctrl+C to session {sessionId}} canceled {Canceled} other {Sent Ctrl+C to session {sessionId}}}"
             }
           },
           "exitCode": {
@@ -12693,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {Edited # file} other {Edited # files}}"
             },
+            "named": {
+              "status": "{change, select, add {Created {path}} delete {Deleted {path}} other {Edited {path}}}"
+            },
             "failed": {
-              "status": "Edit failed"
+              "status": "Could not edit files",
+              "named": {
+                "status": "{tool, select, write {Could not write {path}} other {Could not edit {path}}}"
+              }
             },
             "title": "Patch",
             "progress": {
@@ -12722,8 +12743,11 @@
             "published": {
               "status": "{count, plural, one {Published # file} other {Published # files}}"
             },
+            "named": {
+              "status": "{phase, select, running {Publishing **{name}**...} failed {Could not publish **{name}**} other {Published **{name}**}}"
+            },
             "failed": {
-              "status": "Publish failed"
+              "status": "Could not publish files"
             }
           },
           "browser": {

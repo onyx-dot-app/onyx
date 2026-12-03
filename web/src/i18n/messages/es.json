@@ -12663,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {Ejecutando comando...} started {Comando iniciado} failed {El comando falló} canceled {Cancelado} done {Comando ejecutado} other {Comando ejecutado}}",
+            "status": "{phase, select, running {Ejecutando comando...} started {Comando iniciado} failed {No se pudo ejecutar el comando} canceled {Cancelado} done {Comando ejecutado} other {Comando ejecutado}}",
+            "named": {
+              "status": "{phase, select, running {Ejecutando {program}...} started {{program} iniciado} failed {No se pudo ejecutar {program}} canceled {Cancelado} other {{program} ejecutado}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} terminó con el código {exitCode}} other {El comando terminó con el código {exitCode}}}"
+            },
             "workdir": {
               "label": "En {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} fue detenido por una señal} other {{program} fue detenido al alcanzar su límite de tiempo}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {Enviando entrada a la sesión {sessionId}...} failed {No se pudo enviar la entrada a la sesión {sessionId}} canceled {Cancelado} done {Entrada enviada a la sesión {sessionId}} other {Entrada enviada a la sesión {sessionId}}}} check {{phase, select, running {Revisando la sesión {sessionId}...} failed {No se pudo revisar la sesión {sessionId}} canceled {Cancelado} done {Sesión {sessionId} revisada} other {Sesión {sessionId} revisada}}} other {Sesión {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {Enviando entrada a la sesión...} failed {No se pudo enviar la entrada a la sesión} canceled {Cancelado} done {Entrada enviada a la sesión} other {Entrada enviada a la sesión}}} check {{phase, select, running {Revisando la sesión...} failed {No se pudo revisar la sesión} canceled {Cancelado} done {Sesión revisada} other {Sesión revisada}}} other {Sesión}}"
+            },
+            "interrupt": {
+              "status": "Sesión {sessionId} interrumpida"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Enviando Ctrl+C a la sesión {sessionId}...} failed {No se pudo enviar Ctrl+C a la sesión {sessionId}} canceled {Cancelado} other {Ctrl+C enviado a la sesión {sessionId}}}"
             }
           },
           "exitCode": {
@@ -12693,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {# archivo editado} other {# archivos editados}}"
             },
+            "named": {
+              "status": "{change, select, add {{path} creado} delete {{path} eliminado} other {{path} editado}}"
+            },
             "failed": {
-              "status": "La edición falló"
+              "status": "No se pudieron editar los archivos",
+              "named": {
+                "status": "{tool, select, write {No se pudo escribir {path}} other {No se pudo editar {path}}}"
+              }
             },
             "title": "Parche",
             "progress": {
@@ -12722,8 +12743,11 @@
             "published": {
               "status": "{count, plural, one {# archivo publicado} other {# archivos publicados}}"
             },
+            "named": {
+              "status": "{phase, select, running {Publicando **{name}**...} failed {No se pudo publicar **{name}**} other {**{name}** publicado}}"
+            },
             "failed": {
-              "status": "Error al publicar"
+              "status": "No se pudieron publicar los archivos"
             }
           },
           "browser": {

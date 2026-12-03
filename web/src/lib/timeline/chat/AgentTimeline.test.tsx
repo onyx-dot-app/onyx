@@ -1,4 +1,4 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, within } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import {
   Packet,
@@ -6,6 +6,7 @@ import {
   StopReason,
 } from "@/app/app/services/streamingModels";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { findRunStepRow } from "@/lib/timeline/components/RunStep";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   AgentTimeline,
@@ -60,6 +61,22 @@ const parallelTurn: TurnGroup[] = [
 const noTurns: TurnGroup[] = [];
 const sequentialTurn: TurnGroup[] = [{ turnIndex: 0, steps: [step(0)] }];
 
+/** The run card's own header: the collapsible header outside every step. */
+function cardHeader() {
+  const header = Array.from(
+    document.querySelectorAll<HTMLElement>(".opal-collapsible-header")
+  ).find((element) => element.closest("[data-run-step-id]") === null);
+  expect(header).toBeDefined();
+  return within(header!);
+}
+
+/** The command's step row, hoisted or inside the run card. */
+function commandStep() {
+  const row = findRunStepRow(document.body, "command:0");
+  expect(row).not.toBeNull();
+  return within(row!);
+}
+
 beforeEach(() => {
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: "s" });
   useChatSessionStore.getState().createSession("s");
@@ -110,18 +127,21 @@ describe("AgentTimeline's handover to the run card", () => {
       <AgentTimeline turnGroups={commandOnly} chatState={{ agent }} />
     );
 
-    await user.click(screen.getByRole("button", { name: /Running command/ }));
+    await user.click(
+      screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
+    );
     expect(await screen.findByText("all tests passed")).toBeVisible();
 
     view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
 
+    // The card's title names the running step, so both buttons share a name.
     expect(
-      screen.getByRole("button", { name: /Running npm/, expanded: true })
+      cardHeader().getByRole("button", { name: /Running npm/, expanded: true })
     ).toBeInTheDocument();
     expect(screen.getByText("all tests passed")).toBeVisible();
     // Focus follows the step into the run card.
     expect(
-      screen.getByRole("button", { name: /Running command/ })
+      commandStep().getByRole("button", { name: /Running npm/ })
     ).toHaveFocus();
   });
 
@@ -132,15 +152,17 @@ describe("AgentTimeline's handover to the run card", () => {
       <AgentTimeline turnGroups={commandOnly} chatState={{ agent }} />
     );
 
-    await user.click(screen.getByRole("button", { name: /Running command/ }));
+    await user.click(
+      screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
+    );
     expect(
-      screen.getByRole("button", { name: /Running command/ })
+      screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
     ).toHaveFocus();
 
     view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
 
     expect(
-      screen.getByRole("button", { name: /Fold Running command/ })
+      commandStep().getByRole("button", { name: /^Fold Running npm/ })
     ).toHaveFocus();
   });
 });
@@ -149,7 +171,7 @@ describe("AgentTimeline's collapsed run card", () => {
   it("titles a working run by its current step", () => {
     render(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
 
-    expect(screen.getByText("Running npm...")).toBeVisible();
+    expect(cardHeader().getByText("Running npm...")).toBeVisible();
   });
 
   it("says what a finished run did and how long it worked", () => {

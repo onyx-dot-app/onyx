@@ -12663,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {Befehl wird ausgeführt...} started {Befehl gestartet} failed {Befehl fehlgeschlagen} canceled {Abgebrochen} done {Befehl ausgeführt} other {Befehl ausgeführt}}",
+            "status": "{phase, select, running {Befehl wird ausgeführt...} started {Befehl gestartet} failed {Befehl konnte nicht ausgeführt werden} canceled {Abgebrochen} done {Befehl ausgeführt} other {Befehl ausgeführt}}",
+            "named": {
+              "status": "{phase, select, running {{program} wird ausgeführt...} started {{program} gestartet} failed {{program} konnte nicht ausgeführt werden} canceled {Abgebrochen} other {{program} ausgeführt}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} mit Exit-Code {exitCode} beendet} other {Befehl mit Exit-Code {exitCode} beendet}}"
+            },
             "workdir": {
               "label": "In {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} durch ein Signal beendet} other {{program} am Zeitlimit beendet}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {Eingabe wird an Sitzung {sessionId} gesendet...} failed {Eingabe an Sitzung {sessionId} konnte nicht gesendet werden} canceled {Abgebrochen} done {Eingabe an Sitzung {sessionId} gesendet} other {Eingabe an Sitzung {sessionId} gesendet}}} check {{phase, select, running {Sitzung {sessionId} wird geprüft...} failed {Sitzung {sessionId} konnte nicht geprüft werden} canceled {Abgebrochen} done {Sitzung {sessionId} geprüft} other {Sitzung {sessionId} geprüft}}} other {Sitzung {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {Eingabe wird an die Sitzung gesendet...} failed {Eingabe an die Sitzung konnte nicht gesendet werden} canceled {Abgebrochen} done {Eingabe an die Sitzung gesendet} other {Eingabe an die Sitzung gesendet}}} check {{phase, select, running {Sitzung wird geprüft...} failed {Sitzung konnte nicht geprüft werden} canceled {Abgebrochen} done {Sitzung geprüft} other {Sitzung geprüft}}} other {Sitzung}}"
+            },
+            "interrupt": {
+              "status": "Sitzung {sessionId} unterbrochen"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Strg+C wird an Sitzung {sessionId} gesendet...} failed {Strg+C konnte nicht an Sitzung {sessionId} gesendet werden} canceled {Abgebrochen} other {Strg+C an Sitzung {sessionId} gesendet}}"
             }
           },
           "exitCode": {
@@ -12693,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {# Datei bearbeitet} other {# Dateien bearbeitet}}"
             },
+            "named": {
+              "status": "{change, select, add {{path} erstellt} delete {{path} gelöscht} other {{path} bearbeitet}}"
+            },
             "failed": {
-              "status": "Bearbeitung fehlgeschlagen"
+              "status": "Dateien konnten nicht bearbeitet werden",
+              "named": {
+                "status": "{tool, select, write {{path} konnte nicht geschrieben werden} other {{path} konnte nicht bearbeitet werden}}"
+              }
             },
             "title": "Patch",
             "progress": {
@@ -12722,8 +12743,11 @@
             "published": {
               "status": "{count, plural, one {# Datei veröffentlicht} other {# Dateien veröffentlicht}}"
             },
+            "named": {
+              "status": "{phase, select, running {**{name}** wird veröffentlicht...} failed {**{name}** konnte nicht veröffentlicht werden} other {**{name}** veröffentlicht}}"
+            },
             "failed": {
-              "status": "Veröffentlichung fehlgeschlagen"
+              "status": "Dateien konnten nicht veröffentlicht werden"
             }
           },
           "browser": {

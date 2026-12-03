@@ -1941,9 +1941,9 @@
         }
       },
       "schedule": {
-        "refresh": "**{every}**마다 새로 고침",
-        "prune": "**{every}**마다 정리",
-        "checks": "**{every}**마다 검사 실행",
+        "refresh": "**{every}** 마다 새로 고침",
+        "prune": "**{every}** 마다 정리",
+        "checks": "**{every}** 마다 검사 실행",
         "summary": {
           "refresh": "{refresh}",
           "prune": "{prune}",
@@ -5172,7 +5172,7 @@
       },
       "deleteModal": {
         "body": {
-          "description": "훅 ***{name}***이(가) 이 훅 포인트에서 영구적으로 제거됩니다. 외부 엔드포인트는 이전에 전송된 데이터를 계속 보관할 수 있습니다."
+          "description": "훅 ***{name}*** 이(가) 이 훅 포인트에서 영구적으로 제거됩니다. 외부 엔드포인트는 이전에 전송된 데이터를 계속 보관할 수 있습니다."
         },
         "delete": {
           "label": "삭제"
@@ -5186,7 +5186,7 @@
       },
       "disconnectModal": {
         "body": {
-          "description": "{appName}가 훅 ***{name}***에 대해 이 엔드포인트 호출을 중지합니다. 진행 중인 요청은 계속 실행됩니다. 외부 엔드포인트는 이전에 전송된 데이터를 계속 보관할 수 있습니다. 필요하면 나중에 이 훅을 다시 연결할 수 있습니다."
+          "description": "{appName}가 훅 ***{name}*** 에 대해 이 엔드포인트 호출을 중지합니다. 진행 중인 요청은 계속 실행됩니다. 외부 엔드포인트는 이전에 전송된 데이터를 계속 보관할 수 있습니다. 필요하면 나중에 이 훅을 다시 연결할 수 있습니다."
         },
         "deleteNote": {
           "description": "이 훅을 삭제할 수도 있습니다. 삭제는 되돌릴 수 없습니다."
@@ -5443,10 +5443,10 @@
           "description": "이미지 생성을 계속 사용하려면 다른 제공업체를 연결하세요."
         },
         "defaultNoReplacement": {
-          "description": "현재 **{title}**이(가) 기본 이미지 생성 모델입니다."
+          "description": "현재 **{title}** 이(가) 기본 이미지 생성 모델입니다."
         },
         "defaultWithReplacement": {
-          "description": "현재 **{title}**이(가) 기본 이미지 생성 모델입니다. 세션 기록은 유지됩니다."
+          "description": "현재 **{title}** 이(가) 기본 이미지 생성 모델입니다. 세션 기록은 유지됩니다."
         },
         "header": {
           "description": "이 제공업체에 저장된 자격 증명을 삭제합니다.",
@@ -8880,13 +8880,13 @@
         }
       },
       "deleteModal": {
-        "body": "**{label}**의 API 키와 설정이 삭제됩니다. 다시 트레이스를 보내려면 처음부터 설정하세요.",
+        "body": "**{label}** 의 API 키와 설정이 삭제됩니다. 다시 트레이스를 보내려면 처음부터 설정하세요.",
         "description": "이 공급자의 API 키와 설정을 삭제합니다.",
         "submit": {
           "label": "삭제"
         },
         "title": "{label} 삭제",
-        "envBody": "**{label}**의 API 키와 설정이 삭제됩니다. 트레이싱은 꺼진 상태로 유지됩니다. 환경 변수 설정으로 다시 트레이스를 보내려면 다시 연결하세요."
+        "envBody": "**{label}** 의 API 키와 설정이 삭제됩니다. 트레이싱은 꺼진 상태로 유지됩니다. 환경 변수 설정으로 다시 트레이스를 보내려면 다시 연결하세요."
       }
     },
     "usage": {
@@ -9475,7 +9475,7 @@
           "description": "웹 검색을 계속 사용하려면 다른 검색 엔진을 연결하세요."
         },
         "content": {
-          "description": "**{label}**은(는) 더 이상 검색 결과 웹 페이지를 읽는 데 사용되지 않습니다."
+          "description": "**{label}** 은(는) 더 이상 검색 결과 웹 페이지를 읽는 데 사용되지 않습니다."
         },
         "disconnectSuccess": {
           "message": "{label} 연결이 해제되었습니다"
@@ -9488,7 +9488,7 @@
           "title": "{label} 연결 해제"
         },
         "search": {
-          "description": "웹 검색은 더 이상 **{label}**을(를) 통해 수행되지 않습니다. 검색 기록은 유지됩니다."
+          "description": "웹 검색은 더 이상 **{label}** 을(를) 통해 수행되지 않습니다. 검색 기록은 유지됩니다."
         },
         "submitButton": {
           "label": "연결 해제"
@@ -12663,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {명령 실행 중...} started {명령 시작됨} failed {명령 실패} canceled {취소됨} done {명령 실행됨} other {명령 실행됨}}",
+            "status": "{phase, select, running {명령 실행 중...} started {명령 시작됨} failed {명령을 실행할 수 없음} canceled {취소됨} done {명령 실행됨} other {명령 실행됨}}",
+            "named": {
+              "status": "{phase, select, running {{program} 실행 중...} started {{program} 시작됨} failed {{program}을(를) 실행할 수 없음} canceled {취소됨} other {{program} 실행됨}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program}이(가) 종료 코드 {exitCode}(으)로 종료됨} other {명령이 종료 코드 {exitCode}(으)로 종료됨}}"
+            },
             "workdir": {
               "label": "위치: {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program}이(가) 신호로 중지됨} other {{program}이(가) 시간 제한으로 중지됨}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {세션 {sessionId}에 입력을 보내는 중...} failed {세션 {sessionId}에 입력을 보내지 못함} canceled {취소됨} done {세션 {sessionId}에 입력을 보냄} other {세션 {sessionId}에 입력을 보냄}}} check {{phase, select, running {세션 {sessionId} 확인 중...} failed {세션 {sessionId}을(를) 확인하지 못함} canceled {취소됨} done {세션 {sessionId} 확인함} other {세션 {sessionId} 확인함}}} other {세션 {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {세션에 입력을 보내는 중...} failed {세션에 입력을 보내지 못함} canceled {취소됨} done {세션에 입력을 보냄} other {세션에 입력을 보냄}}} check {{phase, select, running {세션 확인 중...} failed {세션을 확인하지 못함} canceled {취소됨} done {세션 확인함} other {세션 확인함}}} other {세션}}"
+            },
+            "interrupt": {
+              "status": "세션 {sessionId} 중단함"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {세션 {sessionId}에 Ctrl+C를 보내는 중...} failed {세션 {sessionId}에 Ctrl+C를 보내지 못함} canceled {취소됨} other {세션 {sessionId}에 Ctrl+C를 보냄}}"
             }
           },
           "exitCode": {
@@ -12693,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {파일 #개 편집함} other {파일 #개 편집함}}"
             },
+            "named": {
+              "status": "{change, select, add {{path} 생성함} delete {{path} 삭제함} other {{path} 편집함}}"
+            },
             "failed": {
-              "status": "편집 실패"
+              "status": "파일을 편집할 수 없음",
+              "named": {
+                "status": "{tool, select, write {{path}을(를) 쓸 수 없음} other {{path}을(를) 편집할 수 없음}}"
+              }
             },
             "title": "패치",
             "progress": {
@@ -12722,13 +12743,16 @@
             "published": {
               "status": "{count, plural, other {파일 #개 게시됨}}"
             },
+            "named": {
+              "status": "{phase, select, running {**{name}** 게시 중...} failed {**{name}** 을(를) 게시할 수 없음} other {**{name}** 게시됨}}"
+            },
             "failed": {
-              "status": "게시 실패"
+              "status": "파일을 게시할 수 없음"
             }
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {**{target}** 여는 중} failed {**{target}**을(를) 열 수 없음} canceled {취소됨} other {**{target}** 열림}}"
+              "status": "{phase, select, running {**{target}** 여는 중} failed {**{target}** 을(를) 열 수 없음} canceled {취소됨} other {**{target}** 열림}}"
             },
             "openBlank": {
               "status": "{phase, select, running {새 탭 여는 중} failed {새 탭을 열 수 없음} canceled {취소됨} other {새 탭 열림}}"
@@ -12757,7 +12781,7 @@
                 "status": "{phase, select, running {요소 드래그 중} failed {요소를 드래그할 수 없음} canceled {취소됨} other {요소를 드래그함}}"
               },
               "press": {
-                "status": "{phase, select, running {**{key}** 누르는 중} failed {**{key}**을(를) 누를 수 없음} canceled {취소됨} other {**{key}**을(를) 누름}}"
+                "status": "{phase, select, running {**{key}** 누르는 중} failed {**{key}** 을(를) 누를 수 없음} canceled {취소됨} other {**{key}** 을(를) 누름}}"
               },
               "scroll": {
                 "status": "{phase, select, running {페이지 스크롤 중} failed {페이지를 스크롤할 수 없음} canceled {취소됨} other {페이지를 스크롤함}}"

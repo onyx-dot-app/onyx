@@ -12663,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {正在运行命令...} started {已启动命令} failed {命令失败} canceled {已取消} done {已运行命令} other {已运行命令}}",
+            "status": "{phase, select, running {正在运行命令...} started {已启动命令} failed {无法运行命令} canceled {已取消} done {已运行命令} other {已运行命令}}",
+            "named": {
+              "status": "{phase, select, running {正在运行 {program}...} started {已启动 {program}} failed {无法运行 {program}} canceled {已取消} other {已运行 {program}}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} 已退出，退出代码 {exitCode}} other {命令已退出，退出代码 {exitCode}}}"
+            },
             "workdir": {
               "label": "位于 {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} 已被信号停止} other {{program} 已达到时间限制而停止}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {正在向会话 {sessionId} 发送输入...} failed {无法向会话 {sessionId} 发送输入} canceled {已取消} done {已向会话 {sessionId} 发送输入} other {已向会话 {sessionId} 发送输入}}} check {{phase, select, running {正在检查会话 {sessionId}...} failed {无法检查会话 {sessionId}} canceled {已取消} done {已检查会话 {sessionId}} other {已检查会话 {sessionId}}}} other {会话 {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {正在向会话发送输入...} failed {无法向会话发送输入} canceled {已取消} done {已向会话发送输入} other {已向会话发送输入}}} check {{phase, select, running {正在检查会话...} failed {无法检查会话} canceled {已取消} done {已检查会话} other {已检查会话}}} other {会话}}"
+            },
+            "interrupt": {
+              "status": "已中断会话 {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {正在向会话 {sessionId} 发送 Ctrl+C...} failed {无法向会话 {sessionId} 发送 Ctrl+C} canceled {已取消} other {已向会话 {sessionId} 发送 Ctrl+C}}"
             }
           },
           "exitCode": {
@@ -12693,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {已编辑 # 个文件} other {已编辑 # 个文件}}"
             },
+            "named": {
+              "status": "{change, select, add {已创建 {path}} delete {已删除 {path}} other {已编辑 {path}}}"
+            },
             "failed": {
-              "status": "编辑失败"
+              "status": "无法编辑文件",
+              "named": {
+                "status": "{tool, select, write {无法写入 {path}} other {无法编辑 {path}}}"
+              }
             },
             "title": "补丁",
             "progress": {
@@ -12722,8 +12743,11 @@
             "published": {
               "status": "{count, plural, other {已发布 # 个文件}}"
             },
+            "named": {
+              "status": "{phase, select, running {正在发布 **{name}**...} failed {无法发布 **{name}**} other {已发布 **{name}**}}"
+            },
             "failed": {
-              "status": "发布失败"
+              "status": "无法发布文件"
             }
           },
           "browser": {

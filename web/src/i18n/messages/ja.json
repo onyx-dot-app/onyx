@@ -1941,9 +1941,9 @@
         }
       },
       "schedule": {
-        "refresh": "**{every}**ごとに更新",
-        "prune": "**{every}**ごとに整理",
-        "checks": "**{every}**ごとにチェックを実行",
+        "refresh": "**{every}** ごとに更新",
+        "prune": "**{every}** ごとに整理",
+        "checks": "**{every}** ごとにチェックを実行",
         "summary": {
           "refresh": "{refresh}",
           "prune": "{prune}",
@@ -5172,7 +5172,7 @@
       },
       "deleteModal": {
         "body": {
-          "description": "フック***{name}***は、このフックポイントから完全に削除されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。"
+          "description": "フック***{name}*** は、このフックポイントから完全に削除されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。"
         },
         "delete": {
           "label": "削除"
@@ -5186,7 +5186,7 @@
       },
       "disconnectModal": {
         "body": {
-          "description": "{appName}はフック***{name}***に対するこのエンドポイントの呼び出しを停止します。実行中のリクエストは引き続き実行されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。必要に応じて、後でこのフックを再接続できます。"
+          "description": "{appName}はフック***{name}*** に対するこのエンドポイントの呼び出しを停止します。実行中のリクエストは引き続き実行されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。必要に応じて、後でこのフックを再接続できます。"
         },
         "deleteNote": {
           "description": "このフックを削除することもできます。削除は元に戻せません。"
@@ -12663,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {コマンドを実行中...} started {コマンドを開始しました} failed {コマンドが失敗しました} canceled {キャンセルされました} done {コマンドを実行しました} other {コマンドを実行しました}}",
+            "status": "{phase, select, running {コマンドを実行中...} started {コマンドを開始しました} failed {コマンドを実行できませんでした} canceled {キャンセルされました} done {コマンドを実行しました} other {コマンドを実行しました}}",
+            "named": {
+              "status": "{phase, select, running {{program} を実行中...} started {{program} を開始しました} failed {{program} を実行できませんでした} canceled {キャンセルされました} other {{program} を実行しました}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} が終了コード {exitCode} で終了しました} other {コマンドが終了コード {exitCode} で終了しました}}"
+            },
             "workdir": {
               "label": "場所: {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} はシグナルで停止しました} other {{program} は制限時間で停止しました}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {セッション {sessionId} に入力を送信中...} failed {セッション {sessionId} に入力を送信できませんでした} canceled {キャンセルされました} done {セッション {sessionId} に入力を送信しました} other {セッション {sessionId} に入力を送信しました}}} check {{phase, select, running {セッション {sessionId} を確認中...} failed {セッション {sessionId} を確認できませんでした} canceled {キャンセルされました} done {セッション {sessionId} を確認しました} other {セッション {sessionId} を確認しました}}} other {セッション {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {セッションに入力を送信中...} failed {セッションに入力を送信できませんでした} canceled {キャンセルされました} done {セッションに入力を送信しました} other {セッションに入力を送信しました}}} check {{phase, select, running {セッションを確認中...} failed {セッションを確認できませんでした} canceled {キャンセルされました} done {セッションを確認しました} other {セッションを確認しました}}} other {セッション}}"
+            },
+            "interrupt": {
+              "status": "セッション {sessionId} を中断しました"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {セッション {sessionId} に Ctrl+C を送信中...} failed {セッション {sessionId} に Ctrl+C を送信できませんでした} canceled {キャンセルされました} other {セッション {sessionId} に Ctrl+C を送信しました}}"
             }
           },
           "exitCode": {
@@ -12693,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {# 個のファイルを編集しました} other {# 個のファイルを編集しました}}"
             },
+            "named": {
+              "status": "{change, select, add {{path} を作成しました} delete {{path} を削除しました} other {{path} を編集しました}}"
+            },
             "failed": {
-              "status": "編集に失敗しました"
+              "status": "ファイルを編集できませんでした",
+              "named": {
+                "status": "{tool, select, write {{path} を書き込めませんでした} other {{path} を編集できませんでした}}"
+              }
             },
             "title": "パッチ",
             "progress": {
@@ -12722,8 +12743,11 @@
             "published": {
               "status": "{count, plural, other {# 件のファイルを公開しました}}"
             },
+            "named": {
+              "status": "{phase, select, running {**{name}** を公開しています...} failed {**{name}** を公開できませんでした} other {**{name}** を公開しました}}"
+            },
             "failed": {
-              "status": "公開に失敗しました"
+              "status": "ファイルを公開できませんでした"
             }
           },
           "browser": {

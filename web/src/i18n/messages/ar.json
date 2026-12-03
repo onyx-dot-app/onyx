@@ -12663,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {جارٍ تشغيل الأمر...} started {تم بدء الأمر} failed {فشل الأمر} canceled {أُلغي} done {تم تشغيل الأمر} other {تم تشغيل الأمر}}",
+            "status": "{phase, select, running {جارٍ تشغيل الأمر...} started {تم بدء الأمر} failed {تعذّر تشغيل الأمر} canceled {أُلغي} done {تم تشغيل الأمر} other {تم تشغيل الأمر}}",
+            "named": {
+              "status": "{phase, select, running {جارٍ تشغيل {program}...} started {تم بدء {program}} failed {تعذّر تشغيل {program}} canceled {أُلغي} other {تم تشغيل {program}}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {انتهى {program} برمز الخروج {exitCode}} other {انتهى الأمر برمز الخروج {exitCode}}}"
+            },
             "workdir": {
               "label": "في {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {أُوقف {program} بإشارة} other {أُوقف {program} عند حده الزمني}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {جارٍ إرسال إدخال إلى الجلسة {sessionId}...} failed {تعذر إرسال إدخال إلى الجلسة {sessionId}} canceled {أُلغي} done {تم إرسال إدخال إلى الجلسة {sessionId}} other {تم إرسال إدخال إلى الجلسة {sessionId}}}} check {{phase, select, running {جارٍ فحص الجلسة {sessionId}...} failed {تعذر فحص الجلسة {sessionId}} canceled {أُلغي} done {تم فحص الجلسة {sessionId}} other {تم فحص الجلسة {sessionId}}}} other {الجلسة {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {جارٍ إرسال إدخال إلى الجلسة...} failed {تعذر إرسال إدخال إلى الجلسة} canceled {أُلغي} done {تم إرسال إدخال إلى الجلسة} other {تم إرسال إدخال إلى الجلسة}}} check {{phase, select, running {جارٍ فحص الجلسة...} failed {تعذر فحص الجلسة} canceled {أُلغي} done {تم فحص الجلسة} other {تم فحص الجلسة}}} other {الجلسة}}"
+            },
+            "interrupt": {
+              "status": "تم إيقاف الجلسة {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {جارٍ إرسال Ctrl+C إلى الجلسة {sessionId}...} failed {تعذّر إرسال Ctrl+C إلى الجلسة {sessionId}} canceled {أُلغي} other {تم إرسال Ctrl+C إلى الجلسة {sessionId}}}"
             }
           },
           "exitCode": {
@@ -12693,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, zero {لم يتم تعديل أي ملف} one {تم تعديل ملف واحد} two {تم تعديل ملفين} few {تم تعديل # ملفات} many {تم تعديل # ملفًا} other {تم تعديل # ملف}}"
             },
+            "named": {
+              "status": "{change, select, add {تم إنشاء {path}} delete {تم حذف {path}} other {تم تعديل {path}}}"
+            },
             "failed": {
-              "status": "فشل التعديل"
+              "status": "تعذّر تعديل الملفات",
+              "named": {
+                "status": "{tool, select, write {تعذّرت كتابة {path}} other {تعذّر تعديل {path}}}"
+              }
             },
             "title": "التصحيح",
             "progress": {
@@ -12722,8 +12743,11 @@
             "published": {
               "status": "{count, plural, zero {لم يُنشر أي ملف} one {نُشر ملف واحد} two {نُشر ملفان} few {نُشرت # ملفات} many {نُشر # ملفًا} other {نُشر # ملف}}"
             },
+            "named": {
+              "status": "{phase, select, running {جارٍ نشر **{name}**...} failed {تعذّر نشر **{name}**} other {تم نشر **{name}**}}"
+            },
             "failed": {
-              "status": "فشل النشر"
+              "status": "تعذّر نشر الملفات"
             }
           },
           "browser": {
