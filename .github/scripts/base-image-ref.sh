@@ -5,7 +5,9 @@
 # from the checked-out Dockerfile.
 #
 # usage: base-image-ref.sh <web|model-server|backend|sandbox> [--report]
-# Report collection uses --report so browser findings do not stop CVE alerts.
+# Without --report, the browser each os stage carries is scanned too, and a
+# finding fails the resolver. Report collection uses --report so browser
+# findings do not stop CVE alerts.
 #
 # The hardened digests come from the environment the dhi-base-images action
 # exports in CI, or straight from that action's file otherwise (a local run),
@@ -28,13 +30,17 @@ case "${component}" in
   backend)
     docker build --quiet --target os --tag onyx-backend-os:audit backend >&2
     ref="onyx-backend-os:audit"
+    if [ "${2:-}" != "--report" ]; then
+      # Exit 2 means an unknown component to ODS, not a failed browser audit.
+      bash .github/scripts/audit-browser-sbom.sh "$ref" /app/.cache/ms-playwright/browser.cdx.json >&2 || exit 1
+    fi
     ;;
   sandbox)
     docker build --quiet --target os --tag onyx-sandbox-os:audit backend/onyx/server/features/build/sandbox/image >&2
     ref="onyx-sandbox-os:audit"
     if [ "${2:-}" != "--report" ]; then
       # Exit 2 means an unknown component to ODS, not a failed browser audit.
-      bash .github/scripts/audit-sandbox-browser.sh "$ref" >&2 || exit 1
+      bash .github/scripts/audit-browser-sbom.sh "$ref" /opt/chrome/browser.cdx.json --require-stable >&2 || exit 1
     fi
     ;;
   *)
