@@ -16202,8 +16202,6 @@
       "adminDescription": "管理整个组织的技能和访问权限。",
       "selected": "{count, plural, one {已选择 # 项} other {已选择 # 项}}",
       "share": "分享",
-      "enable": "为我启用",
-      "disable": "为我禁用",
       "delete": "卸载",
       "updated": "{count, plural, one {已更新 # 个技能} other {已更新 # 个技能}}",
       "failed": "无法更新技能。请重试。",
@@ -16225,7 +16223,6 @@
         "title": "发布后无法撤销",
         "description": "应用后，组织中的所有人都可以使用所选技能。已发布的技能无法再设为私有。只有组织级技能管理员可以删除它们。"
       },
-      "skipped": "{count, plural, other {已跳过 # 个你无法开启或关闭的技能}}",
       "editSharing": "编辑共享"
     },
     "reviewRequests": {
@@ -16762,8 +16759,7 @@
       "apply": "{count, plural, one {应用于 # 个插件} other {应用于 # 个插件}}",
       "publishWarning": {
         "description": "应用后，组织中的所有人都可以使用所选插件。已发布的插件无法再设为私有。只有组织级技能管理员可以删除它们。"
-      },
-      "skipped": "{count, plural, other {已跳过 # 个你无法开启或关闭的插件}}"
+      }
     }
   },
   "integrations": {

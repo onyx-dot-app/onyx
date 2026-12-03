@@ -16202,8 +16202,6 @@
       "adminDescription": "Skills und Zugriff in Ihrer Organisation verwalten.",
       "selected": "{count, plural, one {# ausgewählt} other {# ausgewählt}}",
       "share": "Teilen",
-      "enable": "Für mich aktivieren",
-      "disable": "Für mich deaktivieren",
       "delete": "Deinstallieren",
       "updated": "{count, plural, one {# Skill aktualisiert} other {# Skills aktualisiert}}",
       "failed": "Skills konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
@@ -16225,7 +16223,6 @@
         "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
         "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Skills verwenden. Veröffentlichte Skills können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
       },
-      "skipped": "{count, plural, one {# Skill kann von dir nicht ein- oder ausgeschaltet werden und wurde übersprungen} other {# Skills können von dir nicht ein- oder ausgeschaltet werden und wurden übersprungen}}",
       "editSharing": "Freigabe bearbeiten"
     },
     "reviewRequests": {
@@ -16762,8 +16759,7 @@
       "apply": "{count, plural, one {Auf # Plugin anwenden} other {Auf # Plugins anwenden}}",
       "publishWarning": {
         "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
-      },
-      "skipped": "{count, plural, one {# Plugin kann von dir nicht ein- oder ausgeschaltet werden und wurde übersprungen} other {# Plugins können von dir nicht ein- oder ausgeschaltet werden und wurden übersprungen}}"
+      }
     }
   },
   "integrations": {

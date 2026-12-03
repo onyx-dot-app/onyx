@@ -17,12 +17,6 @@ jest.mock("@/lib/skills/cache", () => ({
 
 const toggling = customFixture({ id: "toggling", name: "toggling" });
 const target = customFixture({ id: "target", name: "target" });
-const locked = customFixture({
-  id: "locked",
-  name: "locked",
-  enabled: false,
-  can_toggle: false,
-});
 
 function Harness({ items }: { items: CustomSkill[] }) {
   const bulk = usePluginBulkSelection({
@@ -42,16 +36,10 @@ function Harness({ items }: { items: CustomSkill[] }) {
         delete target
       </button>
       <button onClick={() => void bulk.run("delete")}>run delete</button>
+      <button onClick={() => void bulk.run("share", {})}>run share</button>
       <button onClick={() => bulk.select(new Set([target.id]))}>
         select target
       </button>
-      <button onClick={() => bulk.select(new Set([target.id, locked.id]))}>
-        select target and locked
-      </button>
-      <button onClick={() => bulk.select(new Set([locked.id]))}>
-        select locked
-      </button>
-      <button onClick={() => void bulk.run("enable")}>run enable</button>
       <p data-testid="delete-open">{String(bulk.deleteModal.isOpen)}</p>
       <p data-testid="selection">{[...bulk.selectedIds].join(",")}</p>
       <p data-testid="busy">{String(bulk.busy)}</p>
@@ -83,7 +71,7 @@ test("a pending toggle of a selected plugin does not block deleting another", as
   );
 });
 
-test("a finished enable keeps a delete confirmation open", async () => {
+test("a finished share keeps a delete confirmation open", async () => {
   let finish: (value: unknown) => void = () => undefined;
   mockBulkUpdateSkills.mockReturnValue(
     new Promise((resolve) => {
@@ -94,7 +82,7 @@ test("a finished enable keeps a delete confirmation open", async () => {
   render(<Harness items={[toggling, target]} />);
 
   await user.click(screen.getByRole("button", { name: "select target" }));
-  await user.click(screen.getByRole("button", { name: "run enable" }));
+  await user.click(screen.getByRole("button", { name: "run share" }));
   await user.click(screen.getByRole("button", { name: "delete target" }));
   finish({ succeeded: [target.id], failed: [] });
 
@@ -205,48 +193,4 @@ test("a delete drops the deleted plugin from the cached list", async () => {
   await waitFor(() =>
     expect(screen.getByTestId("cached")).toHaveTextContent(/^toggling$/)
   );
-});
-
-test("a bulk enable sends only the plugins the user can turn on and reports the rest", async () => {
-  mockBulkUpdateSkills.mockResolvedValue({ succeeded: [], failed: [] });
-  const info = jest.spyOn(toast, "info");
-  const offTarget = { ...target, enabled: false };
-  const user = setupUser();
-  render(<Harness items={[offTarget, locked]} />);
-
-  await user.click(
-    screen.getByRole("button", { name: "select target and locked" })
-  );
-  await user.click(screen.getByRole("button", { name: "run enable" }));
-
-  await waitFor(() =>
-    expect(mockBulkUpdateSkills).toHaveBeenCalledWith({
-      action: "enable",
-      skill_ids: [target.id],
-    })
-  );
-  await waitFor(() =>
-    expect(info).toHaveBeenCalledWith(
-      "1 plugin cannot be turned on or off by you and was skipped"
-    )
-  );
-  info.mockRestore();
-});
-
-test("a bulk enable of only locked plugins sends nothing and says so", async () => {
-  mockBulkUpdateSkills.mockReset();
-  const info = jest.spyOn(toast, "info");
-  const user = setupUser();
-  render(<Harness items={[locked]} />);
-
-  await user.click(screen.getByRole("button", { name: "select locked" }));
-  await user.click(screen.getByRole("button", { name: "run enable" }));
-
-  await waitFor(() =>
-    expect(info).toHaveBeenCalledWith(
-      "1 plugin cannot be turned on or off by you and was skipped"
-    )
-  );
-  expect(mockBulkUpdateSkills).not.toHaveBeenCalled();
-  info.mockRestore();
 });

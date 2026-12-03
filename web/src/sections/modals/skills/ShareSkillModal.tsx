@@ -66,7 +66,6 @@ import {
   SvgArrowLeft,
   SvgBubbleText,
   SvgLock,
-  SvgMinusCircle,
   SvgOrganization,
   SvgShare,
   SvgUser,

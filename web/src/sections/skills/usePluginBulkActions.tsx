@@ -52,7 +52,6 @@ export function usePluginBulkActions({
     select,
     selectedItems,
     deleteTargets,
-    toggleableItems,
     canShareSelected,
     busy,
     locked,

@@ -7,7 +7,6 @@ import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import {
   ConfirmationModalLayout,
-  Content,
   IllustrationContent,
   Section,
   toast,
