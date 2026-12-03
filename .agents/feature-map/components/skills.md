@@ -1,7 +1,8 @@
 # Skills
 
 > Agent Skills: instruction bundles that chat agents list and read (custom
-> skills, and on a deployment with chat VMs the chat built-ins). This component
+> skills, and on a deployment with chat VMs the chat built-ins), and the
+> pick-only built-ins that only a message's pick applies. This component
 > owns skill sharing, installation policy, the per-user write limit, the files a
 > chat VM loads, and the chat skill tools.
 
@@ -18,7 +19,10 @@
   you (owner is the user), From plugins (the skills of installed plugins), From
   marketplaces, From your organization (published), Shared with you, and
   Built-in, which shows the built-ins that chat offers (`GET
-  /api/plugins/chat-skills`, so only on a deployment with chat VMs; Craft is not a
+  /api/plugins/chat-skills`: the listed built-ins only on a deployment with
+  chat VMs; a pick-only built-in on every deployment, but only for an
+  organization-wide skill manager, because `db/skill.py:_built_in_skill_select`
+  leaves it out of the other users' skills list; Craft is not a
   condition) (`lib/customize/skills.ts:groupSkills`). The tab page is a catalog
   of the skills the user has not installed (`sections/customize/CustomizeList.tsx`,
   which Integrations and Plugins use too): source pills under the title (All,
@@ -440,7 +444,14 @@ turn's picks and reservation, each agent reads it once when it is built (for
 its catalog), each skill tool call reads it, and so does each accepted
 mid-run message with picks. The `@` picker reads it through
 `server/features/skill/api.py:list_chat_skills_for_current_user`, which
-returns `description` and `short_description`. `skills/models.py:ChatSkill`
+returns `description` and `short_description`.
+`db/skill.py:list_pick_only_chat_skills` is a second list: the available
+built-ins with `listed_in_catalog=False` (deep-research), with or without the
+sandbox tools. Only the picker endpoint and the pick checks add it to the
+first list: `prepare_chat_turn` for a question that has picks, and
+`chat/run_store.py:ChatRunStore.receive_inputs` for a mid-run message with
+picks. Both leave it out on a Deep Research turn. The catalog, the skill
+tools, `has_chat_skills` and the reservation never read it. `skills/models.py:ChatSkill`
 makes each description one line (runs of whitespace become one space), and a
 blank short description counts as none. Only the catalog and the picker
 prefer the short description; `skills_list` shows the full one.
@@ -921,11 +932,19 @@ the app from the same rule
     holds **Default Access**, saved with
     `PUT /plugins/organization-library/default-access`, and **Sharing**, saved
     as `plugin_sharing`.
-19. `chat-skills-one-definition` **Chat's skills have one definition and
-    mentions are records.** Change which skills chat gets only in
-    `db/skill.py:list_chat_skills`; the turn, the tools and the `@` picker all
-    read it, and the web client does not decide which skills chat gets (the
-    composer only limits a message to 20 picks). It gives one skill for each
+19. `chat-skills-one-definition` **Chat's skills have one definition for
+    each of two lists and mentions are records.** Change which skills the
+    agent lists only in `db/skill.py:list_chat_skills`; the turn (catalog
+    reservation and `has_chat_skills`), the catalog and the skill tools read
+    only it. Change which pick-only built-ins a message can pick only in
+    `db/skill.py:list_pick_only_chat_skills`, whose availability is the
+    provider's `is_available` (`skills/built_in.py:_REGISTRY`); a built-in is
+    in exactly one list, by `listed_in_catalog`. The `@` picker and the pick
+    checks (`prepare_chat_turn`, `ChatRunStore.receive_inputs`) read both
+    lists. Do not add a pick-only skill to `list_chat_skills`, or every user
+    gets the catalog and the skill tools and the model can start the skill
+    with no pick. The web client does not decide which skills chat gets (the
+    composer only limits a message to 20 picks). `list_chat_skills` gives one skill for each
     `plugin_skill` row of each version the sandbox loads; a SKILL.md read is
     keyed by version id and folder (`db/plugin.py:SkillKey`). When a loaded
     plugin needs an integration that is not on for the user, the catalog
