@@ -14,8 +14,7 @@ transaction commits, after the later revisions of the run. Reads continue,
 unless an index with this name exists: its DROP blocks reads until the same
 commit. The background indexing and docprocessing pipeline writes most rows;
 an admin who resolves a run's errors also writes. The table is small on most
-deployments (at most about 80k rows in a cloud tenant schema). A self-hosted
-deployment with 3M rows blocks these writes for a few seconds. The build waits
+deployments. At 3M rows, the build blocks these writes for a few seconds. The build waits
 only for transactions that lock this table, so it does not wait for
 transactions in other schemas, and a failure rolls back every change of the
 attempt. A short lock_timeout makes a schema with a long-running writer fail
