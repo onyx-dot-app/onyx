@@ -44,7 +44,7 @@ LOCK_TIMEOUT = "5s"
 def upgrade() -> None:
     op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     op.drop_index(_INDEX_NAME, table_name=_TABLE, if_exists=True)
-    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small per schema and its writers are mostly background indexing
+    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small per schema and mostly written by background indexing; the lock lasts until this schema's migration commits
         _INDEX_NAME,
         _TABLE,
         ["connector_credential_pair_id", "document_id"],
@@ -55,4 +55,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     op.drop_index(_INDEX_NAME, table_name=_TABLE)
+    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))

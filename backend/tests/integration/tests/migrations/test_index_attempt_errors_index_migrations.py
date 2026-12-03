@@ -5,6 +5,7 @@ nothing until its transaction commits, and then leaves one valid index."""
 
 import importlib.util
 from collections.abc import Callable, Generator
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import ModuleType
 
@@ -22,6 +23,7 @@ from onyx.configs.app_configs import (
     POSTGRES_USER,
 )
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
+from onyx.db.enums import CCPairRunKind, IndexAttemptErrorResolvedReason
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 # The revision before f9f6abda4011, after 3951a74ef078.
@@ -265,3 +267,129 @@ def test_upgrade_fails_cleanly_while_a_writer_holds_index_attempt_errors(
 
     _upgrade(engine, migration, commit=True)
     assert INDEX_NAMES[file_name] in [name for name, _, _ in _state(engine)[0]]
+
+
+def _seed_errors_under_a_resolved_run(engine: Engine) -> tuple[int, int, datetime]:
+    """An indexing run resolved by an admin, with one error filed before the
+    resolution and one after. Returns (before id, after id, resolution time)."""
+    resolved_at = datetime.now(timezone.utc).replace(microsecond=0)
+    with engine.begin() as conn:
+        connector_id = conn.execute(
+            text(
+                "INSERT INTO connector (name, source, connector_specific_config) "
+                "VALUES ('iae-backfill', 'WEB', '{}') RETURNING id"
+            )
+        ).scalar_one()
+        credential_id = conn.execute(
+            text("INSERT INTO credential (admin_public) VALUES (true) RETURNING id")
+        ).scalar_one()
+        cc_pair_id = conn.execute(
+            text(
+                "INSERT INTO connector_credential_pair (connector_id, credential_id, "
+                "name, status, access_type, total_docs_indexed) VALUES "
+                "(:connector_id, :credential_id, 'iae-backfill', 'ACTIVE', 'PUBLIC', 0) "
+                "RETURNING id"
+            ),
+            {"connector_id": connector_id, "credential_id": credential_id},
+        ).scalar_one()
+        attempt_id = conn.execute(
+            text(
+                "INSERT INTO index_attempt (connector_credential_pair_id, "
+                "from_beginning, status) VALUES (:cc_pair_id, false, 'FAILED') "
+                "RETURNING id"
+            ),
+            {"cc_pair_id": cc_pair_id},
+        ).scalar_one()
+        error_ids = [
+            conn.execute(
+                text(
+                    "INSERT INTO index_attempt_errors (connector_credential_pair_id, "
+                    "index_attempt_id, failure_message, is_resolved, time_created) "
+                    "VALUES (:cc_pair_id, :attempt_id, 'failed', false, :created) "
+                    "RETURNING id"
+                ),
+                {
+                    "cc_pair_id": cc_pair_id,
+                    "attempt_id": attempt_id,
+                    "created": created,
+                },
+            ).scalar_one()
+            for created in (
+                resolved_at - timedelta(minutes=1),
+                resolved_at + timedelta(minutes=1),
+            )
+        ]
+        conn.execute(
+            text(
+                "INSERT INTO cc_pair_run_resolution (cc_pair_id, run_kind, attempt_id, "
+                "resolved_at) VALUES (:cc_pair_id, :run_kind, :attempt_id, :resolved_at)"
+            ),
+            {
+                "cc_pair_id": cc_pair_id,
+                "run_kind": CCPairRunKind.INDEXING.value,
+                "attempt_id": attempt_id,
+                "resolved_at": resolved_at,
+            },
+        )
+    return error_ids[0], error_ids[1], resolved_at
+
+
+def _delete_seeded_rows(engine: Engine) -> None:
+    with engine.begin() as conn:
+        pairs = conn.execute(
+            text(
+                "SELECT id, connector_id, credential_id FROM connector_credential_pair "
+                "WHERE name = 'iae-backfill'"
+            )
+        ).all()
+        for cc_pair_id, connector_id, credential_id in pairs:
+            params = {
+                "cc_pair_id": cc_pair_id,
+                "connector_id": connector_id,
+                "credential_id": credential_id,
+            }
+            for statement in (
+                "DELETE FROM cc_pair_run_resolution WHERE cc_pair_id = :cc_pair_id",
+                "DELETE FROM index_attempt_errors "
+                "WHERE connector_credential_pair_id = :cc_pair_id",
+                "DELETE FROM index_attempt "
+                "WHERE connector_credential_pair_id = :cc_pair_id",
+                "DELETE FROM connector_credential_pair WHERE id = :cc_pair_id",
+                "DELETE FROM connector WHERE id = :connector_id",
+                "DELETE FROM credential WHERE id = :credential_id",
+            ):
+                conn.execute(text(statement), params)
+
+
+def test_backfill_closes_errors_filed_by_their_run_resolution(engine: Engine) -> None:
+    """A rolled-back upgrade leaves the seeded errors as they were; one upgrade to
+    head closes only the error filed by the time the admin resolved the run."""
+    before_id, after_id, resolved_at = _seed_errors_under_a_resolved_run(engine)
+    try:
+        _upgrade(engine, _load_migration(RESOLUTION_FILE), commit=False)
+        assert _state(engine)[1] == []
+
+        upgrade_postgres(database="postgres", config_name="alembic", revision="head")
+        with engine.connect() as conn:
+            rows = {
+                error_id: (reason, closed_at)
+                for error_id, reason, closed_at in conn.execute(
+                    text(
+                        "SELECT id, resolved_reason, resolved_at "
+                        "FROM index_attempt_errors WHERE id IN (:before, :after)"
+                    ),
+                    {"before": before_id, "after": after_id},
+                )
+            }
+        assert rows == {
+            before_id: (
+                IndexAttemptErrorResolvedReason.WITHOUT_RETRY.value,
+                resolved_at,
+            ),
+            after_id: (None, None),
+        }
+    finally:
+        _delete_seeded_rows(engine)
+        downgrade_postgres(
+            database="postgres", config_name="alembic", revision=START_REVISION
+        )
