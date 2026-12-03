@@ -204,6 +204,14 @@ def _relative_path_is_ignored(relative_path: Path) -> bool:
     return any(path_part in COPY_IGNORE_NAMES for path_part in relative_path.parts)
 
 
+def _is_unchanged_symlink(source_path: Path, destination_path: Path) -> bool:
+    return (
+        source_path.is_symlink()
+        and destination_path.is_symlink()
+        and os.readlink(source_path) == os.readlink(destination_path)
+    )
+
+
 def _collect_existing_modes(root_path: Path, allowed_path: Path) -> dict[Path, int]:
     modes: dict[Path, int] = {}
     if root_path.is_symlink():
@@ -223,8 +231,10 @@ def _collect_existing_modes(root_path: Path, allowed_path: Path) -> dict[Path, i
         relative_child_path = allowed_path / child_path.relative_to(root_path)
         if _relative_path_is_ignored(relative_child_path):
             continue
+        # Existing symlinks are never transferred; _validate_source_tree
+        # rejects any change to them.
         if child_path.is_symlink():
-            raise AgentConfigError(f"Symlink paths are not allowed: {child_path}")
+            continue
         if not child_path.is_file() and not child_path.is_dir():
             raise AgentConfigError(
                 f"Approved path must be regular file or directory: {child_path}"
@@ -272,14 +282,16 @@ def _validate_source_tree(
         )
 
     for child_path in source_path.rglob("*"):
-        if child_path.is_symlink():
-            raise AgentConfigError(f"Symlink paths are not allowed: {child_path}")
         relative_path = allowed_path / child_path.relative_to(source_path)
         if _relative_path_is_ignored(relative_path):
             continue
         destination_child_path = destination_path / relative_path.relative_to(
             allowed_path
         )
+        if child_path.is_symlink() or destination_child_path.is_symlink():
+            if _is_unchanged_symlink(child_path, destination_child_path):
+                continue
+            raise AgentConfigError(f"Symlink paths are not allowed: {child_path}")
         if child_path.is_dir():
             if destination_child_path.exists() and destination_child_path.is_file():
                 raise AgentConfigError(
@@ -398,7 +410,10 @@ def _transfer_approved_paths(transfer_plans: Sequence[_TransferPlan]) -> None:
             relative_path = transfer_plan.relative_path / source_child_path.relative_to(
                 transfer_plan.source_path
             )
-            if _relative_path_is_ignored(relative_path):
+            if (
+                _relative_path_is_ignored(relative_path)
+                or source_child_path.is_symlink()
+            ):
                 continue
             destination_child_path = (
                 transfer_plan.destination_path

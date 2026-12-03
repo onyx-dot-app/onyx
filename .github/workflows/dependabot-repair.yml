@@ -97,7 +97,8 @@ jobs:
 
       # A failed run starts the generators. The watched run that finishes last
       # runs them too, and decides whether the agent repairs the head, so the
-      # agent sees every failure and runs once per head.
+      # agent sees every failure. The publish job's comment carries a marker
+      # for the head, so each head gets one agent run or one stop comment.
       - name: Read the CI state of the head
         id: ci
         if: steps.pr.outputs.number != ''
@@ -116,14 +117,20 @@ jobs:
             exit 0
           fi
           finished="$(jq 'all(.[]; .status == "completed")' <<< "${runs}")"
-          if [ "${CONCLUSION}" = "failure" ] || [ "${finished}" = true ]; then
+          commits="$(gh pr view "${PR}" --json commits --jq '.commits | length')"
+          if [ "${commits}" -lt "${MAX_REPAIR_COMMITS}" ] \
+            && { [ "${CONCLUSION}" = "failure" ] || [ "${finished}" = true ]; }; then
             echo "regenerate=true" >> "${GITHUB_OUTPUT}"
           fi
           if [ "${finished}" != true ]; then
             exit 0
           fi
+          comments="$(gh api --paginate "repos/${GH_REPO}/issues/${PR}/comments" --jq '.[].body')"
+          if grep -qF "<!-- dependabot-repair:${HEAD_SHA} -->" <<< "${comments}"; then
+            echo "::notice::${HEAD_SHA} already had a repair attempt."
+            exit 0
+          fi
           echo "failed-runs=$(jq -r '[.[] | select(.conclusion == "failure") | .id] | join(" ")' <<< "${runs}")" >> "${GITHUB_OUTPUT}"
-          commits="$(gh pr view "${PR}" --json commits --jq '.commits | length')"
           if [ "${commits}" -ge "${MAX_REPAIR_COMMITS}" ]; then
             echo "limit=true" >> "${GITHUB_OUTPUT}"
           else
@@ -330,7 +337,8 @@ jobs:
       PR: ${{ needs.regenerate.outputs.pr }}
       AGENT_RAN: ${{ needs.agent.result == 'success' || needs.agent.result == 'failure' }}
       AGENT_PATHS: ${{ needs.agent.outputs.paths }}
-      LIMIT: ${{ needs.regenerate.outputs.limit == 'true' && needs.regenerate.outputs.changed != 'true' }}
+      LIMIT: ${{ needs.regenerate.outputs.limit }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       # Missing when the agent job stopped before its upload or did not run.
@@ -420,8 +428,9 @@ jobs:
           SHA: ${{ steps.push.outputs.sha }}
         run: |
           body="${RUNNER_TEMP}/comment.md"
+          echo "<!-- dependabot-repair:${HEAD_SHA} -->" > "${body}"
           if [ "${LIMIT}" = true ]; then
-            echo "CI still fails, and this PR has ${MAX_REPAIR_COMMITS} or more commits, so [Dependabot Repair](${RUN_URL}) stopped. Fix the PR by hand or close it." > "${body}"
+            echo "CI still fails, and this PR has ${MAX_REPAIR_COMMITS} or more commits, so [Dependabot Repair](${RUN_URL}) stopped. Fix the PR by hand or close it." >> "${body}"
           else
             {
               if [ -z "${AGENT_PATHS}" ]; then
@@ -435,6 +444,6 @@ jobs:
                 echo
                 cat "${RUNNER_TEMP}/repair/rationale.md"
               fi
-            } > "${body}"
+            } >> "${body}"
           fi
           gh pr comment "${PR}" --body-file "${body}"
