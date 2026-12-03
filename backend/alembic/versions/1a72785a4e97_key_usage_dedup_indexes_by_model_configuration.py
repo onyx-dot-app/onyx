@@ -10,12 +10,33 @@ into separate rows. COALESCE because Postgres before 15 has no NULLS NOT
 DISTINCT; the upserts name the same expression as their conflict target.
 
 The indexes are rebuilt without CONCURRENTLY, inside the schema's migration
-transaction. CREATE INDEX CONCURRENTLY waits for every older transaction in the
-database, in all schemas, which makes a multi-tenant upgrade very slow. A plain
-rebuild locks only this schema's user_usage until commit, and the table is
-small. A short lock_timeout makes a schema with a long transaction on user_usage
-fail quickly; the transaction then rolls back, so a rerun starts from a clean
-state.
+transaction. A concurrent build waits for the table's writers and then for
+every transaction in the database, in all schemas, whose snapshot is older
+than its second scan. Cloud runs this revision once per tenant schema, so
+those waits add up. A plain rebuild waits only for transactions that lock
+user_usage.
+
+user_usage holds one row per actor, day, model, flow and provider that had LLM
+calls, so it grows with active users and days, not with calls. The table is
+small per schema. For example, 1,000 users who each use two models in one flow every day
+add about 700k rows in a year.
+
+A background recorder in each API server and worker writes user_usage. LLM
+calls put their usage in its buffer and do not wait for the write, which runs
+every few seconds. An admin who resets a user's usage also writes. The build
+blocks these writes until the schema's migration transaction commits, after
+the later revisions of the run. Users do not notice: the buffer holds the
+usage until the write completes.
+
+The rebuild drops the old uq_* index, and the downgrade locks the table. Both
+take an ACCESS EXCLUSIVE lock, so reads of user_usage also wait until the same
+commit. The spending limit checks in onyx/server/query_and_chat/token_limit.py
+read the table before each chat message when a limit exists, and so do the
+admin usage views and exports. Those requests wait for the commit, which comes
+soon on a small table. A short lock_timeout makes a schema with a long
+transaction on user_usage fail quickly instead of queueing the recorder's
+writes and these reads behind the rebuild. The transaction then rolls back
+every change of the attempt, so a rerun starts from the same state.
 
 A schema can hold a uq_*_swap index, valid or INVALID, from a CONCURRENTLY build
 of this revision that did not finish. The upgrade and downgrade drop it.
@@ -122,7 +143,7 @@ def _rebuild(indexes: list[_DedupIndex], want_model_key: bool) -> None:
         ):
             continue
         op.drop_index(index.name, table_name="user_usage", if_exists=True)
-        op.create_index(  # migration-design: allow blocking-index - user_usage is small per schema; the lock lasts until this schema's migration commits
+        op.create_index(  # migration-design: allow blocking-index - user_usage is small per schema (one row per actor, day, model, flow and provider) and is written by the background usage recorder; the lock lasts until this schema's migration commits
             index.name,
             "user_usage",
             [sa.text(column) for column in index.columns],

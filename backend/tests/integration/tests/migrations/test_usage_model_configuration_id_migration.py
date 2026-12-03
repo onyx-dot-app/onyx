@@ -460,8 +460,8 @@ def _assert_new_indexes_only(engine: Engine) -> None:
 def test_upgrade_converges_in_the_migration_transaction(
     engine: Engine, steps: list[Callable[[Engine], None]]
 ) -> None:
-    """From each state a deploy or an earlier version of the revision can leave,
-    the upgrade changes nothing until its transaction commits, and then leaves
+    """From each state that a deploy or a failed concurrent build can leave, the
+    upgrade changes nothing until its transaction commits, and then leaves
     exactly the two valid new indexes."""
     _at_column_revision()
     for step in steps:
@@ -476,27 +476,43 @@ def test_upgrade_converges_in_the_migration_transaction(
     _assert_new_indexes_only(engine)
 
 
-def test_upgrade_fails_cleanly_while_a_writer_holds_user_usage(
-    engine: Engine,
+@pytest.mark.parametrize(
+    ("start", "target"),
+    [
+        pytest.param(COLUMN_REVISION, INDEX_REVISION, id="upgrade"),
+        pytest.param(INDEX_REVISION, COLUMN_REVISION, id="downgrade"),
+    ],
+)
+def test_migration_fails_cleanly_while_a_writer_holds_user_usage(
+    engine: Engine, start: str, target: str
 ) -> None:
-    """A writer outlasts lock_timeout: the upgrade fails, its rollback leaves the
-    indexes as they were, and a rerun after the writer ends completes."""
+    """A writer outlasts lock_timeout: the upgrade or downgrade fails, its
+    rollback leaves the indexes as they were, and a rerun after the writer ends
+    completes."""
     _at_column_revision()
-    start = _dedup_indexes(engine)
-
-    with engine.connect() as writer:
-        writer.execute(text("LOCK TABLE user_usage IN ROW EXCLUSIVE MODE"))
-        with pytest.raises(DBAPIError, match="lock timeout"):
-            upgrade_postgres(
-                database="postgres", config_name="alembic", revision=INDEX_REVISION
-            )
-        writer.rollback()
-    assert _dedup_indexes(engine) == start
-
+    indexes = {COLUMN_REVISION: _dedup_indexes(engine)}
     upgrade_postgres(
         database="postgres", config_name="alembic", revision=INDEX_REVISION
     )
-    _assert_new_indexes_only(engine)
+    indexes[INDEX_REVISION] = _dedup_indexes(engine)
+    if start == COLUMN_REVISION:
+        downgrade_postgres(
+            database="postgres", config_name="alembic", revision=COLUMN_REVISION
+        )
+    migrate = upgrade_postgres if target == INDEX_REVISION else downgrade_postgres
+
+    with engine.connect() as writer:
+        # Without a lock_timeout the migration waits for the writer; the server
+        # then ends the writer, the migration completes, and the test fails.
+        writer.execute(text("SET idle_in_transaction_session_timeout = '30s'"))
+        writer.execute(text("LOCK TABLE user_usage IN ROW EXCLUSIVE MODE"))
+        with pytest.raises(DBAPIError, match="lock timeout"):
+            migrate(database="postgres", config_name="alembic", revision=target)
+        writer.rollback()
+    assert _dedup_indexes(engine) == indexes[start]
+
+    migrate(database="postgres", config_name="alembic", revision=target)
+    assert _dedup_indexes(engine) == indexes[target]
 
 
 def test_upgrade_reruns_after_a_failure_left_the_column_committed(
