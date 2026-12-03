@@ -73,7 +73,13 @@ import { createAgent, updateAgent } from "@/lib/agents/svc";
 import { AgentUpsertParameters } from "@/lib/agents/types";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
-import { draftFromLink, toIntegrationInput } from "@/lib/agents/integrations";
+import ToolArgumentOverridesSection from "@/sections/agents/ToolArgumentOverridesSection";
+import {
+  draftFromLink,
+  hasArgumentOverrideErrors,
+  toIntegrationInput,
+  type AgentIntegrationDraft,
+} from "@/lib/agents/integrations";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
@@ -648,6 +654,11 @@ export default function AgentEditorPage({
       ),
     replace_base_system_prompt: Yup.boolean(),
     reminders: Yup.string().optional(),
+    integrations: Yup.mixed<AgentIntegrationDraft[]>().test(
+      "argument-overrides-valid",
+      t("editor.argumentOverrides.invalid"),
+      (drafts) => !drafts || !hasArgumentOverrideErrors(drafts)
+    ),
   });
 
   async function handleSubmit(values: typeof initialValues) {
@@ -1507,6 +1518,13 @@ export default function AgentEditorPage({
                               {t("editor.advanced.reminders.description")}
                             </Text>
                           </Section>
+
+                          <ToolArgumentOverridesSection
+                            value={values.integrations}
+                            onChange={(integrations) =>
+                              setFieldValue("integrations", integrations)
+                            }
+                          />
                         </Section>
                       </Collapsible>
 

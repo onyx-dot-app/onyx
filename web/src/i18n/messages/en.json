@@ -10749,6 +10749,37 @@
         },
         "title": "Advanced Options"
       },
+      "argumentOverrides": {
+        "title": "Tool Argument Overrides",
+        "description": "Set an argument for the agent. The model does not see it. Use {example} to fill it from a chat request header.",
+        "add": {
+          "label": "Add override",
+          "disabledTooltip": "Add an integration with actions to the agent first."
+        },
+        "tool": {
+          "placeholder": "Select a tool",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "Select an argument"
+        },
+        "value": {
+          "ariaLabel": "Value",
+          "placeholder": "42 or {example}"
+        },
+        "remove": {
+          "ariaLabel": "Remove override"
+        },
+        "error": {
+          "argumentRequired": "Select an argument.",
+          "invalidPlaceholder": "Only {example} placeholders are allowed."
+        },
+        "warning": {
+          "actionUnavailable": "This action is no longer in the integration.",
+          "argumentUnavailable": "This action no longer has this argument."
+        },
+        "invalid": "Fix the tool argument overrides."
+      },
       "avatar": {
         "edit": {
           "label": "Edit"

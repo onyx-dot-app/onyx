@@ -87,6 +87,8 @@ export interface IntegrationAction {
   effective_admin_policy: PolicyValue;
   /** Onyx asks before each call of this action, so Allow has no effect. */
   always_asks: boolean;
+  /** The top-level argument names of the action's input schema, sorted. */
+  argument_names: string[];
 }
 
 /** One integration in `GET /integrations/agent-catalog`. */
