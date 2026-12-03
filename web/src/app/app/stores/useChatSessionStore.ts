@@ -224,6 +224,20 @@ interface ChatSessionStore {
   cleanupOldSessions: (maxSessions?: number) => void;
 }
 
+// The browser's pages come from its stream, so the browser is not stored
+function saveRightPanel(
+  sessionId: string,
+  rightPanel: ChatRightPanelState
+): void {
+  savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`, {
+    proportion: rightPanel.proportion,
+    mode: rightPanel.mode,
+    tabs: rightPanel.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
+    activeId: rightPanel.activeId,
+    history: rightPanel.history,
+  });
+}
+
 const createInitialSessionData = (
   sessionId: string,
   initialData?: Partial<ChatSessionData>
@@ -495,7 +509,8 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     const rightPanel = rightPanelReducer(session.rightPanel, action);
     if (rightPanel === session.rightPanel) return;
     get().updateSessionData(currentSessionId, { rightPanel });
-    // An incognito chat ends once left, so nothing of it is stored
+    // An incognito chat ends once left, so nothing of it is stored. A chat
+    // still loading stores its panel once its load says it is not incognito.
     if (
       session.incognito === false &&
       (rightPanel.proportion !== session.rightPanel.proportion ||
@@ -504,13 +519,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         rightPanel.activeId !== session.rightPanel.activeId ||
         rightPanel.history !== session.rightPanel.history)
     )
-      savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${currentSessionId}`, {
-        proportion: rightPanel.proportion,
-        mode: rightPanel.mode,
-        tabs: rightPanel.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
-        activeId: rightPanel.activeId,
-        history: rightPanel.history,
-      });
+      saveRightPanel(currentSessionId, rightPanel);
   },
 
   updateHasSentLocalUserMessage: (
@@ -677,6 +686,12 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
 
     if (existingSession) {
       get().updateSessionData(sessionId, initialData);
+      // Panel changes made while the chat loaded
+      if (
+        existingSession.incognito === undefined &&
+        initialData.incognito === false
+      )
+        saveRightPanel(sessionId, existingSession.rightPanel);
     } else {
       get().createSession(sessionId, initialData);
     }

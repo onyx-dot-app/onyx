@@ -186,6 +186,25 @@ describe("the right panel, per chat", () => {
     expect(panel("second")?.tabs).toEqual([]);
   });
 
+  test("a panel change made while the chat loads is stored once the load says it is not incognito", () => {
+    openChat("first");
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "showFiles",
+    });
+    reload();
+    // The reloaded chat restores its open panel before its load arrives
+    useChatSessionStore.getState().setCurrentSession("first");
+    expect(panel("first")?.mode).toBe("medium");
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "closePanel",
+    });
+    useChatSessionStore.getState().initializeSession("first");
+
+    reload();
+    useChatSessionStore.getState().setCurrentSession("first");
+    expect(panel("first")?.mode).toBe("closed");
+  });
+
   test("an incognito chat stores nothing, and other changes do not write storage", () => {
     const setItem = jest.spyOn(Storage.prototype, "setItem");
     try {

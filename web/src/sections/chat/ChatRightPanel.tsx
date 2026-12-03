@@ -86,6 +86,8 @@ interface ChatRightPanelProps {
   dispatch: (action: ChatRightPanelAction) => void;
   // The newest version of each artifact, newest artifact first
   files: PublishedFile[];
+  // False while the chat loads, before `files` holds its files
+  filesLoaded?: boolean;
   // The Sources tab's content; `hasSources` says whether it has any
   sources: ReactNode;
   hasSources: boolean;
@@ -114,6 +116,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   state,
   dispatch,
   files,
+  filesLoaded = true,
   sources,
   hasSources,
   reloadFiles,
@@ -280,6 +283,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   const { seenFileIds, seenInitialized } = state;
   useEffect(() => {
     if (
+      filesLoaded &&
       open &&
       shown !== RIGHT_PANEL_SOURCES_TAB &&
       !browser.shown &&
@@ -289,7 +293,15 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         type: "initializeSeen",
         fileIds: files.map((file) => file.file_id),
       });
-  }, [open, shown, browser.shown, seenInitialized, files, dispatch]);
+  }, [
+    filesLoaded,
+    open,
+    shown,
+    browser.shown,
+    seenInitialized,
+    files,
+    dispatch,
+  ]);
   // A shown file counts as seen, also a new version that its open tab
   // moves to
   const shownFileId = open ? shownFile?.file_id : undefined;
@@ -741,6 +753,11 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
   const state = useCurrentRightPanelState();
   const dispatch = useChatSessionStore.getState().updateCurrentRightPanel;
   const files = usePublishedFiles("current");
+  // A chat's load, or its creation in this tab, says whether it is incognito
+  const filesLoaded = useChatSessionStore(
+    (store) =>
+      store.sessions.get(store.currentSessionId ?? "")?.incognito !== undefined
+  );
   const { incognitoEnabled } = useIncognito();
   const browserAvailable =
     (useSettings().chat_browser_available ?? false) && !incognitoEnabled;
@@ -754,6 +771,7 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       state={state}
       dispatch={dispatch}
       files={files}
+      filesLoaded={filesLoaded}
       reloadFiles={reloadFiles}
       browserAvailable={browserAvailable}
     />
