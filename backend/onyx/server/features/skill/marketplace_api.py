@@ -247,7 +247,7 @@ def preview_marketplace(
         repository,
         None,
         PREVIEW_BUDGET,
-        {},
+        lambda _names: {},
         started=monotonic(),
     )
     # The generator holds the marketplace files only for the local entries.

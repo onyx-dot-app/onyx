@@ -1,7 +1,7 @@
 import gc
 import json
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from time import monotonic
 from typing import Any
@@ -14,6 +14,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
+from onyx.db import marketplace as db_marketplace
 from onyx.db.marketplace import MARKETPLACE_CHANGED_DURING_SYNC, CurrentSyncedPlugin
 from onyx.db.models import PluginSkill, PluginVersion, User, UserIntegrationPreference
 from onyx.db.plugin import lock_plugin
@@ -462,6 +463,56 @@ def test_remote_repositories_are_fetched_in_parallel_in_entry_order(
     ] == [(repo, "ok") for repo in repos]
 
 
+def test_a_sync_loads_stored_file_lists_per_batch_and_applies_only_the_changed(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner = users[0]
+    repos = [
+        f"repo-{index}" for index in range(reader.REMOTE_REPOSITORY_FETCH_WORKERS + 2)
+    ]
+    _push_remote_marketplace(fake_github, repos, pinned=set())
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    sync.sync_marketplace(marketplace.id, full=True)
+    changed = repos[-1]
+    fake_github.push(
+        _UPSTREAM, changed, {f"skills/{changed}/SKILL.md": skill_md(changed) + b"!"}
+    )
+    read_loads: list[list[str]] = []
+    apply_loads: list[list[str]] = []
+    for module, loads in ((sync, read_loads), (db_marketplace, apply_loads)):
+        real_get = module.get_synced_plugins
+
+        def get_synced_plugins(
+            marketplace_id: UUID,
+            names: Collection[str],
+            db_session: Session,
+            real_get: Callable[
+                [UUID, Collection[str], Session], dict[str, CurrentSyncedPlugin]
+            ] = real_get,
+            loads: list[list[str]] = loads,
+        ) -> dict[str, CurrentSyncedPlugin]:
+            loads.append(sorted(names))
+            return real_get(marketplace_id, names, db_session)
+
+        monkeypatch.setattr(module, "get_synced_plugins", get_synced_plugins)
+
+    result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert len(result.versioned) == 1
+    # Each fetch batch loads the file lists of its own entries only.
+    batch = reader.REMOTE_REPOSITORY_FETCH_WORKERS
+    assert read_loads == [sorted(repos[:batch]), sorted(repos[batch:])]
+    assert apply_loads == [[changed]]
+
+
 def test_remote_fetch_retries_github_errors(
     db_session: Session,
     users: tuple[User, User, User],
@@ -549,7 +600,7 @@ def test_a_slow_batch_renews_the_sync_lock(
                 repository,
                 adapter,
                 sync.SYNC_BUDGET,
-                {},
+                lambda _names: {},
                 heartbeat,
                 started=monotonic(),
             )
@@ -621,7 +672,7 @@ def test_the_marketplace_download_and_each_build_renew_the_sync_lock(
                 repository,
                 adapter,
                 sync.SYNC_BUDGET,
-                {},
+                lambda _names: {},
                 heartbeat,
                 started=monotonic(),
             )
@@ -1052,16 +1103,14 @@ def _slow_marketplace_download(
 def _slow_catalog_load(
     monkeypatch: pytest.MonkeyPatch, clock: list[float], seconds: float
 ) -> None:
-    real_list = sync.list_synced_plugins
+    real_ids = sync.synced_plugin_ids
 
-    def list_synced_plugins(
-        marketplace_id: UUID, db_session: Session
-    ) -> list[CurrentSyncedPlugin]:
-        plugins = real_list(marketplace_id, db_session)
+    def synced_plugin_ids(marketplace_id: UUID, db_session: Session) -> dict[str, UUID]:
+        plugin_ids = real_ids(marketplace_id, db_session)
         clock[0] += seconds
-        return plugins
+        return plugin_ids
 
-    monkeypatch.setattr(sync, "list_synced_plugins", list_synced_plugins)
+    monkeypatch.setattr(sync, "synced_plugin_ids", synced_plugin_ids)
 
 
 @pytest.mark.parametrize("slow_step", [_slow_catalog_load, _slow_marketplace_download])

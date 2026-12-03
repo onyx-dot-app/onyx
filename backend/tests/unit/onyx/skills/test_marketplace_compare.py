@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from uuid import UUID, uuid4
 
 from onyx.skills.marketplace.compare import (
@@ -8,9 +9,11 @@ from onyx.skills.marketplace.compare import (
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
     CurrentSyncedPlugin,
+    MarketplaceEntryResult,
     MarketplaceEntryStatus,
     MarketplaceReasonCode,
     ReadyEntry,
+    SyncPlan,
     UnsupportedPlugin,
 )
 from onyx.skills.models import PluginFileEntry
@@ -46,11 +49,24 @@ def _current(
     )
 
 
+def _plan(
+    entries: Sequence[
+        ReadyEntry | BlockedPlugin | UnsupportedPlugin | MarketplaceEntryResult
+    ],
+    current: Sequence[CurrentSyncedPlugin],
+) -> SyncPlan:
+    return plan_marketplace_sync(
+        entries,
+        {plugin.name: plugin.plugin_id for plugin in current},
+        {plugin.name: plugin for plugin in current},
+    )
+
+
 def test_new_changed_unchanged_and_moved() -> None:
     same = _current("same")
     changed = _current("changed")
     moved = _current("moved")
-    plan = plan_marketplace_sync(
+    plan = _plan(
         [
             _ready("same"),
             _ready("changed", "v2"),
@@ -68,20 +84,20 @@ def test_new_changed_unchanged_and_moved() -> None:
 
 def test_rename_deletes_the_old_plugin_and_adds_a_new_one() -> None:
     old = _current("old-name")
-    plan = plan_marketplace_sync([_ready("new-name")], [old])
+    plan = _plan([_ready("new-name")], [old])
     assert plan.delete_plugin_ids == [old.plugin_id]
     assert plan.create == ["new-name"]
 
 
 def test_entry_comes_back_as_a_new_plugin() -> None:
-    plan = plan_marketplace_sync([_ready("back")], [])
+    plan = _plan([_ready("back")], [])
     assert plan.create == ["back"]
 
 
 def test_blocked_and_unsupported_keep_their_plugins() -> None:
     blocked = _current("blocked")
     unsupported = _current("unsupported")
-    plan = plan_marketplace_sync(
+    plan = _plan(
         [
             BlockedPlugin(entry_key="blocked", path="blocked", reason="bad"),
             UnsupportedPlugin(entry_key="unsupported", reason="no"),
@@ -101,7 +117,7 @@ def test_blocked_and_unsupported_keep_their_plugins() -> None:
 
 def test_every_removed_entry_deletes_its_plugin() -> None:
     current = [_current(f"plugin-{index}") for index in range(10)]
-    plan = plan_marketplace_sync([_ready("plugin-0")], current)
+    plan = _plan([_ready("plugin-0")], current)
     assert plan.delete_plugin_ids == sorted(plugin.plugin_id for plugin in current[1:])
 
 
@@ -110,16 +126,12 @@ def test_a_version_with_no_file_list_gets_a_new_version() -> None:
     current = CurrentSyncedPlugin(
         plugin_id=plugin_id, name="tool", file_manifest=None, skill_paths=[]
     )
-    assert plan_marketplace_sync([_ready("tool")], [current]).add_version == {
-        "tool": plugin_id
-    }
+    assert _plan([_ready("tool")], [current]).add_version == {"tool": plugin_id}
 
 
 def test_equal_files_with_other_skills_get_a_new_version() -> None:
     current = _current("tool", skill_paths=["skills/a", "teams/eng/tdd"])
-    assert plan_marketplace_sync([_ready("tool")], [current]).add_version == {
-        "tool": current.plugin_id
-    }
+    assert _plan([_ready("tool")], [current]).add_version == {"tool": current.plugin_id}
 
 
 def test_needs_version() -> None:
@@ -149,9 +161,9 @@ def test_a_stored_result_keeps_its_result_and_its_plugin() -> None:
             )
         ),
     ]
-    plan = plan_marketplace_sync(kept, [plugin])
+    plan = _plan(kept, [plugin])
     assert (plan.create, plan.add_version, plan.delete_plugin_ids) == ([], {}, [])
     assert plan.results == kept
 
     # A ready entry whose plugin is gone needs a bundle the sync did not store.
-    assert plan_marketplace_sync(kept, []).create == ["ready"]
+    assert _plan(kept, []).create == ["ready"]

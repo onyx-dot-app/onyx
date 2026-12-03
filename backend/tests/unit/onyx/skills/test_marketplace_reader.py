@@ -1,23 +1,31 @@
+import gc
 import json
+import weakref
+from collections.abc import Sequence
 from time import monotonic
+from uuid import uuid4
 
 import pytest
+from pydantic import JsonValue
 
 from onyx.skills.bundle import DEFAULT_PER_FILE_MAX_BYTES, open_bundle_zip
 from onyx.skills.ingest_from_github import RepositoryArchive
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
     CompleteMarketplace,
+    CurrentSyncedPlugin,
     FailedMarketplace,
     GitHubRepoSource,
     LocalPlugin,
     MarketplaceReasonCode,
     ReadBudget,
+    ReadyEntry,
     ReadyPlugin,
     RemotePlugin,
     UnsupportedPlugin,
 )
 from onyx.skills.marketplace.reader import (
+    LOCAL_COMPARE_BATCH,
     build_entries,
     build_entry_bundle,
     read_marketplace,
@@ -523,12 +531,64 @@ def test_empty_files_use_up_the_read_budget() -> None:
             RepositoryArchive(files=files),
             None,
             ReadBudget(max_bytes=20_000, seconds=60),
-            {},
+            lambda _names: {},
             started=monotonic(),
         )
     )
 
     assert [type(entry) for entry in built] == [ReadyPlugin, LocalPlugin, LocalPlugin]
+
+
+def test_the_read_holds_the_stored_plugins_of_one_batch_at_a_time() -> None:
+    names = [f"p{index}" for index in range(2 * LOCAL_COMPARE_BATCH + 5)]
+    entries: list[dict[str, JsonValue]] = [
+        {"name": name, "source": f"./{name}"} for name in names
+    ]
+    files = {CLAUDE: catalog(*entries)}
+    for name in names:
+        files[f"{name}/skills/{name}/SKILL.md"] = skill_md(name)
+    stored = {
+        entry.entry_key: CurrentSyncedPlugin(
+            plugin_id=uuid4(),
+            name=entry.entry_key,
+            file_manifest=entry.file_manifest,
+            skill_paths=entry.skill_paths,
+        )
+        for entry in _complete(files)
+        if isinstance(entry, ReadyPlugin)
+    }
+    files["p1/skills/p1/SKILL.md"] += b"changed"
+    read = read_marketplace(files, None)
+    assert isinstance(read, CompleteMarketplace), read
+    loaded: list[weakref.ref[CurrentSyncedPlugin]] = []
+    peak = 0
+
+    def load_current(keys: Sequence[str]) -> dict[str, CurrentSyncedPlugin]:
+        nonlocal peak
+        gc.collect()
+        batch = {key: stored[key].model_copy() for key in keys}
+        loaded.extend(weakref.ref(plugin) for plugin in batch.values())
+        peak = max(peak, sum(ref() is not None for ref in loaded))
+        return batch
+
+    built = list(
+        build_entries(
+            read.entries,
+            RepositoryArchive(files=files),
+            None,
+            ReadBudget(max_bytes=10**9, seconds=60),
+            load_current,
+            started=monotonic(),
+        )
+    )
+
+    assert len(loaded) == len(names)
+    assert peak == LOCAL_COMPARE_BATCH
+    assert [entry.entry_key for entry in built] == names
+    assert [entry.entry_key for entry in built if isinstance(entry, ReadyPlugin)] == [
+        "p1"
+    ]
+    assert all(isinstance(entry, ReadyEntry | ReadyPlugin) for entry in built)
 
 
 def test_plugin_root_folder() -> None:

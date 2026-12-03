@@ -76,6 +76,8 @@ _GIT_SOURCE_KINDS: Final = frozenset({"github", "url", "git-subdir"})
 REMOTE_REPOSITORY_FETCH_WORKERS: Final = 4
 # How often a running download renews the caller's lock.
 HEARTBEAT_SECONDS: Final = 30.0
+# Local entries whose stored plugins are loaded at once for the comparison.
+LOCAL_COMPARE_BATCH: Final = 32
 
 BuiltEntry = ReadyPlugin | BlockedPlugin | UnsupportedPlugin
 Heartbeat = Callable[[], None]
@@ -481,16 +483,18 @@ def build_entries(
     repository: RepositoryArchive,
     adapter: GitHubMarketplaceAdapter | None,
     budget: ReadBudget,
-    current: Mapping[str, CurrentSyncedPlugin],
+    load_current: Callable[[Sequence[str]], Mapping[str, CurrentSyncedPlugin]],
     heartbeat: Heartbeat = no_heartbeat,
     *,
     started: float,
 ) -> Iterator[BuiltEntry | ReadyEntry | LocalPlugin | RemotePlugin]:
     """Yields each entry as it is built, so the caller holds one bundle and
-    one fetch batch at a time. A ready bundle that ``current`` already holds
-    comes back as a ReadyEntry without bytes. A local or remote entry that
-    comes back unbuilt was deferred: the read stopped before it, at the first
-    ready bundle new to ``current`` that would pass ``budget.max_bytes``, or
+    one fetch batch at a time. ``load_current`` loads the stored plugins of
+    each fetch batch, or of up to LOCAL_COMPARE_BATCH local entries, and the
+    read drops them after the batch. A ready bundle that its stored plugin
+    already holds comes back as a ReadyEntry without bytes. A local or remote
+    entry that comes back unbuilt was deferred: the read stopped before it, at
+    the first new ready bundle that would pass ``budget.max_bytes``, or
     ``budget.seconds`` after the ``monotonic`` time ``started``. A fetch
     batch that started in time is built until ``budget.build_seconds`` after
     ``started``. Every later local or remote entry is deferred too.
@@ -511,7 +515,9 @@ def build_entries(
         stopped = stopped or monotonic() > deadline
         return stopped
 
-    def admit(built: BuiltEntry) -> BuiltEntry | ReadyEntry | None:
+    def admit(
+        built: BuiltEntry, current: Mapping[str, CurrentSyncedPlugin]
+    ) -> BuiltEntry | ReadyEntry | None:
         nonlocal spent, stopped
         heartbeat()
         if not isinstance(built, ReadyPlugin):
@@ -534,14 +540,27 @@ def build_entries(
         return built
 
     by_repository: dict[GitHubRepoSource, list[RemotePlugin]] = {}
+    in_repository: list[MarketplaceEntry] = []
     for entry in entries:
         if isinstance(entry, RemotePlugin):
             by_repository.setdefault(
                 entry.source.model_copy(update={"path": None}), []
             ).append(entry)
-        elif not isinstance(entry, LocalPlugin) or out_of_budget():
-            yield entry
         else:
+            in_repository.append(entry)
+    for start in range(0, len(in_repository), LOCAL_COMPARE_BATCH):
+        chunk = in_repository[start : start + LOCAL_COMPARE_BATCH]
+        current = (
+            {}
+            if out_of_budget()
+            else load_current(
+                [entry.entry_key for entry in chunk if isinstance(entry, LocalPlugin)]
+            )
+        )
+        for entry in chunk:
+            if not isinstance(entry, LocalPlugin) or out_of_budget():
+                yield entry
+                continue
             heartbeat()
             yield (
                 admit(
@@ -552,10 +571,12 @@ def build_entries(
                         entry.entry_key,
                         repository.links,
                         listed_skills_only=entry.listed_skills_only,
-                    )
+                    ),
+                    current,
                 )
                 or entry
             )
+        del current
     del repository
     groups = list(by_repository.items())
     for start in range(0, len(groups), REMOTE_REPOSITORY_FETCH_WORKERS):
@@ -564,6 +585,9 @@ def build_entries(
             yield from (remote for _, group in batch for remote in group)
             continue
         heartbeat()
+        current = load_current(
+            [remote.entry_key for _, group in batch for remote in group]
+        )
         archives = run_calls_in_parallel(
             [partial(_fetch_remote, adapter, source) for source, _ in batch],
             max_workers=REMOTE_REPOSITORY_FETCH_WORKERS,
@@ -593,8 +617,10 @@ def build_entries(
                             remote.entry_key,
                             files.links,
                             listed_skills_only=False,
-                        )
+                        ),
+                        current,
                     )
                     or remote
                 )
             del files
+        del current

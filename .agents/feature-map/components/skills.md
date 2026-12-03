@@ -991,10 +991,13 @@ the app from the same rule
     caller holds one bundle, and yields a local or remote entry unbuilt when
     it deferred it. It reads local entries, then remote ones by repository,
     each in catalog order, within one `ReadBudget` (`max_bytes`, `seconds`).
-    A ready bundle that is new to the caller's current plugins
+    The caller gives a loader of its stored plugins with their file lists;
+    the read loads them for each fetch batch, or for up to
+    `LOCAL_COMPARE_BATCH` local entries, and drops them after the batch.
+    A ready bundle that is new to its stored plugin
     (`needs_version`) costs its unpacked bytes plus a ZIP file record
-    (`ZIP_FILE_RECORD_BYTES` and the path) for each file; one that the caller holds
-    comes back as a `ReadyEntry` without bytes. The read stops at the first
+    (`ZIP_FILE_RECORD_BYTES` and the path) for each file; one that the
+    stored plugin holds comes back as a `ReadyEntry` without bytes. The read stops at the first
     bundle that would exceed `max_bytes`, or `seconds` after the `started`
     time that the caller gives: no later entry is built and no new fetch
     batch starts (a batch that started in time is built until
@@ -1006,10 +1009,15 @@ the app from the same rule
     `SYNC_APPLY_RESERVE_SECONDS` before `SYNC_MAX_SECONDS` to leave time
     for the apply), all from the start of the run, so the
     marketplace download counts, and stores each new or changed bundle as it
-    comes. Each entry keeps a `ReadyEntry`, and each stored bundle a
-    `PluginVersionContent`: file lists of paths and sizes, and the stored
-    skill text, which `SKILL_WRITE_MAX_BYTES` bounds per run. Only these
-    records grow with the marketplace. A deferred entry, changed or not, is
+    comes. For the whole catalog, the run holds the parsed entries, the
+    results of the last run, the name and id of each plugin
+    (`db/marketplace.py:synced_plugin_ids`), and one result per entry; these
+    grow with the marketplace. It holds stored file lists
+    (`get_synced_plugins`) for one batch at a time, and keeps only the
+    result of an unchanged ready entry. Each stored bundle keeps a
+    `ReadyEntry` with its file list and a `PluginVersionContent` with its
+    skill text; `SKILL_WRITE_MAX_BYTES` bounds them per run, because the
+    budget charges each file. A deferred entry, changed or not, is
     blocked with `SYNC_LIMIT` and keeps its plugin. The database is the only
     record of progress: every run writes its commit and one result per
     entry. A run that is not `full` keeps, unread, each entry whose stored
@@ -1020,20 +1028,25 @@ the app from the same rule
     `MarketplaceEntryResult` as it is and keeps its plugin; a kept ready entry
     whose plugin is gone needs a bundle that the run did not store.
     `request_marketplace_sync` (add, Sync now, login replacement) queues a
-    `full` run, which reads every entry, because a remote that tracks a
-    branch can change at the same commit. A run that deferred entries and
-    built or fetched at least one (`MarketplaceSyncResult.more_to_store`;
-    entries that the manifest settled do not count) queues the next
-    run, with `full=False`, before it releases the lock, so the marketplace
-    reads as syncing between runs; `run_marketplace_sync` sends it to a
-    worker, or in Onyx Lite runs it in the same background task. A run that
-    read no entry ends the chain, and its entries show `SYNC_LIMIT`. Only the
-    lock owner queues the next run. A
-    failed send records `SYNC_CONTINUE_FAILED_ERROR` as `last_error`. Then
-    `db/marketplace.py:apply_marketplace_sync__no_commit` compares again under
-    the marketplace row lock and writes all in one transaction; a change that
-    the read did not store (a plugin deleted meanwhile) fails the sync with
-    `MARKETPLACE_CHANGED_DURING_SYNC`. A failed read of the marketplace
+    `full` run, which makes every entry eligible for the read within
+    `SYNC_BUDGET`, because a remote that tracks a branch can change at the
+    same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
+    compares again under the marketplace row lock and writes all in one
+    transaction. It loads the file lists only of the plugins with a stored
+    bundle, and uses plugin names and ids for the other entries and for
+    deletions. A change that the read did not store (a plugin deleted
+    meanwhile) fails the sync with `MARKETPLACE_CHANGED_DURING_SYNC`. After
+    the commit, a run queues the next run when it deferred at least one, but
+    not all, of the local and remote entries it had to read
+    (`0 < deferred < to_read`, `MarketplaceSyncResult.more_to_store`; entries
+    that the manifest settled count in neither). A run that read none of
+    them ends the chain, and its entries show `SYNC_LIMIT`. This includes a
+    run whose only entries to read were in a fetch batch that finished past
+    `build_seconds`, because that batch defers its entries. The next run, with `full=False`, is queued before the run
+    releases the lock, so the marketplace reads as syncing between runs;
+    `run_marketplace_sync` then sends it to a worker, or in Onyx Lite runs it
+    in the same background task. Only the lock owner queues the next run. A
+    failed send records `SYNC_CONTINUE_FAILED_ERROR` as `last_error`. A failed read of the marketplace
     repository only sets `last_error`; a remote repository that GitHub
     refuses blocks only its entries. Any failure before the commit deletes the stored
     bundles. One sync runs at a time per

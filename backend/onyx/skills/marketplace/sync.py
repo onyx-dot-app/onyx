@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from time import monotonic
 from typing import Final
 from uuid import UUID
@@ -16,8 +17,9 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.marketplace import (
     apply_marketplace_sync__no_commit,
     get_github_marketplace,
-    list_synced_plugins,
+    get_synced_plugins,
     record_marketplace_error__no_commit,
+    synced_plugin_ids,
 )
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -27,9 +29,11 @@ from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.github_auth import github_authorization_for
 from onyx.skills.ingest import store_version_content
 from onyx.skills.limits import SKILL_WRITE_MAX_BYTES
+from onyx.skills.marketplace.compare import entry_result
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
     CompleteMarketplace,
+    CurrentSyncedPlugin,
     LocalPlugin,
     MarketplaceEntryResult,
     MarketplaceEntryStatus,
@@ -127,10 +131,7 @@ def sync_marketplace(
         authorization = github_authorization_for(login_user.id, db_session)
         config = marketplace_config(marketplace)
         adapter = GitHubMarketplaceAdapter(config, authorization)
-        current = {
-            plugin.name: plugin
-            for plugin in list_synced_plugins(marketplace_id, db_session)
-        }
+        plugin_ids = synced_plugin_ids(marketplace_id, db_session)
         stored_revision = marketplace.last_synced_revision
         previous = [
             MarketplaceEntryResult.model_validate(item)
@@ -167,26 +168,42 @@ def sync_marketplace(
                 for result in previous
                 if result.reason_code != MarketplaceReasonCode.SYNC_LIMIT
                 and (
-                    result.status != MarketplaceEntryStatus.OK or result.key in current
+                    result.status != MarketplaceEntryStatus.OK
+                    or result.key in plugin_ids
                 )
             }
         )
         pending = [entry for entry in read.entries if entry.entry_key not in kept]
+
+        def load_current(names: Sequence[str]) -> dict[str, CurrentSyncedPlugin]:
+            stored = [name for name in names if name in plugin_ids]
+            if not stored:
+                return {}
+            with get_session_with_current_tenant() as db_session:
+                return get_synced_plugins(marketplace_id, stored, db_session)
+
         built_entries = build_entries(
             pending,
             repository,
             adapter,
             SYNC_BUDGET,
-            current,
+            load_current,
             heartbeat,
             started=started,
         )
         # The generator holds the marketplace files only for the local entries.
         del repository
         file_store = get_default_file_store()
-        resolved: dict[str, ReadyEntry | BlockedPlugin | UnsupportedPlugin] = {}
+        resolved: dict[
+            str,
+            ReadyEntry | BlockedPlugin | UnsupportedPlugin | MarketplaceEntryResult,
+        ] = {}
         for built in built_entries:
             key = built.entry_key
+            if isinstance(built, ReadyEntry):
+                # Unchanged, so the apply needs only its result, not its files.
+                resolved[key] = entry_result(built)
+                continue
             if isinstance(built, LocalPlugin | RemotePlugin):
                 resolved[key] = BlockedPlugin(
                     entry_key=key,

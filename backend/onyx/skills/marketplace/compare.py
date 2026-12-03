@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 from onyx.skills.marketplace.models import (
@@ -57,34 +57,39 @@ def plan_marketplace_sync(
     entries: Sequence[
         ReadyEntry | BlockedPlugin | UnsupportedPlugin | MarketplaceEntryResult
     ],
-    current: Sequence[CurrentSyncedPlugin],
+    plugin_ids: Mapping[str, UUID],
+    current: Mapping[str, CurrentSyncedPlugin],
 ) -> SyncPlan:
-    """A blocked or not supported entry keeps its plugin; only an entry that left
-    the repository deletes one. A stored result is an entry the sync did not
-    read again: it keeps its result and its plugin. A ready one whose plugin is
-    gone needs a bundle that the sync did not store."""
-    by_name = {plugin.name: plugin for plugin in current}
+    """``plugin_ids`` holds every synced plugin by name, and ``current`` the
+    plugins of the ready entries. A blocked or not supported entry keeps its
+    plugin; only an entry that left the repository deletes one. A stored
+    result is an entry the sync did not read again: it keeps its result and
+    its plugin. A ready one whose plugin is gone needs a bundle that the sync
+    did not store."""
     results = [entry_result(entry) for entry in entries]
     present = {result.key for result in results}
     create: list[str] = []
     add_version: dict[str, UUID] = {}
     for entry in entries:
         if isinstance(entry, MarketplaceEntryResult):
-            if entry.status == MarketplaceEntryStatus.OK and entry.key not in by_name:
+            if (
+                entry.status == MarketplaceEntryStatus.OK
+                and entry.key not in plugin_ids
+            ):
                 create.append(entry.key)
             continue
         if not isinstance(entry, ReadyEntry):
             continue
-        plugin = by_name.get(entry.entry_key)
-        if plugin is None:
+        plugin_id = plugin_ids.get(entry.entry_key)
+        if plugin_id is None:
             create.append(entry.entry_key)
-        elif needs_version(entry, plugin):
-            add_version[entry.entry_key] = plugin.plugin_id
+        elif needs_version(entry, current.get(entry.entry_key)):
+            add_version[entry.entry_key] = plugin_id
     return SyncPlan(
         create=create,
         add_version=add_version,
         delete_plugin_ids=sorted(
-            plugin.plugin_id for plugin in current if plugin.name not in present
+            plugin_id for name, plugin_id in plugin_ids.items() if name not in present
         ),
         results=results,
     )
