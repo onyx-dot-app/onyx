@@ -8,11 +8,10 @@ leaves the table as it was."""
 
 import importlib.util
 import logging
-import threading
 from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Literal, get_args
 
 import pytest
@@ -292,28 +291,31 @@ def test_migration_waits_for_a_writer_that_holds_index_attempt_errors_briefly(
 ) -> None:
     """A writer holds the table past one lock_timeout but ends within the
     wait budget: the upgrade or downgrade retries and completes."""
-    run = _locked_migration(engine, file_name, direction, monkeypatch, 20)
+    run = _locked_migration(engine, file_name, direction, monkeypatch, 3)
     caplog.set_level(logging.WARNING, logger=migration_lock_wait.logger.name)
 
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text("LOCK TABLE index_attempt_errors IN ROW EXCLUSIVE MODE"))
-        # Ends the writer after several lock timeouts, well inside the budget.
-        release = threading.Timer(0.5, writer.rollback)
-        release.start()
-        try:
-            # Bounds the wait of a migration that has no lock timeout.
-            conn.execute(text("SET statement_timeout = '10s'"))
-            lock_timeout = conn.execute(text("SHOW lock_timeout")).scalar_one()
-            with Operations.context(MigrationContext.configure(conn)):
-                run()
-            assert conn.execute(text("SHOW lock_timeout")).scalar_one() == lock_timeout
-            conn.commit()
-        finally:
-            release.join()
+        # The writer ends during the delay after the first lock timeout.
+        monkeypatch.setattr(
+            migration_lock_wait,
+            "time",
+            SimpleNamespace(sleep=lambda _: writer.rollback()),
+        )
+        # Bounds the wait of a migration that has no lock timeout.
+        conn.execute(text("SET statement_timeout = '10s'"))
+        lock_timeout = conn.execute(text("SHOW lock_timeout")).scalar_one()
+        with Operations.context(MigrationContext.configure(conn)):
+            run()
+        assert conn.execute(text("SHOW lock_timeout")).scalar_one() == lock_timeout
+        conn.commit()
 
-    assert _lock_retries(caplog) >= 1
-    names = [name for name, _, _ in _state(engine)[0]]
+    assert _lock_retries(caplog) == 1
+    indexes, columns = _state(engine)
+    names = [name for name, _, _ in indexes]
     assert (INDEX_NAMES[file_name] in names) == (direction == "upgrade")
+    if file_name == RESOLUTION_FILE:
+        assert columns == (sorted(RESOLUTION_COLUMNS) if direction == "upgrade" else [])
 
 
 @pytest.mark.parametrize("direction", get_args(Direction))

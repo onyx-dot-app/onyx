@@ -17,7 +17,7 @@ an admin who resolves a run's errors also writes. The table is small on most
 deployments. At 3M rows, the build blocks these writes for a few seconds.
 The build waits only for transactions that lock this table, so it does not
 wait for transactions in other schemas, and a failure rolls back every
-change of the attempt. The build runs with a short lock_timeout, so the
+change of the migration run. The build runs with a short lock_timeout, so the
 pipeline's writes do not queue long behind a waiting build. A timed-out
 attempt rolls back to its savepoint and runs again, so a writer that holds
 the table for a few seconds, such as a worker that the deploy has not
