@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import * as yup from "yup";
 import {
   ChatState,
   RegenerationState,
@@ -227,6 +228,26 @@ interface ChatSessionStore {
   cleanupOldSessions: (maxSessions?: number) => void;
 }
 
+// A file tab in session storage
+const storedFileTabSchema = yup.object({
+  pinned: yup.boolean().defined(),
+  file: yup
+    .object({
+      file_id: yup.string().defined(),
+      name: yup.string().defined(),
+      title: yup.string().nullable().defined(),
+      path: yup.string().defined(),
+      display_path: yup.string().defined(),
+      size: yup.number().defined(),
+      mime_type: yup.string().defined(),
+      artifact_id: yup.string().nullable().defined(),
+      version: yup.number().nullable().defined(),
+      chat_id: yup.string().nullable(),
+      thumbnail_file_id: yup.string().nullable().defined(),
+    })
+    .defined(),
+});
+
 const createInitialSessionData = (
   sessionId: string,
   initialData?: Partial<ChatSessionData>
@@ -259,73 +280,17 @@ const createInitialSessionData = (
           stored.proportion < 1
             ? stored.proportion
             : INITIAL_RIGHT_PANEL.proportion;
-        const stringOrNull = (value: unknown): value is string | null =>
-          value === null || typeof value === "string";
         const tabs = (
           "tabs" in stored && Array.isArray(stored.tabs) ? stored.tabs : []
         )
           // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Parses untrusted browser storage at the I/O boundary.
-          .flatMap((tab: unknown): ChatPanelTab[] => {
-            if (
-              tab === RIGHT_PANEL_FILES_TAB ||
-              tab === RIGHT_PANEL_SOURCES_TAB
-            )
-              return [tab];
-            if (
-              typeof tab !== "object" ||
-              tab === null ||
-              !("pinned" in tab) ||
-              typeof tab.pinned !== "boolean" ||
-              !("file" in tab) ||
-              typeof tab.file !== "object" ||
-              tab.file === null
-            )
-              return [];
-            const { pinned, file } = tab;
-            return "file_id" in file &&
-              typeof file.file_id === "string" &&
-              "name" in file &&
-              typeof file.name === "string" &&
-              "title" in file &&
-              stringOrNull(file.title) &&
-              "path" in file &&
-              typeof file.path === "string" &&
-              "display_path" in file &&
-              typeof file.display_path === "string" &&
-              "size" in file &&
-              typeof file.size === "number" &&
-              "mime_type" in file &&
-              typeof file.mime_type === "string" &&
-              "artifact_id" in file &&
-              stringOrNull(file.artifact_id) &&
-              "version" in file &&
-              (file.version === null || typeof file.version === "number") &&
-              "thumbnail_file_id" in file &&
-              stringOrNull(file.thumbnail_file_id) &&
-              (!("chat_id" in file) || stringOrNull(file.chat_id))
-              ? [
-                  {
-                    pinned,
-                    file: {
-                      file_id: file.file_id,
-                      name: file.name,
-                      title: file.title,
-                      path: file.path,
-                      display_path: file.display_path,
-                      size: file.size,
-                      mime_type: file.mime_type,
-                      artifact_id: file.artifact_id,
-                      version: file.version,
-                      thumbnail_file_id: file.thumbnail_file_id,
-                      chat_id:
-                        "chat_id" in file && stringOrNull(file.chat_id)
-                          ? file.chat_id
-                          : null,
-                    },
-                  },
-                ]
-              : [];
-          });
+          .flatMap((tab: unknown): ChatPanelTab[] =>
+            tab === RIGHT_PANEL_FILES_TAB ||
+            tab === RIGHT_PANEL_SOURCES_TAB ||
+            storedFileTabSchema.isValidSync(tab, { strict: true })
+              ? [tab]
+              : []
+          );
         const tabIds = tabs.map((tab) =>
           typeof tab === "string" ? tab : rightPanelFileTab(tab.file)
         );
@@ -612,13 +577,14 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     const rightPanel = rightPanelReducer(session.rightPanel, action);
     if (rightPanel === session.rightPanel) return;
     get().updateSessionData(currentSessionId, { rightPanel });
-    const previous = session.rightPanel;
+    // An incognito chat ends once left, so nothing of it is stored
     if (
-      rightPanel.proportion !== previous.proportion ||
-      rightPanel.mode !== previous.mode ||
-      rightPanel.tabs !== previous.tabs ||
-      rightPanel.activeId !== previous.activeId ||
-      rightPanel.history !== previous.history
+      session.incognito === false &&
+      (rightPanel.proportion !== session.rightPanel.proportion ||
+        rightPanel.mode !== session.rightPanel.mode ||
+        rightPanel.tabs !== session.rightPanel.tabs ||
+        rightPanel.activeId !== session.rightPanel.activeId ||
+        rightPanel.history !== session.rightPanel.history)
     )
       savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${currentSessionId}`, {
         proportion: rightPanel.proportion,

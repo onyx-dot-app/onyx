@@ -32,7 +32,9 @@ function panel(sessionId: string) {
 
 function openChat(sessionId: string) {
   if (!useChatSessionStore.getState().sessions.has(sessionId))
-    useChatSessionStore.getState().createSession(sessionId);
+    useChatSessionStore.getState().createSession(sessionId, {
+      incognito: false,
+    });
   useChatSessionStore.setState({ currentSessionId: sessionId });
 }
 
@@ -185,6 +187,30 @@ describe("the right panel, per chat", () => {
     openChat("second");
     expect(panel("second")?.mode).toBe("closed");
     expect(panel("second")?.tabs).toEqual([]);
+  });
+
+  test("an incognito chat stores nothing, and other changes do not write storage", () => {
+    const setItem = jest.spyOn(Storage.prototype, "setItem");
+    try {
+      useChatSessionStore
+        .getState()
+        .createSession("private", { incognito: true });
+      openChat("private");
+      const store = useChatSessionStore.getState();
+      store.updateCurrentRightPanel({ type: "showFiles" });
+      store.updateCurrentRightPanel({ type: "setProportion", proportion: 0.7 });
+      expect(setItem).not.toHaveBeenCalled();
+
+      openChat("first");
+      store.updateCurrentRightPanel({ type: "showFiles" });
+      expect(setItem).toHaveBeenCalledTimes(1);
+      store.updateCurrentRightPanel({ type: "setSearch", search: "q" });
+      store.updateCurrentRightPanel({ type: "markSeen", fileId: "a" });
+      store.updateSessionData("first", { submittedMessage: "hello" });
+      expect(setItem).toHaveBeenCalledTimes(1);
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   test("malformed storage falls back to the initial panel, keeping what is valid", () => {
