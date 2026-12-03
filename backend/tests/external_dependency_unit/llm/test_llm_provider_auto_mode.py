@@ -320,19 +320,19 @@ _SERVICE = "onyx.llm.well_known_providers.auto_update_service"
 @pytest.fixture
 def restore_chat_default(db_session: Session) -> Generator[None, None, None]:
     """Put the tenant's chat default back after a test that changes it:
-    update_default_model clears every other provider's chat default."""
-    previous = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    set_role_model moves the tenant's chat default."""
+    previous = fetch_role_model(db_session, ModelRole.CHAT)
     previous_default = (
         (previous.llm_provider_id, previous.name) if previous is not None else None
     )
     yield
     db_session.rollback()
     if previous_default is not None:
-        update_default_model(
+        set_role_model(
             db_session=db_session,
             provider_id=previous_default[0],
-            model=previous_default[1],
-            flow_type=LLMModelFlowType.CHAT,
+            model_name=previous_default[1],
+            role=ModelRole.CHAT,
         )
 
 
@@ -397,17 +397,17 @@ def test_playground_sync_replaces_a_chat_default_the_rule_no_longer_offers(
         is_auto_mode=True,
         models={"gpt-pricey": True, "gpt-cheap": True},
     )
-    update_default_model(
+    set_role_model(
         db_session=db_session,
         provider_id=provider.id,
-        model="gpt-pricey",
-        flow_type=LLMModelFlowType.CHAT,
+        model_name="gpt-pricey",
+        role=ModelRole.CHAT,
     )
     _sync_with_catalog(["gpt-pricey", "gpt-cheap"])
 
     _sync_on_playground(["gpt-pricey", "gpt-cheap"], {"gpt-cheap"}, "gpt-cheap")
 
-    default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    default_model = fetch_role_model(db_session, ModelRole.CHAT)
     assert default_model is not None
     assert default_model.llm_provider_id == provider.id
     assert default_model.name == "gpt-cheap"
@@ -449,17 +449,17 @@ def test_playground_sync_keeps_a_retired_model_hidden(
         is_auto_mode=True,
         models={"gpt-a": True, "gpt-retired": True},
     )
-    update_default_model(
+    set_role_model(
         db_session=db_session,
         provider_id=provider.id,
-        model="gpt-retired",
-        flow_type=LLMModelFlowType.CHAT,
+        model_name="gpt-retired",
+        role=ModelRole.CHAT,
     )
     _sync_with_catalog(["gpt-a", "gpt-retired"])
 
     _sync_on_playground(["gpt-a"], {"gpt-a", "gpt-retired"}, "gpt-a")
 
-    default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    default_model = fetch_role_model(db_session, ModelRole.CHAT)
     assert default_model is not None
     assert default_model.name == "gpt-a"
     assert _visibility(db_session, provider_name) == {
@@ -490,11 +490,11 @@ def test_playground_sync_takes_a_replacement_default_from_another_provider(
         models={"claude-cheap": True},
     )
     try:
-        update_default_model(
+        set_role_model(
             db_session=db_session,
             provider_id=provider.id,
-            model="gpt-pricey",
-            flow_type=LLMModelFlowType.CHAT,
+            model_name="gpt-pricey",
+            role=ModelRole.CHAT,
         )
         catalogs = {
             LlmProviderNames.OPENAI: ["gpt-pricey"],
@@ -519,7 +519,7 @@ def test_playground_sync_takes_a_replacement_default_from_another_provider(
         ):
             sync_auto_update_providers()
 
-        default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+        default_model = fetch_role_model(db_session, ModelRole.CHAT)
         assert default_model is not None
         assert default_model.llm_provider_id == other.id
         assert default_model.name == "claude-cheap"
@@ -644,11 +644,11 @@ def test_playground_sync_replaces_a_chat_default_only_with_a_chat_model(
             db_session.delete(flow)
         db_session.commit()
         db_session.expire_all()
-        update_default_model(
+        set_role_model(
             db_session=db_session,
             provider_id=provider.id,
-            model="gpt-pricey",
-            flow_type=LLMModelFlowType.CHAT,
+            model_name="gpt-pricey",
+            role=ModelRole.CHAT,
         )
         catalogs = {
             LlmProviderNames.OPENAI: ["gpt-pricey"],
@@ -673,7 +673,7 @@ def test_playground_sync_replaces_a_chat_default_only_with_a_chat_model(
         ):
             sync_auto_update_providers()
 
-        default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+        default_model = fetch_role_model(db_session, ModelRole.CHAT)
         assert default_model is not None
         assert (default_model.llm_provider_id, default_model.name) == (
             other.id,
