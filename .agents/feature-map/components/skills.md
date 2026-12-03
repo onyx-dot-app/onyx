@@ -1000,7 +1000,20 @@ the app from the same rule
     repositories without a GitHub login and
     `REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN` (200) with one
     (`skills/marketplace/provider.py`); entries past it are blocked with a
-    `MarketplaceReasonCode`, and the web shows one note for them. A plugin
+    `MarketplaceReasonCode`, and the web shows one note for them. A remote
+    repository downloads from codeload by its `sha`, its `ref` or `HEAD`,
+    which does not count against GitHub's API limit; when a login exists, any
+    repository that codeload refuses uses the logged-in `/tarball` API.
+    `utils/github.py:_with_github_retries` runs each whole GitHub operation
+    (a lookup, or an archive download with its login fallback and body read) again after a transient failure: 429,
+    500, 502, 503, 504, a rate-limited 403, a lost connection or an
+    interrupted read. It runs an operation at most `GITHUB_MAX_RETRIES` + 1
+    times and waits from Retry-After, the rate limit reset when no quota
+    remains, or backoff, each with jitter and a floor. A rate limit with neither
+    header, or one that asks for a wait over `GITHUB_RETRY_MAX_WAIT_SECONDS`,
+    gives the rate-limit error at once; TLS failures and other 4xx answers
+    are not retried. A failed anonymous request goes to the logged-in request
+    at once when a login exists. A plugin
     with only commands, agents or hooks is not supported with
     `SKILLS_AND_MCP_ONLY`. The web translates `reason_code` and keeps
     `reason` as the fallback (`lib/marketplaces/hooks.ts:useMarketplaceCopy`).

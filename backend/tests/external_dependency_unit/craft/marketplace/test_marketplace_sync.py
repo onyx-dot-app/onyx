@@ -13,7 +13,8 @@ from onyx.skills.marketplace.models import (
     MarketplaceSyncResult,
     MarketplaceSyncStatus,
 )
-from tests.external_dependency_unit.craft.fake_github import FakeGitHub
+from onyx.utils import github
+from tests.external_dependency_unit.craft.fake_github import API, ARCHIVE, FakeGitHub
 from tests.external_dependency_unit.craft.marketplace.helpers import (
     OWNER,
     REPO,
@@ -33,6 +34,7 @@ from tests.external_dependency_unit.integration_helpers import (
 from tests.unit.onyx.skills.marketplace_fixtures import CLAUDE, skill_md
 
 _MCP_URL = "https://mcp.marketplace-sync.test/mcp"
+_UPSTREAM = "upstream"
 
 
 def _versions(db_session: Session, plugin_id: Any) -> list[int]:
@@ -460,6 +462,133 @@ def test_external_repository_limit_depends_on_the_github_login(
         connections.connected.add(owner.id)
         assert sync.sync_marketplace(marketplace.id).blocked == []
     assert set(synced_plugins(db_session, marketplace.id)) == {"one", "two"}
+
+
+def _push_remote_marketplace(
+    fake_github: FakeGitHub, repos: list[str], *, pinned: set[str]
+) -> None:
+    """One remote entry per repository; the ones in ``pinned`` name a commit."""
+    shas = {
+        repo: fake_github.push(
+            _UPSTREAM, repo, {f"skills/{repo}/SKILL.md": skill_md(repo)}
+        )
+        for repo in repos
+    }
+    fake_github.push(
+        OWNER,
+        REPO,
+        {
+            CLAUDE: catalog_with(
+                [
+                    {
+                        "name": repo,
+                        "source": {"source": "github", "repo": f"{_UPSTREAM}/{repo}"}
+                        | ({"sha": shas[repo]} if repo in pinned else {}),
+                    }
+                    for repo in repos
+                ]
+            )
+        },
+    )
+
+
+def test_remote_fetch_retries_github_errors(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner = users[0]
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one"})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    monkeypatch.setattr(github, "sleep", lambda _seconds: None)
+    # No login, so no request has a logged-in fallback and each one retries.
+    fake_github.scripted = {
+        f"{ARCHIVE}/{_UPSTREAM}/one/": [(503, {}), (502, {})],
+        f"{ARCHIVE}/{_UPSTREAM}/two/": [(429, {"Retry-After": "7"})],
+    }
+
+    result = sync.sync_marketplace(marketplace.id)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == []
+    assert set(synced_plugins(db_session, marketplace.id)) == {"one", "two"}
+
+
+def test_every_public_remote_repository_syncs_without_api_calls(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    count = 6
+    sources: list[dict[str, Any]] = []
+    for index in range(count):
+        repo = f"r{index}"
+        kind = index % 3
+        sha = fake_github.push(
+            _UPSTREAM,
+            repo,
+            {f"skills/{repo}/SKILL.md": skill_md(repo)},
+            ref="dev" if kind == 1 else "main",
+        )
+        source: dict[str, Any] = {"source": "github", "repo": f"{_UPSTREAM}/{repo}"}
+        if kind == 0:
+            source["sha"] = sha
+        elif kind == 1:
+            source["ref"] = "dev"
+        sources.append({"name": repo, "source": source})
+    fake_github.push(OWNER, REPO, {CLAUDE: catalog_with(sources)})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+
+    result = sync.sync_marketplace(marketplace.id)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == []
+    assert len(synced_plugins(db_session, marketplace.id)) == count
+    assert [
+        url for url in fake_github.urls if url.startswith(f"{API}/repos/{_UPSTREAM}/")
+    ] == []
+
+
+def test_a_remote_branch_with_a_slash_syncs(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    fake_github.push(
+        _UPSTREAM,
+        "slashed",
+        {"skills/slashed/SKILL.md": skill_md("slashed")},
+        ref="release/v1",
+    )
+    # A later commit on the default branch has no skills.
+    fake_github.push(_UPSTREAM, "slashed", {"README.md": b"main"})
+    source = {"source": "github", "repo": f"{_UPSTREAM}/slashed", "ref": "release/v1"}
+    fake_github.push(
+        OWNER, REPO, {CLAUDE: catalog_with([{"name": "slashed", "source": source}])}
+    )
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+
+    result = sync.sync_marketplace(marketplace.id)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == []
+    assert set(synced_plugins(db_session, marketplace.id)) == {"slashed"}
+    assert f"{ARCHIVE}/{_UPSTREAM}/slashed/tar.gz/release%2Fv1" in fake_github.urls
 
 
 def test_login_user_gone(

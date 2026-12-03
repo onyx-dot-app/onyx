@@ -51,14 +51,17 @@ class GitHubMarketplaceAdapter:
         )
 
     def fetch_remote(self, source: GitHubRepoSource) -> RepositoryArchive:
-        github_source = GitHubSource(
-            owner=source.owner,
-            repo=source.repo,
-            tree_tail=(source.ref,) if source.ref else (),
+        """Downloads by commit, branch, tag or HEAD from codeload, which does
+        not count against GitHub's API limit. When codeload refuses a
+        repository and a login exists, the logged-in /tarball API is used."""
+        github_source = GitHubSource(owner=source.owner, repo=source.repo)
+        revision = (
+            resolve_github_revision(
+                github_source, self.authorization, revision=source.sha
+            ).revision
+            if source.sha is not None
+            else source.ref or "HEAD"
         )
-        revision = resolve_github_revision(
-            github_source, self.authorization, revision=source.sha
-        ).revision
         return read_repository_archive(
             download_github_archive(
                 github_source,
