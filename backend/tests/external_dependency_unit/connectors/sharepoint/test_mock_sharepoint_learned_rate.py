@@ -58,9 +58,8 @@ def _scaled(budget: SourceApiBudget) -> SourceApiBudget:
 
 @pytest.fixture
 def fast_limiter(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    """The limiter on, in a tenant of its own, with times 20 times shorter.
+    """The limiter in a tenant of its own, with times 20 times shorter.
     The budgets keep their values; only their periods are shorter."""
-    monkeypatch.setattr(source_api_limiter, "ENABLE_SOURCE_API_LIMITER", True)
     module = redis_rate_window
     for name, seconds in (
         ("REFUSAL_WINDOW_SECONDS", module.REFUSAL_WINDOW_SECONDS),

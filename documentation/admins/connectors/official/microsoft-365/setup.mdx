@@ -334,8 +334,7 @@ This table is the SharePoint and OneDrive limit. Outlook and Teams have other li
 which Microsoft sets for each mailbox or for each Teams service.
 
 Every SharePoint, OneDrive, Teams and Outlook connector that signs in as the same application shares one Onyx budget,
-so set it from the SharePoint table. When the shared rate limiter is on (`ENABLE_SOURCE_API_LIMITER=true`,
-for self-hosted deployments):
+so set it from the SharePoint table.
 
 - With **RU per Minute** empty, the connectors share a budget that Onyx learns. Onyx starts low and
   adjusts when Microsoft answers that the application is over its limit.

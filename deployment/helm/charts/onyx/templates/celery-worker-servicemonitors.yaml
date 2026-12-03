@@ -74,7 +74,7 @@ spec:
       interval: 30s
       scrapeTimeout: 10s
 {{- end }}
-{{- if and .Values.celery_worker_docconversion.enabled (or .Values.celery_worker_docconversion.autoscaling.enabled (gt (int .Values.celery_worker_docconversion.replicaCount) 0)) }}
+{{- if eq (include "onyx.docconversion.deployed" .) "true" }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor

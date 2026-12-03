@@ -1208,12 +1208,6 @@ DOCCONVERSION_WINDOW_BATCHES = max(
     1, 32 if _docconversion_window_batches is None else _docconversion_window_batches
 )
 
-# The kill switch of the conversion stage. When true, docfetching lists a
-# source that supports it and stores stub batches, and the docconversion
-# worker fetches and parses the documents. Deploy that worker before you set it.
-ENABLE_CONVERSION_STAGE = (
-    os.environ.get("ENABLE_CONVERSION_STAGE", "").lower() == "true"
-)
 # The watchdog checks the conversion chain of an attempt when no task has
 # dispatched stub batches for this long.
 _docconversion_stall_seconds = _int_env("DOCCONVERSION_STALL_SECONDS", 300)
@@ -1473,7 +1467,7 @@ except ValueError:
 # Files and site pages the SharePoint connector converts at once in one
 # docconversion task. Each conversion makes one download, and with permission
 # sync one or more permission reads, so this sets the requests in flight. The
-# shared Graph limiter paces them when ENABLE_SOURCE_API_LIMITER is on. The
+# shared Graph limiter paces them. The
 # SharePoint download host caps the rate, not the threads: on a test tenant,
 # 4 threads converted as many documents per minute as 16, with a quarter of
 # the limiter waiters and less memory.
@@ -1519,14 +1513,11 @@ GOOGLE_DRIVE_QUOTA_PER_USER = _drive_quota_per_user or 0
 GOOGLE_DOCS_READS_PER_PROJECT = _docs_reads_per_project or 0
 GOOGLE_DOCS_READS_PER_USER = _docs_reads_per_user or 0
 
-# Off by default. When on, the workers that index Google Drive share one budget
-# of Google API calls for each credential, kept in Redis, so that many workers
-# do not each find Google's quota through 429 answers. A budget that is not an
-# integer turns it off.
-ENABLE_SOURCE_API_LIMITER = (
-    os.environ.get("ENABLE_SOURCE_API_LIMITER", "").lower() == "true"
-    and _limiter_budgets_valid
-)
+# The workers that index Google Drive share one budget of Google API calls for
+# each credential, kept in Redis, so that many workers do not each find
+# Google's quota through 429 answers. A budget that is not an integer turns the
+# limiter off.
+SOURCE_API_LIMITER_ENABLED = _limiter_budgets_valid
 
 # Cap the total text retained per file across a connector's extracted sections,
 # bounding worker memory when a source can't be size-checked before fetch —
