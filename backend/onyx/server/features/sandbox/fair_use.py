@@ -20,8 +20,9 @@ State: a set of admitted sandboxes per tenant (tenant cache) and one set of
 admitted non-paying sandboxes (shared cache). Each check, under the tenant
 lock (and the non-paying lock first for a non-paying tenant), drops the
 members that no longer run: no start in progress (a start mark with a TTL),
-no container record, and no placement on a live Firecracker node. So no stop
-path needs to update the sets. A cache error or a lock wait that runs out
+no container record with activity within the container idle timeout plus the
+start mark time, and no placement or reservation on a live Firecracker node.
+So no stop path needs to update the sets. A cache error or a lock wait that runs out
 lets the start run unchecked: a cache outage must not block sandboxes.
 """
 
@@ -29,10 +30,7 @@ import math
 import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
-from enum import Enum
 from uuid import UUID
-
-from pydantic import BaseModel, ConfigDict
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend, CacheLock
@@ -40,6 +38,7 @@ from onyx.configs.sandbox_configs import (
     CONTAINER_HARNESS_ENABLED,
     SANDBOX_FAIR_USE_CONTAINER_CAPACITY,
     SANDBOX_FAIR_USE_LIMITS_ENABLED,
+    SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS,
     SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT,
     SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS,
     SANDBOX_NON_PAYING_MAX_PER_TENANT,
@@ -51,11 +50,13 @@ from onyx.microvm.registry import (
     get_live_node,
     get_node_info,
     get_sandbox_placement,
+    get_sandbox_reservation,
     is_node_draining,
     list_live_nodes,
 )
 from onyx.server.features.sandbox.container.state import get_container_record
 from onyx.server.features.sandbox.harness_base import HarnessSandboxError
+from onyx.server.features.sandbox.models import SandboxTier, TenantSandboxPlan
 from onyx.server.metrics.sandbox_fair_use import (
     SandboxStartOutcome,
     record_non_paying_usage,
@@ -77,19 +78,9 @@ START_MARK_SECONDS = 600
 _LOCK_LEASE_SECONDS = 60
 _LOCK_WAIT_SECONDS = 15.0
 _MAX_MEMBERS = 100_000
-
-
-class SandboxTier(str, Enum):
-    PAYING = "paying"
-    NON_PAYING = "non_paying"
-
-
-class TenantSandboxPlan(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    tier: SandboxTier
-    # The subscription's seats; None when unknown (no billing).
-    seats: int | None = None
+_CONTAINER_RECORD_COUNTS_SECONDS = (
+    SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS + START_MARK_SECONDS
+)
 
 
 class SandboxBusyError(HarnessSandboxError):
@@ -175,13 +166,30 @@ class _Liveness:
         return up
 
     def running(self, tenant_id: str, sandbox_id: UUID) -> bool:
+        """A start in progress, a container record with recent activity, a
+        placement on a live node, or a reservation on a live node (a Create
+        whose outcome is unknown: the VM may run until adoption)."""
         tenant_cache = get_cache_backend(tenant_id=tenant_id)
         if tenant_cache.exists(_STARTING_PREFIX + str(sandbox_id)):
             return True
-        if get_container_record(tenant_cache, sandbox_id) is not None:
+        record = get_container_record(tenant_cache, sandbox_id)
+        # A record has no TTL and outlives a pod that Kubernetes deleted. A
+        # running container is stopped by its idle timeout, so a record past
+        # that and a sweep's slack no longer counts.
+        if (
+            record is not None
+            and self._now - record.last_active < _CONTAINER_RECORD_COUNTS_SECONDS
+        ):
             return True
         placement = get_sandbox_placement(tenant_cache, sandbox_id)
-        return placement is not None and self._node_up(placement.node_id)
+        if placement is not None and self._node_up(placement.node_id):
+            return True
+        reservation = get_sandbox_reservation(tenant_cache, sandbox_id)
+        return (
+            reservation is not None
+            and bool(reservation[0].node_id)
+            and self._node_up(reservation[0].node_id)
+        )
 
 
 def _non_paying_member(tenant_id: str, sandbox_id: UUID) -> str:

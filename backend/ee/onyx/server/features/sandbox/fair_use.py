@@ -5,7 +5,7 @@ from ee.onyx.server.billing.billing_cache import (
     cached_fetch_billing_information,
 )
 from ee.onyx.server.tenants.models import BillingInformation
-from onyx.server.features.sandbox.fair_use import SandboxTier, TenantSandboxPlan
+from onyx.server.features.sandbox.models import SandboxTier, TenantSandboxPlan
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 

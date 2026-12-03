@@ -7,7 +7,7 @@ import pytest
 
 from ee.onyx.server.features.sandbox import fair_use
 from ee.onyx.server.tenants.models import BillingInformation, SubscriptionStatusResponse
-from onyx.server.features.sandbox.fair_use import SandboxTier, TenantSandboxPlan
+from onyx.server.features.sandbox.models import SandboxTier, TenantSandboxPlan
 
 
 def _billing(status: str, seats: int = 7) -> BillingInformation:

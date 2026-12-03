@@ -383,7 +383,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   gets "Sandboxes are busy"; nothing running is stopped. The admitted sets
   (per tenant in the tenant cache, non-paying in the shared cache) drop a
   member at the next check when it has no start mark, no container record
-  and no placement on a live node, so stop paths need no hook. A cache error
+  with activity within the container idle timeout plus the start mark time
+  (a record outlives a deleted pod), and no placement or reservation on a
+  live node, so stop paths need no hook. A cache error
   or a lock wait that runs out lets the start run unchecked. Non-paying
   sandboxes stop after `SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS` (600) idle
   (`is_idle_for_tenant`, in the Firecracker evictor and the container idle
