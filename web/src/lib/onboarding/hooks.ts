@@ -456,12 +456,37 @@ export function useShowOnboarding({
   const hideOnboarding = dismissOnboarding;
   const finishOnboarding = dismissOnboarding;
 
+  // Onboarding that began without a provider locks the input through Connect
+  // LLM, even after a provider is connected there. Held per user, so another
+  // account starts unlocked.
+  const [needsProviderUserId, setNeedsProviderUserId] = useState<
+    string | undefined
+  >(undefined);
+  if (
+    userId !== undefined &&
+    showOnboarding &&
+    !onboardingDismissed &&
+    !isLoadingOnboarding &&
+    !hasAnyProvider &&
+    needsProviderUserId !== userId
+  )
+    setNeedsProviderUserId(userId);
+  const locksComposer =
+    userId !== undefined &&
+    needsProviderUserId === userId &&
+    showOnboarding &&
+    !onboardingDismissed &&
+    !isLoadingOnboarding &&
+    onboardingState.stepIndex < STEP_CONFIG[OnboardingStep.OptionalSetup].index;
+
   return {
     showOnboarding,
     onboardingDismissed,
     onboardingState,
     onboardingActions,
     isLoadingOnboarding,
+    /** While shown, the onboarding steps keep the chat input disabled. */
+    locksComposer,
     // The onboarding decision for the current user is final: the user is
     // known, and either onboarding was dismissed or the provider and chat
     // session requests have settled.
@@ -469,4 +494,18 @@ export function useShowOnboarding({
     hideOnboarding,
     finishOnboarding,
   };
+}
+
+/**
+ * Whether the page keeps the onboarding layout. It holds until the panel has
+ * animated out, so a finished flow leaves instead of snapping away. Pass
+ * `onExited` to the panel's `Presence`.
+ */
+export function useOnboardingLayout(visible: boolean, isReady: boolean) {
+  const [laidOut, setLaidOut] = useState(visible);
+  if (visible && !laidOut) setLaidOut(true);
+  // The page loader unmounts the panel with no exit, so `onExited` never comes.
+  if (!isReady && !visible && laidOut) setLaidOut(false);
+  const onExited = useCallback(() => setLaidOut(false), []);
+  return { laidOut, onExited };
 }
