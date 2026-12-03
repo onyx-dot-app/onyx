@@ -13,8 +13,8 @@ The indexes are rebuilt without CONCURRENTLY, inside the schema's migration
 transaction. A concurrent build waits for the table's writers and then for
 every transaction in the database, in all schemas, whose snapshot is older
 than its second scan. A multi-tenant deployment runs this revision once per
-tenant schema, so those waits add up. A plain rebuild waits only for transactions that lock
-user_usage.
+tenant schema, so those waits add up. A plain rebuild waits only for
+transactions that lock user_usage.
 
 user_usage holds one row per actor, day, model, flow, provider, incognito mode
 and model configuration that had LLM calls. No job deletes old rows, so the
