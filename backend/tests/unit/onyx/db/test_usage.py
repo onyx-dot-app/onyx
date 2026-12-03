@@ -9,12 +9,14 @@ from zoneinfo import ZoneInfo
 import pytest
 from pydantic import ValidationError
 
-from onyx.db.enums import WindowAnchor
+from onyx.configs.constants import DocumentSource
+from onyx.db.enums import ProcessingMode, WindowAnchor
 from onyx.db.usage import (
     UsageLimitExceededError,
     UsagePeriod,
     UsageType,
     check_usage_limit,
+    counts_as_connector,
     current_calendar_period,
 )
 
@@ -128,3 +130,21 @@ def test_error_message_names_the_usage_type_and_values() -> None:
     assert "llm_cost_cents" in str(error)
     assert "150.5" in str(error)
     assert error.usage_type == UsageType.LLM_COST
+
+
+@pytest.mark.parametrize(
+    ("source", "processing_mode", "counts"),
+    [
+        (DocumentSource.CONFLUENCE, ProcessingMode.REGULAR, True),
+        (DocumentSource.FILE, ProcessingMode.REGULAR, True),
+        # The ingestion API's pairs, the built-in one among them.
+        (DocumentSource.INGESTION_API, ProcessingMode.REGULAR, False),
+        # Craft's per-user file pair: stored bytes, nothing indexed.
+        (DocumentSource.CRAFT_FILE, ProcessingMode.RAW_BINARY, False),
+        (DocumentSource.FILE, ProcessingMode.RAW_BINARY, False),
+    ],
+)
+def test_which_pairs_count_as_connectors(
+    source: DocumentSource, processing_mode: ProcessingMode, counts: bool
+) -> None:
+    assert counts_as_connector(source, processing_mode) is counts
