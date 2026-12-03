@@ -15,6 +15,7 @@ import { deferred } from "@tests/setup/test-utils";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ChatSessionStatus } from "@/lib/chat/types";
+import { RIGHT_PANEL_SOURCES_TAB } from "@/lib/chat/rightPanel";
 
 jest.mock("next-intl", () => ({
   ...jest.requireActual("next-intl"),
@@ -417,6 +418,52 @@ test("a reload replays the current stream into the rows it names, from its start
     await act(async () => finish.resolve());
     mounted.unmount();
   }
+});
+
+test("a reload keeps the Sources on the answer they showed", async () => {
+  window.sessionStorage.clear();
+  const answer = (nodeId: number, parentNodeId: number | null): Message => ({
+    nodeId,
+    messageId: nodeId,
+    type: "assistant",
+    message: "",
+    files: [],
+    packets: [],
+    toolCall: null,
+    parentNodeId,
+    childrenNodeIds: [nodeId + 1],
+    latestChildNodeId: nodeId + 1,
+  });
+  jest.mocked(processRawChatHistory).mockImplementation(
+    () =>
+      new Map([
+        [1, answer(1, null)],
+        [2, answer(2, 1)],
+      ])
+  );
+  const store = useChatSessionStore.getState();
+  store.createSession("session", { incognito: false });
+  store.setCurrentSession("session");
+  store.updateCurrentSelectedNodeForDocDisplay(1);
+  store.updateCurrentRightPanel({
+    type: "showTab",
+    tabId: RIGHT_PANEL_SOURCES_TAB,
+  });
+  // A reload starts with an empty store
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  serveSession(backendSession(false));
+
+  mountController();
+  await waitFor(() =>
+    expect(
+      useChatSessionStore.getState().sessions.get("session")
+        ?.isFetchingChatMessages
+    ).toBe(false)
+  );
+  const session = useChatSessionStore.getState().sessions.get("session");
+  expect(session?.messageTree.size).toBe(2);
+  expect(session?.rightPanel.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
+  expect(session?.selectedNodeIdForDocDisplay).toBe(1);
 });
 
 test("returning after a disconnected Stop releases a now-idle session", async () => {

@@ -27,6 +27,7 @@ import {
   RIGHT_PANEL_BROWSER_TAB,
   rightPanelReducer,
   showsSources,
+  storedSourcesNodeSchema,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
@@ -228,7 +229,7 @@ interface ChatSessionStore {
 // The browser's pages come from its stream, so the browser is not stored
 function saveRightPanel(
   sessionId: string,
-  rightPanel: ChatRightPanelState
+  { rightPanel, selectedNodeIdForDocDisplay }: ChatSessionData
 ): void {
   savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`, {
     proportion: rightPanel.proportion,
@@ -236,6 +237,7 @@ function saveRightPanel(
     tabs: rightPanel.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
     activeId: rightPanel.activeId,
     history: rightPanel.history,
+    sourcesNodeId: selectedNodeIdForDocDisplay,
   });
 }
 
@@ -251,7 +253,15 @@ const createInitialSessionData = (
   submittedMessage: "",
   maxTokens: 128_000,
   chatSessionSharedStatus: ChatSessionSharedStatus.Private,
-  selectedNodeIdForDocDisplay: null,
+  // The chat's load keeps it when the loaded chat holds it
+  selectedNodeIdForDocDisplay:
+    readPanelPreferences(
+      `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
+      (stored) =>
+        storedSourcesNodeSchema.isValidSync(stored, { strict: true })
+          ? stored.sourcesNodeId
+          : undefined
+    ) ?? null,
   abortController: new AbortController(),
   hasPerformedInitialScroll: true,
   rightPanel: {
@@ -506,6 +516,12 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         }),
       }),
     });
+    const updated = get().sessions.get(sessionId);
+    if (
+      updated?.incognito === false &&
+      selectedMessageForDocDisplay !== session?.selectedNodeIdForDocDisplay
+    )
+      saveRightPanel(sessionId, updated);
   },
 
   updateHasPerformedInitialScroll: (
@@ -532,7 +548,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         rightPanel.activeId !== session.rightPanel.activeId ||
         rightPanel.history !== session.rightPanel.history)
     )
-      saveRightPanel(currentSessionId, rightPanel);
+      saveRightPanel(currentSessionId, { ...session, rightPanel });
   },
 
   updateHasSentLocalUserMessage: (
@@ -704,7 +720,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         existingSession.incognito === undefined &&
         initialData.incognito === false
       )
-        saveRightPanel(sessionId, existingSession.rightPanel);
+        saveRightPanel(sessionId, existingSession);
     } else {
       get().createSession(sessionId, initialData);
     }

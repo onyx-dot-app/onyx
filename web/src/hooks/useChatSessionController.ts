@@ -346,8 +346,12 @@ export default function useChatSessionController({
           currentChatState == "cancelling"
         )
       ) {
+        // The answer the Sources showed stays, such as through a reload
+        const selected = localSession?.selectedNodeIdForDocDisplay;
         updateCurrentSelectedNodeForDocDisplay(
-          newMessageHistory[newMessageHistory.length - 1]?.nodeId ?? null
+          selected != null && newMessageMap.has(selected)
+            ? selected
+            : (newMessageHistory[newMessageHistory.length - 1]?.nodeId ?? null)
         );
 
         updateSessionAndMessageTree(chatSession.chat_session_id, newMessageMap);
