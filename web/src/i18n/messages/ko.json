@@ -13553,8 +13553,7 @@
         "stopFailed": "에이전트를 중지할 수 없습니다."
       },
       "files": {
-        "title": "파일",
-        "viewAll": "{count, plural, other {파일 #개 모두 보기}}"
+        "title": "파일"
       }
     },
     "find": {

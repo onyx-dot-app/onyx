@@ -13553,8 +13553,7 @@
         "stopFailed": "无法停止该智能体。"
       },
       "files": {
-        "title": "文件",
-        "viewAll": "{count, plural, other {查看全部 # 个文件}}"
+        "title": "文件"
       }
     },
     "find": {

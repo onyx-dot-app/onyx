@@ -7,7 +7,7 @@ import type { Message } from "@/app/app/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import type { ChatSessionStatus, ChatSubagent } from "@/lib/chat/types";
-import { RIGHT_PANEL_FILES_TAB } from "@/lib/chat/rightPanel";
+import { rightPanelFileTab } from "@/lib/chat/rightPanel";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { SubagentLinksContext } from "@/lib/chat/subagents";
 
@@ -231,26 +231,37 @@ test("lists running agents on one line each and folds the finished ones", async 
   expect(screen.getByText("Stopped")).toBeVisible();
 });
 
-test("View all files shows the Files list even while a file is open", async () => {
+test("lists each published file, and a file's row opens its tab", async () => {
   serve([]);
-  const file = PUBLISHED_FILE;
+  const chart = {
+    ...PUBLISHED_FILE,
+    file_id: "file-2",
+    name: "chart.png",
+    path: "/w/chart.png",
+    display_path: "/w/chart.png",
+    mime_type: "image/png",
+    artifact_id: "artifact-2",
+  };
   showReply([
     {
       placement: { turn_index: 0, tab_index: 0 },
-      obj: { type: PacketType.PUBLISH_FILES_END, files: [file], error: null },
+      obj: {
+        type: PacketType.PUBLISH_FILES_END,
+        files: [PUBLISHED_FILE, chart],
+        error: null,
+      },
     },
   ]);
-  const store = useChatSessionStore.getState();
-  store.updateCurrentRightPanel({ type: "openFile", file, pinned: false });
-  store.updateCurrentRightPanel({ type: "closePanel" });
   renderActivity();
+  await act(async () => undefined);
 
   act(() => screen.getByRole("button", { name: "Activity" }).click());
-  act(() => screen.getByText("View 1 file").click());
+  expect(screen.getByText("main.py")).toBeVisible();
+  act(() => screen.getByText("chart.png").click());
 
   const panel = useChatSessionStore.getState().sessions.get("s")?.rightPanel;
   expect(panel?.mode).not.toBe("closed");
-  expect(panel?.activeId).toBe(RIGHT_PANEL_FILES_TAB);
+  expect(panel?.activeId).toBe(rightPanelFileTab(chart));
 });
 
 test("a page without a Files panel leaves the files out of the card", async () => {
@@ -273,7 +284,7 @@ test("a page without a Files panel leaves the files out of the card", async () =
   const trigger = await screen.findByRole("button", { name: "Activity" });
   act(() => trigger.click());
   expect(screen.getByText("poet")).toBeVisible();
-  expect(screen.queryByText("View 1 file")).toBeNull();
+  expect(screen.queryByText("main.py")).toBeNull();
 });
 
 test("files alone do not show the toggle on a page without a Files panel", async () => {
