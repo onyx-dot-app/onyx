@@ -236,6 +236,19 @@ if [[ -n "${stack_json}" && "${stack_json}" != "null" ]]; then
   echo "Every open PR of stack #${STACK_NUMBER} is in the merge queue."
 fi
 
+# A queue entry may disappear while the stack is waiting. Its PR, head and
+# position in the stack must still match. Any replacement entry stops cleanup.
+same_stack_attempt() {
+  local -a original live
+  local i
+  mapfile -t original <<<"${STACK_PRS}"
+  mapfile -t live <<<"$1"
+  ((${#original[@]} == ${#live[@]})) || return 1
+  for i in "${!original[@]}"; do
+    [[ "${live[i]}" == "${original[i]}" || "${live[i]}" == "${original[i]%:*}:" ]] || return 1
+  done
+}
+
 # Takes every open PR of the stack that is still in the merge queue out of it,
 # top PR first. Call it only on a final failure. GitHub acts on a stack only
 # through the stack tip's entry: when the tip never builds, the failed lower
@@ -243,7 +256,7 @@ fi
 # the runs of each lower PR, can call this, so a PR that is no longer in the
 # queue is skipped and a failed dequeue is only a warning.
 dequeue_stack() {
-  local reason="$1" pr id sha entry current out removed="" expected="${STACK_PRS}"
+  local reason="$1" pr id sha entry current out removed=""
   [[ -z "${STACK_PRS}" ]] && return 0
   while IFS=: read -r pr id sha entry; do
     [[ -z "${entry}" ]] && continue
@@ -253,17 +266,17 @@ dequeue_stack() {
       echo "::warning::The merge group changed or could not be read. Stopping stack removal."
       return 0
     fi
-    if ! current="$(read_stack | stack_snapshot)" || [[ "${current}" != "${expected}" ]]; then
+    if ! current="$(read_stack | stack_snapshot)" || ! same_stack_attempt "${current}"; then
       echo "::warning::The stack changed or could not be read. Stopping stack removal."
       return 0
     fi
+    grep -Fxq "${pr}:${id}:${sha}:${entry}" <<<"${current}" || continue
     # shellcheck disable=SC2016 # GraphQL variables, not shell expansions.
     if out="$(gh api graphql \
       -f query='mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }' \
       -f id="${id}" 2>&1)"; then
       echo "Removed PR #${pr} of stack #${STACK_NUMBER} from the merge queue: ${reason}"
       removed+=" #${pr}"
-      expected="${expected/"${pr}:${id}:${sha}:${entry}"/"${pr}:${id}:${sha}:"}"
     else
       echo "::warning::Could not remove PR #${pr} from the merge queue: ${out}"
     fi
