@@ -7322,13 +7322,13 @@
           "label": "Últimas 24 horas"
         },
         "month": {
-          "label": "Último mês"
+          "label": "Últimos 30 dias"
         },
         "week": {
-          "label": "Última semana"
+          "label": "Últimos 7 dias"
         },
         "year": {
-          "label": "Último ano"
+          "label": "Últimos 12 meses"
         }
       }
     },
@@ -13750,9 +13750,9 @@
       "timeFilter": {
         "all": "Qualquer data",
         "day": "Últimas 24 horas",
-        "week": "Última semana",
-        "month": "Último mês",
-        "year": "Último ano"
+        "week": "Últimos 7 dias",
+        "month": "Últimos 30 dias",
+        "year": "Últimos 12 meses"
       },
       "noMatch": "Nenhuma fonte corresponde."
     }
