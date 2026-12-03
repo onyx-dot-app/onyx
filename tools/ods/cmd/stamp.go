@@ -113,6 +113,9 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 		}
 		stack := append(below, start)
 		for i := len(below); i < len(stack); i++ {
+			if stack[i].IsCrossRepository {
+				continue
+			}
 			children, err := stampListPRs(cmd, repoName, "--base", stack[i].HeadRefName)
 			if err != nil {
 				return nil, err
@@ -164,6 +167,9 @@ func stampListPRs(cmd *cobra.Command, repoName, mode, value string) ([]stampStac
 	}
 	if mode == "view" && (len(prs) != 1 || prs[0].Number == 0) {
 		return nil, fmt.Errorf("could not find %s#%s", repo, value)
+	}
+	if mode == "view" {
+		return prs, nil
 	}
 	return slices.DeleteFunc(prs, func(pr stampStackPR) bool { return pr.IsCrossRepository }), nil
 }
