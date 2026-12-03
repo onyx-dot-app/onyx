@@ -77,8 +77,10 @@ test("a query the user stopped keeps its running title", () => {
   expect(screen.getByText("Querying knowledge base...")).toBeInTheDocument();
 });
 
-test("a failed query is titled as failed and shows its error", () => {
-  const error = "'limit' must be an integer.";
+test.each([
+  ["shows its error", "'limit' must be an integer."],
+  ["has no text when the backend withholds it", ""],
+])("a failed query is titled as failed and %s", (_, error) => {
   const packets: PostgresToolPacket[] = [
     {
       placement,
@@ -118,6 +120,6 @@ test("a failed query is titled as failed and shows its error", () => {
   expect(
     screen.getByText("Could not query knowledge base")
   ).toBeInTheDocument();
-  expect(screen.getByText(error)).toBeInTheDocument();
+  if (error) expect(screen.getByText(error)).toBeInTheDocument();
   expect(screen.queryByText("Documents read")).not.toBeInTheDocument();
 });

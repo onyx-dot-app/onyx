@@ -467,6 +467,7 @@ describe("toChatTimelineEntry status", () => {
 
   it.each<[string, string | null, "done" | "error"]>([
     ["failed", "'limit' must be an integer.", "error"],
+    ["failed with no text", "", "error"],
     ["found no rows", null, "done"],
   ])("a knowledge base query that %s is %s", (_, error, status) => {
     const packets: Packet[] = [

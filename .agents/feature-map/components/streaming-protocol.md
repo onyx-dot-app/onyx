@@ -325,9 +325,10 @@ tool's patch is empty, with no file header), so the end packet never lands on a
 generic card (`ToolRenderer.start`). A failed call ends with that end packet's
 `error`. A failed `postgres_query` call (an error result with no details, and
 not a denied approval) sends `postgres_tool_documents` with no documents and
-the result text in `error`, live and on replay
-(`ToolRenderer._result_packets`). The web step then reads as failed with that
-text as its body (`web/src/lib/timeline/chat/transformers.ts:isFailurePacket`); a client that does not
+`error` set, live and on replay (`ToolRenderer._result_packets`): the result
+text for the tool's own rejection, or an empty string for any other failure,
+whose text is a raw exception (`tools/interface.py:UNEXPECTED_FAILURE_PREFIX`).
+The web step then reads as failed, with the text as its body when there is one (`web/src/lib/timeline/chat/transformers.ts:isFailurePacket`); a client that does not
 know the field shows a query with no rows. An `edit` or `write` call also
 renders as a patch card: `chat/renderer.py` builds `apply_patch_start.patch`
 from its arguments (`patch.display_patch`: an update of the old lines to the

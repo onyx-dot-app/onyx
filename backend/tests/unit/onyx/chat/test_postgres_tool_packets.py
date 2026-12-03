@@ -21,6 +21,7 @@ from onyx.server.query_and_chat.streaming_models import (
     PostgresToolStart,
 )
 from onyx.tools.constants import POSTGRES_TOOL_NAME
+from onyx.tools.interface import UNEXPECTED_FAILURE_PREFIX
 
 REJECTION = "'limit' must be an integer."
 
@@ -70,6 +71,19 @@ def test_failed_query_carries_its_error_live_and_replayed() -> None:
     expected = [PostgresToolDocuments(documents=[], error=REJECTION)]
     assert _documents_packets(live) == expected
     assert _documents_packets(replayed) == expected
+
+
+def test_unexpected_failure_carries_no_exception_text() -> None:
+    result = ToolResultMessage(
+        tool_call_id="query",
+        tool_name=POSTGRES_TOOL_NAME,
+        content=f"{UNEXPECTED_FAILURE_PREFIX}(psycopg.Error) [SQL: SELECT 1]",
+        is_error=True,
+    )
+    call = ToolCall(id="query", name=POSTGRES_TOOL_NAME, arguments={})
+    live = tool_renderer(call, Placement(turn_index=0)).complete(result)
+
+    assert _documents_packets(live) == [PostgresToolDocuments(documents=[], error="")]
 
 
 def test_query_without_rows_carries_no_error() -> None:

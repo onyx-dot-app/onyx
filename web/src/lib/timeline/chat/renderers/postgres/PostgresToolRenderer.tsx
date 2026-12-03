@@ -76,7 +76,8 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
       ),
     [packets]
   );
-  const error = documentPackets.find((packet) => packet.error)?.error ?? null;
+  const error =
+    documentPackets.find((packet) => packet.error != null)?.error ?? null;
   const runningLabel = t(`${titles}.querying.status`);
   const endedLabel =
     error !== null || hasToolError(packets)
@@ -136,9 +137,7 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
       // documents read, with a shimmer until they arrive. Nothing to open
       // until the query arrives.
       content:
-        chips.length === 0 &&
-        documents.length === 0 &&
-        error === null ? null : (
+        chips.length === 0 && documents.length === 0 && !error ? null : (
           <Section alignItems="stretch" gap={1} height="auto">
             <RetrievalBody
               queries={chips.map((chip) => chip.label)}
@@ -152,7 +151,7 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
               }
               isComplete={isComplete}
             />
-            {error !== null && <SandboxCallError error={error} />}
+            {error && <SandboxCallError error={error} />}
           </Section>
         ),
     },

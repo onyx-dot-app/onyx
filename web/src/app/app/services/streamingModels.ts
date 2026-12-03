@@ -403,7 +403,8 @@ export interface PostgresToolStart extends BaseObj {
 export interface PostgresToolDocuments extends BaseObj {
   type: "postgres_tool_documents";
   documents: OnyxDocument[];
-  // The error result of a failed query, which comes with no documents.
+  // Set for a failed query, which has no documents. Empty when the
+  // backend withholds the text.
   error?: string | null;
 }
 

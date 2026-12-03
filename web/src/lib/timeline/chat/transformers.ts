@@ -103,7 +103,7 @@ function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
     case PacketType.PUBLISH_FILES_END:
       return obj.error !== null;
     case PacketType.POSTGRES_TOOL_DOCUMENTS:
-      return !!obj.error;
+      return obj.error != null;
     // Auth, unreachable, blocked and HTTP errors of an external tool, and a
     // call rejected without details.
     case PacketType.CUSTOM_TOOL_DELTA:

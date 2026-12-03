@@ -51,7 +51,7 @@ from onyx.server.features.sandbox.models import (
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.constants import PYTHON_TOOL_NAME, WRITE_STDIN_TOOL_NAME
-from onyx.tools.interface import parse_tool_arguments
+from onyx.tools.interface import UNEXPECTED_FAILURE_PREFIX, parse_tool_arguments
 from onyx.tools.models import (
     CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
     CustomToolCallSummary,
@@ -1260,11 +1260,15 @@ class ToolRenderer:
             and result.details is None
             and not self._not_approved
         ):
-            # Without it a failed query reads as one with no rows.
+            # Without it a failed query reads as one with no rows. Only the
+            # tool's own rejection is shown: other failures are raw exceptions.
+            rejection = not result.text.startswith(UNEXPECTED_FAILURE_PREFIX)
             return [
                 packets.Packet(
                     placement=self.placement,
-                    obj=packets.PostgresToolDocuments(documents=[], error=result.text),
+                    obj=packets.PostgresToolDocuments(
+                        documents=[], error=result.text if rejection else ""
+                    ),
                 )
             ]
         if (
