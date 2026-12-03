@@ -10754,7 +10754,7 @@
         "description": "Fija un argumento para el agente. El modelo no lo ve. Usa {example} para tomarlo de un encabezado de la solicitud del chat.",
         "add": {
           "label": "Añadir valor fijo",
-          "disabledTooltip": "Primero añade al agente una integración con acciones."
+          "disabledTooltip": "Primero añade al agente una integración con acciones que acepten argumentos."
         },
         "tool": {
           "placeholder": "Selecciona una herramienta",

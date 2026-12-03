@@ -10754,7 +10754,7 @@
         "description": "Set an argument for the agent. The model does not see it. Use {example} to fill it from a chat request header.",
         "add": {
           "label": "Add override",
-          "disabledTooltip": "Add an integration with actions to the agent first."
+          "disabledTooltip": "Add an integration with actions that take arguments to the agent first."
         },
         "tool": {
           "placeholder": "Select a tool",

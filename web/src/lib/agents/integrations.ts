@@ -51,6 +51,18 @@ export function draftFromLink(
   };
 }
 
+/** Integration drafts read back from a saved form draft. A draft saved
+ * before tool argument overrides has no `argument_overrides`. */
+export function restoreIntegrationDrafts(
+  drafts: (Omit<AgentIntegrationDraft, "argument_overrides"> &
+    Partial<Pick<AgentIntegrationDraft, "argument_overrides">>)[]
+): AgentIntegrationDraft[] {
+  return drafts.map((draft) => ({
+    ...draft,
+    argument_overrides: draft.argument_overrides ?? [],
+  }));
+}
+
 /** The overrides as the API stores them: action key, then argument name.
  * Rows with no argument are left out. */
 function overridesByAction(

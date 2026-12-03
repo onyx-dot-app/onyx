@@ -10754,7 +10754,7 @@
         "description": "Legen Sie ein Argument für den Agenten fest. Das Modell sieht es nicht. Verwenden Sie {example}, um es aus einem Header der Chat-Anfrage zu füllen.",
         "add": {
           "label": "Überschreibung hinzufügen",
-          "disabledTooltip": "Fügen Sie dem Agenten zuerst eine Integration mit Aktionen hinzu."
+          "disabledTooltip": "Fügen Sie dem Agenten zuerst eine Integration mit Aktionen hinzu, die Argumente annehmen."
         },
         "tool": {
           "placeholder": "Tool auswählen",

@@ -10754,7 +10754,7 @@
         "description": "Définissez un argument pour l'agent. Le modèle ne le voit pas. Utilisez {example} pour le remplir à partir d'un en-tête de la requête de chat.",
         "add": {
           "label": "Ajouter un remplacement",
-          "disabledTooltip": "Ajoutez d'abord à l'agent une intégration avec des actions."
+          "disabledTooltip": "Ajoutez d'abord à l'agent une intégration avec des actions qui acceptent des arguments."
         },
         "tool": {
           "placeholder": "Sélectionnez un outil",

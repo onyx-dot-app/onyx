@@ -204,3 +204,69 @@ test("cannot add an override when no action is on the agent", async () => {
     await screen.findByRole("button", { name: copy.add.label })
   ).toBeDisabled();
 });
+
+// Actions with no arguments
+
+const pinger: AgentCatalogIntegration = {
+  ...visitors,
+  actions: [
+    makeAction({ key: "ping", display_name: "Ping", argument_names: [] }),
+  ],
+};
+
+test("cannot add an override when no action takes arguments", async () => {
+  setup([draft()], [pinger]);
+  expect(
+    await screen.findByRole("button", { name: copy.add.label })
+  ).toBeDisabled();
+});
+
+test("does not offer an action with no arguments", async () => {
+  setup(
+    [draft()],
+    [{ ...visitors, actions: [...pinger.actions, ...visitors.actions] }]
+  );
+  const u = user();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: copy.add.label })).toBeEnabled()
+  );
+  await u.click(screen.getByRole("button", { name: copy.add.label }));
+  expect(
+    screen.getByRole("combobox", { name: copy.tool.placeholder })
+  ).toHaveValue("Visitors · Get visitor");
+
+  await u.click(screen.getByRole("combobox", { name: copy.tool.placeholder }));
+  const listbox = await screen.findByRole("listbox");
+  expect(
+    within(listbox)
+      .getAllByRole("option")
+      .map((option) => option.textContent)
+  ).toEqual(["Visitors · Get visitor"]);
+});
+
+test("keeps the current action of a row when it has no arguments", async () => {
+  setup(
+    [
+      draft({
+        argument_overrides: [{ action: "ping", argument: "", value: "" }],
+      }),
+    ],
+    [{ ...visitors, actions: [...pinger.actions, ...visitors.actions] }]
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("combobox", { name: copy.tool.placeholder })
+    ).toHaveValue("Visitors · Ping")
+  );
+});
+
+// Loading
+
+test("shows a loader, not the add button, while the catalog loads", async () => {
+  mockFetch({ [CATALOG]: () => new Promise<never>(() => {}) });
+  render(<Harness initial={[draft()]} onChange={jest.fn()} />);
+  expect(await screen.findByRole("status")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: copy.add.label })
+  ).not.toBeInTheDocument();
+});

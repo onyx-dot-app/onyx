@@ -10754,7 +10754,7 @@
         "description": "Defina um argumento para o agente. O modelo não o vê. Use {example} para preenchê-lo a partir de um cabeçalho da solicitação do chat.",
         "add": {
           "label": "Adicionar substituição",
-          "disabledTooltip": "Primeiro adicione ao agente uma integração com ações."
+          "disabledTooltip": "Primeiro adicione ao agente uma integração com ações que aceitem argumentos."
         },
         "tool": {
           "placeholder": "Selecione uma ferramenta",

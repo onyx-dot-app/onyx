@@ -10754,7 +10754,7 @@
         "description": "为智能体设置一个参数。模型看不到它。使用 {example} 从聊天请求的标头中填入值。",
         "add": {
           "label": "添加覆盖",
-          "disabledTooltip": "请先为智能体添加一个包含操作的集成。"
+          "disabledTooltip": "请先为智能体添加一个包含可接受参数的操作的集成。"
         },
         "tool": {
           "placeholder": "选择工具",

@@ -77,6 +77,7 @@ import ToolArgumentOverridesSection from "@/sections/agents/ToolArgumentOverride
 import {
   draftFromLink,
   hasArgumentOverrideErrors,
+  restoreIntegrationDrafts,
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
@@ -401,6 +402,9 @@ export function AgentDraftManager({
         ...draft,
         knowledge_cutoff_date:
           typeof cutoff === "string" ? new Date(cutoff) : (cutoff ?? null),
+        ...(Array.isArray(draft.integrations) && {
+          integrations: restoreIntegrationDrafts(draft.integrations),
+        }),
       });
     }
   }, [loaded, hasDraft, draft, dirty, setValues, values]);
