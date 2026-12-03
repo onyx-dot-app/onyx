@@ -33,11 +33,11 @@ from onyx.connectors.models import (
 )
 from onyx.connectors.outbound_http import (
     connector_http_session,
-    connector_outbound_params,
+    validate_connector_url,
 )
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import SSRFException
 
 T = TypeVar("T")
 
@@ -161,11 +161,7 @@ def _should_exclude(path: str) -> bool:
 def _validate_credential_url(gitlab_url: str) -> None:
     try:
         _ = urlsplit(gitlab_url).port
-        validate_outbound_http_url(
-            gitlab_url,
-            https_only=True,
-            **connector_outbound_params()._asdict(),
-        )
+        validate_connector_url(gitlab_url, https_only=True)
     except (SSRFException, ValueError) as e:
         raise ConnectorValidationError(f"Invalid GitLab URL '{gitlab_url}': {e}") from e
 

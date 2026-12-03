@@ -66,6 +66,10 @@ class SSRFException(Exception):
     """Exception raised when an SSRF attempt is detected."""
 
 
+class HostnameResolutionError(SSRFException):
+    """A host name did not resolve, so no address of it could be checked."""
+
+
 class OutboundSSRFParams(NamedTuple):
     """The kwargs of ``validate_outbound_http_url`` and the guarded requests that
     say which destinations an outbound request may reach."""
@@ -162,7 +166,7 @@ def _allowed_ips(
     (see ``_is_targeted_blocked_ip``) are dropped."""
     unique = list(dict.fromkeys(addresses))
     if not unique:
-        raise SSRFException(f"Could not resolve hostname '{hostname}'")
+        raise HostnameResolutionError(f"Could not resolve hostname '{hostname}'")
 
     if not allow_private_network:
         for ip_str in unique:
@@ -250,7 +254,9 @@ def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
         addr_info = socket.getaddrinfo(hostname, port)
     except socket.gaierror as e:
         logger.warning("DNS resolution failed for hostname '%s': %s", hostname, e)
-        raise SSRFException(f"Could not resolve hostname '{hostname}': {e}")
+        raise HostnameResolutionError(
+            f"Could not resolve hostname '{hostname}': {e}"
+        ) from e
 
     allowed = _allowed_ips(
         hostname,
@@ -482,7 +488,9 @@ def _resolve_permissive_ip(
     try:
         addr_info = socket.getaddrinfo(hostname, port)
     except socket.gaierror as e:
-        raise SSRFException(f"Could not resolve hostname '{hostname}': {e}")
+        raise HostnameResolutionError(
+            f"Could not resolve hostname '{hostname}': {e}"
+        ) from e
     return _allowed_ips(
         hostname,
         [str(info[4][0]) for info in addr_info],

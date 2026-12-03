@@ -25,7 +25,7 @@ SUFFIX = "sharepoint.com"
 def _no_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     """The SSRF guard resolves the host, which the fake tenants have no DNS for."""
     monkeypatch.setattr(
-        connector_utils, "validate_outbound_http_url", lambda *_, **__: None
+        connector_utils, "validate_connector_url", lambda *_, **__: None
     )
 
 

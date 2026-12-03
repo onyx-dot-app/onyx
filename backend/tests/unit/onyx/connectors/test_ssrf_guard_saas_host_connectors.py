@@ -335,3 +335,17 @@ def test_mediawiki_refuses_a_wiki_host_before_pywikibot_sends(
     assert ssrf_refusal_in_chain(raised.value)
     fetch.assert_not_called()
     assert server.connections == 0
+
+
+def test_a_name_that_does_not_resolve_is_not_a_refusal() -> None:
+    from onyx.utils.url import HostnameResolutionError, SSRFException
+
+    try:
+        raise ConnectorValidationError("Invalid URL") from HostnameResolutionError(
+            "Could not resolve hostname 'wiki.example.com'"
+        )
+    except ConnectorValidationError as e:
+        error = e
+
+    assert not ssrf_refusal_in_chain(error)
+    assert ssrf_refusal_in_chain(SSRFException("refused"))

@@ -54,7 +54,7 @@ _ALL_CHECKS: dict[str, CapabilityCheck] = {
 @pytest.fixture(autouse=True)
 def _no_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        connector_utils, "validate_outbound_http_url", lambda *_, **__: None
+        connector_utils, "validate_connector_url", lambda *_, **__: None
     )
 
 

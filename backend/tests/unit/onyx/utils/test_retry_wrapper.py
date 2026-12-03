@@ -3,7 +3,7 @@
 import pytest
 
 from onyx.utils.retry_wrapper import retry_builder
-from onyx.utils.url import SSRFException
+from onyx.utils.url import HostnameResolutionError, SSRFException
 
 
 def test_retry_builder_succeeds_after_transient_failures() -> None:
@@ -67,3 +67,17 @@ def test_retry_builder_does_not_retry_a_refused_destination() -> None:
     with pytest.raises(SSRFException):
         refused()
     assert call_count == 1
+
+
+def test_retry_builder_retries_a_name_that_does_not_resolve() -> None:
+    call_count = 0
+
+    @retry_builder(tries=3, delay=0.01, backoff=1, jitter=0)
+    def unresolved() -> None:
+        nonlocal call_count
+        call_count += 1
+        raise HostnameResolutionError("Could not resolve hostname 'wiki.example.com'")
+
+    with pytest.raises(HostnameResolutionError):
+        unresolved()
+    assert call_count == 3

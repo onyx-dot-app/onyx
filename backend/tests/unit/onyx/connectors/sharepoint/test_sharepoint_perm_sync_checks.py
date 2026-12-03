@@ -81,7 +81,7 @@ _CHECKS_BY_ID = {
 @pytest.fixture(autouse=True)
 def _no_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "onyx.connectors.sharepoint.connector_utils.validate_outbound_http_url",
+        "onyx.connectors.sharepoint.connector_utils.validate_connector_url",
         lambda url: url,
     )
 

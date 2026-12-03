@@ -28,7 +28,7 @@ from onyx.connectors.exceptions import (
 from onyx.connectors.models import ConnectorMissingCredentialError
 from onyx.connectors.outbound_http import (
     connector_http_session,
-    connector_outbound_params,
+    validate_connector_url,
 )
 from onyx.connectors.source_operations import (
     OperationConsumes,
@@ -48,7 +48,7 @@ from onyx.connectors.youtrack.models import (
     YouTrackUser,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -124,11 +124,7 @@ def validate_base_url(base_url: str) -> None:
     shared connector policy: private hosts are reachable only when an admin relaxed it, and
     cloud metadata stays blocked either way."""
     try:
-        validate_outbound_http_url(
-            base_url,
-            https_only=True,
-            **connector_outbound_params()._asdict(),
-        )
+        validate_connector_url(base_url, https_only=True)
     except (SSRFException, ValueError) as e:
         raise ConnectorValidationError(f"Invalid YouTrack URL '{base_url}': {e}") from e
 

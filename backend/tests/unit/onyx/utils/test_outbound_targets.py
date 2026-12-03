@@ -1,4 +1,5 @@
 import json
+import socket
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -15,6 +16,7 @@ from onyx.connectors.google_utils.shared_constants import (
     DB_CREDENTIALS_DICT_TOKEN_KEY,
 )
 from onyx.connectors.highspot.utils import scrape_url_content
+from onyx.connectors.mediawiki import wiki
 from onyx.connectors.web.connector import (
     ScrapeSessionContext,
     WebConnector,
@@ -23,6 +25,7 @@ from onyx.connectors.web.connector import (
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.utils import playwright_fetch, sitemap
+from onyx.utils import url as url_module
 from onyx.utils.url import SSRFException
 
 
@@ -469,3 +472,78 @@ def test_gitlab_session_refuses_a_plain_http_hop_to_the_same_host() -> None:
     ):
         session.send(request)
     send.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("later_ip", "reached"), [("93.184.215.14", True), ("10.0.0.5", False)]
+)
+def test_gitlab_client_requests_are_checked_when_they_connect(
+    later_ip: str, reached: bool
+) -> None:
+    """A host that does not resolve when the credential is checked is left to
+    the client's session, which checks the address of each connection, so a
+    later private answer is refused."""
+    answers = iter([None, later_ip])
+    connected: list[str] = []
+
+    def resolve(_host: str, port: object, *_args: object, **_kwargs: object) -> list:
+        answer = next(answers)
+        if answer is None:
+            raise socket.gaierror(socket.EAI_NONAME, "unknown")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (answer, port))]
+
+    def connect(address: tuple[str, int], *_args: object, **_kwargs: object) -> None:
+        connected.append(address[0])
+        raise ConnectionRefusedError
+
+    with (
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
+        patch.object(url_module.socket, "getaddrinfo", side_effect=resolve),
+        patch.object(url_module, "create_connection", side_effect=connect),
+        # An unguarded connection must not reach the network either.
+        patch("urllib3.util.connection.create_connection", side_effect=connect),
+    ):
+        settings.return_value.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
+        connector = GitlabConnector(project_owner="team", project_name="repo")
+        connector.load_credentials(
+            {
+                "gitlab_url": "https://gitlab.example.com",
+                "gitlab_access_token": "token",
+            }
+        )
+        assert connector.gitlab_client is not None
+        with pytest.raises((SSRFException, requests.ConnectionError)) as raised:
+            connector.gitlab_client.session.get(
+                "https://gitlab.example.com/api/v4/projects", timeout=5
+            )
+
+    assert isinstance(raised.value, requests.ConnectionError) == reached
+    assert connected == ([later_ip] if reached else [])
+
+
+@pytest.mark.parametrize(
+    "level", [SSRFProtectionLevel.VALIDATE_ALL, SSRFProtectionLevel.DISABLED]
+)
+def test_a_connector_url_that_does_not_resolve_is_not_refused(
+    level: SSRFProtectionLevel,
+) -> None:
+    """A DNS failure is left to the request, which fails with a connection
+    error that a later run can clear, not a refusal that stops the connector."""
+    with (
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
+        patch(
+            "onyx.utils.url.socket.getaddrinfo",
+            side_effect=socket.gaierror(socket.EAI_NONAME, "unknown"),
+        ),
+        patch.object(
+            wiki, "family_class_dispatch", side_effect=RuntimeError("site detection")
+        ),
+        pytest.raises(RuntimeError, match="site detection"),
+    ):
+        settings.return_value.ssrf_protection_level = level
+        wiki.MediaWikiConnector(
+            hostname="wiki.example.com",
+            categories=[],
+            pages=["Main_Page"],
+            recurse_depth=0,
+        )

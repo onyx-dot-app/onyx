@@ -6,9 +6,9 @@ from onyx.access.models import ExternalAccess
 from onyx.configs.app_configs import GITHUB_CONNECTOR_BASE_URL
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.github.models import GitHubRepository
-from onyx.connectors.outbound_http import connector_outbound_params
+from onyx.connectors.outbound_http import validate_connector_url
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import SSRFException
 from onyx.utils.variable_functionality import (
     fetch_versioned_implementation,
     global_version,
@@ -63,11 +63,7 @@ def validate_credential_base_url(base_url: str) -> None:
     cloud metadata stays blocked.
     """
     try:
-        validate_outbound_http_url(
-            base_url,
-            https_only=True,
-            **connector_outbound_params()._asdict(),
-        )
+        validate_connector_url(base_url, https_only=True)
     except (SSRFException, ValueError) as e:
         raise ConnectorValidationError(
             f"Invalid GitHub Enterprise Server URL '{base_url}': {e}",

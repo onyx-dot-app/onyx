@@ -25,10 +25,10 @@ from onyx.connectors.mediawiki.family import family_class_dispatch
 from onyx.connectors.models import Document, HierarchyNode, ImageSection, TextSection
 from onyx.connectors.outbound_http import (
     connector_http_session,
-    connector_outbound_params,
+    validate_connector_url,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -136,9 +136,7 @@ class MediaWikiConnector(LoadConnector, PollConnector):
         # refusal, so a refused wiki fails here, before pywikibot sends.
         wiki_url = hostname if "://" in hostname else f"https://{hostname}"
         try:
-            validate_outbound_http_url(
-                wiki_url, **connector_outbound_params()._asdict()
-            )
+            validate_connector_url(wiki_url)
         except (SSRFException, ValueError) as e:
             raise ConnectorValidationError(
                 f"Invalid MediaWiki URL '{hostname}': {e}"

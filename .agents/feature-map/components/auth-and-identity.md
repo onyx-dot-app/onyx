@@ -228,7 +228,11 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    Take the flags from the admin SSRF protection level:
    `backend/onyx/server/security/models.py:outbound_ssrf_params` for LLM-initiated and
    admin-endpoint paths, `connectors/outbound_http.py:connector_outbound_params`
-   for connector URLs (the Web connector reads `connector_ssrf_enforced`). Most
+   for connector URLs (the Web connector reads `connector_ssrf_enforced`).
+   A connector checks its configured URL when it is built with
+   `connectors/outbound_http.py:validate_connector_url`. A host that does not
+   resolve passes it (`utils/url.py:HostnameResolutionError` is not a
+   refusal) and fails later, at connect time. Most
    callers read the level with the default env fallback; only
    `sandbox_proxy/destination_policy.py` reads it strictly
    ([[#security-settings-strict-read]]). Admin-set identity URLs
@@ -236,7 +240,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `validate_discovered_endpoints`; env-pinned URLs are trusted.
    `auth/jwt.py:verify_jwt_token` also throttles public-key refetches, because a
    caller can force one. List the current callers with
-   `git grep -l 'ssrf_safe_\|validate_outbound_http_url\|connector_http_session' backend`.
+   `git grep -l 'ssrf_safe_\|validate_outbound_http_url\|connector_http_session\|validate_connector_url' backend`.
 5. `user-auth-secret-signs-many` **`USER_AUTH_SECRET` signs many things.** It
    signs reset and verify tokens, OAuth state, the SSO workspace token,
    anonymous-user JWTs and the DNS proof for SSO domains

@@ -1,9 +1,9 @@
 from urllib.parse import urlsplit
 
 from onyx.connectors.exceptions import ConnectorValidationError
-from onyx.connectors.outbound_http import connector_outbound_params
+from onyx.connectors.outbound_http import validate_connector_url
 from onyx.connectors.sharepoint.config import is_site_url_well_formed
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import SSRFException
 
 # OneDrive sites live on '<tenant>-my.<suffix>' instead of '<tenant>.<suffix>'.
 ONEDRIVE_HOST_SUFFIX = "-my"
@@ -70,11 +70,7 @@ def validate_site_url(
             "https://tenant-my.sharepoint.com/personal/name)."
         )
     try:
-        validate_outbound_http_url(
-            site_url,
-            https_only=True,
-            **connector_outbound_params()._asdict(),
-        )
+        validate_connector_url(site_url, https_only=True)
     except (SSRFException, ValueError) as e:
         raise SiteUrlBlockedError(f"Invalid site URL '{site_url}': {e}") from e
     validate_site_url_host(site_url, sharepoint_domain_suffix, tenant_domain)

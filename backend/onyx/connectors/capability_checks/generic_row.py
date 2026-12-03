@@ -22,7 +22,7 @@ from onyx.connectors.exceptions import (
     ValidationError,
 )
 from onyx.connectors.models import CheckRowText
-from onyx.utils.url import SSRFException
+from onyx.utils.url import HostnameResolutionError, SSRFException
 
 GENERIC_CHECK_NAME = "Test connection"
 GENERIC_PASS_LINE = "Connected"
@@ -128,9 +128,11 @@ def http_response_in_chain(
 
 def ssrf_refusal_in_chain(error: BaseException) -> bool:
     """Whether the security settings refused a destination anywhere in the
-    chain."""
+    chain. A name that does not resolve is not a refusal."""
     return any(
-        isinstance(current, SSRFException) for current in _exception_chain(error)
+        isinstance(current, SSRFException)
+        and not isinstance(current, HostnameResolutionError)
+        for current in _exception_chain(error)
     )
 
 

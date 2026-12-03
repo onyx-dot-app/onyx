@@ -82,7 +82,7 @@ _CHECKS_BY_ID = {check.check_id: check for check in build_sharepoint_indexing_ch
 def _no_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     """The SSRF guard resolves the host, which the fake tenant has no DNS for."""
     monkeypatch.setattr(
-        connector_utils, "validate_outbound_http_url", lambda *_, **__: None
+        connector_utils, "validate_connector_url", lambda *_, **__: None
     )
 
 
@@ -238,7 +238,7 @@ def test_a_site_the_ssrf_guard_rejects_fails_before_any_read(
     def reject(*_: Any, **__: Any) -> None:
         raise SSRFException("private address")
 
-    monkeypatch.setattr(connector_utils, "validate_outbound_http_url", reject)
+    monkeypatch.setattr(connector_utils, "validate_connector_url", reject)
 
     with pytest.raises(ConnectorValidationError, match="private address"):
         _run("sharepoint_configured_sites", _context(gateway, _config()))
