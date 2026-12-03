@@ -16,7 +16,7 @@ If another agent started you to carry out one research task, do not use this ski
 Decide whether the request is clear enough to research.
 
 - Skip this stage when the request is already detailed (more than about three sentences), when the user already answered clarifying questions in this conversation, or when no answer would change what you research.
-- Otherwise ask with the tool that asks the user a question. Ask at most 5 questions, in one round.
+- Otherwise ask with the tool that asks the user a question. Ask at most 3 questions, in one round.
 - Ask only about what changes the research: ambiguous terms, scope, time period, what the report is for, and whether to prefer the organization's internal documents, the web, or both when that is unclear.
 - Be brief and friendly. Prefer "could you" over "I need".
 - If you have no tool that asks the user a question, do not ask. Do not end your reply with questions: the research would not resume. Choose reasonable assumptions and state them at the top of the report.
