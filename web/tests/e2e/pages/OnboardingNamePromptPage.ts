@@ -1,6 +1,6 @@
 /**
  * Page Object Model for the onboarding flow above the chat input on /app.
- * Admins and members both walk it; a member's has no workspace steps.
+ * Admins and members both walk it; the member flow has no workspace steps.
  */
 
 import { type Page, type Locator, expect } from "@playwright/test";
