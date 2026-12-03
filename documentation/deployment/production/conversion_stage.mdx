@@ -1,0 +1,93 @@
+---
+title: "Conversion Stage for Large Indexing Jobs"
+description: "Split Google Drive and SharePoint indexing into a listing step and a conversion worker that you can scale"
+icon: "layer-group"
+---
+
+<Note>
+  The conversion stage applies to the Google Drive and SharePoint connectors. All other connectors index as before.
+</Note>
+
+For Google Drive and SharePoint, indexing has three steps:
+
+1. `docfetching` lists the files and stores the list in batches.
+2. The `docconversion` worker downloads and parses each batch.
+3. `docprocessing` chunks, embeds, and indexes the documents.
+
+To convert more files at the same time, add `docconversion` replicas.
+
+<Warning>
+  Google Drive and SharePoint indexing needs a `docconversion` worker. If no `docconversion` worker runs,
+  indexing lists the files but does not index them.
+</Warning>
+
+## Deploy the worker
+
+### Kubernetes (Helm)
+
+The chart deploys the `celery-worker-docconversion` Deployment with one replica. To set the number of replicas,
+set `celery_worker_docconversion.replicaCount`.
+
+```yaml values.yaml
+celery_worker_docconversion:
+  replicaCount: 3
+```
+
+### Docker Compose
+
+The `background` container runs the `docconversion` worker with the other workers.
+It uses the resource limit of that container. To scale conversion on its own, use Kubernetes.
+
+## Settings
+
+| Helm value | Default | Description |
+| --- | --- | --- |
+| `celery_worker_docconversion.replicaCount` | `1` | Number of worker pods when autoscaling is off. |
+| `celery_worker_docconversion.concurrency` | `2` | Conversion threads in each pod. |
+| `celery_worker_docconversion.autoscaling` | Off | Same fields as the other workers. See [High Availability and Scaling](/deployment/production/high_availability). |
+| `celery_worker_docconversion.resources` | 500m CPU, 2Gi memory requests | Resource requests and limits for each pod. |
+
+| Environment variable | Default | Description |
+| --- | --- | --- |
+| `CELERY_WORKER_DOCCONVERSION_CONCURRENCY` | `2` | Conversion threads for the worker in Docker Compose. |
+| `DOCCONVERSION_WINDOW_BATCHES` | `32` | The most batches of one indexing run that wait for conversion or convert at one time. |
+| `DOCCONVERSION_STALL_SECONDS` | `300` | Seconds with no new conversion task before Onyx checks the run and sends lost batches again. |
+
+## Scale the worker
+
+A conversion parses one file on one CPU core. Add replicas, not threads.
+
+To scale on queue depth with KEDA, add a Prometheus trigger.
+The trigger reads `onyx_queue_depth` from the Onyx monitoring worker, so Prometheus must scrape it.
+If you use the Prometheus Operator, set `monitoring.serviceMonitors.enabled: true`,
+and set `monitoring.serviceMonitors.labels` to match the `serviceMonitorSelector` of your Prometheus resource.
+Before you deploy the trigger,
+make sure that the query `onyx_queue_depth{queue="docconversion"}` returns a value in Prometheus.
+
+Keep `minReplicas` at `1` or higher. The queue depth counts only the batches that wait, not the batches that convert.
+When KEDA scales down a worker, the batches that the worker converts stop.
+Onyx sends a stopped batch again after `DOCCONVERSION_STALL_SECONDS`, so the run continues,
+but the work on that batch is lost.
+
+```yaml values.yaml
+autoscaling:
+  engine: keda
+
+monitoring:
+  serviceMonitors:
+    enabled: true
+
+celery_worker_docconversion:
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: null
+    targetMemoryUtilizationPercentage: null
+    customTriggers:
+      - type: prometheus
+        metadata:
+          serverAddress: http://prometheus-operated.monitoring.svc:9090
+          query: max(onyx_queue_depth{queue="docconversion"})
+          threshold: "8"  # Target queued batches for each replica
+```
