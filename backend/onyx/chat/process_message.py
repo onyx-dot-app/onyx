@@ -107,7 +107,6 @@ from onyx.db.tools import capture_persona_tool_configuration, get_tools
 from onyx.db.user_file import capture_user_file_metadata, prepare_chat_file_inputs
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.db.users import fetch_user_by_id
-from onyx.deep_research.agent import MIN_RESEARCH_CONTEXT_TOKENS
 from onyx.deep_research.tool_definitions import (
     RESEARCH_AGENT_IN_CODE_ID,
 )
@@ -159,12 +158,12 @@ from onyx.server.query_and_chat.token_limit import (
 )
 from onyx.server.settings.store import load_browser_enabled
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
-from onyx.skills.built_in import DEEP_RESEARCH_SKILL_ID
 from onyx.skills.chat import (
     accept_picked_skills,
     regenerated_research_pick,
     render_skills_catalog,
     require_deep_research_pick,
+    with_deep_research_pick,
 )
 from onyx.tools.constants import (
     FILE_READER_TOOL_ID,
@@ -374,6 +373,16 @@ def prepare_chat_turn(
         get_cache_backend(operation_timeout_s=ADMISSION_CACHE_TIMEOUT_S)
     )
     response_ids: list[int] = []
+    asked_deep_research = new_msg_req.deep_research
+    if asked_deep_research:
+        # The option is a second way to send the pick, so the turn has one
+        # deep research path: a chat turn with the skill.
+        new_msg_req = new_msg_req.model_copy(
+            update={
+                "mentions": with_deep_research_pick(new_msg_req.mentions),
+                "deep_research": False,
+            }
+        )
 
     def refresh_admission() -> None:
         if not request_rebuild:
@@ -539,7 +548,7 @@ def prepare_chat_turn(
                         "has_project": chat_session.project_id is not None,
                         "has_persona": persona is not None
                         and persona.id != DEFAULT_PERSONA_ID,
-                        "deep_research": new_msg_req.deep_research,
+                        "deep_research": asked_deep_research,
                     },
                 )
             preferences = fetch_user_preferences(user, db_session)
@@ -565,32 +574,12 @@ def prepare_chat_turn(
                     OnyxErrorCode.NOT_FOUND,
                     "The model that this response ran on is no longer available",
                 )
-            if new_msg_req.deep_research:
-                # Validate before the user message is saved.
-                if chat_session.incognito_record_mode is not None:
-                    raise OnyxError(
-                        OnyxErrorCode.BAD_REQUEST,
-                        "Deep research is not available in incognito. Start a normal chat to use it.",
-                    )
-                if chat_session.project_id:
-                    raise OnyxError(
-                        OnyxErrorCode.BAD_REQUEST,
-                        "Deep research is not supported for projects",
-                    )
-                if any(
-                    llm.config.max_input_tokens < MIN_RESEARCH_CONTEXT_TOKENS
-                    for llm, _ in selected_models
-                ):
-                    raise OnyxError(
-                        OnyxErrorCode.BAD_REQUEST,
-                        "Deep research requires a model with at least 50,000 input tokens",
-                    )
             # One sandbox serves one user, and anonymous visitors share one
             # user. Incognito cleanup does not reach the sandbox's files. Two
             # models must not change one session directory at once, so a
             # multi-model turn has no sandbox tools and publishes no files;
             # the web's file cards rely on it. Bots get no sandbox until they
-            # have service-account sandboxes. Deep research gets no sandbox.
+            # have service-account sandboxes.
             # Only the chat's owner gets it: the session directory and the
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
@@ -601,7 +590,6 @@ def prepare_chat_turn(
                 not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
                 and chat_session.incognito_record_mode is None
                 and len(selected_models) == 1
-                and not new_msg_req.deep_research
                 # Last: with `auto` it reads the node registry (cached). A
                 # resumed run skips the node check, so its saved sandbox calls
                 # keep their tools.
@@ -620,15 +608,14 @@ def prepare_chat_turn(
                 and load_browser_enabled()
             )
             # The root agent can ask the user questions where approval
-            # requests can wait: a signed-in user's saved, single-model turn
-            # that is not deep research. Its run parks while it waits. An
+            # requests can wait: a signed-in user's saved, single-model turn.
+            # Its run parks while it waits. An
             # agent host runs no root; a resumed root gets the tool when its
             # saved step declared it (restoration.py:restore_chat_agent).
             question_tool = (
                 approval_mode == ApprovalMode.INTERACTIVE
                 and not agent_host
                 and len(selected_models) == 1
-                and not new_msg_req.deep_research
             )
             # The scheduled task tools; only a turn with a person to ask gets
             # the create and update tools, whose calls can ask
@@ -638,20 +625,12 @@ def prepare_chat_turn(
                 not user.is_anonymous
                 and not agent_host
                 and len(selected_models) == 1
-                and not new_msg_req.deep_research
                 and get_run_of_chat_session(db_session, chat_session.id, user.id)
                 is None
             )
             # One read serves the catalog's context reservation and the skills
             # that an accepted question picked.
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
-            if new_msg_req.deep_research:
-                # The Deep Research agent does the skill's job itself.
-                chat_skills = [
-                    skill
-                    for skill in chat_skills
-                    if skill.built_in_skill_id != DEEP_RESEARCH_SKILL_ID
-                ]
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
             accepts_question = queued_turn is not None or (
@@ -882,8 +861,6 @@ def prepare_chat_turn(
                 ),
                 None,
             )
-            if new_msg_req.deep_research and research_tool_id is None:
-                raise ValueError("Research tool configuration is missing")
             tool_names = {tool.id: tool.name for tool in tools}
             summary_message = find_summary_for_branch(db_session, chat_history)
             checkpoint = checkpoint_from_summary(summary_message)
@@ -1623,13 +1600,6 @@ def handle_multi_model_stream(
     if n_models < 2 or n_models > 3:
         yield StreamingError(
             error="Multi-model requires 2-3 overrides, got %d" % n_models,
-            error_code="VALIDATION_ERROR",
-            is_retryable=False,
-        )
-        return
-    if new_msg_req.deep_research:
-        yield StreamingError(
-            error="Multi-model is not supported with deep research",
             error_code="VALIDATION_ERROR",
             is_retryable=False,
         )

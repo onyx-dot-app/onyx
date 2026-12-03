@@ -219,14 +219,18 @@ class TestRunMultiModelStreamValidation:
         assert isinstance(result, StreamingError)
         assert "2-3" in result.error
 
-    def test_deep_research_yields_error(self) -> None:
-        """deep_research=True is incompatible with multi-model — yields StreamingError."""
+    def test_deep_research_reaches_the_turn(self) -> None:
+        """The option is a skill pick, which a multi-model turn accepts."""
         req = _make_request(deep_research=True)
-        result = _first_from_stream(
-            req, [_make_override(), _make_override("anthropic", "claude-3")]
-        )
-        assert isinstance(result, StreamingError)
-        assert "not supported" in result.error
+        with patch(
+            "onyx.chat.process_message._stream_chat_turn",
+            return_value=iter(["turn"]),
+        ) as stream_turn:
+            result = _first_from_stream(
+                req, [_make_override(), _make_override("anthropic", "claude-3")]
+            )
+        assert result == "turn"
+        assert stream_turn.call_args.kwargs["new_msg_req"] is req
 
     def test_exactly_two_overrides_is_minimum(self) -> None:
         """Boundary: 1 override yields error, 2 overrides passes validation."""
