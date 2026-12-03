@@ -18,12 +18,13 @@ from onyx.integrations.call_credentials import (
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.models import CallCredentials
 from onyx.llm.models import ToolResult
-from onyx.server.security.models import OutboundSSRFParams, SSRFProtectionLevel
+from onyx.server.security.models import SSRFProtectionLevel
 from onyx.server.security.store import get_security_settings
 from onyx.tools.models import CustomToolCallSummary, CustomToolErrorInfo
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import (
     BodyReadError,
+    OutboundSSRFParams,
     SSRFException,
     read_bounded_body,
     ssrf_safe_request,

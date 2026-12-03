@@ -1394,8 +1394,9 @@ class ConfluenceConnector(
                 raise InsufficientPermissionsError(
                     "Insufficient permissions to access Confluence resources (HTTP 403)."
                 )
+            logger.warning("Confluence validation failed: %s", e)
             raise UnexpectedValidationError(
-                f"Unexpected Confluence error (status={status_code}): {e}"
+                f"Unexpected Confluence error (HTTP {status_code})."
             )
         except Exception as e:
             raise UnexpectedValidationError(

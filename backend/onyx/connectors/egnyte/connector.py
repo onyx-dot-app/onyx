@@ -31,6 +31,7 @@ from onyx.connectors.egnyte.models import (
 from onyx.connectors.egnyte.source_operations import (
     EgnyteApiError,
     EgnyteSourceOperations,
+    validate_domain,
 )
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
@@ -297,6 +298,7 @@ class EgnyteConnector(
             raise ValueError("EGNYTE_CLIENT_SECRET environment variable must be set")
 
         oauth_kwargs = cls.AdditionalOauthKwargs(**additional_kwargs)
+        validate_domain(oauth_kwargs.egnyte_domain)
 
         # Exchange code for token
         url = f"https://{oauth_kwargs.egnyte_domain}.egnyte.com/puboauth/token"
@@ -312,6 +314,7 @@ class EgnyteConnector(
         }
         headers = {"Content-Type": "application/x-www-form-urlencoded"}
 
+        # validate_domain keeps the host on egnyte.com, a public host.
         response = request_with_retries(
             method="POST",
             url=url,
@@ -322,7 +325,14 @@ class EgnyteConnector(
             delay=0.1,
         )
         if not response.ok:
-            raise RuntimeError(f"Failed to exchange code for token: {response.text}")
+            logger.error(
+                "Egnyte token exchange answered %s: %s",
+                response.status_code,
+                response.text[:500],
+            )
+            raise RuntimeError(
+                f"Egnyte answered HTTP {response.status_code} to the token exchange."
+            )
 
         token_data = response.json()
         return {

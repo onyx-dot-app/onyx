@@ -208,13 +208,18 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    URL that an admin, a user or the LLM sets goes through the SSRF guard.** Use
    `utils/url.py:ssrf_safe_get` or `ssrf_safe_request`, which resolve DNS once
    and connect to the checked IP, so a rebinding DNS server cannot swap the
-   target. A client that cannot use them checks the URL with
+   target. A `requests` session that a client library builds gets the same
+   guard on every request and redirect from `utils/url.py:mount_ssrf_guard`,
+   which checks the addresses when it opens each connection. Connectors with a
+   configured server address use `connectors/outbound_http.py:connector_http_session`.
+   A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`
    before it navigates.
    Take the flags from the admin SSRF protection level:
    `backend/onyx/server/security/models.py:outbound_ssrf_params` for LLM-initiated and
-   admin-endpoint paths, `connector_ssrf_enforced` for connector URLs. Most
+   admin-endpoint paths, `connectors/outbound_http.py:connector_outbound_params`
+   for connector URLs (the Web connector reads `connector_ssrf_enforced`). Most
    callers read the level with the default env fallback; only
    `sandbox_proxy/destination_policy.py` reads it strictly
    ([[#security-settings-strict-read]]). Admin-set identity URLs
@@ -222,7 +227,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `validate_discovered_endpoints`; env-pinned URLs are trusted.
    `auth/jwt.py:verify_jwt_token` also throttles public-key refetches, because a
    caller can force one. List the current callers with
-   `git grep -l 'ssrf_safe_\|validate_outbound_http_url' backend`.
+   `git grep -l 'ssrf_safe_\|validate_outbound_http_url\|connector_http_session' backend`.
 5. `user-auth-secret-signs-many` **`USER_AUTH_SECRET` signs many things.** It
    signs reset and verify tokens, OAuth state, the SSO workspace token,
    anonymous-user JWTs and the DNS proof for SSO domains

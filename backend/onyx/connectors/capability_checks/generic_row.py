@@ -20,6 +20,7 @@ from onyx.connectors.exceptions import (
     ValidationError,
 )
 from onyx.connectors.models import CheckRowText
+from onyx.utils.url import SSRFException
 
 GENERIC_CHECK_NAME = "Test connection"
 GENERIC_PASS_LINE = "Connected"
@@ -78,6 +79,13 @@ _UNREACHABLE_ROW = CheckRowText(
         "Check the address in the settings, then re-run."
     ),
 )
+_BLOCKED_ROW = CheckRowText(
+    summary="Address blocked by security settings",
+    description=(
+        "The SSRF Protection setting does not let Onyx connect to this address.\n"
+        "Use a public address, or ask an admin to change SSRF Protection."
+    ),
+)
 _UNEXPECTED_ROW = CheckRowText(
     summary="Unexpected response from the source",
     description=(
@@ -108,6 +116,21 @@ def http_response_in_chain(
             None if current.__suppress_context__ else current.__context__
         )
     return None
+
+
+def ssrf_refusal_in_chain(error: BaseException) -> bool:
+    """Whether the security settings refused a destination anywhere in the
+    chain, which follows the cause, else the context the traceback would show."""
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        if isinstance(current, SSRFException):
+            return True
+        seen.add(id(current))
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+    return False
 
 
 def _http_status(error: BaseException) -> int | None:
@@ -150,6 +173,8 @@ def _typed(
     status can only narrow it to a subclass, so the blocking validation that
     raises it reaches the same outcome. An untyped error gets its class from
     its HTTP status."""
+    if ssrf_refusal_in_chain(error):
+        return ConnectorValidationError, _BLOCKED_ROW
     if isinstance(error, ValidationError):
         for typed_class, row in _ROW_BY_TYPED_CLASS:
             if isinstance(error, typed_class):

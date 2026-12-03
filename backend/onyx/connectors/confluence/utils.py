@@ -16,6 +16,7 @@ from onyx.configs.app_configs import (
     REQUEST_TIMEOUT_SECONDS,
 )
 from onyx.configs.constants import FileOrigin
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_processing.file_types import OnyxMimeTypes, is_indexable_file_type
 from onyx.file_processing.html_utils import format_document_soup
@@ -253,7 +254,7 @@ def confluence_refresh_tokens(
     # Note that access tokens are only good for an hour in confluence cloud,
     # so we're going to have problems if the connector runs for longer
     # https://developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps/#use-a-refresh-token-to-get-another-access-token-and-refresh-token-pair
-    response = requests.post(
+    response = connector_http_session().post(
         CONFLUENCE_OAUTH_TOKEN_URL,
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         data={

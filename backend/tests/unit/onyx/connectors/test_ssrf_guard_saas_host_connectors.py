@@ -1,0 +1,250 @@
+"""Connectors whose server comes from the connector config or credential
+send every request through the connector SSRF guard: at the most restrictive
+level they never reach loopback, and at lower levels they do."""
+
+import contextlib
+import socket
+import threading
+import time
+from collections.abc import Callable, Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from onyx.connectors.canvas.connector import CanvasConnector
+from onyx.connectors.egnyte.connector import EgnyteConnector
+from onyx.connectors.exceptions import CredentialInvalidError
+from onyx.connectors.freshdesk.connector import FreshdeskConnector
+from onyx.connectors.gong.connector import GongConnector
+from onyx.connectors.highspot.connector import HighspotConnector
+from onyx.connectors.lumapps.connector import LumAppsConnector
+from onyx.connectors.mediawiki.wiki import MediaWikiConnector
+from onyx.connectors.zendesk.connector import ZendeskConnector
+from onyx.connectors.zulip.connector import ZulipConnector
+from onyx.server.security.models import SSRFProtectionLevel
+from onyx.utils.url import SSRFException
+
+
+class _CountingServer(ThreadingHTTPServer):
+    connections: int = 0
+
+    def verify_request(self, request: Any, client_address: Any) -> bool:
+        self.connections += 1
+        return super().verify_request(request, client_address)
+
+
+class _JsonHandler(BaseHTTPRequestHandler):
+    def _answer(self) -> None:
+        body = b"{}"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = _answer
+    do_POST = _answer
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        pass
+
+
+@pytest.fixture
+def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[_CountingServer]:
+    """A local server that every host name resolves to."""
+    httpd = _CountingServer(("127.0.0.1", 0), _JsonHandler)
+    port: int = httpd.server_address[1]
+    thread = threading.Thread(
+        target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
+    )
+    thread.start()
+
+    def resolve_to_server(
+        _host: Any, _port: Any, *_args: Any, **_kwargs: Any
+    ) -> list[tuple[Any, ...]]:
+        return [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                socket.IPPROTO_TCP,
+                "",
+                ("127.0.0.1", port),
+            )
+        ]
+
+    monkeypatch.setattr("onyx.utils.url.socket.getaddrinfo", resolve_to_server)
+    monkeypatch.setenv("NO_PROXY", "*")
+    # Retry backoffs of the connectors and their libraries.
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    try:
+        yield httpd
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def _set_level(level: SSRFProtectionLevel) -> contextlib.AbstractContextManager[Any]:
+    settings = MagicMock()
+    settings.ssrf_protection_level = level
+    return patch(
+        "onyx.connectors.outbound_http.get_security_settings", return_value=settings
+    )
+
+
+def _freshdesk(_port: int) -> None:
+    connector = FreshdeskConnector()
+    connector.load_credentials({"freshdesk_api_key": "key", "freshdesk_domain": "acme"})
+    next(iter(connector.load_from_state()))
+
+
+def _zendesk(_port: int) -> None:
+    connector = ZendeskConnector(content_type="articles")
+    connector.load_credentials(
+        {
+            "zendesk_subdomain": "acme",
+            "zendesk_email": "agent@example.com",
+            "zendesk_token": "token",
+        }
+    )
+    connector.validate_connector_settings()
+
+
+def _egnyte(_port: int) -> None:
+    connector = EgnyteConnector()
+    connector.load_credentials({"domain": "acme", "access_token": "token"})
+    connector.validate_connector_settings()
+
+
+def _highspot(port: int) -> None:
+    connector = HighspotConnector()
+    connector.load_credentials(
+        {
+            "highspot_url": f"http://127.0.0.1:{port}/v1.0/",
+            "highspot_key": "key",
+            "highspot_secret": "secret",
+        }
+    )
+    next(iter(connector.load_from_state()))
+
+
+def _lumapps(_port: int) -> None:
+    connector = LumAppsConnector(
+        base_url="https://lumapps.example.com", organization_id="org"
+    )
+    connector.load_credentials(
+        {
+            "lumapps_application_id": "app",
+            "lumapps_api_key": "key",
+            "lumapps_service_user": "svc@example.com",
+        }
+    )
+    connector.validate_connector_settings()
+
+
+def _canvas(_port: int) -> None:
+    connector = CanvasConnector(canvas_base_url="https://canvas.example.com")
+    connector.load_credentials({"canvas_access_token": "token"})
+    connector.validate_connector_settings()
+
+
+def _gong(_port: int) -> None:
+    connector = GongConnector(workspaces=["sales"])
+    connector.load_credentials(
+        {
+            "gong_access_key": "key",
+            "gong_access_key_secret": "secret",
+            "gong_base_url": "https://us-1.api.gong.io",
+        }
+    )
+    for _ in connector.load_from_checkpoint(
+        0, time.time(), connector.build_dummy_checkpoint()
+    ):
+        pass
+
+
+def _zulip(port: int) -> None:
+    connector = ZulipConnector("realm", "https://zulip.example.com")
+    connector.load_credentials(
+        {
+            "zuliprc_content": (
+                f"[api] email=bot@example.com key=key site=http://127.0.0.1:{port}"
+            )
+        }
+    )
+    next(iter(connector.load_from_state()))
+
+
+def _mediawiki(port: int) -> None:
+    connector = MediaWikiConnector(
+        hostname=f"http://127.0.0.1:{port}/wiki",
+        categories=[],
+        pages=["Main_Page"],
+        recurse_depth=0,
+    )
+    next(iter(connector.load_from_state()))
+
+
+_CONNECTOR_RUNS: list[Any] = [
+    pytest.param(_freshdesk, id="freshdesk"),
+    pytest.param(_zendesk, id="zendesk"),
+    pytest.param(_egnyte, id="egnyte"),
+    pytest.param(_highspot, id="highspot"),
+    pytest.param(_lumapps, id="lumapps"),
+    pytest.param(_canvas, id="canvas"),
+    pytest.param(_gong, id="gong"),
+    pytest.param(_zulip, id="zulip"),
+    pytest.param(_mediawiki, id="mediawiki"),
+]
+
+
+@pytest.mark.parametrize("run", _CONNECTOR_RUNS)
+def test_strictest_level_refuses_a_loopback_server_before_connecting(
+    server: _CountingServer, run: Callable[[int], None]
+) -> None:
+    error: BaseException | None = None
+    with _set_level(SSRFProtectionLevel.VALIDATE_ALL):
+        try:
+            run(server.server_address[1])
+        except Exception as e:
+            error = e
+
+    causes: list[BaseException] = []
+    while error is not None:
+        causes.append(error)
+        error = error.__cause__ or error.__context__
+    assert any(isinstance(cause, SSRFException) for cause in causes), causes
+    assert server.connections == 0
+
+
+@pytest.mark.parametrize("run", _CONNECTOR_RUNS)
+def test_lower_level_lets_the_connector_reach_a_loopback_server(
+    server: _CountingServer, run: Callable[[int], None]
+) -> None:
+    with (
+        _set_level(SSRFProtectionLevel.VALIDATE_LLM),
+        # The local server speaks no real API, so the run itself fails.
+        contextlib.suppress(Exception),
+    ):
+        run(server.server_address[1])
+
+    assert server.connections >= 1
+
+
+@pytest.mark.parametrize(
+    "domain", ["169.254.169.254#", "acme.internal.test/x?", "acme@10.0.0.5"]
+)
+def test_egnyte_token_exchange_refuses_a_domain_that_leaves_egnyte_com(
+    server: _CountingServer, domain: str
+) -> None:
+    with (
+        patch("onyx.connectors.egnyte.connector.EGNYTE_CLIENT_ID", "client"),
+        patch("onyx.connectors.egnyte.connector.EGNYTE_CLIENT_SECRET", "secret"),
+        pytest.raises(CredentialInvalidError),
+    ):
+        EgnyteConnector.oauth_code_to_token(
+            "onyx.example.com", "code", {"egnyte_domain": domain}
+        )
+
+    assert server.connections == 0

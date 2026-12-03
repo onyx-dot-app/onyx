@@ -21,6 +21,7 @@ from onyx.connectors.exceptions import (
     InsufficientPermissionsError,
 )
 from onyx.connectors.models import ConnectorMissingCredentialError
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -116,6 +117,8 @@ def _error_code(response: requests.Response) -> str | None:
 def _make_request_function(
     base_url: str, auth: tuple[str, str], max_calls_per_minute: int | None
 ) -> Callable[[str, dict[str, Any]], dict[str, Any]]:
+    session = connector_http_session()
+
     @retry_builder(retry_if=_is_transient)
     @(
         rate_limit_builder(max_calls=max_calls_per_minute, period=60)
@@ -123,7 +126,7 @@ def _make_request_function(
         else lambda x: x
     )
     def make_request(endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
-        response = requests.get(
+        response = session.get(
             f"{base_url}/{endpoint}",
             auth=auth,
             params=params,
@@ -159,7 +162,7 @@ def _anonymous_get(url: str) -> requests.Response:
     # A redirect leads to a sign-in page, which is no proof of public access.
     # An explicit (empty) auth keeps netrc credentials out, while the session
     # still honors the environment's proxy and CA settings.
-    with requests.Session() as session:
+    with connector_http_session() as session:
         session.auth = _no_auth
         response = session.get(
             url, timeout=REQUEST_TIMEOUT_SECONDS, allow_redirects=False

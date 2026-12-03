@@ -1,6 +1,5 @@
 import ipaddress
 from enum import Enum
-from typing import NamedTuple
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -8,7 +7,7 @@ from typing_extensions import Self
 
 from onyx.db.enums import IncognitoRecordMode
 from onyx.utils.audit import AuditEventCategory
-from onyx.utils.url import BLOCKED_HOSTNAMES
+from onyx.utils.url import BLOCKED_HOSTNAMES, OutboundSSRFParams
 
 
 class SSRFProtectionLevel(str, Enum):
@@ -31,15 +30,6 @@ class SSRFProtectionLevel(str, Enum):
     ALLOW_PRIVATE_NETWORK = "allow_private_network"
     # Allow all outbound requests (trusted networks / local LLM backends).
     DISABLED = "disabled"
-
-
-class OutboundSSRFParams(NamedTuple):
-    """Translated kwargs for ``validate_outbound_http_url`` on LLM-initiated /
-    admin-endpoint paths (MCP, OAuth, open_url)."""
-
-    allow_private_network: bool
-    block_loopback_and_link_local: bool
-    block_link_local_only: bool
 
 
 def outbound_ssrf_params(level: SSRFProtectionLevel) -> OutboundSSRFParams:

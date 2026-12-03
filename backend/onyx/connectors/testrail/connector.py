@@ -26,6 +26,7 @@ from onyx.connectors.models import (
     HierarchyNode,
     TextSection,
 )
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.connectors.testrail.config import (
     DEFAULT_MAX_PAGES,
     DEFAULT_SKIP_DOC_ABSOLUTE_CHARS,
@@ -70,6 +71,7 @@ class TestRailConnector(LoadConnector, PollConnector):
         self.base_url: str | None = None
         self.username: str | None = None
         self.api_key: str | None = None
+        self.session: requests.Session | None = None
         self.batch_size = batch_size
         parsed_project_ids: list[int] | None
 
@@ -143,6 +145,7 @@ class TestRailConnector(LoadConnector, PollConnector):
         self.base_url = str(credentials["testrail_base_url"]).rstrip("/")
         self.username = str(credentials["testrail_username"])  # email or username
         self.api_key = str(credentials["testrail_api_key"])  # API key (password)
+        self.session = connector_http_session()
         return None
 
     def validate_connector_settings(self) -> None:
@@ -153,13 +156,18 @@ class TestRailConnector(LoadConnector, PollConnector):
 
     # ---- API helpers ----
     def _api_get(self, endpoint: str, params: Optional[dict[str, Any]] = None) -> Any:
-        if not self.base_url or not self.username or not self.api_key:
+        if (
+            not self.base_url
+            or not self.username
+            or not self.api_key
+            or self.session is None
+        ):
             raise ConnectorMissingCredentialError("testrail")
 
         # TestRail API base is typically /index.php?/api/v2/<endpoint>
         url = f"{self.base_url}/index.php?/api/v2/{endpoint}"
         try:
-            response = requests.get(
+            response = self.session.get(
                 url,
                 auth=(self.username, self.api_key),
                 params=params,

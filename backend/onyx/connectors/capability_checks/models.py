@@ -24,7 +24,10 @@ from onyx.connectors.capability_checks.form_state import (
     FormState,
     validate_form_state,
 )
-from onyx.connectors.capability_checks.generic_row import http_response_in_chain
+from onyx.connectors.capability_checks.generic_row import (
+    http_response_in_chain,
+    ssrf_refusal_in_chain,
+)
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
@@ -428,6 +431,9 @@ _UNREACHABLE_ERROR_KINDS: frozenset[CheckErrorKind] = frozenset(
 
 def check_error_kind(error: Exception) -> CheckErrorKind:
     """The kind of a check's exception, per the check exception contract."""
+    # The security settings refuse the configured address.
+    if ssrf_refusal_in_chain(error):
+        return CheckErrorKind.INVALID
     if isinstance(error, (CredentialExpiredError, CredentialInvalidError)):
         return CheckErrorKind.REJECTED
     if isinstance(error, InsufficientPermissionsError):

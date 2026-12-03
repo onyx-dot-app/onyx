@@ -26,6 +26,7 @@ from onyx.connectors.models import (
     DocumentFailure,
     TextSection,
 )
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -105,25 +106,7 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         self.hide_user_info = hide_user_info
         self._last_request_time: float = 0.0
         self.base_url = GongConnector.DEFAULT_BASE_URL
-
-        # urllib3 Retry already respects the Retry-After header by default
-        # (respect_retry_after_header=True), so on 429 it will sleep for the
-        # duration Gong specifies before retrying.
-        self._retry_strategy = Retry(
-            total=10,
-            backoff_factor=2,
-            status_forcelist=[429, 500, 502, 503, 504],
-        )
-
-        self._session = requests.Session()
-        self._mount_retry_adapter()
-
-    def _mount_retry_adapter(self) -> None:
-        # Retry adapters are matched by URL prefix, so the mount must track
-        # base_url whenever it changes (e.g. an EU host from credentials).
-        self._session.mount(
-            self.base_url, HTTPAdapter(max_retries=self._retry_strategy)
-        )
+        self._session: requests.Session | None = None
 
     def make_url(self, endpoint: str) -> str:
         return f"{self.base_url}{endpoint}"
@@ -133,6 +116,8 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
     ) -> requests.Response:
         """Rate-limited request wrapper. Enforces MIN_REQUEST_INTERVAL between
         calls to stay under Gong's 3 calls/sec limit and avoid triggering 429s."""
+        if self._session is None:
+            raise ConnectorMissingCredentialError("Gong")
         now = time.monotonic()
         elapsed = now - self._last_request_time
         if elapsed < self.MIN_REQUEST_INTERVAL:
@@ -437,7 +422,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
                     "(api.gong.io or a region-specific *.api.gong.io host)"
                 )
             self.base_url = base_url
-            self._mount_retry_adapter()
 
         combined = (
             f"{credentials['gong_access_key']}:{credentials['gong_access_key_secret']}"
@@ -449,9 +433,22 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         if self.auth_token_basic is None:
             raise ConnectorMissingCredentialError("Gong")
 
-        self._session.headers.update(
-            {"Authorization": f"Basic {self.auth_token_basic}"}
+        session = requests.Session()
+        # urllib3 Retry already respects the Retry-After header by default
+        # (respect_retry_after_header=True), so on 429 it will sleep for the
+        # duration Gong specifies before retrying.
+        session.mount(
+            self.base_url,
+            HTTPAdapter(
+                max_retries=Retry(
+                    total=10,
+                    backoff_factor=2,
+                    status_forcelist=[429, 500, 502, 503, 504],
+                )
+            ),
         )
+        session.headers.update({"Authorization": f"Basic {self.auth_token_basic}"})
+        self._session = connector_http_session(session)
         return None
 
     def build_dummy_checkpoint(self) -> GongConnectorCheckpoint:

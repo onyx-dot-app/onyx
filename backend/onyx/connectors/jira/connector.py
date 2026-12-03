@@ -1137,10 +1137,8 @@ class JiraConnector(
                 self._handle_jira_connector_settings_error(e)
 
     def _handle_jira_connector_settings_error(self, e: Exception) -> None:
-        """Helper method to handle Jira API errors consistently.
-
-        Extracts error messages from the Jira API response for all status codes when possible,
-        providing more user-friendly error messages.
+        """Maps a validation error onto the validation-exception family. The
+        message names the HTTP status; the response body goes to the log only.
 
         Args:
             e: The exception raised by the Jira API
@@ -1148,10 +1146,14 @@ class JiraConnector(
         Raises:
             CredentialExpiredError: If the status code is 401
             InsufficientPermissionsError: If the status code is 403
-            ConnectorValidationError: For other HTTP errors with extracted error messages
+            ConnectorValidationError: For other HTTP errors
         """
         status_code = e.status_code if isinstance(e, JiraApiError) else None
-        logger.error("Jira API error during validation: %s", e)
+        logger.error(
+            "Jira API error during validation: %s body=%s",
+            e,
+            e.body if isinstance(e, JiraApiError) else None,
+        )
 
         # Handle specific status codes with appropriate exceptions
         if status_code == 401:
@@ -1167,15 +1169,13 @@ class JiraConnector(
                 "Validation failed due to Jira rate-limits being exceeded. Please try again later."
             )
 
-        # Try to extract original error message from the response
-        error_message = e.body if isinstance(e, JiraApiError) else None
-        if error_message is None:
+        if not isinstance(e, JiraApiError) or e.body is None:
             raise UnexpectedValidationError(
                 f"Unexpected Jira error during validation: {e}"
             )
 
         raise ConnectorValidationError(
-            f"Validation failed due to Jira error: {error_message}"
+            f"Validation failed due to a Jira error (HTTP {status_code})."
         )
 
     @override

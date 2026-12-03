@@ -10,6 +10,7 @@ from typing import Any, ClassVar, cast
 import pywikibot.config
 import pywikibot.time
 from pywikibot import pagegenerators, textlib
+from pywikibot.comms import http as pywikibot_http
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.configs.constants import DocumentSource
@@ -21,6 +22,7 @@ from onyx.connectors.interfaces import (
 )
 from onyx.connectors.mediawiki.family import family_class_dispatch
 from onyx.connectors.models import Document, HierarchyNode, ImageSection, TextSection
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -123,6 +125,10 @@ class MediaWikiConnector(LoadConnector, PollConnector):
         self.recurse_depth: bool | int = True if recurse_depth == -1 else recurse_depth
 
         self.batch_size = batch_size
+
+        # pywikibot sends every request, the site detection of
+        # family_class_dispatch included, through one module-level session.
+        connector_http_session(pywikibot_http.session)
 
         # short names can only have ascii letters and digits
         self.family = family_class_dispatch(hostname, "WikipediaConnector")()
