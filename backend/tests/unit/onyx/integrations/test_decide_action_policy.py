@@ -1,6 +1,6 @@
 """The policy order of integration actions on loaded values: the admin value
 (action row, default row, action default, read only), the lock, the agent or
-task setting, the user's Always allow, the chat grant and the approval mode."""
+task setting, the user's own setting, the chat grant and the approval mode."""
 
 import pytest
 from pydantic import BaseModel, ConfigDict
@@ -128,6 +128,30 @@ CASES: dict[str, Case] = {
     ),
     "user grant never opens link blocked": Case(
         link=LinkValue.BLOCKED, user_action=ALLOW, expected=E_BLOCKED
+    ),
+    "user blocked over admin allow": Case(
+        admin_action=ALLOW, user_action=BLOCKED, expected=E_BLOCKED
+    ),
+    "user blocked over link allow": Case(
+        link=LinkValue.ALLOW, user_action=BLOCKED, expected=E_BLOCKED
+    ),
+    "user blocked applies when locked": Case(
+        users_can_save=False, user_action=BLOCKED, expected=E_BLOCKED
+    ),
+    "user default blocked applies to each action": Case(
+        admin_action=ALLOW, user_default=BLOCKED, expected=E_BLOCKED
+    ),
+    "user blocked wins over a chat grant": Case(
+        user_action=BLOCKED, chat_grant=True, expected=E_BLOCKED
+    ),
+    "user ask turns admin allow into ask": Case(
+        admin_action=ALLOW, user_action=ASK, expected=E_ASK
+    ),
+    "user ask applies when locked": Case(
+        admin_action=ALLOW, users_can_save=False, user_action=ASK, expected=E_ASK
+    ),
+    "user ask never opens admin blocked": Case(
+        admin_action=BLOCKED, user_action=ASK, expected=E_BLOCKED
     ),
     # Step 5: "Approve for this chat".
     "chat grant turns ask into allow": Case(chat_grant=True, expected=E_ALLOW),
@@ -273,6 +297,23 @@ def test_an_action_that_always_asks_stays_blocked() -> None:
         PolicyRows(
             admin={OTHER_REQUEST_ACTION_KEY: IntegrationActionPolicyValue.BLOCKED},
             user={},
+        ),
+        kind=IntegrationKind.API,
+        users_can_save_always_allow=True,
+        link=ActionSettings(),
+        granted=False,
+        approval_mode=ApprovalMode.INTERACTIVE,
+    )
+    assert result is E_BLOCKED
+
+
+def test_a_user_can_block_an_action_that_always_asks() -> None:
+    result = decide_action_policy(
+        OTHER_REQUEST_ACTION_KEY,
+        None,
+        PolicyRows(
+            admin={},
+            user={OTHER_REQUEST_ACTION_KEY: IntegrationActionPolicyValue.BLOCKED},
         ),
         kind=IntegrationKind.API,
         users_can_save_always_allow=True,

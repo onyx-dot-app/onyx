@@ -1357,6 +1357,14 @@ def normalize_mcp_server_url(url: str) -> str | None:
     )
 
 
+def mcp_server_match_key(url: str) -> str | None:
+    normalized = normalize_mcp_server_url(url)
+    if normalized is None:
+        return None
+    parts = urlsplit(normalized)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+
+
 def add_url_params(url: str, params: dict) -> str:
     """
     Add parameters to a URL, handling existing parameters properly.
