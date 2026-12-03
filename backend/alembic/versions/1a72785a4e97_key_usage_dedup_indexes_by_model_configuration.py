@@ -40,14 +40,10 @@ request: chat, search, Slack bot answers, scheduled tasks and gateway calls.
 The admin usage views, exports and limit resets also read it. These requests
 wait for the index builds and the later revisions of the run.
 
-All pending revisions of a schema share one transaction, so the locks of
-earlier revisions stay held while the rebuild waits for its lock. Other queries
-on user_usage also queue behind a waiting lock request. The rebuild therefore
-runs through with_bounded_lock_wait. Each attempt waits at most 5 seconds for a
-lock. After a lock timeout, the attempt's savepoint rolls back and the rebuild
-tries again, up to 6 attempts in about 40 seconds. This rides out a transaction
-that holds user_usage for a few seconds, such as a worker that the deploy has
-not stopped yet. When the last attempt times out, the migration fails and the
+The rebuild runs through with_bounded_lock_wait, which retries short lock
+waits for about 40 seconds. A transaction that holds user_usage for a few
+seconds, such as a worker that the deploy has not stopped yet, delays the
+migration. When the last attempt times out, the migration fails and the
 schema's migration transaction rolls back, so a rerun starts from the same
 indexes.
 

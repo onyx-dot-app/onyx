@@ -484,7 +484,7 @@ def lock_wait_retries(
     monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
     monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 3)
     monkeypatch.setattr(migration_lock_wait, "RETRY_DELAY_SECONDS", 0.1)
-    # The test runner raises the alembic loggers to CRITICAL during a migration.
+    # _run_migrations sets the alembic logger to CRITICAL. This child keeps WARNING.
     caplog.set_level(logging.WARNING, logger=migration_lock_wait.logger.name)
     retries: list[logging.LogRecord] = []
 
@@ -498,12 +498,19 @@ def lock_wait_retries(
 
 
 _LOCK_WAIT_CASES = [
-    pytest.param(PREVIOUS_REVISION, COLUMN_REVISION, id="upgrade-column"),
-    pytest.param(COLUMN_REVISION, INDEX_REVISION, id="upgrade-indexes"),
-    pytest.param(INDEX_REVISION, COLUMN_REVISION, id="downgrade-indexes"),
-    pytest.param(COLUMN_REVISION, PREVIOUS_REVISION, id="downgrade-column"),
+    pytest.param(
+        PREVIOUS_REVISION, COLUMN_REVISION, upgrade_postgres, id="upgrade-column"
+    ),
+    pytest.param(
+        COLUMN_REVISION, INDEX_REVISION, upgrade_postgres, id="upgrade-indexes"
+    ),
+    pytest.param(
+        INDEX_REVISION, COLUMN_REVISION, downgrade_postgres, id="downgrade-indexes"
+    ),
+    pytest.param(
+        COLUMN_REVISION, PREVIOUS_REVISION, downgrade_postgres, id="downgrade-column"
+    ),
 ]
-_REVISION_ORDER = [PREVIOUS_REVISION, COLUMN_REVISION, INDEX_REVISION]
 
 
 def _usage_schema(engine: Engine) -> tuple[list[tuple[str, bool, str]], bool]:
@@ -525,17 +532,19 @@ def _hold_user_usage(writer: Connection) -> None:
     writer.execute(text("LOCK TABLE user_usage IN ROW EXCLUSIVE MODE"))
 
 
-@pytest.mark.parametrize(("start", "target"), _LOCK_WAIT_CASES)
+@pytest.mark.parametrize(("start", "target", "migrate"), _LOCK_WAIT_CASES)
 def test_migration_waits_for_a_writer_that_releases_user_usage(
-    engine: Engine, lock_wait_retries: list[logging.LogRecord], start: str, target: str
+    engine: Engine,
+    lock_wait_retries: list[logging.LogRecord],
+    start: str,
+    target: str,
+    migrate: Callable[..., None],
 ) -> None:
     """A writer holds user_usage past the first lock timeout and ends before
     the retry: the migration waits for it and completes."""
     _at_revision(target)
     expected = _usage_schema(engine)
     _at_revision(start)
-    upgrade = _REVISION_ORDER.index(target) > _REVISION_ORDER.index(start)
-    migrate = upgrade_postgres if upgrade else downgrade_postgres
 
     with engine.connect() as writer:
         _hold_user_usage(writer)
@@ -554,9 +563,13 @@ def test_migration_waits_for_a_writer_that_releases_user_usage(
     assert _usage_schema(engine) == expected
 
 
-@pytest.mark.parametrize(("start", "target"), _LOCK_WAIT_CASES)
+@pytest.mark.parametrize(("start", "target", "migrate"), _LOCK_WAIT_CASES)
 def test_migration_fails_cleanly_while_a_writer_holds_user_usage(
-    engine: Engine, lock_wait_retries: list[logging.LogRecord], start: str, target: str
+    engine: Engine,
+    lock_wait_retries: list[logging.LogRecord],
+    start: str,
+    target: str,
+    migrate: Callable[..., None],
 ) -> None:
     """A writer outlasts every lock wait: the migration fails after the last
     attempt, its rollback leaves user_usage as it was, and a rerun after the
@@ -565,8 +578,6 @@ def test_migration_fails_cleanly_while_a_writer_holds_user_usage(
     expected = _usage_schema(engine)
     _at_revision(start)
     before = _usage_schema(engine)
-    upgrade = _REVISION_ORDER.index(target) > _REVISION_ORDER.index(start)
-    migrate = upgrade_postgres if upgrade else downgrade_postgres
 
     with engine.connect() as writer:
         _hold_user_usage(writer)
