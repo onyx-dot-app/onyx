@@ -12863,6 +12863,10 @@
         "agentRequest": "{agent} möchte {tool} ausführen"
       },
       "toolConnect": {
+        "refresh": {
+          "error": "Die Verbindung konnte nicht geprüft werden.",
+          "retry": "Erneut versuchen"
+        },
         "continue": {
           "label": "Weiter"
         },

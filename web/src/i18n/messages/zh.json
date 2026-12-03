@@ -12863,6 +12863,10 @@
         "agentRequest": "{agent} 想要运行 {tool}"
       },
       "toolConnect": {
+        "refresh": {
+          "error": "无法检查连接。",
+          "retry": "重试"
+        },
         "continue": {
           "label": "继续"
         },

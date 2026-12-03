@@ -12863,6 +12863,10 @@
         "agentRequest": "يريد {agent} تشغيل {tool}"
       },
       "toolConnect": {
+        "refresh": {
+          "error": "تعذّر التحقق من الربط.",
+          "retry": "إعادة المحاولة"
+        },
         "continue": {
           "label": "متابعة"
         },

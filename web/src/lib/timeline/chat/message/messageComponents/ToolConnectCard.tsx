@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { Button, MessageCard, Text } from "@opal/components";
@@ -49,17 +49,31 @@ export default function ToolConnectCard({
   // The cached status can be older than the failed sign-in that opened this
   // request, so only a status read after the card showed counts.
   const [fresh, setFresh] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const pending = status.kind === "pending";
 
+  const refresh = useCallback(async () => {
+    setRefreshFailed(false);
+    const read = await mutate(SWR_KEYS.integrations).catch(() => undefined);
+    return Array.isArray(read);
+  }, [mutate]);
   useEffect(() => {
     let shown = true;
-    void mutate(SWR_KEYS.integrations).finally(() => shown && setFresh(true));
+    void refresh().then((read) => {
+      if (!shown) return;
+      setFresh(read);
+      setRefreshFailed(!read);
+    });
     return () => {
       shown = false;
     };
-  }, [mutate]);
+  }, [refresh]);
 
+  // One answer at a time, whether the user or the card sends it.
+  const sending = useRef(false);
   async function answer(label: string) {
+    if (sending.current) return;
+    sending.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -74,6 +88,7 @@ export default function ToolConnectCard({
       console.error("Failed to continue after connect:", cause);
       setError(fetchErrorDetail(cause) ?? tQuestion("submitError"));
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   }
@@ -118,7 +133,19 @@ export default function ToolConnectCard({
             >
               {t("notNow.label")}
             </Button>
-            {connected ? (
+            {refreshFailed ? (
+              <Button
+                prominence="primary"
+                onClick={() =>
+                  void refresh().then((read) => {
+                    setFresh(read);
+                    setRefreshFailed(!read);
+                  })
+                }
+              >
+                {t("refresh.retry")}
+              </Button>
+            ) : connected ? (
               <Button
                 prominence="primary"
                 disabled={submitting}
@@ -127,6 +154,7 @@ export default function ToolConnectCard({
                 {t("continue.label")}
               </Button>
             ) : (
+              fresh &&
               integration && (
                 <IntegrationConnectButton
                   integration={integration}
@@ -137,6 +165,11 @@ export default function ToolConnectCard({
           </Section>
         }
       />
+      {refreshFailed && !error && (
+        <Text as="p" role="alert" font="secondary-body" color="status-error-05">
+          {t("refresh.error")}
+        </Text>
+      )}
       {error && (
         <Text as="p" role="alert" font="secondary-body" color="status-error-05">
           {error}

@@ -12863,6 +12863,10 @@
         "agentRequest": "{agent}이(가) {tool}을(를) 실행하려고 합니다"
       },
       "toolConnect": {
+        "refresh": {
+          "error": "연결을 확인할 수 없습니다.",
+          "retry": "다시 시도"
+        },
         "continue": {
           "label": "계속"
         },
