@@ -21,6 +21,7 @@ import { useIntegrationLabels } from "@/sections/integrations/integrationLabels"
 import {
   AccessMode,
   canUninstall,
+  hasOwnConnection,
   InstallButton,
   IntegrationMenu,
   IntegrationStatus,
@@ -78,9 +79,11 @@ function MainAction({ integration }: MainActionProps) {
       {group === "available" && (
         <InstallButton integration={integration} returnPath={returnPath} />
       )}
-      {canUninstall(integration) && (
-        <UninstallButton integration={integration} />
-      )}
+      {/* An expired sign-in keeps Uninstall beside Install. */}
+      {(group === "on" || hasOwnConnection(integration)) &&
+        canUninstall(integration) && (
+          <UninstallButton integration={integration} />
+        )}
       <IntegrationMenu integration={integration} />
     </>
   );

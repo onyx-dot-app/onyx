@@ -234,6 +234,20 @@ test("Uninstall shows after the API key form connects", async () => {
   ).toBeVisible();
 });
 
+test("a member who never signed in sees only Install", async () => {
+  open(
+    makeMemberIntegration({
+      status: { state: "not_connected", reason: null },
+    })
+  );
+  expect(
+    await screen.findByRole("button", { name: "Install Linear" })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Uninstall Linear" })
+  ).not.toBeInTheDocument();
+});
+
 test("closing the sign-in of an installed integration leaves it installed", async () => {
   const fetchMock = open(
     makeMemberIntegration({

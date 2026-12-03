@@ -44,7 +44,7 @@ export function canUninstall(integration: MemberIntegration): boolean {
   );
 }
 
-function hasOwnConnection(integration: MemberIntegration): boolean {
+export function hasOwnConnection(integration: MemberIntegration): boolean {
   const { state } = integration.status;
   return (
     integration.auth_mode === "individual" &&
