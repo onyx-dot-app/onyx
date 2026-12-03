@@ -55,23 +55,39 @@ _NOT_ROW_CALLS = {"Column", "create_table", "add_column", "alter_column"}
 _SQLALCHEMY_MODULES = {"sa", "sqlalchemy"}
 # Packages whose contents change between releases, unlike a revision file.
 _APP_PACKAGES = {"onyx", "ee", "shared_configs"}
-# Builtins and itertools whose result holds the members of the iterables they get.
-_ITERABLE_CALLS = {
-    "chain",
+# Calls whose result holds the members of the iterables they get. Itertools
+# functions count under the names the revision imports them as.
+_ITERABLE_BUILTINS = {
     "dict",
     "enumerate",
     "filter",
-    "from_iterable",
     "frozenset",
     "iter",
     "list",
     "map",
-    "product",
     "reversed",
     "set",
     "sorted",
     "tuple",
     "zip",
+}
+_ITERTOOLS = {
+    "accumulate",
+    "batched",
+    "chain",
+    "chain.from_iterable",
+    "compress",
+    "cycle",
+    "dropwhile",
+    "filterfalse",
+    "groupby",
+    "islice",
+    "pairwise",
+    "product",
+    "starmap",
+    "takewhile",
+    "tee",
+    "zip_longest",
 }
 
 
@@ -79,9 +95,12 @@ class _RunDependentFinder(ast.NodeVisitor):
     """Collects values that differ between runs, erring toward flagging. The
     allow marker clears the rare deliberate exception."""
 
-    def __init__(self, lines: list[str], app_names: set[str]) -> None:
+    def __init__(
+        self, lines: list[str], app_names: set[str], iterable_calls: set[str]
+    ) -> None:
         self._lines = lines
         self._app_names = app_names
+        self._iterable_calls = iterable_calls
         self._statement: ast.stmt | None = None
         self._not_row_depth = 0
         self.found: set[int] = set()
@@ -115,12 +134,12 @@ class _RunDependentFinder(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_For(self, node: ast.For) -> None:
-        if _is_app_value(node.iter, self._app_names):
+        if _is_app_value(node.iter, self._app_names, self._iterable_calls):
             self._flag(node.iter)
         self.generic_visit(node)
 
     def visit_comprehension(self, node: ast.comprehension) -> None:
-        if _is_app_value(node.iter, self._app_names):
+        if _is_app_value(node.iter, self._app_names, self._iterable_calls):
             self._flag(node.iter)
         self.generic_visit(node)
 
@@ -177,35 +196,37 @@ def _is_sqlalchemy_update(call: ast.Call) -> bool:
     )
 
 
-def _is_app_value(node: ast.expr, app_names: set[str]) -> bool:
+def _is_app_value(
+    node: ast.expr, app_names: set[str], iterable_calls: set[str]
+) -> bool:
     """`Enum`, `REGISTRY.items()`, `get_registry()`, `list(Enum)`, `[*Enum]`,
-    `chain(Enum)`. A literal that lists app values one by one is fixed, and so is
-    another call that gets an app value, such as a query over an app model."""
+    `{**REGISTRY}`, `chain(Enum)`. A literal that lists app values one by one is
+    fixed, and so is another call that gets an app value, such as a query over
+    an app model."""
     if isinstance(node, ast.Name):
         return node.id in app_names
     if isinstance(node, ast.Attribute | ast.Subscript | ast.Starred):
-        return _is_app_value(node.value, app_names)
-    if isinstance(node, ast.Call):
-        func = node.func
-        if (isinstance(func, ast.Name) and func.id in _ITERABLE_CALLS) or (
-            isinstance(func, ast.Attribute)
-            and func.attr in _ITERABLE_CALLS
-            and _terminal_name(func.value) == "itertools"
-        ):
-            return any(_is_app_value(arg, app_names) for arg in node.args)
-        return _is_app_value(node.func, app_names)
-    if isinstance(node, ast.List | ast.Tuple | ast.Set):
-        return any(
-            isinstance(element, ast.Starred) and _is_app_value(element, app_names)
-            for element in node.elts
-        )
-    return False
+        parts = [node.value]
+    elif isinstance(node, ast.Call):
+        # A call over app values in its arguments, or a call of an app value.
+        iterable_call = ast.unparse(node.func) in iterable_calls
+        unpacked = [k.value for k in node.keywords if k.arg is None]
+        parts = [*node.args, *unpacked] if iterable_call else [node.func]
+    elif isinstance(node, ast.List | ast.Tuple | ast.Set):
+        parts = [e for e in node.elts if isinstance(e, ast.Starred)]
+    elif isinstance(node, ast.Dict):
+        parts = [v for k, v in zip(node.keys, node.values, strict=True) if k is None]
+    else:
+        return False
+    return any(_is_app_value(part, app_names, iterable_calls) for part in parts)
 
 
-def _app_names(tree: ast.Module) -> set[str]:
-    """Names bound to application modules or their contents, by import or by an
-    assignment outside downgrade, such as `sources = list(DocumentSource)`."""
+def _bindings(tree: ast.Module) -> tuple[set[str], set[str]]:
+    """The names bound to application modules or their contents, by import or
+    by an assignment outside downgrade such as `sources = list(DocumentSource)`,
+    and the names of the iterable calls."""
     names: set[str] = set()
+    iterable_calls = set(_ITERABLE_BUILTINS)
     downgrades = [
         node
         for node in tree.body
@@ -217,12 +238,20 @@ def _app_names(tree: ast.Module) -> set[str]:
         if isinstance(node, ast.ImportFrom) and not node.level and node.module:
             if node.module.split(".")[0] in _APP_PACKAGES:
                 names.update(alias.asname or alias.name for alias in node.names)
+            elif node.module == "itertools":
+                iterable_calls.update(
+                    call.replace(alias.name, alias.asname or alias.name, 1)
+                    for alias in node.names
+                    for call in _ITERTOOLS
+                    if alias.name in ("*", call.split(".")[0])
+                )
         elif isinstance(node, ast.Import):
-            names.update(
-                alias.asname or alias.name.split(".")[0]
-                for alias in node.names
-                if alias.name.split(".")[0] in _APP_PACKAGES
-            )
+            for alias in node.names:
+                if alias.name.split(".")[0] in _APP_PACKAGES:
+                    names.add(alias.asname or alias.name.split(".")[0])
+                elif alias.name == "itertools":
+                    module = alias.asname or alias.name
+                    iterable_calls.update(f"{module}.{call}" for call in _ITERTOOLS)
         elif id(node) in in_downgrade:
             continue
         elif isinstance(node, ast.Assign):
@@ -234,12 +263,12 @@ def _app_names(tree: ast.Module) -> set[str]:
         found = {
             target.id
             for targets, value in assignments
-            if _is_app_value(value, names)
+            if _is_app_value(value, names, iterable_calls)
             for target in targets
             if isinstance(target, ast.Name)
         } - names
         if not found:
-            return names
+            return names, iterable_calls
         names |= found
 
 
@@ -252,7 +281,7 @@ def _terminal_name(node: ast.expr | None) -> str | None:
 def find_run_dependent_values(source: str) -> list[int]:
     """One-based line numbers of run-dependent values outside downgrade."""
     tree = ast.parse(source)
-    finder = _RunDependentFinder(source.splitlines(), _app_names(tree))
+    finder = _RunDependentFinder(source.splitlines(), *_bindings(tree))
     finder.visit(tree)
     return sorted(finder.found)
 

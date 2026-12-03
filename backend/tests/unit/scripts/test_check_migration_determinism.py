@@ -127,9 +127,38 @@ _IMPORT = "from onyx.configs.constants import DocumentSource\n\n\n"
         ),
         (_IMPORT + _in_upgrade("for s in map(str, DocumentSource):\n        pass"), 5),
         (
-            _IMPORT
+            "import itertools\n"
+            + _IMPORT
             + _in_upgrade("for s in itertools.chain(DocumentSource):\n        pass"),
+            6,
+        ),
+        (
+            "import itertools as it\n"
+            + _IMPORT
+            + _in_upgrade("for s in it.chain(DocumentSource):\n        pass"),
+            6,
+        ),
+        (
+            "from itertools import chain as flatten\n"
+            + _IMPORT
+            + _in_upgrade("for s in flatten(DocumentSource):\n        pass"),
+            6,
+        ),
+        (
+            "from onyx.tools import registry\n\n\n"
+            + _in_upgrade("for name in {**registry.get_tools()}:\n        pass"),
             5,
+        ),
+        (
+            "from onyx.tools import registry\n\n\n"
+            + _in_upgrade("for name in dict(**registry.TOOLS):\n        pass"),
+            5,
+        ),
+        (
+            "from itertools import *\n"
+            + _IMPORT
+            + _in_upgrade("for key, group in groupby(DocumentSource):\n        pass"),
+            6,
         ),
         (
             "from onyx.tools import registry\n\n\n"
@@ -184,6 +213,9 @@ def test_loops_over_derived_app_values_are_flagged(source: str, line: int) -> No
             "for c in session.query(Connector).filter(Connector.id.in_(ids)).all():\n"
             "        pass"
         ),
+        # A local function named like an itertools one is not one.
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        + _in_upgrade("for s in chain(DocumentSource):\n        pass"),
         "from itertools import count\n\n\n"
         + _in_upgrade("for n in zip(count(), (1, 2)):\n        pass"),
         "from onyx.configs.constants import DocumentSource\n\n\n"
