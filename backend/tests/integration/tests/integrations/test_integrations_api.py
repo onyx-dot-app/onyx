@@ -123,6 +123,9 @@ def test_create_each_shape(admin_user: DATestUser) -> None:
 _ADMIN_ROUTES = [
     ("GET", ""),
     ("GET", "/presets"),
+    ("GET", "/requested"),
+    ("POST", "/openapi-import"),
+    ("POST", "/graphql-introspect"),
     ("POST", ""),
     ("GET", "/{id}"),
     ("PATCH", "/{id}"),
@@ -132,6 +135,8 @@ _ADMIN_ROUTES = [
     ("GET", "/{id}/actions"),
     ("PUT", "/{id}/actions"),
     ("POST", "/{id}/actions/refresh"),
+    ("PUT", "/{id}/server-urls"),
+    ("DELETE", "/{id}/server-urls"),
     ("PUT", "/{id}/organization-connection"),
     ("DELETE", "/{id}/organization-connection"),
 ]
