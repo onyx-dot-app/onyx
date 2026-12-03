@@ -14,6 +14,7 @@ from onyx.access.access import get_access_for_user_files
 from onyx.access.models import DocumentAccess
 from onyx.configs.constants import DEFAULT_BOOST, NotificationType
 from onyx.connectors.models import ConnectorStopSignal, Document
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import UserFile
 from onyx.db.notification import create_notification
@@ -22,9 +23,10 @@ from onyx.db.user_file import (
     fetch_persona_ids_for_user_files,
     fetch_user_files_with_assistant_files,
     fetch_user_project_ids_for_user_files,
-    lock_user_file_statuses_nowait,
+    lock_user_file_statuses,
 )
 from onyx.file_store.utils import store_user_file_plaintext
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.indexing.indexing_pipeline import DocumentBatchPrepareContext
 from onyx.indexing.models import (
     BatchTransactionOpener,
@@ -46,31 +48,27 @@ retry_delay = 0.5
 
 
 class UserFileDeletingSkip(ConnectorStopSignal):
-    """A user file is DELETING at write time — skip the write, don't retry or fail. Subclasses
-    ConnectorStopSignal so the pipeline handler re-raises it (rather than turning it into an
-    indexing failure), and the lock retry loop (OperationalError only) lets it propagate. The
-    delete owns removal from every index; writing would resurrect it (the port sweep can't
-    remove these non-port chunks)."""
+    """A user file is gone or DELETING when its row lock is taken — skip, don't retry or fail.
+    Subclasses ConnectorStopSignal so the pipeline handler re-raises it (rather than turning it
+    into an indexing failure), and the lock retry loop (OperationalError only) lets it
+    propagate. The delete owns removal from every index, and it can run while the index write
+    is in flight, so the caller removes what the write added (the port sweep can't remove
+    these non-port chunks)."""
 
 
-def _acquire_user_file_locks(db_session: Session, user_file_ids: list[str]) -> bool:
-    """Acquire locks for the specified user files, skipping any being deleted."""
-    # Convert to UUIDs for the DB comparison
-    user_file_uuid_list = [UUID(user_file_id) for user_file_id in user_file_ids]
-    # will raise exception if any of the documents are already locked
-    rows = lock_user_file_statuses_nowait(db_session, user_file_uuid_list)
-
-    # make sure we found every document
-    if len(rows) != len(set(user_file_ids)):
-        logger.warning("Didn't find row for all specified user file IDs. Aborting.")
-        return False
-
-    # Intentional skip, distinct from a missing/contended lock: raise so the pipeline stops
-    # this batch cleanly and callers skip it, instead of retrying then reporting a failure.
-    if any(status == UserFileStatus.DELETING for _, status in rows):
-        raise UserFileDeletingSkip("user file is being deleted; skipping index write")
-
-    return True
+def _acquire_user_file_locks(db_session: Session, user_file_ids: list[str]) -> None:
+    """Lock the rows of the given user files. Raises OperationalError when another
+    transaction holds one, and UserFileDeletingSkip when one is gone or being deleted."""
+    rows = lock_user_file_statuses(
+        db_session, [UUID(user_file_id) for user_file_id in user_file_ids], nowait=True
+    )
+    # Only a delete removes a row, so a missing row is a skip like DELETING.
+    if len(rows) != len(set(user_file_ids)) or any(
+        status == UserFileStatus.DELETING for _, status in rows
+    ):
+        raise UserFileDeletingSkip(
+            "user file is gone or being deleted; skipping index write"
+        )
 
 
 class UserFileIndexingAdapter(IndexingBatchAdapter):
@@ -78,9 +76,8 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
     connector_id: int | None = None
     credential_id: int | None = None
 
-    def __init__(self, tenant_id: str, db_session: Session):
+    def __init__(self, tenant_id: str):
         self.tenant_id = tenant_id
-        self.db_session = db_session
 
     def prepare(
         self,
@@ -99,35 +96,37 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
     def lock_context(
         self, documents: list[Document]
     ) -> Generator[BatchTransactionOpener, None, None]:
-        """Lock the user file rows in one transaction that spans the write, so
-        a delete of a file waits for its write. The database work of every
-        step runs in it."""
-        self.db_session.commit()  # ensure that we're not in a transaction
-        lock_acquired = False
-        for i in range(_NUM_LOCK_ATTEMPTS):
-            try:
-                with self.db_session.begin():
-                    lock_acquired = _acquire_user_file_locks(
-                        db_session=self.db_session,
-                        user_file_ids=[doc.id for doc in documents],
-                    )
-                    if lock_acquired:
-                        yield lambda: contextlib.nullcontext(self.db_session)
-                        self.db_session.commit()
-                        break
-            except OperationalError as e:
-                logger.warning(
-                    "Failed to acquire locks for user files on attempt %s, retrying. Error: %s",
-                    i,
-                    e,
+        """Hold the files' document write locks, which the delete and the
+        project sync also take, and yield an opener that locks the files' rows
+        in a fresh transaction for each step, so no transaction spans the index
+        write. Each row lock re-checks for a delete."""
+        user_file_ids = [doc.id for doc in documents]
+        with document_write_lock(self.tenant_id, user_file_ids) as confirm_held:
+
+            @contextlib.contextmanager
+            def open_transaction() -> Generator[Session, None, None]:
+                for i in range(_NUM_LOCK_ATTEMPTS):
+                    with get_session_with_current_tenant() as db_session:
+                        try:
+                            _acquire_user_file_locks(db_session, user_file_ids)
+                        except OperationalError as e:
+                            logger.warning(
+                                "Failed to acquire locks for user files on attempt %s, retrying. Error: %s",
+                                i,
+                                e,
+                            )
+                        else:
+                            yield db_session
+                            confirm_held()
+                            db_session.commit()
+                            return
+                    time.sleep(retry_delay)
+
+                raise RuntimeError(
+                    f"Failed to acquire locks after {_NUM_LOCK_ATTEMPTS} attempts for user files: {user_file_ids}"
                 )
 
-            time.sleep(retry_delay)
-
-        if not lock_acquired:
-            raise RuntimeError(
-                f"Failed to acquire locks after {_NUM_LOCK_ATTEMPTS} attempts for user files: {[doc.id for doc in documents]}"
-            )
+            yield open_transaction
 
     def prepare_enrichment(
         self,
@@ -178,33 +177,12 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             )
         )
 
-        # Initialize tokenizer used for token count calculation
-        try:
-            llm = get_default_llm()
-            llm_tokenizer = get_tokenizer(
-                model_name=llm.config.model_name,
-                provider_type=llm.config.model_provider,
-            )
-        except Exception as e:
-            logger.error("Error getting tokenizer: %s", e)
-            llm_tokenizer = None
-
-        user_file_id_to_raw_text: dict[str, str] = {}
-        user_file_id_to_token_count: dict[str, int | None] = {}
-        for user_file_id in updatable_ids:
-            contents = content_by_file.get(user_file_id)
-            if contents:
-                combined_content = " ".join(contents)
-                user_file_id_to_raw_text[str(user_file_id)] = combined_content
-                token_count: int = (
-                    count_tokens(combined_content, llm_tokenizer)
-                    if llm_tokenizer
-                    else 0
-                )
-                user_file_id_to_token_count[str(user_file_id)] = token_count
-            else:
-                user_file_id_to_raw_text[str(user_file_id)] = ""
-                user_file_id_to_token_count[str(user_file_id)] = None
+        # Token counts need the LLM tokenizer, so after_index_write fills them
+        # in with no session open.
+        user_file_id_to_raw_text = {
+            str(user_file_id): " ".join(content_by_file.get(user_file_id, []))
+            for user_file_id in updatable_ids
+        }
 
         return UserFileChunkEnricher(
             user_file_id_to_access=user_file_id_to_access,
@@ -213,7 +191,7 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             doc_id_to_previous_chunk_cnt=user_file_id_to_previous_chunk_cnt,
             doc_id_to_new_chunk_cnt=dict(doc_id_to_new_chunk_cnt),
             user_file_id_to_raw_text=user_file_id_to_raw_text,
-            user_file_id_to_token_count=user_file_id_to_token_count,
+            user_file_id_to_token_count={},
             no_access=no_access,
             tenant_id=tenant_id,
         )
@@ -254,6 +232,43 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
                             autocommit=False,
                         )
 
+    def after_index_write(
+        self,
+        context: DocumentBatchPrepareContext,  # noqa: ARG002
+        enrichment: ChunkEnrichmentContext,
+        index_to_secondary: bool,
+        failed_document_ids: set[str],
+    ) -> None:
+        """Count each file's tokens for post_index and store its plaintext in
+        the file store for faster retrieval. The PRESENT pass owns both, so a
+        secondary write does neither."""
+        if not isinstance(enrichment, UserFileChunkEnricher):
+            raise TypeError("User file indexing requires a UserFileChunkEnricher")
+        if index_to_secondary:
+            return
+        try:
+            llm = get_default_llm()
+            llm_tokenizer = get_tokenizer(
+                model_name=llm.config.model_name,
+                provider_type=llm.config.model_provider,
+            )
+        except Exception as e:
+            logger.error("Error getting tokenizer: %s", e)
+            llm_tokenizer = None
+
+        for user_file_id, raw_text in enrichment.user_file_id_to_raw_text.items():
+            enrichment.user_file_id_to_token_count[user_file_id] = (
+                (count_tokens(raw_text, llm_tokenizer) if llm_tokenizer else 0)
+                if raw_text
+                else None
+            )
+            if user_file_id in failed_document_ids:
+                continue
+            store_user_file_plaintext(
+                user_file_id=UUID(user_file_id),
+                plaintext_content=raw_text,
+            )
+
     def post_index(
         self,
         context: DocumentBatchPrepareContext,
@@ -278,12 +293,10 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             for doc in context.updatable_docs
             if doc.id not in failed_document_ids
         ]
-
         user_files = fetch_user_files_with_assistant_files(db_session, indexed_ids)
+        # The row lock of this step found no file DELETING.
         for user_file in user_files:
-            # don't update the status if the user file is being deleted
-            if user_file.status != UserFileStatus.DELETING:
-                user_file.status = UserFileStatus.COMPLETED
+            user_file.status = UserFileStatus.COMPLETED
             user_file.last_project_sync_at = datetime.datetime.now(
                 datetime.timezone.utc
             )
@@ -296,17 +309,6 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
 
         # Notify assistant owners if all their files are now processed
         self._notify_assistant_owners_if_files_ready(user_files, db_session)
-
-        # Store the plaintext in the file store for faster retrieval
-        # NOTE: this creates its own session to avoid committing the overall
-        # transaction.
-        for user_file_id, raw_text in enrichment.user_file_id_to_raw_text.items():
-            if user_file_id in failed_document_ids:
-                continue
-            store_user_file_plaintext(
-                user_file_id=UUID(user_file_id),
-                plaintext_content=raw_text,
-            )
 
 
 class UserFileChunkEnricher(ChunkEnrichmentContext):

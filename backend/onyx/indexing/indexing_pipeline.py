@@ -1787,6 +1787,18 @@ def index_doc_batch(
                 IndexAttemptStage.VECTOR_DB_WRITE, attempt_id, vector_db_write_ms
             )
 
+            failed_document_ids = embedding_failed_doc_ids | _get_failed_doc_ids(
+                write_failures
+            )
+            # Work outside Postgres, such as file-store writes, with no
+            # transaction open.
+            adapter.after_index_write(
+                context=context,
+                enrichment=enricher,
+                index_to_secondary=index_to_secondary,
+                failed_document_ids=failed_document_ids,
+            )
+
             with open_transaction() as db_session:
                 with time_stage_if_set(
                     IndexAttemptStage.POST_INDEX_DB_UPDATE, attempt_id
@@ -1802,8 +1814,7 @@ def index_doc_batch(
                         enrichment=enricher,
                         db_session=db_session,
                         index_to_secondary=index_to_secondary,
-                        failed_document_ids=embedding_failed_doc_ids
-                        | _get_failed_doc_ids(write_failures),
+                        failed_document_ids=failed_document_ids,
                     )
 
                 # Persist content hash only for documents confirmed written to the
