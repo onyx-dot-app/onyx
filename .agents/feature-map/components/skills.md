@@ -916,7 +916,8 @@ the app from the same rule
     (`server/features/skill/api.py:save_plugin_upload`) adds a version to a
     plugin with the same name that the user authored and that is not a skill:
     the user's uploads first, then the Organization library
-    (`db/plugin.py:find_upload_target`). A new version of another user's
+    (`db/plugin.py:find_upload_target`; `skill=True` finds a standalone skill
+    the same way, for `save_skill`). A new version of another user's
     plugin needs Upload New Version (`plugin_id`);
     `save_as_new` makes a new plugin. A new plugin takes the optional `name`
     form field, else the manifest name; the preview sets
