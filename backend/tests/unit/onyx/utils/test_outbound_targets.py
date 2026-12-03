@@ -2,11 +2,12 @@ import json
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.canvas.client import CanvasApiClient
 from onyx.connectors.exceptions import ConnectorValidationError
-from onyx.connectors.gitlab.connector import GitlabConnector
+from onyx.connectors.gitlab.connector import GitlabConnector, _GitlabSession
 from onyx.connectors.google_utils import google_auth, google_kv
 from onyx.connectors.google_utils.shared_constants import (
     DB_CREDENTIALS_DICT_APP_CREDENTIAL_KEY,
@@ -454,3 +455,13 @@ def test_sitemap_keeps_configured_authorization_origin() -> None:
         connector = WebConnector(configured, web_connector_type="sitemap")
         list(connector.load_from_state(slim=True))
     assert guard.call_args.kwargs["authorization_url"] == configured
+
+
+def test_gitlab_session_refuses_a_plain_http_hop_to_the_same_host() -> None:
+    session = _GitlabSession("https://gitlab.example.com")
+    request = requests.Request(
+        "GET", "http://gitlab.example.com/api/v4/projects"
+    ).prepare()
+
+    with pytest.raises(ConnectorValidationError):
+        session.send(request)

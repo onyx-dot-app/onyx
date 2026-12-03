@@ -758,12 +758,22 @@ def mount_ssrf_guard(
     """Make every request of ``session``, redirects included, reach only the
     destinations ``policy`` allows. Replaces each adapter the session has,
     including ones a client library mounted for its own URL prefix, and keeps
-    their retry settings. Returns ``session``."""
+    their retry and pool settings. An adapter mounted later is not guarded, so
+    call this after the library has built the session. Returns ``session``."""
     for prefix, adapter in list(session.adapters.items()):
+        if isinstance(adapter, _SSRFGuardAdapter) and adapter._policy == policy:
+            continue
         if not isinstance(adapter, HTTPAdapter):
             raise TypeError(f"Cannot guard the adapter {type(adapter).__name__}")
         session.mount(
-            prefix, _SSRFGuardAdapter(policy, max_retries=adapter.max_retries)
+            prefix,
+            _SSRFGuardAdapter(
+                policy,
+                max_retries=adapter.max_retries,
+                pool_connections=adapter._pool_connections,
+                pool_maxsize=adapter._pool_maxsize,
+                pool_block=adapter._pool_block,
+            ),
         )
     return session
 

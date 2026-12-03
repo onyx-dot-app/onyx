@@ -22,6 +22,7 @@ from onyx.connectors.github.source_operations import (
     GitHubSourceOperations,
 )
 from onyx.server.security.models import SSRFProtectionLevel
+from onyx.utils.url import _SSRFGuardAdapter
 from tests.unit.onyx.connectors.github.conftest import raw_repository
 
 _CLASSIC_TOKEN = "ghp_classic"
@@ -458,3 +459,30 @@ def test_an_unsafe_credential_url_fails_on_the_first_call() -> None:
         settings.return_value.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
         with pytest.raises(ConnectorValidationError):
             gateway.get_token_info()
+
+
+def test_a_credential_server_gets_the_guard_on_every_request() -> None:
+    gateway = GitHubSourceOperations(
+        credentials_provider=OnyxStaticCredentialsProvider(
+            None,
+            "github",
+            {
+                "github_access_token": _CLASSIC_TOKEN,
+                "github_base_url": "https://github.example.com/api/v3",
+            },
+        )
+    )
+    with (
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
+        patch(
+            "onyx.utils.url.socket.getaddrinfo",
+            return_value=[(2, 1, 6, "", ("93.184.215.14", 443))],
+        ),
+    ):
+        settings.return_value.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
+        connection = gateway._client().requester._Requester__createConnection()  # ty: ignore[unresolved-attribute]
+
+    assert isinstance(
+        connection.session.get_adapter("https://github.example.com/"),
+        _SSRFGuardAdapter,
+    )

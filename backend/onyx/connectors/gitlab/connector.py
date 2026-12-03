@@ -187,7 +187,11 @@ class _GitlabSession(requests.Session):
             raise ConnectorValidationError("GitLab request has no destination")
         parsed = urlsplit(request.url)
         port = parsed.port if parsed.port is not None else 443
-        if parsed.hostname != self._host or port != self._port:
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != self._host
+            or port != self._port
+        ):
             raise ConnectorValidationError("GitLab request changed credential origin")
         return super().send(request, **kwargs)
 

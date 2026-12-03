@@ -46,8 +46,12 @@ from onyx.connectors.github.models import (
     GitHubTreeEntry,
     GitHubUser,
 )
-from onyx.connectors.github.utils import resolve_github_base_url
+from onyx.connectors.github.utils import (
+    normalize_github_base_url,
+    resolve_github_base_url,
+)
 from onyx.connectors.models import ConnectorMissingCredentialError
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -324,6 +328,12 @@ class GitHubSourceOperations(SourceOperations):
             retry=BoundedGithubRetry(),
             **kwargs,
         )
+        if normalize_github_base_url(credentials.get("github_base_url")) is not None:
+            # A credential names this server, so every request uses the
+            # connector SSRF guard. The requester keeps this one connection.
+            connector_http_session(
+                client.requester._Requester__createConnection().session  # ty: ignore[unresolved-attribute]
+            )
         clients.client = client
         return client
 

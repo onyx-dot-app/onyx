@@ -236,3 +236,12 @@ def test_adapters_a_library_mounted_are_guarded_with_their_retries() -> None:
     library_adapter = session.get_adapter("https://wiki.example.com/rest")
     assert isinstance(library_adapter, HTTPAdapter)
     assert library_adapter.max_retries.total == 5
+
+
+def test_guarding_a_session_twice_with_one_policy_keeps_its_adapters() -> None:
+    session = mount_ssrf_guard(requests.Session(), _STRICT)
+    adapter = session.get_adapter("https://wiki.example.com/")
+
+    mount_ssrf_guard(session, _STRICT)
+
+    assert session.get_adapter("https://wiki.example.com/") is adapter
