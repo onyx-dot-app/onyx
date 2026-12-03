@@ -1,7 +1,9 @@
 import io
 import json
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from functools import partial
+from time import monotonic
 from typing import Final
 from urllib.parse import urlparse
 
@@ -13,19 +15,24 @@ from onyx.skills.bundle import (
     TEMPLATE_SUFFIX,
     compute_bundle_manifest,
 )
+from onyx.skills.ingest_from_github import RepositoryArchive, read_repository_archive
+from onyx.skills.marketplace.compare import needs_version
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
     CompleteMarketplace,
+    CurrentSyncedPlugin,
     FailedMarketplace,
     GitHubRepoSource,
+    LocalPlugin,
     MarketplaceEntry,
     MarketplaceReasonCode,
+    ReadBudget,
     ReadyPlugin,
     RemotePlugin,
     UnsupportedPlugin,
 )
+from onyx.skills.marketplace.provider import GitHubMarketplaceAdapter
 from onyx.skills.models import (
-    GITHUB_SKILL_MAX_COUNT,
     SKILL_NAME_MAX_LENGTH,
     SKILL_NAME_PATTERN,
 )
@@ -33,20 +40,19 @@ from onyx.skills.plugin_bundle import (
     MCP_JSON_PATH,
     NO_SKILL_OR_MCP_SERVER,
     declared_skill_folders,
-    has_unused_part,
     join_bundle_path,
     read_plugin_bundle,
     relative_bundle_path,
+    unused_parts,
 )
 from onyx.utils.github import GITHUB_REPOSITORY_COMPONENT_PATTERN
+from onyx.utils.threadpool_concurrency import run_calls_in_parallel
 
 MARKETPLACE_MANIFEST_PATHS: Final = (
     ".claude-plugin/marketplace.json",
     ".agents/plugins/marketplace.json",
 )
-PLUGIN_ENTRY_MAX_COUNT: Final = 500
 _MANIFEST_MAX_BYTES: Final = 1024 * 1024
-_BUNDLES_MAX_BYTES: Final = 256 * 1024 * 1024
 # A fixed time makes the same files give the same zip.
 _ZIP_DATE_TIME: Final = (1980, 1, 1, 0, 0, 0)
 _ENTRY_FIELDS: Final = (
@@ -63,27 +69,17 @@ _ENTRY_FIELDS: Final = (
 _BUILT_PLUGIN_JSON: Final = ".claude-plugin/plugin.json"
 _GITHUB_HOSTS: Final = frozenset({"github.com", "www.github.com"})
 _GIT_SOURCE_KINDS: Final = frozenset({"github", "url", "git-subdir"})
+# Remote repositories fetched at once; each worker holds one archive.
+REMOTE_REPOSITORY_FETCH_WORKERS: Final = 4
+# How often a running download renews the caller's lock.
+HEARTBEAT_SECONDS: Final = 30.0
+
+BuiltEntry = ReadyPlugin | BlockedPlugin | UnsupportedPlugin
+Heartbeat = Callable[[], None]
 
 
-class BundleBudget:
-    """The limits on all ready plugins of one marketplace, local and remote."""
-
-    def __init__(self) -> None:
-        self.skill_count = 0
-        self.bundle_bytes = 0
-
-    def add(self, plugin: ReadyPlugin) -> None:
-        self.skill_count += len(plugin.bundle.skills)
-        self.bundle_bytes += len(plugin.bundle.content)
-        if self.skill_count > GITHUB_SKILL_MAX_COUNT:
-            raise ValueError(
-                f"The marketplace has more than {GITHUB_SKILL_MAX_COUNT} skills."
-            )
-        if self.bundle_bytes > _BUNDLES_MAX_BYTES:
-            raise ValueError(
-                "The marketplace plugins are larger than "
-                f"{_BUNDLES_MAX_BYTES // (1024 * 1024)} MiB together."
-            )
+def no_heartbeat() -> None:
+    return None
 
 
 def _unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
@@ -255,20 +251,27 @@ def build_entry_bundle(
         # reasons; one that names none and has only other parts is not
         # supported.
         no_skill = exc.detail.startswith(NO_SKILL_OR_MCP_SERVER)
-        declares_skills = _BUILT_PLUGIN_JSON in bundle_files and "skills" in (
+        # The entry's fields and the built plugin.json, which holds the
+        # folder's plugin.json.
+        built_manifest = (
             json.loads(bundle_files[_BUILT_PLUGIN_JSON])
+            if _BUILT_PLUGIN_JSON in bundle_files
+            else {}
         )
+        declares_skills = "skills" in built_manifest
         if no_skill and (warnings or declares_skills):
             return BlockedPlugin(
                 entry_key=entry_key,
                 path=root,
                 reason=" ".join([exc.detail, *warnings]),
             )
-        if no_skill and has_unused_part(folder_files):
+        parts = unused_parts(folder_files, {**entry, **built_manifest})
+        if no_skill and parts:
             return UnsupportedPlugin(
                 entry_key=entry_key,
                 reason=SKILLS_AND_MCP_ONLY_REASON,
                 reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
+                unused_parts=parts,
             )
         return BlockedPlugin(entry_key=entry_key, path=root, reason=exc.detail)
     except ValueError as exc:
@@ -280,6 +283,7 @@ def build_entry_bundle(
         path=root,
         bundle=bundle.model_copy(update={"warnings": warnings + bundle.warnings}),
         file_manifest=compute_bundle_manifest(bundle.content),
+        skill_paths=sorted(skill.content.path for skill in bundle.skills),
     )
 
 
@@ -339,8 +343,6 @@ def _remote_source(source: Mapping[str, JsonValue]) -> GitHubRepoSource | str:
 
 
 def _read_entry(
-    files: Mapping[str, bytes],
-    links: frozenset[str],
     base: str,
     plugin_root: str,
     entry_key: str,
@@ -372,8 +374,8 @@ def _read_entry(
     # For compatibility with Claude Code plugins, an entry with a 'skills'
     # field whose source is the marketplace root loads only the folders that
     # it lists.
-    return build_entry_bundle(
-        files, root, entry, entry_key, links, listed_skills_only=root == base
+    return LocalPlugin(
+        entry_key=entry_key, root=root, entry=entry, listed_skills_only=root == base
     )
 
 
@@ -381,10 +383,6 @@ def _plugin_entries(manifest: Mapping[str, JsonValue]) -> list[dict[str, JsonVal
     plugins = manifest.get("plugins")
     if not isinstance(plugins, list):
         raise ValueError("The marketplace 'plugins' must be a list.")
-    if len(plugins) > PLUGIN_ENTRY_MAX_COUNT:
-        raise ValueError(
-            f"The marketplace has more than {PLUGIN_ENTRY_MAX_COUNT} plugins."
-        )
     names: set[str] = set()
     entries: list[dict[str, JsonValue]] = []
     for plugin in plugins:
@@ -401,10 +399,10 @@ def _plugin_entries(manifest: Mapping[str, JsonValue]) -> list[dict[str, JsonVal
 
 
 def read_marketplace(
-    files: Mapping[str, bytes],
-    folder: str | None,
-    links: frozenset[str] = frozenset(),
+    files: Mapping[str, bytes], folder: str | None
 ) -> CompleteMarketplace | FailedMarketplace:
+    """The entries of the marketplace manifest. ``build_entries`` builds the
+    local and remote ones."""
     base = folder or ""
     manifest_path = next(
         (
@@ -431,16 +429,152 @@ def read_marketplace(
         if not isinstance(plugin_root, str):
             raise ValueError("The marketplace metadata.pluginRoot must be text.")
         plugin_root = relative_bundle_path(plugin_root)
-        entries: list[MarketplaceEntry] = []
-        budget = BundleBudget()
-        for entry in _plugin_entries(manifest):
-            key = str(entry["name"])
-            result = _read_entry(files, links, base, plugin_root, key, entry)
-            if isinstance(result, ReadyPlugin):
-                budget.add(result)
-            entries.append(result)
+        entries = [
+            _read_entry(base, plugin_root, str(entry["name"]), entry)
+            for entry in _plugin_entries(manifest)
+        ]
     except ValueError as exc:
         return FailedMarketplace(reason=str(exc))
     except RecursionError:
         return FailedMarketplace(reason=_NESTED_TOO_DEEPLY)
     return CompleteMarketplace(name=name.strip(), entries=tuple(entries))
+
+
+def read_marketplace_archive(
+    adapter: GitHubMarketplaceAdapter,
+    folder: str | None,
+    heartbeat: Heartbeat = no_heartbeat,
+) -> tuple[str, RepositoryArchive, CompleteMarketplace | FailedMarketplace]:
+    """The commit, files and manifest entries of the marketplace repository.
+    Other repositories are not read."""
+    revision = adapter.resolve_revision()
+    heartbeat()
+    # Downloaded on a worker, so this thread renews the lock meanwhile.
+    [archive] = run_calls_in_parallel(
+        [partial(adapter.fetch, revision)],
+        poll=heartbeat,
+        poll_seconds=HEARTBEAT_SECONDS,
+    )
+    heartbeat()
+    repository = read_repository_archive(archive)
+    del archive
+    heartbeat()
+    return revision, repository, read_marketplace(repository.files, folder)
+
+
+def _fetch_remote(
+    adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
+) -> RepositoryArchive | str:
+    """The files of one remote repository, or why Onyx could not read them.
+    Runs on a fetch worker."""
+    try:
+        return adapter.fetch_remote(source)
+    except OnyxError as exc:
+        return f"{source.owner}/{source.repo}: {exc.detail}"
+
+
+def build_entries(
+    entries: Sequence[MarketplaceEntry],
+    repository: RepositoryArchive,
+    adapter: GitHubMarketplaceAdapter | None,
+    budget: ReadBudget,
+    current: Mapping[str, CurrentSyncedPlugin],
+    heartbeat: Heartbeat = no_heartbeat,
+) -> Iterator[BuiltEntry | LocalPlugin | RemotePlugin]:
+    """Yields each entry as it is built, so the caller holds one bundle and
+    one fetch batch at a time. A local or remote entry that comes back unbuilt
+    was deferred: the read stopped before it, at the first ready bundle new to
+    ``current`` that would pass ``budget.max_bytes``, or past
+    ``budget.seconds``. Every later local or remote entry is deferred too.
+    Without an ``adapter``, no other repository is fetched and every remote
+    entry is deferred.
+    Local entries and the ones the manifest settled come first, then remote
+    ones by repository, each in catalog order. Pass the only reference to
+    ``repository``, so its files are freed after the local entries."""
+    deadline = monotonic() + budget.seconds
+    spent = 0
+    stopped = False
+
+    def out_of_budget() -> bool:
+        nonlocal stopped
+        stopped = stopped or monotonic() > deadline
+        return stopped
+
+    def admit(built: BuiltEntry) -> BuiltEntry | None:
+        nonlocal spent, stopped
+        heartbeat()
+        if not isinstance(built, ReadyPlugin) or not needs_version(
+            built, current.get(built.entry_key)
+        ):
+            return built
+        cost = sum(item.size for item in built.file_manifest)
+        if spent + cost > budget.max_bytes:
+            stopped = True
+            return None
+        spent += cost
+        return built
+
+    by_repository: dict[GitHubRepoSource, list[RemotePlugin]] = {}
+    for entry in entries:
+        if isinstance(entry, RemotePlugin):
+            by_repository.setdefault(
+                entry.source.model_copy(update={"path": None}), []
+            ).append(entry)
+        elif not isinstance(entry, LocalPlugin) or out_of_budget():
+            yield entry
+        else:
+            heartbeat()
+            yield (
+                admit(
+                    build_entry_bundle(
+                        repository.files,
+                        entry.root,
+                        entry.entry,
+                        entry.entry_key,
+                        repository.links,
+                        listed_skills_only=entry.listed_skills_only,
+                    )
+                )
+                or entry
+            )
+    del repository
+    groups = list(by_repository.items())
+    for start in range(0, len(groups), REMOTE_REPOSITORY_FETCH_WORKERS):
+        batch = groups[start : start + REMOTE_REPOSITORY_FETCH_WORKERS]
+        if adapter is None or out_of_budget():
+            yield from (remote for _, group in batch for remote in group)
+            continue
+        heartbeat()
+        archives = run_calls_in_parallel(
+            [partial(_fetch_remote, adapter, source) for source, _ in batch],
+            max_workers=REMOTE_REPOSITORY_FETCH_WORKERS,
+            poll=heartbeat,
+            poll_seconds=HEARTBEAT_SECONDS,
+        )
+        for _, group in batch:
+            # Each archive is freed once its entries are built, so the next
+            # batch downloads with none of these in memory.
+            files = archives.pop(0)
+            for remote in group:
+                if out_of_budget():
+                    yield remote
+                    continue
+                heartbeat()
+                yield (
+                    admit(
+                        BlockedPlugin(
+                            entry_key=remote.entry_key, path=None, reason=files
+                        )
+                        if isinstance(files, str)
+                        else build_entry_bundle(
+                            files.files,
+                            remote.source.path or "",
+                            remote.entry,
+                            remote.entry_key,
+                            files.links,
+                            listed_skills_only=False,
+                        )
+                    )
+                    or remote
+                )
+            del files

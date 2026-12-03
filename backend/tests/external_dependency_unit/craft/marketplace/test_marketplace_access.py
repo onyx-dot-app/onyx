@@ -53,7 +53,7 @@ def test_company_marketplace_follows_its_default(
         owner=None,
         default=PluginInstallationPolicy.DEFAULT,
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     plugins = synced_plugins(db_session, marketplace.id)
     alpha_id, beta_id = plugins["alpha"].id, plugins["beta"].id
     assert all(plugin.author_user_id is None for plugin in plugins.values())
@@ -108,7 +108,7 @@ def test_personal_marketplace_is_seen_by_its_owner_and_shares(
         owner=owner,
         default=PluginInstallationPolicy.DEFAULT,
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     plugin_id = synced_plugins(db_session, marketplace.id)["alpha"].id
     assert "alpha" in _on(db_session, owner)
     assert plugin_id not in plugin_ids_visible_to(shared.id, db_session)
@@ -142,7 +142,7 @@ def test_user_delete_removes_their_personal_marketplace(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     plugin = synced_plugins(db_session, marketplace.id)["alpha"]
     apply_plugin_access_change__no_commit(
         [plugin.id],

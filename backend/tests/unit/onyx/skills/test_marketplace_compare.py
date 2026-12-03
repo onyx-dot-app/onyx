@@ -1,14 +1,19 @@
 from uuid import UUID, uuid4
 
-from onyx.skills.marketplace.compare import plan_marketplace_sync
+from onyx.skills.marketplace.compare import (
+    entry_result,
+    needs_version,
+    plan_marketplace_sync,
+)
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
     CurrentSyncedPlugin,
     MarketplaceEntryStatus,
-    ReadyPlugin,
+    MarketplaceReasonCode,
+    ReadyEntry,
     UnsupportedPlugin,
 )
-from onyx.skills.models import PluginBundle, PluginFileEntry, PluginManifest
+from onyx.skills.models import PluginFileEntry
 
 
 def _manifest(content: str) -> list[PluginFileEntry]:
@@ -19,20 +24,14 @@ def _ready(
     key: str,
     content: str = "v1",
     *,
-    name: str | None = None,
     path: str | None = None,
-) -> ReadyPlugin:
-    return ReadyPlugin(
+    skill_paths: list[str] | None = None,
+) -> ReadyEntry:
+    return ReadyEntry(
         entry_key=key,
         path=path or key,
-        bundle=PluginBundle(
-            content=b"",
-            manifest=PluginManifest(name=name or key),
-            skills=[],
-            needs=[],
-            warnings=[],
-        ),
         file_manifest=_manifest(content),
+        skill_paths=skill_paths or [],
     )
 
 
@@ -69,7 +68,7 @@ def test_new_changed_unchanged_and_moved() -> None:
 
 def test_rename_deletes_the_old_plugin_and_adds_a_new_one() -> None:
     old = _current("old-name")
-    plan = plan_marketplace_sync([_ready("new-name", name="old-name")], [old])
+    plan = plan_marketplace_sync([_ready("new-name")], [old])
     assert plan.delete_plugin_ids == [old.plugin_id]
     assert plan.create == ["new-name"]
 
@@ -100,15 +99,6 @@ def test_blocked_and_unsupported_keep_their_plugins() -> None:
     ]
 
 
-def test_the_manifest_name_does_not_name_the_plugin() -> None:
-    kept = _current("kept")
-    plan = plan_marketplace_sync(
-        [_ready("kept", name="tools"), _ready("other", name="tools")], [kept]
-    )
-    assert plan.create == ["other"]
-    assert plan.add_version == {}
-
-
 def test_every_removed_entry_deletes_its_plugin() -> None:
     current = [_current(f"plugin-{index}") for index in range(10)]
     plan = plan_marketplace_sync([_ready("plugin-0")], current)
@@ -130,3 +120,38 @@ def test_equal_files_with_other_skills_get_a_new_version() -> None:
     assert plan_marketplace_sync([_ready("tool")], [current]).add_version == {
         "tool": current.plugin_id
     }
+
+
+def test_needs_version() -> None:
+    current = _current("tool", skill_paths=["skills/b", "skills/a"])
+    assert needs_version(_ready("tool"), None)
+    assert needs_version(
+        _ready("tool", "v2", skill_paths=["skills/a", "skills/b"]), current
+    )
+    assert needs_version(_ready("tool", skill_paths=["skills/a"]), current)
+    assert not needs_version(
+        _ready("tool", skill_paths=["skills/a", "skills/b"]), current
+    )
+
+
+def test_a_stored_result_keeps_its_result_and_its_plugin() -> None:
+    plugin = _current("ready")
+    kept = [
+        entry_result(_ready("ready")),
+        entry_result(
+            BlockedPlugin(entry_key="blocked", path="plugins/blocked", reason="bad")
+        ),
+        entry_result(
+            UnsupportedPlugin(
+                entry_key="npm",
+                reason="npm is not read",
+                reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
+            )
+        ),
+    ]
+    plan = plan_marketplace_sync(kept, [plugin])
+    assert (plan.create, plan.add_version, plan.delete_plugin_ids) == ([], {}, [])
+    assert plan.results == kept
+
+    # A ready entry whose plugin is gone needs a bundle the sync did not store.
+    assert plan_marketplace_sync(kept, []).create == ["ready"]

@@ -1,5 +1,3 @@
-from typing import Final
-
 from onyx.db.enums import MarketplaceKind
 from onyx.db.models import Marketplace
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -18,10 +16,6 @@ from onyx.utils.github import (
     download_github_archive,
     resolve_github_revision,
 )
-
-# Without a GitHub login, each read counts against GitHub's anonymous limit.
-REMOTE_REPOSITORY_MAX_COUNT: Final = 20
-REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN: Final = 200
 
 
 class GitHubMarketplaceAdapter:

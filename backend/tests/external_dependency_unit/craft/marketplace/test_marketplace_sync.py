@@ -1,18 +1,39 @@
+import gc
 import json
+import threading
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from typing import Any
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
+from pydantic import JsonValue
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from onyx.cache.factory import get_cache_backend
+from onyx.db.marketplace import MARKETPLACE_CHANGED_DURING_SYNC
 from onyx.db.models import PluginSkill, PluginVersion, User, UserIntegrationPreference
-from onyx.db.skill import list_chat_skills, skill_user_states
-from onyx.skills.marketplace import sync
+from onyx.db.plugin import lock_plugin
+from onyx.db.skill import delete_skill, list_chat_skills, skill_user_states
+from onyx.file_store.file_store import get_default_file_store
+from onyx.skills.ingest import delete_bundle_blob
+from onyx.skills.ingest_from_github import RepositoryArchive
+from onyx.skills.limits import SKILL_WRITE_MAX_FILES
+from onyx.skills.marketplace import reader, sync
 from onyx.skills.marketplace.models import (
+    BlockedPlugin,
+    CompleteMarketplace,
+    GitHubMarketplaceConfig,
+    GitHubRepoSource,
     MarketplaceSyncResult,
     MarketplaceSyncStatus,
+    ReadyPlugin,
+    UnsupportedPlugin,
 )
+from onyx.skills.marketplace.provider import GitHubMarketplaceAdapter
+from onyx.skills.models import PluginVersionContent
 from onyx.utils import github
 from tests.external_dependency_unit.craft.fake_github import API, ARCHIVE, FakeGitHub
 from tests.external_dependency_unit.craft.marketplace.helpers import (
@@ -60,7 +81,7 @@ def test_personal_sync_creates_versions_and_deletes(
         db_session, marketplace_ids, login=owner, owner=owner
     )
 
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
     assert result.status == MarketplaceSyncStatus.APPLIED
     plugins = synced_plugins(db_session, marketplace.id)
     assert set(plugins) == {"alpha", "beta"}
@@ -86,11 +107,11 @@ def test_personal_sync_creates_versions_and_deletes(
     files = plugin_files("alpha", "beta")
     files["README.md"] = b"new readme\n"
     fake_github.push(OWNER, REPO, files)
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     assert _versions(db_session, ids["alpha"]) == [1]
 
     fake_github.push(OWNER, REPO, plugin_files("alpha", body="More steps.\n"))
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
     assert result.deleted == [ids["beta"]]
     assert result.versioned == [ids["alpha"]]
     after = synced_plugins(db_session, marketplace.id)
@@ -120,7 +141,10 @@ def test_sync_adds_a_version_when_equal_files_hold_other_skills(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    assert sync.sync_marketplace(marketplace.id).status == MarketplaceSyncStatus.APPLIED
+    assert (
+        sync.sync_marketplace(marketplace.id, full=True).status
+        == MarketplaceSyncStatus.APPLIED
+    )
     plugin = synced_plugins(db_session, marketplace.id)["alpha"]
     deleted = db_session.scalars(
         delete(PluginSkill)
@@ -133,7 +157,7 @@ def test_sync_adds_a_version_when_equal_files_hold_other_skills(
     assert deleted == ["extra/tdd"]
     db_session.commit()
 
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
 
     assert result.versioned == [plugin.id]
     assert _versions(db_session, plugin.id) == [1, 2]
@@ -143,7 +167,7 @@ def test_sync_adds_a_version_when_equal_files_hold_other_skills(
             select(PluginSkill.path).where(PluginSkill.plugin_version_id == current)
         )
     ) == ["extra/tdd", "skills/alpha"]
-    assert sync.sync_marketplace(marketplace.id).versioned == []
+    assert sync.sync_marketplace(marketplace.id, full=True).versioned == []
 
 
 def test_blocked_entry_keeps_its_plugin(
@@ -158,14 +182,14 @@ def test_blocked_entry_keeps_its_plugin(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     plugin = synced_plugins(db_session, marketplace.id)["alpha"]
     version_id = plugin.current_version_id
 
     files = plugin_files("alpha")
     files["plugins/alpha/skills/alpha/SKILL.md"] = b"no frontmatter"
     fake_github.push(OWNER, REPO, files)
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert result.blocked == ["alpha"]
     kept = synced_plugins(db_session, marketplace.id)["alpha"]
@@ -177,6 +201,7 @@ def test_blocked_entry_keeps_its_plugin(
             "status": "blocked",
             "reason": result_reason(reload(db_session, marketplace).last_sync_result),
             "reason_code": None,
+            "unused_parts": [],
         }
     ]
 
@@ -200,11 +225,11 @@ def test_failed_read_changes_nothing(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     revision = reload(db_session, marketplace).last_synced_revision
 
     fake_github.push(OWNER, REPO, {CLAUDE: b"{broken"})
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
     assert result.status == MarketplaceSyncStatus.FAILED
     stored = reload(db_session, marketplace)
     assert stored.last_error is not None and "not valid JSON" in stored.last_error
@@ -226,10 +251,10 @@ def test_sync_deletes_every_removed_entry(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
 
     fake_github.push(OWNER, REPO, plugin_files("tool-0", "new-tool"))
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert len(result.deleted) == 7
     assert set(synced_plugins(db_session, marketplace.id)) == {"tool-0", "new-tool"}
@@ -251,12 +276,12 @@ def test_the_entry_name_names_the_plugin(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     plugin_id = synced_plugins(db_session, marketplace.id)["alpha"].id
 
     files["plugins/alpha/skills/alpha/SKILL.md"] += b"More steps.\n"
     fake_github.push(OWNER, REPO, files)
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
     assert result.versioned == [plugin_id]
     assert set(synced_plugins(db_session, marketplace.id)) == {"alpha"}
 
@@ -288,12 +313,15 @@ def test_failed_upload_leaves_no_rows_and_no_files(
         patch.object(sync, "store_version_content", fail_second),
         pytest.raises(RuntimeError),
     ):
-        sync.sync_marketplace(marketplace.id)
+        sync.sync_marketplace(marketplace.id, full=True)
     assert synced_plugins(db_session, marketplace.id) == {}
     assert len(staged_file_ids) == 1
     assert existing_files(db_session, staged_file_ids) == set()
 
-    assert sync.sync_marketplace(marketplace.id).status == MarketplaceSyncStatus.APPLIED
+    assert (
+        sync.sync_marketplace(marketplace.id, full=True).status
+        == MarketplaceSyncStatus.APPLIED
+    )
     assert set(synced_plugins(db_session, marketplace.id)) == {"alpha", "beta"}
 
 
@@ -320,7 +348,7 @@ def test_failed_commit_leaves_no_rows_and_no_files(
         patch.object(sync, "apply_marketplace_sync__no_commit", apply_then_fail),
         pytest.raises(RuntimeError),
     ):
-        sync.sync_marketplace(marketplace.id)
+        sync.sync_marketplace(marketplace.id, full=True)
     assert synced_plugins(db_session, marketplace.id) == {}
     assert len(staged_file_ids) == 2
     assert existing_files(db_session, staged_file_ids) == set()
@@ -363,105 +391,21 @@ def test_remote_entries_and_private_repository(
         db_session, marketplace_ids, login=owner, owner=owner
     )
 
-    assert sync.sync_marketplace(marketplace.id).status == MarketplaceSyncStatus.FAILED
+    assert (
+        sync.sync_marketplace(marketplace.id, full=True).status
+        == MarketplaceSyncStatus.FAILED
+    )
     assert reload(db_session, marketplace).last_error == (
         f"GitHub did not find {OWNER}/{REPO}. If it is private, {owner.email} "
         "must connect GitHub, or another user must replace the login."
     )
 
     connections.connected.add(owner.id)
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert result.blocked == ["missing"]
     assert set(synced_plugins(db_session, marketplace.id)) == {"remote"}
     assert reload(db_session, marketplace).last_error is None
-
-
-def test_remote_entries_count_toward_the_marketplace_limits(
-    db_session: Session,
-    users: tuple[User, User, User],
-    fake_github: FakeGitHub,
-    connections: Connections,  # noqa: ARG001
-    marketplace_ids: list[Any],
-) -> None:
-    owner = users[0]
-    fake_github.push("acme", "remote", {"skills/remote/SKILL.md": skill_md("remote")})
-    files = plugin_files("alpha")
-    files[CLAUDE] = catalog_with(
-        [
-            {"name": "alpha", "source": "./plugins/alpha"},
-            {"name": "remote", "source": {"source": "github", "repo": "acme/remote"}},
-        ]
-    )
-    fake_github.push(OWNER, REPO, files)
-    marketplace = make_marketplace(
-        db_session, marketplace_ids, login=owner, owner=owner
-    )
-
-    with patch("onyx.skills.marketplace.reader.GITHUB_SKILL_MAX_COUNT", 1):
-        result = sync.sync_marketplace(marketplace.id)
-
-    assert result.status == MarketplaceSyncStatus.FAILED
-    assert reload(db_session, marketplace).last_error == (
-        "The marketplace has more than 1 skills."
-    )
-    assert synced_plugins(db_session, marketplace.id) == {}
-
-
-def test_external_repository_limit_depends_on_the_github_login(
-    db_session: Session,
-    users: tuple[User, User, User],
-    fake_github: FakeGitHub,
-    connections: Connections,
-    marketplace_ids: list[Any],
-) -> None:
-    owner = users[0]
-    for repo in ("one", "two"):
-        fake_github.push("acme", repo, {f"skills/{repo}/SKILL.md": skill_md(repo)})
-    fake_github.push(
-        OWNER,
-        REPO,
-        {
-            CLAUDE: catalog_with(
-                [
-                    {
-                        "name": repo,
-                        "source": {"source": "github", "repo": f"acme/{repo}"},
-                    }
-                    for repo in ("one", "two")
-                ]
-            )
-        },
-    )
-    marketplace = make_marketplace(
-        db_session, marketplace_ids, login=owner, owner=owner
-    )
-
-    with (
-        patch.object(sync, "REMOTE_REPOSITORY_MAX_COUNT", 1),
-        patch.object(sync, "REMOTE_REPOSITORY_MAX_COUNT_WITH_LOGIN", 2),
-    ):
-        assert sync.sync_marketplace(marketplace.id).blocked == ["two"]
-        assert reload(db_session, marketplace).last_sync_result == [
-            {
-                "key": "one",
-                "path": "",
-                "status": "ok",
-                "reason": None,
-                "reason_code": None,
-            },
-            {
-                "key": "two",
-                "path": None,
-                "status": "blocked",
-                "reason": "Connect GitHub to sync more than 1 external repositories.",
-                "reason_code": "external_repository_limit_without_login",
-            },
-        ]
-
-        connections.connected.add(owner.id)
-        assert sync.sync_marketplace(marketplace.id).blocked == []
-    assert set(synced_plugins(db_session, marketplace.id)) == {"one", "two"}
 
 
 def _push_remote_marketplace(
@@ -492,6 +436,31 @@ def _push_remote_marketplace(
     )
 
 
+def test_remote_repositories_are_fetched_in_parallel_in_entry_order(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    repos = ["one", "two", "three", "four"]
+    _push_remote_marketplace(fake_github, repos, pinned=set(repos))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    # Every remote download waits until all four are in flight at once.
+    fake_github.barriers = {f"{ARCHIVE}/{_UPSTREAM}/": threading.Barrier(len(repos))}
+
+    result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert [
+        (item["key"], item["status"])
+        for item in reload(db_session, marketplace).last_sync_result or []
+    ] == [(repo, "ok") for repo in repos]
+
+
 def test_remote_fetch_retries_github_errors(
     db_session: Session,
     users: tuple[User, User, User],
@@ -512,11 +481,134 @@ def test_remote_fetch_retries_github_errors(
         f"{ARCHIVE}/{_UPSTREAM}/two/": [(429, {"Retry-After": "7"})],
     }
 
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
 
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert result.blocked == []
     assert set(synced_plugins(db_session, marketplace.id)) == {"one", "two"}
+
+
+def test_remote_fetches_stay_within_the_worker_count(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    repos = ["one", "two", "three", "four"]
+    _push_remote_marketplace(fake_github, repos, pinned=set(repos))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    # Downloads go through in pairs, so each batch of two fills up.
+    fake_github.barriers = {f"{ARCHIVE}/{_UPSTREAM}/": threading.Barrier(2)}
+
+    with patch.object(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 2):
+        result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert fake_github.max_in_flight == 2
+
+
+def test_a_slow_batch_renews_the_sync_lock(
+    fake_github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _push_remote_marketplace(fake_github, ["one"], pinned={"one"})
+    monkeypatch.setattr(reader, "HEARTBEAT_SECONDS", 0.01)
+    # The download finishes only after the batch renewed the lock twice.
+    downloaded = threading.Event()
+    fake_github.gates = {f"{ARCHIVE}/{_UPSTREAM}/": downloaded}
+    calls: list[str] = []
+
+    def heartbeat() -> None:
+        # Only the calling thread may renew the lock.
+        calls.append(threading.current_thread().name)
+        if len(calls) >= 5:
+            downloaded.set()
+
+    adapter = GitHubMarketplaceAdapter(
+        GitHubMarketplaceConfig(owner=OWNER, repo=REPO), None
+    )
+    _, repository, read = reader.read_marketplace_archive(adapter, None, heartbeat)
+    assert isinstance(read, CompleteMarketplace)
+    built = list(
+        reader.build_entries(
+            read.entries, repository, adapter, sync.SYNC_BUDGET, {}, heartbeat
+        )
+    )
+
+    assert [type(entry) for entry in built] == [ReadyPlugin]
+    assert len(calls) >= 5
+    assert set(calls) == {threading.current_thread().name}
+
+
+def test_the_marketplace_download_and_each_build_renew_the_sync_lock(
+    fake_github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one", "two"})
+    monkeypatch.setattr(reader, "HEARTBEAT_SECONDS", 0.01)
+    # The marketplace download finishes only after the lock was renewed.
+    downloaded = threading.Event()
+    fake_github.gates = {f"{ARCHIVE}/{OWNER}/{REPO}/": downloaded}
+    events: list[str] = []
+    real_build = reader.build_entry_bundle
+
+    adapter = GitHubMarketplaceAdapter(
+        GitHubMarketplaceConfig(owner=OWNER, repo=REPO), None
+    )
+    real_fetch = adapter.fetch
+
+    def heartbeat() -> None:
+        events.append("heartbeat")
+        if events.count("heartbeat") >= 2:
+            downloaded.set()
+
+    def recording_fetch(revision: str) -> bytes:
+        archive = real_fetch(revision)
+        events.append("downloaded")
+        return archive
+
+    def recording_build(
+        files: Mapping[str, bytes],
+        root: str,
+        entry: Mapping[str, JsonValue],
+        entry_key: str,
+        links: frozenset[str],
+        *,
+        listed_skills_only: bool,
+    ) -> ReadyPlugin | BlockedPlugin | UnsupportedPlugin:
+        events.append("build")
+        return real_build(
+            files,
+            root,
+            entry,
+            entry_key,
+            links,
+            listed_skills_only=listed_skills_only,
+        )
+
+    with (
+        patch.object(reader, "build_entry_bundle", recording_build),
+        patch.object(adapter, "fetch", recording_fetch),
+    ):
+        _, repository, read = reader.read_marketplace_archive(adapter, None, heartbeat)
+        assert isinstance(read, CompleteMarketplace)
+        built = list(
+            reader.build_entries(
+                read.entries, repository, adapter, sync.SYNC_BUDGET, {}, heartbeat
+            )
+        )
+
+    assert [type(entry) for entry in built] == [ReadyPlugin, ReadyPlugin]
+    # The lock was renewed while the marketplace archive downloaded.
+    assert events[: events.index("downloaded")].count("heartbeat") >= 2
+    builds = [index for index, event in enumerate(events) if event == "build"]
+    assert len(builds) == 2
+    # Each build renews the lock before and after it, the last one too.
+    assert all(
+        events[index - 1] == events[index + 1] == "heartbeat" for index in builds
+    )
 
 
 def test_every_public_remote_repository_syncs_without_api_calls(
@@ -527,7 +619,7 @@ def test_every_public_remote_repository_syncs_without_api_calls(
     marketplace_ids: list[Any],
 ) -> None:
     owner = users[0]
-    count = 6
+    count = 210
     sources: list[dict[str, Any]] = []
     for index in range(count):
         repo = f"r{index}"
@@ -549,7 +641,7 @@ def test_every_public_remote_repository_syncs_without_api_calls(
         db_session, marketplace_ids, login=owner, owner=owner
     )
 
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
 
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert result.blocked == []
@@ -583,12 +675,355 @@ def test_a_remote_branch_with_a_slash_syncs(
         db_session, marketplace_ids, login=owner, owner=owner
     )
 
-    result = sync.sync_marketplace(marketplace.id)
+    result = sync.sync_marketplace(marketplace.id, full=True)
 
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert result.blocked == []
     assert set(synced_plugins(db_session, marketplace.id)) == {"slashed"}
     assert f"{ARCHIVE}/{_UPSTREAM}/slashed/tar.gz/release%2Fv1" in fake_github.urls
+
+
+def test_bundles_are_stored_during_the_read(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one", "two"})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    urls_at_store: list[list[str]] = []
+    real_store = sync.store_version_content
+
+    def recording_store(*args: Any, **kwargs: Any) -> PluginVersionContent:
+        urls_at_store.append(list(fake_github.urls))
+        return real_store(*args, **kwargs)
+
+    with (
+        patch.object(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 1),
+        patch.object(sync, "store_version_content", recording_store),
+    ):
+        result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert len(urls_at_store) == 2
+    # The first bundle was stored before the second repository was fetched.
+    assert not any(f"/{_UPSTREAM}/two/" in url for url in urls_at_store[0])
+
+
+def test_unchanged_entries_store_nothing(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("alpha", "beta"))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    sync.sync_marketplace(marketplace.id, full=True)
+    stored: list[str] = []
+    real_store = sync.store_version_content
+
+    def recording_store(*args: Any, **kwargs: Any) -> PluginVersionContent:
+        stored.append(kwargs["display_name"])
+        return real_store(*args, **kwargs)
+
+    with patch.object(sync, "store_version_content", recording_store):
+        assert sync.sync_marketplace(marketplace.id, full=True).versioned == []
+        assert stored == []
+
+        files = plugin_files("alpha", "beta")
+        files["plugins/beta/skills/renamed/SKILL.md"] = files.pop(
+            "plugins/beta/skills/beta/SKILL.md"
+        )
+        fake_github.push(OWNER, REPO, files)
+        assert len(sync.sync_marketplace(marketplace.id, full=True).versioned) == 1
+    assert stored == ["beta.zip"]
+
+
+def test_a_batch_downloads_with_no_earlier_archive_in_memory(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one", "two"})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    live_at_second_fetch: list[int] = []
+    real_fetch = reader._fetch_remote
+
+    def counting_fetch(
+        adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
+    ) -> RepositoryArchive | str:
+        if source.repo == "two":
+            gc.collect()
+            live_at_second_fetch.append(
+                sum(isinstance(item, RepositoryArchive) for item in gc.get_objects())
+            )
+        return real_fetch(adapter, source)
+
+    with (
+        patch.object(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 1),
+        patch.object(reader, "_fetch_remote", counting_fetch),
+    ):
+        assert sync.sync_marketplace(marketplace.id, full=True).blocked == []
+
+    assert live_at_second_fetch == [0]
+
+
+def test_a_failure_after_the_commit_keeps_the_stored_bundles(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    staged_file_ids: list[str],
+) -> None:
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    real_session = sync.get_session_with_current_tenant
+    real_apply = sync.apply_marketplace_sync__no_commit
+    applied: list[bool] = []
+
+    def apply(**kwargs: Any) -> MarketplaceSyncResult:
+        applied.append(True)
+        return real_apply(**kwargs)
+
+    @contextmanager
+    def session_that_fails_to_close() -> Iterator[Session]:
+        with real_session() as session:
+            yield session
+        if applied and session_closes == []:
+            session_closes.append(True)
+            raise RuntimeError("the session failed to close")
+
+    session_closes: list[bool] = []
+    with (
+        patch.object(sync, "apply_marketplace_sync__no_commit", apply),
+        patch.object(
+            sync, "get_session_with_current_tenant", session_that_fails_to_close
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        sync.sync_marketplace(marketplace.id, full=True)
+
+    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha"}
+    assert len(staged_file_ids) == 1
+    assert existing_files(db_session, staged_file_ids) == set(staged_file_ids)
+
+
+def test_a_failure_during_the_read_deletes_the_stored_bundles(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    staged_file_ids: list[str],
+) -> None:
+    owner = users[0]
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one", "two"})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    real_fetch = reader._fetch_remote
+
+    def fail_second_repository(*args: Any) -> Any:
+        if args[1].repo == "two":
+            raise RuntimeError("worker crashed")
+        return real_fetch(*args)
+
+    with (
+        patch.object(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 1),
+        patch.object(reader, "_fetch_remote", fail_second_repository),
+        pytest.raises(RuntimeError),
+    ):
+        sync.sync_marketplace(marketplace.id, full=True)
+
+    assert len(staged_file_ids) == 1
+    assert existing_files(db_session, staged_file_ids) == set()
+    assert synced_plugins(db_session, marketplace.id) == {}
+    assert reload(db_session, marketplace).last_synced_revision is None
+
+
+def test_a_plugin_deleted_during_the_sync_fails_the_sync(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    staged_file_ids: list[str],
+) -> None:
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("alpha", "beta"))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    sync.sync_marketplace(marketplace.id, full=True)
+    revision = reload(db_session, marketplace).last_synced_revision
+    alpha_id = synced_plugins(db_session, marketplace.id)["alpha"].id
+    # beta changes, so the read stores a bundle; alpha does not.
+    files = plugin_files("alpha", "beta")
+    files["plugins/beta/skills/beta/SKILL.md"] += b"changed"
+    fake_github.push(OWNER, REPO, files)
+    staged_file_ids.clear()
+    real_apply = sync.apply_marketplace_sync__no_commit
+
+    def delete_alpha_then_apply(**kwargs: Any) -> MarketplaceSyncResult:
+        plugin = lock_plugin(alpha_id, db_session)
+        assert plugin is not None
+        file_ids = delete_skill(plugin, db_session)
+        db_session.commit()
+        for file_id in file_ids:
+            delete_bundle_blob(get_default_file_store(), file_id)
+        return real_apply(**kwargs)
+
+    with patch.object(
+        sync, "apply_marketplace_sync__no_commit", delete_alpha_then_apply
+    ):
+        result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.status == MarketplaceSyncStatus.FAILED
+    stored = reload(db_session, marketplace)
+    assert stored.last_error == MARKETPLACE_CHANGED_DURING_SYNC
+    assert stored.last_synced_revision == revision
+    assert len(staged_file_ids) == 1
+    assert existing_files(db_session, staged_file_ids) == set()
+    assert set(synced_plugins(db_session, marketplace.id)) == {"beta"}
+
+
+@pytest.mark.parametrize("personal", [True, False], ids=["personal", "company"])
+def test_a_sync_stores_at_most_the_skill_write_limit(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    personal: bool,
+) -> None:
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("alpha", "delta"))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner if personal else None
+    )
+    sync.sync_marketplace(marketplace.id, full=True)
+    alpha_version = synced_plugins(db_session, marketplace.id)[
+        "alpha"
+    ].current_version_id
+    # alpha changes and beta is new, and both fit; gamma passes the limit, so
+    # the read stops there: epsilon is small and delta is unchanged.
+    files = plugin_files("alpha", "beta", "gamma", "epsilon", "delta")
+    for name in ("alpha", "beta", "gamma"):
+        files[f"plugins/{name}/skills/{name}/data.txt"] = b"x" * 10_000
+    fake_github.push(OWNER, REPO, files)
+    monkeypatch.setattr(
+        sync, "SYNC_BUDGET", sync.SYNC_BUDGET.model_copy(update={"max_bytes": 25_000})
+    )
+
+    result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.status == MarketplaceSyncStatus.APPLIED
+    assert result.blocked == ["gamma", "epsilon", "delta"]
+    assert [
+        (item["key"], item["status"], item["reason_code"])
+        for item in reload(db_session, marketplace).last_sync_result or []
+    ] == [
+        ("alpha", "ok", None),
+        ("beta", "ok", None),
+        ("gamma", "blocked", "sync_limit"),
+        ("epsilon", "blocked", "sync_limit"),
+        ("delta", "blocked", "sync_limit"),
+    ]
+    plugins = synced_plugins(db_session, marketplace.id)
+    assert set(plugins) == {"alpha", "beta", "delta"}
+    assert plugins["alpha"].current_version_id != alpha_version
+
+    assert sync.sync_marketplace(marketplace.id, full=True).blocked == []
+    assert set(synced_plugins(db_session, marketplace.id)) == {
+        "alpha",
+        "beta",
+        "gamma",
+        "epsilon",
+        "delta",
+    }
+
+
+def test_a_sync_stores_more_files_than_the_skill_write_limit(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    files = plugin_files("alpha", "beta")
+    for name in ("alpha", "beta"):
+        for index in range(SKILL_WRITE_MAX_FILES // 2):
+            files[f"plugins/{name}/skills/{name}/notes/{index}.md"] = b"note"
+    fake_github.push(OWNER, REPO, files)
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+
+    assert sync.sync_marketplace(marketplace.id, full=True).blocked == []
+    plugins = synced_plugins(db_session, marketplace.id)
+    assert set(plugins) == {"alpha", "beta"}
+    for name, plugin in plugins.items():
+        version = db_session.get(PluginVersion, plugin.current_version_id)
+        assert version is not None and version.file_manifest is not None
+        assert {entry["path"] for entry in version.file_manifest} >= {
+            f"skills/{name}/notes/{index}.md"
+            for index in range(SKILL_WRITE_MAX_FILES // 2)
+        }
+
+
+def test_a_sync_past_its_time_records_an_error_and_a_lost_lock_does_not(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    cache = get_cache_backend()
+
+    lost = cache.lock(f"test-marketplace-lock-{uuid4()}", timeout=60)
+    assert lost.acquire(blocking=False)
+    lost.release()
+    assert sync.sync_marketplace(marketplace.id, lost, full=True).status == (
+        MarketplaceSyncStatus.FAILED
+    )
+    assert reload(db_session, marketplace).last_error is None
+
+    held = cache.lock(f"test-marketplace-lock-{uuid4()}", timeout=60)
+    assert held.acquire(blocking=False)
+    monkeypatch.setattr(sync, "SYNC_MAX_SECONDS", -1)
+    try:
+        assert sync.sync_marketplace(marketplace.id, held, full=True).status == (
+            MarketplaceSyncStatus.FAILED
+        )
+    finally:
+        held.release()
+    assert reload(db_session, marketplace).last_error == sync.SYNC_TIMEOUT_ERROR
+    assert synced_plugins(db_session, marketplace.id) == {}
 
 
 def test_login_user_gone(
@@ -605,7 +1040,10 @@ def test_login_user_gone(
     assert login_row is not None
     login_row.is_active = False
     db_session.commit()
-    assert sync.sync_marketplace(marketplace.id).status == MarketplaceSyncStatus.FAILED
+    assert (
+        sync.sync_marketplace(marketplace.id, full=True).status
+        == MarketplaceSyncStatus.FAILED
+    )
     assert reload(db_session, marketplace).last_error == sync.LOGIN_GONE_ERROR
     assert owner.id != login.id
 
@@ -642,7 +1080,7 @@ def test_entry_with_mcp_server_has_a_need(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     plugin = synced_plugins(db_session, marketplace.id)["linear"]
     version = db_session.get(PluginVersion, plugin.current_version_id)
     assert version is not None
@@ -677,7 +1115,7 @@ def test_personal_sync_leaves_new_plugins_and_integrations_off(
             db_session, marketplace_ids, login=owner, owner=owner
         )
 
-        result = sync.sync_marketplace(marketplace.id)
+        result = sync.sync_marketplace(marketplace.id, full=True)
 
         assert result.status == MarketplaceSyncStatus.APPLIED
         db_session.expire_all()

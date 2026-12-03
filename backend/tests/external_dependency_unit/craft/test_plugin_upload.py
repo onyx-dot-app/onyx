@@ -396,6 +396,39 @@ def test_an_invalid_zip_gives_the_reason_and_saves_nothing(
     )
 
 
+def test_a_plugin_with_more_than_500_files_uploads(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    author, _, _ = users
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as bundle_zip:
+        bundle_zip.writestr(
+            "many-kit/.claude-plugin/plugin.json",
+            json.dumps({"name": "many-kit", "version": "1.0.0"}),
+        )
+        bundle_zip.writestr("many-kit/skills/many/SKILL.md", _skill_md("many"))
+        for index in range(600):
+            bundle_zip.writestr(f"many-kit/skills/many/refs/{index}.md", "x")
+
+    saved = _save(
+        author,
+        UploadFile(file=io.BytesIO(output.getvalue()), filename="many-kit.zip"),
+        db_session,
+    )
+
+    assert saved.target.kind == "new_plugin"
+    assert (
+        db_session.scalar(
+            select(PluginVersion.file_count).where(
+                PluginVersion.plugin_id == saved.plugin.id
+            )
+        )
+        == 602
+    )
+
+
 def test_need_states_match_integrations_by_url_and_give_no_access(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001

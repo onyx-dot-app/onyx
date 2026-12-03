@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, func, or_, select, update
@@ -29,7 +30,7 @@ from onyx.skills.marketplace.models import (
     MarketplaceEntryStatus,
     MarketplaceSyncResult,
     MarketplaceSyncStatus,
-    ReadyPlugin,
+    ReadyEntry,
     UnsupportedPlugin,
 )
 from onyx.skills.models import PluginFileEntry, PluginVersionContent
@@ -37,6 +38,9 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
+MARKETPLACE_CHANGED_DURING_SYNC: Final = (
+    "The marketplace changed during the sync. Try again."
+)
 _SOURCE_INDEXES = (
     "uq_plugin_marketplace_personal_source",
     "uq_plugin_marketplace_company_source",
@@ -248,7 +252,9 @@ def apply_marketplace_sync__no_commit(
     marketplace_id: UUID,
     name: str,
     revision: str,
-    entries: Sequence[ReadyPlugin | BlockedPlugin | UnsupportedPlugin],
+    entries: Sequence[
+        ReadyEntry | BlockedPlugin | UnsupportedPlugin | MarketplaceEntryResult
+    ],
     staged: Mapping[str, PluginVersionContent],
     created_by: User | None,
     db_session: Session,
@@ -269,7 +275,8 @@ def apply_marketplace_sync__no_commit(
     ]
     needed = set(plan.create) | set(plan.add_version)
     if not needed <= staged.keys():
-        raise RuntimeError("Bug: a marketplace change has no staged bundle.")
+        # A plugin changed after the read compared it, so its bundle is missing.
+        raise OnyxError(OnyxErrorCode.CONFLICT, MARKETPLACE_CHANGED_DURING_SYNC)
 
     cleanup = [item.bundle_file_id for key, item in staged.items() if key not in needed]
     # Plugin locks in id order, as bulk sharing takes them, so the two cannot
