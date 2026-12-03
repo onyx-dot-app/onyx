@@ -10,6 +10,10 @@ test.each([
   ["sudo -u root python3 script.py", "python3"],
   ["sudo -n npm test", "npm"],
   ["env -i FOO=1 npm test", "npm"],
+  ["'/opt/tools/run.sh' --fast", "run.sh"],
+  // A quoted word with spaces has no single token to name.
+  ['"/opt/my tools/run.sh" --fast', null],
+  ["FOO='a b' npm test", null],
   ["", null],
   ["$(echo hi)", null],
 ])("%s runs %s", (command, program) => {

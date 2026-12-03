@@ -13,6 +13,11 @@ const PREFIXES = new Map<string, ReadonlySet<string>>([
   ["command", new Set()],
 ]);
 
+/** A word that opens a quote it does not close: spaces split a quoted word. */
+function opensQuote(token: string): boolean {
+  return ['"', "'"].some((quote) => token.split(quote).length % 2 === 0);
+}
+
 /** The program a shell command runs, such as `npm` for `cd web && npm test`. */
 export function commandProgramName(command: string): string | null {
   const script = command.match(SHELL_SCRIPT)?.[2];
@@ -27,6 +32,7 @@ export function commandProgramName(command: string): string | null {
   let valueOptions: ReadonlySet<string> | null = null;
   while (index < tokens.length) {
     const token = tokens[index] ?? "";
+    if (opensQuote(token)) return null;
     const prefixOptions = PREFIXES.get(token);
     if (prefixOptions) {
       valueOptions = prefixOptions;
@@ -38,7 +44,7 @@ export function commandProgramName(command: string): string | null {
     index++;
   }
   const program = tokens[index];
-  if (!program) return null;
+  if (!program || opensQuote(program)) return null;
   const name =
     program
       .replace(/^["']|["']$/g, "")

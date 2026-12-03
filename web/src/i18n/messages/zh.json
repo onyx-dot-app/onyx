@@ -12672,6 +12672,9 @@
             },
             "workdir": {
               "label": "位于 {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} 已被信号停止} other {{program} 已达到时间限制而停止}}"
             }
           },
           "stdin": {
@@ -12680,7 +12683,10 @@
               "status": "{kind, select, send {{phase, select, running {正在向会话发送输入...} failed {无法向会话发送输入} canceled {已取消} done {已向会话发送输入} other {已向会话发送输入}}} check {{phase, select, running {正在检查会话...} failed {无法检查会话} canceled {已取消} done {已检查会话} other {已检查会话}}} other {会话}}"
             },
             "interrupt": {
-              "status": "{phase, select, running {正在中断会话 {sessionId}...} failed {无法中断会话 {sessionId}} canceled {已取消} other {已中断会话 {sessionId}}}"
+              "status": "已中断会话 {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {正在向会话 {sessionId} 发送 Ctrl+C...} failed {无法向会话 {sessionId} 发送 Ctrl+C} canceled {已取消} other {已向会话 {sessionId} 发送 Ctrl+C}}"
             }
           },
           "exitCode": {

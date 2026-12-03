@@ -108,17 +108,26 @@ export function ExecToolRenderer({
       : null;
   // A command still running at its exec_end has only started
   const execPhase = phase === "done" && end?.session_id ? "started" : phase;
+  const interrupted = isExpectedInterrupt(end, sentInterrupt);
+  // The exit code of a failed process, when the title is the place for it.
+  const titleExitCode =
+    processFailed && !completionInTitle ? (end?.exit_code ?? null) : null;
   const status = stopped
     ? t("sandbox.stopped.status")
     : completionInTitle
-      ? t("sandbox.completion.label", {
-          completion: end?.completion ?? "exited",
-        })
-      : processFailed && end?.exit_code != null
+      ? program === null
+        ? t("sandbox.completion.label", {
+            completion: end?.completion ?? "exited",
+          })
+        : t("sandbox.exec.ended.status", {
+            completion: end?.completion ?? "exited",
+            program,
+          })
+      : titleExitCode !== null
         ? t("sandbox.exec.exited.status", {
             named: program === null ? "no" : "yes",
             program: program ?? "",
-            exitCode: end.exit_code,
+            exitCode: titleExitCode,
           })
         : start.type === PacketType.EXEC_COMMAND_START
           ? program === null
@@ -130,16 +139,21 @@ export function ExecToolRenderer({
                 kind: start.chars ? "send" : "check",
                 phase,
               })
-            : sentInterrupt
+            : interrupted
               ? t("sandbox.stdin.interrupt.status", {
-                  phase,
                   sessionId: start.session_id,
                 })
-              : t("sandbox.stdin.status", {
-                  kind: start.chars ? "send" : "check",
-                  phase,
-                  sessionId: start.session_id,
-                });
+              : sentInterrupt
+                ? // The process may handle Ctrl+C and keep running
+                  t("sandbox.stdin.ctrlC.status", {
+                    phase,
+                    sessionId: start.session_id,
+                  })
+                : t("sandbox.stdin.status", {
+                    kind: start.chars ? "send" : "check",
+                    phase,
+                    sessionId: start.session_id,
+                  });
 
   // The output shares the command's panel: it streams into the output band,
   // which waits with a loading shimmer until the first output arrives. A
@@ -151,9 +165,9 @@ export function ExecToolRenderer({
       ? t("sandbox.noOutput.text")
       : "");
   const outputLoading = !isComplete && !output;
-  const interrupted = isExpectedInterrupt(end, sentInterrupt);
-  // Only a failure names its exit code.
+  // Only a failure names its exit code, once: here unless its title does.
   const exitCode =
+    titleExitCode === null &&
     end !== null &&
     end.exit_code !== null &&
     end.exit_code !== 0 &&

@@ -1,4 +1,6 @@
 import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
+import { NextIntlClientProvider } from "next-intl";
+import koreanMessages from "@/i18n/messages/ko.json";
 import { Message } from "@/app/app/types";
 import { upsertMessages } from "@/app/app/services/messageTree";
 import {
@@ -212,7 +214,8 @@ test("a command shows its output while it runs and how it ended", async () => {
       screen.getByText(/collecting\s+…12 tokens truncated…\s+1 failed/)
     ).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent("test_9 ok");
-    expect(screen.getByText("Exit code 2")).toBeInTheDocument();
+    // The title carries the exit code, so the panel does not repeat it.
+    expect(view.container).not.toHaveTextContent("Exit code 2");
     expect(screen.getByText("Output truncated")).toBeInTheDocument();
     // A failed command is a failed step: it says so, as failed Python does.
     expectFailedWord(screen.getByText("make exited with code 2"));
@@ -318,7 +321,9 @@ test("session input shows typed keys, and polls show the session state", async (
   );
   try {
     await expandTimeline();
-    expect(screen.getByText("Interrupted session 7")).toBeInTheDocument();
+    // Ctrl+C went to a process that still runs: the title claims no more.
+    expect(screen.getByText("Sent Ctrl+C to session 7")).toBeInTheDocument();
+    expect(screen.queryByText(/^Interrupted/)).not.toBeInTheDocument();
     expect(screen.getByText("^C")).toBeInTheDocument();
     expect(screen.getByText("Still running (session 7)")).toBeInTheDocument();
     expect(screen.queryByText("Checked session 7")).not.toBeInTheDocument();
@@ -1527,6 +1532,128 @@ test("a publishing call names its one file while it runs and counts many", async
         .length
     ).toBeGreaterThan(0);
     expect(screen.getByText("Published 2 files")).toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a named command says how it was stopped, and a canceled one is no failure", async () => {
+  const end = {
+    type: PacketType.EXEC_END,
+    exit_code: null,
+    session_id: null,
+    wall_time_seconds: 0.2,
+    truncated: false,
+    output: "",
+    error: null,
+  } as const;
+  const run = (turn_index: number, cmd: string): Packet =>
+    at({ turn_index, tab_index: 0 })({
+      type: PacketType.EXEC_COMMAND_START,
+      cmd,
+      workdir: null,
+    });
+  const ended = (
+    turn_index: number,
+    completion: "signaled" | "deadline_exceeded" | "canceled"
+  ): Packet[] => {
+    const call = at({ turn_index, tab_index: 0 });
+    return [call({ ...end, completion }), call(sectionEnd)];
+  };
+  const view = render(
+    renderMessage([
+      run(0, "npm test"),
+      ...ended(0, "signaled"),
+      run(1, "pytest -q"),
+      ...ended(1, "deadline_exceeded"),
+      run(2, "make build"),
+      ...ended(2, "canceled"),
+      ...answer(3),
+    ])
+  );
+  try {
+    await expandTimeline();
+    expectFailedWord(screen.getByText("npm was stopped by a signal"));
+    expectFailedWord(screen.getByText("pytest was stopped at its time limit"));
+    // The title says it once: the panel does not repeat how it ended.
+    expect(screen.queryByText("Stopped by a signal")).not.toBeInTheDocument();
+    const canceled = screen.getAllByText("Canceled")[0]!;
+    expect(
+      within(canceled.closest<HTMLElement>(".opal-line")!).queryByText("Failed")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Ran make")).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a failed write names its file, and a failed publish of many files does not", async () => {
+  const write = at({ turn_index: 0, tab_index: 0 });
+  const publish = at({ turn_index: 1, tab_index: 0 });
+  const view = render(
+    renderMessage([
+      write({
+        type: PacketType.APPLY_PATCH_START,
+        patch:
+          "*** Begin Patch\n*** Add File: notes.md\n+# Notes\n*** End Patch",
+        tool_name: "write",
+      }),
+      write({
+        type: PacketType.APPLY_PATCH_END,
+        files: [],
+        error: "Permission denied",
+      }),
+      write(sectionEnd),
+      publish({
+        type: PacketType.PUBLISH_FILES_START,
+        files: [
+          { path: "a.csv", title: null },
+          { path: "b.csv", title: null },
+        ],
+        description: null,
+      }),
+      publish({
+        type: PacketType.PUBLISH_FILES_END,
+        files: [],
+        error: "b.csv is not a file",
+      }),
+      publish(sectionEnd),
+      ...answer(2),
+    ])
+  );
+  try {
+    await expandTimeline();
+    expectFailedWord(screen.getByText(wholeText("Could not write notes.md")));
+    expectFailedWord(screen.getByText("Could not publish files"));
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a Korean title keeps a name that ends in punctuation bold", async () => {
+  const call = at({ turn_index: 0, tab_index: 0 });
+  const view = render(
+    <NextIntlClientProvider locale="ko" messages={koreanMessages}>
+      {renderMessage([
+        call({
+          type: PacketType.PUBLISH_FILES_START,
+          files: [{ path: "q3.pdf", title: "Q3 (draft)" }],
+          description: null,
+        }),
+        call({
+          type: PacketType.PUBLISH_FILES_END,
+          files: [],
+          error: "q3.pdf is not a file",
+        }),
+        call(sectionEnd),
+        ...answer(1),
+      ])}
+    </NextIntlClientProvider>
+  );
+  try {
+    const name = await screen.findByText("Q3 (draft)", { selector: "strong" });
+    expect(name.closest(".opal-line")).toHaveTextContent("게시할 수 없음");
+    expect(view.container).not.toHaveTextContent("**");
   } finally {
     view.unmount();
   }

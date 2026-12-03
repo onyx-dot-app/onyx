@@ -12672,6 +12672,9 @@
             },
             "workdir": {
               "label": "في {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {أُوقف {program} بإشارة} other {أُوقف {program} عند حده الزمني}}"
             }
           },
           "stdin": {
@@ -12680,7 +12683,10 @@
               "status": "{kind, select, send {{phase, select, running {جارٍ إرسال إدخال إلى الجلسة...} failed {تعذر إرسال إدخال إلى الجلسة} canceled {أُلغي} done {تم إرسال إدخال إلى الجلسة} other {تم إرسال إدخال إلى الجلسة}}} check {{phase, select, running {جارٍ فحص الجلسة...} failed {تعذر فحص الجلسة} canceled {أُلغي} done {تم فحص الجلسة} other {تم فحص الجلسة}}} other {الجلسة}}"
             },
             "interrupt": {
-              "status": "{phase, select, running {جارٍ إيقاف الجلسة {sessionId}...} failed {تعذّر إيقاف الجلسة {sessionId}} canceled {أُلغي} other {تم إيقاف الجلسة {sessionId}}}"
+              "status": "تم إيقاف الجلسة {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {جارٍ إرسال Ctrl+C إلى الجلسة {sessionId}...} failed {تعذّر إرسال Ctrl+C إلى الجلسة {sessionId}} canceled {أُلغي} other {تم إرسال Ctrl+C إلى الجلسة {sessionId}}}"
             }
           },
           "exitCode": {

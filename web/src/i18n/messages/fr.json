@@ -12672,6 +12672,9 @@
             },
             "workdir": {
               "label": "Dans {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} a été arrêté par un signal} other {{program} a été arrêté à sa limite de temps}}"
             }
           },
           "stdin": {
@@ -12680,7 +12683,10 @@
               "status": "{kind, select, send {{phase, select, running {Envoi de la saisie à la session...} failed {Impossible d'envoyer la saisie à la session} canceled {Annulé} done {Saisie envoyée à la session} other {Saisie envoyée à la session}}} check {{phase, select, running {Vérification de la session...} failed {Impossible de vérifier la session} canceled {Annulé} done {Session vérifiée} other {Session vérifiée}}} other {Session}}"
             },
             "interrupt": {
-              "status": "{phase, select, running {Interruption de la session {sessionId}...} failed {Impossible d'interrompre la session {sessionId}} canceled {Annulé} other {Session {sessionId} interrompue}}"
+              "status": "Session {sessionId} interrompue"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Envoi de Ctrl+C à la session {sessionId}...} failed {Impossible d'envoyer Ctrl+C à la session {sessionId}} canceled {Annulé} other {Ctrl+C envoyé à la session {sessionId}}}"
             }
           },
           "exitCode": {

@@ -1941,9 +1941,9 @@
         }
       },
       "schedule": {
-        "refresh": "**{every}**ごとに更新",
-        "prune": "**{every}**ごとに整理",
-        "checks": "**{every}**ごとにチェックを実行",
+        "refresh": "**{every}** ごとに更新",
+        "prune": "**{every}** ごとに整理",
+        "checks": "**{every}** ごとにチェックを実行",
         "summary": {
           "refresh": "{refresh}",
           "prune": "{prune}",
@@ -5172,7 +5172,7 @@
       },
       "deleteModal": {
         "body": {
-          "description": "フック***{name}***は、このフックポイントから完全に削除されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。"
+          "description": "フック***{name}*** は、このフックポイントから完全に削除されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。"
         },
         "delete": {
           "label": "削除"
@@ -5186,7 +5186,7 @@
       },
       "disconnectModal": {
         "body": {
-          "description": "{appName}はフック***{name}***に対するこのエンドポイントの呼び出しを停止します。実行中のリクエストは引き続き実行されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。必要に応じて、後でこのフックを再接続できます。"
+          "description": "{appName}はフック***{name}*** に対するこのエンドポイントの呼び出しを停止します。実行中のリクエストは引き続き実行されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。必要に応じて、後でこのフックを再接続できます。"
         },
         "deleteNote": {
           "description": "このフックを削除することもできます。削除は元に戻せません。"
@@ -12672,6 +12672,9 @@
             },
             "workdir": {
               "label": "場所: {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} はシグナルで停止しました} other {{program} は制限時間で停止しました}}"
             }
           },
           "stdin": {
@@ -12680,7 +12683,10 @@
               "status": "{kind, select, send {{phase, select, running {セッションに入力を送信中...} failed {セッションに入力を送信できませんでした} canceled {キャンセルされました} done {セッションに入力を送信しました} other {セッションに入力を送信しました}}} check {{phase, select, running {セッションを確認中...} failed {セッションを確認できませんでした} canceled {キャンセルされました} done {セッションを確認しました} other {セッションを確認しました}}} other {セッション}}"
             },
             "interrupt": {
-              "status": "{phase, select, running {セッション {sessionId} を中断中...} failed {セッション {sessionId} を中断できませんでした} canceled {キャンセルされました} other {セッション {sessionId} を中断しました}}"
+              "status": "セッション {sessionId} を中断しました"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {セッション {sessionId} に Ctrl+C を送信中...} failed {セッション {sessionId} に Ctrl+C を送信できませんでした} canceled {キャンセルされました} other {セッション {sessionId} に Ctrl+C を送信しました}}"
             }
           },
           "exitCode": {

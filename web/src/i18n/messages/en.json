@@ -12672,6 +12672,9 @@
             },
             "workdir": {
               "label": "in {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} was stopped by a signal} other {{program} was stopped at its time limit}}"
             }
           },
           "stdin": {
@@ -12680,7 +12683,10 @@
               "status": "{kind, select, send {{phase, select, running {Sending input to the session...} failed {Could not send input to the session} canceled {Canceled} done {Sent input to the session} other {Sent input to the session}}} check {{phase, select, running {Checking the session...} failed {Could not check the session} canceled {Canceled} done {Checked the session} other {Checked the session}}} other {Session}}"
             },
             "interrupt": {
-              "status": "{phase, select, running {Interrupting session {sessionId}...} failed {Could not interrupt session {sessionId}} canceled {Canceled} other {Interrupted session {sessionId}}}"
+              "status": "Interrupted session {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Sending Ctrl+C to session {sessionId}...} failed {Could not send Ctrl+C to session {sessionId}} canceled {Canceled} other {Sent Ctrl+C to session {sessionId}}}"
             }
           },
           "exitCode": {
