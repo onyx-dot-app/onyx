@@ -8,9 +8,11 @@ holds the table for a few seconds, such as a worker that the deploy has not
 stopped yet.
 
 A change that locks two tables, such as a column with a foreign key, can
-deadlock with a worker that locks them in the other order. Postgres usually
-cancels the migration's statement. The rollback to the savepoint releases the
-locks of that attempt, so the change also retries after a deadlock.
+deadlock with a worker that locks them in the other order. Postgres cancels
+one of the two statements. When it cancels the migration's statement, the
+rollback to the savepoint releases the locks of that attempt, and the change
+retries. A retry cannot clear a cycle through a lock taken before the
+savepoint, so that deadlock fails the schema after the last attempt.
 
 Migration revisions import this module, so keep its path and the signature of
 with_bounded_lock_wait unchanged.

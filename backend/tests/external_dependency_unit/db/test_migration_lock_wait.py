@@ -173,13 +173,14 @@ def test_deadlock_is_retried(
     other_table: str,
     writer: Connection,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The writer holds a row lock on table and waits for other_table, which
-    the change locked. The change then alters table, which closes the cycle."""
+    """The writer wrote to table and waits for other_table, which the change
+    locked. The change then alters table, which closes the cycle."""
     # Longer than the deadlock_timeout, so the deadlock check runs first.
     monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "10s")
-    # Only the migration connection runs the deadlock check, so Postgres
-    # cancels its statement and not the writer's.
+    # The migration connection runs the deadlock check first, so Postgres
+    # cancels its statement.
     writer.execute(text("SET deadlock_timeout = '30s'"))
     writer_pid = writer.execute(text("SELECT pg_backend_pid()")).scalar_one()
     writer_errors: list[BaseException] = []
@@ -221,7 +222,11 @@ def test_deadlock_is_retried(
                     observer.rollback()
             connection.execute(text(f"ALTER TABLE {table} ADD COLUMN c INT"))
 
-        with_bounded_lock_wait(connection, lock_both_tables, "Locking both tables")
+        try:
+            with_bounded_lock_wait(connection, lock_both_tables, "Locking both tables")
+        finally:
+            if writer_thread.ident is not None:
+                writer_thread.join(timeout=10)
         connection.commit()
         columns = connection.execute(
             text(
@@ -233,3 +238,4 @@ def test_deadlock_is_retried(
         assert list(columns) == ["id", "c"]
     assert calls == [1, 2]
     assert writer_errors == []
+    assert "Locking both tables failed on a deadlock" in caplog.text
