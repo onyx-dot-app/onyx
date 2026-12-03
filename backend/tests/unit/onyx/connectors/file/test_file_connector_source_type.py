@@ -57,3 +57,17 @@ def test_unknown_record_size_stays_null() -> None:
     assert len(documents) == 1
     assert documents[0].source_mime_type == "text/plain"
     assert documents[0].source_size_bytes is None
+
+
+def test_document_names_its_uploaded_file() -> None:
+    record = FileRecord(
+        file_id="file-3",
+        display_name="notes.txt",
+        file_type="text/plain",
+        file_size=11,
+    )
+
+    documents = _load(record, b"hello notes")
+
+    assert len(documents) == 1
+    assert documents[0].file_id == "file-3"
