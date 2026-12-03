@@ -158,11 +158,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 
   // A call of an integration shows the integration's logo. A custom
   // integration has none, so it keeps the tool icon.
-  const { integration } = useToolIntegration(
-    toolId,
-    integrationId,
-    qualifiedName
-  );
+  const { integration } = useToolIntegration(toolId, integrationId);
   const logo = integration && integrationLogo(integration.preset_id);
   const icon = logo ?? STEP_ICONS.tool;
 

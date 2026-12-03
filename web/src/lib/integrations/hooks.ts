@@ -6,7 +6,6 @@ import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
-import { toolNameIntegrationId } from "@/lib/integrations/registry";
 import type {
   RequestedServer,
   AdminIntegration,
@@ -84,19 +83,17 @@ export function useMemberIntegrations() {
   );
 }
 
-/** A tool call's integration: the one the call names, else the one in the
- *  tool's qualified name, else the tool list's. `integration` is null until
- *  the user's integrations load. */
+/** A tool call's integration: the one the call names, else the tool list's.
+ *  A tool's qualified name is no source: saved chats hold names whose ID is
+ *  of a tool or a server. `integration` is null until the list loads. */
 export function useToolIntegration(
   toolId: number | null | undefined,
-  appIntegrationId: number | null | undefined,
-  toolName?: string
+  callIntegrationId: number | null | undefined
 ): { integrationId: number | null; integration: MemberIntegration | null } {
   const { tools } = useAvailableTools();
   const { data: integrations } = useMemberIntegrations();
   const integrationId =
-    appIntegrationId ??
-    (toolName === undefined ? null : toolNameIntegrationId(toolName)) ??
+    callIntegrationId ??
     tools.find((tool) => tool.id === toolId)?.integration_id ??
     null;
   const integration =

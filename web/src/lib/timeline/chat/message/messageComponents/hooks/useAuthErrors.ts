@@ -6,13 +6,12 @@ import {
   PacketType,
   Placement,
 } from "@/app/app/services/streamingModels";
-import { toolNameIntegrationId } from "@/lib/integrations/registry";
 
 export interface AuthError {
   turnIndex: number;
   toolName: string;
   toolId: number | null;
-  /** The integration the call or its qualified tool name gives. */
+  /** The integration that the call names. */
   integrationId: number | null;
 }
 
@@ -62,8 +61,7 @@ function computeAuthErrors(rawPackets: Packet[]): AuthError[] {
     }
 
     // One card for each integration, which has a tool for each action.
-    const integrationId =
-      delta.integration_id ?? toolNameIntegrationId(delta.tool_name);
+    const integrationId = delta.integration_id ?? null;
     const key =
       integrationId != null
         ? `integration:${integrationId}`

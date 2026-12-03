@@ -286,6 +286,7 @@ class MCPTool(Tool):
             response = ToolResult(
                 details=CustomToolCallSummary(
                     tool_name=self._name,
+                    integration_id=self._integration_id,
                     response_type="json",
                     tool_result=tool_result_dict,
                     structured_result=tool_result.structuredContent,

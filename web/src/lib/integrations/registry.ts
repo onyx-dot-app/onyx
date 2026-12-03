@@ -59,14 +59,6 @@ export function integrationLogo(
   return type === "CUSTOM" ? null : getAppTypeLogo(type);
 }
 
-/** The integration a chat tool belongs to, read from the tool's qualified
- * name (`mcp__<id>__`, `custom__<id>__` or `app__<id>__`). Saved chats keep
- * these names. Null for any other tool. */
-export function toolNameIntegrationId(toolName: string): number | null {
-  const id = /^(?:mcp|custom|app)__(\d+)__/.exec(toolName)?.[1];
-  return id === undefined ? null : Number(id);
-}
-
 /** Whether a qualified chat tool name is an MCP server's tool. */
 export function isMcpToolName(toolName: string): boolean {
   return toolName.startsWith("mcp__");

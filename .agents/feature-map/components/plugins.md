@@ -397,9 +397,9 @@ card (`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.ts
 The card names the call's integration. A tool step's title names it too
 ("Executed get_me in GitHub"), and a step of a preset integration shows the
 integration's logo. All resolve the integration through `useToolIntegration`
-(`web/src/lib/integrations/hooks.ts`): from the call's integration ID, else the
-ID in the tool's qualified name (`mcp__<id>__`, `custom__<id>__`, `app__<id>__`),
-else the tool list. An MCP tool's step shows the tool's output without the
+(`web/src/lib/integrations/hooks.ts`): from the call's integration ID, which
+each result of an integration tool carries, else the tool list. A tool's
+qualified name is no source, since saved chats hold names with other IDs. An MCP tool's step shows the tool's output without the
 `tool_result` or `error` object the backend sends it in.
 
 When a signed-in user changes tools or filters in an existing chat, the store

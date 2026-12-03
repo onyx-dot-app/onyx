@@ -196,17 +196,16 @@ test("a lost write is read back before the next write is built", async () => {
   ]);
 });
 
-test("a tool call's integration comes from the call, then its name, then the tool list", async () => {
+test("a tool call's integration comes from the call, then the tool list", async () => {
   mockFetch({
     "/api/integrations": [reports, linear],
     "/api/tool": [{ id: 5, integration_id: 2 }],
   });
   const { result } = renderHook(
     () => ({
-      named: useToolIntegration(5, 1, "mcp__2__reports__list"),
-      qualified: useToolIntegration(null, null, "mcp__1__linear__get_me"),
-      listed: useToolIntegration(5, null, "list_reports"),
-      none: useToolIntegration(null, null, "list_reports"),
+      named: useToolIntegration(5, 1),
+      listed: useToolIntegration(5, null),
+      none: useToolIntegration(null, null),
     }),
     { wrapper }
   );
@@ -214,7 +213,6 @@ test("a tool call's integration comes from the call, then its name, then the too
     expect(result.current.listed.integration?.name).toBe("Reports API")
   );
   expect(result.current.named.integrationId).toBe(1);
-  expect(result.current.qualified.integration?.id).toBe(1);
   expect(result.current.none).toEqual({
     integrationId: null,
     integration: null,
