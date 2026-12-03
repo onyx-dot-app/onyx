@@ -24,6 +24,7 @@ from onyx.context.search.pipeline import merge_individual_chunks, search_pipelin
 from onyx.context.search.preprocessing.access_filters import (
     build_access_filters_for_user,
 )
+from onyx.context.search.utils import populate_file_ids_on_sections
 from onyx.db.document_set import require_document_set_access
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
@@ -259,6 +260,8 @@ def stream_search_query(
 
     # Truncate to the requested number of hits
     sections = sections[: request.num_hits]
+    with get_session_with_current_tenant() as db_session:
+        populate_file_ids_on_sections(sections, db_session)
 
     # Apply LLM document selection if requested
     # num_docs_fed_to_llm_selection specifies how many sections to feed to the LLM for selection

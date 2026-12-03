@@ -152,7 +152,7 @@ describe("AgentTimeline's collapsed run card", () => {
     expect(screen.getByText("Running npm...")).toBeVisible();
   });
 
-  it("says how long a finished run worked", () => {
+  it("says what a finished run did and how long it worked", () => {
     render(
       <AgentTimeline
         turnGroups={longRun}
@@ -162,7 +162,107 @@ describe("AgentTimeline's collapsed run card", () => {
       />
     );
 
-    expect(screen.getByText(/^Worked for 12/)).toBeVisible();
+    expect(screen.getByText(/^12s$/)).toBeVisible();
+    expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
+  });
+
+  it("leaves a poll of a running command out of the summary", () => {
+    const turnIndex = MAX_HOISTED_STEPS + 1;
+    const poll: Packet[] = [
+      {
+        placement: { turn_index: turnIndex, tab_index: 0 },
+        obj: { type: PacketType.WRITE_STDIN_START, session_id: "7", chars: "" },
+      },
+    ];
+    render(
+      <AgentTimeline
+        turnGroups={[
+          ...longRun,
+          {
+            turnIndex,
+            steps: [
+              {
+                key: "poll",
+                groupKey: "poll",
+                turnIndex,
+                tabIndex: 0,
+                packets: poll,
+                nestedCalls: [],
+                streamPackets: poll,
+                codeMode: null,
+              },
+            ],
+          },
+        ]}
+        chatState={{ agent }}
+        stopPacketSeen
+        processingDurationSeconds={12}
+      />
+    );
+
+    expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
+  });
+
+  it("leaves a failed step and a skill list out of the summary", () => {
+    const failedTurn = MAX_HOISTED_STEPS + 1;
+    const listTurn = MAX_HOISTED_STEPS + 2;
+    const failedPatch: Packet[] = [
+      {
+        placement: { turn_index: failedTurn, tab_index: 0 },
+        obj: {
+          type: PacketType.APPLY_PATCH_START,
+          patch: "*** Begin Patch",
+          tool_name: "apply_patch",
+        },
+      },
+      {
+        placement: { turn_index: failedTurn, tab_index: 0 },
+        obj: { type: PacketType.ERROR, message: "patch failed" },
+      },
+    ];
+    const skillList: Packet[] = [
+      {
+        placement: { turn_index: listTurn, tab_index: 0 },
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "skills_list",
+          display_name: "List skills",
+        },
+      },
+      {
+        placement: { turn_index: listTurn, tab_index: 0 },
+        obj: { type: PacketType.SECTION_END },
+      },
+    ];
+    const extra = (key: string, turnIndex: number, packets: Packet[]) => ({
+      turnIndex,
+      steps: [
+        {
+          key,
+          groupKey: key,
+          turnIndex,
+          tabIndex: 0,
+          packets,
+          nestedCalls: [],
+          streamPackets: packets,
+          codeMode: null,
+        },
+      ],
+    });
+    render(
+      <AgentTimeline
+        turnGroups={[
+          ...longRun,
+          extra("patch", failedTurn, failedPatch),
+          extra("skills", listTurn, skillList),
+        ]}
+        chatState={{ agent }}
+        stopPacketSeen
+        processingDurationSeconds={12}
+      />
+    );
+
+    expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
   });
 
   it("titles a stopped run as a finished one", () => {
@@ -176,7 +276,7 @@ describe("AgentTimeline's collapsed run card", () => {
       />
     );
 
-    expect(screen.getByText(/^Worked for 12/)).toBeVisible();
+    expect(screen.getByText(/^12s$/)).toBeVisible();
     expect(screen.queryByText(/stopped/i)).not.toBeInTheDocument();
   });
 
@@ -191,7 +291,8 @@ describe("AgentTimeline's collapsed run card", () => {
       />
     );
 
-    expect(screen.getByText("Worked")).toBeVisible();
+    expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
+    expect(screen.queryByText(/^12s$/)).not.toBeInTheDocument();
   });
 
   it("times a later run from its first step", async () => {
@@ -222,7 +323,7 @@ describe("AgentTimeline's collapsed run card", () => {
         />
       );
 
-      expect(await screen.findByText(/^Worked for 40/)).toBeVisible();
+      expect(await screen.findByText(/^40s$/)).toBeVisible();
     } finally {
       clock.mockRestore();
     }
@@ -251,7 +352,7 @@ describe("AgentTimeline's collapsed run card", () => {
         />
       );
 
-      expect(await screen.findByText(/^Worked for 40/)).toBeVisible();
+      expect(await screen.findByText(/^40s$/)).toBeVisible();
     } finally {
       clock.mockRestore();
     }

@@ -1,4 +1,4 @@
-name: Update Sandbox Browser
+name: Update Browsers
 
 on:
   schedule:
@@ -10,7 +10,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: update-sandbox-browser
+  group: update-browsers
   cancel-in-progress: false
 
 defaults:
@@ -59,10 +59,36 @@ jobs:
       CHERRY_PICK_APP_PRIVATE_KEY: ${{ secrets.CHERRY_PICK_APP_PRIVATE_KEY }}
       SLACK_BOT_TOKEN: ${{ secrets.CVE_REVIEWS_BOT_TOKEN }}
 
+  # The backend image ships the Chromium headless shell that its Playwright
+  # release bundles, so a newer bundled Chromium means a Playwright update.
+  update-backend-playwright:
+    needs: branches
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ${{ fromJSON(needs.branches.outputs.bases) }}
+    uses: ./.github/workflows/reusable-agent-task-pr.yml
+    with:
+      task-name: backend-playwright
+      base: ${{ matrix.base }}
+      script: .github/scripts/update-backend-playwright.py
+      diff-validator: .github/scripts/verify-playwright-pin.py
+      setup-uv: true
+      files: pyproject.toml uv.lock backend/requirements/default.txt backend/requirements/dev.txt backend/requirements/ee.txt backend/requirements/model_server.txt
+      branch: auto/backend-playwright/${{ matrix.base }}
+      pr-title: "chore(deps): update backend Playwright"
+      reviewer: ${{ needs.branches.outputs.reviewer }}
+      slack-channel: C0C6T9W2U3X
+      slack-mention: ${{ needs.branches.outputs.reviewer }}
+    secrets:
+      CHERRY_PICK_APP_PRIVATE_KEY: ${{ secrets.CHERRY_PICK_APP_PRIVATE_KEY }}
+      SLACK_BOT_TOKEN: ${{ secrets.CVE_REVIEWS_BOT_TOKEN }}
+
   notify-slack-on-failure:
     needs:
       - branches
       - update-sandbox-browser
+      - update-backend-playwright
     if: failure()
     runs-on: ubuntu-latest
     environment: ci-protected
@@ -78,5 +104,5 @@ jobs:
         uses: ./.github/actions/slack-notify
         with:
           webhook-url: ${{ secrets.MONITOR_DEPLOYMENTS_WEBHOOK }}
-          title: "🚨 Update Sandbox Browser workflow failed"
-          details: "*The sandbox Chrome pin could not be refreshed.* Other branches continue independently. Check the run logs for the failed branch."
+          title: "🚨 Update Browsers workflow failed"
+          details: "*A browser pin could not be refreshed.* Other branches and tasks continue independently. Check the run logs for the failed job."

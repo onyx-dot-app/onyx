@@ -55,6 +55,21 @@ test("shows nothing for a tool with no integration", () => {
   expect(container).toBeEmptyDOMElement();
 });
 
+test("names the integration, not the tool, once the list loads", async () => {
+  mockTools.current = [tool];
+  const fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([{ id: 4, name: "GitHub" }]))
+    );
+  render(
+    <CustomToolAuthCard toolName="get_me" toolId={1} integrationId={null} />
+  );
+  expect(await screen.findByText("GitHub not connected")).toBeInTheDocument();
+  expect(screen.queryByText(/get_me/)).not.toBeInTheDocument();
+  fetchMock.mockRestore();
+});
+
 function Statuses() {
   useMemberIntegrations();
   return null;

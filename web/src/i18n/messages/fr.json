@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "Génération d'images arrêtée"
+        },
+        "failedStatus": {
+          "text": "Impossible de générer l'image"
         }
       },
       "markdownImage": {
@@ -12362,6 +12365,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {Pages web consultées} one {# page web consultée} other {# pages web consultées}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {Impossible d’ouvrir la page web} other {Impossible d’ouvrir # pages web}}"
           }
         },
         "fileReader": {
@@ -12370,6 +12376,12 @@
           },
           "reading": {
             "status": "Lecture du fichier..."
+          },
+          "failed": {
+            "status": "Impossible de lire le fichier"
+          },
+          "notRead": {
+            "status": "Fichier non lu"
           }
         },
         "header": {
@@ -12480,6 +12492,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "Voir les mémoires"
+          },
+          "failed": {
+            "status": "Impossible de mettre à jour la mémoire"
+          },
+          "notUpdated": {
+            "status": "Mémoire non mise à jour"
           }
         },
         "memoryTag": {
@@ -12536,6 +12554,20 @@
             "message": "Message {id}",
             "allRetrieved": "Tous les résultats récupérés",
             "nextPage": "Page suivante"
+          },
+          "failed": {
+            "status": "Impossible d'interroger la base de connaissances"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "Consultation de l'historique des discussions..."
+            },
+            "queried": {
+              "status": "Historique des discussions consulté"
+            },
+            "failed": {
+              "status": "Impossible de consulter l'historique des discussions"
+            }
           }
         },
         "python": {
@@ -12556,6 +12588,9 @@
           },
           "ran": {
             "status": "Python exécuté"
+          },
+          "failed": {
+            "status": "Échec du code Python"
           }
         },
         "reasoning": {
@@ -12584,6 +12619,24 @@
         },
         "stepsButton": {
           "label": "{count, plural, one {# étape} other {# étapes}}"
+        },
+        "runSummary": {
+          "webSearch": "a cherché sur le Web",
+          "search": "a cherché dans vos documents",
+          "read": "a lu des pages web",
+          "browser": "a utilisé le navigateur",
+          "command": "{count, plural, one {a exécuté une commande} other {a exécuté # commandes}}",
+          "edit": "a modifié des fichiers",
+          "publish": "a publié des fichiers",
+          "file": "{count, plural, one {a lu un fichier} other {a lu # fichiers}}",
+          "agent": "a lancé des agents",
+          "skill": "{count, plural, one {a utilisé une compétence} other {a utilisé # compétences}}",
+          "tool": "{count, plural, one {a utilisé un outil} other {a utilisé # outils}}",
+          "image": "a créé des images",
+          "memory": "a mis à jour la mémoire"
+        },
+        "stepFailed": {
+          "label": "Échec"
         },
         "thoughtDuration": {
           "label": "A travaillé pendant {duration}"
@@ -12669,13 +12722,13 @@
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {Ouverture de {target}} failed {Impossible d’ouvrir {target}} canceled {Annulé} other {{target} ouvert}}"
+              "status": "{phase, select, running {Ouverture de **{target}**} failed {Impossible d’ouvrir **{target}**} canceled {Annulé} other {**{target}** ouvert}}"
             },
             "openBlank": {
               "status": "{phase, select, running {Ouverture d’un nouvel onglet} failed {Impossible d’ouvrir un nouvel onglet} canceled {Annulé} other {Nouvel onglet ouvert}}"
             },
             "navigate": {
-              "status": "{phase, select, running {Accès à {target}} failed {Impossible d’accéder à {target}} canceled {Annulé} other {Accès à {target} effectué}}"
+              "status": "{phase, select, running {Accès à **{target}**} failed {Impossible d’accéder à **{target}**} canceled {Annulé} other {Accès à **{target}** effectué}}"
             },
             "snapshot": {
               "status": "{phase, select, running {Lecture de la page} failed {Impossible de lire la page} canceled {Annulé} other {Page lue}}"
@@ -12698,7 +12751,7 @@
                 "status": "{phase, select, running {Glissement d’un élément} failed {Impossible de faire glisser l’élément} canceled {Annulé} other {Élément glissé}}"
               },
               "press": {
-                "status": "{phase, select, running {Appui sur {key}} failed {Impossible d’appuyer sur {key}} canceled {Annulé} other {Appui sur {key} effectué}}"
+                "status": "{phase, select, running {Appui sur **{key}**} failed {Impossible d’appuyer sur **{key}**} canceled {Annulé} other {Appui sur **{key}** effectué}}"
               },
               "scroll": {
                 "status": "{phase, select, running {Défilement de la page} failed {Impossible de faire défiler la page} canceled {Annulé} other {Page défilée}}"
@@ -12711,7 +12764,8 @@
               "status": "{phase, select, running {Attente de la page} failed {La page n’a pas été prête} canceled {Annulé} other {Page attendue}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Exécution d’un script de page} failed {Le script de page a échoué} canceled {Annulé} other {Script de page exécuté}}"
+              "status": "{phase, select, running {Exécution d’un script de page} failed {Le script de page a échoué} canceled {Annulé} other {Script de page exécuté}}",
+              "emptyResult": "Résultat vide"
             },
             "dialog": {
               "status": "{phase, select, running {Réponse à une boîte de dialogue} failed {Impossible de répondre à la boîte de dialogue} canceled {Annulé} other {Boîte de dialogue répondue}}"
@@ -12740,6 +12794,11 @@
             "runningUnnamed": "Chargement de la compétence",
             "doneUnnamed": "Compétence chargée",
             "failedUnnamed": "Impossible de charger la compétence"
+          },
+          "list": {
+            "running": "Liste des compétences en cours",
+            "done": "Compétences listées",
+            "failed": "Impossible de lister les compétences"
           }
         },
         "agentTool": {
@@ -12758,6 +12817,11 @@
             "runningUnnamed": "Interruption du sous-agent",
             "doneUnnamed": "Sous-agent interrompu",
             "failedUnnamed": "Impossible d'interrompre le sous-agent"
+          },
+          "wait": {
+            "running": "En attente des sous-agents",
+            "done": "Attente des sous-agents terminée",
+            "failed": "Impossible d'attendre les sous-agents"
           }
         },
         "agentGroup": {
@@ -12797,6 +12861,27 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} veut exécuter {tool}"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "Impossible de vérifier la connexion.",
+          "retry": "Réessayer"
+        },
+        "continue": {
+          "label": "Continuer"
+        },
+        "card": {
+          "title": "Connectez {name} pour continuer",
+          "description": "La réponse reprend une fois la connexion établie."
+        },
+        "notNow": {
+          "label": "Pas maintenant"
+        },
+        "step": {
+          "waiting": "En attente de votre connexion à {name}",
+          "connected": "{name} connecté",
+          "notConnected": "{name} n’a pas été connecté"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, one {L'agent a une question} other {L'agent a # questions}}",
@@ -16202,8 +16287,6 @@
       "adminDescription": "Gérez les compétences et les accès dans votre organisation.",
       "selected": "{count, plural, one {# sélectionnée} other {# sélectionnées}}",
       "share": "Partager",
-      "enable": "Activer pour moi",
-      "disable": "Désactiver pour moi",
       "delete": "Désinstaller",
       "updated": "{count, plural, one {# compétence mise à jour} other {# compétences mises à jour}}",
       "failed": "Impossible de mettre à jour les compétences. Réessayez.",
@@ -16225,7 +16308,6 @@
         "title": "La publication est irréversible",
         "description": "Après l'application, tout le monde dans l'organisation peut utiliser les compétences sélectionnées. Les compétences publiées ne peuvent plus redevenir privées. Seul un gestionnaire de skills de toute l'organisation peut les supprimer."
       },
-      "skipped": "{count, plural, one {# compétence ne peut pas être activée ou désactivée par vous et a été ignorée} other {# compétences ne peuvent pas être activées ou désactivées par vous et ont été ignorées}}",
       "editSharing": "Modifier le partage"
     },
     "reviewRequests": {
@@ -16762,8 +16844,7 @@
       "apply": "{count, plural, one {Appliquer à # plugin} other {Appliquer à # plugins}}",
       "publishWarning": {
         "description": "Après l'application, tout le monde dans l'organisation peut utiliser les plugins sélectionnés. Les plugins publiés ne peuvent plus redevenir privés. Seul un gestionnaire de skills de toute l'organisation peut les supprimer."
-      },
-      "skipped": "{count, plural, one {# plugin ne peut pas être activé ou désactivé par vous et a été ignoré} other {# plugins ne peuvent pas être activés ou désactivés par vous et ont été ignorés}}"
+      }
     }
   },
   "integrations": {

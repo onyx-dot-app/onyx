@@ -19,6 +19,20 @@ export const isGroupEndPacket = (packet: Packet): boolean =>
   (packet.obj.type === PacketType.SECTION_END ||
     packet.obj.type === PacketType.ERROR);
 
+/** A step's packets by call, in stream order: a step that groups calls holds
+ *  the packets of several placements. */
+export function packetsByCall(packets: readonly Packet[]): Packet[][] {
+  const byCall = new Map<string, Packet[]>();
+  for (const packet of packets) {
+    const { turn_index, tab_index } = packet.placement;
+    const call = `${turn_index}-${tab_index ?? 0}`;
+    const group = byCall.get(call);
+    if (group) group.push(packet);
+    else byCall.set(call, [packet]);
+  }
+  return [...byCall.values()];
+}
+
 /** One nested tool call of a parent step. */
 export interface NestedCall {
   subTurnIndex: number;

@@ -23,7 +23,11 @@ interface ToolApprovalCardProps {
 function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
   const { request } = approval;
   const t = useTranslations("chat.messages.toolApproval");
-  const card = useNudgedCard(request.approval_id);
+  const {
+    ref: cardRef,
+    shaking,
+    onAnimationEnd,
+  } = useNudgedCard(request.approval_id);
   const decide = useToolApprovalDecision(request.approval_id);
 
   const agentRequest =
@@ -39,10 +43,10 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
 
   return (
     <div
-      ref={card.ref}
+      ref={cardRef}
       data-testid="tool-approval-card"
-      className={cn(card.shaking && "motion-safe:animate-shake")}
-      onAnimationEnd={card.onAnimationEnd}
+      className={cn(shaking && "motion-safe:animate-shake")}
+      onAnimationEnd={onAnimationEnd}
     >
       <Section gap={0.5} alignItems="stretch" height="auto">
         {approval.status === "pending" && sourceTitle && (

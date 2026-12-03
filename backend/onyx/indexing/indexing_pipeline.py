@@ -47,6 +47,7 @@ from onyx.db.document import (
     update_docs_source_info__no_commit,
     upsert_document_by_connector_credential_pair,
     upsert_documents,
+    without_connector_owned_files,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, HookPoint
@@ -696,18 +697,22 @@ def _promote_new_staged_files(
 def _delete_replaced_files(
     documents: list[Document],
     previous_file_ids: dict[str, str],
+    db_session: Session,
 ) -> None:
-    """Best-effort blob deletes for file_ids replaced in this batch.
+    """Best-effort blob deletes for file_ids replaced in this batch, except
+    files that a connector still owns.
 
     Must run AFTER `Document.file_id` has been committed to the new
     file_id.
     """
+    replaced = [
+        old_file_id
+        for doc in documents
+        if (old_file_id := previous_file_ids.get(doc.id)) is not None
+        and old_file_id != doc.file_id
+    ]
     file_store = get_default_file_store()
-    for doc in documents:
-        new_file_id = doc.file_id
-        old_file_id = previous_file_ids.get(doc.id)
-        if old_file_id is None or old_file_id == new_file_id:
-            continue
+    for old_file_id in without_connector_owned_files(db_session, replaced):
         try:
             file_store.delete_file(old_file_id, error_on_missing=False)
         except Exception:
@@ -793,6 +798,7 @@ def index_doc_batch_prepare(
         _delete_replaced_files(
             documents=updatable_docs,
             previous_file_ids=previous_file_ids,
+            db_session=db_session,
         )
 
     logger.info(

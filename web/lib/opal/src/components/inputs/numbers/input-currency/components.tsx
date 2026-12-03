@@ -220,10 +220,13 @@ function InputCurrency({
   const showPlaceholderDescription: boolean =
     !!placeholder && !segments.whole && !segments.fraction;
   // Both segments name the unit; the empty field also names the placeholder.
-  const describedBy: string | undefined =
-    [showPlaceholderDescription && placeholderId, suffix && suffixId]
-      .filter(Boolean)
-      .join(" ") || undefined;
+  const describedByIds = [
+    showPlaceholderDescription && placeholderId,
+    suffix && suffixId,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const describedBy: string | undefined = describedByIds || undefined;
   const wholeRef = React.useRef<HTMLInputElement>(null);
   const fractionRef = React.useRef<HTMLInputElement>(null);
 
@@ -457,11 +460,13 @@ function InputCurrency({
                 }}
                 onChange={handleWholeChange}
                 onPaste={handlePaste("whole")}
-                onKeyDown={handleKeyDown(
-                  "whole",
-                  null,
-                  showFraction ? fractionRef : null
-                )}
+                onKeyDown={(e) =>
+                  handleKeyDown(
+                    "whole",
+                    null,
+                    showFraction ? fractionRef : null
+                  )(e)
+                }
               />
               {showFraction && (
                 <>
@@ -484,7 +489,9 @@ function InputCurrency({
                     }}
                     onChange={handleFractionChange}
                     onPaste={handlePaste("fraction")}
-                    onKeyDown={handleKeyDown("fraction", wholeRef, null)}
+                    onKeyDown={(e) =>
+                      handleKeyDown("fraction", wholeRef, null)(e)
+                    }
                   />
                 </>
               )}

@@ -32,6 +32,7 @@ from onyx.configs.sandbox_configs import SANDBOX_PROXY_PORT
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.microvm.registry import get_sandbox_daemon_key
+from onyx.server.features.sandbox import fair_use
 from onyx.server.features.sandbox.container.docker_runtime import DockerRuntime
 from onyx.server.features.sandbox.container.harness_sandbox import (
     ContainerHarnessSandbox,
@@ -47,6 +48,7 @@ from onyx.server.features.sandbox.container.state import (
 )
 from onyx.server.features.sandbox.container.tls import new_daemon_credentials
 from onyx.server.features.sandbox.container.transfer import FileStoreArchives
+from onyx.server.features.sandbox.fair_use import SandboxBusyError
 from onyx.server.features.sandbox.firecracker.harness_state import (
     WANTED_PREFIX,
     get_session_save,
@@ -62,6 +64,8 @@ from onyx.server.features.sandbox.models import (
     ExecCommandResult,
     ExecEvent,
     HarnessSandboxRef,
+    SandboxTier,
+    TenantSandboxPlan,
     chat_skill_folder,
 )
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
@@ -419,6 +423,44 @@ def test_idle_stop_saves_and_the_next_call_restores(
     assert sandbox.read_file(ref, "work/result.txt", max_bytes=100) == b"kept"
     second = get_container_record(tenant_cache, ref.sandbox_id)
     assert second is not None and second.attempt == first.attempt + 1
+
+
+def test_a_start_over_the_fair_use_limit_keeps_the_old_container(
+    sandbox: ContainerHarnessSandbox,
+    new_ref: NewRef,
+    tenant_cache: CacheBackend,
+    docker_client: DockerClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The container backend checks the limits before it discards an
+    unusable container: a refused start keeps it, and the running one keeps
+    serving."""
+    monkeypatch.setattr(fair_use, "SANDBOX_FAIR_USE_LIMITS_ENABLED", True)
+    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_MAX_PER_TENANT", 2)
+    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT", 0.0)
+    monkeypatch.setattr(
+        fair_use,
+        "tenant_sandbox_plan",
+        lambda _tenant_id: TenantSandboxPlan(tier=SandboxTier.NON_PAYING),
+    )
+    tenant_cache.delete(fair_use._TENANT_SET_KEY)
+    stopped = new_ref()
+    running = new_ref()
+    assert _run(sandbox.exec_command(stopped, "true")).exit_code == 0
+    assert _run(sandbox.exec_command(running, "true")).exit_code == 0
+    record = get_container_record(tenant_cache, stopped.sandbox_id)
+    assert record is not None
+    docker_client.containers.get(record.name).stop(timeout=1)
+
+    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_MAX_PER_TENANT", 1)
+    try:
+        with pytest.raises(SandboxBusyError):
+            _run(sandbox.exec_command(stopped, "true"))
+        assert _container_names(docker_client, stopped) == [record.name]
+        assert get_container_record(tenant_cache, stopped.sandbox_id) == record
+        assert _run(sandbox.exec_command(running, "true")).exit_code == 0
+    finally:
+        tenant_cache.delete(fair_use._TENANT_SET_KEY)
 
 
 def test_a_daemon_restart_is_a_new_generation(

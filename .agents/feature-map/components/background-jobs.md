@@ -153,11 +153,10 @@ in tasks of `DOCUMENT_CLEANUP_BATCH_SIZE` documents. When a pass drains,
 `monitor_connector_deletion_taskset` queues the next one. It fails the deletion
 when a pass does not lower the linked count. The fence and the sync record
 count documents, not tasks.
-For a File connector, the route that starts the deletion
-(`server/manage/administrative.py:create_deletion_attempt_for_connector_id`)
-deletes the uploaded files from the file store after it sends
-`CHECK_FOR_CONNECTOR_DELETION`. The two are not ordered, so cleanup can start
-before the files are gone.
+A File connector owns the uploads that its `file_locations` lists, so
+document cleanup keeps them (`onyx/db/document.py:without_connector_owned_files`).
+When the finalize deletes the connector row, it deletes those uploads from
+the file store, except files that another connector still lists.
 
 **The cleanup task.** `background/celery/tasks/shared/tasks.py:document_batch_by_cc_pair_cleanup_task`
 serves both flows and takes a batch of documents. It holds the document write

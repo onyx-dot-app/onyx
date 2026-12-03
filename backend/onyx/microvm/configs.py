@@ -118,3 +118,37 @@ HARNESS_SANDBOX_ENABLED = FIRECRACKER_ENABLED and bool(SANDBOX_FC_TEMPLATE)
 # A harness backend (Firecracker or containers) can run: purges and
 # retention work.
 HARNESS_SANDBOX_CONFIGURED = HARNESS_SANDBOX_ENABLED or CONTAINER_HARNESS_ENABLED
+
+# Node demand: VMs are not pods, so the cluster autoscaler never adds a KVM
+# node for them. With this on, a beat task sets the replicas of a Deployment
+# of pause pods (one per KVM node) to the node count that VM demand needs; a
+# pending pause pod makes the autoscaler add a node. The chart sets these
+# (craft.hostAgent.nodeDemand).
+SANDBOX_FC_NODE_DEMAND_ENABLED = (
+    FIRECRACKER_ENABLED
+    and os.environ.get("SANDBOX_FC_NODE_DEMAND_ENABLED", "").strip().lower() == "true"
+)
+SANDBOX_FC_NODE_DEMAND_NAMESPACE = (
+    os.environ.get("SANDBOX_FC_NODE_DEMAND_NAMESPACE", "").strip()
+    or "onyx-sandbox-runtime"
+)
+# The pause pod Deployment. Empty: the task does nothing.
+SANDBOX_FC_NODE_DEMAND_DEPLOYMENT = os.environ.get(
+    "SANDBOX_FC_NODE_DEMAND_DEPLOYMENT", ""
+).strip()
+# Free VM slots to keep on top of the slots in use.
+SANDBOX_FC_NODE_DEMAND_HEADROOM_VMS = _fc_env_int(
+    "SANDBOX_FC_NODE_DEMAND_HEADROOM_VMS", 30, minimum=0
+)
+SANDBOX_FC_NODE_DEMAND_MIN_NODES = _fc_env_int(
+    "SANDBOX_FC_NODE_DEMAND_MIN_NODES", 1, minimum=0
+)
+# The node group maximum is the real cap; this one guards against a bad count.
+SANDBOX_FC_NODE_DEMAND_MAX_NODES = _fc_env_int(
+    "SANDBOX_FC_NODE_DEMAND_MAX_NODES", 1000, minimum=0
+)
+# VM slots per node when no live node reports its --max-vms (for example
+# before the first node starts). 0: wait for a node report.
+SANDBOX_FC_NODE_DEMAND_VMS_PER_NODE = _fc_env_int(
+    "SANDBOX_FC_NODE_DEMAND_VMS_PER_NODE", 0, minimum=0
+)

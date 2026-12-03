@@ -164,12 +164,11 @@ def get_document_ids_from_file_connector_config(
     via one credential must not be denied because we sampled a doc from
     another.
 
-    TODO(delete-me): exists only because the File connector leaves
-    `Document.file_id=NULL` for non-tabular uploads (see comment in
-    `onyx/connectors/file/connector.py`). The `@>` lookup also can't use
-    a btree index, so every fast-path miss does a JSONB scan. Once the
-    connector stamps `Document.file_id` unconditionally and a backfill
-    runs, this helper and its caller branch can go away.
+    TODO(delete-me): exists only because File connector documents indexed
+    before the connector stamped `Document.file_id` on every upload keep
+    `Document.file_id=NULL`. The `@>` lookup also can't use a btree index,
+    so every fast-path miss does a JSONB scan. Once a backfill runs, this
+    helper and its caller branch can go away.
     """
     cc_pair_keys = db_session.execute(
         select(

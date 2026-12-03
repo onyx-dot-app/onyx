@@ -4,6 +4,10 @@ import { codeSpan, markdown } from "@opal/utils";
 import { useTranslations } from "next-intl";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import {
+  hasToolError,
+  isToolComplete,
+} from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
+import {
   PacketType,
   FileReaderToolPacket,
   FileReaderResult,
@@ -35,10 +39,7 @@ function constructFileReaderState(
   const hasStart = packets.some(
     (p) => p.obj.type === PacketType.FILE_READER_START
   );
-  const hasEnd = packets.some(
-    (p) =>
-      p.obj.type === PacketType.SECTION_END || p.obj.type === PacketType.ERROR
-  );
+  const hasEnd = isToolComplete(packets);
 
   return {
     fileName: result?.file_name ?? null,
@@ -56,7 +57,7 @@ function constructFileReaderState(
 export const FileReaderToolRenderer: MessageRenderer<
   FileReaderToolPacket,
   {}
-> = ({ packets, onComplete, stopPacketSeen, renderType, children }) => {
+> = ({ packets, onComplete, renderType, children }) => {
   const t = useTranslations("chat.messages.timeline");
   const tRead = useTranslations("chat.toolCards.read");
   const state = constructFileReaderState(packets);
@@ -74,6 +75,11 @@ export const FileReaderToolRenderer: MessageRenderer<
   };
 
   const statusText = t("fileReader.reading.status");
+  // A call that ended with no result was rejected or stopped: the packets
+  // do not tell which, so its title only says the file was not read.
+  const unreadStatusText = hasToolError(packets)
+    ? t("fileReader.failed.status")
+    : t("fileReader.notRead.status");
   // The file name reads as code.
   const doneStatusText = state.fileName
     ? markdown(
@@ -82,7 +88,7 @@ export const FileReaderToolRenderer: MessageRenderer<
           ...charRange,
         })
       )
-    : statusText;
+    : unreadStatusText;
 
   const isCompact = renderType === RenderType.COMPACT;
 

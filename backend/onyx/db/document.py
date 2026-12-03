@@ -1904,7 +1904,8 @@ def get_file_ids_for_document_ids(
     db_session: Session,
     document_ids: list[str],
 ) -> list[str]:
-    """Return the non-null `file_id` values attached to the given documents."""
+    """Return the files that the given documents own: their non-null
+    `file_id` values, without files that a connector owns."""
     if not document_ids:
         return []
     rows = (
@@ -1913,7 +1914,31 @@ def get_file_ids_for_document_ids(
         .filter(DbDocument.file_id.isnot(None))
         .all()
     )
-    return [row.file_id for row in rows if row.file_id is not None]
+    return without_connector_owned_files(
+        db_session, [row.file_id for row in rows if row.file_id is not None]
+    )
+
+
+def without_connector_owned_files(
+    db_session: Session, file_ids: list[str]
+) -> list[str]:
+    """Drop the files that a connector's `file_locations` lists. A File
+    connector owns its uploads, so a document that stops using one must not
+    delete it while the connector still reads it."""
+    if not file_ids:
+        return []
+    listed = func.jsonb_array_elements_text(
+        Connector.connector_specific_config["file_locations"]
+    ).table_valued("value")
+    owned = set(
+        db_session.scalars(
+            select(listed.c.value)
+            .select_from(Connector)
+            .join(listed, true())
+            .where(listed.c.value.in_(file_ids))
+        )
+    )
+    return [file_id for file_id in file_ids if file_id not in owned]
 
 
 def get_document_id_to_file_id_map(

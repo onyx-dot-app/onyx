@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "图片生成已停止"
+        },
+        "failedStatus": {
+          "text": "无法生成图片"
         }
       },
       "markdownImage": {
@@ -12362,6 +12365,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {已浏览网页} other {已浏览 # 个网页}}"
+          },
+          "failed": {
+            "status": "{count, plural, other {无法打开 # 个网页}}"
           }
         },
         "fileReader": {
@@ -12370,6 +12376,12 @@
           },
           "reading": {
             "status": "正在读取文件..."
+          },
+          "failed": {
+            "status": "无法读取文件"
+          },
+          "notRead": {
+            "status": "未读取文件"
           }
         },
         "header": {
@@ -12480,6 +12492,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "查看记忆"
+          },
+          "failed": {
+            "status": "无法更新记忆"
+          },
+          "notUpdated": {
+            "status": "未更新记忆"
           }
         },
         "memoryTag": {
@@ -12536,6 +12554,20 @@
             "message": "消息 {id}",
             "allRetrieved": "所有检索到的",
             "nextPage": "下一页"
+          },
+          "failed": {
+            "status": "无法查询知识库"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "正在搜索聊天记录..."
+            },
+            "queried": {
+              "status": "已搜索聊天记录"
+            },
+            "failed": {
+              "status": "无法搜索聊天记录"
+            }
           }
         },
         "python": {
@@ -12556,6 +12588,9 @@
           },
           "ran": {
             "status": "已运行 Python"
+          },
+          "failed": {
+            "status": "Python 代码运行失败"
           }
         },
         "reasoning": {
@@ -12584,6 +12619,24 @@
         },
         "stepsButton": {
           "label": "{count, plural, one {# 个步骤} other {# 个步骤}}"
+        },
+        "runSummary": {
+          "webSearch": "搜索了网页",
+          "search": "搜索了您的文档",
+          "read": "阅读了网页",
+          "browser": "使用了浏览器",
+          "command": "{count, plural, other {运行了 # 条命令}}",
+          "edit": "编辑了文件",
+          "publish": "发布了文件",
+          "file": "{count, plural, other {读取了 # 个文件}}",
+          "agent": "运行了智能体",
+          "skill": "{count, plural, other {使用了 # 个技能}}",
+          "tool": "{count, plural, other {使用了 # 个工具}}",
+          "image": "生成了图片",
+          "memory": "更新了记忆"
+        },
+        "stepFailed": {
+          "label": "失败"
         },
         "thoughtDuration": {
           "label": "工作了 {duration}"
@@ -12669,13 +12722,13 @@
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {正在打开 {target}} failed {无法打开 {target}} canceled {已取消} other {已打开 {target}}}"
+              "status": "{phase, select, running {正在打开 **{target}**} failed {无法打开 **{target}**} canceled {已取消} other {已打开 **{target}**}}"
             },
             "openBlank": {
               "status": "{phase, select, running {正在打开新标签页} failed {无法打开新标签页} canceled {已取消} other {已打开新标签页}}"
             },
             "navigate": {
-              "status": "{phase, select, running {正在前往 {target}} failed {无法前往 {target}} canceled {已取消} other {已前往 {target}}}"
+              "status": "{phase, select, running {正在前往 **{target}**} failed {无法前往 **{target}**} canceled {已取消} other {已前往 **{target}**}}"
             },
             "snapshot": {
               "status": "{phase, select, running {正在读取页面} failed {无法读取页面} canceled {已取消} other {已读取页面}}"
@@ -12698,7 +12751,7 @@
                 "status": "{phase, select, running {正在拖动元素} failed {无法拖动元素} canceled {已取消} other {已拖动元素}}"
               },
               "press": {
-                "status": "{phase, select, running {正在按 {key}} failed {无法按 {key}} canceled {已取消} other {已按 {key}}}"
+                "status": "{phase, select, running {正在按 **{key}**} failed {无法按 **{key}**} canceled {已取消} other {已按 **{key}**}}"
               },
               "scroll": {
                 "status": "{phase, select, running {正在滚动页面} failed {无法滚动页面} canceled {已取消} other {已滚动页面}}"
@@ -12711,7 +12764,8 @@
               "status": "{phase, select, running {正在等待页面} failed {页面未就绪} canceled {已取消} other {已等待页面}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {正在运行页面脚本} failed {页面脚本运行失败} canceled {已取消} other {已运行页面脚本}}"
+              "status": "{phase, select, running {正在运行页面脚本} failed {页面脚本运行失败} canceled {已取消} other {已运行页面脚本}}",
+              "emptyResult": "结果为空"
             },
             "dialog": {
               "status": "{phase, select, running {正在响应页面对话框} failed {无法响应页面对话框} canceled {已取消} other {已响应页面对话框}}"
@@ -12740,6 +12794,11 @@
             "runningUnnamed": "正在加载技能",
             "doneUnnamed": "已加载技能",
             "failedUnnamed": "无法加载技能"
+          },
+          "list": {
+            "running": "正在列出技能",
+            "done": "已列出技能",
+            "failed": "无法列出技能"
           }
         },
         "agentTool": {
@@ -12758,6 +12817,11 @@
             "runningUnnamed": "正在中断子代理",
             "doneUnnamed": "已中断子代理",
             "failedUnnamed": "无法中断子代理"
+          },
+          "wait": {
+            "running": "正在等待子代理",
+            "done": "已等待子代理",
+            "failed": "无法等待子代理"
           }
         },
         "agentGroup": {
@@ -12797,6 +12861,27 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} 想要运行 {tool}"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "无法检查连接。",
+          "retry": "重试"
+        },
+        "continue": {
+          "label": "继续"
+        },
+        "card": {
+          "title": "连接 {name} 以继续",
+          "description": "连接后回复将继续。"
+        },
+        "notNow": {
+          "label": "暂不"
+        },
+        "step": {
+          "waiting": "正在等待你连接 {name}",
+          "connected": "已连接 {name}",
+          "notConnected": "未连接 {name}"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, =1 {智能体有一个问题} other {智能体有 # 个问题}}",
@@ -16202,8 +16287,6 @@
       "adminDescription": "管理整个组织的技能和访问权限。",
       "selected": "{count, plural, one {已选择 # 项} other {已选择 # 项}}",
       "share": "分享",
-      "enable": "为我启用",
-      "disable": "为我禁用",
       "delete": "卸载",
       "updated": "{count, plural, one {已更新 # 个技能} other {已更新 # 个技能}}",
       "failed": "无法更新技能。请重试。",
@@ -16225,7 +16308,6 @@
         "title": "发布后无法撤销",
         "description": "应用后，组织中的所有人都可以使用所选技能。已发布的技能无法再设为私有。只有组织级技能管理员可以删除它们。"
       },
-      "skipped": "{count, plural, other {已跳过 # 个你无法开启或关闭的技能}}",
       "editSharing": "编辑共享"
     },
     "reviewRequests": {
@@ -16762,8 +16844,7 @@
       "apply": "{count, plural, one {应用于 # 个插件} other {应用于 # 个插件}}",
       "publishWarning": {
         "description": "应用后，组织中的所有人都可以使用所选插件。已发布的插件无法再设为私有。只有组织级技能管理员可以删除它们。"
-      },
-      "skipped": "{count, plural, other {已跳过 # 个你无法开启或关闭的插件}}"
+      }
     }
   },
   "integrations": {

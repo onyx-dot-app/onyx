@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "Geração de imagens interrompida"
+        },
+        "failedStatus": {
+          "text": "Não foi possível gerar a imagem"
         }
       },
       "markdownImage": {
@@ -12362,6 +12365,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {Navegou em páginas web} one {Navegou em # página web} other {Navegou em # páginas web}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {Não foi possível abrir a página web} other {Não foi possível abrir # páginas web}}"
           }
         },
         "fileReader": {
@@ -12370,6 +12376,12 @@
           },
           "reading": {
             "status": "Lendo arquivo..."
+          },
+          "failed": {
+            "status": "Não foi possível ler o arquivo"
+          },
+          "notRead": {
+            "status": "Arquivo não lido"
           }
         },
         "header": {
@@ -12480,6 +12492,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "Ver memórias"
+          },
+          "failed": {
+            "status": "Não foi possível atualizar a memória"
+          },
+          "notUpdated": {
+            "status": "Memória não atualizada"
           }
         },
         "memoryTag": {
@@ -12536,6 +12554,20 @@
             "message": "Mensagem {id}",
             "allRetrieved": "Todos os recuperados",
             "nextPage": "Próxima página"
+          },
+          "failed": {
+            "status": "Não foi possível consultar a base de conhecimento"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "Consultando o histórico de chat..."
+            },
+            "queried": {
+              "status": "Histórico de chat consultado"
+            },
+            "failed": {
+              "status": "Não foi possível consultar o histórico de chat"
+            }
           }
         },
         "python": {
@@ -12556,6 +12588,9 @@
           },
           "ran": {
             "status": "Python executado"
+          },
+          "failed": {
+            "status": "O código Python falhou"
           }
         },
         "reasoning": {
@@ -12584,6 +12619,24 @@
         },
         "stepsButton": {
           "label": "{count, plural, one {# etapa} other {# etapas}}"
+        },
+        "runSummary": {
+          "webSearch": "pesquisou na web",
+          "search": "pesquisou nos seus documentos",
+          "read": "leu páginas web",
+          "browser": "usou o navegador",
+          "command": "{count, plural, one {executou um comando} other {executou # comandos}}",
+          "edit": "editou arquivos",
+          "publish": "publicou arquivos",
+          "file": "{count, plural, one {leu um arquivo} other {leu # arquivos}}",
+          "agent": "executou agentes",
+          "skill": "{count, plural, one {usou uma habilidade} other {usou # habilidades}}",
+          "tool": "{count, plural, one {usou uma ferramenta} other {usou # ferramentas}}",
+          "image": "criou imagens",
+          "memory": "atualizou a memória"
+        },
+        "stepFailed": {
+          "label": "Falhou"
         },
         "thoughtDuration": {
           "label": "Trabalhou por {duration}"
@@ -12669,13 +12722,13 @@
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {Abrindo {target}} failed {Não foi possível abrir {target}} canceled {Cancelado} other {{target} aberto}}"
+              "status": "{phase, select, running {Abrindo **{target}**} failed {Não foi possível abrir **{target}**} canceled {Cancelado} other {**{target}** aberto}}"
             },
             "openBlank": {
               "status": "{phase, select, running {Abrindo uma nova aba} failed {Não foi possível abrir uma nova aba} canceled {Cancelado} other {Nova aba aberta}}"
             },
             "navigate": {
-              "status": "{phase, select, running {Indo para {target}} failed {Não foi possível ir para {target}} canceled {Cancelado} other {Foi para {target}}}"
+              "status": "{phase, select, running {Indo para **{target}**} failed {Não foi possível ir para **{target}**} canceled {Cancelado} other {Foi para **{target}**}}"
             },
             "snapshot": {
               "status": "{phase, select, running {Lendo a página} failed {Não foi possível ler a página} canceled {Cancelado} other {Página lida}}"
@@ -12698,7 +12751,7 @@
                 "status": "{phase, select, running {Arrastando um elemento} failed {Não foi possível arrastar o elemento} canceled {Cancelado} other {Arrastou um elemento}}"
               },
               "press": {
-                "status": "{phase, select, running {Pressionando {key}} failed {Não foi possível pressionar {key}} canceled {Cancelado} other {Pressionou {key}}}"
+                "status": "{phase, select, running {Pressionando **{key}**} failed {Não foi possível pressionar **{key}**} canceled {Cancelado} other {Pressionou **{key}**}}"
               },
               "scroll": {
                 "status": "{phase, select, running {Rolando a página} failed {Não foi possível rolar a página} canceled {Cancelado} other {Rolou a página}}"
@@ -12711,7 +12764,8 @@
               "status": "{phase, select, running {Aguardando a página} failed {A página não ficou pronta} canceled {Cancelado} other {Página aguardada}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Executando um script da página} failed {O script da página falhou} canceled {Cancelado} other {Script da página executado}}"
+              "status": "{phase, select, running {Executando um script da página} failed {O script da página falhou} canceled {Cancelado} other {Script da página executado}}",
+              "emptyResult": "Resultado vazio"
             },
             "dialog": {
               "status": "{phase, select, running {Respondendo a um diálogo da página} failed {Não foi possível responder ao diálogo da página} canceled {Cancelado} other {Diálogo da página respondido}}"
@@ -12740,6 +12794,11 @@
             "runningUnnamed": "Carregando a habilidade",
             "doneUnnamed": "Habilidade carregada",
             "failedUnnamed": "Não foi possível carregar a habilidade"
+          },
+          "list": {
+            "running": "Listando as habilidades",
+            "done": "Habilidades listadas",
+            "failed": "Não foi possível listar as habilidades"
           }
         },
         "agentTool": {
@@ -12758,6 +12817,11 @@
             "runningUnnamed": "Interrompendo o subagente",
             "doneUnnamed": "Subagente interrompido",
             "failedUnnamed": "Não foi possível interromper o subagente"
+          },
+          "wait": {
+            "running": "Aguardando os subagentes",
+            "done": "Aguardou os subagentes",
+            "failed": "Não foi possível aguardar os subagentes"
           }
         },
         "agentGroup": {
@@ -12797,6 +12861,27 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} quer executar {tool}"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "Não foi possível verificar a conexão.",
+          "retry": "Tentar novamente"
+        },
+        "continue": {
+          "label": "Continuar"
+        },
+        "card": {
+          "title": "Conecte {name} para continuar",
+          "description": "A resposta continua quando você se conecta."
+        },
+        "notNow": {
+          "label": "Agora não"
+        },
+        "step": {
+          "waiting": "Aguardando você conectar {name}",
+          "connected": "{name} conectado",
+          "notConnected": "{name} não foi conectado"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, one {O agente tem uma pergunta} other {O agente tem # perguntas}}",
@@ -16202,8 +16287,6 @@
       "adminDescription": "Gerencie habilidades e acesso em toda a organização.",
       "selected": "{count, plural, one {# selecionada} other {# selecionadas}}",
       "share": "Compartilhar",
-      "enable": "Ativar para mim",
-      "disable": "Desativar para mim",
       "delete": "Desinstalar",
       "updated": "{count, plural, one {# habilidade atualizada} other {# habilidades atualizadas}}",
       "failed": "Não foi possível atualizar as habilidades. Tente novamente.",
@@ -16225,7 +16308,6 @@
         "title": "A publicação não pode ser desfeita",
         "description": "Depois de aplicar, todos na organização podem usar as habilidades selecionadas. Habilidades publicadas não podem voltar a ser privadas. Somente um gerenciador de skills de toda a organização pode excluí-las."
       },
-      "skipped": "{count, plural, one {# habilidade não pode ser ativada ou desativada por você e foi ignorada} other {# habilidades não podem ser ativadas ou desativadas por você e foram ignoradas}}",
       "editSharing": "Editar compartilhamento"
     },
     "reviewRequests": {
@@ -16762,8 +16844,7 @@
       "apply": "{count, plural, one {Aplicar a # plugin} other {Aplicar a # plugins}}",
       "publishWarning": {
         "description": "Depois de aplicar, todos na organização podem usar os plugins selecionados. Plugins publicados não podem voltar a ser privados. Somente um gerenciador de skills de toda a organização pode excluí-los."
-      },
-      "skipped": "{count, plural, one {# plugin não pode ser ativado ou desativado por você e foi ignorado} other {# plugins não podem ser ativados ou desativados por você e foram ignorados}}"
+      }
     }
   },
   "integrations": {
