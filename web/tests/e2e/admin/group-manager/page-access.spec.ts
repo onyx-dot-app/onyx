@@ -45,6 +45,7 @@ const ALLOWED_PAGES: string[] = [
 
 /** Admin-only pages that must not be linked, and must refuse a direct visit. */
 const FORBIDDEN_PAGES = [
+  ADMIN_ROUTES.AI_PROVIDERS.path,
   ADMIN_ROUTES.LLM_MODELS.path,
   ADMIN_ROUTES.USERS.path,
   ADMIN_ROUTES.WEB_SEARCH.path,

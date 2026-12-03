@@ -6580,7 +6580,10 @@
         }
       },
       "noProviders": {
-        "title": "Configurez un fournisseur LLM pour commencer à discuter."
+        "title": "Configurez un fournisseur LLM pour commencer à discuter.",
+        "button": {
+          "label": "Connecter un fournisseur"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -15499,6 +15502,9 @@
         },
         "sandboxStatus": {
           "label": "État du sandbox"
+        },
+        "aiProviders": {
+          "label": "Fournisseurs d'IA"
         }
       },
       "sections": {

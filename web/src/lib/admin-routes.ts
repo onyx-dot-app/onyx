@@ -105,6 +105,17 @@ export interface AdminRouteEntry {
 
 export const ADMIN_ROUTES = {
   // ── System Configuration (unlabeled section) ──────────────────────
+  AI_PROVIDERS: {
+    path: "/admin/ai-providers",
+    featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
+    icon: SvgServer,
+    title: "AI Providers",
+    sidebarLabel: "AI Providers",
+    requiredPermission: Permission.MANAGE_LLMS,
+    section: "",
+    requiredTier: null,
+    visibleWhen: null,
+  },
   LLM_MODELS: {
     path: "/admin/ai-models",
     featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,

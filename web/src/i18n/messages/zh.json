@@ -6580,7 +6580,10 @@
         }
       },
       "noProviders": {
-        "title": "设置一个 LLM 提供商即可开始对话。"
+        "title": "设置一个 LLM 提供商即可开始对话。",
+        "button": {
+          "label": "连接提供商"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -15499,6 +15502,9 @@
         },
         "sandboxStatus": {
           "label": "沙箱状态"
+        },
+        "aiProviders": {
+          "label": "AI 提供商"
         }
       },
       "sections": {

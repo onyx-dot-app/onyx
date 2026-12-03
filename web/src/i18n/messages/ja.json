@@ -6580,7 +6580,10 @@
         }
       },
       "noProviders": {
-        "title": "チャットを開始するには、LLM プロバイダーを設定してください。"
+        "title": "チャットを開始するには、LLM プロバイダーを設定してください。",
+        "button": {
+          "label": "プロバイダーを接続"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -15499,6 +15502,9 @@
         },
         "sandboxStatus": {
           "label": "サンドボックスの状態"
+        },
+        "aiProviders": {
+          "label": "AI プロバイダー"
         }
       },
       "sections": {

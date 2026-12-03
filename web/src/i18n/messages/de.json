@@ -6580,7 +6580,10 @@
         }
       },
       "noProviders": {
-        "title": "Richten Sie einen LLM-Anbieter ein, um mit dem Chatten zu beginnen."
+        "title": "Richten Sie einen LLM-Anbieter ein, um mit dem Chatten zu beginnen.",
+        "button": {
+          "label": "Anbieter verbinden"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -15499,6 +15502,9 @@
         },
         "sandboxStatus": {
           "label": "Sandbox-Status"
+        },
+        "aiProviders": {
+          "label": "KI-Anbieter"
         }
       },
       "sections": {

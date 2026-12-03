@@ -2301,7 +2301,7 @@ export default function IndexSettingsPage() {
                           !hasAnyLlm
                             ? markdown(
                                 t("contextualRetrieval.noModelsTooltip", {
-                                  link: ADMIN_ROUTES.LLM_MODELS.path,
+                                  link: ADMIN_ROUTES.AI_PROVIDERS.path,
                                 })
                               )
                             : undefined
@@ -2384,7 +2384,7 @@ export default function IndexSettingsPage() {
                           !hasAnyVisionLlm
                             ? markdown(
                                 t("imageProcessing.noVisionModelsTooltip", {
-                                  link: ADMIN_ROUTES.LLM_MODELS.path,
+                                  link: ADMIN_ROUTES.AI_PROVIDERS.path,
                                 })
                               )
                             : undefined
