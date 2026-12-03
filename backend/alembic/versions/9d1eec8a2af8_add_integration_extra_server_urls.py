@@ -1,7 +1,7 @@
 """add integration extra server urls
 
 Revision ID: 9d1eec8a2af8
-Revises: 27da1e1a6243
+Revises: db8e1bfe4729
 Create Date: 2026-12-01 15:58:33.207470
 
 """
@@ -12,7 +12,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = "9d1eec8a2af8"
-down_revision = "27da1e1a6243"
+down_revision = "db8e1bfe4729"
 branch_labels = None
 depends_on = None
 
