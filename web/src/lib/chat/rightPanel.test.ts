@@ -53,8 +53,15 @@ const closeTab = (tabId: string): ChatRightPanelAction => ({
   tabId,
 });
 const openBrowser: ChatRightPanelAction = { type: "openBrowser" };
+const fileTabs = (state: ChatRightPanelState) =>
+  state.tabs.filter((tab) => typeof tab === "object");
 const tabIds = (state: ChatRightPanelState): string[] =>
-  state.fileTabs.map((tab) => rightPanelFileTab(tab.file));
+  fileTabs(state).map((tab) => rightPanelFileTab(tab.file));
+// The open tabs in strip order, files by tab ID
+const stripIds = (state: ChatRightPanelState): string[] =>
+  state.tabs.map((tab) =>
+    typeof tab === "string" ? tab : rightPanelFileTab(tab.file)
+  );
 
 describe("rightPanelReducer", () => {
   test("the panel shows one tab at a time; closing the panel hides it, keeping its tabs", () => {
@@ -81,16 +88,86 @@ describe("rightPanelReducer", () => {
     expect(tabIds(state)).toEqual([FILE_A, FILE_B]);
   });
 
+  test("every tab opens at the end, in the order it opened; an open tab shows in place", () => {
+    let state = apply(openBrowser, openFile("a"), {
+      type: "showTab",
+      tabId: RIGHT_PANEL_FILES_TAB,
+    });
+    expect(stripIds(state)).toEqual([
+      RIGHT_PANEL_BROWSER_TAB,
+      FILE_A,
+      RIGHT_PANEL_FILES_TAB,
+    ]);
+    state = rightPanelReducer(state, {
+      type: "showTab",
+      tabId: RIGHT_PANEL_SOURCES_TAB,
+    });
+    state = rightPanelReducer(state, openFile("b"));
+    const order = [
+      RIGHT_PANEL_BROWSER_TAB,
+      FILE_A,
+      RIGHT_PANEL_FILES_TAB,
+      RIGHT_PANEL_SOURCES_TAB,
+      FILE_B,
+    ];
+    expect(stripIds(state)).toEqual(order);
+    state = rightPanelReducer(state, showFiles);
+    state = rightPanelReducer(state, openBrowser);
+    state = rightPanelReducer(state, openFile("a"));
+    expect(stripIds(state)).toEqual(order);
+    expect(state.activeId).toBe(FILE_A);
+    // A closed tab opens again at the end
+    state = rightPanelReducer(state, closeTab(RIGHT_PANEL_FILES_TAB));
+    state = rightPanelReducer(state, showFiles);
+    state = rightPanelReducer(state, {
+      type: "showTab",
+      tabId: RIGHT_PANEL_FILES_TAB,
+    });
+    expect(stripIds(state)).toEqual([
+      RIGHT_PANEL_BROWSER_TAB,
+      FILE_A,
+      RIGHT_PANEL_SOURCES_TAB,
+      FILE_B,
+      RIGHT_PANEL_FILES_TAB,
+    ]);
+  });
+
+  test("a file tab moves among the file tabs, past the fixed tabs", () => {
+    const state = apply(
+      openFile("a"),
+      { type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB },
+      openFile("b")
+    );
+    const moved = rightPanelReducer(state, {
+      type: "reorderTab",
+      tabId: FILE_B,
+      overTabId: FILE_A,
+    });
+    expect(stripIds(moved)).toEqual([
+      RIGHT_PANEL_FILES_TAB,
+      FILE_B,
+      FILE_A,
+      RIGHT_PANEL_SOURCES_TAB,
+    ]);
+    expect(
+      rightPanelReducer(state, {
+        type: "reorderTab",
+        tabId: FILE_A,
+        overTabId: RIGHT_PANEL_SOURCES_TAB,
+      })
+    ).toBe(state);
+  });
+
   test("an artifact has one tab, which takes the version that opens it", () => {
     let state = apply(openFile("a", 1), openFile("b"));
     // An older card pins the tab to its version, in the tab's place
     state = rightPanelReducer(state, openFile("a", 2, true));
     expect(tabIds(state)).toEqual([FILE_A, FILE_B]);
     expect(state.activeId).toBe(FILE_A);
-    expect(state.fileTabs[0]).toEqual({ file: file("a", 2), pinned: true });
+    expect(fileTabs(state)[0]).toEqual({ file: file("a", 2), pinned: true });
     // A tile follows the newest again
     state = rightPanelReducer(state, openFile("a", 3));
-    expect(state.fileTabs[0]).toEqual({ file: file("a", 3), pinned: false });
+    expect(fileTabs(state)[0]).toEqual({ file: file("a", 3), pinned: false });
     expect(state.seenFileIds).toEqual(["a", "b", "a-v2", "a-v3"]);
   });
 
@@ -194,10 +271,10 @@ describe("rightPanelReducer", () => {
 
   test("a file that opens the panel opens the Files list too; closing it shows the Files list", () => {
     let state = apply(openFile("a"));
-    expect(state.filesOpen).toBe(true);
+    expect(state.tabs.includes(RIGHT_PANEL_FILES_TAB)).toBe(true);
     state = rightPanelReducer(state, closeTab(FILE_A));
     expect(state.activeId).toBe(RIGHT_PANEL_FILES_TAB);
-    expect(state.fileTabs).toEqual([]);
+    expect(fileTabs(state)).toEqual([]);
   });
 
   test("a file opened on Sources leaves the Files list closed", () => {
@@ -205,7 +282,7 @@ describe("rightPanelReducer", () => {
       { type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB },
       openFile("a")
     );
-    expect(state.filesOpen).toBe(false);
+    expect(state.tabs.includes(RIGHT_PANEL_FILES_TAB)).toBe(false);
     state = rightPanelReducer(state, closeTab(FILE_A));
     expect(state.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
   });
@@ -218,9 +295,9 @@ describe("rightPanelReducer", () => {
 
     test("stay open while other tabs show", () => {
       const state = apply(showFiles, showSources, openBrowser, openFile("a"));
-      expect(state.filesOpen).toBe(true);
-      expect(state.sourcesOpen).toBe(true);
-      expect(state.browserOpen).toBe(true);
+      expect(state.tabs.includes(RIGHT_PANEL_FILES_TAB)).toBe(true);
+      expect(state.tabs.includes(RIGHT_PANEL_SOURCES_TAB)).toBe(true);
+      expect(state.tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(state.activeId).toBe(FILE_A);
     });
 
@@ -230,19 +307,19 @@ describe("rightPanelReducer", () => {
         type: "resumeBrowser",
         show: true,
       });
-      expect(shown.browserOpen).toBe(true);
+      expect(shown.tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(shown.activeId).toBe(RIGHT_PANEL_BROWSER_TAB);
       const kept = rightPanelReducer(files, {
         type: "resumeBrowser",
         show: false,
       });
-      expect(kept.browserOpen).toBe(true);
+      expect(kept.tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(kept.activeId).toBe(RIGHT_PANEL_FILES_TAB);
       const closed = rightPanelReducer(
         rightPanelReducer(files, { type: "closePanel" }),
         { type: "resumeBrowser", show: true }
       );
-      expect(closed.browserOpen).toBe(true);
+      expect(closed.tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(closed.mode).toBe("closed");
       // An open browser stays as it is
       expect(
@@ -263,19 +340,19 @@ describe("rightPanelReducer", () => {
     test("close as other tabs and open again", () => {
       let state = apply(showFiles, showSources, openFile("a"), showFiles);
       state = rightPanelReducer(state, closeTab(RIGHT_PANEL_FILES_TAB));
-      expect(state.filesOpen).toBe(false);
+      expect(state.tabs.includes(RIGHT_PANEL_FILES_TAB)).toBe(false);
       expect(state.activeId).toBe(FILE_A);
       expect(state.history).toEqual([FILE_A]);
 
       state = rightPanelReducer(state, closeTab(RIGHT_PANEL_SOURCES_TAB));
-      expect(state.sourcesOpen).toBe(false);
+      expect(state.tabs.includes(RIGHT_PANEL_SOURCES_TAB)).toBe(false);
       expect(state.activeId).toBe(FILE_A);
       expect(rightPanelReducer(state, closeTab(RIGHT_PANEL_SOURCES_TAB))).toBe(
         state
       );
 
       state = rightPanelReducer(state, showSources);
-      expect(state.sourcesOpen).toBe(true);
+      expect(state.tabs.includes(RIGHT_PANEL_SOURCES_TAB)).toBe(true);
       expect(state.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
     });
 
@@ -297,7 +374,7 @@ describe("rightPanelReducer", () => {
       expect(state.mode).toBe("closed");
       // The panel toggle opens the Files list again
       state = rightPanelReducer(state, showFiles);
-      expect(state.filesOpen).toBe(true);
+      expect(state.tabs.includes(RIGHT_PANEL_FILES_TAB)).toBe(true);
       expect(state.activeId).toBe(RIGHT_PANEL_FILES_TAB);
     });
   });
@@ -331,14 +408,14 @@ describe("rightPanelReducer", () => {
       showFiles
     );
     const hidden = rightPanelReducer(behindFiles, { type: "hideSources" });
-    expect(hidden.sourcesOpen).toBe(false);
+    expect(hidden.tabs.includes(RIGHT_PANEL_SOURCES_TAB)).toBe(false);
     expect(hidden.mode).not.toBe("closed");
     expect(hidden.activeId).toBe(RIGHT_PANEL_FILES_TAB);
 
     const sources = apply({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
     const closed = rightPanelReducer(sources, { type: "hideSources" });
     expect(closed.mode).toBe("closed");
-    expect(closed.sourcesOpen).toBe(false);
+    expect(closed.tabs.includes(RIGHT_PANEL_SOURCES_TAB)).toBe(false);
   });
 
   test("closing the active tab shows an open Files list that was never shown", () => {
@@ -363,7 +440,7 @@ describe("rightPanelReducer", () => {
   describe("the Browser tab", () => {
     test("opens the panel on the Browser, which is not a Files tab", () => {
       const state = apply(openBrowser);
-      expect(state.browserOpen).toBe(true);
+      expect(state.tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(state.activeId).toBe(RIGHT_PANEL_BROWSER_TAB);
       expect(showsFiles(state)).toBe(false);
       expect(showsSources(state)).toBe(false);
@@ -394,17 +471,17 @@ describe("rightPanelReducer", () => {
 
     test("stays open while another tab shows, and the panel toggle comes back to Files", () => {
       let state = apply(openBrowser, openFile("a"));
-      expect(state.browserOpen).toBe(true);
+      expect(state.tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(state.activeId).not.toBe(RIGHT_PANEL_BROWSER_TAB);
       state = apply(openBrowser, { type: "closePanel" }, showFiles);
-      expect(state.browserOpen).toBe(true);
+      expect(state.tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(state.activeId).toBe(RIGHT_PANEL_FILES_TAB);
     });
 
     test("closing it hands the active state to the last shown Files tab", () => {
       let state = apply(openFile("a"), openBrowser);
       state = rightPanelReducer(state, closeTab(RIGHT_PANEL_BROWSER_TAB));
-      expect(state.browserOpen).toBe(false);
+      expect(state.tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false);
       expect(state.activeId).toBe(FILE_A);
       expect(state.mode).toBe("medium");
 
@@ -421,7 +498,7 @@ describe("rightPanelReducer", () => {
         state,
         closeTab(RIGHT_PANEL_BROWSER_TAB)
       );
-      expect(closed.browserOpen).toBe(false);
+      expect(closed.tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false);
       expect(closed.activeId).toBe(FILE_B);
       expect(rightPanelReducer(closed, closeTab(RIGHT_PANEL_BROWSER_TAB))).toBe(
         closed

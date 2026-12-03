@@ -285,8 +285,8 @@
   files that the call asked for and how it ended. Shared chats show the same
   cards.
 - **Each page of the chat's sandbox browser is a tab of the right panel.**
-  The page tabs sit in the strip with Files, Sources and the file tabs
-  (display ID `browser:<page id>`; `RIGHT_PANEL_BROWSER_TAB` stands for the
+  The page tabs sit together in the strip, at the place where the browser
+  opened, with Files, Sources and the file tabs (display ID `browser:<page id>`; `RIGHT_PANEL_BROWSER_TAB` stands for the
   browser until the stream lists its pages). The browser service owns the
   page list and each viewer's selection: the `tabs` message's `selected`
   marks the active page tab, and a tab click sends `selectTab`, close sends
@@ -335,7 +335,7 @@
   shows Sources that the page hides, it shows the last shown Files tab, else
   the Files list, whose empty state says that the chat has no files. The panel
   has no close button of its own. The right panel has a tab strip (Files,
-  Sources, and a closable tab per opened file), a URL bar, and the active
+  Sources, the browser's pages and a closable tab per opened file), a URL bar, and the active
   tab's content. The URL bar of a Files tab starts with a refresh button, which
   loads the chat's file list again
   (`lib/chat/pagedSession.ts:reloadChatPublishedFiles`, the latest page of
@@ -355,9 +355,11 @@
   button expands it over the whole page and back. A page too narrow for both
   the chat and the panel shows the panel over the page, without the size
   button. A panel over the page covers only the page column,
-  not the sidebar, and the page under it cannot be focused. Files and Sources
-  lead the tab strip while they are open. Each has at most one tab, which
-  stays while other tabs show; opening it again shows that tab. A citation's Sources control opens the panel on Sources. The
+  not the sidebar, and the page under it cannot be focused. Every tab, Files,
+  Sources and the browser too, opens at the end of the strip, in the order
+  that it opened. The browser's page tabs stay together in the browser's
+  place, so a later page does not open at the end. Files and Sources each have at most one tab, which
+  stays while other tabs show; opening it again shows that tab in place. A citation's Sources control opens the panel on Sources. The
   Files tab shows output tiles for the files published in the chat,
   on every branch, also by answers that are not loaded and by subagents: one
   tile per artifact, its newest version, newest artifact first (a new
@@ -378,10 +380,10 @@
   with a click or the arrow keys, reorder by drag or Alt+arrow among the
   file tabs (on a touch screen, a swipe scrolls the strip and a press and
   hold starts the drag), and closing
-  the active tab returns to the tab used before it, else to Sources, else to
-  the browser; with no tab left, the panel closes. Files and Sources close
-  with their close buttons but cannot move, and a file tab cannot move
-  before them. File
+  the active tab returns to the Files list or file tab used before it, else to its
+  neighbor; with no tab left, the panel closes. Files, Sources and the
+  browser close with their close buttons but cannot move, and a file tab
+  cannot drop on them. File
   tabs of one shown name show their paths. An artifact has one tab, which
   follows its newest version: a reload's list or a live publish of a newer
   version updates an open tab. A card of an older version, or an artifact
@@ -700,7 +702,7 @@ files. A version that the chat added to another chat's artifact (its
 `chat_id` is that chat) stays out, as the list leaves it out; its reply
 card shows it.
 A shared chat has no live publishes, so its load's list alone gives its
-files, until the panel's reload adds a newer page's list. A file tab (`ChatRightPanelState.fileTabs`, keyed by
+files, until the panel's reload adds a newer page's list. A file tab (in `ChatRightPanelState.tabs`, keyed by
 `rightPanelFileTab`, the artifact) keeps the file that it opened with and
 whether it is pinned: both panel openers (`openPublishedFileInChat`, the
 shared view's opener) build the action with `openCardFileAction`, which
@@ -747,14 +749,12 @@ packet, stripped where it renders.
 
 The panel's state and its transitions are one pure module,
 `lib/chat/rightPanel.ts:rightPanelReducer`, which owns the tabs: the mode
-(closed, medium or full), the open files (`filesOpen` and
-`sourcesOpen` say whether Files and Sources have tabs; only the active tab
-and the history name them), width,
-search and seen files. The Files list and the file tabs follow the shared
-tab rules (`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`), with
-the open Files list first;
-Sources and the browser stand apart: `browserOpen` says whether the
-browser's pages show as tabs (`openBrowser`; `closeTab` of
+(closed, medium or full), the open tabs in strip order (`tabs`: the Files
+list, Sources, `RIGHT_PANEL_BROWSER_TAB` and each file tab with its file),
+width, search and seen files. All tabs follow the shared tab rules
+(`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`); the history
+holds only the Files list and file tabs. The browser's pages show as tabs in the browser's
+place while `tabs` holds it (`openBrowser`; `closeTab` of
 `RIGHT_PANEL_BROWSER_TAB` closes it), and `RIGHT_PANEL_BROWSER_TAB` is the
 active tab while the browser shows. The page list and the selected page come
 from the stream, not from this state; `useChatBrowserTabs` gives each page a

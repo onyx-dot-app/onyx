@@ -397,9 +397,12 @@ export function PanelTabStrip({
                                   : 0;
                             if (event.altKey && delta) {
                               event.preventDefault();
-                              const destination = index + delta;
-                              if (!tab.movable || !tabs[destination]?.movable)
-                                return;
+                              // A move passes fixed tabs to the next movable
+                              // tab, as a drop on it does
+                              let destination = index + delta;
+                              while (tabs[destination]?.movable === false)
+                                destination += delta;
+                              if (!tab.movable || !tabs[destination]) return;
                               onReorder(id, destination);
                               setAnnouncement(
                                 t("reordered.label", {
