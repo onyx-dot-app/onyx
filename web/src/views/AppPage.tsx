@@ -94,9 +94,7 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { isFilePending, resendFiles } from "@/lib/projects/utils";
 import { OnboardingFlow } from "@/lib/onboarding/components";
-import { OnboardingStep } from "@/lib/onboarding/types";
-import { STEP_CONFIG } from "@/lib/onboarding/constants";
-import { useShowOnboarding } from "@/lib/onboarding/hooks";
+import { useOnboardingLayout, useShowOnboarding } from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
 import { Button, Presence, ShadowDiv, Spacer } from "@opal/components";
 import { ChatInputLoader, PageLoader } from "@opal/loaders";
@@ -291,8 +289,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     onboardingDismissed,
     onboardingState,
     onboardingActions,
-    isLoadingOnboarding,
     isOnboardingResolved,
+    locksComposer: onboardingLocksComposer,
     finishOnboarding,
     hideOnboarding,
   } = useShowOnboarding({
@@ -831,30 +829,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isOnboardingResolved &&
     showOnboarding &&
     !onboardingDismissed;
-  // The onboarding layout holds until the panel has animated out, so the
-  // finished flow leaves instead of snapping away.
-  const [onboardingLaidOut, setOnboardingLaidOut] = useState(onboardingVisible);
-  if (onboardingVisible && !onboardingLaidOut) setOnboardingLaidOut(true);
-  // The page loader unmounts the panel with no exit, so `onExited` never comes.
-  if (!isReady && !onboardingVisible && onboardingLaidOut)
-    setOnboardingLaidOut(false);
-  const noProvider =
-    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
-  // Onboarding that showed without a provider keeps the input locked through
-  // Connect LLM, even after a provider is connected there. Held per user, so
-  // another account starts unlocked.
-  const [needsProviderUserId, setNeedsProviderUserId] = useState<string | null>(
-    null
-  );
-  if (
-    onboardingVisible &&
-    noProvider &&
-    user &&
-    needsProviderUserId !== user.id
-  )
-    setNeedsProviderUserId(user.id);
-  const onboardingNeedsProvider =
-    user !== null && needsProviderUserId === user.id;
+  const { laidOut: onboardingLaidOut, onExited: handleOnboardingExited } =
+    useOnboardingLayout(onboardingVisible, isReady);
 
   // In a chat, the messages scroll under the composer row, so the scrollbar
   // spans the page. The row's height keeps the last message clear of it.
@@ -872,14 +848,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
   const composerDisabled =
-    noProvider ||
+    (!llmManager.isLoadingProviders && llmManager.hasAnyProvider === false) ||
     // Only while the onboarding steps are on screen.
-    (onboardingNeedsProvider &&
-      onboardingVisible &&
-      showOnboarding &&
-      !isLoadingOnboarding &&
-      onboardingState.stepIndex <
-        STEP_CONFIG[OnboardingStep.OptionalSetup].index);
+    (onboardingVisible && onboardingLocksComposer);
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
@@ -1251,7 +1222,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           // The height opens before the fade-in and closes
                           // after the fade-out, so the greeting moves smoothly.
                           grow
-                          onExited={() => setOnboardingLaidOut(false)}
+                          onExited={handleOnboardingExited}
                         >
                           <OnboardingFlow
                             handleHideOnboarding={hideOnboarding}
