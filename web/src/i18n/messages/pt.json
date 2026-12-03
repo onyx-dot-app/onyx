@@ -12669,13 +12669,13 @@
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {Abrindo {target}} failed {Não foi possível abrir {target}} canceled {Cancelado} other {{target} aberto}}"
+              "status": "{phase, select, running {Abrindo **{target}**} failed {Não foi possível abrir **{target}**} canceled {Cancelado} other {**{target}** aberto}}"
             },
             "openBlank": {
               "status": "{phase, select, running {Abrindo uma nova aba} failed {Não foi possível abrir uma nova aba} canceled {Cancelado} other {Nova aba aberta}}"
             },
             "navigate": {
-              "status": "{phase, select, running {Indo para {target}} failed {Não foi possível ir para {target}} canceled {Cancelado} other {Foi para {target}}}"
+              "status": "{phase, select, running {Indo para **{target}**} failed {Não foi possível ir para **{target}**} canceled {Cancelado} other {Foi para **{target}**}}"
             },
             "snapshot": {
               "status": "{phase, select, running {Lendo a página} failed {Não foi possível ler a página} canceled {Cancelado} other {Página lida}}"
@@ -12698,7 +12698,7 @@
                 "status": "{phase, select, running {Arrastando um elemento} failed {Não foi possível arrastar o elemento} canceled {Cancelado} other {Arrastou um elemento}}"
               },
               "press": {
-                "status": "{phase, select, running {Pressionando {key}} failed {Não foi possível pressionar {key}} canceled {Cancelado} other {Pressionou {key}}}"
+                "status": "{phase, select, running {Pressionando **{key}**} failed {Não foi possível pressionar **{key}**} canceled {Cancelado} other {Pressionou **{key}**}}"
               },
               "scroll": {
                 "status": "{phase, select, running {Rolando a página} failed {Não foi possível rolar a página} canceled {Cancelado} other {Rolou a página}}"

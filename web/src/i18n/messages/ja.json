@@ -12669,13 +12669,13 @@
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {{target} を開いています} failed {{target} を開けませんでした} canceled {キャンセルしました} other {{target} を開きました}}"
+              "status": "{phase, select, running {**{target}** を開いています} failed {**{target}** を開けませんでした} canceled {キャンセルしました} other {**{target}** を開きました}}"
             },
             "openBlank": {
               "status": "{phase, select, running {新しいタブを開いています} failed {新しいタブを開けませんでした} canceled {キャンセルしました} other {新しいタブを開きました}}"
             },
             "navigate": {
-              "status": "{phase, select, running {{target} に移動しています} failed {{target} に移動できませんでした} canceled {キャンセルしました} other {{target} に移動しました}}"
+              "status": "{phase, select, running {**{target}** に移動しています} failed {**{target}** に移動できませんでした} canceled {キャンセルしました} other {**{target}** に移動しました}}"
             },
             "snapshot": {
               "status": "{phase, select, running {ページを読み取っています} failed {ページを読み取れませんでした} canceled {キャンセルしました} other {ページを読み取りました}}"
@@ -12698,7 +12698,7 @@
                 "status": "{phase, select, running {要素をドラッグしています} failed {要素をドラッグできませんでした} canceled {キャンセルしました} other {要素をドラッグしました}}"
               },
               "press": {
-                "status": "{phase, select, running {{key} を押しています} failed {{key} を押せませんでした} canceled {キャンセルしました} other {{key} を押しました}}"
+                "status": "{phase, select, running {**{key}** を押しています} failed {**{key}** を押せませんでした} canceled {キャンセルしました} other {**{key}** を押しました}}"
               },
               "scroll": {
                 "status": "{phase, select, running {ページをスクロールしています} failed {ページをスクロールできませんでした} canceled {キャンセルしました} other {ページをスクロールしました}}"
