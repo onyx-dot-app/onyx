@@ -80,12 +80,13 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read # Download test durations from the last main run.
     outputs:
       # A draft PR, or a PR with an open, ready child PR, skips the suite (see
       # .github/actions/stack-position). The path filters of a stacked tip
       # see every change in its stack.
       skip_reason: ${{ steps.stack.outputs.skip_reason }}
-      integration: ${{ github.event_name != 'pull_request' && 'true' || steps.stack.outputs.skip_reason != '' && 'false' || (steps.filter.outputs.integration == 'true' || steps.backend_src.outputs.backend == 'true') && 'true' || 'false' }}
+      integration: ${{ steps.run.outputs.integration }}
       gateway: ${{ steps.filter.outputs.gateway || 'true' }}
       # Live connector suites that this run skips. See the "Pick live connector
       # suites" step.
@@ -93,10 +94,11 @@ jobs:
       # The reindex port suite is slow (each test waits for a full re-embed and
       # swap). PRs run it only for related changes, and main runs skip it; the
       # daily run and tag runs always include it.
-      reindex_port: ${{ github.event_name == 'pull_request' && steps.filter.outputs.reindex_port || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'false' || 'true' }}
+      reindex_port: ${{ steps.run.outputs.reindex_port }}
+      test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
+      editions: ${{ steps.set-editions.outputs.editions }}
     steps:
       - name: Checkout code
-        if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
@@ -229,30 +231,25 @@ jobs:
           fi
           echo "skipped=${skipped# }" >> "$GITHUB_OUTPUT"
 
-  discover-test-dirs:
-    # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
-    needs: changes
-    if: needs.changes.outputs.integration == 'true'
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read # Download test durations from the last main run.
-    outputs:
-      test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
-      editions: ${{ steps.set-editions.outputs.editions }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
-        with:
-          persist-credentials: false
+      - name: Decide whether the suite runs
+        id: run
+        env:
+          INTEGRATION: ${{ github.event_name != 'pull_request' && 'true' || steps.stack.outputs.skip_reason != '' && 'false' || (steps.filter.outputs.integration == 'true' || steps.backend_src.outputs.backend == 'true') && 'true' || 'false' }}
+          # The reindex port suite is slow (each test waits for a full
+          # re-embed and swap). PRs run it only for related changes, and main
+          # runs skip it; the daily run and tag runs always include it.
+          REINDEX_PORT: ${{ github.event_name == 'pull_request' && steps.filter.outputs.reindex_port || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'false' || 'true' }}
+        run: |
+          echo "integration=$INTEGRATION" >> "$GITHUB_OUTPUT"
+          echo "reindex_port=$REINDEX_PORT" >> "$GITHUB_OUTPUT"
 
       - name: Discover test directories
+        if: steps.run.outputs.integration == 'true'
         id: set-matrix
         env:
-          GATEWAY_CHANGED: ${{ needs.changes.outputs.gateway }}
-          SKIPPED_CONNECTOR_SUITES: ${{ needs.changes.outputs.skipped_connector_suites }}
-          REINDEX_PORT_CHANGED: ${{ needs.changes.outputs.reindex_port }}
+          GATEWAY_CHANGED: ${{ steps.filter.outputs.gateway || 'true' }}
+          SKIPPED_CONNECTOR_SUITES: ${{ steps.connectors.outputs.skipped }}
+          REINDEX_PORT_CHANGED: ${{ steps.run.outputs.reindex_port }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           # Find all leaf-level directories in both test directories.
@@ -333,6 +330,7 @@ jobs:
           echo "test-dirs=$all_dirs" >> $GITHUB_OUTPUT
 
       - name: Determine editions to test
+        if: steps.run.outputs.integration == 'true'
         id: set-editions
         run: |
           # On PRs, only run EE tests. On other events, run both EE and MIT.
@@ -346,6 +344,7 @@ jobs:
       # last main run, over the committed .test_durations for tests it did
       # not run.
       - name: Find the last main run
+        if: steps.run.outputs.integration == 'true'
         id: last-main
         env:
           GH_TOKEN: ${{ github.token }}
@@ -356,7 +355,7 @@ jobs:
           echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
 
       - name: Download test durations from the last main run
-        if: steps.last-main.outputs.run-id != ''
+        if: steps.run.outputs.integration == 'true' && steps.last-main.outputs.run-id != ''
         continue-on-error: true
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v4
         with:
@@ -366,6 +365,7 @@ jobs:
           path: main-durations
 
       - name: Merge test durations
+        if: steps.run.outputs.integration == 'true'
         run: |
           shopt -s nullglob
           # A truncated artifact fails the merge; split by the committed file then.
@@ -374,14 +374,16 @@ jobs:
           echo "Durations for $(jq length test_durations.json) tests"
 
       - name: Upload merged test durations
+        if: steps.run.outputs.integration == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: test-durations-latest
           path: test_durations.json
 
+
   build-model-server-image:
-    needs: changes
-    if: needs.changes.outputs.integration == 'true'
+    # Starts with `changes` instead of after it. A draft PR skips the suite.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       actions: read
       contents: read
@@ -420,8 +422,8 @@ jobs:
           persist-pr-digest: "true"
 
   build-devcontainer-image:
-    needs: changes
-    if: needs.changes.outputs.integration == 'true'
+    # Starts with `changes` instead of after it. A draft PR skips the suite.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       actions: read
       contents: read
@@ -505,12 +507,8 @@ jobs:
 
   integration-tests:
     name: integration-tests (${{ matrix.test-dir.name }}, ${{ matrix.edition }})
-    needs:
-      [
-        discover-test-dirs,
-        build-model-server-image,
-        build-devcontainer-image,
-      ]
+    needs: [changes, build-model-server-image, build-devcontainer-image]
+    if: needs.changes.outputs.integration == 'true'
     permissions:
       id-token: write # Required for OIDC-based AWS credential exchange
       contents: read
@@ -530,8 +528,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test-dir: ${{ fromJson(needs.discover-test-dirs.outputs.test-dirs) }}
-        edition: ${{ fromJson(needs.discover-test-dirs.outputs.editions) }}
+        test-dir: ${{ fromJson(needs.changes.outputs.test-dirs) }}
+        edition: ${{ fromJson(needs.changes.outputs.editions) }}
 
     env:
       CODE_MODE_ENABLED: ${{ matrix.test-dir.code_mode && 'true' || 'false' }}
@@ -782,9 +780,9 @@ jobs:
       # ------------------------------------------------------------
 
   onyx-lite-tests:
-    needs: [build-devcontainer-image]
+    needs: [changes, build-devcontainer-image]
     # The daily run covers only the reindex port suite.
-    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    if: needs.changes.outputs.integration == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     permissions:
       id-token: write # Required for OIDC-based AWS credential exchange
       contents: read
@@ -899,9 +897,9 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.onyx-lite.yml -f docker-compose.dev.yml down -v
 
   multitenant-tests:
-    needs: [build-model-server-image, build-devcontainer-image]
+    needs: [changes, build-model-server-image, build-devcontainer-image]
     # The daily run covers only the reindex port suite.
-    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    if: needs.changes.outputs.integration == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on:
       [
         runs-on,
