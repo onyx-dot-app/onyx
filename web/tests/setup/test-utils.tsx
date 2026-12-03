@@ -1,5 +1,10 @@
 import React, { ReactElement } from "react";
-import { render, RenderOptions } from "@testing-library/react";
+import {
+  render,
+  renderHook,
+  RenderHookOptions,
+  RenderOptions,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
@@ -39,9 +44,15 @@ function AllTheProviders({ children, swrConfig = {} }: AllProvidersProps) {
         ...swrConfig,
       }}
     >
-      {/* Tests always render the English catalog, matching the app default. */}
-      <NextIntlClientProvider locale="en" messages={englishMessages}>
-        <TooltipPrimitive.Provider>{children}</TooltipPrimitive.Provider>
+      {/* Tests render the English catalog, matching the app default. */}
+      <NextIntlClientProvider
+        locale="en"
+        messages={englishMessages}
+        timeZone="UTC"
+      >
+        <TooltipPrimitive.Provider delayDuration={0}>
+          {children}
+        </TooltipPrimitive.Provider>
       </NextIntlClientProvider>
     </SWRConfig>
   );
@@ -84,12 +95,33 @@ const customRender = (
   return render(ui, { wrapper: Wrapper, ...options });
 };
 
+interface CustomRenderHookOptions<Props> extends RenderHookOptions<Props> {
+  swrConfig?: Record<string, any>;
+}
+
+/**
+ * renderHook with the same providers as render, so each hook gets its own
+ * SWR cache. A test's own wrapper renders inside the providers.
+ */
+function customRenderHook<Result, Props>(
+  hook: (initialProps: Props) => Result,
+  { swrConfig, wrapper: Inner, ...options }: CustomRenderHookOptions<Props> = {}
+) {
+  const Wrapper = ({ children }: { children: React.ReactNode }) => (
+    <AllTheProviders swrConfig={swrConfig}>
+      {Inner ? <Inner>{children}</Inner> : children}
+    </AllTheProviders>
+  );
+
+  return renderHook(hook, { wrapper: Wrapper, ...options });
+}
+
 // Re-export everything from @testing-library/react
 export * from "@testing-library/react";
 export { userEvent };
 
-// Override render with our custom render
-export { customRender as render };
+// Override render and renderHook with the provider-wrapped versions
+export { customRender as render, customRenderHook as renderHook };
 
 export function deferred<T>() {
   let resolve!: (value: T) => void;

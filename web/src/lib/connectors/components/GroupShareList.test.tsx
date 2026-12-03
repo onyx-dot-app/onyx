@@ -5,9 +5,8 @@ import GroupShareList from "@/lib/connectors/components/GroupShareList";
 import { Tier } from "@/lib/tiers/types";
 import { SvgUserManage } from "@opal/icons";
 
-jest.mock("@/lib/tiers/hooks", () => ({
-  ...jest.requireActual("@/lib/tiers/hooks"),
-  useTierAtLeast: () => false,
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({ tier: "community" }),
 }));
 jest.mock("@/lib/hooks", () => ({
   useUserGroups: jest.fn(),

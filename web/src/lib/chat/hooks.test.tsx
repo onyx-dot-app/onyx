@@ -763,11 +763,10 @@ describe("useJumpToLatestReason", () => {
 
   it("names a waiting approval until this client decides it", () => {
     setReply([request("a", 1), question("q", 2)]);
-    const { result, rerender } = renderHook(() => useJumpToLatestReason(true));
+    const { result } = renderHook(() => useJumpToLatestReason(true));
     expect(result.current).toBe("approval");
 
-    useToolRequestUi.getState().recordStatus("a", "approved");
-    rerender();
+    act(() => useToolRequestUi.getState().recordStatus("a", "approved"));
     expect(result.current).toBe("question");
   });
 
@@ -778,13 +777,11 @@ describe("useJumpToLatestReason", () => {
     );
     expect(result.current).toBeNull();
 
-    setReply([delta("Hello"), delta(" world")]);
-    rerender({ visible: true });
+    act(() => setReply([delta("Hello"), delta(" world")]));
     // Still streaming: the plain button stays.
     expect(result.current).toBeNull();
 
-    useChatSessionStore.getState().updateChatState(SESSION, "input");
-    rerender({ visible: true });
+    act(() => useChatSessionStore.getState().updateChatState(SESSION, "input"));
     expect(result.current).toBe("newAnswer");
 
     // Back at the end, then away again: nothing new since.

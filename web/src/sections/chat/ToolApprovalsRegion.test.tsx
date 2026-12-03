@@ -76,8 +76,8 @@ function answer(
     packets,
     toolCall: null,
     parentNodeId,
-    latestChildNodeId: nodeId + 1,
-    childrenNodeIds: [nodeId + 1],
+    latestChildNodeId: null,
+    childrenNodeIds: [],
     ...extra,
   };
 }
@@ -115,15 +115,20 @@ test("shows every waiting card of the branch, oldest response first", () => {
     question(1, null, [2]),
     // The reply ended: the server resolved its own requests and its agent
     // still waits. A request without an outcome still waits after the stop.
-    answer(2, 1, [
-      request("agent_tool", "Researcher"),
-      request("decided_tool"),
-      resolved("decided_tool"),
-      request("cancelled_tool"),
-      resolved("cancelled_tool", "cancelled"),
-      request("unresolved_tool"),
-      serverStop,
-    ]),
+    answer(
+      2,
+      1,
+      [
+        request("agent_tool", "Researcher"),
+        request("decided_tool"),
+        resolved("decided_tool"),
+        request("cancelled_tool"),
+        resolved("cancelled_tool", "cancelled"),
+        request("unresolved_tool"),
+        serverStop,
+      ],
+      { latestChildNodeId: 3, childrenNodeIds: [3] }
+    ),
     question(3, 2, [4]),
     answer(4, 3, [request("first_tool"), request("second_tool")]),
   ]);

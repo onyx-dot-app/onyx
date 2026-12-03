@@ -5,6 +5,14 @@ import AuthenticationAccountCard from "@/views/admin/connectors/AddConnectorPage
 import type { SimilarCredential } from "@/lib/credentials/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 
+jest.mock("@/lib/hooks", () => ({
+  useUserGroups: () => ({
+    data: [{ id: 1, name: "Engineering", member_count: 2 }],
+    isLoading: false,
+    error: "",
+    refreshUserGroups: jest.fn(),
+  }),
+}));
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ user: { id: "owner" }, permissions: [] }),
 }));

@@ -256,7 +256,7 @@ test("a failed read does not block the user", async () => {
 
 test("a member who cannot connect can skip the gate for the browser session", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  mockFetch({ "/api/integrations": () => [required] });
+  const fetchMock = mockFetch({ "/api/integrations": () => [required] });
 
   const { unmount } = render(<RequiredIntegrationGate />);
 
@@ -287,7 +287,11 @@ test("a member who cannot connect can skip the gate for the browser session", as
     "user-1"
   );
   unmount();
+  const calls = fetchMock.mock.calls.length;
   render(<RequiredIntegrationGate />);
+  await waitFor(() =>
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(calls)
+  );
   expect(
     screen.queryByRole("dialog", { name: copy.title })
   ).not.toBeInTheDocument();

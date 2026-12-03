@@ -1,8 +1,14 @@
 "use client";
 
 import "@opal/components/presence/styles.css";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cn, prefersReducedMotion } from "@opal/utils";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { cn, mergeRefs, prefersReducedMotion } from "@opal/utils";
 import type { ExtremaSizeVariants, WithoutStyles } from "@opal/types";
 import { heightVariants, widthVariants } from "@opal/shared";
 
@@ -180,9 +186,7 @@ function PresenceRoot({
     return () => window.clearTimeout(fallback);
   }, [phase]);
 
-  if (phase === "hidden") return null;
-
-  function advance(event: React.AnimationEvent<HTMLDivElement>) {
+  function advance(event: Pick<Event, "target" | "currentTarget">) {
     // Only this layer's own animation, not one inside the content.
     if (event.target !== event.currentTarget) return;
     if (phase === "entering") setPhase("shown");
@@ -192,14 +196,35 @@ function PresenceRoot({
     }
   }
 
+  // Reduced motion turned on mid-animation removes it without an end event.
+  // React has no prop for `animationcancel`, so it is a native listener.
+  const advanceRef = useRef(advance);
+  useLayoutEffect(() => {
+    advanceRef.current = advance;
+  });
+  const [motionElement, setMotionElement] = useState<HTMLDivElement | null>(
+    null
+  );
+  useEffect(() => {
+    if (!motionElement) return;
+    // A phase change also cancels the running animation; that cancel is not
+    // the end of the new phase's animation.
+    const onCancel = (event: AnimationEvent) => {
+      if (prefersReducedMotion()) advanceRef.current(event);
+    };
+    motionElement.addEventListener("animationcancel", onCancel);
+    return () => motionElement.removeEventListener("animationcancel", onCancel);
+  }, [motionElement]);
+  const rootRef = useMemo(() => mergeRefs(ref, setMotionElement), [ref]);
+
+  if (phase === "hidden") return null;
+
   const motionProps = {
     "data-presence-phase": phase,
     "data-presence-from": from,
     "data-presence-to": to ?? from,
     inert: phase === "leaving" || phase === "collapsing" || undefined,
     onAnimationEnd: advance,
-    // Reduced motion turned on mid-animation removes it without an end event.
-    onAnimationCancel: advance,
   };
   const rootClassName = cn(
     "opal-presence",
@@ -212,7 +237,7 @@ function PresenceRoot({
       <div
         {...props}
         {...motionProps}
-        ref={ref}
+        ref={rootRef}
         className={cn(rootClassName, "opal-presence-motion")}
       >
         {children}
@@ -239,7 +264,11 @@ function PresenceRoot({
         }
       }}
     >
-      <div {...motionProps} className="opal-presence-motion">
+      <div
+        {...motionProps}
+        ref={setMotionElement}
+        className="opal-presence-motion"
+      >
         {children}
       </div>
     </div>

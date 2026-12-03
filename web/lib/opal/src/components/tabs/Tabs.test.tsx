@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -31,7 +32,8 @@ it("allocates grid columns only for visible tabs as conditional tabs change", as
     gridTemplateColumns: "repeat(1, 1fr)",
   });
   expect(screen.getAllByRole("tab")).toHaveLength(1);
-  rerender(<ConditionalTabs showPermissions />);
+  // The new tab fires the indicator's MutationObserver, so its update runs inside act.
+  await act(async () => rerender(<ConditionalTabs showPermissions />));
   expect(screen.getByRole("tablist")).toHaveStyle({
     gridTemplateColumns: "repeat(2, 1fr)",
   });

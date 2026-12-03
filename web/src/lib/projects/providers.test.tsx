@@ -88,6 +88,15 @@ const DELETED: UserFileDeleteResult = {
   assistant_names: [],
 };
 
+// The provider loads recent files on mount; tests start with none.
+let fetchMock: jest.SpiedFunction<typeof fetch>;
+beforeEach(() => {
+  fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async () => new Response("[]", { status: 200 }));
+});
+afterEach(() => fetchMock.mockRestore());
+
 const wrapper = ({ children }: PropsWithChildren) => (
   <NextIntlClientProvider locale="en" messages={englishMessages}>
     <ProjectsProvider>{children}</ProjectsProvider>
@@ -412,12 +421,13 @@ describe("ProjectsContext attached file status polling", () => {
 
   it("polls a file attached while a finished poll refreshes recent files", async () => {
     let releaseRecentFiles: () => void = () => {};
-    const recentFiles = new Promise<Response>((resolve) => {
-      releaseRecentFiles = () => resolve(new Response("[]", { status: 200 }));
+    const recentFiles = new Promise<void>((resolve) => {
+      releaseRecentFiles = resolve;
     });
-    const fetchSpy = jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => recentFiles);
+    fetchMock.mockImplementation(async () => {
+      await recentFiles;
+      return new Response("[]", { status: 200 });
+    });
     mockGetUserFileStatuses.mockImplementation(async (ids: string[]) =>
       completedStatuses(ids)
     );
@@ -445,7 +455,6 @@ describe("ProjectsContext attached file status polling", () => {
         UserFileStatus.COMPLETED
       )
     );
-    fetchSpy.mockRestore();
   });
 
   it("polls a file attached during a status request right after it", async () => {
@@ -688,14 +697,12 @@ describe("ProjectsContext beginUpload cancel", () => {
       );
     });
     const tempId = optimisticFiles[0]?.temp_id ?? "";
-    const fetchSpy = jest
-      .spyOn(global, "fetch")
-      .mockImplementation(async (input) => {
-        if (String(input).includes("/api/user/files/recent")) {
-          calls.push("refresh");
-        }
-        return new Response("[]", { status: 200 });
-      });
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input).includes("/api/user/files/recent")) {
+        calls.push("refresh");
+      }
+      return new Response("[]", { status: 200 });
+    });
     act(() => uploadOptions.onProgress?.(1));
     act(() => cancelUpload(tempId));
 
@@ -721,7 +728,6 @@ describe("ProjectsContext beginUpload cancel", () => {
     expect(calls).toEqual([]);
     await act(async () => finishUnlink());
     await waitFor(() => expect(calls).toEqual(["unlink", "delete", "refresh"]));
-    fetchSpy.mockRestore();
     expect(result.current.allRecentFiles.map((f) => f.temp_id)).not.toContain(
       tempId
     );
@@ -783,14 +789,12 @@ describe("ProjectsContext beginUpload cancel", () => {
         status: UserFileStatus.COMPLETED,
       },
     ]);
-    const fetchSpy = jest
-      .spyOn(global, "fetch")
-      .mockImplementation(async (input) => {
-        if (String(input).includes("/api/user/files/recent")) {
-          calls.push("refresh");
-        }
-        return new Response("[]", { status: 200 });
-      });
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input).includes("/api/user/files/recent")) {
+        calls.push("refresh");
+      }
+      return new Response("[]", { status: 200 });
+    });
     act(() => uploadOptions.onProgress?.(1));
     act(() => cancelUpload(tempId));
 
@@ -825,7 +829,6 @@ describe("ProjectsContext beginUpload cancel", () => {
     expect(calls).toEqual([]);
     await act(async () => finishUnlink());
     await waitFor(() => expect(calls).toEqual(["unlink", "delete", "refresh"]));
-    fetchSpy.mockRestore();
     expect(result.current.allRecentFiles.map((f) => f.temp_id)).not.toContain(
       tempId
     );

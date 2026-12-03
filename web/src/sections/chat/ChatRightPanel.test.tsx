@@ -57,6 +57,8 @@ import {
 import { fetchChatFile } from "@/lib/chat/svc";
 import { startChatLoad } from "@/lib/chat/publishedFiles";
 import type { AppSettings } from "@/lib/settings/types";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { SWRConfig } from "swr";
 
 // Counts the panel's renders: the frame renders whenever the panel does
 const mockPanelRenders = jest.fn();
@@ -72,18 +74,10 @@ jest.mock("@/sections/chat/ChatSidePanel", () => {
   };
 });
 // The "+" menu offers the browser
-jest.mock("@/lib/settings/hooks", () => {
-  const actual = jest.requireActual<typeof import("@/lib/settings/hooks")>(
-    "@/lib/settings/hooks"
-  );
-  return {
-    ...actual,
-    useSettings: (): AppSettings => ({
-      ...actual.useSettings(),
-      chat_browser_available: true,
-    }),
-  };
-});
+jest.mock("@/lib/settings/hooks", () => ({
+  ...jest.requireActual("@/lib/settings/hooks"),
+  useSettings: () => ({ chat_browser_available: true }) as AppSettings,
+}));
 // Marks the globe and the agent icon that browser tabs show
 jest.mock("@opal/icons", () => ({
   ...jest.requireActual("@opal/icons"),
@@ -99,6 +93,12 @@ jest.mock("@/lib/chat/svc", () => ({
   ...jest.requireActual("@/lib/chat/svc"),
   fetchChatFile: jest.fn(),
 }));
+
+const INCOGNITO_AVAILABILITY = { available: true };
+// The app knows the availability, so its check renders nothing new
+const KNOWN_INCOGNITO_AVAILABILITY = {
+  fallback: { [SWR_KEYS.incognitoAvailability]: INCOGNITO_AVAILABILITY },
+};
 
 const REPORT: PublishedFile = {
   file_id: "file-1",
@@ -175,28 +175,30 @@ function Chat({
     [panelToggleSlot]
   );
   return (
-    <IncognitoProvider>
-      {incognito && <IncognitoOn />}
-      <AppWorkspaceElementsContext.Provider value={elements}>
-        <div ref={workspace} data-workspace-width={workspaceWidth}>
-          <div ref={setPanelToggleSlot} />
-          <PublishedFilesPanelContext.Provider
-            value={{ ...CHAT_FILES_PANEL, chatId: "session" }}
-          >
-            <div ref={page} data-testid="page">
-              {replies.map((files, index) => (
-                <PublishedFileCards key={index} files={files} />
-              ))}
-            </div>
-            <CurrentChatRightPanel
-              open={panelOpen && (retrieval || !sourcesOpen)}
-              sources={SOURCES}
-              hasSources
-            />
-          </PublishedFilesPanelContext.Provider>
-        </div>
-      </AppWorkspaceElementsContext.Provider>
-    </IncognitoProvider>
+    <SWRConfig value={KNOWN_INCOGNITO_AVAILABILITY}>
+      <IncognitoProvider>
+        {incognito && <IncognitoOn />}
+        <AppWorkspaceElementsContext.Provider value={elements}>
+          <div ref={workspace} data-workspace-width={workspaceWidth}>
+            <div ref={setPanelToggleSlot} />
+            <PublishedFilesPanelContext.Provider
+              value={{ ...CHAT_FILES_PANEL, chatId: "session" }}
+            >
+              <div ref={page} data-testid="page">
+                {replies.map((files, index) => (
+                  <PublishedFileCards key={index} files={files} />
+                ))}
+              </div>
+              <CurrentChatRightPanel
+                open={panelOpen && (retrieval || !sourcesOpen)}
+                sources={SOURCES}
+                hasSources
+              />
+            </PublishedFilesPanelContext.Provider>
+          </div>
+        </AppWorkspaceElementsContext.Provider>
+      </IncognitoProvider>
+    </SWRConfig>
   );
 }
 
@@ -236,12 +238,14 @@ function setReplies(replies: PublishedFile[][]) {
       parentNodeId: null,
     })
   );
-  useChatSessionStore
-    .getState()
-    .updateSessionMessageTree(
-      "session",
-      new Map(messages.map((message) => [message.nodeId, message]))
-    );
+  act(() =>
+    useChatSessionStore
+      .getState()
+      .updateSessionMessageTree(
+        "session",
+        new Map(messages.map((message) => [message.nodeId, message]))
+      )
+  );
 }
 
 /** Applies a load whose list is `listed` and whose packets publish `replies`. */
@@ -297,6 +301,12 @@ beforeEach(() => {
   // A loaded chat that is not incognito
   useChatSessionStore.getState().createSession("session", { incognito: false });
   jest.mocked(fetchChatFile).mockResolvedValue(markdownResponse());
+  // The incognito toggle's availability check
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify(INCOGNITO_AVAILABILITY))
+    );
   // The workspace's measured width
   jest
     .spyOn(HTMLElement.prototype, "getBoundingClientRect")
@@ -423,6 +433,11 @@ test("a file tab takes the name that a reload lists after a rename, also on an o
     screen.getByRole("tab", { name: "summary.md (v1 of 2)" })
   ).toBeVisible();
   expect(screen.queryByRole("tab", { name: /report\.md/ })).toBeNull();
+  // The loaded preview puts its actions in the URL bar
+  const bar = screen.getByTestId("url-bar-pill").parentElement!;
+  expect(
+    await within(bar).findByRole("link", { name: "Download" })
+  ).toBeVisible();
 });
 
 test("an open tab follows the newest version after a reload and a live publish; a pinned tab keeps its version", async () => {
@@ -570,6 +585,9 @@ test("only file tabs move, and the strip announces only real moves", async () =>
   act(() => openPublishedFileInChat(REPORT));
   update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
   act(() => openPublishedFileInChat(CHART));
+  // The loaded preview puts its actions in the URL bar
+  const bar = screen.getByTestId("url-bar-pill").parentElement!;
+  await within(bar).findByRole("link", { name: "Download" });
   const fileTabs = () => panel().tabs.filter((tab) => typeof tab === "object");
   const order = fileTabs();
   const moved = () => screen.queryByText(/^Tab moved to position/);
@@ -919,17 +937,19 @@ function Chrome({
   );
   onRender?.();
   return (
-    <IncognitoProvider>
-      <RootLayoutRightPanelSlotContext.Provider value={setSlot}>
-        <AppWorkspaceElementsContext.Provider value={elements}>
-          <div ref={workspace} data-workspace-width={1000}>
-            <div ref={setPanelToggleSlot} />
-            <div ref={page}>{children}</div>
-            <div data-testid="slot">{slot}</div>
-          </div>
-        </AppWorkspaceElementsContext.Provider>
-      </RootLayoutRightPanelSlotContext.Provider>
-    </IncognitoProvider>
+    <SWRConfig value={KNOWN_INCOGNITO_AVAILABILITY}>
+      <IncognitoProvider>
+        <RootLayoutRightPanelSlotContext.Provider value={setSlot}>
+          <AppWorkspaceElementsContext.Provider value={elements}>
+            <div ref={workspace} data-workspace-width={1000}>
+              <div ref={setPanelToggleSlot} />
+              <div ref={page}>{children}</div>
+              <div data-testid="slot">{slot}</div>
+            </div>
+          </AppWorkspaceElementsContext.Provider>
+        </RootLayoutRightPanelSlotContext.Provider>
+      </IncognitoProvider>
+    </SWRConfig>
   );
 }
 
@@ -1254,11 +1274,15 @@ test("reload in the URL bar loads the file list, keeps the open file, and is off
   const fileLoads = jest.mocked(fetchChatFile).mock.calls.length;
 
   let respond: (response: Response) => void = () => undefined;
-  const fetchPage = jest.spyOn(global, "fetch").mockReturnValue(
-    new Promise((resolve) => {
-      respond = resolve;
-    })
-  );
+  // Counts only the reload's requests
+  const fetchPage = jest
+    .spyOn(global, "fetch")
+    .mockClear()
+    .mockReturnValue(
+      new Promise((resolve) => {
+        respond = resolve;
+      })
+    );
   const reload = screen.getByRole("button", { name: "Refresh files" });
   await act(async () => reload.click());
   // It is off while the reload runs
@@ -1294,12 +1318,18 @@ test("a reload that fails says so and keeps the list", async () => {
   jest
     .spyOn(global, "fetch")
     .mockResolvedValue(new Response("", { status: 500 }));
-  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const consoleError = jest
+    .spyOn(console, "error")
+    .mockImplementation(() => undefined);
 
   const reload = screen.getByRole("button", { name: "Refresh files" });
   await act(async () => reload.click());
   expect(toastError).toHaveBeenCalledWith(
     "Could not reload the files. Try again."
+  );
+  expect(consoleError).toHaveBeenCalledWith(
+    "Failed to reload the chat's files",
+    expect.objectContaining({ sessionId: "session" })
   );
   expect(reload).toBeEnabled();
   expect(screen.getByRole("button", { name: "Open Q3 report" })).toBeVisible();
@@ -1441,9 +1471,10 @@ describe("a document's tab", () => {
     ).toBeInTheDocument();
   });
 
-  test("does not mark the listed files seen", () => {
+  test("does not mark the listed files seen", async () => {
     renderChat([[REPORT]]);
     update({ type: "openDocument", document: DOCUMENT });
+    await preview("notes.md");
     expect(panel().seenInitialized).toBe(false);
     expect(panel().seenFileIds).toEqual([]);
 

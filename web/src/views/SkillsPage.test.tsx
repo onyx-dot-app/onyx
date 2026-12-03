@@ -54,6 +54,10 @@ jest.mock("@/lib/skills/creationDraft", () => ({
     mockStageSkillCreationDraft(...args),
 }));
 
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({ plugin_sharing: true }),
+}));
+
 let mockIsManager = false;
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
@@ -70,6 +74,18 @@ jest.mock("@/sections/skills/SkillReviewRequests", () => ({
 jest.mock("@/sections/skills/SkillPublishingCard", () => ({
   __esModule: true,
   default: () => null,
+}));
+jest.mock("@/sections/skills/SkillLimitUsersBanner", () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock("@/hooks/useShareableUsers", () => ({
+  __esModule: true,
+  default: () => ({ data: [] }),
+}));
+jest.mock("@/hooks/useShareableGroups", () => ({
+  __esModule: true,
+  default: () => ({ data: [] }),
 }));
 jest.mock("@/sections/modals/SkillPreviewModal", () => ({
   __esModule: true,
