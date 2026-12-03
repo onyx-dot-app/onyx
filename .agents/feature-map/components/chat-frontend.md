@@ -380,7 +380,7 @@
   with a click or the arrow keys, reorder by drag or Alt+arrow among the
   file tabs (on a touch screen, a swipe scrolls the strip and a press and
   hold starts the drag), and closing
-  the active tab returns to the Files tab used before it, else to its
+  the active tab returns to the Files list or file tab used before it, else to its
   neighbor; with no tab left, the panel closes. Files, Sources and the
   browser close with their close buttons but cannot move, and a file tab
   cannot drop on them. File
@@ -753,7 +753,7 @@ The panel's state and its transitions are one pure module,
 list, Sources, `RIGHT_PANEL_BROWSER_TAB` and each file tab with its file),
 width, search and seen files. All tabs follow the shared tab rules
 (`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`); the history
-holds only Files tabs. The browser's pages show as tabs in the browser's
+holds only the Files list and file tabs. The browser's pages show as tabs in the browser's
 place while `tabs` holds it (`openBrowser`; `closeTab` of
 `RIGHT_PANEL_BROWSER_TAB` closes it), and `RIGHT_PANEL_BROWSER_TAB` is the
 active tab while the browser shows. The page list and the selected page come
