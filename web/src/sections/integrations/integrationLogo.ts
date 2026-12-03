@@ -134,27 +134,6 @@ const BRANDS: readonly Brand[] = [
   { icon: SvgAWS, hosts: ["amazonaws.com"], names: ["aws"] },
 ];
 
-function hostOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-
-function brandOfHost(host: string): Brand | undefined {
-  return BRANDS.find((brand) =>
-    brand.hosts.some((h) => host === h || host.endsWith(`.${h}`))
-  );
-}
-
-function brandOfName(name: string): Brand | undefined {
-  const words = ` ${name.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
-  return BRANDS.find((brand) =>
-    brand.names.some((brandName) => words.includes(` ${brandName} `))
-  );
-}
-
 interface LogoSource {
   name: string;
   shape: IntegrationShape;
@@ -166,14 +145,23 @@ interface LogoSource {
 /** The brand icon of a server host, then of a brand word in the name. */
 function brandIcon(
   name: string,
-  urls: readonly (string | null)[]
+  urls: readonly (string | null | undefined)[]
 ): IconFunctionComponent | undefined {
   for (const url of urls) {
-    const host = url ? hostOf(url) : null;
-    const brand = host ? brandOfHost(host) : undefined;
+    let host: string;
+    try {
+      host = new URL(url ?? "").hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+    const brand = BRANDS.find((b) =>
+      b.hosts.some((h) => host === h || host.endsWith(`.${h}`))
+    );
     if (brand) return brand.icon;
   }
-  return brandOfName(name)?.icon;
+  const words = ` ${name.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  return BRANDS.find((b) => b.names.some((n) => words.includes(` ${n} `)))
+    ?.icon;
 }
 
 export function integrationLogo(
@@ -184,7 +172,7 @@ export function integrationLogo(
   // With no brand, the type icon takes a tint from the skill palette.
   return (
     brandIcon(integration.name, [
-      integration.server_url ?? null,
+      integration.server_url,
       ...(integration.service_urls ?? []),
     ]) ??
     tintedIcon(

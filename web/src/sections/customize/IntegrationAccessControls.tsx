@@ -9,6 +9,7 @@ import { Section, toast } from "@opal/layouts";
 import { SvgOrganization, SvgShare, SvgUnplug } from "@opal/icons";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { integrationGroup } from "@/lib/customize/integrations";
+import { integrationHref } from "@/lib/customize/paths";
 import { connectAction } from "@/lib/integrations/connect";
 import {
   deleteUserConnection,
@@ -36,7 +37,7 @@ export function useIntegrationStateReason() {
   };
 }
 
-export function canUninstall(integration: MemberIntegration): boolean {
+function canUninstall(integration: MemberIntegration): boolean {
   const { state, installation_policy } = integration.access;
   return (
     installation_policy !== "REQUIRED" &&
@@ -44,25 +45,12 @@ export function canUninstall(integration: MemberIntegration): boolean {
   );
 }
 
-export function hasOwnConnection(integration: MemberIntegration): boolean {
+function hasOwnConnection(integration: MemberIntegration): boolean {
   const { state } = integration.status;
   return (
     integration.auth_mode === "individual" &&
     (state === "connected" || state === "needs_reconnect")
   );
-}
-
-function canDisconnect(integration: MemberIntegration): boolean {
-  return (
-    (integration.access.installation_policy === "REQUIRED" ||
-      integration.access.state === "turned_off") &&
-    hasOwnConnection(integration)
-  );
-}
-
-function canShare(integration: MemberIntegration): boolean {
-  const { can_manage, shared_with_everyone } = integration.access;
-  return can_manage && !shared_with_everyone;
 }
 
 async function uninstall(integration: MemberIntegration): Promise<void> {
@@ -74,7 +62,7 @@ export function useIntegrationChange() {
   const t = useTranslations("integrations.menu");
   const { mutate } = useSWRConfig();
   const [busy, setBusy] = useState(false);
-  async function run(change: () => Promise<void>) {
+  async function run<T>(change: () => Promise<T>) {
     setBusy(true);
     try {
       await change();
@@ -94,14 +82,20 @@ interface IntegrationMenuProps {
   integration: MemberIntegration;
 }
 
-export function IntegrationMenu({ integration }: IntegrationMenuProps) {
+function IntegrationMenu({ integration }: IntegrationMenuProps) {
   const t = useTranslations("integrations.menu");
   const { mutate } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const [sharing, setSharing] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const change = useIntegrationChange();
-  if (!canDisconnect(integration) && !canShare(integration)) return null;
+  const { access } = integration;
+  const disconnect =
+    (access.installation_policy === "REQUIRED" ||
+      access.state === "turned_off") &&
+    hasOwnConnection(integration);
+  const share = access.can_manage && !access.shared_with_everyone;
+  if (!disconnect && !share) return null;
 
   async function publish() {
     setPublishing(false);
@@ -120,7 +114,7 @@ export function IntegrationMenu({ integration }: IntegrationMenuProps) {
   }
 
   const items: DropdownMenuItem[] = [
-    ...(canDisconnect(integration)
+    ...(disconnect
       ? [
           {
             kind: "action" as const,
@@ -129,13 +123,11 @@ export function IntegrationMenu({ integration }: IntegrationMenuProps) {
             title: t("disconnect"),
             disabled: change.busy,
             onSelect: () =>
-              void change.run(async () => {
-                await deleteUserConnection(integration.id);
-              }),
+              void change.run(() => deleteUserConnection(integration.id)),
           },
         ]
       : []),
-    ...(canShare(integration)
+    ...(share
       ? [
           {
             kind: "action" as const,
@@ -189,7 +181,7 @@ interface InstallButtonProps {
   returnPath: string;
 }
 
-export function InstallButton({ integration, returnPath }: InstallButtonProps) {
+function InstallButton({ integration, returnPath }: InstallButtonProps) {
   const t = useTranslations("integrations.menu");
   const change = useIntegrationChange();
   const label = {
@@ -214,9 +206,7 @@ export function InstallButton({ integration, returnPath }: InstallButtonProps) {
         }}
         onConnectFailed={() =>
           installedByAttempt.current
-            ? change.run(async () => {
-                await setIntegrationEnabled(integration.id, false);
-              })
+            ? change.run(() => setIntegrationEnabled(integration.id, false))
             : undefined
         }
       />
@@ -228,28 +218,41 @@ export function InstallButton({ integration, returnPath }: InstallButtonProps) {
       disabled={change.busy}
       ariaLabel={label.ariaLabel}
       onClick={() =>
-        void change.run(async () => {
-          await setIntegrationEnabled(integration.id, true);
-        })
+        void change.run(() => setIntegrationEnabled(integration.id, true))
       }
     />
   );
 }
 
-interface UninstallButtonProps {
+interface IntegrationActionsProps {
   integration: MemberIntegration;
 }
 
-export function UninstallButton({ integration }: UninstallButtonProps) {
+/** Install, Uninstall and the menu of an integration's page. */
+export function IntegrationActions({ integration }: IntegrationActionsProps) {
   const t = useTranslations("integrations.menu");
   const change = useIntegrationChange();
+  const group = integrationGroup(integration);
   return (
-    <InstallToggleButton
-      installed
-      disabled={change.busy}
-      ariaLabel={t("toggle.offLabel", { name: integration.name })}
-      onClick={() => void change.run(() => uninstall(integration))}
-    />
+    <>
+      {group === "available" && (
+        <InstallButton
+          integration={integration}
+          returnPath={integrationHref(integration.id)}
+        />
+      )}
+      {/* An expired sign-in keeps Uninstall beside Install. */}
+      {(group === "on" || hasOwnConnection(integration)) &&
+        canUninstall(integration) && (
+          <InstallToggleButton
+            installed
+            disabled={change.busy}
+            ariaLabel={t("toggle.offLabel", { name: integration.name })}
+            onClick={() => void change.run(() => uninstall(integration))}
+          />
+        )}
+      <IntegrationMenu integration={integration} />
+    </>
   );
 }
 
@@ -261,10 +264,19 @@ export function AccessMode({ integration }: AccessModeProps) {
   const t = useTranslations("integrations.accessMode");
   const mode = integration.auth_mode;
   if (mode === "none") return t("none");
+  return <DottedTip tip={t(`${mode}.tooltip`)}>{t(`${mode}.label`)}</DottedTip>;
+}
+
+interface DottedTipProps {
+  tip: string;
+  children: React.ReactNode;
+}
+
+function DottedTip({ tip, children }: DottedTipProps) {
   return (
-    <Tooltip tooltip={t(`${mode}.tooltip`)} side="top">
+    <Tooltip tooltip={tip} side="top">
       <span className="underline decoration-dotted underline-offset-2">
-        {t(`${mode}.label`)}
+        {children}
       </span>
     </Tooltip>
   );
@@ -289,11 +301,9 @@ export function IntegrationStatus({ integration }: IntegrationStatusProps) {
       {auth_mode !== "none" &&
         t.rich(`using.${auth_mode}.label`, {
           access: (chunks) => (
-            <Tooltip tooltip={t(`using.${auth_mode}.tooltip`)} side="top">
-              <span className="underline decoration-dotted underline-offset-2">
-                {chunks}
-              </span>
-            </Tooltip>
+            <DottedTip tip={t(`using.${auth_mode}.tooltip`)}>
+              {chunks}
+            </DottedTip>
           ),
         })}
     </>

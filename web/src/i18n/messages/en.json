@@ -16352,13 +16352,10 @@
           "notUsed": "Not used in Onyx"
         },
         "skills": {
-          "off": "Off",
-          "invalid": "Not valid",
           "readAriaLabel": "Read the {name} skill",
           "readFailed": "Could not read this skill.",
           "noInstructions": "This skill has no instructions.",
           "kind": "Skill",
-          "backTo": "Back to {name}",
           "sourceUploaded": "Part of {plugin} · Uploaded plugin",
           "sourceSynced": "Part of {plugin} · Synced from GitHub",
           "editUploaded": "Part of {plugin}. To change it, upload a new version of {plugin}.",

@@ -34,14 +34,7 @@ import {
   type CreatePageChrome,
 } from "@/sections/customize/CustomizePanel";
 
-interface SourceFields {
-  repository: string;
-  folder: string;
-  ref: string;
-}
-
 interface AddMarketplaceFormProps {
-  /** Cancel, back to where the form opened from. */
   onClose: () => void;
   onAdded: (marketplace: MarketplaceDetail) => void;
   page: CreatePageChrome;
@@ -60,11 +53,7 @@ export function AddMarketplaceForm({
   const policyOptions = usePolicyOptions({
     levels: MARKETPLACE_DEFAULT_POLICIES,
   });
-  const [fields, setFields] = useState<SourceFields>({
-    repository: "",
-    folder: "",
-    ref: "",
-  });
+  const [fields, setFields] = useState({ repository: "", folder: "", ref: "" });
   const [scope, setScope] = useState<MarketplaceScope>("personal");
   const [policy, setPolicy] = useState<MarketplaceDefaultPolicy>("AVAILABLE");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -76,29 +65,36 @@ export function AddMarketplaceForm({
     errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
 
-  async function resolve() {
-    setBusy("preview");
+  async function run(
+    next: "preview" | "add",
+    failure: string,
+    call: () => Promise<void>
+  ) {
+    setBusy(next);
     setError(null);
     try {
+      await call();
+    } catch (caught) {
+      setError(copy.describeError(caught, failure));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const resolve = () =>
+    run("preview", t("previewFailed"), async () =>
       setPreview(
         await previewMarketplace({
           repository: fields.repository.trim(),
           folder: fields.folder.trim() || null,
           ref: fields.ref.trim() || null,
         })
-      );
-    } catch (caught) {
-      setError(copy.describeError(caught, t("previewFailed")));
-    } finally {
-      setBusy(null);
-    }
-  }
+      )
+    );
 
-  async function add(resolved: Preview) {
-    setBusy("add");
-    setError(null);
+  const add = (resolved: Preview) => {
     const company = isGlobalHolder && scope === "company";
-    try {
+    return run("add", t("addFailed"), async () =>
       onAdded(
         await createMarketplace({
           repository: resolved.repository,
@@ -108,24 +104,35 @@ export function AddMarketplaceForm({
           name: resolved.name,
           default_installation_policy: company ? policy : null,
         })
-      );
-    } catch (caught) {
-      setError(copy.describeError(caught, t("addFailed")));
-    } finally {
-      setBusy(null);
-    }
-  }
+      )
+    );
+  };
 
   const disabled = busy !== null;
-  const chosenScope = isGlobalHolder ? scope : "personal";
-  const duplicate = !preview
-    ? null
-    : preview.added_company
-      ? t("duplicate.company")
-      : preview.added_personal && chosenScope === "personal"
-        ? t("duplicate.personal")
-        : null;
-  const inputVariant = disabled ? "disabled" : "primary";
+  const duplicate = preview?.added_company
+    ? t("duplicate.company")
+    : preview?.added_personal && !(isGlobalHolder && scope === "company")
+      ? t("duplicate.personal")
+      : null;
+
+  const sourceField = (key: "repository" | "folder" | "ref") => (
+    <InputVertical
+      withLabel
+      title={t(`${key}.title`)}
+      suffix={key === "repository" ? undefined : "optional"}
+      description={t(`${key}.description`)}
+    >
+      <InputTypeIn
+        aria-label={t(`${key}.title`)}
+        placeholder={t(`${key}.placeholder`)}
+        value={fields[key]}
+        variant={disabled ? "disabled" : "primary"}
+        onChange={(event) =>
+          setFields({ ...fields, [key]: event.target.value })
+        }
+      />
+    </InputVertical>
+  );
 
   return (
     <CreatePage
@@ -148,18 +155,29 @@ export function AddMarketplaceForm({
                 </Text>
               </Section>
             )}
-            {preview ? (
+            {!preview ? (
+              <Card padding={2}>
+                <Section gap={3} alignItems="stretch" height="auto">
+                  {sourceField("repository")}
+                  <Collapsible title={t("advanced")} defaultOpen={false}>
+                    <Section gap={3} alignItems="stretch" height="auto">
+                      {sourceField("folder")}
+                      {sourceField("ref")}
+                    </Section>
+                  </Collapsible>
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {t("privateNote")}
+                  </Text>
+                </Section>
+              </Card>
+            ) : (
               <>
                 {isGlobalHolder && preview.status === "complete" && (
                   <Card padding={2}>
                     <Section gap={3} alignItems="stretch" height="auto">
                       <InputVertical
                         title={t("scope.title")}
-                        description={
-                          scope === "company"
-                            ? t("scope.companyDescription")
-                            : t("scope.personalDescription")
-                        }
+                        description={t(`scope.${scope}Description`)}
                       >
                         <InputSingleSelect
                           placeholder={t("scope.title")}
@@ -208,111 +226,46 @@ export function AddMarketplaceForm({
                 )}
                 <MarketplacePreview preview={preview} />
               </>
-            ) : (
-              <Card padding={2}>
-                <Section gap={3} alignItems="stretch" height="auto">
-                  <InputVertical
-                    withLabel
-                    title={t("repository.title")}
-                    description={t("repository.description")}
-                  >
-                    <InputTypeIn
-                      aria-label={t("repository.title")}
-                      placeholder={t("repository.placeholder")}
-                      value={fields.repository}
-                      variant={inputVariant}
-                      onChange={(event) =>
-                        setFields({ ...fields, repository: event.target.value })
-                      }
-                    />
-                  </InputVertical>
-                  <Collapsible title={t("advanced")} defaultOpen={false}>
-                    <Section gap={3} alignItems="stretch" height="auto">
-                      <InputVertical
-                        withLabel
-                        title={t("folder.title")}
-                        suffix="optional"
-                        description={t("folder.description")}
-                      >
-                        <InputTypeIn
-                          aria-label={t("folder.title")}
-                          placeholder={t("folder.placeholder")}
-                          value={fields.folder}
-                          variant={inputVariant}
-                          onChange={(event) =>
-                            setFields({ ...fields, folder: event.target.value })
-                          }
-                        />
-                      </InputVertical>
-                      <InputVertical
-                        withLabel
-                        title={t("ref.title")}
-                        suffix="optional"
-                        description={t("ref.description")}
-                      >
-                        <InputTypeIn
-                          aria-label={t("ref.title")}
-                          placeholder={t("ref.placeholder")}
-                          value={fields.ref}
-                          variant={inputVariant}
-                          onChange={(event) =>
-                            setFields({ ...fields, ref: event.target.value })
-                          }
-                        />
-                      </InputVertical>
-                    </Section>
-                  </Collapsible>
-                  <Text as="p" font="secondary-body" color="text-03">
-                    {t("privateNote")}
-                  </Text>
-                </Section>
-              </Card>
             )}
           </>
         ),
-        footer: (
+        footer: !preview ? (
           <>
-            {preview ? (
-              <>
-                <Button
-                  prominence="secondary"
-                  icon={SvgArrowLeft}
-                  disabled={disabled}
-                  onClick={() => {
-                    setPreview(null);
-                    setError(null);
-                  }}
-                >
-                  {t("back")}
-                </Button>
-                <Button
-                  disabled={
-                    disabled ||
-                    preview.status !== "complete" ||
-                    duplicate !== null
-                  }
-                  onClick={() => void add(preview)}
-                >
-                  {busy === "add" ? t("adding") : t("submit")}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  prominence="secondary"
-                  disabled={disabled}
-                  onClick={onClose}
-                >
-                  {t("cancel")}
-                </Button>
-                <Button
-                  disabled={disabled || fields.repository.trim() === ""}
-                  onClick={() => void resolve()}
-                >
-                  {busy === "preview" ? t("previewing") : t("continue")}
-                </Button>
-              </>
-            )}
+            <Button
+              prominence="secondary"
+              disabled={disabled}
+              onClick={onClose}
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              disabled={disabled || fields.repository.trim() === ""}
+              onClick={() => void resolve()}
+            >
+              {busy === "preview" ? t("previewing") : t("continue")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              prominence="secondary"
+              icon={SvgArrowLeft}
+              disabled={disabled}
+              onClick={() => {
+                setPreview(null);
+                setError(null);
+              }}
+            >
+              {t("back")}
+            </Button>
+            <Button
+              disabled={
+                disabled || preview.status !== "complete" || duplicate !== null
+              }
+              onClick={() => void add(preview)}
+            >
+              {busy === "add" ? t("adding") : t("submit")}
+            </Button>
           </>
         ),
       }}

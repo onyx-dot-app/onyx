@@ -2,30 +2,22 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Button, Fold, Text } from "@opal/components";
+import { Button, Fold, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgChevronDown, SvgChevronRight, SvgPlug } from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { integrationGroup } from "@/lib/customize/integrations";
-import { integrationHref } from "@/lib/customize/paths";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
-import {
-  FactsCard,
-  type DetailFact,
-} from "@/sections/customize/CustomizeDetailLayout";
+import { FactsCard } from "@/sections/customize/CustomizeDetailLayout";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
   AccessMode,
-  canUninstall,
-  hasOwnConnection,
-  InstallButton,
-  IntegrationMenu,
+  IntegrationActions,
   IntegrationStatus,
-  UninstallButton,
   useIntegrationStateReason,
 } from "@/sections/customize/IntegrationAccessControls";
 import AlwaysAllowList from "@/sections/plugins/AlwaysAllowList";
@@ -60,53 +52,21 @@ export default function CustomizeIntegrationPage({
       status={
         integration && <IntegrationPanelStatus integration={integration} />
       }
-      actions={integration && <MainAction integration={integration} />}
+      actions={integration && <IntegrationActions integration={integration} />}
     >
       {integration && <IntegrationPanelBody integration={integration} />}
     </CustomizePanel>
   );
 }
 
-interface MainActionProps {
+interface IntegrationPanelProps {
   integration: MemberIntegration;
 }
 
-function MainAction({ integration }: MainActionProps) {
-  const group = integrationGroup(integration);
-  const returnPath = integrationHref(integration.id);
-  return (
-    <>
-      {group === "available" && (
-        <InstallButton integration={integration} returnPath={returnPath} />
-      )}
-      {/* An expired sign-in keeps Uninstall beside Install. */}
-      {(group === "on" || hasOwnConnection(integration)) &&
-        canUninstall(integration) && (
-          <UninstallButton integration={integration} />
-        )}
-      <IntegrationMenu integration={integration} />
-    </>
-  );
-}
-
-interface IntegrationPanelBodyProps {
-  integration: MemberIntegration;
-}
-
-function IntegrationPanelBody({ integration }: IntegrationPanelBodyProps) {
+function IntegrationPanelBody({ integration }: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
   const labels = useIntegrationLabels();
-  const facts: DetailFact[] = [
-    { label: t("overview.type"), value: labels.shape(integration) },
-    {
-      label: t("overview.signIn"),
-      value: richNodes(<AccessMode integration={integration} />),
-    },
-    {
-      label: t("overview.owner"),
-      value: integration.access.owner_email ?? t("overview.organization"),
-    },
-  ];
+  const [advanced, setAdvanced] = useState(false);
 
   return (
     <>
@@ -114,16 +74,40 @@ function IntegrationPanelBody({ integration }: IntegrationPanelBodyProps) {
         <AlwaysAllowList integrationId={integration.id} />
       )}
       <UsedByPlugins integrationId={integration.id} panel="customize" />
-      <AdvancedSection facts={facts} />
+      <Section gap={2} alignItems="stretch" height="auto">
+        <Section alignItems="start" height="auto">
+          <Button
+            size="sm"
+            prominence="tertiary"
+            icon={advanced ? SvgChevronDown : SvgChevronRight}
+            aria-expanded={advanced}
+            onClick={() => setAdvanced(!advanced)}
+          >
+            {t("advanced")}
+          </Button>
+        </Section>
+        <Fold open={advanced}>
+          <FactsCard
+            facts={[
+              { label: t("overview.type"), value: labels.shape(integration) },
+              {
+                label: t("overview.signIn"),
+                value: richNodes(<AccessMode integration={integration} />),
+              },
+              {
+                label: t("overview.owner"),
+                value:
+                  integration.access.owner_email ?? t("overview.organization"),
+              },
+            ]}
+          />
+        </Fold>
+      </Section>
     </>
   );
 }
 
-interface IntegrationPanelStatusProps {
-  integration: MemberIntegration;
-}
-
-function IntegrationPanelStatus({ integration }: IntegrationPanelStatusProps) {
+function IntegrationPanelStatus({ integration }: IntegrationPanelProps) {
   const stateReason = useIntegrationStateReason();
   const reason =
     stateReason(integration) ??
@@ -146,33 +130,6 @@ function IntegrationPanelStatus({ integration }: IntegrationPanelStatusProps) {
           {reason}
         </Text>
       )}
-    </Section>
-  );
-}
-
-interface AdvancedSectionProps {
-  facts: DetailFact[];
-}
-
-function AdvancedSection({ facts }: AdvancedSectionProps) {
-  const t = useTranslations("customize.integrationPage");
-  const [open, setOpen] = useState(false);
-  return (
-    <Section gap={2} alignItems="stretch" height="auto">
-      <Section alignItems="start" height="auto">
-        <Button
-          size="sm"
-          prominence="tertiary"
-          icon={open ? SvgChevronDown : SvgChevronRight}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {t("advanced")}
-        </Button>
-      </Section>
-      <Fold open={open}>
-        <FactsCard facts={facts} />
-      </Fold>
     </Section>
   );
 }

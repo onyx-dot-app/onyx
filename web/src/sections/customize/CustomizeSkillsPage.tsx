@@ -52,10 +52,6 @@ const CATALOG_GROUPS: SkillGroup[] = [
   ),
 ];
 
-function catalogGroup(group: SkillGroup): SkillGroup {
-  return group === "organization" ? "shared" : group;
-}
-
 export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
   const skillCopy = useTranslations("skills");
@@ -93,14 +89,6 @@ export default function CustomizeSkillsPage() {
     ];
   }, [data, userId, chatBuiltInIds, query, locale]);
   const catalogCopy = useTranslations("customize.catalog");
-  function marketplaceSource(skill: Skill): string {
-    return skill.marketplace
-      ? t("source.marketplace", {
-          name: skill.marketplace.name,
-          scope: skill.marketplace.personal ? "personal" : "company",
-        })
-      : t("groups.marketplace");
-  }
   function skillCard(skill: Skill, group: SkillGroup): CatalogCard {
     return {
       id: skill.id,
@@ -112,7 +100,12 @@ export default function CustomizeSkillsPage() {
         ? nameInUseCopy(skill.name_in_use)
         : group === "marketplace"
           ? t("subtitle", {
-              source: marketplaceSource(skill),
+              source: skill.marketplace
+                ? t("source.marketplace", {
+                    name: skill.marketplace.name,
+                    scope: skill.marketplace.personal ? "personal" : "company",
+                  })
+                : t("groups.marketplace"),
               description: skill.description,
             })
           : skill.description,
@@ -153,7 +146,9 @@ export default function CustomizeSkillsPage() {
   // first source after All.
   const available: CatalogGroup[] = CATALOG_GROUPS.map((source) => ({
     title: groupTitle(source),
-    items: SKILL_GROUPS.filter((group) => catalogGroup(group) === source)
+    items: SKILL_GROUPS.filter(
+      (group) => (group === "organization" ? "shared" : group) === source
+    )
       .flatMap((group) => notInstalled?.[group] ?? [])
       .map((item): CatalogCard => {
         // A plugin's skill installs the whole plugin.

@@ -91,7 +91,7 @@
   subscription and passes it down, because each subscription refreshes the
   skill lists on a sync change. The table has failed syncs above it with the
   error (the Sync cell shows only the state and the time), a row menu
-  (`sections/marketplaces/MarketplaceActions.tsx`: Sync now, Default Access,
+  (`sections/marketplaces/MarketplacesTable.tsx:useMarketplaceActions`: Sync now, Default Access,
   Replace login, Uninstall, which names the plugins it uninstalls). Members see
   company marketplaces read-only (`can_manage` false: no row menu, no Sync
   now). The confirm step asks for the type before the entries and lists ready
@@ -130,8 +130,8 @@
   organization-wide `MANAGE_PLUGINS`; a group manager cannot set one. The
   share dialog (Google Drive's layout: the add field, People with access with
   the owner first, then General access) shows each group setting on the
-  group's row for those holders (`GroupPolicySelect` in
-  `web/src/sections/modals/skills/SkillGroupAccess.tsx`); a group with a
+  group's row for those holders
+  (`web/src/sections/modals/skills/ShareSkillModal.tsx`); a group with a
   setting and no share is a "Group setting only" row, and Not available on a
   shared group removes its share. The dialog keeps one list of group
   settings; each row's share comes from the share draft

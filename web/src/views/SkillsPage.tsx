@@ -5,9 +5,8 @@ import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
 import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import { Button, MessageCard, Dropdown } from "@opal/components";
-import { IllustrationContent, Section, toast } from "@opal/layouts";
+import { IllustrationContent, Section } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgEdit, SvgPlus, SvgUploadCloud } from "@opal/icons";
 import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
@@ -25,9 +24,8 @@ import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 import SkillLimitUsersBanner from "@/sections/skills/SkillLimitUsersBanner";
 import SkillPublishingCard from "@/sections/skills/SkillPublishingCard";
 import type { CustomSkill } from "@/lib/skills/types";
-import { refreshSkillListsChecked } from "@/lib/skills/cache";
 import { useSettings } from "@/lib/settings/hooks";
-import { usePluginEnablement } from "@/lib/skills/hooks";
+import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
 import {
   adminSkillHref,
   pluginSkillHref,
@@ -46,12 +44,7 @@ export default function AdminSkillsPage() {
   const { appName } = useSettings();
   const navigation = useNavigation();
   const { data, error, isLoading, refresh } = useUserSkills();
-  const { mutate, cache } = useSWRConfig();
-  function revalidateSkills() {
-    return refreshSkillListsChecked(mutate, cache).then((ok) => {
-      if (!ok) toast.error(t("page.toasts.listRefreshFailed"));
-    });
-  }
+  const revalidateSkills = useRefreshPluginLists();
   const [searchQuery, setSearchQuery] = useState("");
   const [libraryOnly, setLibraryOnly] = useState(false);
   const [shareTarget, setShareTarget] = useState<CustomSkill | null>(null);
@@ -136,8 +129,7 @@ export default function AdminSkillsPage() {
   });
 
   // A skill and the create pages are subpages in place of the list.
-  if (creating)
-    return <SkillCreatePages onImported={() => void revalidateSkills()} />;
+  if (creating) return <SkillCreatePages onImported={revalidateSkills} />;
   if (openId)
     return <CustomizeSkillPage key={openId} skillId={openId} from="admin" />;
 
@@ -189,7 +181,7 @@ export default function AdminSkillsPage() {
     >
       {canManageOrgSkills && <SkillLimitUsersBanner />}
       {canManageOrgSkills && (
-        <SkillReviewRequests onReviewed={() => void revalidateSkills()} />
+        <SkillReviewRequests onReviewed={revalidateSkills} />
       )}
       {bulk.failures}
 
@@ -270,7 +262,7 @@ export default function AdminSkillsPage() {
           fallbackTitle={shareTarget.name}
           open
           onClose={() => setShareTarget(null)}
-          onSaved={() => void revalidateSkills()}
+          onSaved={revalidateSkills}
         />
       )}
     </AdminListLayout>

@@ -43,8 +43,6 @@ export function SearchableTable<TData>({
 }: SearchableTableProps<TData>) {
   return (
     <Section gap={0} alignItems="stretch" height="auto">
-      {/* The bar is the table's own header: the summary at the start;
-            a quiet search, the filters and the actions at the end. */}
       <Section
         flexDirection="row"
         justifyContent="between"

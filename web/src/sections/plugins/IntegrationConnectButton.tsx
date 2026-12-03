@@ -26,9 +26,8 @@ interface IntegrationConnectButtonProps {
   /** False: no Connect or Reconnect, and a broken connection offers Disconnect. */
   allowConnect?: boolean;
   onConnected?: () => void;
-  /** Called when a connect attempt fails or is abandoned. */
-  /** The button stays busy until a returned promise settles, so a retry
-   * cannot start before the rollback ends. */
+  /** Called when a connect attempt fails or is abandoned. The button stays
+   * busy until a returned promise settles. */
   onConnectFailed?: () => void | Promise<void>;
   /** Called before a blocked popup moves the sign-in to this tab. */
   onRedirect?: () => void;

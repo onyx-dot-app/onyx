@@ -16352,13 +16352,10 @@
           "notUsed": "Onyx では使用しない部分"
         },
         "skills": {
-          "off": "オフ",
-          "invalid": "無効",
           "readAriaLabel": "スキル {name} を読む",
           "readFailed": "このスキルを読み込めませんでした。",
           "noInstructions": "このスキルには手順がありません。",
           "kind": "スキル",
-          "backTo": "{name} に戻る",
           "sourceUploaded": "{plugin} の一部 · アップロードしたプラグイン",
           "sourceSynced": "{plugin} の一部 · GitHub から同期",
           "editUploaded": "{plugin} の一部です。変更するには、{plugin} の新しいバージョンをアップロードしてください。",

@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-
 import { useTranslations } from "next-intl";
 import {
   Text,
@@ -10,7 +9,6 @@ import {
 } from "@opal/components";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
-import { Content, Section } from "@opal/layouts";
 import { SvgArrowUpRight, SvgShare, SvgXCircle } from "@opal/icons";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import useScreenSize from "@/hooks/useScreenSize";

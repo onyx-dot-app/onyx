@@ -16,7 +16,6 @@ interface CustomizeLayoutProps {
   query?: string;
   onQueryChange?: (query: string) => void;
   controls?: ReactNode;
-  /** The page icon above the title, as on the other admin pages. */
   icon?: IconFunctionComponent;
   loading?: boolean;
   error?: string | false;
@@ -52,19 +51,17 @@ export default function CustomizeLayout({
         description={description}
         stackActionsOnMobile
         actions={[
-          ...(onQueryChange
-            ? [
-                <Section key="search" height="auto" basis={16}>
-                  <InputTypeIn
-                    icon="search"
-                    value={query}
-                    placeholder={t("search")}
-                    aria-label={t("search")}
-                    onChange={(event) => onQueryChange(event.target.value)}
-                  />
-                </Section>,
-              ]
-            : []),
+          onQueryChange && (
+            <Section key="search" height="auto" basis={16}>
+              <InputTypeIn
+                icon="search"
+                value={query}
+                placeholder={t("search")}
+                aria-label={t("search")}
+                onChange={(event) => onQueryChange(event.target.value)}
+              />
+            </Section>
+          ),
           <Section
             key="controls"
             flexDirection="row"

@@ -26,13 +26,8 @@ import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
 import { SvgChevronRight, SvgFilter, SvgPlus, SvgSettings } from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { useNavigation, usePathname } from "@opal/navigation";
-import {
-  customizeTabHref,
-  installedHref,
-  type CustomizeTab,
-} from "@/lib/customize/paths";
+import { customizeTabHref, type CustomizeTab } from "@/lib/customize/paths";
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import MoreMenu from "@/sections/customize/MoreMenu";
 
@@ -84,22 +79,41 @@ export function CustomizeGroup({ title, children }: CustomizeGroupProps) {
   );
 }
 
-interface CatalogPillsProps<T extends string> {
-  value: T;
-  options: { value: T; title: string }[];
-  onChange: (value: T) => void;
+const ALL_TAB = "__all";
+const INSTALLED_TAB = "__installed";
+
+interface CatalogPillsProps {
+  /** The open source; null for All. */
+  value: string | null;
+  /** The pills after All. */
+  sources: { value: string; title: string }[];
+  onChange: (value: string | null) => void;
+  /** The title of a last pill, selected, for the `/installed` view. */
+  installed?: string;
   /** Shown after the pills, such as a link to manage the sources. */
   trailing?: ReactNode;
 }
 
-/** The sources of a catalog, as large pills under the page title. */
-function CatalogPills<T extends string>({
+/** All and the sources of a catalog, as large pills under the page title. */
+function CatalogPills({
   value,
-  options,
+  sources,
   onChange,
+  installed,
   trailing,
-}: CatalogPillsProps<T>) {
+}: CatalogPillsProps) {
+  const t = useTranslations("customize.catalog");
   const scroller = useRef<HTMLDivElement>(null);
+  // With one source there is nothing to pick; the trailing control still
+  // shows.
+  const options =
+    sources.length > 0 || installed
+      ? [
+          { value: ALL_TAB, title: t("all") },
+          ...sources,
+          ...(installed ? [{ value: INSTALLED_TAB, title: installed }] : []),
+        ]
+      : [];
   // Pills cut off at the right edge fade out, so the row reads as one that
   // scrolls.
   const [moreRight, setMoreRight] = useState(false);
@@ -119,12 +133,11 @@ function CatalogPills<T extends string>({
       observer.disconnect();
     };
   }, [options.length]);
-  const showPills = options.length >= 2;
-  if (!showPills && !trailing) return null;
+  if (options.length === 0 && !trailing) return null;
+  const selected = installed ? INSTALLED_TAB : (value ?? ALL_TAB);
   return (
     <Section flexDirection="row" alignItems="center" height="auto" gap={1}>
-      {/* The pills scroll sideways when they overflow; the trailing
-          control stays at the right edge. */}
+      {/* The pills scroll sideways; the trailing control stays at the end. */}
       <div
         ref={scroller}
         className="min-w-0 grow basis-0 overflow-x-auto no-scrollbar"
@@ -144,9 +157,7 @@ function CatalogPills<T extends string>({
           height="auto"
           gap={0.5}
         >
-          {/* With one source there is nothing to pick; the trailing
-              control still shows. */}
-          {(showPills ? options : []).map((option) => (
+          {options.map((option) => (
             <Section
               key={option.value}
               width="fit"
@@ -157,8 +168,11 @@ function CatalogPills<T extends string>({
                 size="lg"
                 rounding="full"
                 variant="select-heavy"
-                state={option.value === value ? "selected" : "empty"}
-                onClick={() => onChange(option.value)}
+                state={option.value === selected ? "selected" : "empty"}
+                onClick={() => {
+                  if (option.value !== INSTALLED_TAB)
+                    onChange(option.value === ALL_TAB ? null : option.value);
+                }}
               >
                 {option.title}
               </SelectButton>
@@ -175,107 +189,8 @@ function CatalogPills<T extends string>({
   );
 }
 
-/** Items a section shows before its title link opens the rest. */
+/** Items a source shows under All before its title link opens the rest. */
 const SECTION_PREVIEW = 9;
-
-interface CatalogSectionProps {
-  /** With `onOpen`, the title links to the full section, and the section
-   * shows only its first rows. */
-  title?: string;
-  onOpen?: () => void;
-  children: ReactNode;
-}
-
-/** One source of a catalog: its title, then its items in three columns. */
-function CatalogSection({ title, onOpen, children }: CatalogSectionProps) {
-  return (
-    <Section
-      gap={2}
-      alignItems="stretch"
-      height="auto"
-      role={title ? "region" : undefined}
-      aria-label={title}
-    >
-      {title &&
-        (onOpen ? (
-          <Section flexDirection="row" justifyContent="start" height="auto">
-            <TextButton font="heading-section" onClick={onOpen}>
-              {richNodes(
-                <>
-                  {title}
-                  <SvgChevronRight size={16} className="inline ms-1" />
-                </>
-              )}
-            </TextButton>
-          </Section>
-        ) : (
-          <Text as="h2" font="heading-section" color="text-03">
-            {title}
-          </Text>
-        ))}
-      <CardGrid columns="one-to-three" gap={3}>
-        {onOpen
-          ? Children.toArray(children).slice(0, SECTION_PREVIEW)
-          : children}
-      </CardGrid>
-    </Section>
-  );
-}
-
-const ALL_TAB = "__all";
-const INSTALLED_TAB = "__installed";
-
-interface CatalogTabsProps<T extends string> {
-  tab: CustomizeTab;
-  /** The open source; null for All. */
-  value: T | null;
-  sources: { value: T; title: string }[];
-  onChange: (value: T | null) => void;
-  installedCount: number;
-  trailing?: ReactNode;
-}
-
-/** The pills of a catalog: All and each source; on `/installed`, also the
- * selected Installed pill. */
-function CatalogTabs<T extends string>({
-  tab,
-  value,
-  sources,
-  onChange,
-  installedCount,
-  trailing,
-}: CatalogTabsProps<T>) {
-  const t = useTranslations("customize");
-  const navigation = useNavigation();
-  const installed = usePathname().endsWith("/installed");
-  type Tab = T | typeof ALL_TAB | typeof INSTALLED_TAB;
-  // The Installed view opens from View all in the sidebar; there its pill
-  // shows where the user is.
-  const options: { value: Tab; title: string }[] = [
-    { value: ALL_TAB, title: t("catalog.all") },
-    ...sources,
-  ];
-  if (installed)
-    options.push({
-      value: INSTALLED_TAB,
-      title: t("installed.link", { count: installedCount }),
-    });
-  return (
-    <CatalogPills<Tab>
-      value={installed ? INSTALLED_TAB : (value ?? ALL_TAB)}
-      trailing={trailing}
-      options={options}
-      onChange={(next) => {
-        if (next === INSTALLED_TAB) {
-          navigation.go(installedHref(tab));
-          return;
-        }
-        onChange(next === ALL_TAB ? null : next);
-        if (installed) navigation.go(customizeTabHref(tab));
-      }}
-    />
-  );
-}
 
 interface CatalogItemProps {
   icon: IconFunctionComponent;
@@ -435,7 +350,9 @@ export function CustomizeCatalog({
   const filter = groups.some((group) => group.title === chosenFilter)
     ? chosenFilter
     : "all";
-  const card = (item: CatalogCard) => <CatalogItem key={item.id} {...item} />;
+  const shownGroups = showInstalled
+    ? groups.filter((group) => filter === "all" || group.title === filter)
+    : sources.filter((group) => source === null || group.title === source);
   return (
     <CustomizeLayout
       tab={tab}
@@ -444,12 +361,22 @@ export function CustomizeCatalog({
       loading={loading}
       error={error}
       headerChildren={
-        <CatalogTabs
-          tab={tab}
+        <CatalogPills
           value={source}
           sources={sources.map(({ title }) => ({ value: title, title }))}
-          onChange={setSource}
-          installedCount={groups.reduce((n, g) => n + g.items.length, 0)}
+          onChange={(next) => {
+            setSource(next);
+            if (showInstalled) navigation.go(customizeTabHref(tab));
+          }}
+          // The Installed view opens from View all in the sidebar; there
+          // its pill shows where the user is.
+          installed={
+            showInstalled
+              ? t("installed.link", {
+                  count: groups.reduce((n, g) => n + g.items.length, 0),
+                })
+              : undefined
+          }
           trailing={trailing}
         />
       }
@@ -472,7 +399,7 @@ export function CustomizeCatalog({
               icon={SvgSettings}
               aria-label={t(`${tab}.adminSettings`)}
               tooltip={t(`${tab}.adminSettings`)}
-              {...navigation.linkTo(ADMIN_PATHS[tab])}
+              {...navigation.linkTo(`/admin/${tab}` as const)}
             />
           )}
           {controls}
@@ -480,46 +407,68 @@ export function CustomizeCatalog({
       }
     >
       {children}
-      {showInstalled ? (
-        groups.length === 0 ? (
+      {(showInstalled ? groups : sources).length === 0 ? (
+        showInstalled ? (
           <Text as="p" font="main-ui-body" color="text-03">
             {t("installed.empty")}
           </Text>
         ) : (
-          groups
-            .filter((group) => filter === "all" || group.title === filter)
-            .map((group) => (
-              <CatalogSection key={group.title} title={group.title}>
-                {group.items.map(card)}
-              </CatalogSection>
-            ))
+          empty
         )
-      ) : sources.length === 0 ? (
-        empty
       ) : (
-        sources
-          .filter((group) => source === null || group.title === source)
-          .map((group) => (
-            <CatalogSection
+        shownGroups.map((group) => {
+          // Under All, each source's title opens it, and it shows its first
+          // items only.
+          const preview = !showInstalled && source === null;
+          return (
+            <Section
               key={group.title}
-              title={source === null ? group.title : undefined}
-              onOpen={
-                source === null ? () => setSource(group.title) : undefined
-              }
+              gap={2}
+              alignItems="stretch"
+              height="auto"
+              role={showInstalled || preview ? "region" : undefined}
+              aria-label={showInstalled || preview ? group.title : undefined}
             >
-              {group.items.map(card)}
-            </CatalogSection>
-          ))
+              {preview ? (
+                <Section
+                  flexDirection="row"
+                  justifyContent="start"
+                  height="auto"
+                >
+                  <TextButton
+                    font="heading-section"
+                    onClick={() => setSource(group.title)}
+                  >
+                    {richNodes(
+                      <>
+                        {group.title}
+                        <SvgChevronRight size={16} className="inline ms-1" />
+                      </>
+                    )}
+                  </TextButton>
+                </Section>
+              ) : (
+                showInstalled && (
+                  <Text as="h2" font="heading-section" color="text-03">
+                    {group.title}
+                  </Text>
+                )
+              )}
+              <CardGrid columns="one-to-three" gap={3}>
+                {(preview
+                  ? group.items.slice(0, SECTION_PREVIEW)
+                  : group.items
+                ).map((item) => (
+                  <CatalogItem key={item.id} {...item} />
+                ))}
+              </CardGrid>
+            </Section>
+          );
+        })
       )}
     </CustomizeLayout>
   );
 }
-
-const ADMIN_PATHS = {
-  skills: ADMIN_ROUTES.SKILLS.path,
-  plugins: ADMIN_ROUTES.PLUGINS.path,
-  integrations: ADMIN_ROUTES.INTEGRATIONS.path,
-} as const satisfies Record<CustomizeTab, string>;
 
 interface AdminListLayoutProps {
   tab: CustomizeTab;
@@ -547,15 +496,14 @@ export function AdminListLayout({
   trailing,
   ...layout
 }: AdminListLayoutProps) {
-  const t = useTranslations("customize.catalog");
   return (
     <CustomizeLayout
       {...layout}
       headerChildren={
         <CatalogPills
-          value={source ?? ALL_TAB}
-          options={[{ value: ALL_TAB, title: t("all") }, ...sources]}
-          onChange={(next) => onSource(next === ALL_TAB ? null : next)}
+          value={source}
+          sources={sources}
+          onChange={onSource}
           trailing={trailing}
         />
       }

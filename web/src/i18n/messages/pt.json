@@ -16352,13 +16352,10 @@
           "notUsed": "Não usado no Onyx"
         },
         "skills": {
-          "off": "Desativada",
-          "invalid": "Inválida",
           "readAriaLabel": "Ler a habilidade {name}",
           "readFailed": "Não foi possível ler esta habilidade.",
           "noInstructions": "Esta habilidade não tem instruções.",
           "kind": "Habilidade",
-          "backTo": "Voltar para {name}",
           "sourceUploaded": "Parte de {plugin} · Plugin enviado",
           "sourceSynced": "Parte de {plugin} · Sincronizado do GitHub",
           "editUploaded": "Parte de {plugin}. Para alterar, envie uma nova versão de {plugin}.",

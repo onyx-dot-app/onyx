@@ -3,21 +3,14 @@ import type { DetailFact } from "@/sections/customize/CustomizeDetailLayout";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
 import type { Skill } from "@/lib/skills/types";
 
-export interface SkillAudience {
-  /** Who gets the skill or plugin: its owner, its sharing or its policy. */
-  label: (skill: Skill) => string;
-  /** The Audience fact of a detail page, and a Groups fact when a group
-   * has access. */
-  facts: (skill: Skill) => DetailFact[];
-}
-
 /** The audience of a skill or plugin, as the admin table and the detail
  * pages show it. */
-export function useSkillAudience(): SkillAudience {
+export function useSkillAudience() {
   const t = useTranslations("skills");
   const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
 
+  /** Who gets the skill or plugin: its owner, its sharing or its policy. */
   function label(skill: Skill): string {
     if (skill.public_permission === null)
       return skill.is_personal
@@ -29,8 +22,9 @@ export function useSkillAudience(): SkillAudience {
     });
   }
 
+  /** The Audience fact, and a Groups fact when a group has access. The
+   * page names the owner, so a private item says so in words. */
   function facts(skill: Skill): DetailFact[] {
-    // The page names the owner, so a private item says so in words.
     const audience = {
       label: t("adminTable.columns.audience"),
       value:

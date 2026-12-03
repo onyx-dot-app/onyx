@@ -16352,13 +16352,10 @@
           "notUsed": "غير مستخدم في Onyx"
         },
         "skills": {
-          "off": "متوقفة",
-          "invalid": "غير صالحة",
           "readAriaLabel": "قراءة المهارة {name}",
           "readFailed": "تعذّرت قراءة هذه المهارة.",
           "noInstructions": "لا تحتوي هذه المهارة على تعليمات.",
           "kind": "مهارة",
-          "backTo": "العودة إلى {name}",
           "sourceUploaded": "جزء من {plugin} · إضافة مرفوعة",
           "sourceSynced": "جزء من {plugin} · متزامن من GitHub",
           "editUploaded": "جزء من {plugin}. لتغييره، ارفع إصدارًا جديدًا من {plugin}.",

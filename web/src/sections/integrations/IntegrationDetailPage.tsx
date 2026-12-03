@@ -114,7 +114,34 @@ export default function IntegrationDetailPage({
       tabs={tabs}
       tab={parseIntegrationTab(searchParams.get("tab"))}
       onTabChange={selectTab}
-      actions={data && status ? actions(data, status) : undefined}
+      actions={
+        data &&
+        status && (
+          <>
+            {status.color !== "success" && <Badge size={6} {...status} />}
+            {/* Shares need a private integration; the settings need an
+                organization-wide manager. */}
+            {data.can_manage &&
+              (data.installation_policy === "NOT_AVAILABLE" ||
+                isGlobalHolder) && (
+                <Button
+                  prominence="secondary"
+                  icon={SvgShare}
+                  onClick={() => setSharing(true)}
+                >
+                  {menuCopy("share")}
+                </Button>
+              )}
+            <IntegrationAdminMenu
+              placement="header"
+              integration={data}
+              onDeleted={() =>
+                navigation.go(ADMIN_ROUTES.INTEGRATIONS.path, { replace: true })
+              }
+            />
+          </>
+        )
+      }
     >
       {sharing && data && (
         <ShareIntegrationModal
@@ -126,38 +153,4 @@ export default function IntegrationDetailPage({
       )}
     </CustomizePanel>
   );
-
-  function actions(
-    integration: NonNullable<typeof data>,
-    badge: NonNullable<typeof status>
-  ) {
-    return [
-      ...(badge.color !== "success"
-        ? [<Badge key="status" size={6} {...badge} />]
-        : []),
-      // Shares need a private integration; the settings need an
-      // organization-wide manager.
-      ...(integration.can_manage &&
-      (integration.installation_policy === "NOT_AVAILABLE" || isGlobalHolder)
-        ? [
-            <Button
-              key="share"
-              prominence="secondary"
-              icon={SvgShare}
-              onClick={() => setSharing(true)}
-            >
-              {menuCopy("share")}
-            </Button>,
-          ]
-        : []),
-      <IntegrationAdminMenu
-        placement="header"
-        key="menu"
-        integration={integration}
-        onDeleted={() =>
-          navigation.go(ADMIN_ROUTES.INTEGRATIONS.path, { replace: true })
-        }
-      />,
-    ];
-  }
 }

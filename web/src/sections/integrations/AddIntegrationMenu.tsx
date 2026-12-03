@@ -5,7 +5,7 @@ import {
   Button,
   Dropdown,
   type DropdownMenuItem,
-  type DropdownView,
+  type DropdownViews,
 } from "@opal/components";
 import {
   SvgChevronLeft,
@@ -29,50 +29,8 @@ export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
   const navigation = useNavigation();
   const catalog = useIntegrationCatalog(true);
 
-  function pick(
-    start:
-      | { kind: "mcp_server" }
-      | { kind: "api" }
-      | { kind: "preset"; id: string }
-  ) {
+  const go = (start: Parameters<typeof addIntegrationHref>[0]) =>
     navigation.go(addIntegrationHref(start, from));
-  }
-
-  const catalogView: DropdownView = {
-    search: { placeholder: t("menu.searchCatalog") },
-    items: [
-      {
-        kind: "action",
-        id: "back",
-        pinned: true,
-        icon: SvgChevronLeft,
-        title: t("menu.fromCatalog"),
-        onSelect: (views) => views.pop(),
-      },
-      ...catalog.items.map(
-        (item): DropdownMenuItem => ({
-          kind: "action",
-          id: `preset-${item.id}`,
-          icon: item.icon,
-          title: item.name,
-          onSelect: () => pick({ kind: "preset", id: item.id }),
-        })
-      ),
-    ],
-  };
-
-  const catalogRow: DropdownMenuItem[] =
-    catalog.items.length > 0
-      ? [
-          {
-            kind: "action",
-            id: "catalog",
-            icon: SvgBookOpen,
-            title: t("menu.fromCatalog"),
-            onSelect: (views) => views.push("catalog"),
-          },
-        ]
-      : [];
 
   return (
     <Dropdown align="end" width={60}>
@@ -87,18 +45,51 @@ export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
             id: "mcp_server",
             icon: SvgServer,
             title: t("menu.mcpServer"),
-            onSelect: () => pick({ kind: "mcp_server" }),
+            onSelect: () => go({ kind: "mcp_server" }),
           },
           {
             kind: "action",
             id: "api",
             icon: SvgCodeFile,
             title: t("menu.customApi"),
-            onSelect: () => pick({ kind: "api" }),
+            onSelect: () => go({ kind: "api" }),
           },
-          ...catalogRow,
+          ...(catalog.items.length > 0
+            ? [
+                {
+                  kind: "action" as const,
+                  id: "catalog",
+                  icon: SvgBookOpen,
+                  title: t("menu.fromCatalog"),
+                  onSelect: (views: DropdownViews) => views.push("catalog"),
+                },
+              ]
+            : []),
         ]}
-        views={{ catalog: catalogView }}
+        views={{
+          catalog: {
+            search: { placeholder: t("menu.searchCatalog") },
+            items: [
+              {
+                kind: "action",
+                id: "back",
+                pinned: true,
+                icon: SvgChevronLeft,
+                title: t("menu.fromCatalog"),
+                onSelect: (views) => views.pop(),
+              },
+              ...catalog.items.map(
+                (item): DropdownMenuItem => ({
+                  kind: "action",
+                  id: `preset-${item.id}`,
+                  icon: item.icon,
+                  title: item.name,
+                  onSelect: () => go({ kind: "preset", id: item.id }),
+                })
+              ),
+            ],
+          },
+        }}
       />
     </Dropdown>
   );

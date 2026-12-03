@@ -16352,13 +16352,10 @@
           "notUsed": "Non utilisé dans Onyx"
         },
         "skills": {
-          "off": "Désactivée",
-          "invalid": "Non valide",
           "readAriaLabel": "Lire la compétence {name}",
           "readFailed": "Impossible de lire cette compétence.",
           "noInstructions": "Cette compétence n’a pas d’instructions.",
           "kind": "Compétence",
-          "backTo": "Retour à {name}",
           "sourceUploaded": "Fait partie de {plugin} · Plugin importé",
           "sourceSynced": "Fait partie de {plugin} · Synchronisé depuis GitHub",
           "editUploaded": "Fait partie de {plugin}. Pour le modifier, importez une nouvelle version de {plugin}.",

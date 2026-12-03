@@ -16352,13 +16352,10 @@
           "notUsed": "Onyx에서 사용하지 않음"
         },
         "skills": {
-          "off": "꺼짐",
-          "invalid": "유효하지 않음",
           "readAriaLabel": "{name} 스킬 읽기",
           "readFailed": "이 스킬을 읽을 수 없습니다.",
           "noInstructions": "이 스킬에는 지침이 없습니다.",
           "kind": "스킬",
-          "backTo": "{name}(으)로 돌아가기",
           "sourceUploaded": "{plugin}의 일부 · 업로드한 플러그인",
           "sourceSynced": "{plugin}의 일부 · GitHub에서 동기화됨",
           "editUploaded": "{plugin}의 일부입니다. 변경하려면 {plugin}의 새 버전을 업로드하세요.",

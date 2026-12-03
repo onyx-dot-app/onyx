@@ -74,12 +74,11 @@ export default function AlwaysAllowList({
   const currents = new Set(runnable.map(currentPolicy));
   const overall = currents.size === 1 ? ([...currents][0] ?? null) : null;
   const reads = runnable.filter((action) => action.read_only === true);
-  const writes = runnable.filter((action) => action.read_only !== true);
   const groups =
-    reads.length > 0 && writes.length > 0
+    reads.length > 0 && reads.length < runnable.length
       ? ([
           { id: "read", actions: reads },
-          { id: "write", actions: writes },
+          { id: "write", actions: runnable.filter((a) => !reads.includes(a)) },
         ] as const)
       : ([{ id: "other", actions: runnable }] as const);
 

@@ -94,6 +94,29 @@ const ZENDESK_PRESET = {
   scopes: [],
 };
 
+const AIRTABLE = {
+  name: "airtable",
+  url: "https://mcp.airtable.com/mcp",
+  transport: "http",
+  plugins: [{ id: "p1", name: "airtable-sync" }],
+};
+
+async function uninstallSelected(user: ReturnType<typeof setupUser>) {
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  await user.click(
+    await screen.findByRole("menuitem", {
+      name: copy.detail.overview.delete.label,
+    })
+  );
+  await user.click(
+    await screen.findByRole("button", {
+      name: copy.detail.overview.delete.confirm,
+    })
+  );
+}
+
 // ── Catalog apps ─────────────────────────────────────────────────────────────
 
 test("the Add menu offers each catalog app that is not added yet", async () => {
@@ -325,13 +348,8 @@ test("lists the servers that organization plugins need", async () => {
   mockList({
     "/api/admin/integrations/requested": [
       {
-        name: "airtable",
-        url: "https://mcp.airtable.com/mcp",
-        transport: "http",
-        plugins: [
-          { id: "p1", name: "airtable-sync" },
-          { id: "p2", name: "base-reports" },
-        ],
+        ...AIRTABLE,
+        plugins: [...AIRTABLE.plugins, { id: "p2", name: "base-reports" }],
       },
     ],
   });
@@ -414,17 +432,7 @@ test("Select all and Uninstall removes every selected integration", async () => 
 
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
-  await user.click(moreActions);
-  await user.click(
-    await screen.findByRole("menuitem", {
-      name: copy.detail.overview.delete.label,
-    })
-  );
-  await user.click(
-    await screen.findByRole("button", {
-      name: copy.detail.overview.delete.confirm,
-    })
-  );
+  await uninstallSelected(user);
 
   await waitFor(() =>
     expect(
@@ -445,35 +453,13 @@ test("a server that an uninstalled integration served goes back to Requested", a
       return null;
     },
     "DELETE /api/admin/integrations/2": null,
-    "/api/admin/integrations/requested": () =>
-      deleted
-        ? [
-            {
-              name: "airtable",
-              url: "https://mcp.airtable.com/mcp",
-              transport: "http",
-              plugins: [{ id: "p1", name: "airtable-sync" }],
-            },
-          ]
-        : [],
+    "/api/admin/integrations/requested": () => (deleted ? [AIRTABLE] : []),
   });
   render(<IntegrationsPage />);
 
   await screen.findByText("Linear");
   await user.click(screen.getAllByRole("checkbox")[0]!);
-  await user.click(
-    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
-  );
-  await user.click(
-    await screen.findByRole("menuitem", {
-      name: copy.detail.overview.delete.label,
-    })
-  );
-  await user.click(
-    await screen.findByRole("button", {
-      name: copy.detail.overview.delete.confirm,
-    })
-  );
+  await uninstallSelected(user);
 
   expect(
     await screen.findByRole("button", {
@@ -485,14 +471,7 @@ test("a server that an uninstalled integration served goes back to Requested", a
 test("a search with no requested match keeps the Requested pill", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList({
-    "/api/admin/integrations/requested": [
-      {
-        name: "airtable",
-        url: "https://mcp.airtable.com/mcp",
-        transport: "http",
-        plugins: [{ id: "p1", name: "airtable-sync" }],
-      },
-    ],
+    "/api/admin/integrations/requested": [AIRTABLE],
   });
   render(<IntegrationsPage />);
 

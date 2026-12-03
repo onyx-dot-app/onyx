@@ -75,26 +75,23 @@ function PreviewSection({ title, children }: PreviewSectionProps) {
   );
 }
 
+type PluginStep = Extract<UploadStep, { step: "plugin" }>;
+
 interface PluginPreviewProps {
-  preview: PluginUploadPreview;
-  saveAsNew: boolean;
-  name: string;
-  takenNames: string[];
+  step: PluginStep;
   busy: boolean;
+  onChange: (step: PluginStep) => void;
   onSaveAsNewChange: (saveAsNew: boolean) => void;
-  onNameChange: (name: string) => void;
 }
 
 function PluginPreview({
-  preview,
-  saveAsNew,
-  name,
-  takenNames,
+  step,
   busy,
+  onChange,
   onSaveAsNewChange,
-  onNameChange,
 }: PluginPreviewProps) {
   const t = useTranslations("plugins.upload");
+  const { preview, saveAsNew, name, takenNames } = step;
   const { target, manifest } = preview;
   const showSaveAsNew = target.kind === "new_version" || saveAsNew || busy;
   return (
@@ -144,7 +141,7 @@ function PluginPreview({
           value={name}
           takenNames={takenNames}
           disabled={busy}
-          onChange={onNameChange}
+          onChange={(next) => onChange({ ...step, name: next })}
         />
       )}
       {preview.skills.length > 0 && (
@@ -251,12 +248,8 @@ export function UploadPluginForm({
     setError(null);
     try {
       if ((await pluginUploadKind(bundle)) === "skill") {
-        if (pluginId) {
-          setState({ step: "pick", bundle });
-          setError(t("skillOnly.notAVersion"));
-          return;
-        }
-        setState({ step: "skill", bundle });
+        setState({ step: pluginId ? "pick" : "skill", bundle });
+        if (pluginId) setError(t("skillOnly.notAVersion"));
         return;
       }
       const preview = await inspectPluginUpload(bundle.file, saveAsNew, {
@@ -299,9 +292,7 @@ export function UploadPluginForm({
     }
   }
 
-  async function save(
-    step: Extract<UploadStep, { step: "plugin" }>
-  ): Promise<void> {
+  async function save(step: PluginStep): Promise<void> {
     setBusy("save");
     setError(null);
     try {
@@ -331,7 +322,6 @@ export function UploadPluginForm({
     }
   }
 
-  const bundle = state.bundle;
   const disabled = busy !== null || preparing;
   const nameBlocked =
     state.step === "plugin" &&
@@ -348,7 +338,7 @@ export function UploadPluginForm({
         body: (
           <>
             <SkillBundlePicker
-              value={bundle}
+              value={state.bundle}
               compact={state.step !== "pick"}
               disabled={disabled}
               allowPlugin
@@ -367,15 +357,11 @@ export function UploadPluginForm({
                 <Text as="p" font="main-ui-body" color="text-02">
                   {t("requirements.title")}
                 </Text>
-                <Text as="p" font="secondary-body" color="text-03">
-                  {t("requirements.skills")}
-                </Text>
-                <Text as="p" font="secondary-body" color="text-03">
-                  {t("requirements.mcp")}
-                </Text>
-                <Text as="p" font="secondary-body" color="text-03">
-                  {t("requirements.other")}
-                </Text>
+                {(["skills", "mcp", "other"] as const).map((part) => (
+                  <Text key={part} as="p" font="secondary-body" color="text-03">
+                    {t(`requirements.${part}`)}
+                  </Text>
+                ))}
               </Section>
             )}
             {state.step === "skill" && (
@@ -389,16 +375,13 @@ export function UploadPluginForm({
             )}
             {state.step === "plugin" && (
               <PluginPreview
-                preview={state.preview}
-                saveAsNew={state.saveAsNew}
-                name={state.name}
-                takenNames={state.takenNames}
+                step={state}
                 busy={disabled}
+                onChange={setState}
                 onSaveAsNewChange={(saveAsNew) => {
                   setState({ ...state, saveAsNew });
                   void read(state.bundle, saveAsNew);
                 }}
-                onNameChange={(name) => setState({ ...state, name })}
               />
             )}
             {error && (

@@ -17,19 +17,25 @@ import {
 } from "@/lib/marketplaces/hooks";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
 import { marketplaceSource } from "@/lib/marketplaces/utils";
-import { useRefreshPluginLists } from "@/lib/skills/hooks";
+import {
+  useInstallationPolicyCopy,
+  useRefreshPluginLists,
+} from "@/lib/skills/hooks";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import CustomizePanel, {
   type Crumb,
+  type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import InstallToggleButton from "@/sections/customize/InstallToggleButton";
 import { AddMarketplaceForm } from "@/sections/marketplaces/AddMarketplaceForm";
-import { useMarketplaceActions } from "@/sections/marketplaces/MarketplaceActions";
-import { useMarketplaceFacts } from "@/sections/marketplaces/MarketplaceFacts";
 import MarketplaceEntries from "@/sections/marketplaces/MarketplaceEntries";
-import MarketplaceSyncStatus from "@/sections/marketplaces/MarketplaceSyncStatus";
-import MarketplacesTable from "@/sections/marketplaces/MarketplacesTable";
+import MarketplaceSyncStatus, {
+  useLastSyncCopy,
+} from "@/sections/marketplaces/MarketplaceSyncStatus";
+import MarketplacesTable, {
+  useMarketplaceActions,
+} from "@/sections/marketplaces/MarketplacesTable";
 
 export type MarketplacesView =
   | { kind: "list" }
@@ -119,7 +125,7 @@ export default function MarketplacesPages({
   );
 }
 
-type DetailTab = "overview" | "entries";
+type DetailTabValue = "overview" | "entries";
 
 interface MarketplaceDetailViewProps {
   id: string;
@@ -140,17 +146,94 @@ function MarketplaceDetailView({
   const tabCopy = useTranslations("plugins.member.detail.tabs");
   const { marketplace, error, isLoading, refresh } = useMarketplace(id);
   const refreshPluginLists = useRefreshPluginLists();
-  const facts = useMarketplaceFacts();
-  const [tab, setTab] = useState<DetailTab>("overview");
-  const { busy, syncNow, remove, menu, modals } = useMarketplaceActions({
-    refresh: async () => {
+  const lastSync = useLastSyncCopy(false);
+  const policyCopy = useInstallationPolicyCopy();
+  const [tab, setTab] = useState<DetailTabValue>("overview");
+  const { busy, syncNow, remove, menu, modals } = useMarketplaceActions(
+    async () => {
       await Promise.all([refresh(), list.refresh()]);
       refreshPluginLists();
     },
-    onRemoved,
-  });
+    onRemoved
+  );
 
   const name = marketplace?.name ?? t("detail.title");
+  const menuLabel = t("menu", { name });
+  const tabs: DetailTab<DetailTabValue>[] | undefined = marketplace && [
+    {
+      value: "overview",
+      label: tabCopy("overview"),
+      content: (
+        <Section gap={2} alignItems="stretch" height="auto">
+          {marketplace.last_error && (
+            <MessageCard
+              variant="error"
+              outerPadding={1}
+              innerPadding={1}
+              title={t("attention.failedTitle", { name })}
+              description={marketplace.last_error}
+            />
+          )}
+          <DetailOverview
+            facts={[
+              {
+                label: t("source.repository"),
+                value: marketplace.repository,
+                copy: {
+                  text: `https://github.com/${marketplace.repository}`,
+                  label: t("copyLink"),
+                },
+                mono: true,
+              },
+              {
+                label: t("source.folder"),
+                value: marketplace.folder ?? t("source.root"),
+                mono: marketplace.folder !== null,
+              },
+              {
+                label: t("source.ref"),
+                value: marketplace.ref ?? t("source.defaultBranch"),
+                mono: marketplace.ref !== null,
+              },
+              !!marketplace.last_synced_revision && {
+                label: t("source.commit"),
+                value: marketplace.last_synced_revision.slice(0, 12),
+                mono: true,
+              },
+              {
+                label: t("detail.scope"),
+                value: t(`scope.${marketplace.scope}`),
+              },
+              !!marketplace.default_installation_policy && {
+                label: t("defaultAccess.title"),
+                value: policyCopy.label(
+                  marketplace.default_installation_policy
+                ),
+              },
+              {
+                label: t("detail.login"),
+                value: marketplace.login_user?.email ?? t("detail.noLogin"),
+              },
+              {
+                label: t("detail.lastSync"),
+                value: lastSync(marketplace),
+              },
+            ]}
+          />
+        </Section>
+      ),
+    },
+    {
+      value: "entries",
+      label: t("detail.entries", { count: marketplace.entries.length }),
+      content: (
+        <MarketplaceEntries
+          marketplace={marketplace}
+          onOpenPlugin={onOpenPlugin}
+        />
+      ),
+    },
+  ];
   return (
     <CustomizePanel
       trail={trail}
@@ -182,13 +265,13 @@ function MarketplaceDetailView({
                 <Button
                   prominence="tertiary"
                   icon={SvgMoreHorizontal}
-                  aria-label={t("menu", { name })}
-                  tooltip={t("menu", { name })}
+                  aria-label={menuLabel}
+                  tooltip={menuLabel}
                 />
               </Dropdown.Trigger>
               <Dropdown.Data
-                label={t("menu", { name })}
-                items={menu(marketplace, { besideButtons: true })}
+                label={menuLabel}
+                items={menu(marketplace, true)}
               />
             </Dropdown>
           </>
@@ -196,42 +279,7 @@ function MarketplaceDetailView({
       }
       loading={isLoading}
       error={error ? t("detail.loadFailed") : false}
-      tabs={
-        marketplace
-          ? [
-              {
-                value: "overview",
-                label: tabCopy("overview"),
-                content: (
-                  <Section gap={2} alignItems="stretch" height="auto">
-                    {marketplace.last_error && (
-                      <MessageCard
-                        variant="error"
-                        outerPadding={1}
-                        innerPadding={1}
-                        title={t("attention.failedTitle", { name })}
-                        description={marketplace.last_error}
-                      />
-                    )}
-                    <DetailOverview facts={facts(marketplace)} />
-                  </Section>
-                ),
-              },
-              {
-                value: "entries",
-                label: t("detail.entries", {
-                  count: marketplace.entries.length,
-                }),
-                content: (
-                  <MarketplaceEntries
-                    marketplace={marketplace}
-                    onOpenPlugin={onOpenPlugin}
-                  />
-                ),
-              },
-            ]
-          : null
-      }
+      tabs={tabs}
       tab={tab}
       onTabChange={setTab}
     >

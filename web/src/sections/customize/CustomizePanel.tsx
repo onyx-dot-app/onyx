@@ -13,10 +13,10 @@ import type { IconFunctionComponent, RichStr } from "@opal/types";
 export interface Crumb {
   label: string;
   icon?: IconFunctionComponent;
-  onClick: () => void;
-  /** With a URL the crumb is a link, so the unsaved-changes guard, which
-   * watches links, can ask before it leaves. */
+  /** A link, so the unsaved-changes guard, which watches links, can ask
+   * before it leaves; or `onClick`. */
   href?: Route;
+  onClick?: () => void;
 }
 
 export interface DetailTab<T extends string> {
@@ -190,35 +190,29 @@ function Breadcrumb({ trail, current, canLeave }: BreadcrumbProps) {
       gap={0.5}
       wrap
     >
-      {trail.map((crumb, index) => (
-        <Fragment key={index}>
-          <Button
-            size="sm"
-            prominence="tertiary"
-            icon={crumb.icon}
-            aria-label={t("backTo", { name: crumb.label })}
-            {...(crumb.href
-              ? (() => {
-                  const link = navigation.linkTo(crumb.href, { scroll: false });
-                  return {
-                    href: link.href,
-                    onClick: (event: MouseEvent<HTMLElement>) => {
-                      if (canLeave?.() === false) event.preventDefault();
-                      else link.onClick(event);
-                    },
-                  };
-                })()
-              : {
-                  onClick: () => {
-                    if (canLeave?.() !== false) crumb.onClick();
-                  },
-                })}
-          >
-            {crumb.label}
-          </Button>
-          <SvgChevronRight size={12} className="stroke-text-02" />
-        </Fragment>
-      ))}
+      {trail.map((crumb, index) => {
+        const link =
+          crumb.href && navigation.linkTo(crumb.href, { scroll: false });
+        return (
+          <Fragment key={index}>
+            <Button
+              size="sm"
+              prominence="tertiary"
+              icon={crumb.icon}
+              aria-label={t("backTo", { name: crumb.label })}
+              href={link ? link.href : undefined}
+              onClick={(event: MouseEvent<HTMLElement>) => {
+                if (canLeave?.() === false) event.preventDefault();
+                else if (link) link.onClick(event);
+                else crumb.onClick?.();
+              }}
+            >
+              {crumb.label}
+            </Button>
+            <SvgChevronRight size={12} className="stroke-text-02" />
+          </Fragment>
+        );
+      })}
       <Text font="main-ui-action" color="text-04" maxLines={1}>
         {current.label}
       </Text>

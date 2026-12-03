@@ -23,12 +23,11 @@ import { FilterButton } from "@/sections/customize/CustomizeList";
 import { ENTRY_STATUS_COLOR } from "@/sections/marketplaces/MarketplacePreview";
 
 const STATUSES: SyncedEntryStatus[] = ["ok", "blocked", "not_supported"];
-const ALL = "all" as const;
 
 interface MarketplaceEntriesProps {
   marketplace: MarketplaceDetail;
   /** Opens the plugin of an entry that became one. */
-  onOpenPlugin?: (pluginId: string) => void;
+  onOpenPlugin: (pluginId: string) => void;
 }
 
 /** The entries of the marketplace file in a table that a search and the
@@ -41,7 +40,7 @@ export default function MarketplaceEntries({
   const locale = useLocale();
   const copy = useMarketplaceCopy();
   const [query, setQuery] = useState("");
-  const [chosenStatus, setStatus] = useState<SyncedEntryStatus | null>(null);
+  const [chosenStatus, setStatus] = useState<SyncedEntryStatus | "all">("all");
   const entries = marketplace.entries;
   if (entries.length === 0)
     return (
@@ -52,16 +51,20 @@ export default function MarketplaceEntries({
 
   const detail = (entry: MarketplaceEntry) =>
     copy.entryReason(entry) ?? entry.path ?? "";
-  const counts = STATUSES.map((value) => ({
-    value,
-    count: entries.filter((entry) => entry.status === value).length,
-  })).filter(({ count }) => count > 0);
+  const filters = [
+    { value: "all" as const, label: t("entries.all"), count: entries.length },
+    ...STATUSES.map((value) => ({
+      value,
+      label: t(`status.${value}`),
+      count: entries.filter((entry) => entry.status === value).length,
+    })).filter(({ count }) => count > 0),
+  ];
   // A sync can clear the chosen status; the table then shows All.
-  const status = counts.some(({ value }) => value === chosenStatus)
+  const status = filters.some(({ value }) => value === chosenStatus)
     ? chosenStatus
-    : null;
+    : "all";
   const rows = sortMarketplaceEntries(entries, locale).filter(
-    (entry) => status === null || entry.status === status
+    (entry) => status === "all" || entry.status === status
   );
   const columns: TableColumn<MarketplaceEntry>[] = [
     { kind: "qualifier", content: "icon", icon: () => SvgBlocks },
@@ -105,25 +108,13 @@ export default function MarketplaceEntries({
           aria-label={t("entries.search")}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <FilterButton<SyncedEntryStatus | typeof ALL>
-          value={status ?? ALL}
-          options={[
-            {
-              value: ALL,
-              title: t("entries.filter", {
-                label: t("entries.all"),
-                count: entries.length,
-              }),
-            },
-            ...counts.map(({ value, count }) => ({
-              value,
-              title: t("entries.filter", {
-                label: t(`status.${value}`),
-                count,
-              }),
-            })),
-          ]}
-          onChange={(next) => setStatus(next === ALL ? null : next)}
+        <FilterButton<SyncedEntryStatus | "all">
+          value={status}
+          options={filters.map(({ value, label, count }) => ({
+            value,
+            title: t("entries.filter", { label, count }),
+          }))}
+          onChange={setStatus}
           label={t("entries.filterLabel")}
         />
       </Section>
@@ -135,13 +126,9 @@ export default function MarketplaceEntries({
         getRowId={(entry) => entry.key}
         query={query}
         pageSize={25}
-        onRowClick={
-          onOpenPlugin
-            ? (entry) => {
-                if (entry.plugin_id) onOpenPlugin(entry.plugin_id);
-              }
-            : undefined
-        }
+        onRowClick={(entry) => {
+          if (entry.plugin_id) onOpenPlugin(entry.plugin_id);
+        }}
         canClickRow={(entry) => entry.plugin_id !== null}
         getRowLabel={(entry) => t("open", { name: entry.key })}
         emptyState={

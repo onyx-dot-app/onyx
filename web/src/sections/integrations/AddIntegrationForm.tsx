@@ -21,7 +21,7 @@ import {
   toast,
 } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgUploadCloud, SvgX } from "@opal/icons";
+import { SvgPlug, SvgUploadCloud, SvgX } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
 import {
@@ -61,10 +61,8 @@ import {
   SignInModeField,
 } from "@/sections/integrations/IntegrationSignInFields";
 import PresetSetupPanel from "@/sections/integrations/PresetSetupPanel";
-import {
-  CreatePage,
-  type CreatePageChrome,
-} from "@/sections/customize/CustomizePanel";
+import { CreatePage } from "@/sections/customize/CustomizePanel";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 import UseExistingSuggestion from "@/sections/integrations/UseExistingSuggestion";
 import {
   EndpointLinesField,
@@ -164,7 +162,6 @@ interface AddIntegrationFormProps {
   start: AddIntegrationStart;
   /** Cancel, back to the list. */
   onClose: () => void;
-  page: CreatePageChrome;
 }
 
 /** Adds an integration on its own page, in two steps: a name and a URL, then
@@ -173,10 +170,10 @@ export default function AddIntegrationForm({
   from,
   start,
   onClose,
-  page,
 }: AddIntegrationFormProps) {
   const t = useTranslations("admin.integrations.add");
   const navigation = useNavigation();
+  const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   // Built-in Apps are added from the Customize catalog too, so a global
@@ -864,7 +861,8 @@ export default function AddIntegrationForm({
   );
   return (
     <CreatePage
-      {...page}
+      trail={[listCrumb]}
+      icon={SvgPlug}
       canLeave={() => !busy}
       parts={{ title, description, body, footer }}
     />

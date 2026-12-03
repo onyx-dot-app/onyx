@@ -22,7 +22,9 @@ test("an entry with a reason is found by its path", async () => {
     entries: [entry("lint", "Needs hooks"), entry("docs", null)],
     plugins: [],
   } as unknown as MarketplaceDetail;
-  render(<MarketplaceEntries marketplace={marketplace} />);
+  render(
+    <MarketplaceEntries marketplace={marketplace} onOpenPlugin={jest.fn()} />
+  );
 
   await setupUser().type(
     screen.getByRole("searchbox", { name: "Search entries" }),
@@ -39,7 +41,9 @@ test("a status that a sync clears shows every entry again", async () => {
     entries: [entry("lint", "Needs hooks"), entry("docs", null)],
     plugins: [],
   } as unknown as MarketplaceDetail;
-  const { rerender } = render(<MarketplaceEntries marketplace={before} />);
+  const { rerender } = render(
+    <MarketplaceEntries marketplace={before} onOpenPlugin={jest.fn()} />
+  );
   await user.click(screen.getByRole("button", { name: "Filter by status" }));
   await user.click(
     await screen.findByRole("option", { name: /Cannot install/ })
@@ -50,7 +54,7 @@ test("a status that a sync clears shows every entry again", async () => {
     entries: [entry("lint", null), entry("docs", null)],
     plugins: [],
   } as unknown as MarketplaceDetail;
-  rerender(<MarketplaceEntries marketplace={after} />);
+  rerender(<MarketplaceEntries marketplace={after} onOpenPlugin={jest.fn()} />);
 
   expect(screen.getByText("docs")).toBeInTheDocument();
 });

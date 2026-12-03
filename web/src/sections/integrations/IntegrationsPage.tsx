@@ -24,10 +24,7 @@ import {
   useRefreshIntegrationLists,
 } from "@/lib/integrations/hooks";
 import { deleteIntegration } from "@/lib/integrations/svc";
-import type {
-  AdminIntegration,
-  IntegrationKind,
-} from "@/lib/integrations/types";
+import type { AdminIntegration } from "@/lib/integrations/types";
 import {
   integrationDetailHref,
   parsePositiveId,
@@ -47,7 +44,6 @@ import RequestedIntegrations, {
 } from "@/sections/integrations/RequestedIntegrations";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import { AdminListLayout } from "@/sections/customize/CustomizeList";
-
 import { useIntegrationStateReason } from "@/sections/customize/IntegrationAccessControls";
 
 /** The admin list of integrations. An integration and the add form are
@@ -59,7 +55,6 @@ export default function IntegrationsPage() {
   const params = useParams<{ integrationId?: string }>();
   const openId = parsePositiveId(params.integrationId);
   const openAdd = usePathname().endsWith("/new");
-  const toList = () => navigation.go(ADMIN_ROUTES.INTEGRATIONS.path);
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
@@ -75,16 +70,12 @@ export default function IntegrationsPage() {
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [uninstalling, setUninstalling] = useState(false);
   const refreshIntegrationLists = useRefreshIntegrationLists();
-  const bulkCopy = useTranslations("admin.integrations.bulk");
   const moreCopy = useTranslations("skills.bulk");
-  const overviewCopy = useTranslations("admin.integrations.detail.overview");
-  const filterCopy = useTranslations("admin.integrations.filters");
   const { isMobile } = useScreenSize();
 
   const search = query.trim().toLocaleLowerCase();
-  // One search bar for the integrations and the Requested servers.
-  // A search clears the selection, as on the Skills and Plugins pages, so
-  // the count never includes rows the search hides.
+  // One search bar for the integrations and the Requested servers. A search
+  // clears the selection, so the count never includes hidden rows.
   const searchBar = {
     value: query,
     onChange: (next: string) => {
@@ -94,7 +85,6 @@ export default function IntegrationsPage() {
     placeholder: t("search"),
   };
   const requested = useRequestedServers(search);
-  const requestedCopy = useTranslations("admin.integrations.requested");
   const integrations = sortIntegrations(data ?? [], locale).filter(
     (integration) =>
       (kind === null || integration.kind === kind) &&
@@ -102,24 +92,6 @@ export default function IntegrationsPage() {
         .toLocaleLowerCase()
         .includes(search)
   );
-
-  const installColumn: TableColumn<AdminIntegration>[] = [
-    {
-      kind: "display",
-      id: "installation",
-      title: t("columns.installation"),
-      width: { weight: 12 },
-      cell: (row) => (
-        <Section
-          height="auto"
-          alignItems="stretch"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <IntegrationInstallSetting quiet integration={row} />
-        </Section>
-      ),
-    },
-  ];
 
   const selected = integrations.filter((row) =>
     selectedIds.has(String(row.id))
@@ -133,9 +105,9 @@ export default function IntegrationsPage() {
     await refreshIntegrationLists();
     const failed = results.filter((result) => result.status === "rejected");
     const done = results.length - failed.length;
-    if (done > 0) toast.success(bulkCopy("deleted", { count: done }));
+    if (done > 0) toast.success(t("bulk.deleted", { count: done }));
     if (failed.length > 0)
-      toast.error(bulkCopy("deleteFailure", { count: failed.length }));
+      toast.error(t("bulk.deleteFailure", { count: failed.length }));
     setSelectedIds(new Set());
     setConfirmUninstall(false);
     setUninstalling(false);
@@ -155,7 +127,25 @@ export default function IntegrationsPage() {
       truncate: true,
       cell: (_name, row) => <IntegrationName integration={row} />,
     },
-    ...(isMobile ? [] : installColumn),
+    ...(isMobile
+      ? []
+      : [
+          {
+            kind: "display" as const,
+            id: "installation",
+            title: t("columns.installation"),
+            width: { weight: 12 },
+            cell: (row: AdminIntegration) => (
+              <Section
+                height="auto"
+                alignItems="stretch"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <IntegrationInstallSetting integration={row} />
+              </Section>
+            ),
+          },
+        ]),
     {
       kind: "actions",
       showColumnVisibility: false,
@@ -169,10 +159,9 @@ export default function IntegrationsPage() {
     },
   ];
 
-  // An integration and the add form are subpages in place of the list.
   if (openId !== null)
     return <IntegrationDetailPage key={openId} integrationId={openId} />;
-  if (openAdd) return <AddIntegrationPage from="admin" onClose={toList} />;
+  if (openAdd) return <AddIntegrationPage />;
 
   return (
     <AdminListLayout
@@ -180,16 +169,16 @@ export default function IntegrationsPage() {
       tab="integrations"
       description={t("description")}
       sources={[
-        { value: "mcp", title: filterCopy("mcp") },
-        { value: "api", title: filterCopy("api") },
+        { value: "mcp", title: t("filters.mcp") },
+        { value: "api", title: t("filters.api") },
         // The MCP servers that plugins need, in the same table.
         ...(requested.total > 0 || requested.failed || kind === "requested"
           ? [
               {
                 value: "requested",
                 title: requested.failed
-                  ? requestedCopy("title")
-                  : requestedCopy("titleCount", { count: requested.total }),
+                  ? t("requested.title")
+                  : t("requested.titleCount", { count: requested.total }),
               },
             ]
           : []),
@@ -223,7 +212,7 @@ export default function IntegrationsPage() {
                   kind: "action",
                   id: "uninstall",
                   icon: SvgXCircle,
-                  title: overviewCopy("delete.label"),
+                  title: t("detail.overview.delete.label"),
                   danger: true,
                   onSelect: () => setConfirmUninstall(true),
                 },
@@ -250,7 +239,7 @@ export default function IntegrationsPage() {
         <ConfirmationModalLayout
           icon={SvgXCircle}
           color="error"
-          title={bulkCopy("deleteTitle", { count: selected.length })}
+          title={t("bulk.deleteTitle", { count: selected.length })}
           onClose={uninstalling ? undefined : () => setConfirmUninstall(false)}
           submit={
             <Button
@@ -258,11 +247,11 @@ export default function IntegrationsPage() {
               disabled={uninstalling}
               onClick={() => void uninstallSelected()}
             >
-              {overviewCopy("delete.confirm")}
+              {t("detail.overview.delete.confirm")}
             </Button>
           }
         >
-          {overviewCopy("delete.confirmDescription")}
+          {t("detail.overview.delete.confirmDescription")}
         </ConfirmationModalLayout>
       )}
     </AdminListLayout>

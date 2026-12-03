@@ -70,6 +70,7 @@ export function SkillInstructionsPanel({
   const frontmatterText = frontmatter
     ? `name: ${yamlScalar(frontmatter.name)}\ndescription: ${yamlScalar(frontmatter.description)}`
     : null;
+  const Chevron = frontmatterOpen ? SvgChevronDown : SvgChevronRight;
   const fullText = frontmatterText
     ? `---\n${frontmatterText}\n---\n\n${instructionsMarkdown}`
     : instructionsMarkdown;
@@ -94,17 +95,7 @@ export function SkillInstructionsPanel({
                 {richNodes(
                   <>
                     {t("frontmatter")}
-                    {frontmatterOpen ? (
-                      <SvgChevronDown
-                        size={14}
-                        className="ms-1 inline align-[-2px]"
-                      />
-                    ) : (
-                      <SvgChevronRight
-                        size={14}
-                        className="ms-1 inline align-[-2px]"
-                      />
-                    )}
+                    <Chevron size={14} className="ms-1 inline align-[-2px]" />
                   </>
                 )}
               </TextButton>

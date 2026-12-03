@@ -49,6 +49,35 @@ export interface AddPeoplePickerProps {
   users: MinimalUserSnapshot[];
 }
 
+/** The people staged in the add field, and the picker props that edit them. */
+export function useStagedPeople() {
+  const [stagedUsers, setStagedUsers] = useState<MinimalUserSnapshot[]>([]);
+  const [stagedGroups, setStagedGroups] = useState<MinimalUserGroupSnapshot[]>(
+    []
+  );
+  const pickerProps = {
+    stagedUsers,
+    stagedGroups,
+    onAddUser: (user: MinimalUserSnapshot) =>
+      setStagedUsers((staged) => [...staged, user]),
+    onAddGroup: (group: MinimalUserGroupSnapshot) =>
+      setStagedGroups((staged) => [...staged, group]),
+    onRemoveUser: (userId: string) =>
+      setStagedUsers((staged) => staged.filter((user) => user.id !== userId)),
+    onRemoveGroup: (groupId: number) =>
+      setStagedGroups((staged) =>
+        staged.filter((group) => group.id !== groupId)
+      ),
+  } satisfies Partial<AddPeoplePickerProps>;
+  return {
+    stagedUsers,
+    stagedGroups,
+    setStagedUsers,
+    setStagedGroups,
+    pickerProps,
+  };
+}
+
 export function AddPeoplePicker({
   disabled = false,
   existingGroupIds,

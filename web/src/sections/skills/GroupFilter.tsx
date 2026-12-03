@@ -10,18 +10,9 @@ interface GroupedItem {
   group_summaries: SkillGroupSummary[];
 }
 
-export interface GroupFilterState {
-  groups: { id: number; name: string }[];
-  /** The selected group, or null for all groups. */
-  active: number | null;
-  select: (groupId: number | null) => void;
-  matches: (item: GroupedItem) => boolean;
-}
-
-/** A filter on the groups that the admin tables' skills and plugins show. */
-export function useGroupFilter(
-  items: readonly GroupedItem[]
-): GroupFilterState {
+/** A filter on the groups that the admin tables' skills and plugins show.
+ * `active` is the selected group, or null for all groups. */
+export function useGroupFilter(items: readonly GroupedItem[]) {
   const [selected, setSelected] = useState<number | null>(null);
   const groups = useMemo(() => {
     const names = new Map<number, string>();
@@ -48,7 +39,7 @@ export function useGroupFilter(
 }
 
 interface GroupFilterProps {
-  filter: GroupFilterState;
+  filter: ReturnType<typeof useGroupFilter>;
   disabled?: boolean;
   onChange?: () => void;
 }

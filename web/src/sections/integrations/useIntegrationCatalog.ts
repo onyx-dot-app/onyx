@@ -1,26 +1,12 @@
 import { useLocale } from "next-intl";
-import type { IconFunctionComponent } from "@opal/types";
 import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
 import {
   useAdminIntegrations,
   useIntegrationPresets,
 } from "@/lib/integrations/hooks";
-import type { IntegrationPreset } from "@/lib/integrations/types";
 
-export interface CatalogItem {
-  id: string;
-  name: string;
-  icon: IconFunctionComponent;
-  preset: IntegrationPreset;
-}
-
-export interface IntegrationCatalog {
-  items: CatalogItem[];
-  loading: boolean;
-  failed: boolean;
-}
-
-export function useIntegrationCatalog(enabled: boolean): IntegrationCatalog {
+/** The catalog apps that are not added yet, by name. */
+export function useIntegrationCatalog(enabled: boolean) {
   const locale = useLocale();
   const presets = useIntegrationPresets(enabled);
   const integrations = useAdminIntegrations(enabled);

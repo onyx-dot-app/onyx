@@ -20,10 +20,6 @@ export function integrationGroup(
   }
 }
 
-function required(integration: MemberIntegration): boolean {
-  return integration.access.installation_policy === "REQUIRED";
-}
-
 export function groupIntegrations(
   integrations: readonly MemberIntegration[],
   query: string,
@@ -35,9 +31,11 @@ export function groupIntegrations(
     available: [],
     unavailable: [],
   };
+  const required = (integration: MemberIntegration) =>
+    Number(integration.access.installation_policy === "REQUIRED");
   const sorted = [...integrations].sort(
     (a, b) =>
-      Number(required(b)) - Number(required(a)) ||
+      required(b) - required(a) ||
       a.name.localeCompare(b.name, locale, { sensitivity: "base" })
   );
   for (const integration of sorted) {

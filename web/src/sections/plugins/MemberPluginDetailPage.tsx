@@ -10,14 +10,13 @@ import { useLocale, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import {
   Button,
-  Card,
   LineItemButton,
   MessageCard,
   Text,
   useCreateModal,
   type DropdownMenuItem,
 } from "@opal/components";
-import { Content, Section } from "@opal/layouts";
+import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgBlocks, SvgShare, SvgTrash, SvgUploadCloud } from "@opal/icons";
 import { SvgGitHub } from "@opal/logos";
@@ -143,45 +142,27 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   );
 }
 
-interface SkillsTabProps extends OverviewTabProps {
+interface SkillsTabProps {
+  plugin: PluginDetail;
   onOpenSkill: (skill: PluginSkillSummary) => void;
 }
 
-function SkillsTab({ entry, plugin, onOpenSkill }: SkillsTabProps) {
+function SkillsTab({ plugin, onOpenSkill }: SkillsTabProps) {
   const t = useTranslations("plugins.member.detail.skills");
-  if (plugin)
-    return (
-      <Section gap={0.25} alignItems="stretch" height="auto">
-        {plugin.skills.map((skill) => (
-          <LineItemButton
-            key={skill.path}
-            icon={skillIcon({ id: skill.path, ...skill })}
-            title={skill.name}
-            titleMaxLines={1}
-            description={skill.description}
-            descriptionMaxLines={2}
-            aria-label={t("readAriaLabel", { name: skill.name })}
-            onClick={() => onOpenSkill(skill)}
-          />
-        ))}
-      </Section>
-    );
-  const { skill } = entry;
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
-      <Card padding={4}>
-        <Content
+    <Section gap={0.25} alignItems="stretch" height="auto">
+      {plugin.skills.map((skill) => (
+        <LineItemButton
+          key={skill.path}
+          icon={skillIcon({ id: skill.path, ...skill })}
           title={skill.name}
+          titleMaxLines={1}
           description={skill.description}
-          badge={
-            skill.is_valid === false
-              ? { title: t("invalid"), color: "error" }
-              : !skill.enabled
-                ? { title: t("off") }
-                : undefined
-          }
+          descriptionMaxLines={2}
+          aria-label={t("readAriaLabel", { name: skill.name })}
+          onClick={() => onOpenSkill(skill)}
         />
-      </Card>
+      ))}
     </Section>
   );
 }
@@ -299,7 +280,7 @@ export default function MemberPluginDetailPage({
   }, [panel, navigation, skillOnlyId]);
   const skill = entry?.skill;
   const canEdit = skill !== undefined && canManageSkill(skill);
-  const skillCount = plugin ? plugin.skills.length : entry ? 1 : 0;
+  const skillCount = plugin?.skills.length ?? 0;
   const needCount = plugin?.needs.length ?? 0;
   async function refresh(): Promise<void> {
     await Promise.all([skills.refresh(), isPlugin ? detail.refresh() : null]);
@@ -312,14 +293,13 @@ export default function MemberPluginDetailPage({
           label: t("tabs.overview"),
           content: <OverviewTab entry={entry} plugin={plugin} />,
         },
-        ...(skillCount > 0
+        ...(plugin && skillCount > 0
           ? [
               {
                 value: "skills" as const,
                 label: pageCopy("tabs.skills", { count: skillCount }),
                 content: (
                   <SkillsTab
-                    entry={entry}
                     plugin={plugin}
                     onOpenSkill={(target) =>
                       navigation.go(

@@ -15,9 +15,7 @@ import {
 import { Content, ContentAction, Section, toast } from "@opal/layouts";
 import { SvgShare, SvgUser, SvgUsers, SvgX } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import useShareableGroups, {
-  type MinimalUserGroupSnapshot,
-} from "@/hooks/useShareableGroups";
+import useShareableGroups from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
 import {
   setIntegrationGroupSettings,
@@ -26,24 +24,27 @@ import {
 } from "@/lib/integrations/svc";
 import type {
   AdminIntegrationDetail,
-  IntegrationGroupSettingChange,
   IntegrationSharesView,
   MemberIntegration,
 } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import {
-  fromPolicyChoice,
   INHERIT,
   INSTALLATION_POLICIES,
-  type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
-import { groupAccessRows, type GroupSettingRow } from "@/lib/skills/sharing";
+import {
+  groupAccessRows,
+  groupSettingChanges,
+  type GroupSettingRow,
+} from "@/lib/skills/sharing";
 import { Permission } from "@/lib/types";
 import { useIntegrationPolicyOptions } from "@/sections/integrations/IntegrationInstallSetting";
 import SkillGroupAccess from "@/sections/modals/skills/SkillGroupAccess";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { MinimalUserSnapshot } from "@/lib/types";
-import { AddPeoplePicker } from "@/sections/modals/AddPeoplePicker";
+import {
+  AddPeoplePicker,
+  useStagedPeople,
+} from "@/sections/modals/AddPeoplePicker";
 import { ShareAccessRow } from "@/sections/modals/ShareAccessRow";
 
 type UserShare = IntegrationSharesView["user_shares"][number];
@@ -112,10 +113,7 @@ export default function ShareIntegrationModal({
   const { data: users } = useShareableUsers({ includeApiKeys: false });
   const { data: groups } = useShareableGroups();
   const [edited, setEdited] = useState<ShareDraft | null>(null);
-  const [stagedUsers, setStagedUsers] = useState<MinimalUserSnapshot[]>([]);
-  const [stagedGroups, setStagedGroups] = useState<MinimalUserGroupSnapshot[]>(
-    []
-  );
+  const { stagedUsers, stagedGroups, pickerProps } = useStagedPeople();
   const [busy, setBusy] = useState(false);
 
   const draft: ShareDraft | null =
@@ -128,59 +126,47 @@ export default function ShareIntegrationModal({
     if (draft) setEdited(change(draft));
   }
 
-  function chooseGroup(groupId: number, choice: PolicyChoice) {
-    const row = groupAccess.find((other) => other.group_id === groupId);
-    if (!row) return;
-    setGroupDraft([
-      ...groupRows.filter((other) => other.group_id !== groupId),
-      { group_id: groupId, group_name: row.group_name, choice },
-    ]);
-  }
-
-  /** The group settings that differ from the stored ones. */
-  function groupChanges(): IntegrationGroupSettingChange[] {
-    const draft = new Map(groupRows.map((row) => [row.group_id, row.choice]));
-    const stored = new Map(
-      storedGroups.map((row) => [row.group_id, row.choice])
+  function removeButton(
+    name: string,
+    remove: (current: ShareDraft) => ShareDraft
+  ) {
+    return (
+      <Button
+        size="sm"
+        prominence="tertiary"
+        icon={SvgX}
+        disabled={busy}
+        aria-label={t("remove.label", { name })}
+        onClick={() => edit(remove)}
+      />
     );
-    const ids = new Set([...draft.keys(), ...stored.keys()]);
-    return [...ids]
-      .map((groupId) => ({
-        group_id: groupId,
-        installation_policy: fromPolicyChoice(draft.get(groupId) ?? INHERIT),
-      }))
-      .filter(
-        (change) =>
-          change.installation_policy !==
-          fromPolicyChoice(stored.get(change.group_id) ?? INHERIT)
-      );
   }
 
   async function save() {
+    const userIds = new Set([
+      ...currentUsers.map((share) => share.user_id),
+      ...stagedUsers.map((user) => user.id),
+    ]);
+    const groupIds = new Set([
+      ...currentGroups.map((share) => share.group_id),
+      ...stagedGroups.map((group) => group.id),
+    ]);
     setBusy(true);
     try {
-      if (isPrivate && draft) {
-        const userIds = new Set([
-          ...draft.users.map((share) => share.user_id),
-          ...stagedUsers.map((user) => user.id),
-        ]);
-        const groupIds = new Set([
-          ...draft.groups.map((share) => share.group_id),
-          ...stagedGroups.map((group) => group.id),
-        ]);
+      // Only a private integration loads a share draft.
+      if (draft) {
         const saved = await updateIntegrationShares(integration.id, {
           user_ids: [...userIds],
           group_ids: [...groupIds],
         });
-        // A reopened dialog starts from the cache, so it must hold the
-        // saved list.
+        // A reopened dialog starts from the cache, so it must hold the saved list.
         await mutate(saved, { revalidate: false });
       }
       if (managesOrganization) {
         // Shares go first: only a private integration takes them.
         if (policy !== storedPolicy && policy !== null)
           await setIntegrationInstallationPolicy(integration.id, policy);
-        const changes = groupChanges();
+        const changes = groupSettingChanges(storedGroups, groupRows);
         if (changes.length > 0)
           await setIntegrationGroupSettings(integration.id, changes);
       }
@@ -212,7 +198,7 @@ export default function ShareIntegrationModal({
         />
         <Modal.Body padding={4} gap={4} alignItems="stretch">
           {isPrivate && (
-            <Section gap={4} alignItems="stretch" height="auto">
+            <>
               {integration.auth_mode === "shared" && (
                 <MessageCard
                   variant="info"
@@ -230,24 +216,7 @@ export default function ShareIntegrationModal({
                 }
                 users={users ?? []}
                 groups={groups ?? []}
-                stagedUsers={stagedUsers}
-                stagedGroups={stagedGroups}
-                onAddUser={(user) =>
-                  setStagedUsers((staged) => [...staged, user])
-                }
-                onAddGroup={(group) =>
-                  setStagedGroups((staged) => [...staged, group])
-                }
-                onRemoveUser={(userId) =>
-                  setStagedUsers((staged) =>
-                    staged.filter((user) => user.id !== userId)
-                  )
-                }
-                onRemoveGroup={(groupId) =>
-                  setStagedGroups((staged) =>
-                    staged.filter((group) => group.id !== groupId)
-                  )
-                }
+                {...pickerProps}
               />
               <Section gap={1} alignItems="stretch" height="auto">
                 <Content
@@ -263,23 +232,12 @@ export default function ShareIntegrationModal({
                     icon={SvgUser}
                     avatarInitials={getUserInitials(null, share.email)}
                     title={share.email}
-                    rightChildren={
-                      <Button
-                        size="sm"
-                        prominence="tertiary"
-                        icon={SvgX}
-                        disabled={busy}
-                        aria-label={t("remove.label", { name: share.email })}
-                        onClick={() =>
-                          edit((current) => ({
-                            ...current,
-                            users: current.users.filter(
-                              (other) => other.user_id !== share.user_id
-                            ),
-                          }))
-                        }
-                      />
-                    }
+                    rightChildren={removeButton(share.email, (current) => ({
+                      ...current,
+                      users: current.users.filter(
+                        (other) => other.user_id !== share.user_id
+                      ),
+                    }))}
                   />
                 ))}
                 {currentGroups.map((share) => (
@@ -288,98 +246,93 @@ export default function ShareIntegrationModal({
                     icon={SvgUsers}
                     avatarIcon={SvgUsers}
                     title={share.group_name}
-                    rightChildren={
-                      <Button
-                        size="sm"
-                        prominence="tertiary"
-                        icon={SvgX}
-                        disabled={busy}
-                        aria-label={t("remove.label", {
-                          name: share.group_name,
-                        })}
-                        onClick={() =>
-                          edit((current) => ({
-                            ...current,
-                            groups: current.groups.filter(
-                              (other) => other.group_id !== share.group_id
-                            ),
-                          }))
-                        }
-                      />
-                    }
+                    rightChildren={removeButton(
+                      share.group_name,
+                      (current) => ({
+                        ...current,
+                        groups: current.groups.filter(
+                          (other) => other.group_id !== share.group_id
+                        ),
+                      })
+                    )}
                   />
                 ))}
               </Section>
-            </Section>
-          )}
-          {isPrivate && managesOrganization && (
-            <Divider paddingParallel={0} paddingPerpendicular={0} />
+            </>
           )}
           {managesOrganization && (
-            <Content
-              font="main-content-emphasis"
-              title={shareCopy("generalAccessTitle")}
-            />
-          )}
-          {managesOrganization && (
-            <ContentAction
-              font="main-ui-action"
-              title={installation("title")}
-              description={
-                organization.needs_setup
-                  ? installation("needsSetup")
-                  : installation("description")
-              }
-              padding={0}
-              rightChildren={
-                <Section width={15} height="auto">
-                  <InputSingleSelect
-                    placeholder={installation("select", {
-                      name: integration.name,
-                    })}
-                    value={
-                      organization.needs_setup
-                        ? "NOT_AVAILABLE"
-                        : (policy ?? "")
-                    }
-                    disabled={settingsLocked}
-                    options={policyOptions}
-                    onValueChange={(picked) =>
-                      setPolicy(
-                        INSTALLATION_POLICIES.find(
-                          (option) => option === picked
-                        ) ?? policy
-                      )
-                    }
-                  />
-                </Section>
-              }
-            />
-          )}
-          {managesOrganization && (
-            <SkillGroupAccess
-              rows={groupAccess}
-              company={policy}
-              groups={groups ?? []}
-              disabled={settingsLocked}
-              onChoice={chooseGroup}
-              onAdd={(group) =>
-                setGroupDraft([
-                  ...groupRows,
-                  {
-                    group_id: group.id,
-                    group_name: group.name,
-                    choice: INHERIT,
-                  },
-                ])
-              }
-              onRemove={(groupId) =>
-                setGroupDraft(
-                  groupRows.filter((row) => row.group_id !== groupId)
-                )
-              }
-              requiredDescription={installation("required")}
-            />
+            <>
+              {isPrivate && (
+                <Divider paddingParallel={0} paddingPerpendicular={0} />
+              )}
+              <Content
+                font="main-content-emphasis"
+                title={shareCopy("generalAccessTitle")}
+              />
+              <ContentAction
+                font="main-ui-action"
+                title={installation("title")}
+                description={
+                  organization.needs_setup
+                    ? installation("needsSetup")
+                    : installation("description")
+                }
+                padding={0}
+                rightChildren={
+                  <Section width={15} height="auto">
+                    <InputSingleSelect
+                      placeholder={installation("select", {
+                        name: integration.name,
+                      })}
+                      value={
+                        organization.needs_setup
+                          ? "NOT_AVAILABLE"
+                          : (policy ?? "")
+                      }
+                      disabled={settingsLocked}
+                      options={policyOptions}
+                      onValueChange={(picked) =>
+                        setPolicy(
+                          INSTALLATION_POLICIES.find(
+                            (option) => option === picked
+                          ) ?? policy
+                        )
+                      }
+                    />
+                  </Section>
+                }
+              />
+              <SkillGroupAccess
+                rows={groupAccess}
+                company={policy}
+                groups={groups ?? []}
+                disabled={settingsLocked}
+                onChoice={(groupId, choice) => {
+                  const row = groupAccess.find((r) => r.group_id === groupId);
+                  if (!row) return;
+                  setGroupDraft([
+                    ...groupRows.filter((other) => other.group_id !== groupId),
+                    { group_id: groupId, group_name: row.group_name, choice },
+                  ]);
+                }}
+                onAdd={(group) =>
+                  setGroupDraft([
+                    ...groupRows,
+                    {
+                      group_id: group.id,
+                      group_name: group.name,
+                      choice: INHERIT,
+                    },
+                  ])
+                }
+                onRemove={(groupId) =>
+                  setGroupDraft(
+                    groupRows.filter((row) => row.group_id !== groupId)
+                  )
+                }
+                requiredDescription={installation("required")}
+              />
+            </>
           )}
         </Modal.Body>
         <Modal.Footer>

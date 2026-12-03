@@ -75,25 +75,22 @@ export function CreateSkillForm({
       user ? { id: user.id, email: user.email } : null
     );
 
-  function reset() {
-    setBundle(null);
-    setBatchFiles([]);
-    setSharing(null);
-    setResult(null);
-    setErrorMessage(null);
-  }
-
-  function handleClose() {
-    if (busy) return;
-    onRequestClose();
+  function pick(
+    nextBundle: PreparedSkillBundle | null,
+    files: File[],
+    error: string | null
+  ) {
+    setBundle(nextBundle);
+    setBatchFiles(files);
+    setErrorMessage(error);
   }
 
   async function handleContinue() {
     if (busy || result || (!bundle && batchFiles.length === 0)) return;
-    if (batchFiles.length > 0) {
-      setInspecting(true);
-      setErrorMessage(null);
-      try {
+    setInspecting(true);
+    setErrorMessage(null);
+    try {
+      if (batchFiles.length > 0) {
         const imported = await uploadSkillBundles(
           batchFiles,
           sharing
@@ -102,24 +99,12 @@ export function CreateSkillForm({
         );
         setResult(imported);
         if (imported.imported.length > 0) onImported();
-      } catch (error) {
-        setErrorMessage(
-          error instanceof Error ? error.message : t("create.readError.message")
-        );
-      } finally {
-        setInspecting(false);
+      } else if (bundle) {
+        const contents = await inspectSkillBundle(bundle.file);
+        if (left.current) return;
+        pick(null, [], null);
+        onContinue(bundleCreationDraft(bundle, contents));
       }
-      return;
-    }
-    if (!bundle) return;
-    setInspecting(true);
-    setErrorMessage(null);
-    try {
-      const contents = await inspectSkillBundle(bundle.file);
-      if (left.current) return;
-      const draft = bundleCreationDraft(bundle, contents);
-      reset();
-      onContinue(draft);
     } catch (error) {
       console.error("Failed to inspect skill bundle", error);
       setErrorMessage(
@@ -145,21 +130,9 @@ export function CreateSkillForm({
                   value={bundle}
                   disabled={inspecting}
                   onPreparingChange={setPreparing}
-                  onChange={(nextBundle) => {
-                    setBundle(nextBundle);
-                    setBatchFiles([]);
-                    setErrorMessage(null);
-                  }}
-                  onBatchChange={(files) => {
-                    setBatchFiles(files);
-                    setBundle(null);
-                    setErrorMessage(null);
-                  }}
-                  onError={(message) => {
-                    setBundle(null);
-                    setBatchFiles([]);
-                    setErrorMessage(message);
-                  }}
+                  onChange={(next) => pick(next, [], null)}
+                  onBatchChange={(files) => pick(null, files, null)}
+                  onError={(message) => pick(null, [], message)}
                 />
               )}
               {!result && batchFiles.length > 0 && (
@@ -225,15 +198,22 @@ export function CreateSkillForm({
                     {t("create.requirements.title")}
                   </Text>
                   <ul className="mt-1 list-disc space-y-1 ps-5">
-                    <Text as="li" font="secondary-body" color="text-03">
-                      {t("create.requirements.frontmatter")}
-                    </Text>
-                    <Text as="li" font="secondary-body" color="text-03">
-                      {t("create.requirements.zip")}
-                    </Text>
-                    <Text as="li" font="secondary-body" color="text-03">
-                      {t("create.batch.requirement")}
-                    </Text>
+                    {(
+                      [
+                        "create.requirements.frontmatter",
+                        "create.requirements.zip",
+                        "create.batch.requirement",
+                      ] as const
+                    ).map((key) => (
+                      <Text
+                        key={key}
+                        as="li"
+                        font="secondary-body"
+                        color="text-03"
+                      >
+                        {t(key)}
+                      </Text>
+                    ))}
                   </ul>
                 </div>
               )}
@@ -249,7 +229,7 @@ export function CreateSkillForm({
           footer: (
             <>
               {result ? (
-                <Button onClick={handleClose}>
+                <Button onClick={onRequestClose}>
                   {t("importGithub.doneButton.label")}
                 </Button>
               ) : (
@@ -257,7 +237,7 @@ export function CreateSkillForm({
                   <Button
                     prominence="secondary"
                     disabled={busy}
-                    onClick={handleClose}
+                    onClick={onRequestClose}
                   >
                     {t("create.cancelButton.label")}
                   </Button>

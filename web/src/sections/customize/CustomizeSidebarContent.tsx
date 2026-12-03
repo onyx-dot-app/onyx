@@ -22,7 +22,11 @@ import {
 } from "@/lib/customize/paths";
 import { usePluginEntries } from "@/lib/customize/hooks";
 import { groupPlugins, PLUGIN_GROUPS } from "@/lib/customize/plugins";
-import { groupSkills, SKILL_GROUPS } from "@/lib/customize/skills";
+import {
+  groupSkills,
+  SKILL_GROUPS,
+  type SkillGroup,
+} from "@/lib/customize/skills";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { useChatBuiltInSkillIds } from "@/lib/skills/hooks";
 import { useUser } from "@/providers/UserProvider";
@@ -117,38 +121,34 @@ function InstalledSkills() {
         locale,
       })
     : null;
+  const inGroups = (list: readonly SkillGroup[]) =>
+    list.flatMap((group) => groups?.[group] ?? []);
   return (
     <InstalledList
       tab="skills"
       loading={isLoading}
       // Built-in skills are only in the installed view, where they open
       // their preview.
-      total={SKILL_GROUPS.reduce(
-        (count, group) => count + (groups?.[group].length ?? 0),
-        0
-      )}
-      items={SKILL_GROUPS.filter((group) => group !== "builtin").flatMap(
-        (group) =>
-          (groups?.[group] ?? []).map(
-            (item): InstalledItem =>
-              item.type === "skill"
-                ? {
-                    key: item.skill.id,
-                    icon: skillIcon(item.skill),
-                    name: item.skill.name,
-                    href: skillHref(item.skill.id),
-                    selected: pathname === skillHref(item.skill.id),
-                  }
-                : {
-                    key: `${item.plugin.id}/${item.entry.path}`,
-                    icon: skillIcon({ id: item.entry.path, ...item.entry }),
-                    name: item.entry.name,
-                    href: pluginSkillHref(item.plugin.id, item.entry.path),
-                    selected:
-                      pathname === skillHref(item.plugin.id) &&
-                      openSkill === item.entry.path,
-                  }
-          )
+      total={inGroups(SKILL_GROUPS).length}
+      items={inGroups(SKILL_GROUPS.filter((group) => group !== "builtin")).map(
+        (item): InstalledItem =>
+          item.type === "skill"
+            ? {
+                key: item.skill.id,
+                icon: skillIcon(item.skill),
+                name: item.skill.name,
+                href: skillHref(item.skill.id),
+                selected: pathname === skillHref(item.skill.id),
+              }
+            : {
+                key: `${item.plugin.id}/${item.entry.path}`,
+                icon: skillIcon({ id: item.entry.path, ...item.entry }),
+                name: item.entry.name,
+                href: pluginSkillHref(item.plugin.id, item.entry.path),
+                selected:
+                  pathname === skillHref(item.plugin.id) &&
+                  openSkill === item.entry.path,
+              }
       )}
     />
   );

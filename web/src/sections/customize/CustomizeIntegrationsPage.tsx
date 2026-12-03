@@ -7,11 +7,7 @@ import { SvgUnPlugged } from "@opal/illustrations";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { groupIntegrations } from "@/lib/customize/integrations";
-import {
-  addIntegrationHref,
-  customizeTabHref,
-  integrationHref,
-} from "@/lib/customize/paths";
+import { addIntegrationHref, integrationHref } from "@/lib/customize/paths";
 import { setIntegrationEnabled } from "@/lib/integrations/svc";
 import { connectAction } from "@/lib/integrations/connect";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
@@ -47,8 +43,7 @@ export default function CustomizeIntegrationsPage() {
   const [query, setQuery] = useState("");
   const catalogCopy = useTranslations("customize.integrations.catalog");
   const rowCopy = useTranslations("customize.integrations.row.status");
-  const subtitle = useTranslations("customize.skills");
-  const groupTitle = useCatalogGroupTitle();
+  const skillCopy = useTranslations("customize.skills");
   const kindLabel = useTranslations("customize.integrations.kind");
   const change = useIntegrationChange();
 
@@ -62,13 +57,11 @@ export default function CustomizeIntegrationsPage() {
     item.name.toLocaleLowerCase(locale).includes(search)
   );
 
-  const toList = () => navigation.go(customizeTabHref("integrations"));
-
   // An integration and the add form are subpages; the installed ones are in
   // the sidebar, so the page itself is the catalog.
   if (Number.isInteger(selected) && selected > 0)
     return <CustomizeIntegrationPage key={selected} integrationId={selected} />;
-  if (openAdd) return <AddIntegrationPage from="customize" onClose={toList} />;
+  if (openAdd) return <AddIntegrationPage />;
 
   const card = (integration: MemberIntegration): CatalogCard => ({
     id: String(integration.id),
@@ -86,7 +79,10 @@ export default function CustomizeIntegrationsPage() {
       .map(card),
   }));
   const available: CatalogGroup[] = CATALOG_GROUPS.map((group) => ({
-    title: groupTitle(group),
+    title:
+      group === "onyx"
+        ? catalogCopy("groups.onyx")
+        : skillCopy(`groups.${group}`),
     items:
       group === "onyx"
         ? presetMatches.map((item) => ({
@@ -113,9 +109,9 @@ export default function CustomizeIntegrationsPage() {
                 onClick:
                   connectAction(integration) === null
                     ? () =>
-                        void change.run(async () => {
-                          await setIntegrationEnabled(integration.id, true);
-                        })
+                        void change.run(() =>
+                          setIntegrationEnabled(integration.id, true)
+                        )
                     : undefined,
               },
             })),
@@ -169,24 +165,15 @@ export default function CustomizeIntegrationsPage() {
           ? catalogCopy("source.shared", { owner })
           : null;
     return note
-      ? subtitle("subtitle", { source: kind, description: note })
+      ? skillCopy("subtitle", { source: kind, description: note })
       : kind;
   }
 }
 
 // Organization-wide and shared integrations are both "Shared with you".
 const CATALOG_GROUPS = ["shared", "mine", "onyx"] as const;
-type CatalogGroupKey = (typeof CATALOG_GROUPS)[number];
 
-/** Where an integration the user can add comes from, as the skill and
- * plugin catalogs group theirs. */
-function catalogGroup(integration: MemberIntegration): CatalogGroupKey {
+function catalogGroup(integration: MemberIntegration): "shared" | "mine" {
   const { shared_with_everyone, owner_email, is_owner } = integration.access;
   return is_owner && !shared_with_everyone && owner_email ? "mine" : "shared";
-}
-
-function useCatalogGroupTitle(): (group: CatalogGroupKey) => string {
-  const skillGroups = useTranslations("customize.skills.groups");
-  const t = useTranslations("customize.integrations.catalog");
-  return (group) => (group === "onyx" ? t("groups.onyx") : skillGroups(group));
 }

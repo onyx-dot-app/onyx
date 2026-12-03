@@ -37,18 +37,14 @@ export default function IntegrationAdminMenu({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  async function refresh() {
-    await Promise.all([
-      refreshIntegrationLists(),
-      mutate(SWR_KEYS.adminIntegration(integration.id)),
-    ]);
-  }
-
   async function turnOn() {
     setBusy(true);
     try {
       await updateIntegration(integration.id, { enabled: true });
-      await refresh();
+      await Promise.all([
+        refreshIntegrationLists(),
+        mutate(SWR_KEYS.adminIntegration(integration.id)),
+      ]);
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : t("saveFailed"));
     } finally {
@@ -73,50 +69,40 @@ export default function IntegrationAdminMenu({
     }
   }
 
-  const items: DropdownMenuItem[] = [
-    ...(onOpen
-      ? [
-          {
-            kind: "action" as const,
-            id: "open",
-            icon: SvgArrowUpRight,
-            title: tableCopy("viewDetails"),
-            onSelect: onOpen,
-          },
-        ]
-      : []),
-    ...(integration.can_manage && !integration.enabled
-      ? [
-          {
-            kind: "action" as const,
-            id: "turnOn",
-            icon: SvgPlayCircle,
-            title: t("turnOn"),
-            disabled: busy,
-            onSelect: () => void turnOn(),
-          },
-        ]
-      : []),
-    ...(integration.can_delete
-      ? [
-          {
-            kind: "action" as const,
-            id: "delete",
-            icon: SvgXCircle,
-            title: t("delete.label"),
-            danger: true,
-            onSelect: () => setConfirmDelete(true),
-          },
-        ]
-      : []),
+  const canTurnOn = integration.can_manage && !integration.enabled;
+  const rows: (DropdownMenuItem | false | undefined)[] = [
+    onOpen && {
+      kind: "action",
+      id: "open",
+      icon: SvgArrowUpRight,
+      title: tableCopy("viewDetails"),
+      onSelect: onOpen,
+    },
+    canTurnOn && {
+      kind: "action",
+      id: "turnOn",
+      icon: SvgPlayCircle,
+      title: t("turnOn"),
+      disabled: busy,
+      onSelect: () => void turnOn(),
+    },
+    integration.can_delete && {
+      kind: "action",
+      id: "delete",
+      icon: SvgXCircle,
+      title: t("delete.label"),
+      danger: true,
+      onSelect: () => setConfirmDelete(true),
+    },
   ];
+  const items = rows.filter((row): row is DropdownMenuItem => Boolean(row));
   if (items.length === 0) return null;
 
   return (
     <>
       {placement === "header" ? (
         <>
-          {integration.can_manage && !integration.enabled && (
+          {canTurnOn && (
             <Button
               prominence="secondary"
               icon={SvgPlayCircle}

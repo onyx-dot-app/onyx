@@ -16352,13 +16352,10 @@
           "notUsed": "Onyx 不使用的部分"
         },
         "skills": {
-          "off": "已关闭",
-          "invalid": "无效",
           "readAriaLabel": "阅读技能 {name}",
           "readFailed": "无法读取此技能。",
           "noInstructions": "此技能没有说明。",
           "kind": "技能",
-          "backTo": "返回 {name}",
           "sourceUploaded": "属于 {plugin} · 已上传的插件",
           "sourceSynced": "属于 {plugin} · 从 GitHub 同步",
           "editUploaded": "属于 {plugin}。如需更改，请上传 {plugin} 的新版本。",
