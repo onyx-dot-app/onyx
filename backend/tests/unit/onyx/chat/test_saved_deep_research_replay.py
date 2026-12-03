@@ -1,4 +1,4 @@
-"""A response that the retired deep research agent saved still decodes and
+"""A response that the old deep research agent saved still decodes and
 replays as its plan, research agent card, intermediate report and answer."""
 
 from pydantic import JsonValue
@@ -226,7 +226,7 @@ def test_saved_deep_research_response_replays_its_packets() -> None:
     assert answer.placement.turn_index > card.placement.turn_index
 
     assert [type(p.obj) for p in packets][-1] is OverallStop
-    # The control calls of the retired agent draw no card.
+    # The control calls of the old agent draw no card.
     assert len({p.placement.turn_index for p in packets}) == 3
 
 

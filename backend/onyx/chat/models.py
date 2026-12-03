@@ -641,7 +641,7 @@ class ChatMessageMetadata(BaseModel):
     # The citation numbers and gathered documents that are new since the
     # run's earlier steps, or new copies; together the run's steps hold them
     # all (see RunDocuments). Every chat step, the answer too, holds only
-    # these; a saved research report step holds its full map.
+    # these. A saved research report step holds its full map.
     sources: dict[int, SearchDoc] = Field(default_factory=dict)
     documents: list[SearchDoc] = Field(default_factory=list)
     include_citations: bool = True

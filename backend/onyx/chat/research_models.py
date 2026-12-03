@@ -1,5 +1,5 @@
 """The shapes that saved deep research responses hold. History replay and
-checkpoint decoding read them; no agent writes them."""
+checkpoint decoding read them. No agent writes them."""
 
 from enum import Enum
 from typing import Literal
