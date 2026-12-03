@@ -357,6 +357,21 @@ export default function MessageToolbar({
             />
           )}
 
+          {nodeId && (citations.length > 0 || documentMap.size > 0) && (
+            <SourcesButton
+              citations={citations}
+              documentMap={documentMap}
+              nodeId={nodeId}
+              selectedMessageForDocDisplay={selectedMessageForDocDisplay}
+              sourcesPanelVisible={sourcesPanelVisible}
+              updateCurrentRightPanel={updateCurrentRightPanel}
+              updateCurrentSelectedNodeForDocDisplay={
+                updateCurrentSelectedNodeForDocDisplay
+              }
+            />
+          )}
+
+          {/* The model control comes last, so its unfolding moves no other button */}
           {/* Read-only model label where the regenerate selector is not
                 available, so the answer still shows which model answered. */}
           {readOnlyModelName && (
@@ -438,20 +453,6 @@ export default function MessageToolbar({
                 />
               </div>
             )}
-
-          {nodeId && (citations.length > 0 || documentMap.size > 0) && (
-            <SourcesButton
-              citations={citations}
-              documentMap={documentMap}
-              nodeId={nodeId}
-              selectedMessageForDocDisplay={selectedMessageForDocDisplay}
-              sourcesPanelVisible={sourcesPanelVisible}
-              updateCurrentRightPanel={updateCurrentRightPanel}
-              updateCurrentSelectedNodeForDocDisplay={
-                updateCurrentSelectedNodeForDocDisplay
-              }
-            />
-          )}
         </Section>
       </TooltipGroup>
     </>
