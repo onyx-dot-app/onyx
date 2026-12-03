@@ -1,6 +1,7 @@
 """Slack answer handling: references, access checks, and usage attribution."""
 
 from collections.abc import Callable, Generator
+from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -133,6 +134,10 @@ def _assert_access_denied_response(
     logger = _mock_logger()
 
     with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(db_session),
+        ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=user),
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id",
@@ -149,7 +154,6 @@ def _assert_access_denied_response(
             client=client,
             channel="C123",
             logger=logger,
-            db_session=db_session,
             feedback_reminder_id=None,
             should_respond_with_error_msgs=False,
         )
@@ -464,6 +468,10 @@ def test_persona_access_denied_cancels_feedback_reminder() -> None:
     db_session = MagicMock()
 
     with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(db_session),
+        ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=MagicMock()),
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id",
@@ -480,7 +488,6 @@ def test_persona_access_denied_cancels_feedback_reminder() -> None:
             client=client,
             channel="C123",
             logger=_mock_logger(),
-            db_session=db_session,
             feedback_reminder_id="scheduled-reminder",
             should_respond_with_error_msgs=False,
         )
@@ -520,6 +527,10 @@ def test_private_channel_non_ephemeral_attributes_usage(
         )
 
     with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(db_session),
+        ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=user),
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_or_create_slack_service_account",
@@ -557,7 +568,6 @@ def test_private_channel_non_ephemeral_attributes_usage(
             client=client,
             channel="C123",
             logger=logger,
-            db_session=db_session,
             feedback_reminder_id=None,
         )
 
@@ -652,6 +662,10 @@ def test_search_tool_preferred_only_when_usable(
         )
 
     with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(MagicMock()),
+        ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=user),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_anonymous_user", return_value=MagicMock()),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id", return_value=persona),
@@ -686,7 +700,6 @@ def test_search_tool_preferred_only_when_usable(
             client=MagicMock(),
             channel="C123",
             logger=_mock_logger(),
-            db_session=MagicMock(),
             feedback_reminder_id=None,
         )
 
