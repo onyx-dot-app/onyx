@@ -671,8 +671,9 @@ def normalize_stored_bundle(
 ) -> NormalizedSkillBundle:
     """Normalize a saved bundle, or an edit that cannot add files to one.
 
-    Saved bundles can predate the ZIP-size limit, so it does not apply. The per-file and expanded-total limits still do, and
-    the ZIP must fit the stored-read limit so it can be loaded again.
+    Saved bundles can predate the ZIP-size limit, so it does not apply. The
+    per-file and expanded-total limits still do, and the ZIP must fit the
+    stored-read limit so it can be loaded again.
     """
     return normalize_custom_bundle(
         zip_bytes,

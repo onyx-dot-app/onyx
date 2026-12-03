@@ -1,5 +1,6 @@
 """Every route authorizes before any GitHub call."""
 
+from time import monotonic
 from typing import Final
 from uuid import UUID
 
@@ -247,6 +248,7 @@ def preview_marketplace(
         None,
         PREVIEW_BUDGET,
         {},
+        started=monotonic(),
     )
     # The generator holds the marketplace files only for the local entries.
     del repository

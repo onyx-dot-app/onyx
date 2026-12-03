@@ -1,4 +1,4 @@
-import time
+from time import monotonic
 from typing import Final
 from uuid import UUID
 
@@ -27,7 +27,6 @@ from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.github_auth import github_authorization_for
 from onyx.skills.ingest import store_version_content
 from onyx.skills.limits import SKILL_WRITE_MAX_BYTES
-from onyx.skills.marketplace.compare import needs_version
 from onyx.skills.marketplace.models import (
     BlockedPlugin,
     CompleteMarketplace,
@@ -68,8 +67,8 @@ SYNC_LOCK_TIMEOUT_SECONDS: Final = 5 * 60
 # Celery thread pools do not enforce time limits, so the heartbeat stops a
 # sync that runs past this, for example on a download that hangs.
 SYNC_MAX_SECONDS: Final = 30 * 60
-# The read leaves the rest of SYNC_MAX_SECONDS for the fetch batch in flight
-# and the apply.
+# Both count from the start of the run. The read leaves the rest of
+# SYNC_MAX_SECONDS for the fetch batch in flight and the apply.
 SYNC_BUDGET: Final = ReadBudget(
     max_bytes=SKILL_WRITE_MAX_BYTES, seconds=SYNC_MAX_SECONDS - 10 * 60
 )
@@ -136,7 +135,8 @@ def sync_marketplace(
         login_email = login_user.email
         db_session.expunge(login_user)
 
-    heartbeat = _lock_heartbeat(marketplace_id, lock)
+    started = monotonic()
+    heartbeat = _lock_heartbeat(marketplace_id, lock, started)
     staged: dict[str, PluginVersionContent] = {}
     applied = False
     try:
@@ -167,13 +167,15 @@ def sync_marketplace(
                 )
             }
         )
+        pending = [entry for entry in read.entries if entry.entry_key not in kept]
         built_entries = build_entries(
-            [entry for entry in read.entries if entry.entry_key not in kept],
+            pending,
             repository,
             adapter,
             SYNC_BUDGET,
             current,
             heartbeat,
+            started=started,
         )
         # The generator holds the marketplace files only for the local entries.
         del repository
@@ -193,21 +195,22 @@ def sync_marketplace(
                 resolved[key] = built
                 continue
             bundle = built.bundle
-            if needs_version(built, current.get(key)):
-                staged[key] = store_version_content(
-                    bundle.content,
-                    display_name=f"{bundle.manifest.name}.zip",
-                    skills=[skill.content for skill in bundle.skills],
-                    file_store=file_store,
-                    manifest=bundle.manifest,
-                    needs=bundle.needs,
-                )
+            staged[key] = store_version_content(
+                bundle.content,
+                display_name=f"{bundle.manifest.name}.zip",
+                skills=[skill.content for skill in bundle.skills],
+                file_store=file_store,
+                manifest=bundle.manifest,
+                needs=bundle.needs,
+            )
             resolved[key] = ReadyEntry(
                 entry_key=key,
                 path=built.path,
                 file_manifest=built.file_manifest,
                 skill_paths=built.skill_paths,
             )
+            # Freed before the generator builds the next bundle.
+            del built, bundle
         deferred = sum(
             isinstance(entry, BlockedPlugin)
             and entry.reason_code == MarketplaceReasonCode.SYNC_LIMIT
@@ -250,8 +253,10 @@ def sync_marketplace(
                 _BUNDLE_CLEANUP,
             )
     delete_files_best_effort(result.cleanup_file_ids, _BUNDLE_CLEANUP)
-    # A run that read no entry would repeat itself.
-    return result.model_copy(update={"more_to_store": 0 < deferred < len(resolved)})
+    # Only built or fetched entries count as read; a run that read none would
+    # repeat itself.
+    to_read = sum(isinstance(entry, LocalPlugin | RemotePlugin) for entry in pending)
+    return result.model_copy(update={"more_to_store": 0 < deferred < to_read})
 
 
 def _lock_name(marketplace_id: UUID) -> str:
@@ -266,19 +271,20 @@ def _running_key(marketplace_id: UUID) -> str:
     return f"marketplace_syncing:{marketplace_id}"
 
 
-def _lock_heartbeat(marketplace_id: UUID, lock: CacheLock | None) -> Heartbeat:
+def _lock_heartbeat(
+    marketplace_id: UUID, lock: CacheLock | None, started: float
+) -> Heartbeat:
     """Renews the lock and the running key. Raises CacheLockLostError when the
     lock is gone, and an OnyxError with SYNC_TIMEOUT_ERROR when the sync ran
-    too long."""
+    too long since ``started``."""
     if lock is None:
         return no_heartbeat
-    started = time.monotonic()
     cache = get_cache_backend()
 
     def heartbeat() -> None:
         if not lock.owned():
             raise CacheLockLostError(f"Marketplace sync {marketplace_id} stopped.")
-        if time.monotonic() - started > SYNC_MAX_SECONDS:
+        if monotonic() - started > SYNC_MAX_SECONDS:
             raise OnyxError(OnyxErrorCode.GATEWAY_TIMEOUT, SYNC_TIMEOUT_ERROR)
         lock.extend(SYNC_LOCK_TIMEOUT_SECONDS)
         cache.set(_running_key(marketplace_id), b"1", ex=SYNC_LOCK_TIMEOUT_SECONDS)

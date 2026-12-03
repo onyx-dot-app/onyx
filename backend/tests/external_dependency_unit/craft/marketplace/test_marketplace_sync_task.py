@@ -340,7 +340,8 @@ def _limit_bytes(monkeypatch: pytest.MonkeyPatch, max_bytes: int) -> None:
 
 
 def _tick_clock(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
-    """Each look at the read clock takes one second."""
+    """Each look at the read clock takes one second; the sync reads the same
+    clock without moving it."""
     now = [0.0]
 
     def tick() -> float:
@@ -348,6 +349,7 @@ def _tick_clock(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
         return now[0]
 
     monkeypatch.setattr(reader, "monotonic", tick)
+    monkeypatch.setattr(sync, "monotonic", lambda: now[0])
     monkeypatch.setattr(
         sync, "SYNC_BUDGET", sync.SYNC_BUDGET.model_copy(update={"seconds": seconds})
     )
@@ -411,7 +413,7 @@ def _synced_state(
 
 @pytest.mark.parametrize(
     "limit",
-    [("bytes", 15_000), ("bytes", 25_000), ("seconds", 4), ("seconds", 9)],
+    [("bytes", 15_000), ("bytes", 25_000), ("seconds", 4), ("seconds", 8)],
     ids=lambda limit: f"{limit[0]}-{limit[1]}",
 )
 def test_a_chain_of_limited_syncs_ends_as_one_sync_without_limits(
@@ -440,6 +442,9 @@ def test_a_chain_of_limited_syncs_ends_as_one_sync_without_limits(
         _limit_bytes(monkeypatch, value)
     else:
         _tick_clock(monkeypatch, value)
+        # A fetch batch is built in full, so one repository per batch lets
+        # the time limit fall between remote entries.
+        monkeypatch.setattr(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 1)
     monkeypatch.setattr(sync, "DISABLE_VECTOR_DB", True)
     runs: list[bool] = []
     real_sync = sync.sync_marketplace

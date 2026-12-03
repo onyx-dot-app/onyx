@@ -992,13 +992,16 @@ the app from the same rule
     it deferred it. It reads local entries, then remote ones by repository,
     each in catalog order, within one `ReadBudget` (`max_bytes`, `seconds`).
     A ready bundle that is new to the caller's current plugins
-    (`needs_version`) costs its unpacked bytes. The read stops at the first
-    bundle that would pass `max_bytes`, or past `seconds`: no later entry is
-    built and no new fetch batch starts (a batch in flight finishes its
-    downloads), and every later local or remote entry is deferred.
+    (`needs_version`) costs its unpacked bytes; one that the caller holds
+    comes back as a `ReadyEntry` without bytes. The read stops at the first
+    bundle that would pass `max_bytes`, or `seconds` after the `started`
+    time that the caller gives: no later entry is built and no new fetch
+    batch starts (a batch that started in time is built in full), and every
+    later local or remote entry is deferred.
     `skills/marketplace/sync.py:sync_marketplace` reads with `SYNC_BUDGET`
     (`skills/limits.py:SKILL_WRITE_MAX_BYTES`, and `SYNC_MAX_SECONDS` less
-    10 minutes for the apply) and stores each new or changed bundle as it
+    10 minutes for the apply), both from the start of the run, so the
+    marketplace download counts, and stores each new or changed bundle as it
     comes. Each entry keeps a `ReadyEntry`, and each stored bundle a
     `PluginVersionContent`: file lists of paths and sizes, and the stored
     skill text, which `SKILL_WRITE_MAX_BYTES` bounds per run. Only these
@@ -1015,7 +1018,8 @@ the app from the same rule
     `request_marketplace_sync` (add, Sync now, login replacement) queues a
     `full` run, which reads every entry, because a remote that tracks a
     branch can change at the same commit. A run that deferred entries and
-    read at least one (`MarketplaceSyncResult.more_to_store`) queues the next
+    built or fetched at least one (`MarketplaceSyncResult.more_to_store`;
+    entries that the manifest settled do not count) queues the next
     run, with `full=False`, before it releases the lock, so the marketplace
     reads as syncing between runs; `run_marketplace_sync` sends it to a
     worker, or in Onyx Lite runs it in the same background task. A run that

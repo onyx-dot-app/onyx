@@ -27,6 +27,7 @@ from onyx.skills.marketplace.models import (
     MarketplaceEntry,
     MarketplaceReasonCode,
     ReadBudget,
+    ReadyEntry,
     ReadyPlugin,
     RemotePlugin,
     UnsupportedPlugin,
@@ -480,18 +481,23 @@ def build_entries(
     budget: ReadBudget,
     current: Mapping[str, CurrentSyncedPlugin],
     heartbeat: Heartbeat = no_heartbeat,
-) -> Iterator[BuiltEntry | LocalPlugin | RemotePlugin]:
+    *,
+    started: float,
+) -> Iterator[BuiltEntry | ReadyEntry | LocalPlugin | RemotePlugin]:
     """Yields each entry as it is built, so the caller holds one bundle and
-    one fetch batch at a time. A local or remote entry that comes back unbuilt
-    was deferred: the read stopped before it, at the first ready bundle new to
-    ``current`` that would pass ``budget.max_bytes``, or past
-    ``budget.seconds``. Every later local or remote entry is deferred too.
+    one fetch batch at a time. A ready bundle that ``current`` already holds
+    comes back as a ReadyEntry without bytes. A local or remote entry that
+    comes back unbuilt was deferred: the read stopped before it, at the first
+    ready bundle new to ``current`` that would pass ``budget.max_bytes``, or
+    ``budget.seconds`` after the ``monotonic`` time ``started``. A fetch
+    batch that started in time is built in full. Every later local or remote
+    entry is deferred too.
     Without an ``adapter``, no other repository is fetched and every remote
     entry is deferred.
     Local entries and the ones the manifest settled come first, then remote
     ones by repository, each in catalog order. Pass the only reference to
     ``repository``, so its files are freed after the local entries."""
-    deadline = monotonic() + budget.seconds
+    deadline = started + budget.seconds
     spent = 0
     stopped = False
 
@@ -500,13 +506,18 @@ def build_entries(
         stopped = stopped or monotonic() > deadline
         return stopped
 
-    def admit(built: BuiltEntry) -> BuiltEntry | None:
+    def admit(built: BuiltEntry) -> BuiltEntry | ReadyEntry | None:
         nonlocal spent, stopped
         heartbeat()
-        if not isinstance(built, ReadyPlugin) or not needs_version(
-            built, current.get(built.entry_key)
-        ):
+        if not isinstance(built, ReadyPlugin):
             return built
+        if not needs_version(built, current.get(built.entry_key)):
+            return ReadyEntry(
+                entry_key=built.entry_key,
+                path=built.path,
+                file_manifest=built.file_manifest,
+                skill_paths=built.skill_paths,
+            )
         cost = sum(item.size for item in built.file_manifest)
         if spent + cost > budget.max_bytes:
             stopped = True
@@ -556,7 +567,7 @@ def build_entries(
             # batch downloads with none of these in memory.
             files = archives.pop(0)
             for remote in group:
-                if out_of_budget():
+                if stopped:
                     yield remote
                     continue
                 heartbeat()

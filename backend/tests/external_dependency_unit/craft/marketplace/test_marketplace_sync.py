@@ -3,6 +3,7 @@ import json
 import threading
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from time import monotonic
 from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
@@ -534,7 +535,13 @@ def test_a_slow_batch_renews_the_sync_lock(
     assert isinstance(read, CompleteMarketplace)
     built = list(
         reader.build_entries(
-            read.entries, repository, adapter, sync.SYNC_BUDGET, {}, heartbeat
+            read.entries,
+            repository,
+            adapter,
+            sync.SYNC_BUDGET,
+            {},
+            heartbeat,
+            started=monotonic(),
         )
     )
 
@@ -596,7 +603,13 @@ def test_the_marketplace_download_and_each_build_renew_the_sync_lock(
         assert isinstance(read, CompleteMarketplace)
         built = list(
             reader.build_entries(
-                read.entries, repository, adapter, sync.SYNC_BUDGET, {}, heartbeat
+                read.entries,
+                repository,
+                adapter,
+                sync.SYNC_BUDGET,
+                {},
+                heartbeat,
+                started=monotonic(),
             )
         )
 
@@ -781,6 +794,45 @@ def test_a_batch_downloads_with_no_earlier_archive_in_memory(
     assert live_at_second_fetch == [0]
 
 
+def test_a_bundle_builds_with_no_earlier_bundle_in_memory(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("alpha", "beta"))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    live_at_second_build: list[int] = []
+    real_build = reader.build_entry_bundle
+
+    def counting_build(
+        files: Mapping[str, bytes],
+        root: str,
+        entry: Mapping[str, JsonValue],
+        entry_key: str,
+        links: frozenset[str],
+        *,
+        listed_skills_only: bool,
+    ) -> ReadyPlugin | BlockedPlugin | UnsupportedPlugin:
+        if entry_key == "beta":
+            gc.collect()
+            live_at_second_build.append(
+                sum(isinstance(item, ReadyPlugin) for item in gc.get_objects())
+            )
+        return real_build(
+            files, root, entry, entry_key, links, listed_skills_only=listed_skills_only
+        )
+
+    with patch.object(reader, "build_entry_bundle", counting_build):
+        assert sync.sync_marketplace(marketplace.id, full=True).blocked == []
+
+    assert live_at_second_build == [0]
+
+
 def test_a_failure_after_the_commit_keeps_the_stored_bundles(
     db_session: Session,
     users: tuple[User, User, User],
@@ -959,6 +1011,118 @@ def test_a_sync_stores_at_most_the_skill_write_limit(
         "epsilon",
         "delta",
     }
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The read and sync clock, which only a test moves."""
+    now = [0.0]
+    monkeypatch.setattr(reader, "monotonic", lambda: now[0])
+    monkeypatch.setattr(sync, "monotonic", lambda: now[0])
+    return now
+
+
+def _slow_marketplace_download(
+    monkeypatch: pytest.MonkeyPatch, clock: list[float], seconds: float
+) -> None:
+    real_fetch = GitHubMarketplaceAdapter.fetch
+
+    def fetch(adapter: GitHubMarketplaceAdapter, revision: str) -> bytes:
+        archive = real_fetch(adapter, revision)
+        clock[0] += seconds
+        return archive
+
+    monkeypatch.setattr(GitHubMarketplaceAdapter, "fetch", fetch)
+
+
+def test_the_read_time_counts_the_marketplace_download(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    clock: list[float],
+) -> None:
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    _slow_marketplace_download(monkeypatch, clock, sync.SYNC_BUDGET.seconds + 1)
+
+    result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.blocked == ["alpha"]
+    assert [
+        (item["key"], item["reason_code"])
+        for item in reload(db_session, marketplace).last_sync_result or []
+    ] == [("alpha", "sync_limit")]
+
+
+def test_entries_settled_by_the_manifest_do_not_count_as_read(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    clock: list[float],
+) -> None:
+    owner = users[0]
+    files = plugin_files("alpha")
+    files[CLAUDE] = catalog_with(
+        [
+            {"name": "npm", "source": {"source": "npm", "package": "x"}},
+            {"name": "alpha", "source": "./plugins/alpha"},
+        ]
+    )
+    fake_github.push(OWNER, REPO, files)
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    _slow_marketplace_download(monkeypatch, clock, sync.SYNC_BUDGET.seconds + 1)
+
+    result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert "alpha" in result.blocked
+    assert not result.more_to_store
+
+
+def test_a_fetch_batch_that_ends_past_the_deadline_is_built(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    monkeypatch: pytest.MonkeyPatch,
+    clock: list[float],
+) -> None:
+    owner = users[0]
+    _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one", "two"})
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    real_fetch = GitHubMarketplaceAdapter.fetch_remote
+
+    def slow_fetch(
+        adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
+    ) -> RepositoryArchive:
+        archive = real_fetch(adapter, source)
+        clock[0] += sync.SYNC_BUDGET.seconds + 1
+        return archive
+
+    monkeypatch.setattr(GitHubMarketplaceAdapter, "fetch_remote", slow_fetch)
+    monkeypatch.setattr(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 1)
+
+    result = sync.sync_marketplace(marketplace.id, full=True)
+
+    assert result.blocked == ["two"]
+    assert [
+        (item["key"], item["status"], item["reason_code"])
+        for item in reload(db_session, marketplace).last_sync_result or []
+    ] == [("one", "ok", None), ("two", "blocked", "sync_limit")]
+    assert set(synced_plugins(db_session, marketplace.id)) == {"one"}
 
 
 def test_a_sync_stores_more_files_than_the_skill_write_limit(

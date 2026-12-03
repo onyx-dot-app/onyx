@@ -219,7 +219,7 @@ class MarketplaceSyncResult(BaseModel):
     deleted: list[UUID] = []
     blocked: list[str] = []
     cleanup_file_ids: list[str] = []
-    # The sync deferred entries after it read at least one.
+    # The sync deferred entries after it built or fetched at least one.
     more_to_store: bool = False
 
 
