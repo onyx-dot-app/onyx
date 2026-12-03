@@ -381,6 +381,13 @@ def _waits_on_user(request: PendingToolInput) -> bool:
     return request.approval or _is_question(request)
 
 
+def _is_connect_request(request: PendingToolInput) -> bool:
+    """A question that the server wrote to ask the user to connect an
+    integration (tool_questions.py:open_connect_request). Only such a
+    question carries what it shows."""
+    return _is_question(request) and request.display_arguments is not None
+
+
 def _saved_answers(
     session: Session, requests: Sequence[PendingToolInput], *, deleted: bool = True
 ) -> dict[str, HumanToolAnswer]:
@@ -1569,12 +1576,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     def _submit_saved_answers(self, runs: Sequence[Run]) -> None:
         """Give live runs the answers saved for their waiting requests, so a
         decision applies without a park. A deleted row waits for the run to
-        park; its resume ends the call."""
+        park; its resume ends the call. So does a connect request: its answer
+        changes the run's tools, and only a resume builds them again."""
         waits = [
             (run, request)
             for run in runs
             for request in run.pending_inputs
-            if _waits_on_user(request)
+            if _waits_on_user(request) and not _is_connect_request(request)
         ]
         if not waits:
             return

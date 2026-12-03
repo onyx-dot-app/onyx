@@ -16,6 +16,7 @@ from onyx.agents.tools import (
 )
 from onyx.chat.models import SavedToolQuestion
 from onyx.chat.renderer import ToolRenderer
+from onyx.chat.run_store import _is_connect_request
 from onyx.chat.tool_questions import (
     CONNECT_QUESTION_ID,
     CONNECTED_LABEL,
@@ -283,17 +284,27 @@ def _rejected(status: int) -> httpx.HTTPStatusError:
 
 
 @pytest.mark.parametrize(
-    "status, own_sign_in, waits",
-    [(401, True, True), (403, True, False), (401, False, False)],
-    ids=["a rejected own sign-in", "a refused call", "an organization sign-in"],
+    "status, own_sign_in, marked, waits",
+    [
+        (401, True, True, True),
+        (403, True, True, False),
+        (401, False, True, False),
+        (401, True, False, False),
+    ],
+    ids=[
+        "a rejected own sign-in",
+        "a refused call",
+        "an organization sign-in",
+        "a sign-in the user already replaced",
+    ],
 )
 def test_an_mcp_call_waits_only_for_a_sign_in_the_user_can_renew(
-    status: int, own_sign_in: bool, waits: bool
+    status: int, own_sign_in: bool, marked: bool, waits: bool
 ) -> None:
     asked: list[tuple[str, int, str]] = []
     with (
         patch(f"{MCP_MODULE}.call_mcp_tool", side_effect=_rejected(status)),
-        patch(f"{MCP_MODULE}.mark_credential_rejected"),
+        patch(f"{MCP_MODULE}.mark_credential_rejected", return_value=marked),
         patch(f"{MCP_MODULE}.record_mcp_client_tool_outcome"),
     ):
         outcome = _mcp_tool(own_sign_in).run(_invocation(), _asks(asked))
@@ -308,7 +319,7 @@ def test_an_mcp_call_after_a_wait_reads_the_new_sign_in() -> None:
     )
     with (
         patch(f"{MCP_MODULE}.call_mcp_tool", side_effect=_rejected(401)),
-        patch(f"{MCP_MODULE}.mark_credential_rejected"),
+        patch(f"{MCP_MODULE}.mark_credential_rejected", return_value=True),
         patch(f"{MCP_MODULE}.record_mcp_client_tool_outcome"),
     ):
         assert tool.run(_invocation(), _asks([])) is REQUEST
@@ -337,3 +348,33 @@ def test_only_an_mcp_tool_or_a_connect_tool_can_ask_to_connect(
     name: str, can_ask: bool
 ) -> None:
     assert can_ask_to_connect(name) is can_ask
+
+
+@pytest.mark.parametrize(
+    "code, waits",
+    [
+        (ConnectionState.NEEDS_RECONNECT, True),
+        (ConnectionState.NOT_SET_UP, False),
+    ],
+)
+def test_an_mcp_call_does_not_wait_for_a_sign_in_that_an_admin_must_set_up(
+    code: ConnectionState, waits: bool
+) -> None:
+    tool = _mcp_tool(own_sign_in=True)
+    tool._awaits_reconnect = True
+    problem = ConnectionProblem(code=code, reason="Sign in again.")
+    with (
+        patch(f"{MCP_MODULE}.resolve_fresh_call_credentials", return_value=problem),
+        patch(f"{MCP_MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        outcome = tool.run(_invocation(), _asks([]))
+    assert (outcome is REQUEST) is waits
+
+
+def test_a_live_run_does_not_take_the_answer_of_a_connect_request() -> None:
+    """Its answer waits for the run to park, so the resume builds the tools."""
+    assert _is_connect_request(REQUEST)
+    question = REQUEST.model_copy(update={"display_arguments": None})
+    assert not _is_connect_request(question)
+    approval = REQUEST.model_copy(update={"approval": True})
+    assert not _is_connect_request(approval)

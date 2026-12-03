@@ -13,6 +13,7 @@ from onyx.integrations.call_credentials import (
     mcp_oauth_provider,
     resolve_fresh_call_credentials,
 )
+from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.models import CallCredentials
 from onyx.llm.cancellation import AgentCancelled
@@ -270,17 +271,17 @@ class MCPTool(Tool):
                         resolved.code.value,
                     )
                     outcome = MCPToolCallStatus.AUTH_ERROR
-                    return self._sign_in_failed(
-                        failed_tool_result(
-                            tool_name=self._name,
-                            integration_id=self._integration_id,
-                            message=f"The {self._name} tool from "
-                            f"{self._integration_name} cannot run: {resolved.reason}",
-                            is_auth_error=True,
-                        ),
-                        invocation,
-                        context,
+                    failure = failed_tool_result(
+                        tool_name=self._name,
+                        integration_id=self._integration_id,
+                        message=f"The {self._name} tool from "
+                        f"{self._integration_name} cannot run: {resolved.reason}",
+                        is_auth_error=True,
                     )
+                    # A sign-in that is not set up needs an admin, not the user.
+                    if resolved.code is ConnectionState.NOT_SET_UP:
+                        return failure
+                    return self._sign_in_failed(failure, invocation, context)
                 self._credentials = resolved
                 self._awaits_reconnect = False
             credentials = self._credentials
@@ -342,11 +343,10 @@ class MCPTool(Tool):
                 has_unauthorized_response(e) or rejected_token_fingerprint is not None
             ):
                 try:
-                    mark_credential_rejected(
+                    rejected = mark_credential_rejected(
                         credentials,
                         rejected_token_fingerprint=rejected_token_fingerprint,
                     )
-                    rejected = True
                 except Exception:
                     logger.exception("Could not record rejected MCP credentials")
             error_str = str(e).lower()
