@@ -745,14 +745,16 @@ export type CitationObj =
 export type DeepResearchPlanObj =
   | DeepResearchPlanStart
   | DeepResearchPlanDelta
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 export type ResearchAgentObj =
   | ResearchAgentStart
   | IntermediateReportStart
   | IntermediateReportDelta
   | IntermediateReportCitedDocs
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 // Nested tool packets of a code mode group are in NewToolObj
 export type CodeModeObj =

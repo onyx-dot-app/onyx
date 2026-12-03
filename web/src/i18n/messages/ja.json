@@ -12478,8 +12478,9 @@
           },
           "timeWindow": {
             "since": "{date}以降",
-            "before": "{date}より前",
-            "between": "{start}から{end}まで"
+            "before": "{date}まで",
+            "between": "{start}から{end}まで",
+            "on": "{date}"
           }
         },
         "memory": {

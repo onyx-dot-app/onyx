@@ -12478,8 +12478,9 @@
           },
           "timeWindow": {
             "since": "seit {date}",
-            "before": "vor {date}",
-            "between": "von {start} bis {end}"
+            "before": "bis {date}",
+            "between": "von {start} bis {end}",
+            "on": "am {date}"
           }
         },
         "memory": {

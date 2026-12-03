@@ -12478,8 +12478,9 @@
           },
           "timeWindow": {
             "since": "自 {date} 起",
-            "before": "{date} 之前",
-            "between": "从 {start} 到 {end}"
+            "before": "截至 {date}",
+            "between": "从 {start} 到 {end}",
+            "on": "{date}"
           }
         },
         "memory": {

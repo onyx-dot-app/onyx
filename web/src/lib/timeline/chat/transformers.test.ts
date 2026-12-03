@@ -2,6 +2,7 @@ import type { OnyxDocument } from "@/lib/search/types";
 import {
   expandCodeModeSteps,
   groupStepsByTurn,
+  runStatus,
   toChatTimelineEntry,
   transformPacketGroups,
 } from "@/lib/timeline/chat/transformers";
@@ -520,5 +521,76 @@ describe("toChatTimelineEntry status", () => {
     ];
     const step = { ...execStep({}), packets, streamPackets: packets };
     expect(toChatTimelineEntry(step).status).toBe(status);
+  });
+});
+
+describe("research agent step status", () => {
+  const start: Packet = {
+    placement: at(0),
+    obj: { type: PacketType.RESEARCH_AGENT_START, research_task: "Task" },
+  };
+  const failedSearch: Packet[] = [
+    { placement: at(0, 0, 0), obj: { type: PacketType.SEARCH_TOOL_START } },
+    { placement: at(0, 0, 0), obj: { type: PacketType.ERROR } },
+  ];
+  function statusOf(packets: Packet[]) {
+    const [step] = stepsOf(packets);
+    return step && toChatTimelineEntry(step).status;
+  }
+
+  it("a failed nested call does not fail or end the step", () => {
+    expect(statusOf([start, ...failedSearch])).toBe("streaming");
+    expect(
+      statusOf([
+        start,
+        ...failedSearch,
+        { placement: at(0), obj: { type: PacketType.SECTION_END } },
+      ])
+    ).toBe("done");
+  });
+
+  it("the step fails when its own call fails", () => {
+    expect(
+      statusOf([
+        start,
+        ...search(0, 0, true),
+        { placement: at(0), obj: { type: PacketType.ERROR } },
+      ])
+    ).toBe("error");
+  });
+
+  it.each<[string, boolean, boolean, "streaming" | "done" | "stopped"]>([
+    ["runs while the stream is open", false, false, "streaming"],
+    ["is done once the stream ends", true, false, "done"],
+    ["is stopped once the user stops it", true, true, "stopped"],
+  ])("an unclosed step %s", (_, stopPacketSeen, userStopped, status) => {
+    const [step] = stepsOf([start, ...search(0, 0, false)]);
+    expect(step && runStatus(step.packets, stopPacketSeen, userStopped)).toBe(
+      status
+    );
+  });
+
+  it.each<[string, boolean, "done" | "stopped"]>([
+    ["is done when the stream ended on its own", false, "done"],
+    ["is stopped when the user stopped it", true, "stopped"],
+  ])(
+    "a step that only the end of the stream closed %s",
+    (_, userStopped, status) => {
+      const closedByStop: Packet = {
+        placement: at(0),
+        obj: { type: PacketType.SECTION_END, synthetic: true },
+      };
+      const [step] = stepsOf([start, ...search(0, 0, false), closedByStop]);
+      expect(step && runStatus(step.packets, true, userStopped)).toBe(status);
+    }
+  );
+
+  it("a step that finished before the stop stays done", () => {
+    const [step] = stepsOf([
+      start,
+      ...search(0, 0, true),
+      { placement: at(0), obj: { type: PacketType.SECTION_END } },
+    ]);
+    expect(step && runStatus(step.packets, true, true)).toBe("done");
   });
 });
