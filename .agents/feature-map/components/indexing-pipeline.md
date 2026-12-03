@@ -403,8 +403,12 @@ the error type on purpose in auth code.
     apart with a cache lease per document, taken in id order and renewed by
     `utils/lease_heartbeat.py:LeaseHeartbeat`. When a lease expires before the
     post-index commit, the batch raises `CacheLockLostError` and commits
-    nothing. The user-file and published-file adapters keep one transaction
-    with a row lock across the write, because their deletes wait on that lock.
+    nothing; a write already sent to the index still lands. Permission and
+    metadata changes do not wait for the write. The post-index transaction
+    sets `last_modified` after the write, so the metadata sync repairs chunks
+    written with older access. Keep that update in that transaction. The
+    user-file and published-file adapters keep one transaction with a row
+    lock across the write, because their deletes wait on that lock.
 
 ## Decisions
 

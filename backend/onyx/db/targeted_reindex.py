@@ -227,7 +227,7 @@ def create_targeted_reindex_job(
 
     # Spawn a synthetic IndexAttempt per (cc_pair_id, search_settings_id).
     # These bypass try_create_index_attempt — full crawls are allowed to
-    # overlap with retries (per-doc row-locks handle write conflicts).
+    # overlap with retries (per-document write locks handle write conflicts).
     # Active search settings = primary plus the secondary if a model swap
     # is in progress (FUTURE); reusing the canonical helper here keeps
     # the targeted-reindex flow aligned with the main indexing path.

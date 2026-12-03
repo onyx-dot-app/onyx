@@ -11,7 +11,8 @@ def update_chunk_boost_components__no_commit(
     db_session: Session,
 ) -> None:
     """Stores the boost score of each chunk in one statement. A chunk with no
-    row and a neutral score gets no row."""
+    row and a neutral score gets no row. Each chunk appears once in
+    `chunk_data`."""
     if not chunk_data:
         return
 

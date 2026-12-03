@@ -139,40 +139,49 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
             for document_id in sorted({document.id for document in documents})
         ]
         held: list[str] = []
+        # Renews each lease from when it is taken, so one taken early cannot
+        # expire while the batch waits for the next.
+        heartbeat = LeaseHeartbeat(
+            name=f"document index write of {len(keys)} documents",
+            renew=lambda: all(
+                cache.renew_if_value(key, token, _WRITE_LOCK_LEASE_S)
+                for key in tuple(held)
+            ),
+            interval=_WRITE_LOCK_RENEW_INTERVAL_S,
+            max_silence=_WRITE_LOCK_LEASE_S - _WRITE_LOCK_RENEW_INTERVAL_S,
+            max_duration=None,
+        )
+
+        @contextlib.contextmanager
+        def open_transaction() -> Generator[Session, None, None]:
+            with get_session_with_current_tenant() as db_session:
+                yield db_session
+                if heartbeat.is_lost():
+                    raise CacheLockLostError(
+                        "The document write locks expired before the commit"
+                    )
+                db_session.commit()
+
         acquire_start = time.monotonic()
         try:
-            for key in keys:
-                while not cache.set_if_absent(key, token, ex=_WRITE_LOCK_LEASE_S):
-                    if time.monotonic() - acquire_start >= _WRITE_LOCK_WAIT_S:
-                        raise RuntimeError(
-                            f"Timed out waiting for the write locks of documents: {keys}"
-                        )
-                    time.sleep(_WRITE_LOCK_POLL_S)
-                held.append(key)
-            acquire_ms = max(0, int((time.monotonic() - acquire_start) * 1000))
-
-            heartbeat = LeaseHeartbeat(
-                name=f"document index write of {len(held)} documents",
-                renew=lambda: all(
-                    cache.renew_if_value(key, token, _WRITE_LOCK_LEASE_S)
-                    for key in held
-                ),
-                interval=_WRITE_LOCK_RENEW_INTERVAL_S,
-                max_silence=_WRITE_LOCK_LEASE_S - _WRITE_LOCK_RENEW_INTERVAL_S,
-                max_duration=None,
-            )
-
-            @contextlib.contextmanager
-            def open_transaction() -> Generator[Session, None, None]:
-                with get_session_with_current_tenant() as db_session:
-                    yield db_session
-                    if heartbeat.is_lost():
-                        raise CacheLockLostError(
-                            "The document write locks expired before the commit"
-                        )
-                    db_session.commit()
-
             with heartbeat:
+                for key in keys:
+                    while not cache.set_if_absent(key, token, ex=_WRITE_LOCK_LEASE_S):
+                        if heartbeat.is_lost():
+                            raise CacheLockLostError(
+                                "A document write lock expired while the batch waited for the others"
+                            )
+                        if time.monotonic() - acquire_start >= _WRITE_LOCK_WAIT_S:
+                            raise RuntimeError(
+                                f"Timed out waiting for the write locks of documents: {keys}"
+                            )
+                        time.sleep(_WRITE_LOCK_POLL_S)
+                    held.append(key)
+                if heartbeat.is_lost():
+                    raise CacheLockLostError(
+                        "A document write lock expired while the batch waited for the others"
+                    )
+                acquire_ms = max(0, int((time.monotonic() - acquire_start) * 1000))
                 yield open_transaction
         finally:
             for key in held:

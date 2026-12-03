@@ -288,8 +288,8 @@ def delete_ingestion_doc(
         active_search_settings.primary,
         active_search_settings.secondary,
     )
-    if recorded_ids:
-        db_session.commit()
+    # End the read transaction too, so none stays open across the index delete.
+    db_session.commit()
 
     document_index = get_default_document_index(
         active_search_settings.primary,
