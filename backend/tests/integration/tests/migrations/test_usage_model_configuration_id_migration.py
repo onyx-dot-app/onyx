@@ -205,16 +205,27 @@ def engine() -> Generator[Engine, None, None]:
             conn.execute(
                 text("DELETE FROM \"user\" WHERE email LIKE 'usage-migration-%'")
             )
+            conn.execute(
+                text(
+                    "DELETE FROM model_configuration WHERE llm_provider_id IN "
+                    "(SELECT id FROM llm_provider WHERE name LIKE 'usage-migration-%')"
+                )
+            )
+            conn.execute(
+                text("DELETE FROM llm_provider WHERE name LIKE 'usage-migration-%'")
+            )
         upgrade_postgres(database="postgres", config_name="alembic", revision="head")
         engine.dispose()
 
 
 def test_backfill_index_swap_and_downgrade(engine: Engine) -> None:
     user_id = _insert_user(engine)
-    unique_provider_id = _insert_provider(engine, "anthropic-main", "anthropic")
+    unique_provider_id = _insert_provider(
+        engine, "usage-migration-anthropic-main", "anthropic"
+    )
     sonnet_id = _insert_model(engine, unique_provider_id, "claude-sonnet")
     # Two openai providers both configure gpt-5: (model, provider) is ambiguous.
-    for provider_name in ("openai-a", "openai-b"):
+    for provider_name in ("usage-migration-openai-a", "usage-migration-openai-b"):
         _insert_model(
             engine, _insert_provider(engine, provider_name, "openai"), "gpt-5"
         )
@@ -269,7 +280,9 @@ def test_backfill_index_swap_and_downgrade(engine: Engine) -> None:
 
     # A second configuration with the same (model, provider) gets its own row.
     other_sonnet_id = _insert_model(
-        engine, _insert_provider(engine, "anthropic-alt", "anthropic"), "claude-sonnet"
+        engine,
+        _insert_provider(engine, "usage-migration-anthropic-alt", "anthropic"),
+        "claude-sonnet",
     )
     for actor in (user_id, None):
         _insert_usage(
@@ -617,7 +630,9 @@ def test_upgrade_rebuilds_while_a_writer_updates_a_backfilled_row(
         database="postgres", config_name="alembic", revision=PREVIOUS_REVISION
     )
     model = f"row-lock-model-{uuid4()}"
-    _insert_model(engine, _insert_provider(engine, model, "anthropic"), model)
+    _insert_model(
+        engine, _insert_provider(engine, f"usage-migration-{model}", "anthropic"), model
+    )
     backfilled = _insert_usage(
         engine, _insert_user(engine), model, "anthropic", _current_month_start(), 1
     )
