@@ -490,15 +490,10 @@ def test_migration_fails_cleanly_while_a_writer_holds_user_usage(
     rollback leaves the indexes as they were, and a rerun after the writer ends
     completes."""
     _at_column_revision()
-    indexes = {COLUMN_REVISION: _dedup_indexes(engine)}
-    upgrade_postgres(
-        database="postgres", config_name="alembic", revision=INDEX_REVISION
-    )
-    indexes[INDEX_REVISION] = _dedup_indexes(engine)
-    if start == COLUMN_REVISION:
-        downgrade_postgres(
-            database="postgres", config_name="alembic", revision=COLUMN_REVISION
-        )
+    column_indexes = _dedup_indexes(engine)
+    if start == INDEX_REVISION:
+        upgrade_postgres(database="postgres", config_name="alembic", revision=start)
+    before = _dedup_indexes(engine)
     migrate = upgrade_postgres if target == INDEX_REVISION else downgrade_postgres
 
     with engine.connect() as writer:
@@ -509,10 +504,13 @@ def test_migration_fails_cleanly_while_a_writer_holds_user_usage(
         with pytest.raises(DBAPIError, match="lock timeout"):
             migrate(database="postgres", config_name="alembic", revision=target)
         writer.rollback()
-    assert _dedup_indexes(engine) == indexes[start]
+    assert _dedup_indexes(engine) == before
 
     migrate(database="postgres", config_name="alembic", revision=target)
-    assert _dedup_indexes(engine) == indexes[target]
+    if target == INDEX_REVISION:
+        _assert_new_indexes_only(engine)
+    else:
+        assert _dedup_indexes(engine) == column_indexes
 
 
 def test_upgrade_reruns_after_a_failure_left_the_column_committed(
