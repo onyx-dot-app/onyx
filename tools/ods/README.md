@@ -1214,7 +1214,7 @@ You can stamp an open draft PR by number. ODS applies the same author checks to 
 ODS skips approved, closed, and merged PRs. It also skips PRs you already approved at their current commit. If GitHub rejects an approval, ODS stops and reports the PR.
 
 Use `--stack` or `-s` to approve a full PR stack from one PR number, for example `ods stamp -s 18880`.
-ODS follows the base branches down to the PR that targets the default branch.
+ODS follows the base branches down. It stops at the default branch, or at a base branch that is not the head of an open PR, such as a release branch.
 It then adds every open PR whose base is the branch of a PR in the stack, including fork PRs.
 ODS stops with an error before any approval if two open PRs use the same branch below the given PR, or if more than 100 open PRs use one stack branch as their base.
 It prints the stack and approves the PRs from the bottom up. The same author and approval checks apply to each PR.
