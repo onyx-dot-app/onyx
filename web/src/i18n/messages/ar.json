@@ -6571,7 +6571,10 @@
         }
       },
       "noProviders": {
-        "title": "أعدّ موفر LLM لبدء المحادثة."
+        "title": "أعدّ موفر LLM لبدء المحادثة.",
+        "button": {
+          "label": "ربط مزود"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -15474,6 +15477,9 @@
         },
         "sandboxStatus": {
           "label": "حالة بيئة العزل"
+        },
+        "aiProviders": {
+          "label": "مزودو الذكاء الاصطناعي"
         }
       },
       "sections": {

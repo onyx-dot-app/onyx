@@ -330,7 +330,8 @@ const nextConfig = {
         destination: "/admin/document-processing",
         permanent: true,
       },
-      // Language Models, Image Generation and Decision Models merged into AI Models.
+      // Language Models and Image Generation merged into AI Models; Decision Models
+      // only set up providers, which AI Providers now does.
       {
         source: "/admin/chat-image-models",
         destination: "/admin/ai-models",
@@ -338,7 +339,7 @@ const nextConfig = {
       },
       {
         source: "/admin/decision-models",
-        destination: "/admin/ai-models",
+        destination: "/admin/ai-providers",
         permanent: true,
       },
       {

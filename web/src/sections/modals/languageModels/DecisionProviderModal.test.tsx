@@ -94,7 +94,7 @@ it.each(["openai", "vercel_ai_gateway"])(
       screen.getByRole("link", {
         name: "Manage chat settings in AI Models",
       })
-    ).toHaveAttribute("href", "/admin/ai-models");
+    ).toHaveAttribute("href", "/admin/ai-providers");
     await user.clear(screen.getByLabelText(/display name/i));
     await user.type(
       screen.getByLabelText(/display name/i),
