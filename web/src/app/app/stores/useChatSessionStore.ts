@@ -238,10 +238,12 @@ function saveRightPanel(
     activeId: rightPanel.activeId,
     history: rightPanel.history,
     // An answer from this tab keeps a temporary node ID, so store its
-    // saved message ID
+    // saved message ID. Before the chat loads, the selection is the restored
+    // message ID.
     sourcesMessageId:
-      selectedNodeIdForDocDisplay === null
-        ? null
+      selectedNodeIdForDocDisplay === null ||
+      !messageTree.has(selectedNodeIdForDocDisplay)
+        ? selectedNodeIdForDocDisplay
         : (messageTree.get(selectedNodeIdForDocDisplay)?.messageId ?? null),
   });
 }

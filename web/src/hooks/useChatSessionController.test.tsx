@@ -453,21 +453,31 @@ test("a reload keeps the Sources on the answer they showed", async () => {
     type: "showTab",
     tabId: RIGHT_PANEL_SOURCES_TAB,
   });
-  // A reload starts with an empty store
-  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
   serveSession(backendSession(false));
 
-  mountController();
-  await waitFor(() =>
-    expect(
-      useChatSessionStore.getState().sessions.get("session")
-        ?.isFetchingChatMessages
-    ).toBe(false)
-  );
-  const session = useChatSessionStore.getState().sessions.get("session");
-  expect(session?.messageTree.size).toBe(2);
-  expect(session?.rightPanel.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
-  expect(session?.selectedNodeIdForDocDisplay).toBe(1);
+  // Each reload starts with an empty store
+  for (const _reload of [1, 2]) {
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: null,
+    });
+    const mounted = mountController();
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("session")?.messageTree.size
+      ).toBe(2)
+    );
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("session")
+          ?.isFetchingChatMessages
+      ).toBe(false)
+    );
+    const session = useChatSessionStore.getState().sessions.get("session");
+    expect(session?.rightPanel.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
+    expect(session?.selectedNodeIdForDocDisplay).toBe(1);
+    mounted.unmount();
+  }
 });
 
 test("returning after a disconnected Stop releases a now-idle session", async () => {
