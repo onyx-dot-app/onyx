@@ -90,7 +90,15 @@ jobs:
       # Use every core: the default 50% leaves half of the runner idle.
       - name: Run Jest tests
         working-directory: ./web
-        run: bun run test -- --ci --maxWorkers=100%
+        run: bun run test -- --ci --coverage --maxWorkers=100%
+
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: jest-coverage-${{ github.run_id }}
+          path: ./web/coverage
+          retention-days: 7
 
   widget-tests:
     name: Widget unit tests
