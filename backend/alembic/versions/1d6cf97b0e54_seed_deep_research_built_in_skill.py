@@ -5,7 +5,7 @@ the seed is idempotent by ``built_in_skill_id``. The description is a snapshot
 of the SKILL.md frontmatter at this revision.
 
 Revision ID: 1d6cf97b0e54
-Revises: 9d1eec8a2af8
+Revises: 6fb778103ec0
 Create Date: 2026-12-03 10:00:00.000000
 
 """
@@ -18,7 +18,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = "1d6cf97b0e54"
-down_revision = "9d1eec8a2af8"
+down_revision = "6fb778103ec0"
 branch_labels = None
 depends_on = None
 
