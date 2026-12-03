@@ -55,6 +55,22 @@ _CASES = [
         'op.create_primary_key("pk", "index_attempt", ["id"])',
         'op.execute("ALTER TABLE index_attempt ADD CONSTRAINT pk PRIMARY KEY USING INDEX pk")',
     ),
+    (
+        "blocking-index",
+        'op.create_unique_constraint("uq_status", table_name="index_attempt", columns=["status"])',
+        'op.execute("ALTER TABLE index_attempt ADD CONSTRAINT uq_status UNIQUE USING INDEX uq_status")',
+    ),
+    (
+        "blocking-index",
+        'op.create_primary_key("pk", table_name="index_attempt", columns=["id"])',
+        'op.execute("ALTER TABLE index_attempt ADD CONSTRAINT pk PRIMARY KEY USING INDEX pk")',
+    ),
+    (
+        "blocking-index",
+        'op.create_exclude_constraint("ex", "index_attempt", ("id", "="))',
+        'op.create_table("index_attempt")\n'
+        'op.create_exclude_constraint("ex", "index_attempt", ("id", "="))',
+    ),
     *(
         (
             "blocking-index",
@@ -118,6 +134,8 @@ def test_blocking_index_offers_both_build_methods(tmp_path: Path) -> None:
     assert "lock_timeout" in message
     assert "reset it after the build" in message
     assert "USING INDEX" in message
+    assert "NOT NULL" in message
+    assert "exclusion constraint" in message
     assert (
         "# migration-design: allow blocking-index - "
         "<expected table size and its writers>" in message
@@ -153,6 +171,8 @@ def test_tables_created_in_same_revision(tmp_path: Path) -> None:
         'op.create_table("events")\n'
         'op.create_index("ix", "events", ["created_at"])\n'
         'op.create_unique_constraint("uq", "events", ["created_at"])\n'
+        'op.create_primary_key("pk", "events", ["id"])\n'
+        'op.create_exclude_constraint("ex", "events", ("id", "="))\n'
         'op.add_column("events", sa.Column("key", sa.String(), unique=True))\n'
         'op.add_column("events", sa.Column("name", sa.String(), nullable=False))\n'
         'op.create_check_constraint("ck", "events", "name <> \'\'")',

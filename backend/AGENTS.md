@@ -232,7 +232,8 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
   on an existing table. You can add a nullable column, backfill it, then set NOT NULL.
 - `blocking-index` flags direct operations that build an index on an existing
   table: `op.create_index`, `op.create_unique_constraint`,
-  `op.create_primary_key`, and `op.add_column` with `index=True`,
+  `op.create_primary_key`, `op.create_exclude_constraint`, and `op.add_column`
+  with `index=True`,
   `unique=True` or `primary_key=True`.
   For each index on an existing table, decide whether to build it concurrently.
   Answer these questions in the migration's docstring:
@@ -262,7 +263,11 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
     alone leaves the build inside the migration transaction. For a unique or
     primary key constraint, build the unique index concurrently, then add the
     constraint with `ADD CONSTRAINT ... USING INDEX` and a short
-    `lock_timeout`. Each build waits for the writers of that table, then for
+    `lock_timeout`. For a primary key, the columns must already be NOT NULL.
+    Otherwise Postgres sets NOT NULL and scans the whole table under an
+    ACCESS EXCLUSIVE lock. Set NOT NULL safely first, for example through a
+    validated `CHECK (col IS NOT NULL)` constraint. An exclusion constraint has
+    no concurrent build, so it always uses a plain build. Each build waits for the writers of that table, then for
     every transaction in the database whose snapshot is older than the build's
     second scan, in all schemas. A multi-tenant deployment runs each revision
     once per tenant schema, and thousands of schemas can share one database, so
