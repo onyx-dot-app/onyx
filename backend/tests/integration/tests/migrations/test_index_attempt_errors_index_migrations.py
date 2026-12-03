@@ -37,6 +37,7 @@ RESOLUTION_FILE = "f9f6abda4011_add_resolution_to_index_attempt_errors.py"
 UNRESOLVED_INDEX = "ix_index_attempt_errors_unresolved_cc_pair_document"
 RESOLUTION_INDEX = "ix_index_attempt_errors_resolved_by_index_attempt_id"
 RESOLUTION_COLUMNS = ("resolved_reason", "resolved_by_index_attempt_id", "resolved_at")
+SEEDED_PAIR_NAME = "iae-backfill"
 Direction = Literal["upgrade", "downgrade"]
 INDEX_NAMES = {UNRESOLVED_FILE: UNRESOLVED_INDEX, RESOLUTION_FILE: RESOLUTION_INDEX}
 INDEX_SQL = {
@@ -295,8 +296,9 @@ def _seed_errors_under_a_resolved_run(engine: Engine) -> tuple[int, int, datetim
         connector_id = conn.execute(
             text(
                 "INSERT INTO connector (name, source, connector_specific_config) "
-                "VALUES ('iae-backfill', 'WEB', '{}') RETURNING id"
-            )
+                "VALUES (:name, 'WEB', '{}') RETURNING id"
+            ),
+            {"name": SEEDED_PAIR_NAME},
         ).scalar_one()
         credential_id = conn.execute(
             text("INSERT INTO credential (admin_public) VALUES (true) RETURNING id")
@@ -305,10 +307,14 @@ def _seed_errors_under_a_resolved_run(engine: Engine) -> tuple[int, int, datetim
             text(
                 "INSERT INTO connector_credential_pair (connector_id, credential_id, "
                 "name, status, access_type, total_docs_indexed) VALUES "
-                "(:connector_id, :credential_id, 'iae-backfill', 'ACTIVE', 'PUBLIC', 0) "
+                "(:connector_id, :credential_id, :name, 'ACTIVE', 'PUBLIC', 0) "
                 "RETURNING id"
             ),
-            {"connector_id": connector_id, "credential_id": credential_id},
+            {
+                "connector_id": connector_id,
+                "credential_id": credential_id,
+                "name": SEEDED_PAIR_NAME,
+            },
         ).scalar_one()
         attempt_id = conn.execute(
             text(
@@ -361,8 +367,9 @@ def _seeded_errors(engine: Engine) -> list[tuple[int, bool, datetime]]:
                     "SELECT e.id, e.is_resolved, e.time_created "
                     "FROM index_attempt_errors e JOIN connector_credential_pair p "
                     "ON p.id = e.connector_credential_pair_id "
-                    "WHERE p.name = 'iae-backfill' ORDER BY e.id"
-                )
+                    "WHERE p.name = :name ORDER BY e.id"
+                ),
+                {"name": SEEDED_PAIR_NAME},
             )
         ]
 
@@ -372,8 +379,9 @@ def _delete_seeded_rows(engine: Engine) -> None:
         pairs = conn.execute(
             text(
                 "SELECT id, connector_id, credential_id FROM connector_credential_pair "
-                "WHERE name = 'iae-backfill'"
-            )
+                "WHERE name = :name"
+            ),
+            {"name": SEEDED_PAIR_NAME},
         ).all()
         for cc_pair_id, connector_id, credential_id in pairs:
             params = {
