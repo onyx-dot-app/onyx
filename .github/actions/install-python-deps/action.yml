@@ -18,7 +18,6 @@ runs:
     # Image pulls take longer than the uv cache restore, so they start first
     # and run in the background across both.
     - name: Start image pulls and Docker services
-      id: start
       shell: bash
       env:
         DEVCONTAINER_IMAGE: ${{ inputs.devcontainer-image }}
@@ -27,7 +26,6 @@ runs:
         STATE_DIR: ${{ runner.temp }}/service-start
       run: |
         mkdir -p "$STATE_DIR"
-        echo "image-digest=${DEVCONTAINER_IMAGE##*:}" >> "$GITHUB_OUTPUT"
         nohup docker pull --quiet "$DEVCONTAINER_IMAGE" > "$STATE_DIR/pull.log" 2>&1 &
         if [[ -n "$COMPOSE_SERVICES" ]]; then
           read -ra services <<< "$COMPOSE_SERVICES"
@@ -38,7 +36,8 @@ runs:
 
     # The synced venv with compiled bytecode. A hit makes `uv sync` a no-op and
     # skips the compile that every Python process otherwise pays on first import.
-    # The venv links to the Python inside the image, so the image digest is in the key.
+    # The venv links to the Python inside the image, so the Dockerfile is in the key.
+    # The image digest is not: it changes on each rebuild of the same Dockerfile.
     # The RunsOn S3 cache has no size cap. On GitHub-hosted runners runs-on/cache
     # falls back to the 10 GB GitHub cache, so skip it there.
     - name: Restore venv
@@ -47,7 +46,7 @@ runs:
       uses: runs-on/cache/restore@a5f51d6f3fece787d03b7b4e981c82538a0654ed
       with:
         path: ${{ github.workspace }}/.venv
-        key: ${{ runner.os }}-${{ runner.arch }}-venv-${{ hashFiles('uv.lock') }}-${{ steps.start.outputs.image-digest }}
+        key: ${{ runner.os }}-${{ runner.arch }}-venv-${{ hashFiles('uv.lock', '.devcontainer/Dockerfile') }}
 
     - name: Restore uv cache
       id: uv-cache
@@ -70,8 +69,8 @@ runs:
         WORKSPACE: ${{ github.workspace }}
         UV_CACHE_HOST_DIR: ${{ runner.temp }}/uv-cache
         STATE_DIR: ${{ runner.temp }}/service-start
-        # Compile only for the venv that this run saves to the cache.
-        UV_COMPILE_BYTECODE: ${{ runner.environment == 'self-hosted' && steps.venv-cache.outputs.cache-hit != 'true' && '1' || '0' }}
+        # Compile only in the job that saves the venv to the cache.
+        UV_COMPILE_BYTECODE: ${{ runner.environment == 'self-hosted' && inputs.save-cache == 'true' && steps.venv-cache.outputs.cache-hit != 'true' && '1' || '0' }}
       run: |
         set -e
         mkdir -p "${UV_CACHE_HOST_DIR}"
