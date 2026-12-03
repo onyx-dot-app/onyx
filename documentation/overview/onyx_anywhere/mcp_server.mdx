@@ -198,8 +198,9 @@ or agents return an error with suggested or available values. Correct the filter
 Empty filter arrays do not restrict the search. An invalid `time_cutoff` returns an error. Onyx does not ignore it.
 
 The response is one JSON text block with a `results` array. It has no separate structured copy.
-Each result includes `title`, `url`, `uri`, `source_type`, `content`, and `updated_at`.
-`uri` is the [document resource](#resource-reference) that holds the whole document.
+Each result includes `title`, `url`, `source_type`, `content`, and `updated_at`.
+A result from an indexed document also includes `uri`, the [document resource](#resource-reference)
+that holds the whole document. A live Slack result has no `uri`.
 A result also includes `metadata` when its source supplies fields, such as a Jira reporter or assignee.
 Use these keys and values in `tags`. For a list value, such as `"labels": ["production", "urgent"]`,
 send one pair for each item. Results are ordered by relevance. `content` contains retrieved document text,

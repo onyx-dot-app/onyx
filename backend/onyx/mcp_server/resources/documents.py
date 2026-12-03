@@ -12,6 +12,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.mcp_server.api import mcp_server
 from onyx.mcp_server.utils import (
     DOCUMENT_URI_PREFIX,
+    api_url,
     get_http_client,
     require_access_token,
 )
@@ -20,12 +21,24 @@ from onyx.server.documents.models import (
     DocumentContent,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.variable_functionality import build_api_server_url_for_http_requests
 
 logger = setup_logger()
 
 # The MCP error code for an unknown resource.
 _RESOURCE_NOT_FOUND = -32002
+
+
+def _is_document_not_found(response: httpx.Response) -> bool:
+    if response.status_code != OnyxErrorCode.NOT_FOUND.status_code:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return (
+        isinstance(body, dict)
+        and body.get("error_code") == OnyxErrorCode.NOT_FOUND.code
+    )
 
 
 @mcp_server.resource(
@@ -46,7 +59,7 @@ async def document_resource(document_id: str) -> list[ResourceContent]:
     access_token = require_access_token()
     try:
         response = await get_http_client().get(
-            f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}/document/content",
+            api_url("/document/content"),
             params={"document_id": document_id},
             headers={"Authorization": f"Bearer {access_token.token}"},
         )
@@ -54,9 +67,9 @@ async def document_resource(document_id: str) -> list[ResourceContent]:
         logger.error("Onyx MCP Server: document read failed: %s", error)
         raise ResourceError("Onyx is unavailable. Retry later.") from error
 
-    # 404 also covers documents the user cannot access, so their existence
-    # does not leak.
-    if response.status_code == OnyxErrorCode.NOT_FOUND.status_code:
+    # NOT_FOUND also covers documents the user cannot access, so their
+    # existence does not leak. The error code tells it from an unknown route.
+    if _is_document_not_found(response):
         raise McpError(
             ErrorData(
                 code=_RESOURCE_NOT_FOUND,

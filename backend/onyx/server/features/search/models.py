@@ -49,7 +49,7 @@ class RawSearchRequest(BaseSearchRequest):
 
 class SearchResult(BaseModel):
     citation_id: int | None
-    # Null only when the search returned no id for the citation.
+    # The indexed document. Null for a federated result, such as a live Slack hit.
     document_id: str | None = None
     title: str
     # Section text, with any surrounding chunks the search added. Results from

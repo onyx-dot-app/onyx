@@ -51,10 +51,15 @@ def test_search_writes_the_retrieved_document_ids(
     search_tool: MagicMock,
 ) -> None:
     use_audit_settings(monkeypatch, categories=(AuditEventCategory.SEARCH,))
-    docs = [MagicMock(spec=SearchDoc, document_id=f"doc-{i}") for i in range(2)]
+    docs = [
+        MagicMock(spec=SearchDoc, document_id=f"doc-{i}", is_federated=False)
+        for i in range(2)
+    ]
     search_tool.search.return_value = ToolResult(
         content=json.dumps({"results": []}),
-        details=SearchDocsResponse.model_construct(search_docs=docs),
+        details=SearchDocsResponse.model_construct(
+            search_docs=docs, citation_mapping={}
+        ),
     )
     user = MagicMock(spec=User)
     user.id = uuid4()

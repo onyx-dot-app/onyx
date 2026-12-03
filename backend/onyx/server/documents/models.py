@@ -109,6 +109,7 @@ class ChunkInfo(BaseModel):
 
 # About 25,000 tokens: the default MCP tool output limit of Claude Code.
 DOCUMENT_CONTENT_DEFAULT_MAX_CHARS = 100_000
+DOCUMENT_CONTENT_MAX_CHARS = 2_000_000
 
 
 class DocumentContent(BaseModel):
