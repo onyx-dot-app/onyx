@@ -19,6 +19,7 @@ from onyx.db.chat import delete_chat_artifact_files
 from onyx.db.connector import create_initial_default_connector
 from onyx.db.connector_credential_pair import associate_default_cc_pair
 from onyx.db.credentials import create_initial_public_credential
+from onyx.db.engine.async_sql_engine import abandon_async_engines
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import AccountType, LLMModelFlowType, UserFileStatus
 from onyx.db.llm import (
@@ -113,19 +114,35 @@ def no_pre_swap_warmup() -> Generator[None, None, None]:
         yield
 
 
+_POOL_SIZE = 10
+_MAX_OVERFLOW = 5
+
+
 @pytest.fixture(scope="session", autouse=True)
 def suite_engine() -> None:
-    """Create the engine before any directory does. The first init_engine call
-    sets the pool size for the session, and some directories ask for a pool
-    that is too small for the concurrency tests of others."""
-    SqlEngine.init_engine(pool_size=10, max_overflow=5)
+    """Create the engine before any directory does. Tests from different
+    directories share one session, and the first init_engine call sets the pool
+    size. Some directories ask for a pool that is too small for the concurrency
+    tests of others."""
+    SqlEngine.init_engine(pool_size=_POOL_SIZE, max_overflow=_MAX_OVERFLOW)
+
+
+@pytest.fixture(autouse=True)
+def engines_from_earlier_tests() -> Generator[None, None, None]:
+    """Keep engine state of one test out of the next. A test that resets the
+    engine leaves none. An async engine keeps connections that belong to the
+    event loop of the test that made it."""
+    SqlEngine.init_engine(pool_size=_POOL_SIZE, max_overflow=_MAX_OVERFLOW)
+    yield
+    abandon_async_engines()
 
 
 @pytest.fixture(scope="session")
-def default_cc_pair(suite_engine: None) -> None:  # noqa: ARG001
+def default_cc_pair() -> None:
     """Seed the default pair as app startup does. It takes id 1, which the
     connector routes hide. On a new database without it, the first pair a test
     creates gets that id."""
+    SqlEngine.init_engine(pool_size=_POOL_SIZE, max_overflow=_MAX_OVERFLOW)
     with get_session_with_current_tenant() as session:
         create_initial_public_credential(session)
         create_initial_default_connector(session)
@@ -137,11 +154,6 @@ def db_session(
     default_cc_pair: None,  # noqa: ARG001
 ) -> Generator[Session, None, None]:
     """Create a database session for testing using the actual PostgreSQL database"""
-    # A test that reset the engine leaves none for the next test.
-    SqlEngine.init_engine(
-        pool_size=10,
-        max_overflow=5,
-    )
     with get_session_with_current_tenant() as session:
         yield session
 
