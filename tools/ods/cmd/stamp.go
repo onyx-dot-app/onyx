@@ -86,9 +86,17 @@ type stampStackPR struct {
 }
 
 // stampStacks expands each PR to its stack: the chain of open PRs whose head
-// branch is the next PR's base, then every open PR built on top. PRs are
-// ordered bottom to top.
+// branch is the next PR's base, then every open PR built on top. The default
+// branch never joins a stack. PRs are ordered bottom to top.
 func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]string, error) {
+	repo := exec.CommandContext(cmd.Context(), "gh", "repo", "view", "onyx-dot-app/"+repoName,
+		"--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
+	repo.Stderr = cmd.ErrOrStderr()
+	out, err := repo.Output()
+	if err != nil {
+		return nil, fmt.Errorf("find the default branch of onyx-dot-app/%s: %w", repoName, err)
+	}
+	defaultBranch := strings.TrimSpace(string(out))
 	var stacked []string
 	seen := map[int]bool{}
 	for _, number := range numbers {
@@ -99,7 +107,7 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 		start := prs[0]
 		below := []stampStackPR{}
 		visited := map[int]bool{start.Number: true}
-		for base := start.BaseRefName; ; {
+		for base := start.BaseRefName; base != defaultBranch; {
 			parents, err := stampListPRs(cmd, repoName, "--head", base)
 			if err != nil {
 				return nil, err
@@ -113,7 +121,7 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 		}
 		stack := append(below, start)
 		for i := len(below); i < len(stack); i++ {
-			if stack[i].IsCrossRepository {
+			if stack[i].IsCrossRepository || stack[i].HeadRefName == defaultBranch {
 				continue
 			}
 			children, err := stampListPRs(cmd, repoName, "--base", stack[i].HeadRefName)
