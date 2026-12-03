@@ -173,7 +173,7 @@ class ToolBatch:
         self,
         calls: list[ToolCall],
         *,
-        approved: bool = False,
+        approved: PendingToolInput | None = None,
         children: list[RunState] | None = None,
         nested_answers: list[NestedInputAnswer] | None = None,
         merged_arguments: dict[str, JsonValue] | None = None,
@@ -333,7 +333,7 @@ class ToolBatch:
                 ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True), [call]
             )
         elif isinstance(pending, PendingToolInput):
-            self._start([call], approved=True)
+            self._start([call], approved=pending)
         else:
             self._start(
                 [call],
@@ -440,7 +440,7 @@ class ToolBatch:
         self,
         *,
         calls: list[ToolCall],
-        approved: bool = False,
+        approved: PendingToolInput | None = None,
         children: list[RunState] | None = None,
         nested_answers: list[NestedInputAnswer] | None = None,
         merged_arguments: dict[str, JsonValue] | None = None,
@@ -486,7 +486,7 @@ class ToolBatch:
                 content=call.argument_error or "Tool arguments were truncated.",
                 is_error=True,
             )
-        if not approved and children is None and nested_answers is None:
+        if approved is None and children is None and nested_answers is None:
             decision = self.decide_call(call, None)
             if decision is not None:
                 return decision
@@ -529,6 +529,7 @@ class ToolBatch:
             or self.run.config.approval_required
             else None,
             run_work=self.run.work,
+            approved=approved,
         )
         try:
             if children is not None:

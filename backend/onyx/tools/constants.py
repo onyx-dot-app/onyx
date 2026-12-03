@@ -40,6 +40,7 @@ SKILLS_LIST_TOOL_NAME = "skills_list"
 SKILLS_READ_TOOL_NAME = "skills_read"
 SKILL_TOOL_NAME = "skill"
 LOAD_SKILL_TOOL_NAME = "load_skill"
+SAVE_SKILL_TOOL_NAME = "save_skill"
 ASK_USER_QUESTION_TOOL_NAME = "ask_user_question"
 REQUEST_USER_INPUT_TOOL_NAME = "request_user_input"
 

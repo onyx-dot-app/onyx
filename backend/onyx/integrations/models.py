@@ -17,6 +17,8 @@ from onyx.skills.models import PluginNeed
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
 BUILTIN_ACTION_PREFIX = "onyx:"
+# A save of the save_skill tool. It asks each time: no chat grant covers it.
+SKILL_SAVE_ACTION_KEY = f"{BUILTIN_ACTION_PREFIX}skills.save"
 
 
 class IntegrationActionSpec(BaseModel):
