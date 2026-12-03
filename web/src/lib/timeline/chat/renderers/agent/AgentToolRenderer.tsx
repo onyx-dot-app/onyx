@@ -6,6 +6,7 @@ import type { CustomToolPacket } from "@/app/app/services/streamingModels";
 import type { MessageRenderer } from "@/lib/timeline/chat/message/messageComponents/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useSpawnedSubagents } from "@/lib/chat/hooks";
+import { subagentName } from "@/lib/chat/subagents";
 import { agentToolCalls } from "@/lib/timeline/chat/renderers/agent/agentTools";
 import {
   SubagentCard,
@@ -14,8 +15,8 @@ import {
 
 /**
  * A subagent spawn as its card alone, as T3 Code shows one subagent; a
- * message or interrupt as its own step: the agent icon, a title that names
- * the agent, and the text sent to it as the body.
+ * message, interrupt or wait as its own step: the agent icon, a title that
+ * names the agent as its card does, and the text sent to it as the body.
  */
 export function AgentToolRenderer({
   packets,
@@ -63,10 +64,14 @@ export function AgentToolRenderer({
       },
     ]);
 
+  // The call targets a path; the cards show the agent's name.
+  const shownName = subagentName(name);
   const title = (state: "running" | "done" | "failed") =>
-    name
-      ? markdown(t(`${action}.${state}`, { name: codeSpan(name) }))
-      : t(`${action}.${state}Unnamed`);
+    action === "wait"
+      ? t(`wait.${state}`)
+      : shownName
+        ? markdown(t(`${action}.${state}`, { name: codeSpan(shownName) }))
+        : t(`${action}.${state}Unnamed`);
 
   return children([
     {

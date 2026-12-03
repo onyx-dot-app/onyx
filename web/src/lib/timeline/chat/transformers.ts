@@ -5,6 +5,7 @@ import {
   CodeModeProgram,
   NestedCall,
   isGroupEndPacket,
+  packetsByCall,
 } from "@/lib/timeline/chat/packetHelpers";
 import {
   type ExecEnd,
@@ -154,11 +155,17 @@ function openedNoPage(step: TransformedStep): boolean {
 
 function chatStepStatus(step: TransformedStep): TimelineEntryStatus {
   const interrupted = sendsInterrupt(step);
-  const failed = step.packets.some((packet) =>
-    isFailurePacket(packet, interrupted)
+  // A step that groups calls fails when every call failed, and ends when
+  // every call ended.
+  const calls = packetsByCall(step.packets);
+  if (calls.length === 0) return "streaming";
+  const failed = calls.every((call) =>
+    call.some((packet) => isFailurePacket(packet, interrupted))
   );
   if (failed || openedNoPage(step)) return "error";
-  return step.packets.some(isGroupEndPacket) ? "done" : "streaming";
+  return calls.every((call) => call.some(isGroupEndPacket))
+    ? "done"
+    : "streaming";
 }
 
 /** A chat step as a timeline entry. */

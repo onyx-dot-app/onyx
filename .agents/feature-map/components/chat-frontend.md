@@ -1150,13 +1150,15 @@ state dot (blue working, green done, red failed or at its limit, grey
 stopped), the name over the current activity (`activity_tool`) or task, the
 state while not completed, the run time or saved duration, and a chevron.
 A single spawn renders as the card alone, with no step header
-(`lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`, `timelineLayout: "content"`); send and interrupt
-steps keep their header. Consecutive spawns of one turn form one step
+(`lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`, `timelineLayout: "content"`); send, interrupt and wait
+steps keep their header, which names the agent by the last part of its path, as
+its card does. A wait step has no body. Consecutive spawns of one turn form one step
 (`lib/timeline/chat/transformers.ts:groupSpawnSteps`) that
 `lib/timeline/chat/renderers/agent/AgentGroupRenderer.tsx` draws as T3 Code's
 subagent group: the count, a summary such as "2 working · 1 done · 1 failed"
 (blue while any works, red when any failed), the group's run time, and a
-card per agent.
+card per agent. The group's step is failed only when every spawn failed, and
+works until every spawn call ended (`lib/timeline/chat/transformers.ts:chatStepStatus`).
 The card portals into the page column's
 `activitySlot` (`layouts/chromes/AppWorkspace.tsx`) and pins under the header
 at the chat region's top end, so the header keeps its width and buttons. With
