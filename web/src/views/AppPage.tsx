@@ -1238,9 +1238,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       >
                         <Presence
                           show={onboardingVisible}
-                          appear={false}
-                          // The height closes after the fade, so the greeting
-                          // settles instead of jumping when the panel goes.
+                          // The height opens before the fade-in and closes
+                          // after the fade-out, so the greeting moves smoothly.
                           grow
                           onExited={() => setOnboardingLaidOut(false)}
                         >
