@@ -1396,11 +1396,13 @@ immutable.
 {{- end }}
 
 {{/*
-"true" when the chart deploys a docconversion worker.
+"true" when the chart deploys a docconversion worker. Onyx images before
+v6.0.0 do not have this worker, so the chart deploys none for them
+(onyx.craftPreV6App).
 */}}
 {{- define "onyx.docconversion.deployed" -}}
 {{- $worker := .Values.celery_worker_docconversion -}}
-{{- if and .Values.vectorDB.enabled (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
+{{- if and .Values.vectorDB.enabled (not (include "onyx.craftPreV6App" .)) (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
 true
 {{- end -}}
 {{- end }}
