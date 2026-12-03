@@ -47,6 +47,7 @@ from onyx.server.features.integrations.models import (
     McpServerConfigInput,
     OAuthClientInput,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import make_mcp_integration
@@ -61,6 +62,11 @@ from tests.external_dependency_unit.integrations.conftest import (
 
 SERVER_URL = "https://mcp.example.test/mcp"
 _DISCOVER = "onyx.integrations.kinds.mcp_server.discover_mcp_tools"
+
+
+def _listing(*tools: MCPLibTool) -> MCPToolListing:
+    """What discovery returns: the server's tools and no instructions."""
+    return MCPToolListing(tools=list(tools), instructions=None)
 
 
 @pytest.fixture
@@ -139,7 +145,8 @@ def test_create_gets_a_token_and_loads_the_actions(
     db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
 ) -> None:
     with patch(
-        _DISCOVER, return_value=[MCPLibTool(name="getSessionActivity", inputSchema={})]
+        _DISCOVER,
+        return_value=_listing(MCPLibTool(name="getSessionActivity", inputSchema={})),
     ) as discover:
         detail = admin_api.create_integration(_create_request(), admin, db_session)
 
@@ -326,7 +333,7 @@ def test_a_refused_client_needs_reconnect_and_stops_asking(
 def test_a_new_secret_gets_a_new_token(
     db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
 ) -> None:
-    with patch(_DISCOVER, return_value=[]):
+    with patch(_DISCOVER, return_value=_listing()):
         detail = admin_api.create_integration(_create_request(), admin, db_session)
     cc_token_endpoint.body = {**cc_token_endpoint.body, "access_token": "minted-2"}
 
@@ -344,7 +351,7 @@ def test_a_new_secret_gets_a_new_token(
 def test_a_refused_new_secret_fails_the_save(
     db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
 ) -> None:
-    with patch(_DISCOVER, return_value=[]):
+    with patch(_DISCOVER, return_value=_listing()):
         detail = admin_api.create_integration(_create_request(), admin, db_session)
     cc_token_endpoint.status_code = 401
     cc_token_endpoint.body = {"error": "invalid_client"}
@@ -365,7 +372,7 @@ def test_a_refused_new_secret_fails_the_save(
 def test_reconnect_gets_a_new_token(
     db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
 ) -> None:
-    with patch(_DISCOVER, return_value=[]):
+    with patch(_DISCOVER, return_value=_listing()):
         detail = admin_api.create_integration(_create_request(), admin, db_session)
     cc_token_endpoint.body = {**cc_token_endpoint.body, "access_token": "minted-2"}
 
@@ -408,7 +415,7 @@ def test_a_server_that_rejects_the_new_token_does_not_block_the_save(
 ) -> None:
     """The save writes the token in its open transaction, then loads the
     tools. A 401 there must not wait on that row from another session."""
-    with patch(_DISCOVER, return_value=[]):
+    with patch(_DISCOVER, return_value=_listing()):
         detail = admin_api.create_integration(_create_request(), admin, db_session)
     tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
     errors: list[BaseException] = []
@@ -449,7 +456,7 @@ def test_switching_to_client_credentials_loads_the_tools(
     admin: User,
     cc_token_endpoint: FakeTokenEndpoint,  # noqa: ARG001
 ) -> None:
-    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+    with patch("onyx.integrations.service.discover_mcp_tools", return_value=_listing()):
         detail = admin_api.create_integration(
             _create_request(
                 auth_mode=IntegrationAuthMode.NONE,
@@ -461,7 +468,8 @@ def test_switching_to_client_credentials_loads_the_tools(
         )
 
     with patch(
-        _DISCOVER, return_value=[MCPLibTool(name="getSessionActivity", inputSchema={})]
+        _DISCOVER,
+        return_value=_listing(MCPLibTool(name="getSessionActivity", inputSchema={})),
     ):
         admin_api.update_integration(
             detail.id,

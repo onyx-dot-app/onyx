@@ -129,7 +129,8 @@ def _add_integrations(
             for _ in range(3)
         )
     with patch(
-        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
     ):
         ids.append(
             admin_api.create_integration(
