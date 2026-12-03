@@ -237,8 +237,10 @@
   `@` picker lists it and a pick applies it, with or without the sandbox
   tools (`db/skill.py:list_pick_only_chat_skills`); a Deep Research turn
   accepts no pick of it. A question whose deep research pick is left out is
-  refused before it is saved (`skills/chat.py:require_deep_research_pick`:
-  `FEATURE_DISABLED` when the setting is off, else `BAD_REQUEST`). Other
+  refused (`skills/chat.py:require_deep_research_pick`:
+  `FEATURE_DISABLED` when the setting is off, else `BAD_REQUEST`): a direct
+  send before it is saved, a queued or interrupting message as a failed
+  response that shows the refusal's text. Other
   left-out picks, and all picks of a message sent into a running response,
   are dropped with no error. In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;

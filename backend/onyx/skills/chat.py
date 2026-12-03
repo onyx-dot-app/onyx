@@ -176,8 +176,7 @@ def accept_picked_skills(
     `MAX_SKILL_PROMPT_BYTES` with a note where the rest begins, and its token
     count. A skill that the user cannot use, or whose SKILL.md cannot be
     read, is left out, so the message does not apply it; a repeated pick
-    counts once. A question checks its deep research pick with
-    `require_deep_research_pick`."""
+    counts once."""
     by_name = {skill.name: skill for skill in skills}
     readable = read_chat_skills_md(
         {
@@ -240,11 +239,10 @@ def require_deep_research_pick(
         return
     if any(mention.name == DEEP_RESEARCH_SKILL_NAME for mention in accepted.mentions):
         return
-    if not BUILT_IN_SKILLS[DEEP_RESEARCH_SKILL_ID].is_available(db_session):
+    deep_research = BUILT_IN_SKILLS[DEEP_RESEARCH_SKILL_ID]
+    if not deep_research.is_available(db_session):
         raise OnyxError(
-            OnyxErrorCode.FEATURE_DISABLED,
-            "Deep research is turned off. An admin can turn it on in the chat "
-            "preferences.",
+            OnyxErrorCode.FEATURE_DISABLED, deep_research.unavailable_reason
         )
     raise OnyxError(
         OnyxErrorCode.BAD_REQUEST,

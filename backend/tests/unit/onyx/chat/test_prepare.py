@@ -42,6 +42,7 @@ from onyx.chat.prompt_utils import build_chat_prompt, prepare_prompt
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo
+from onyx.db.chat_inputs import START_FAILED_MESSAGE
 from onyx.db.enums import IncognitoRecordMode
 from onyx.db.models import (
     ChatMessage,
@@ -1273,7 +1274,33 @@ def test_incognito_preparation_fails_its_response_when_the_context_ended(
                 User(id=uuid4(), email="reader@example.com"),
                 llm_overrides=None,
             )
-    fail_response.assert_called_once_with(ANY, 3)
+    fail_response.assert_called_once_with(ANY, 3, START_FAILED_MESSAGE)
+
+
+def test_a_refusal_after_the_response_is_reserved_shows_its_detail(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    chat_session.incognito_record_mode = IncognitoRecordMode.USAGE_ONLY
+    refusal = OnyxError(OnyxErrorCode.BAD_REQUEST, "Deep research cannot run.")
+    with (
+        patch("onyx.chat.process_message.incognito_session_ended", side_effect=refusal),
+        patch(
+            "onyx.chat.history_store.load_incognito_context",
+            return_value=IncognitoState(messages=[]),
+        ),
+        patch("onyx.chat.history_store.save_incognito_user_messages"),
+        patch(
+            "onyx.chat.process_message.fail_response_start__no_commit"
+        ) as fail_response,
+    ):
+        with pytest.raises(OnyxError):
+            prepare_chat_turn(
+                SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+                User(id=uuid4(), email="reader@example.com"),
+                llm_overrides=None,
+            )
+    fail_response.assert_called_once_with(ANY, 3, "Deep research cannot run.")
 
 
 def test_incognito_preparation_saves_temporary_history_after_its_context_files(

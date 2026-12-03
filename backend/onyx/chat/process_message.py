@@ -1080,13 +1080,22 @@ def prepare_chat_turn(
             resumed_response_id=resumed_response_id,
             request_rebuild=request_rebuild,
         )
-    except BaseException:
+    except BaseException as error:
         try:
             # A suspended response keeps its saved state for another attempt.
             if response_ids and resumed_response_id is None:
+                # A refusal's detail is written for the user, so the response
+                # shows it where a direct send would return it.
+                failure_message = (
+                    error.detail
+                    if isinstance(error, OnyxError)
+                    else START_FAILED_MESSAGE
+                )
                 with get_session_with_current_tenant() as db_session:
                     for response_id in response_ids:
-                        fail_response_start__no_commit(db_session, response_id)
+                        fail_response_start__no_commit(
+                            db_session, response_id, failure_message
+                        )
                     db_session.commit()
         except Exception:
             logger.exception("Could not save chat preparation failure")

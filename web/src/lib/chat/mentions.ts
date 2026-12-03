@@ -78,11 +78,9 @@ export function placeMentions(
  * sends. The server refuses a question whose pick of it cannot run. */
 export const DEEP_RESEARCH_SKILL_NAME = "onyx:deep-research";
 
-/** The mentions a request sends: each one once, in order, without its
- * place in the text, and only the first `MAX_MENTIONS_PER_MESSAGE`. The send
- * and pending-message requests call it, so every entry path is bounded.
- * `deepResearch` puts the deep research skill first, so the limit never cuts
- * it. That pick has no tile in the text. */
+/** Each mention once, in order, capped at `MAX_MENTIONS_PER_MESSAGE`.
+ * `deepResearch` puts the deep research skill first, which has no tile in
+ * the text, so the cap never cuts it. */
 export function requestMentions(
   mentions: readonly ComposedMention[],
   deepResearch = false
