@@ -772,7 +772,7 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
     # with the system prompt.
     assert [(message.id, message.text) for message in setup.input_messages][1:] == [
         (
-            f"chat:2:skill:{picks.mentions[0].version_id}",
+            f"chat:2:skill:{picks.mentions[0].version_id}:",
             picks.skill_messages[0].content,
         )
     ]

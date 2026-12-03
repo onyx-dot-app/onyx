@@ -192,8 +192,8 @@ def test_create_skill_201_persists_row_group_shares_bundle(
     )
 
 
-def test_create_skill_rejects_reserved_name(admin_user: DATestUser) -> None:
-    reserved = "company-search"
+def test_create_skill_rejects_the_onyx_name(admin_user: DATestUser) -> None:
+    reserved = "onyx"
     with pytest.raises(httpx.HTTPStatusError) as exc_info:
         SkillManager.create_custom(admin_user, name=reserved)
     response = exc_info.value.response

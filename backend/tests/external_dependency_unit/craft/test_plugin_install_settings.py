@@ -1,5 +1,5 @@
-"""The install setting, choice, version and name order of each user
-(``load_user_plugin_states``, ``order_skill_names``), read for many users and
+"""The install setting, choice, version and skill names of each user
+(``load_user_plugin_states``, ``name_custom_skills``), read for many users and
 plugins at one time.
 
 Group settings and company settings are written directly, so each case sets
@@ -11,13 +11,19 @@ import io
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import PluginInstallationPolicy, SkillSharePermission
+from onyx.db import skill as skill_module
+from onyx.db.enums import (
+    MarketplaceKind,
+    PluginInstallationPolicy,
+    SkillSharePermission,
+)
 from onyx.db.models import (
     Marketplace,
     Plugin,
@@ -31,16 +37,22 @@ from onyx.db.plugin import (
     get_or_create_organization_library__no_commit,
     set_plugin_preferences__no_commit,
 )
-from onyx.db.plugin_access import (
-    UserPluginState,
-    load_user_plugin_states,
-    order_skill_names,
+from onyx.db.plugin_access import UserPluginState, load_user_plugin_states
+from onyx.db.skill import (
+    SkillValidityUpdate,
+    list_chat_skills,
+    list_runtime_skills_for_user,
+    set_skill_public_permission,
+    skill_user_states,
 )
-from onyx.db.skill import list_runtime_skills_for_user, set_skill_public_permission
+from onyx.file_store.file_store import FileStore
+from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH
+from onyx.skills import skill_files
+from onyx.skills.metadata import parse_skill_md_frontmatter
+from onyx.skills.models import SkillNameInUse
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_group,
-    make_org_marketplace,
     make_skill,
     make_user,
     set_current_version_validity,
@@ -349,8 +361,14 @@ def test_version_each_kind_of_user_runs(
         state = states[(user.id, skill.id)]
         expected = draft_id if user.id in newest else published_id
         assert state.version_id == expected, user.email
-        # A skill's name is its plugin name, not the frontmatter name.
-        assert state.skill_names == (skill.name,)
+        # The skills come from the version the user runs.
+        assert state.skill_names == (
+            (f"{skill.name}-draft",) if user.id in newest else (skill.name,)
+        ), user.email
+        assert (state.marketplace_kind, state.marketplace_name) == (
+            MarketplaceKind.ORGANIZATION_LIBRARY,
+            "Organization library",
+        )
     assert states[(setting_member.id, skill.id)].installation_policy == DEFAULT
     assert states[(setting_member.id, skill.id)].enabled
 
@@ -362,105 +380,80 @@ def test_version_each_kind_of_user_runs(
     assert state.version_id == draft_id
 
 
-def test_name_order(
+def test_a_name_clash_after_the_source_prefix_keeps_the_company_copy(
     db_session: Session,
     test_user: User,  # noqa: ARG001
 ) -> None:
-    """Required for the user, then published, then the user's own, then
-    shared. The older plugin wins a tie, and the runtime list keeps one skill
-    for each name."""
+    """A company and a personal marketplace with one name give their
+    same-name skills one prefixed name: the company copy loads and the
+    personal copy shows Not loaded. After the user turns off the company copy,
+    the personal copy loads."""
     user = make_user(db_session, standard_account=True)
-    owner = make_user(db_session, standard_account=True)
-    name = f"name-order-{uuid4().hex[:8]}"
-    other_owner = make_user(db_session, standard_account=True)
-    required = make_skill(db_session, name=name, is_public=True)
-    published = make_skill(
+    name = f"clash-{uuid4().hex[:8]}"
+    marketplace_name = f"acme-{uuid4().hex[:8]}"
+    company_marketplace = Marketplace(
+        id=uuid4(),
+        kind=MarketplaceKind.GITHUB,
+        name=marketplace_name,
+        repository=f"acme/{marketplace_name}",
+    )
+    personal_marketplace = Marketplace(
+        id=uuid4(),
+        kind=MarketplaceKind.GITHUB,
+        name=marketplace_name,
+        repository=f"acme/{marketplace_name}-copy",
+        owner_user_id=user.id,
+    )
+    db_session.add_all([company_marketplace, personal_marketplace])
+    db_session.flush()
+    company = make_skill(
+        db_session, name=name, is_public=True, marketplace_id=company_marketplace.id
+    )
+    personal = make_skill(
         db_session,
         name=name,
-        is_public=True,
-        marketplace_id=make_org_marketplace(db_session),
+        author_user_id=user.id,
+        marketplace_id=personal_marketplace.id,
     )
     own = make_skill(db_session, name=name, author_user_id=user.id)
-    shared_old = make_skill(db_session, name=name, author_user_id=owner.id)
-    shared_new = make_skill(db_session, name=name, author_user_id=other_owner.id)
-    _set_company_setting(db_session, required, REQUIRED)
-    _set_company_setting(db_session, published, DEFAULT)
-    for age, skill in enumerate((shared_new, shared_old, own, published, required)):
-        set_plugin_created_at(
-            db_session, skill.id, datetime(2025, 1, 10 - age, tzinfo=UTC)
-        )
-    for skill in (shared_old, shared_new):
-        share_plugin_with_user(
-            db_session, skill.id, user.id, SkillSharePermission.VIEWER
-        )
+    # The personal copy is older, but the company copy comes first.
+    set_plugin_created_at(db_session, personal.id, datetime(2025, 1, 1, tzinfo=UTC))
     set_plugin_preferences__no_commit(
-        user.id, [own.id, shared_old.id, shared_new.id], True, db_session
+        user.id, [company.id, personal.id, own.id], True, db_session
     )
-    all_skills = [required, published, own, shared_old, shared_new]
+    for skill in (company, personal, own):
+        set_current_version_validity(db_session, skill.id, True)
 
-    def order() -> tuple[UUID | None, frozenset[UUID]]:
-        states = _states(db_session, [user], all_skills).values()
-        hidden = order_skill_names(states)
-        [kept] = [
-            state.plugin_id
-            for state in states
-            if state.can_run and state.plugin_id not in hidden
-        ]
-        return kept, hidden
-
-    def runtime_ids() -> set[UUID]:
+    def names() -> dict[UUID, list[str]]:
+        db_session.expire_all()
         return {
-            runtime.id
+            runtime.id: [folder.name for folder in runtime.folders]
             for runtime in list_runtime_skills_for_user(
                 user=user, db_session=db_session
             )
             if runtime.name == name
         }
 
-    for skill in all_skills:
-        set_current_version_validity(db_session, skill.id, True)
-    assert order() == (
-        required.id,
-        {
-            published.id,
-            own.id,
-            shared_old.id,
-            shared_new.id,
-        },
-    )
-    assert runtime_ids() == {required.id}
-
-    _set_company_setting(db_session, required, AVAILABLE)
-    assert order() == (
-        published.id,
-        {
-            own.id,
-            shared_old.id,
-            shared_new.id,
-        },
-    )
-    assert runtime_ids() == {published.id}
-
-    set_plugin_preferences__no_commit(user.id, [published.id], False, db_session)
-    assert order() == (
-        own.id,
-        {
-            shared_old.id,
-            shared_new.id,
-        },
-    )
-    assert runtime_ids() == {own.id}
-
-    set_plugin_preferences__no_commit(user.id, [own.id], False, db_session)
-    assert order() == (shared_old.id, {shared_new.id})
-    assert runtime_ids() == {shared_old.id}
-
-    # A built-in name always wins.
-    states = _states(db_session, [user], all_skills).values()
-    assert order_skill_names(states, reserved_names={name}) == {
-        shared_old.id,
-        shared_new.id,
+    assert names() == {
+        company.id: [f"{marketplace_name}:{name}"],
+        own.id: [f"uploads:{name}"],
     }
+    states = skill_user_states(user, [company.id, personal.id, own.id], db_session)
+    assert states[personal.id].enabled
+    assert states[personal.id].name_in_use == SkillNameInUse(
+        name=f"{marketplace_name}:{name}",
+        used_by_plugin=name,
+        used_by_source=marketplace_name,
+    )
+    assert states[company.id].name_in_use is None
+
+    set_plugin_preferences__no_commit(user.id, [company.id], False, db_session)
+    assert names() == {
+        personal.id: [f"{marketplace_name}:{name}"],
+        own.id: [f"uploads:{name}"],
+    }
+    states = skill_user_states(user, [personal.id], db_session)
+    assert states[personal.id].name_in_use is None
 
 
 def _bundle(name: str) -> bytes:
@@ -468,3 +461,187 @@ def _bundle(name: str) -> bytes:
     with zipfile.ZipFile(output, "w") as bundle_zip:
         bundle_zip.writestr("SKILL.md", f"---\nname: {name}\ndescription: d\n---\n")
     return output.getvalue()
+
+
+def test_two_skills_with_one_name_load_in_their_own_folders(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    test_user: User,  # noqa: ARG001
+) -> None:
+    """Each skill goes in its own folder, and its SKILL.md frontmatter name is
+    its name."""
+    user = make_user(db_session, standard_account=True)
+    owner = make_user(db_session, standard_account=True)
+    name = f"push-name-{uuid4().hex[:8]}"
+    published = make_skill(db_session, name=name, is_public=True)
+    shared = make_skill(db_session, name=name, author_user_id=owner.id)
+    share_plugin_with_user(db_session, shared.id, user.id, SkillSharePermission.VIEWER)
+    set_plugin_preferences__no_commit(
+        user.id, [published.id, shared.id], True, db_session
+    )
+    for skill in (published, shared):
+        set_current_version_validity(db_session, skill.id, True)
+    file_store = MagicMock(spec=FileStore)
+    file_store.read_file.side_effect = lambda *_args, **_kwargs: io.BytesIO(
+        _bundle(name)
+    )
+    monkeypatch.setattr(skill_files, "get_default_file_store", lambda: file_store)
+
+    files = _chat_vm_files(user, db_session)
+
+    handle = owner.email.split("@")[0].replace("_", "-")
+    for source in ("organization-library", handle):
+        frontmatter, _ = parse_skill_md_frontmatter(files[f"{source}--{name}/SKILL.md"])
+        assert frontmatter["name"] == f"{source}:{name}"
+    assert f"{name}/SKILL.md" not in files
+    read_ids = {call.args[0] for call in file_store.read_file.call_args_list}
+    assert {
+        _current_bundle_file_id(db_session, published),
+        _current_bundle_file_id(db_session, shared),
+    } <= read_ids
+
+
+def test_a_skill_that_fails_validation_leaves_its_name_to_the_valid_one(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    test_user: User,  # noqa: ARG001
+) -> None:
+    """Names go only to skills that load: an unvalidated skill with an invalid
+    bundle neither takes a source prefix nor keeps the name from the valid
+    skill with the same name."""
+    user = make_user(db_session, standard_account=True)
+    owner = make_user(db_session, standard_account=True)
+    name = f"lazy-name-{uuid4().hex[:8]}"
+    published = make_skill(db_session, name=name, is_public=True)
+    shared = make_skill(db_session, name=name, author_user_id=owner.id)
+    share_plugin_with_user(db_session, shared.id, user.id, SkillSharePermission.VIEWER)
+    set_plugin_preferences__no_commit(
+        user.id, [published.id, shared.id], True, db_session
+    )
+    set_current_version_validity(db_session, published.id, None)
+    set_current_version_validity(db_session, shared.id, True)
+    invalid_file_id = _current_bundle_file_id(db_session, published)
+    file_store = MagicMock(spec=FileStore)
+    file_store.read_file.side_effect = lambda file_id, **_kwargs: io.BytesIO(
+        b"not a zip" if file_id == invalid_file_id else _bundle(name)
+    )
+    monkeypatch.setattr(skill_files, "get_default_file_store", lambda: file_store)
+    monkeypatch.setattr(skill_module, "get_default_file_store", lambda: file_store)
+    persisted: list[SkillValidityUpdate] = []
+    monkeypatch.setattr(skill_module, "persist_skill_validity", persisted.extend)
+
+    files = _chat_vm_files(user, db_session)
+
+    frontmatter, _ = parse_skill_md_frontmatter(files[f"{name}/SKILL.md"])
+    assert frontmatter["name"] == name
+    assert not any(path.startswith("organization-library--") for path in files)
+    assert persisted == [
+        SkillValidityUpdate(
+            skill_id=published.id, bundle_file_id=invalid_file_id, is_valid=False
+        )
+    ]
+
+
+def test_a_loaded_chat_skill_uses_the_folder_its_files_are_under(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    test_user: User,  # noqa: ARG001
+) -> None:
+    """Chat lists names before the unvalidated skill fails validation, so the
+    valid skill's listed folder is prefixed. Its files come back under the
+    folder that the run-time naming gives it, and the result names that
+    folder."""
+    user = make_user(db_session, standard_account=True)
+    owner = make_user(db_session, standard_account=True)
+    name = f"lazy-folder-{uuid4().hex[:8]}"
+    published = make_skill(db_session, name=name, is_public=True)
+    shared = make_skill(db_session, name=name, author_user_id=owner.id)
+    share_plugin_with_user(db_session, shared.id, user.id, SkillSharePermission.VIEWER)
+    set_plugin_preferences__no_commit(
+        user.id, [published.id, shared.id], True, db_session
+    )
+    set_current_version_validity(db_session, published.id, None)
+    set_current_version_validity(db_session, shared.id, True)
+    invalid_file_id = _current_bundle_file_id(db_session, published)
+    file_store = MagicMock(spec=FileStore)
+    file_store.read_file.side_effect = lambda file_id, **_kwargs: io.BytesIO(
+        b"not a zip" if file_id == invalid_file_id else _bundle(name)
+    )
+    monkeypatch.setattr(skill_files, "get_default_file_store", lambda: file_store)
+    monkeypatch.setattr(skill_module, "get_default_file_store", lambda: file_store)
+    monkeypatch.setattr(skill_module, "persist_skill_validity", lambda _updates: None)
+    listed = next(
+        skill
+        for skill in list_chat_skills(db_session, user, with_sandbox=False)
+        if skill.plugin_id == shared.id
+    )
+    assert listed.folder != name
+
+    files = skill_files.build_chat_skill_files(listed, user, db_session)
+
+    assert files is not None
+    assert files.folder == name
+    assert f"{name}/SKILL.md" in files.files
+    assert all(path.startswith(f"{files.folder}/") for path in files.files)
+
+
+@pytest.mark.parametrize(
+    ("read_fails", "persist_fails"),
+    [(False, False), (True, False), (False, True)],
+    ids=["valid", "read-failure", "persist-failure"],
+)
+def test_an_unvalidated_skill_is_validated_before_it_loads(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    test_user: User,  # noqa: ARG001
+    read_fails: bool,
+    persist_fails: bool,
+) -> None:
+    """A valid bundle loads and is recorded as valid, also when the record
+    fails. A bundle that cannot be read stays unclassified and does not load."""
+    user = make_user(db_session, standard_account=True)
+    name = f"unvalidated-{uuid4().hex[:8]}"
+    skill = make_skill(db_session, name=name, author_user_id=user.id)
+    set_plugin_preferences__no_commit(user.id, [skill.id], True, db_session)
+    set_current_version_validity(db_session, skill.id, None)
+    file_store = MagicMock(spec=FileStore)
+    if read_fails:
+        file_store.read_file.side_effect = TimeoutError("temporary outage")
+    else:
+        file_store.read_file.side_effect = lambda *_args, **_kwargs: io.BytesIO(
+            _bundle(name)
+        )
+    monkeypatch.setattr(skill_files, "get_default_file_store", lambda: file_store)
+    monkeypatch.setattr(skill_module, "get_default_file_store", lambda: file_store)
+    persisted: list[SkillValidityUpdate] = []
+
+    def persist(updates: list[SkillValidityUpdate]) -> None:
+        if persist_fails:
+            raise RuntimeError("database unavailable")
+        persisted.extend(updates)
+
+    monkeypatch.setattr(skill_module, "persist_skill_validity", persist)
+
+    files = _chat_vm_files(user, db_session)
+
+    assert (f"{name}/SKILL.md" in files) is not read_fails
+    expected = (
+        []
+        if read_fails or persist_fails
+        else [
+            SkillValidityUpdate(
+                skill_id=skill.id,
+                bundle_file_id=_current_bundle_file_id(db_session, skill),
+                is_valid=True,
+            )
+        ]
+    )
+    assert persisted == expected
+
+
+def _chat_vm_files(user: User, db_session: Session) -> dict[str, bytes]:
+    """The files of every skill the user runs, as the chat VM gets them."""
+    return skill_files._assemble_skills(
+        list_runtime_skills_for_user(db_session=db_session, user=user),
+        CHAT_SKILLS_PATH,
+    ).files

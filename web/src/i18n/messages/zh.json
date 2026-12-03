@@ -15913,15 +15913,6 @@
           "configureButton": "配置访问权限"
         }
       },
-      "nameConflict": {
-        "body": "新技能创建后将处于禁用状态。您可以在“技能”页面切换当前生效的技能。",
-        "confirmButton": {
-          "label": "仍然创建",
-          "pendingLabel": "正在创建…"
-        },
-        "description": "您已有一个同名且已启用的技能。",
-        "title": "再创建一个“{name}”技能？"
-      },
       "preview": {
         "closeButton": {
           "label": "关闭"
@@ -16139,23 +16130,11 @@
       "search": {
         "placeholder": "搜索技能..."
       },
-      "switchModal": {
-        "body": "继续操作将停用当前启用的技能并启用此技能。",
-        "description": "同名技能“{name}”一次只能启用一个。",
-        "submit": {
-          "label": "切换",
-          "pendingLabel": "正在切换..."
-        },
-        "title": "要开启“{name}”吗？",
-        "descriptionNamed": "{names} 已在使用“{name}”也使用的技能名称。同一时间只能开启其中一个。",
-        "bodyNamed": "开启“{name}”会关闭 {names}。"
-      },
       "toasts": {
         "disableFailed": "停用 {name} 失败",
         "enableFailed": "启用 {name} 失败",
         "refreshFailed": "{name} 已更新，但技能列表无法刷新。",
-        "listRefreshFailed": "技能列表无法刷新。请重新加载页面以查看更改。",
-        "requiredHolder": "无法开启 {name}。已有一个必需技能使用此名称。"
+        "listRefreshFailed": "技能列表无法刷新。请重新加载页面以查看更改。"
       }
     },
     "sections": {
@@ -16544,8 +16523,6 @@
         "newPlugin": "新插件：{name}",
         "unchanged": "没有更改。{name} 已是 Onyx 版本 {version}。"
       },
-      "willBeOff": "插件将以关闭状态保存。{names} 已有同名技能。",
-      "willClash": "{names} 已有同名技能。只能开启其中一个。",
       "saveAsNew": {
         "label": "另存为新插件",
         "description": "保持同名插件不变。"
@@ -16576,9 +16553,7 @@
       "saved": {
         "newPlugin": "已添加 {name}。",
         "newVersion": "已将 {name} 更新为 Onyx 版本 {version}。",
-        "unchanged": "没有更改。{name} 已是 Onyx 版本 {version}。",
-        "off": "已添加 {name}。由于 {names} 已有同名技能，它处于关闭状态。",
-        "clash": "已将 {name} 更新到 Onyx 版本 {version}。{names} 已有同名技能，因此只有其中一个处于开启状态。"
+        "unchanged": "没有更改。{name} 已是 Onyx 版本 {version}。"
       }
     },
     "turnOn": {
@@ -16936,7 +16911,7 @@
         "clear": "显示所有插件"
       },
       "integrations": "{needed} 个集成中有 {available} 个可用",
-      "nameHeld": "已关闭：{names} 使用了相同的技能名称"
+      "nameInUse": "未加载：{name} 已被 {plugin}（{source}）使用"
     },
     "skillPage": {
       "title": "技能",

@@ -15913,15 +15913,6 @@
           "configureButton": "Zugriff konfigurieren"
         }
       },
-      "nameConflict": {
-        "body": "Der neue Skill ist zunächst deaktiviert. Auf der Skills-Seite können Sie umschalten, welcher aktiv ist.",
-        "confirmButton": {
-          "label": "Trotzdem erstellen",
-          "pendingLabel": "Wird erstellt..."
-        },
-        "description": "Sie haben bereits einen aktivierten Skill mit diesem Namen.",
-        "title": "Einen weiteren Skill “{name}” erstellen?"
-      },
       "preview": {
         "closeButton": {
           "label": "Schließen"
@@ -16139,23 +16130,11 @@
       "search": {
         "placeholder": "Skills suchen..."
       },
-      "switchModal": {
-        "body": "Wenn Sie fortfahren, wird der derzeit aktivierte Skill deaktiviert und dieser aktiviert.",
-        "description": "Es kann jeweils nur ein Skill mit dem Namen „{name}“ aktiviert sein.",
-        "submit": {
-          "label": "Wechseln",
-          "pendingLabel": "Wird gewechselt..."
-        },
-        "title": "„{name}“ aktivieren?",
-        "descriptionNamed": "{names} verwendet bereits einen Skill-Namen, den auch „{name}“ verwendet. Es kann jeweils nur eines aktiv sein.",
-        "bodyNamed": "Wenn Sie „{name}“ aktivieren, wird {names} deaktiviert."
-      },
       "toasts": {
         "disableFailed": "{name} konnte nicht deaktiviert werden",
         "enableFailed": "{name} konnte nicht aktiviert werden",
         "refreshFailed": "{name} wurde aktualisiert, aber die Skill-Liste konnte nicht aktualisiert werden.",
-        "listRefreshFailed": "Die Skill-Liste konnte nicht aktualisiert werden. Laden Sie die Seite neu, um die Änderung zu sehen.",
-        "requiredHolder": "{name} kann nicht eingeschaltet werden. Ein erforderlicher Skill hat bereits diesen Namen."
+        "listRefreshFailed": "Die Skill-Liste konnte nicht aktualisiert werden. Laden Sie die Seite neu, um die Änderung zu sehen."
       }
     },
     "sections": {
@@ -16544,8 +16523,6 @@
         "newPlugin": "Neues Plugin: {name}",
         "unchanged": "Keine Änderungen. {name} ist bereits auf Onyx-Version {version}."
       },
-      "willBeOff": "Das Plugin wird deaktiviert gespeichert. {names} hat bereits einen Skill mit demselben Namen.",
-      "willClash": "{names} hat bereits einen Skill mit demselben Namen. Nur einer davon kann aktiv sein.",
       "saveAsNew": {
         "label": "Als neues Plugin speichern",
         "description": "Das Plugin mit diesem Namen bleibt unverändert."
@@ -16576,9 +16553,7 @@
       "saved": {
         "newPlugin": "{name} hinzugefügt.",
         "newVersion": "{name} auf Onyx-Version {version} aktualisiert.",
-        "unchanged": "Keine Änderungen. {name} ist bereits auf Onyx-Version {version}.",
-        "off": "{name} hinzugefügt. Es ist deaktiviert, weil {names} bereits einen Skill mit demselben Namen hat.",
-        "clash": "{name} wurde auf Onyx-Version {version} aktualisiert. {names} hat bereits einen Skill mit demselben Namen, daher ist nur einer davon aktiv."
+        "unchanged": "Keine Änderungen. {name} ist bereits auf Onyx-Version {version}."
       }
     },
     "turnOn": {
@@ -16936,7 +16911,7 @@
         "clear": "Alle Plugins anzeigen"
       },
       "integrations": "{available} von {needed} Integrationen verfügbar",
-      "nameHeld": "Aus: {names} verwendet denselben Skill-Namen"
+      "nameInUse": "Nicht geladen: {name} wird bereits von {plugin} ({source}) verwendet"
     },
     "skillPage": {
       "title": "Skill",

@@ -15913,15 +15913,6 @@
           "configureButton": "액세스 설정"
         }
       },
-      "nameConflict": {
-        "body": "새 스킬은 비활성 상태로 시작합니다. 스킬 페이지에서 어느 스킬을 활성화할지 변경할 수 있습니다.",
-        "confirmButton": {
-          "label": "그래도 생성",
-          "pendingLabel": "생성 중..."
-        },
-        "description": "이 이름으로 활성화된 스킬이 이미 있습니다.",
-        "title": "“{name}” 스킬을 하나 더 생성하시겠습니까?"
-      },
       "preview": {
         "closeButton": {
           "label": "닫기"
@@ -16139,23 +16130,11 @@
       "search": {
         "placeholder": "스킬 검색..."
       },
-      "switchModal": {
-        "body": "계속하면 현재 활성화된 스킬이 비활성화되고 이 스킬이 활성화됩니다.",
-        "description": "“{name}” 이름의 스킬은 한 번에 하나만 활성화할 수 있습니다.",
-        "submit": {
-          "label": "전환",
-          "pendingLabel": "전환 중..."
-        },
-        "title": "“{name}”을(를) 켜시겠습니까?",
-        "descriptionNamed": "{names}이(가) “{name}”과(와) 같은 스킬 이름을 이미 사용하고 있습니다. 한 번에 하나만 켤 수 있습니다.",
-        "bodyNamed": "“{name}”을(를) 켜면 {names}이(가) 꺼집니다."
-      },
       "toasts": {
         "disableFailed": "{name}을(를) 비활성화하지 못했습니다",
         "enableFailed": "{name}을(를) 활성화하지 못했습니다",
         "refreshFailed": "{name}이(가) 업데이트되었지만 스킬 목록을 새로고침할 수 없습니다.",
-        "listRefreshFailed": "스킬 목록을 새로고침할 수 없습니다. 페이지를 다시 불러와 변경 사항을 확인하세요.",
-        "requiredHolder": "{name}을(를) 켤 수 없습니다. 필수 스킬이 이미 이 이름을 사용하고 있습니다."
+        "listRefreshFailed": "스킬 목록을 새로고침할 수 없습니다. 페이지를 다시 불러와 변경 사항을 확인하세요."
       }
     },
     "sections": {
@@ -16544,8 +16523,6 @@
         "newPlugin": "새 플러그인: {name}",
         "unchanged": "변경 사항이 없습니다. {name}은(는) 이미 Onyx 버전 {version}입니다."
       },
-      "willBeOff": "플러그인이 꺼진 상태로 저장됩니다. {names}에 같은 이름의 스킬이 이미 있습니다.",
-      "willClash": "{names}에 같은 이름의 스킬이 이미 있습니다. 둘 중 하나만 켤 수 있습니다.",
       "saveAsNew": {
         "label": "새 플러그인으로 저장",
         "description": "이 이름의 플러그인은 그대로 둡니다."
@@ -16576,9 +16553,7 @@
       "saved": {
         "newPlugin": "{name}을(를) 추가했습니다.",
         "newVersion": "{name}을(를) Onyx 버전 {version}(으)로 업데이트했습니다.",
-        "unchanged": "변경 사항이 없습니다. {name}은(는) 이미 Onyx 버전 {version}입니다.",
-        "off": "{name}을(를) 추가했습니다. {names}에 같은 이름의 스킬이 있어 꺼져 있습니다.",
-        "clash": "{name}을(를) Onyx 버전 {version}(으)로 업데이트했습니다. {names}에 같은 이름의 스킬이 이미 있어 둘 중 하나만 켜집니다."
+        "unchanged": "변경 사항이 없습니다. {name}은(는) 이미 Onyx 버전 {version}입니다."
       }
     },
     "turnOn": {
@@ -16936,7 +16911,7 @@
         "clear": "모든 플러그인 보기"
       },
       "integrations": "{needed}개 중 {available}개 통합 사용 가능",
-      "nameHeld": "꺼짐: {names}이(가) 같은 스킬 이름을 사용합니다"
+      "nameInUse": "로드되지 않음: {plugin}({source})에서 이미 {name}을(를) 사용하고 있습니다"
     },
     "skillPage": {
       "title": "스킬",

@@ -43,10 +43,7 @@ from onyx.skills.marketplace.models import (
     UnsupportedPlugin,
 )
 from onyx.skills.marketplace.provider import GitHubMarketplaceAdapter
-from onyx.skills.models import (
-    SKILL_NAME_MAX_LENGTH,
-    SKILL_NAME_PATTERN,
-)
+from onyx.skills.naming import name_error
 from onyx.skills.plugin_bundle import (
     MCP_JSON_PATH,
     NoSkillOrMcpServerError,
@@ -246,16 +243,8 @@ def build_entry_bundle(
     *,
     listed_skills_only: bool,
 ) -> BuiltEntry:
-    if len(entry_key) > SKILL_NAME_MAX_LENGTH or not SKILL_NAME_PATTERN.fullmatch(
-        entry_key
-    ):
-        return BlockedPlugin(
-            entry_key=entry_key,
-            path=root,
-            reason=f"The entry name '{entry_key}' must use only lowercase letters, "
-            f"numbers and single hyphens, and at most {SKILL_NAME_MAX_LENGTH} "
-            "characters.",
-        )
+    if (error := name_error(entry_key, f"entry name '{entry_key}'")) is not None:
+        return BlockedPlugin(entry_key=entry_key, path=root, reason=error)
     bundle_files: dict[str, bytes] = {}
     manifest: dict[str, JsonValue] = {}
     warnings: list[str] = []

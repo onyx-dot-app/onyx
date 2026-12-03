@@ -7,7 +7,6 @@ from pydantic import JsonValue
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.bundle import (
     PLUGIN_BUNDLE_LAYOUT,
     PLUGIN_MANIFEST_PATHS,
@@ -22,8 +21,6 @@ from onyx.skills.metadata import (
     parse_skill_document,
 )
 from onyx.skills.models import (
-    SKILL_NAME_MAX_LENGTH,
-    SKILL_NAME_PATTERN,
     PluginAuthor,
     PluginBundle,
     PluginBundleSkill,
@@ -33,6 +30,7 @@ from onyx.skills.models import (
     PluginUnusedPart,
     strip_bidi_controls,
 )
+from onyx.skills.naming import name_error
 from onyx.utils.url import mcp_server_url_problem, normalize_mcp_server_url
 
 MCP_JSON_PATH: Final = ".mcp.json"
@@ -224,12 +222,10 @@ def _manifest(
     name = raw.get("name")
     if not isinstance(name, str) or not name:
         raise _invalid(f"{manifest_path} needs a 'name'.")
-    if len(name) > SKILL_NAME_MAX_LENGTH or not SKILL_NAME_PATTERN.fullmatch(name):
-        raise _invalid(
-            f"The plugin name '{name}' in {manifest_path} must use only lowercase "
-            f"letters, numbers and single hyphens, and at most "
-            f"{SKILL_NAME_MAX_LENGTH} characters."
-        )
+    if (
+        error := name_error(name, f"plugin name '{name}' in {manifest_path}")
+    ) is not None:
+        raise _invalid(error)
     keywords = raw.get("keywords")
     return PluginManifest(
         name=name,
@@ -259,8 +255,6 @@ def _skill(bundle_zip: zipfile.ZipFile, path: str) -> PluginBundleSkill:
             exc.error_code, f"{skill_md_path}: {exc.detail}", extra=exc.extra
         ) from exc
     name = document.metadata.name
-    if name in BUILT_IN_SKILLS:
-        raise _invalid(f"{skill_md_path}: skill name '{name}' is reserved.")
     warnings = (
         [f"The folder {path} holds the skill '{name}'. Onyx uses the name '{name}'."]
         if name != path.rsplit("/", 1)[-1]

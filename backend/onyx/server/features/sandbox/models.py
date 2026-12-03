@@ -20,8 +20,9 @@ def session_workspace(session_id: UUID) -> str:
 CHAT_SKILLS_PATH = "/var/lib/onyx/skills"
 
 
-def chat_skill_folder(name: str) -> str:
-    return f"{CHAT_SKILLS_PATH}/{name}"
+def chat_skill_folder(folder: str) -> str:
+    """The VM path of a chat skill's folder (``onyx.skills.naming``)."""
+    return f"{CHAT_SKILLS_PATH}/{folder}"
 
 
 class SandboxProvisionContentionError(Exception):

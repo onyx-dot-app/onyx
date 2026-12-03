@@ -205,8 +205,8 @@ matched integration from `GET /integrations`, so a row follows a switch or a
 sign-in at once, and `needAction` maps the state to one action (Turn on,
 Connect, Add for your team with `newIntegrationHref` filling the add modal, or
 the "Ask an admin" note; other states have only the badge). `lib/plugins/directory.ts:pluginSwitch` gives its switch
-(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`,
-so a skill name conflict asks to switch in `SkillSwitchModal`); when the response leaves a supported need not
+(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`);
+when the response leaves a supported need not
 on, `sections/modals/plugins/PluginTurnOnModal.tsx` lists the needs. Each integration row carries `access`; its
 `installation_policy` is the user's own setting (group settings and shares
 included). `sections/plugins/ShareIntegrationModal.tsx` reads and replaces the

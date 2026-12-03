@@ -15913,15 +15913,6 @@
           "configureButton": "Configure access"
         }
       },
-      "nameConflict": {
-        "body": "The new skill will start disabled. You can switch which one is active from the Skills page.",
-        "confirmButton": {
-          "label": "Create anyway",
-          "pendingLabel": "Creating..."
-        },
-        "description": "You already have an enabled skill with this name.",
-        "title": "Create another “{name}” skill?"
-      },
       "preview": {
         "closeButton": {
           "label": "Close"
@@ -16139,23 +16130,11 @@
       "search": {
         "placeholder": "Search skills..."
       },
-      "switchModal": {
-        "body": "Continuing will disable the currently enabled skill and enable this one.",
-        "description": "Only one skill named “{name}” can be enabled at a time.",
-        "submit": {
-          "label": "Switch",
-          "pendingLabel": "Switching..."
-        },
-        "title": "Turn on “{name}”?",
-        "descriptionNamed": "{names} already uses a skill name that “{name}” uses. Only one of them can be on at a time.",
-        "bodyNamed": "Turning on “{name}” turns off {names}."
-      },
       "toasts": {
         "disableFailed": "Failed to disable {name}",
         "enableFailed": "Failed to enable {name}",
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
-        "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
-        "requiredHolder": "{name} cannot be turned on. A required skill already has this name."
+        "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change."
       }
     },
     "sections": {
@@ -16544,8 +16523,6 @@
         "newPlugin": "New plugin: {name}",
         "unchanged": "No changes. {name} is already at Onyx version {version}."
       },
-      "willBeOff": "The plugin is saved off. {names} already has a skill with the same name.",
-      "willClash": "{names} already has a skill with the same name. Only one of them can be on.",
       "saveAsNew": {
         "label": "Save as a New Plugin",
         "description": "Keep the plugin that has this name as it is."
@@ -16576,9 +16553,7 @@
       "saved": {
         "newPlugin": "Added {name}.",
         "newVersion": "Updated {name} to Onyx version {version}.",
-        "unchanged": "No changes. {name} is already at Onyx version {version}.",
-        "off": "Added {name}. It is off because {names} already has a skill with the same name.",
-        "clash": "Updated {name} to Onyx version {version}. {names} already has a skill with the same name, so only one of them is on."
+        "unchanged": "No changes. {name} is already at Onyx version {version}."
       }
     },
     "turnOn": {
@@ -16936,7 +16911,7 @@
         "clear": "Show all plugins"
       },
       "integrations": "{available} of {needed} integrations available",
-      "nameHeld": "Off: {names} uses the same skill name"
+      "nameInUse": "Not loaded: {name} is already used by {plugin} ({source})"
     },
     "skillPage": {
       "title": "Skill",

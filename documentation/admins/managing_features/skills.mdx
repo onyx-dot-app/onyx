@@ -98,8 +98,9 @@ the agent gets only the text of `SKILL.md`, so it cannot run a script step.
 
 In a chat with sandbox tools, the agent reads a relative path such as `scripts/validate.py` from the Skill folder.
 A command can also use `${CLAUDE_SKILL_DIR}`, as in `python ${CLAUDE_SKILL_DIR}/scripts/validate.py`.
-Onyx replaces `${CLAUDE_SKILL_DIR}` in `SKILL.md` with the Skill folder before the agent reads it.
-The stored `SKILL.md` keeps the variable. If expansion exceeds the file limit, Onyx skips that Skill and logs a warning.
+Onyx replaces `${CLAUDE_SKILL_DIR}` in `SKILL.md` and the other Markdown files of the Skill with the Skill folder before
+the agent reads them. The stored files keep the variable. If expansion exceeds the file limit,
+Onyx skips that Skill and logs a warning. For a Skill in a plugin, Onyx skips all Skills of that plugin.
 The saved bundle stays unchanged. Other Skills remain available.
 
 ### Bundle requirements
@@ -130,8 +131,8 @@ Adding files or replacing the bundle applies the limits.
 If your reverse proxy sets a request size limit, allow space for the bundle and multipart form data.
 
 The upload is rejected when the bundle has unsafe paths, symbolic links, files ending in `.template`,
-missing or invalid frontmatter, an invalid slug source, a duplicate Skill slug,
-or a slug reserved by a built-in Skill or App.
+missing or invalid frontmatter, an invalid slug source, a duplicate Skill slug, or the name `onyx`,
+which is reserved for the built-in Skills.
 
 ### Uploaded plugins
 
@@ -183,8 +184,7 @@ with no row menu.
 
 The **Default Access** of a company marketplace is **Available**, **Installed**, **Required** or **Not available**.
 With **Required**, every member gets each plugin of the marketplace and cannot turn it off.
-A **Required** plugin keeps its skill names. A member's own plugin with the same skill name turns off,
-and its row says which plugin holds the name. Set the installation policy of one plugin to override the default.
+Set the installation policy of one plugin to override the default.
 Only a user with the organization-wide `manage:plugins` permission manages a company marketplace.
 Members see it read-only.
 
@@ -393,21 +393,31 @@ cannot get **Not available**. Remove the share first.
 Only users with the organization-wide `manage:plugins` permission set a group policy.
 Group Managers can still share a private Skill with their groups.
 
-### Two Skills with the same name
+### Skill names
 
-A chat can use only one Skill for each name. If two Skills that a user has on have the same name,
-Onyx uses one of them in this order:
+Each Skill that a user has on gets a name. Chat and `@` mentions use this name.
 
-1. A built-in Skill.
-2. A Skill that is **Required** for the user.
-3. A Skill published to the organization.
-4. The user's own Skill.
-5. A Skill shared with the user.
+| Skill | Name |
+| --- | --- |
+| A built-in Skill | `onyx:` and its name, for example `onyx:pptx` |
+| A skill of a plugin, also of a plugin with one skill | The plugin name and the skill name, for example `review-kit:review` |
+| A Skill with its `SKILL.md` at the root, for example an upload or a Skill made in the editor | Its name, for example `review-kit` |
 
-If the two Skills are equal in this order, Onyx uses the older one. The other Skill shows as off.
+Two marketplaces can each have a plugin with the same name. If a user has on two plugins with the same name,
+each of their skills gets the name of its source in front, for example `acme-tools:review-kit:review`.
+The source is the marketplace name, `uploads` for a plugin in the user's **My uploads**,
+or the user name of the person who shared the plugin from their uploads,
+for example `alice:review-kit:review` from `alice@acme.com`.
+Two root Skills with the same name get their source in the same way, for example `uploads:review-kit`.
 
-Two Skills with the same name can both be **Installed** or **Required**. Onyx then uses the order above,
-and the other Skill shows as off.
+Only the name `onyx` is reserved. No plugin or root Skill can have it. A skill inside a plugin can,
+for example `review-kit:onyx`.
+
+If two skills still have the same name, Onyx uses only one of them. This happens, for example,
+when a user adds the same repository as a personal marketplace and the organization adds it as a company marketplace.
+Onyx uses the skill of a plugin that your organization publishes or of a company marketplace,
+else the skill of the older plugin. Only the other skill does not load. The other skills of its plugin still load.
+Its plugin or root Skill shows **Not loaded** with the name, and the plugin and source that use it.
 
 ### Skill limit for each user
 
@@ -532,9 +542,9 @@ Onyx reports invalid bundles separately.
   or make the Skill smaller.
 </Accordion>
 
-<Accordion title="A Skill is on but the agent uses a different Skill">
-  Another Skill the user has on probably has the same name. Onyx uses one Skill for each name.
-  See [Two Skills with the same name](#two-skills-with-the-same-name). Turn off the Skill that you do not want.
+<Accordion title="A plugin is on but shows Not loaded">
+  Another plugin uses the same skill names, even with the source in front. See [Skill names](#skill-names).
+  Turn off or remove the copy that you do not want.
 </Accordion>
 
 <Accordion title="The agent does not choose the Skill automatically">

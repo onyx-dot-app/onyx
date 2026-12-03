@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from onyx.agents.tools import ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
-from onyx.db.skill import list_chat_skills
+from onyx.db.skill import find_chat_skill, list_chat_skills
 from onyx.integrations.plugin_needs import unavailable_need_names
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import SystemMessage, ToolDefinition, ToolResult
@@ -179,15 +179,8 @@ class SkillsReadTool(_SkillTool):
             self.read_shape.arguments, invocation.arguments
         ).request()
         with get_session_with_current_tenant() as db_session:
-            skill = next(
-                (
-                    skill
-                    for skill in list_chat_skills(
-                        db_session, self.user, with_sandbox=self.with_sandbox
-                    )
-                    if skill.name == request.name
-                ),
-                None,
+            skill = find_chat_skill(
+                request.name, db_session, self.user, with_sandbox=self.with_sandbox
             )
             if skill is None:
                 raise ToolCallException(

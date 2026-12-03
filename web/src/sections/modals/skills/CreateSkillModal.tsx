@@ -23,6 +23,7 @@ import {
   type SkillSharingDraft,
 } from "@/lib/skills/sharing";
 import type { GitHubSkillsImportResult } from "@/lib/skills/types";
+import { useNameInUseCopy } from "@/lib/skills/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -49,6 +50,7 @@ function CreateSkillModalContent({
   onBusyChange,
 }: CreateSkillModalContentProps) {
   const t = useTranslations("skills.modals");
+  const nameInUseCopy = useNameInUseCopy();
   const [bundle, setBundle] = useState<PreparedSkillBundle | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [inspecting, setInspecting] = useState(false);
@@ -201,20 +203,15 @@ function CreateSkillModalContent({
                 failed: result.not_imported.length,
               })}
             />
-            {result.imported.map((item) => (
-              <Section
-                key={item.skill.id}
-                height="auto"
-                alignItems="stretch"
-                gap={1}
-              >
-                <Text font="secondary-body">{item.skill.name}</Text>
-                {item.disabled_reason && (
-                  <Text font="secondary-body" color="text-03">
-                    {item.disabled_reason}
-                  </Text>
-                )}
-              </Section>
+            {result.imported.map(({ skill }) => (
+              <Text key={skill.id} font="secondary-body">
+                {skill.name_in_use
+                  ? t("create.batch.failure", {
+                      name: skill.name,
+                      reason: nameInUseCopy(skill.name_in_use),
+                    })
+                  : skill.name}
+              </Text>
             ))}
             {result.not_imported.map((item) => (
               <Text

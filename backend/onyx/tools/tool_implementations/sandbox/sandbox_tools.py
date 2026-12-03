@@ -1063,9 +1063,9 @@ class LoadSkillTool(SandboxTool):
     rank = ToolRank.SKILLS_LOAD
     NAME = LOAD_SKILL_TOOL_NAME
     DESCRIPTION = (
-        "Copy a skill's files into the sandbox, read-only, at "
-        f"{CHAT_SKILLS_PATH}/<name>/. Call it before you run the skill's "
-        "scripts or open its other files. It returns when the copy is done."
+        "Copy a skill's files into the sandbox, read-only, in a folder under "
+        f"{CHAT_SKILLS_PATH}/. Call it before you run the skill's scripts or "
+        "open its other files. It returns the folder when the copy is done."
     )
     arguments = LoadSkillArguments
     display_name = "Load skill"
@@ -1081,10 +1081,10 @@ class LoadSkillTool(SandboxTool):
         except SkillLoadError as e:
             raise tool_error(str(e)) from e
         self._turn.sandbox.install_skill(
-            self._turn.start_call(), arguments.name, skill.version, skill.files
+            self._turn.start_call(), skill.folder, skill.version, skill.files
         )
         return ToolResult(
-            content=f"Skill '{arguments.name}' is at {chat_skill_folder(arguments.name)}/ (read-only).",
+            content=f"Skill '{arguments.name}' is at {chat_skill_folder(skill.folder)}/ (read-only).",
             details=CustomToolCallSummary(
                 tool_name=self.name,
                 response_type="json",

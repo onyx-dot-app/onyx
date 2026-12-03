@@ -15913,15 +15913,6 @@
           "configureButton": "Configurar acceso"
         }
       },
-      "nameConflict": {
-        "body": "La nueva habilidad empezará desactivada. Puedes cambiar cuál está activa desde la página Habilidades.",
-        "confirmButton": {
-          "label": "Crear de todos modos",
-          "pendingLabel": "Creando..."
-        },
-        "description": "Ya tienes una habilidad activada con este nombre.",
-        "title": "¿Crear otra habilidad “{name}”?"
-      },
       "preview": {
         "closeButton": {
           "label": "Cerrar"
@@ -16139,23 +16130,11 @@
       "search": {
         "placeholder": "Buscar habilidades..."
       },
-      "switchModal": {
-        "body": "Al continuar se desactivará la habilidad actualmente activada y se activará esta.",
-        "description": "Solo se puede activar una habilidad llamada “{name}” a la vez.",
-        "submit": {
-          "label": "Cambiar",
-          "pendingLabel": "Cambiando..."
-        },
-        "title": "¿Activar «{name}»?",
-        "descriptionNamed": "{names} ya usa un nombre de habilidad que también usa «{name}». Solo uno puede estar activado a la vez.",
-        "bodyNamed": "Al activar «{name}» se desactiva {names}."
-      },
       "toasts": {
         "disableFailed": "No se pudo desactivar {name}",
         "enableFailed": "No se pudo activar {name}",
         "refreshFailed": "{name} se actualizó, pero no se pudo actualizar la lista de habilidades.",
-        "listRefreshFailed": "No se pudo actualizar la lista de habilidades. Vuelve a cargar la página para ver el cambio.",
-        "requiredHolder": "No se puede activar {name}. Una habilidad obligatoria ya tiene este nombre."
+        "listRefreshFailed": "No se pudo actualizar la lista de habilidades. Vuelve a cargar la página para ver el cambio."
       }
     },
     "sections": {
@@ -16544,8 +16523,6 @@
         "newPlugin": "Nuevo plugin: {name}",
         "unchanged": "Sin cambios. {name} ya está en la versión {version} de Onyx."
       },
-      "willBeOff": "El plugin se guarda desactivado. {names} ya tiene una habilidad con el mismo nombre.",
-      "willClash": "{names} ya tiene una habilidad con el mismo nombre. Solo una de ellas puede estar activada.",
       "saveAsNew": {
         "label": "Guardar como Plugin Nuevo",
         "description": "Mantén sin cambios el plugin que tiene este nombre."
@@ -16576,9 +16553,7 @@
       "saved": {
         "newPlugin": "Se añadió {name}.",
         "newVersion": "{name} actualizado a la versión {version} de Onyx.",
-        "unchanged": "Sin cambios. {name} ya está en la versión {version} de Onyx.",
-        "off": "Se añadió {name}. Está desactivado porque {names} ya tiene una habilidad con el mismo nombre.",
-        "clash": "Se actualizó {name} a la versión {version} de Onyx. {names} ya tiene una habilidad con el mismo nombre, así que solo una de ellas está activada."
+        "unchanged": "Sin cambios. {name} ya está en la versión {version} de Onyx."
       }
     },
     "turnOn": {
@@ -16936,7 +16911,7 @@
         "clear": "Mostrar todos los plugins"
       },
       "integrations": "{available} de {needed} integraciones disponibles",
-      "nameHeld": "Desactivado: {names} usa el mismo nombre de habilidad"
+      "nameInUse": "No cargada: {plugin} ({source}) ya usa {name}"
     },
     "skillPage": {
       "title": "Habilidad",

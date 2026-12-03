@@ -62,8 +62,8 @@ def test_company_marketplace_follows_its_default(
         for plugin in plugins.values()
     )
 
-    assert {"alpha", "beta"} <= _on(db_session, member)
-    assert {"alpha", "beta"} <= _on(db_session, login)
+    assert {"alpha:alpha", "beta:beta"} <= _on(db_session, member)
+    assert {"alpha:alpha", "beta:beta"} <= _on(db_session, login)
 
     apply_plugin_access_change__no_commit(
         [beta_id],
@@ -79,8 +79,8 @@ def test_company_marketplace_follows_its_default(
         marketplace.id, PluginInstallationPolicy.AVAILABLE, db_session
     )
     db_session.commit()
-    assert "alpha" not in _on(db_session, member)
-    assert "beta" in _on(db_session, member)
+    assert "alpha:alpha" not in _on(db_session, member)
+    assert "beta:beta" in _on(db_session, member)
     assert {alpha_id, beta_id} <= plugin_ids_visible_to(member.id, db_session)
 
     set_marketplace_default__no_commit(
@@ -110,7 +110,7 @@ def test_personal_marketplace_is_seen_by_its_owner_and_shares(
     )
     sync.sync_marketplace(marketplace.id, full=True)
     plugin_id = synced_plugins(db_session, marketplace.id)["alpha"].id
-    assert "alpha" in _on(db_session, owner)
+    assert "alpha:alpha" in _on(db_session, owner)
     assert plugin_id not in plugin_ids_visible_to(shared.id, db_session)
 
     apply_plugin_access_change__no_commit(

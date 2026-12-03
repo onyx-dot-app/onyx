@@ -30,10 +30,10 @@ def test_a_built_in_plugin_gives_each_skill_its_own_folder(
     files: dict[str, bytes] = {}
     _add_static_builtin(files, _built_in_skill_folders(definition), definition)
     assert sorted(files) == [
-        "plan/SKILL.md",
-        "plan/scripts/run.py",
-        "report/SKILL.md",
-        "report/scripts/run.py",
+        "onyx--research--plan/SKILL.md",
+        "onyx--research--plan/scripts/run.py",
+        "onyx--research--report/SKILL.md",
+        "onyx--research--report/scripts/run.py",
     ]
     assert (
         read_builtin_skill_instructions(definition, "skills/report").strip()

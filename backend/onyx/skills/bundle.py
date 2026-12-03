@@ -22,7 +22,6 @@ from onyx.file_processing.zip_limits import (
     ZipDirectoryLimitError,
     open_zip_within_directory_limit,
 )
-from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.metadata import (
     parse_skill_document,
     parse_skill_md_frontmatter,
@@ -321,11 +320,6 @@ def rewrite_custom_bundle_skill_md(
     through unchanged. The resulting archive is structurally normalized before
     it is returned to callers for storage.
     """
-    if canonical_name in BUILT_IN_SKILLS:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"skill name '{canonical_name}' is reserved",
-        )
     base_skill_md = build_skill_md(
         name=canonical_name,
         description=description,

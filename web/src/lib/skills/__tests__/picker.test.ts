@@ -85,8 +85,8 @@ describe("flattenSections", () => {
   it("returns skills, then apps, then MCP servers in render order", () => {
     const sections: PickerSections = {
       skills: [
-        { kind: "skill", slug: "a", name: "A", description: "" },
-        { kind: "skill", slug: "b", name: "B", description: "" },
+        { kind: "skill", name: "A", description: "" },
+        { kind: "skill", name: "B", description: "" },
       ],
       apps: [
         {

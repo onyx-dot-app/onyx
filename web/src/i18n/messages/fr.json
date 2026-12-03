@@ -15913,15 +15913,6 @@
           "configureButton": "Configurer l’accès"
         }
       },
-      "nameConflict": {
-        "body": "La nouvelle compétence démarrera désactivée. Vous pouvez changer celle qui est active depuis la page Compétences.",
-        "confirmButton": {
-          "label": "Créer quand même",
-          "pendingLabel": "Création..."
-        },
-        "description": "Vous avez déjà une compétence activée portant ce nom.",
-        "title": "Créer une autre compétence “{name}” ?"
-      },
       "preview": {
         "closeButton": {
           "label": "Fermer"
@@ -16139,23 +16130,11 @@
       "search": {
         "placeholder": "Rechercher des compétences..."
       },
-      "switchModal": {
-        "body": "Continuer désactivera la compétence actuellement activée et activera celle-ci.",
-        "description": "Une seule compétence nommée « {name} » peut être activée à la fois.",
-        "submit": {
-          "label": "Changer",
-          "pendingLabel": "Changement..."
-        },
-        "title": "Activer « {name} » ?",
-        "descriptionNamed": "{names} utilise déjà un nom de compétence que « {name} » utilise aussi. Un seul peut être activé à la fois.",
-        "bodyNamed": "Activer « {name} » désactive {names}."
-      },
       "toasts": {
         "disableFailed": "Échec de la désactivation de {name}",
         "enableFailed": "Échec de l'activation de {name}",
         "refreshFailed": "{name} a été mise à jour, mais la liste des compétences n'a pas pu être actualisée.",
-        "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification.",
-        "requiredHolder": "Impossible d'activer {name}. Une compétence obligatoire porte déjà ce nom."
+        "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification."
       }
     },
     "sections": {
@@ -16544,8 +16523,6 @@
         "newPlugin": "Nouveau plugin : {name}",
         "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}."
       },
-      "willBeOff": "Le plugin est enregistré désactivé. {names} a déjà une compétence du même nom.",
-      "willClash": "{names} a déjà une compétence du même nom. Une seule d'entre elles peut être activée.",
       "saveAsNew": {
         "label": "Enregistrer comme Nouveau Plugin",
         "description": "Le plugin qui porte ce nom reste inchangé."
@@ -16576,9 +16553,7 @@
       "saved": {
         "newPlugin": "{name} ajouté.",
         "newVersion": "{name} mis à jour vers la version Onyx {version}.",
-        "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}.",
-        "off": "{name} ajouté. Il est désactivé car {names} a déjà une compétence du même nom.",
-        "clash": "{name} a été mis à jour vers la version Onyx {version}. {names} a déjà une compétence du même nom, une seule d'entre elles est donc activée."
+        "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}."
       }
     },
     "turnOn": {
@@ -16936,7 +16911,7 @@
         "clear": "Afficher tous les plugins"
       },
       "integrations": "{available} intégrations disponibles sur {needed}",
-      "nameHeld": "Désactivé : {names} utilise le même nom de compétence"
+      "nameInUse": "Non chargé : {name} est déjà utilisé par {plugin} ({source})"
     },
     "skillPage": {
       "title": "Compétence",

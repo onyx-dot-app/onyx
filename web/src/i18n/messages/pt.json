@@ -15913,15 +15913,6 @@
           "configureButton": "Configurar acesso"
         }
       },
-      "nameConflict": {
-        "body": "A nova habilidade vai começar desativada. Você pode escolher qual delas fica ativa na página Habilidades.",
-        "confirmButton": {
-          "label": "Criar mesmo assim",
-          "pendingLabel": "Criando..."
-        },
-        "description": "Você já tem uma habilidade ativada com este nome.",
-        "title": "Criar outra habilidade “{name}”?"
-      },
       "preview": {
         "closeButton": {
           "label": "Fechar"
@@ -16139,23 +16130,11 @@
       "search": {
         "placeholder": "Pesquisar habilidades..."
       },
-      "switchModal": {
-        "body": "Continuar desativará a habilidade atualmente ativada e ativará esta.",
-        "description": "Apenas uma habilidade chamada “{name}” pode estar ativada por vez.",
-        "submit": {
-          "label": "Trocar",
-          "pendingLabel": "Trocando..."
-        },
-        "title": "Ativar “{name}”?",
-        "descriptionNamed": "{names} já usa um nome de habilidade que “{name}” também usa. Só um pode ficar ativado por vez.",
-        "bodyNamed": "Ativar “{name}” desativa {names}."
-      },
       "toasts": {
         "disableFailed": "Falha ao desativar {name}",
         "enableFailed": "Falha ao ativar {name}",
         "refreshFailed": "{name} foi atualizada, mas não foi possível atualizar a lista de habilidades.",
-        "listRefreshFailed": "Não foi possível atualizar a lista de habilidades. Recarregue a página para ver a alteração.",
-        "requiredHolder": "Não é possível ativar {name}. Uma habilidade obrigatória já tem este nome."
+        "listRefreshFailed": "Não foi possível atualizar a lista de habilidades. Recarregue a página para ver a alteração."
       }
     },
     "sections": {
@@ -16544,8 +16523,6 @@
         "newPlugin": "Novo plugin: {name}",
         "unchanged": "Nenhuma alteração. {name} já está na versão {version} do Onyx."
       },
-      "willBeOff": "O plugin é salvo desativado. {names} já tem uma habilidade com o mesmo nome.",
-      "willClash": "{names} já tem uma habilidade com o mesmo nome. Apenas uma delas pode estar ativada.",
       "saveAsNew": {
         "label": "Salvar como Novo Plugin",
         "description": "Mantém sem alterações o plugin que tem este nome."
@@ -16576,9 +16553,7 @@
       "saved": {
         "newPlugin": "{name} adicionado.",
         "newVersion": "{name} atualizado para a versão {version} do Onyx.",
-        "unchanged": "Nenhuma alteração. {name} já está na versão {version} do Onyx.",
-        "off": "{name} adicionado. Está desativado porque {names} já tem uma habilidade com o mesmo nome.",
-        "clash": "{name} foi atualizado para a versão {version} do Onyx. {names} já tem uma habilidade com o mesmo nome, então apenas uma delas está ativada."
+        "unchanged": "Nenhuma alteração. {name} já está na versão {version} do Onyx."
       }
     },
     "turnOn": {
@@ -16936,7 +16911,7 @@
         "clear": "Mostrar todos os plugins"
       },
       "integrations": "{available} de {needed} integrações disponíveis",
-      "nameHeld": "Desativado: {names} usa o mesmo nome de habilidade"
+      "nameInUse": "Não carregada: {name} já é usado por {plugin} ({source})"
     },
     "skillPage": {
       "title": "Habilidade",

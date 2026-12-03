@@ -128,7 +128,7 @@ function customSkill(id: string, name: string): CustomSkill {
     public_permission: "VIEWER",
     user_permission: "VIEWER",
     member_visible: true,
-    name_held_by: [],
+    name_in_use: null,
     current_version_id: null,
     current_version_number: null,
     published_version_number: null,
@@ -198,7 +198,7 @@ describe("SkillsPage preference toggles", () => {
         ...customSkill("shared-id", "shared-skill"),
         user_permission: "VIEWER",
         member_visible: true,
-        name_held_by: [],
+        name_in_use: null,
       },
     ];
     render(<SkillsPage />);
@@ -404,7 +404,7 @@ describe("SkillsPage preference toggles", () => {
       public_permission: null,
       user_permission: "OWNER",
       member_visible: true,
-      name_held_by: [],
+      name_in_use: null,
     }));
     render(<SkillsPage />);
     const user = setupUser();
@@ -601,7 +601,7 @@ describe("SkillsPage preference toggles", () => {
         is_valid: false,
         user_permission: "OWNER",
         member_visible: true,
-        name_held_by: [],
+        name_in_use: null,
       },
     ];
     mockDeleteUserSkill.mockResolvedValue(undefined);
@@ -632,7 +632,7 @@ describe("SkillsPage preference toggles", () => {
         is_valid: false,
         user_permission: "OWNER",
         member_visible: true,
-        name_held_by: [],
+        name_in_use: null,
       },
     ];
     mockDeleteUserSkill.mockRejectedValue(new Error("Delete failed"));
@@ -827,118 +827,6 @@ describe("SkillsPage preference toggles", () => {
     );
     expect(mockToastError).not.toHaveBeenCalledWith(
       expect.stringContaining("Failed to enable")
-    );
-  });
-
-  it("confirms before switching between skills with the same name", async () => {
-    const user = setupUser();
-    const first = {
-      ...customSkill("first-id", "report-writer"),
-      enabled: true,
-    };
-    const second = {
-      ...customSkill("second-id", "report-writer"),
-    };
-    skillsData = { builtins: [], customs: [first, second] };
-    mockSetSkillEnabled.mockResolvedValueOnce({ ...second, enabled: true });
-    render(<SkillsPage />);
-
-    const switches = () =>
-      screen.getAllByRole("switch", { name: "report-writer" });
-    await user.click(switches()[1]!);
-
-    expect(mockSetSkillEnabled).not.toHaveBeenCalled();
-    expect(screen.getByText("Turn on “report-writer”?")).toBeInTheDocument();
-    expect(
-      screen.getAllByText(
-        "Only one skill named “report-writer” can be enabled at a time."
-      )
-    ).not.toHaveLength(0);
-    expect(
-      screen.getByText(
-        "Continuing will disable the currently enabled skill and enable this one."
-      )
-    ).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(mockSetSkillEnabled).not.toHaveBeenCalled();
-
-    await user.click(switches()[1]!);
-    await user.click(screen.getByRole("button", { name: "Switch" }));
-
-    await waitFor(() =>
-      expect(mockSetSkillEnabled).toHaveBeenCalledWith("second-id", true, true)
-    );
-    await waitFor(() => {
-      expect(switches()[0]).toHaveAttribute("aria-checked", "false");
-      expect(switches()[1]).toHaveAttribute("aria-checked", "true");
-    });
-    expect(
-      screen.queryByText("Turn on “report-writer”?")
-    ).not.toBeInTheDocument();
-  });
-
-  it("keeps the switch confirmation open when replacement fails", async () => {
-    const user = setupUser();
-    const first = {
-      ...customSkill("first-id", "report-writer"),
-      enabled: true,
-    };
-    const second = customSkill("second-id", "report-writer");
-    const mutation = deferred<CustomSkill>();
-    skillsData = { builtins: [], customs: [first, second] };
-    mockSetSkillEnabled.mockReturnValueOnce(mutation.promise);
-    render(<SkillsPage />);
-
-    await user.click(
-      screen.getAllByRole("switch", { name: "report-writer" })[1]!
-    );
-    await user.click(screen.getByRole("button", { name: "Switch" }));
-
-    expect(screen.getByRole("button", { name: "Switching..." })).toBeDisabled();
-    expect(screen.getByText("Turn on “report-writer”?")).toBeInTheDocument();
-
-    await act(async () => {
-      mutation.reject(new Error("Replacement failed"));
-      await mutation.promise.catch(() => undefined);
-    });
-
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Switch" })).toBeEnabled()
-    );
-    expect(screen.getByText("Turn on “report-writer”?")).toBeInTheDocument();
-    expect(mockToastError).toHaveBeenCalledWith("Replacement failed");
-  });
-
-  it("confirms a conflict reported by the server", async () => {
-    const user = setupUser();
-    const conflict = new FetchError("A conflict exists", 409, {
-      error_code: "SKILL_NAME_CONFLICT",
-    });
-    mockSetSkillEnabled
-      .mockRejectedValueOnce(conflict)
-      .mockResolvedValueOnce(enabledCustomAt(0));
-    render(<SkillsPage />);
-
-    await user.click(screen.getByRole("switch", { name: "first-skill" }));
-
-    expect(
-      await screen.findByText("Turn on “first-skill”?")
-    ).toBeInTheDocument();
-    expect(mockToastError).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: "Switch" }));
-    await waitFor(() =>
-      expect(mockSetSkillEnabled).toHaveBeenLastCalledWith(
-        "first-id",
-        true,
-        true
-      )
-    );
-    await waitFor(() =>
-      expect(
-        screen.queryByText("Turn on “first-skill”?")
-      ).not.toBeInTheDocument()
     );
   });
 });
