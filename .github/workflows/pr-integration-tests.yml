@@ -669,7 +669,6 @@ jobs:
             docker run --rm --network onyx_default \
               --name test-runner \
               --env-file deployment/docker_compose/.env \
-              -e CELERY_BEAT_SCHEDULER="${{ startsWith(matrix.test-dir.path, 'tests/integration/connector_job_tests/') && 'tests.integration.common_utils.beat_scheduler:ConnectorTestScheduler' || '' }}" \
               -v ${{ github.workspace }}:/workspace \
               -w /workspace/backend \
               $CLI_VOLUME \
