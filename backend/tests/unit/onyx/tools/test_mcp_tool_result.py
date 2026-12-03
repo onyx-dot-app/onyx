@@ -5,6 +5,7 @@ reports is a tool error."""
 import json
 import logging
 from unittest.mock import patch
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -29,7 +30,11 @@ from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import CustomToolDelta
 from onyx.tools.models import CustomToolCallSummary, ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
-from onyx.tools.tool_implementations.mcp.results import program_call_result
+from onyx.tools.tool_implementations.mcp.results import (
+    output_schema_error,
+    program_call_result,
+    result_view,
+)
 
 
 def _reject_non_finite_number(constant: str) -> float:
@@ -37,6 +42,7 @@ def _reject_non_finite_number(constant: str) -> float:
 
 
 MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
+RESULTS = "onyx.tools.tool_implementations.mcp.results"
 
 
 _CREDENTIALS = CallCredentials(
@@ -390,3 +396,65 @@ def test_a_program_gets_the_call_result_without_media_bytes() -> None:
         "structuredContent": {"rows": 3},
         "isError": False,
     }
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        pytest.param({"$ref": "#"}, id="self-reference"),
+        pytest.param({"$schema": ["not", "a", "uri"]}, id="bad-dialect"),
+    ],
+)
+def test_a_schema_that_cannot_be_checked_does_not_fail_the_call(
+    schema: dict[str, JsonValue],
+) -> None:
+    result = MCPCallResult(content=[], structuredContent={"open": 2})
+
+    assert output_schema_error(result, schema) is None
+
+
+def _png_result() -> MCPCallResult:
+    return MCPCallResult(
+        content=[
+            TextContent(type="text", text="Chart attached."),
+            # Wrapped as a MIME base64 encoder does.
+            ImageContent(type="image", mimeType="image/png", data="aGVs\nbG8="),
+        ]
+    )
+
+
+def test_wrapped_base64_is_saved() -> None:
+    with patch(f"{RESULTS}.save_chat_output_file", return_value="file-1") as save:
+        view = result_view(_png_result(), tool_name="chart", chat_session_id=uuid4())
+
+    assert save.call_args.args[0] == b"hello"
+    assert [file.file_id for file in view.files] == ["file-1"]
+
+
+def test_a_file_store_failure_keeps_the_result() -> None:
+    with patch(f"{RESULTS}.save_chat_output_file", side_effect=OSError("down")):
+        view = result_view(_png_result(), tool_name="chart", chat_session_id=uuid4())
+
+    assert view.files == []
+    assert view.payload == {
+        "tool_result": "Chart attached.",
+        "media": ["image image/png omitted: Onyx could not save it"],
+    }
+
+
+def test_media_past_the_result_total_are_not_saved() -> None:
+    block = ImageContent(type="image", mimeType="image/png", data="aGVsbG8=")
+    result = MCPCallResult(content=[block, block, block])
+    with (
+        patch(f"{RESULTS}.MAX_MCP_RESULT_FILE_BYTES", 10),
+        patch(f"{RESULTS}.save_chat_output_file", return_value="file-1") as save,
+    ):
+        view = result_view(result, tool_name="chart", chat_session_id=uuid4())
+
+    # Each image is 5 bytes: two fit in 10.
+    assert save.call_count == 2
+    assert view.payload["media"] == [
+        "image image/png saved as the file 'chart-1.png', which the user can open",
+        "image image/png saved as the file 'chart-2.png', which the user can open",
+        "image image/png omitted: larger than the file limit",
+    ]

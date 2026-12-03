@@ -142,6 +142,16 @@ function ToolFields({ fields }: ToolFieldsProps) {
   );
 }
 
+// The image types that the file endpoint serves inline
+// (backend/onyx/file_store/serving.py:INLINE_SAFE_IMAGE_MIME_TYPES).
+const INLINE_IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpg",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+]);
+
 interface ToolFilesProps {
   fileIds: string[];
   files: ToolResultFile[] | null;
@@ -193,7 +203,7 @@ function ToolFiles({ fileIds, files }: ToolFilesProps) {
                 </Button>
               </Section>
             </Section>
-            {file?.mime_type.startsWith("image/") && (
+            {file && INLINE_IMAGE_TYPES.has(file.mime_type.toLowerCase()) && (
               <img
                 src={buildImgUrl(fid)}
                 alt={label}

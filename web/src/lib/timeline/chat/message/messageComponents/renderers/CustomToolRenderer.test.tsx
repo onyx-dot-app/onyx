@@ -144,10 +144,11 @@ describe("CustomToolRenderer", () => {
           tool_name: "chart",
           response_type: "json",
           data: { tool_result: "Q2 sales" },
-          file_ids: ["img-1", "pdf-1"],
+          file_ids: ["img-1", "pdf-1", "svg-1"],
           files: [
             { file_id: "img-1", name: "chart.png", mime_type: "image/png" },
             { file_id: "pdf-1", name: "q2.pdf", mime_type: "application/pdf" },
+            { file_id: "svg-1", name: "logo.svg", mime_type: "image/svg+xml" },
           ],
         },
       },
@@ -163,7 +164,11 @@ describe("CustomToolRenderer", () => {
     expect(
       screen.queryByRole("img", { name: "q2.pdf" })
     ).not.toBeInTheDocument();
-    expect(screen.getAllByText("Open")).toHaveLength(2);
+    // The file endpoint downloads an SVG, so it shows no preview.
+    expect(
+      screen.queryByRole("img", { name: "logo.svg" })
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByText("Open")).toHaveLength(3);
   });
 
   afterEach(() => {

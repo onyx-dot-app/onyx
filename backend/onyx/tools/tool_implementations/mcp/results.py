@@ -32,8 +32,10 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A larger media block is not saved; the model reads that it was left out.
+# A larger media block, or one past the total of its result, is not saved;
+# the model reads that it was left out.
 MAX_MCP_FILE_BYTES = 20 * 1024 * 1024
+MAX_MCP_RESULT_FILE_BYTES = 50 * 1024 * 1024
 # Validation work is bounded by the size of the schema and of the value.
 MAX_VALIDATED_SCHEMA_CHARS = 200_000
 MAX_VALIDATED_VALUE_CHARS = 2_000_000
@@ -91,25 +93,36 @@ def _save_media(
     name: str,
     mime_type: str,
     chat_session_id: UUID | None,
-) -> tuple[ToolResultFile | None, str]:
-    """Saves base64 ``data`` as a chat file. Returns the file, or None, and
-    the line the model reads in its place."""
+    budget: int,
+) -> tuple[ToolResultFile | None, str, int]:
+    """Saves base64 ``data`` as a chat file. Returns the file, or None, the
+    line the model reads in its place, and the bytes it used of ``budget``.
+    A file that cannot be saved does not fail the call: the tool already
+    ran."""
     if chat_session_id is None:
-        return None, f"{kind} {mime_type} omitted: this chat cannot keep files"
-    if len(data) * 3 // 4 > MAX_MCP_FILE_BYTES:
-        return None, f"{kind} {mime_type} omitted: larger than the file limit"
+        return None, f"{kind} {mime_type} omitted: this chat cannot keep files", 0
+    # Some encoders wrap base64 lines.
+    data = "".join(data.split())
+    size = len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
+    if size > min(MAX_MCP_FILE_BYTES, budget):
+        return None, f"{kind} {mime_type} omitted: larger than the file limit", 0
     try:
         content = base64.b64decode(data, validate=True)
     except (binascii.Error, ValueError):
-        return None, f"{kind} {mime_type} omitted: the server sent invalid base64"
-    file_id = save_chat_output_file(
-        content,
-        display_name=name,
-        file_type=mime_type,
-        chat_session_id=chat_session_id,
-    )
+        return None, f"{kind} {mime_type} omitted: the server sent invalid base64", 0
+    try:
+        file_id = save_chat_output_file(
+            content,
+            display_name=name,
+            file_type=mime_type,
+            chat_session_id=chat_session_id,
+        )
+    except Exception:
+        logger.exception("Could not save an MCP result file")
+        return None, f"{kind} {mime_type} omitted: Onyx could not save it", 0
     note = f"{kind} {mime_type} saved as the file {name!r}, which the user can open"
-    return ToolResultFile(file_id=file_id, name=name, mime_type=mime_type), note
+    file = ToolResultFile(file_id=file_id, name=name, mime_type=mime_type)
+    return file, note, len(content)
 
 
 def result_view(
@@ -121,18 +134,21 @@ def result_view(
     parts: list[str] = []
     media: list[JsonValue] = []
     files: list[ToolResultFile] = []
+    budget = MAX_MCP_RESULT_FILE_BYTES
     for index, block in enumerate(result.content):
         if isinstance(block, TextContent):
             if not (result.has_structured_content and _repeats(block.text, structured)):
                 parts.append(block.text)
         elif isinstance(block, ImageContent | AudioContent):
-            file, note = _save_media(
+            file, note, used = _save_media(
                 block.data,
                 kind=block.type,
                 name=_file_name(tool_name, index, None, block.mimeType),
                 mime_type=block.mimeType,
                 chat_session_id=chat_session_id,
+                budget=budget,
             )
+            budget -= used
             files.extend([file] if file else [])
             media.append(note)
         elif isinstance(block, EmbeddedResource):
@@ -142,13 +158,15 @@ def result_view(
                 parts.append(f"[resource {uri}]\n{resource.text}")
             elif isinstance(resource, BlobResourceContents):
                 mime_type = resource.mimeType or "application/octet-stream"
-                file, note = _save_media(
+                file, note, used = _save_media(
                     resource.blob,
                     kind="resource",
                     name=_file_name(tool_name, index, uri, mime_type),
                     mime_type=mime_type,
                     chat_session_id=chat_session_id,
+                    budget=budget,
                 )
+                budget -= used
                 files.extend([file] if file else [])
                 media.append(f"{note} from {uri}")
         elif isinstance(block, ResourceLink):
@@ -218,12 +236,13 @@ def output_schema_error(
     ):
         logger.info("MCP output schema check skipped: above the size bound")
         return None
-    validator_class = validator_for(output_schema)
     try:
+        validator_class = validator_for(output_schema)
         validator_class.check_schema(output_schema)
         validator = validator_class(output_schema, registry=Registry())
         error = next(iter(validator.iter_errors(result.structuredContent)), None)
-    except (SchemaError, Unresolvable) as problem:
+    # A self-referencing schema recurses; a bad "$schema" is a TypeError.
+    except (SchemaError, Unresolvable, RecursionError, TypeError) as problem:
         logger.info("MCP output schema check skipped: %s", problem)
         return None
     if error is None:
