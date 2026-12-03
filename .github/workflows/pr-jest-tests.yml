@@ -25,6 +25,7 @@ jobs:
 
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -114,6 +115,7 @@ jobs:
     needs: [changes, web-tests, widget-tests]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check suite results
         env:
