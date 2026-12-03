@@ -3900,7 +3900,7 @@ def test_track_llm_cost_prices_cache_creation_at_write_rate(
         "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
     )
     monkeypatch.setattr(
-        "onyx.server.usage_limits.is_onyx_managed_api_key", lambda _key: True
+        "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
     )
     monkeypatch.setattr(
         "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session
@@ -3925,6 +3925,60 @@ def test_track_llm_cost_prices_cache_creation_at_write_rate(
     assert increment_usage.call_args.args[2] == pytest.approx(1.05)
 
 
+@pytest.mark.parametrize(("playground", "counted"), [(True, True), (False, False)])
+def test_track_llm_cost_counts_onyx_vertex_on_the_playground_only(
+    monkeypatch: pytest.MonkeyPatch, playground: bool, counted: bool
+) -> None:
+    """Vertex carries Onyx's service account in custom_config, not an API key.
+    The playground counts its spend; cloud does not."""
+    service_account = '{"client_email": "onyx@playground"}'
+    llm = LitellmLLM(
+        api_key=None,
+        model_provider=LlmProviderNames.VERTEX_AI,
+        model_name="gemini-2.5-pro",
+        max_input_tokens=200000,
+        custom_config={"vertex_credentials": service_account},
+    )
+    db_session = MagicMock()
+
+    @contextmanager
+    def _fake_session() -> Iterator[Any]:
+        yield db_session
+
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
+    )
+    monkeypatch.setattr("onyx.server.usage_limits.IS_PLAYGROUND", playground)
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.VERTEXAI_DEFAULT_CREDENTIALS", service_account
+    )
+    monkeypatch.setattr(
+        "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session
+    )
+    monkeypatch.setattr(
+        "onyx.llm.cost.cost_overrides.get_override",
+        lambda _session, _model_configuration_id: None,
+    )
+    increment_usage = MagicMock()
+    monkeypatch.setattr("onyx.db.usage.increment_usage", increment_usage)
+
+    llm._track_llm_cost(
+        Usage(
+            prompt_tokens=100_000,
+            completion_tokens=0,
+            total_tokens=100_000,
+            cache_read_input_tokens=0,
+            cache_creation_input_tokens=0,
+        )
+    )
+
+    assert increment_usage.called is counted
+    if counted:
+        # gemini-2.5-pro input is $1.25 per million tokens up to 200k
+        # (price_table/vertex_ai.json), so 100k tokens cost 12.5 cents.
+        assert increment_usage.call_args.args[2] == pytest.approx(12.5)
+
+
 def test_track_llm_cost_applies_override_for_its_model_configuration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -3944,7 +3998,7 @@ def test_track_llm_cost_applies_override_for_its_model_configuration(
         "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
     )
     monkeypatch.setattr(
-        "onyx.server.usage_limits.is_onyx_managed_api_key", lambda _key: True
+        "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
     )
     monkeypatch.setattr(
         "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session
@@ -4021,7 +4075,7 @@ def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> 
         "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
     )
     monkeypatch.setattr(
-        "onyx.server.usage_limits.is_onyx_managed_api_key", lambda _key: True
+        "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
     )
     monkeypatch.setattr(
         "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session

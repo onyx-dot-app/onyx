@@ -29,6 +29,7 @@ from onyx.configs.app_configs import (
     COHERE_DEFAULT_API_KEY,
     OPENAI_DEFAULT_API_KEY,
     OPENROUTER_DEFAULT_API_KEY,
+    VERTEXAI_DEFAULT_CREDENTIALS,
 )
 from onyx.configs.constants import MilestoneRecordType
 from onyx.db import usage as tenant_usage_db
@@ -40,6 +41,10 @@ from onyx.db.usage import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.well_known_providers.constants import (
+    VERTEX_CREDENTIALS_FILE_KWARG,
+    VERTEXAI_PROVIDER_NAME,
+)
 from onyx.server.models import (
     Allowance,
     LimitMeasure,
@@ -359,6 +364,28 @@ def is_onyx_managed_api_key(api_key: str | None) -> bool:
     return bool(api_key) and api_key in _ONYX_MANAGED_API_KEYS
 
 
+def is_onyx_managed_provider(
+    provider: str | None,
+    api_key: str | None,
+    custom_config: dict[str, str] | None,
+) -> bool:
+    """Whether a provider runs on Onyx's own credentials, so its spend counts
+    toward the LLM cost limit and the playground's model rule applies to it.
+    Most providers carry one of Onyx's API keys. Vertex AI carries Onyx's
+    service account in ``custom_config`` instead; it counts on the playground
+    only. On cloud a Vertex provider is never Onyx-managed."""
+    if is_onyx_managed_api_key(api_key):
+        return True
+    if (
+        not IS_PLAYGROUND
+        or provider != VERTEXAI_PROVIDER_NAME
+        or not VERTEXAI_DEFAULT_CREDENTIALS
+    ):
+        return False
+    credentials = (custom_config or {}).get(VERTEX_CREDENTIALS_FILE_KWARG)
+    return credentials == VERTEXAI_DEFAULT_CREDENTIALS
+
+
 def is_usage_limits_enabled() -> bool:
     """Check if usage limits are enabled for this deployment."""
     return USAGE_LIMITS_ENABLED
@@ -464,17 +491,20 @@ def check_llm_cost_limit_for_provider(
     db_session: Session,
     tenant_id: str,
     llm_provider_api_key: str | None,
+    provider: str | None = None,
+    custom_config: dict[str, str] | None = None,
 ) -> None:
     """
-    Check if the LLM cost limit would be exceeded for a provider using Onyx-managed keys.
-
-    Only enforces limits when the provider uses Onyx-managed API keys.
-    Users with their own API keys are not subject to LLM cost limits.
+    Check if the LLM cost limit would be exceeded for a provider on Onyx's
+    credentials (``is_onyx_managed_provider``). A tenant on its own key or
+    credentials is not subject to the LLM cost limit.
 
     Args:
         db_session: Database session for the tenant
         tenant_id: The tenant ID for trial detection
         llm_provider_api_key: The API key of the LLM provider that will be used
+        provider: The provider type, such as ``vertex_ai``
+        custom_config: The provider's extra settings, which hold Vertex's credentials
 
     Raises:
         OnyxError: RATE_LIMITED (429) if the limit is exceeded
@@ -482,8 +512,7 @@ def check_llm_cost_limit_for_provider(
     if not is_usage_limits_enabled():
         return
 
-    # Only enforce limits for Onyx-managed API keys
-    if not is_onyx_managed_api_key(llm_provider_api_key):
+    if not is_onyx_managed_provider(provider, llm_provider_api_key, custom_config):
         return
 
     check_usage_and_raise(

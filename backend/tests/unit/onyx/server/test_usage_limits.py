@@ -347,7 +347,94 @@ class TestCheckUsageAndRaise:
         assert exc_info.value.headers is None
 
 
+_VERTEX = "vertex_ai"
+_ONYX_SERVICE_ACCOUNT = '{"client_email": "onyx@playground"}'
+
+
+class TestIsOnyxManagedProvider:
+    @pytest.mark.parametrize(
+        ("playground", "provider", "api_key", "custom_config", "managed"),
+        [
+            (False, "openai", "onyx-key", None, True),
+            (False, "openai", "customer-key", None, False),
+            # Onyx's Vertex service account counts on the playground only.
+            (True, _VERTEX, None, {"vertex_credentials": _ONYX_SERVICE_ACCOUNT}, True),
+            (
+                False,
+                _VERTEX,
+                None,
+                {"vertex_credentials": _ONYX_SERVICE_ACCOUNT},
+                False,
+            ),
+            # The tenant's own service account, or another provider carrying
+            # the same string, is not Onyx's Vertex.
+            (
+                True,
+                _VERTEX,
+                None,
+                {"vertex_credentials": '{"client_email": "x"}'},
+                False,
+            ),
+            (
+                True,
+                "bedrock",
+                None,
+                {"vertex_credentials": _ONYX_SERVICE_ACCOUNT},
+                False,
+            ),
+            (True, _VERTEX, None, None, False),
+        ],
+    )
+    def test_keys_everywhere_and_onyx_vertex_on_the_playground(
+        self,
+        playground: bool,
+        provider: str,
+        api_key: str | None,
+        custom_config: dict[str, str] | None,
+        managed: bool,
+    ) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", playground),
+            patch.object(usage_limits, "_ONYX_MANAGED_API_KEYS", {"onyx-key"}),
+            patch.object(
+                usage_limits, "VERTEXAI_DEFAULT_CREDENTIALS", _ONYX_SERVICE_ACCOUNT
+            ),
+        ):
+            assert (
+                usage_limits.is_onyx_managed_provider(provider, api_key, custom_config)
+                is managed
+            )
+
+    def test_without_onyx_vertex_credentials_no_vertex_is_managed(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "VERTEXAI_DEFAULT_CREDENTIALS", None),
+        ):
+            assert not usage_limits.is_onyx_managed_provider(
+                _VERTEX, None, {"vertex_credentials": _ONYX_SERVICE_ACCOUNT}
+            )
+
+
 class TestCheckLlmCostLimitForProvider:
+    def test_onyx_vertex_checks_current_usage_on_the_playground(self) -> None:
+        session = MagicMock()
+        with (
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(
+                usage_limits, "VERTEXAI_DEFAULT_CREDENTIALS", _ONYX_SERVICE_ACCOUNT
+            ),
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+        ):
+            check_llm_cost_limit_for_provider(
+                session,
+                _TENANT,
+                None,
+                provider=_VERTEX,
+                custom_config={"vertex_credentials": _ONYX_SERVICE_ACCOUNT},
+            )
+            check.assert_called_once()
+
     def test_own_key_is_exempt(self) -> None:
         with (
             patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),

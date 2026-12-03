@@ -153,6 +153,8 @@ def test_configured_naming_model_names_chat_without_session_model(
         db_session=session_factory.return_value.__enter__.return_value,
         tenant_id="naming-tenant",
         llm_provider_api_key="utility-key",
+        provider="openai",
+        custom_config=None,
     )
     assert build_utility.call_args.kwargs["additional_headers"] == {
         "x-request-id": "naming-request"
@@ -218,6 +220,8 @@ def test_unset_utilities_check_session_provider_cost_once(
         db_session=session_factory.return_value.__enter__.return_value,
         tenant_id="naming-tenant",
         llm_provider_api_key="session-key",
+        provider="openai",
+        custom_config=None,
     )
     session_model_limits.assert_called_once_with(
         user, naming_llm.config.model_configuration_id

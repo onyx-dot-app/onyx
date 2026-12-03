@@ -398,7 +398,7 @@ def _sync_on_playground(
 ) -> None:
     with (
         patch(f"{_SERVICE}.IS_PLAYGROUND", True),
-        patch(f"{_SERVICE}.is_onyx_managed_api_key", return_value=onyx_key),
+        patch(f"{_SERVICE}.is_onyx_managed_provider", return_value=onyx_key),
         patch(
             f"{_SERVICE}.is_offered_on_playground",
             side_effect=lambda _provider, name, _rec: name in offered,
@@ -561,7 +561,7 @@ def test_playground_sync_takes_a_replacement_default_from_another_provider(
         with (
             patch(_CATALOG_PATH, side_effect=lambda name: catalogs[name]),
             patch(f"{_SERVICE}.IS_PLAYGROUND", True),
-            patch(f"{_SERVICE}.is_onyx_managed_api_key", return_value=True),
+            patch(f"{_SERVICE}.is_onyx_managed_provider", return_value=True),
             patch(
                 f"{_SERVICE}.is_offered_on_playground",
                 side_effect=lambda _provider, name, _rec: name == "claude-cheap",
@@ -652,7 +652,7 @@ def test_playground_sync_replaces_a_chat_default_only_with_a_chat_model(
         with (
             patch(_CATALOG_PATH, side_effect=lambda name: catalogs[name]),
             patch(f"{_SERVICE}.IS_PLAYGROUND", True),
-            patch(f"{_SERVICE}.is_onyx_managed_api_key", return_value=True),
+            patch(f"{_SERVICE}.is_onyx_managed_provider", return_value=True),
             patch(
                 f"{_SERVICE}.is_offered_on_playground",
                 side_effect=lambda _provider, name, _rec: name != "gpt-pricey",
