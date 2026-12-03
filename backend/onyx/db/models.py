@@ -4166,6 +4166,11 @@ class ChatInput(Base):
     mentions: Mapped[list[Mention]] = mapped_column(
         PydanticListType(Mention), default=list, server_default=text("'[]'::jsonb")
     )
+    # The request header values that the agent's tool argument overrides
+    # read, from the request that queued the message; its turn uses them.
+    argument_headers: Mapped[dict[str, str] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
     max_steps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_timeout_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     invoking_tool_call: Mapped["ToolCall | None"] = relationship(

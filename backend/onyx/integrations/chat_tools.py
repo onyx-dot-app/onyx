@@ -40,9 +40,13 @@ from onyx.integrations.policy import (
     resolve_action_policies,
 )
 from onyx.integrations.registry import get_kind_handler
-from onyx.tools.argument_overrides import resolve_argument_overrides
+from onyx.tools.argument_overrides import render_override_templates
 from onyx.tools.interface import Tool
-from onyx.tools.models import IntegrationChatRequest, ToolApprovalScope
+from onyx.tools.models import (
+    IntegrationChatRequest,
+    ResolvedArgumentOverrides,
+    ToolApprovalScope,
+)
 from onyx.tools.tool_implementations.api_app.connect_tool import AppConnectTool
 from onyx.utils.logger import setup_logger
 
@@ -136,8 +140,11 @@ def _integration_tools(
             link_settings.argument_overrides.get(action.action) if action else None
         )
         if templates:
-            tool.argument_overrides = resolve_argument_overrides(
+            values, missing = render_override_templates(
                 templates, request.argument_headers
+            )
+            tool.argument_overrides = ResolvedArgumentOverrides(
+                values=values, missing_headers=missing
             )
     return tools
 

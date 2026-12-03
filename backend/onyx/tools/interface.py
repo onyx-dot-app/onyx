@@ -18,11 +18,7 @@ from onyx.agents.tools import (
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.configs.constants import MessageType
 from onyx.llm.models import Message, ToolDefinition, ToolResult
-from onyx.tools.argument_overrides import (
-    ResolvedArgumentOverrides,
-    override_value,
-    strip_overridden_arguments,
-)
+from onyx.tools.argument_overrides import override_value, strip_overridden_arguments
 from onyx.tools.models import (
     DEFAULT_CODE_MODE_RESULT,
     CapabilityEntry,
@@ -31,6 +27,7 @@ from onyx.tools.models import (
     CodeModeFunctionName,
     CodeModeResultSpec,
     IntegrationActionRef,
+    ResolvedArgumentOverrides,
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolCallException,
@@ -371,11 +368,17 @@ class Tool(abc.ABC):
         definition = self.tool_definition()
         if self.argument_overrides is None:
             return definition
+        names = self.argument_overrides.argument_names
+        # The note names the arguments, never their values, so the model
+        # does not ask the user for them.
+        note = (
+            "These arguments are set by the agent's configuration and are not "
+            f"inputs: {', '.join(sorted(names))}."
+        )
         return definition.model_copy(
             update={
-                "parameters": strip_overridden_arguments(
-                    definition.parameters, self.argument_overrides.argument_names
-                )
+                "description": f"{definition.description}\n\n{note}".strip(),
+                "parameters": strip_overridden_arguments(definition.parameters, names),
             }
         )
 
@@ -392,12 +395,15 @@ class Tool(abc.ABC):
                 f"This tool cannot run: the {argument!r} argument needs the "
                 f"{header!r} request header, which this chat request did not send.",
             )
-        properties = self.tool_definition().parameters.get("properties")
+        parameters = self.tool_definition().parameters
+        properties = parameters.get("properties")
         schemas = properties if isinstance(properties, dict) else {}
         arguments = dict(invocation.arguments)
         for argument, value in overrides.values.items():
             try:
-                arguments[argument] = override_value(value, schemas.get(argument))
+                arguments[argument] = override_value(
+                    value, schemas.get(argument), parameters
+                )
             except ValueError as error:
                 raise ToolCallException(
                     f"Argument override {argument!r} of {self.name}: {error}",

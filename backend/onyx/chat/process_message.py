@@ -95,6 +95,7 @@ from onyx.db.chat_inputs import (
     accept_queued_turn__no_commit,
     fail_inbox_start__no_commit,
     fail_response_start__no_commit,
+    queued_argument_headers,
     read_chat_inbox,
 )
 from onyx.db.document_set import require_document_set_access
@@ -386,10 +387,19 @@ def prepare_chat_turn(
                 or not record_mode_persists_content(chat_session.incognito_record_mode)
             ):
                 approval_mode = ApprovalMode.NO_APPROVER
+            # A queued message runs with the values of the request that
+            # queued it.
+            queued_headers = (
+                queued_argument_headers(
+                    db_session, chat_session.id, queued_turn.message.id
+                )
+                if queued_turn is not None and queued_turn.message is not None
+                else None
+            )
             argument_headers = turn_argument_headers__no_commit(
                 db_session,
                 chat_session,
-                request_headers,
+                request_headers if queued_headers is None else queued_headers,
                 save=record_mode_persists_content(chat_session.incognito_record_mode),
             )
             # Reserve the session before model setup or changes to its message tree.

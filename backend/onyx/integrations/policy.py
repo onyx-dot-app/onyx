@@ -355,11 +355,13 @@ def _with_agent_argument_overrides(
     cannot give an overridden argument back to the model."""
     if agent_settings is None or not agent_settings.argument_overrides:
         return settings
+    task = settings.argument_overrides
+    agent = agent_settings.argument_overrides
     return settings.model_copy(
         update={
             "argument_overrides": {
-                **settings.argument_overrides,
-                **agent_settings.argument_overrides,
+                action: {**task.get(action, {}), **agent.get(action, {})}
+                for action in task.keys() | agent.keys()
             }
         }
     )

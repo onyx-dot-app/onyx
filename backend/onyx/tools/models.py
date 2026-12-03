@@ -126,6 +126,23 @@ class ToolConfiguration(BaseModel):
     enabled: bool
 
 
+class ResolvedArgumentOverrides(BaseModel):
+    """The arguments that an agent sets for one tool in one turn
+    (onyx/tools/argument_overrides.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Argument name to its rendered value.
+    values: dict[str, str] = {}
+    # Argument name to a header that the turn has no value for. A call of the
+    # tool fails, so the model never chooses the argument.
+    missing_headers: dict[str, str] = {}
+
+    @property
+    def argument_names(self) -> set[str]:
+        return set(self.values) | set(self.missing_headers)
+
+
 class IntegrationLinkConfiguration(BaseModel):
     """An integration that an agent or a task attaches, with its action
     settings."""

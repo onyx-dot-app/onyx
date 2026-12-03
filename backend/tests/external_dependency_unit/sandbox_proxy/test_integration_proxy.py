@@ -686,6 +686,57 @@ def test_a_chat_session_takes_the_policies_of_its_chat(
     assert policy("GET", "/other") is ActionPolicy.ASK
 
 
+def test_a_chat_cannot_call_an_action_whose_arguments_its_agent_sets(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """The proxy cannot replace a request's arguments, so a command of a chat
+    cannot call an action that the agent sets arguments for. Other actions
+    keep their policies."""
+    host = _host()
+    rest, _ = make_openapi_integration(
+        db_session,
+        openapi_schema={
+            "openapi": "3.0.0",
+            "info": {"title": "Items", "description": "Items", "version": "1"},
+            "servers": [{"url": f"https://{host}"}],
+            "paths": {
+                "/items/{id}": {
+                    "get": {"operationId": "readItem", "summary": "Read"},
+                    "delete": {"operationId": "deleteItem", "summary": "Delete"},
+                },
+            },
+        },
+    )
+    created.append(rest.id)
+    _run(db_session, [rest])
+    set_policy(db_session, rest.id, "readItem", IntegrationActionPolicyValue.ALLOW)
+    agent = create_test_persona(db_session, user)
+    link_persona(
+        db_session,
+        agent.id,
+        rest.id,
+        {"argument_overrides": {"readItem": {"id": "{{header.X-Item-Id}}"}}},
+    )
+    chat = ChatSession(
+        id=uuid4(),
+        user_id=user.id,
+        persona_id=agent.id,
+        description="proxy chat",
+    )
+    db_session.add(chat)
+    db_session.commit()
+    chat_ctx = _sandbox(user).with_session(chat.id, chat_command_id=uuid4())
+    addon = _addon()
+
+    def policy(method: str, path: str) -> ActionPolicy:
+        matched = _evaluate(_request(f"https://{host}{path}", method=method), user)
+        resolved = addon._resolve_request_policies(chat_ctx, matched)
+        return resolved.governing_action.policy
+
+    assert policy("GET", "/items/7") is ActionPolicy.DENY
+    assert policy("DELETE", "/items/7") is ActionPolicy.ASK
+
+
 def test_a_chat_matches_the_linked_integrations_of_its_agent(
     db_session: Session, created: list[int], user: User
 ) -> None:

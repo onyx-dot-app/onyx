@@ -10,7 +10,7 @@ import json
 import re
 from collections.abc import Mapping
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import JsonValue
 
 # An HTTP header name is a token (RFC 9110).
 _HEADER_PLACEHOLDER_RE = re.compile(
@@ -19,6 +19,8 @@ _HEADER_PLACEHOLDER_RE = re.compile(
 _ANY_PLACEHOLDER_RE = re.compile(r"\{\{.*?\}\}", re.DOTALL)
 # JSON schema types whose value is JSON text, not the template's string.
 _JSON_TYPES = frozenset({"integer", "number", "boolean", "array", "object"})
+# How deep `$ref`, `anyOf`, `oneOf` and `allOf` are followed for the type.
+_MAX_SCHEMA_DEPTH = 8
 
 
 def check_override_template(template: str) -> str:
@@ -37,26 +39,12 @@ def template_header_names(template: str) -> set[str]:
     return {name.lower() for name in _HEADER_PLACEHOLDER_RE.findall(template)}
 
 
-class ResolvedArgumentOverrides(BaseModel):
-    """The overrides of one tool for one turn."""
-
-    model_config = ConfigDict(frozen=True)
-
-    # Argument name to its rendered value.
-    values: dict[str, str] = {}
-    # Argument name to a header that the request did not send. A call of the
-    # tool fails, so the model never chooses the argument.
-    missing_headers: dict[str, str] = {}
-
-    @property
-    def argument_names(self) -> set[str]:
-        return set(self.values) | set(self.missing_headers)
-
-
-def resolve_argument_overrides(
+def render_override_templates(
     templates: Mapping[str, str], headers: Mapping[str, str]
-) -> ResolvedArgumentOverrides:
-    """Render each template with ``headers``, keyed by lowercase name."""
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Render each template with ``headers``, keyed by lowercase name.
+    Returns the rendered values, and for each argument whose header is
+    missing, that header."""
     values: dict[str, str] = {}
     missing: dict[str, str] = {}
     for argument, template in templates.items():
@@ -69,7 +57,7 @@ def resolve_argument_overrides(
         values[argument] = _HEADER_PLACEHOLDER_RE.sub(
             lambda match: headers[match.group(1).lower()], template
         )
-    return ResolvedArgumentOverrides(values=values, missing_headers=missing)
+    return values, missing
 
 
 def strip_overridden_arguments(
@@ -89,12 +77,47 @@ def strip_overridden_arguments(
     return stripped
 
 
-def override_value(value: str, schema: JsonValue) -> JsonValue:
-    """The argument value for a rendered template: JSON for a schema type
-    that is not a string, else the text. Raise ValueError when JSON is
+def _resolve_ref(ref: str, root: JsonValue) -> JsonValue:
+    """The schema that a local ``#/...`` reference names, or None."""
+    if not ref.startswith("#/"):
+        return None
+    node = root
+    for part in ref[2:].split("/"):
+        key = part.replace("~1", "/").replace("~0", "~")
+        if not isinstance(node, dict) or key not in node:
+            return None
+        node = node[key]
+    return node
+
+
+def _schema_types(schema: JsonValue, root: JsonValue, depth: int = 0) -> set[str]:
+    """The JSON types that a schema allows, through local references and
+    ``anyOf``, ``oneOf`` and ``allOf``."""
+    if not isinstance(schema, dict) or depth > _MAX_SCHEMA_DEPTH:
+        return set()
+    types: set[str] = set()
+    declared = schema.get("type")
+    if isinstance(declared, str):
+        types.add(declared)
+    elif isinstance(declared, list):
+        types.update(item for item in declared if isinstance(item, str))
+    ref = schema.get("$ref")
+    if isinstance(ref, str):
+        types |= _schema_types(_resolve_ref(ref, root), root, depth + 1)
+    for keyword in ("anyOf", "oneOf", "allOf"):
+        options = schema.get(keyword)
+        if isinstance(options, list):
+            for option in options:
+                types |= _schema_types(option, root, depth + 1)
+    return types
+
+
+def override_value(value: str, schema: JsonValue, root: JsonValue) -> JsonValue:
+    """The argument value for a rendered template: the text when the schema
+    allows a string or names no type, else JSON. ``root`` is the parameters
+    schema that local references point into. Raise ValueError when JSON is
     needed and the text is not JSON."""
-    declared = schema.get("type") if isinstance(schema, dict) else None
-    types = set(declared) if isinstance(declared, list) else {declared}
+    types = _schema_types(schema, root)
     if "string" in types or not types & _JSON_TYPES:
         return value
     try:
