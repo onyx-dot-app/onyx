@@ -298,7 +298,9 @@ def _cleanup_documents(
                 document_index.delete_documents(plan.delete_ids)
                 with get_session_with_current_tenant() as db_session:
                     # A batch that wrote these documents meanwhile would leave
-                    # chunks with no row.
+                    # chunks with no row. The row locks make a later writer's
+                    # commit wait for this one.
+                    get_documents_for_update(plan.delete_ids, db_session)
                     confirm_held()
                     delete_documents_complete(
                         db_session=db_session,

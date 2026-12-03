@@ -178,6 +178,11 @@ class _ObservedCache:
     def __init__(self) -> None:
         self._cache = get_cache_backend()
         self.lock_refused = threading.Event()
+        # Set on a refused lock, and by a test when its other writer moves.
+        self.other_writer_moved = threading.Event()
+        self._renewals_lock = threading.Lock()
+        self.concurrent_renewals = 0
+        self.max_concurrent_renewals = 0
         # Set once `renewals_needed` renewals have succeeded.
         self.renewed = threading.Event()
         self.renewals_needed = 1
@@ -193,10 +198,20 @@ class _ObservedCache:
         stored = self._cache.set_if_absent(key, value, ex=ex)
         if not stored:
             self.lock_refused.set()
+            self.other_writer_moved.set()
         return stored
 
     def renew_if_value(self, key: str, expected: bytes, seconds: int) -> bool:
-        renewed = self._cache.renew_if_value(key, expected, seconds)
+        with self._renewals_lock:
+            self.concurrent_renewals += 1
+            self.max_concurrent_renewals = max(
+                self.max_concurrent_renewals, self.concurrent_renewals
+            )
+        try:
+            renewed = self._cache.renew_if_value(key, expected, seconds)
+        finally:
+            with self._renewals_lock:
+                self.concurrent_renewals -= 1
         if renewed and key == self.watched_key:
             self.watched_renewals += 1
             if self.watched_renewals >= self.watched_renewals_needed:
@@ -295,7 +310,7 @@ def test_batches_that_share_a_document_write_it_one_at_a_time(
     entered: list[float] = []
     writes_lock = threading.Lock()
     # Set when a batch is refused the shared lock, or enters the write second.
-    other_batch_moved = observed_cache.lock_refused
+    other_batch_moved = observed_cache.other_writer_moved
 
     def record_write(_ids: set[str]) -> None:
         start = time.monotonic()
@@ -343,6 +358,7 @@ def test_batches_that_share_a_document_write_it_one_at_a_time(
     assert len(writes) == 2
     (_, first_end), (second_start, _) = sorted(writes)
     assert first_end <= second_start, "the two writes of the shared document overlap"
+    assert observed_cache.lock_refused.is_set()
     row = get_doc_row(db_session, shared_id)
     assert row is not None and row.chunk_count == _CHUNKS_PER_DOC
 
@@ -411,6 +427,59 @@ def test_the_other_leases_stay_renewed_after_one_is_lost(
         assert observed_cache.watched_renewed.is_set()
     finally:
         cache.delete(lost_key)
+
+
+def test_a_lease_lost_while_waiting_for_another_stops_the_batch(
+    pair_ids: tuple[int, int], observed_cache: _ObservedCache
+) -> None:
+    prefix = f"write-lock-lost-wait-{uuid4().hex[:8]}"
+    first_key = f"document_index_write_lock:{prefix}-a"
+    busy_key = f"document_index_write_lock:{prefix}-b"
+    cache = get_cache_backend()
+    cache.set(busy_key, b"another-writer", ex=60)
+    writes: list[set[str]] = []
+
+    def take_the_first_then_free_the_busy() -> None:
+        # The batch holds the first lease and waits for the busy one.
+        observed_cache.lock_refused.wait(_WAIT_S)
+        cache.set(first_key, b"another-writer", ex=60)
+        cache.delete(busy_key)
+
+    releaser = threading.Thread(target=take_the_first_then_free_the_busy)
+    try:
+        releaser.start()
+        with pytest.raises(CacheLockLostError):
+            _index_batch(
+                pair_ids,
+                [make_doc(f"{prefix}-a"), make_doc(f"{prefix}-b")],
+                _RecordingIndex(writes.append),
+            )
+        assert writes == []
+        # The batch leaves the other writer's lock alone.
+        assert cache.get(first_key) == b"another-writer"
+    finally:
+        releaser.join(timeout=_WAIT_S)
+        assert not releaser.is_alive()
+        cache.delete(first_key)
+        cache.delete(busy_key)
+
+
+def test_renewals_of_a_lock_never_overlap(
+    tenant_context: None,  # noqa: ARG001
+    observed_cache: _ObservedCache,
+) -> None:
+    """A Redis renewal fails when another renewal of the same key runs at
+    once, which would read as a lost lock."""
+    doc_id = f"write-lock-overlap-{uuid4().hex[:8]}"
+    with (
+        patch.object(document_write_lock, "_WRITE_LOCK_RENEW_INTERVAL_S", 0.001),
+        document_write_lock.document_write_lock(
+            POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, [doc_id]
+        ) as confirm_held,
+    ):
+        for _ in range(300):
+            confirm_held()
+    assert observed_cache.max_concurrent_renewals == 1
 
 
 def test_a_nested_lock_reuses_the_locks_its_context_holds(
@@ -489,7 +558,7 @@ def test_cleanup_deletes_a_document_only_after_its_write(
     connector_id, credential_id = pair_ids
     order: list[str] = []
     # Set when the cleanup is refused the lock, or deletes under the write.
-    cleanup_moved = observed_cache.lock_refused
+    cleanup_moved = observed_cache.other_writer_moved
     cleanup_results: list[bool] = []
 
     def delete_documents(_ids: list[str]) -> int:
@@ -531,17 +600,23 @@ def test_cleanup_deletes_a_document_only_after_its_write(
                 _RecordingIndex(write_while_cleanup_starts),
             )
         finally:
-            cleanup.join(timeout=_WAIT_S)
-            assert not cleanup.is_alive()
+            if cleanup.ident is not None:
+                cleanup.join(timeout=_WAIT_S)
+                assert not cleanup.is_alive()
 
     assert result.failures == []
     assert cleanup_results == [True]
     assert order == ["write end", "cleanup delete"]
+    assert observed_cache.lock_refused.is_set()
     assert get_doc_row(db_session, doc_id) is None
 
 
 class _CleanupRetried(Exception):
-    pass
+    """Raised in place of a Celery retry, with the error that asked for it."""
+
+    def __init__(self, exc: BaseException) -> None:
+        super().__init__(str(exc))
+        self.exc = exc
 
 
 def _cleanup_taking_over_its_lock(
@@ -563,7 +638,11 @@ def _cleanup_taking_over_its_lock(
     )
     task = MagicMock(max_retries=3)
     task.request.retries = 0
-    task.retry.side_effect = _CleanupRetried
+
+    def retry(*, exc: BaseException, **_kwargs: object) -> None:
+        raise _CleanupRetried(exc)
+
+    task.retry.side_effect = retry
     try:
         with patch(
             "onyx.background.celery.tasks.shared.tasks.get_default_document_index",
@@ -577,6 +656,11 @@ def _cleanup_taking_over_its_lock(
                 POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
                 None,
             )
+    except _CleanupRetried as retried:
+        # The cleanup reached its index call and then lost the lock.
+        assert any(name == index_call for name, _, _ in document_index.mock_calls)
+        assert isinstance(retried.exc, CacheLockLostError)
+        raise
     finally:
         cache.delete(lock_key)
 
@@ -623,7 +707,7 @@ def test_ingestion_delete_waits_for_the_write(
     user = make_test_user("ingestion_delete_wait", is_admin=True)
     order: list[str] = []
     # Set when the delete is refused the lock, or deletes under the write.
-    delete_moved = observed_cache.lock_refused
+    delete_moved = observed_cache.other_writer_moved
     delete_errors: list[BaseException] = []
     deleting_index = MagicMock()
 
@@ -662,12 +746,14 @@ def test_ingestion_delete_waits_for_the_write(
                 _RecordingIndex(write_while_delete_starts),
             )
         finally:
-            deleter.join(timeout=_WAIT_S)
-            assert not deleter.is_alive()
+            if deleter.ident is not None:
+                deleter.join(timeout=_WAIT_S)
+                assert not deleter.is_alive()
 
     assert result.failures == []
     assert delete_errors == []
     assert order == ["write end", "ingestion delete"]
+    assert observed_cache.lock_refused.is_set()
     assert get_doc_row(db_session, doc_id) is None
 
 

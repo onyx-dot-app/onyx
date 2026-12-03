@@ -19,6 +19,7 @@ from onyx.db.document import (
     delete_documents_complete,
     get_document,
     get_documents_by_cc_pair,
+    get_documents_for_update,
     get_ingestion_documents,
 )
 from onyx.db.engine.sql_engine import get_session
@@ -312,6 +313,8 @@ def delete_ingestion_doc(
                     document_id,
                     chunk_count=document.chunk_count,
                 )
+                # The row lock makes a later writer's commit wait for this one.
+                get_documents_for_update([document_id], db_session)
                 confirm_held()
                 delete_documents_complete(db_session, [document_id])
             except Exception:
