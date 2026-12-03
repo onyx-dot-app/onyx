@@ -1483,9 +1483,9 @@ lxml==6.1.1 \
     #   trafilatura
     #   xmlsec
     #   zeep
-lxml-html-clean==0.4.5 \
-    --hash=sha256:c76fcadd1e5bfb9b8bafc2200d51e4e78eb0dad67f56881c21dfb6484c7e7746 \
-    --hash=sha256:e2a4c7d5beedd17cd7b484d848a0571e54baa239a4f9df5546e3acba7f990560
+lxml-html-clean==0.4.7 \
+    --hash=sha256:840112c2c8a5698adf61adddc84dc978a882f4e0eb2e5639811559f9a96073e6 \
+    --hash=sha256:f93785f536c0a3fd595dabf9fc00aea2d1538ca7953227933576a3586f6f77e5
     # via lxml
 magika==0.6.3 \
     --hash=sha256:3d9661eedbdf445ac9567e97e7ceefb93545d77a6a32858139ea966b5806fb64 \
