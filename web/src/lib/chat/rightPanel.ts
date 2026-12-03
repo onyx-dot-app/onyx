@@ -261,6 +261,7 @@ export function rightPanelReducer(
         document: {
           document_id: action.document.document_id,
           semantic_identifier: action.document.semantic_identifier,
+          file_id: action.document.file_id,
         },
       });
     case "closeTab": {
@@ -366,6 +367,7 @@ const storedDocumentTabSchema = yup.object({
     .object({
       document_id: yup.string().defined(),
       semantic_identifier: yup.string().nullable().defined(),
+      file_id: yup.string().nullable(),
     })
     .defined(),
 });

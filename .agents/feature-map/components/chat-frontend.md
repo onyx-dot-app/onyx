@@ -734,10 +734,13 @@ version of its artifact, so a card always opens its own file, also one that
 the list does not hold. A document tab (`ChatDocumentTab`, keyed by
 `contentTabId` on the document ID) previews a chat file that the answer
 cites or a question holds: the `openDocument` action adds it to `tabs` at
-the end, as a file tab is, keeping only the document's ID and name.
+the end, as a file tab is, keeping only the document's ID, name and
+`file_id`.
 `ChatRightPanel` shows both content tab kinds with one
 `sections/chat/PublishedFileViews.tsx:PublishedFilePreview`; a document's file ID comes
-from `lib/search/utils.ts:documentFileId`, as in `PreviewModal`. A document
+from `lib/search/utils.ts:documentFileId`, as in `PreviewModal`: the
+document's `file_id` (kept in `search_doc`), else its ID without the
+`FILE_CONNECTOR__` prefix for a citation saved without one. A document
 tab's URL bar shows its name, with no search and no reload, and it names
 the panel; only the Files list and file tabs mark the listed files seen. A background
 subagent's files are not in the root stream; they appear at the next
