@@ -55,7 +55,7 @@ runs:
       uses: runs-on/cache/restore@a5f51d6f3fece787d03b7b4e981c82538a0654ed
       with:
         path: ${{ runner.temp }}/venv
-        key: ${{ runner.os }}-${{ runner.arch }}-venv-${{ steps.python.outputs.python-version }}-${{ steps.req-hash.outputs.set_id }}-${{ steps.req-hash.outputs.hash }}
+        key: ${{ runner.os }}-${{ runner.arch }}-venv-v2-${{ steps.python.outputs.python-version }}-${{ steps.req-hash.outputs.set_id }}-${{ steps.req-hash.outputs.hash }}
 
     # Only a venv miss needs the wheels. restore-keys lets a requirements
     # change start from the previous cache of the same arch and set_id.
@@ -76,11 +76,15 @@ runs:
     - name: Create virtual environment
       shell: bash
       env:
+        VENV_CACHE_HIT: ${{ steps.venv-cache.outputs.cache-hit }}
         VENV_DIR: ${{ runner.temp }}/venv
       run: | # zizmor: ignore[github-env]
-        # --allow-existing keeps the packages of a restored venv and points
-        # its interpreter links at this runner's Python.
-        uv venv --allow-existing "$VENV_DIR"
+        if [[ "$VENV_CACHE_HIT" == "true" ]]; then
+          uv venv --allow-existing "$VENV_DIR"
+        else
+          # A failed extraction can leave package metadata without its files.
+          uv venv --clear --force "$VENV_DIR"
+        fi
         # Validate path before adding to GITHUB_PATH to prevent code injection
         if [ -d "$VENV_DIR/bin" ]; then
           realpath "$VENV_DIR/bin" >> "$GITHUB_PATH"
