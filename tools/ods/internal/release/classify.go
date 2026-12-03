@@ -15,6 +15,7 @@ type Classification struct {
 	BuildBackend     bool
 	BuildModelServer bool
 	BuildSandbox     bool
+	PublishCraftFC   bool
 	IsCloudTag       bool
 	IsBeta           bool
 	IsBetaStandalone bool
@@ -85,6 +86,12 @@ func Classify(ref, sha, event string) (Classification, error) {
 
 	c.BuildSandbox = c.IsTestRun || isStable || isBeta || isCloud || isWholeStack
 
+	// The Craft Firecracker images publish under the tag itself, so only a
+	// tag a deployment pins gets them: stable, beta, nightly-latest and a
+	// well-formed cloud tag (not the loose cloud substring above).
+	c.PublishCraftFC = !c.IsTestRun &&
+		(isStable || isBeta || hasPrefixFold(ref, "nightly-latest-") || IsCloudTag(ref))
+
 	if isCloud {
 		c.BuildWebCloud = true
 	} else {
@@ -133,6 +140,7 @@ func (c Classification) GitHubOutput() string {
 		{"build-backend", boolOutput(c.BuildBackend)},
 		{"build-model-server", boolOutput(c.BuildModelServer)},
 		{"build-sandbox", boolOutput(c.BuildSandbox)},
+		{"publish-craft-fc", boolOutput(c.PublishCraftFC)},
 		{"is-cloud-tag", boolOutput(c.IsCloudTag)},
 		{"is-beta", boolOutput(c.IsBeta)},
 		{"is-beta-standalone", boolOutput(c.IsBetaStandalone)},

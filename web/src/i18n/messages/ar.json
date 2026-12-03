@@ -12862,6 +12862,27 @@
       "toolApproval": {
         "agentRequest": "يريد {agent} تشغيل {tool}"
       },
+      "toolConnect": {
+        "refresh": {
+          "error": "تعذّر التحقق من الربط.",
+          "retry": "إعادة المحاولة"
+        },
+        "continue": {
+          "label": "متابعة"
+        },
+        "card": {
+          "title": "اربط {name} للمتابعة",
+          "description": "تستمر الإجابة عند الربط."
+        },
+        "notNow": {
+          "label": "ليس الآن"
+        },
+        "step": {
+          "waiting": "في انتظار ربطك {name}",
+          "connected": "تم ربط {name}",
+          "notConnected": "لم يتم ربط {name}"
+        }
+      },
       "toolQuestion": {
         "header": "{count, plural, one {لدى الوكيل سؤال} other {لدى الوكيل # أسئلة}}",
         "other": {

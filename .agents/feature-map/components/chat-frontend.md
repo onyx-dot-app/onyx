@@ -143,8 +143,16 @@
   record is a closed timeline step (`RunStep`) titled with the outcome; it
   opens onto the request details. The record shows in the region
   until the resolution packet arrives; from then on the reply's timeline
-  shows it next to its tool call (`AgentMessage:buildSectionSegments`), and
-  a reload replays it there. While the turn waits, its stream ends with
+  shows it right after the step of its call
+  (`AgentMessage:buildSectionSegments`, keyed by the request packet's
+  placement), also when the turn made parallel calls. A record splits its
+  run, so later steps of the turn start a new run card, as with images. A
+  step that moves this way stays open: `AgentMessage` holds one set of open
+  steps for all runs of a reply (`AgentTimeline` `stepOpenState`). A
+  record whose call shows no step follows the steps and text of its turn: a
+  question, and a code mode program's call, whose request arrives at the
+  program's placement. A reload replays it there. While the turn waits, its
+  stream ends with
   `stop(awaiting_user)` and the chat goes idle. That stop pauses the
   answer: `processPackets` does not count it. No stop changes a card: the
   server sends `tool_approval_resolved` for every request that it ends, live
@@ -868,7 +876,9 @@ The toolbar's Sources button
 (`lib/timeline/chat/message/messageComponents/MessageToolbar.tsx:SourcesButton`) is an Opal `SelectButton` with the first
 cited document's icon, else the first found one's; a click opens Sources on
 that answer, or closes it when it shows that answer already; `aria-expanded` marks the answer whose sources the
-panel shows and keeps that answer's footer shown. `sections/chat/ChatSidePanel.tsx` is
+panel shows and keeps that answer's footer shown. The toolbar order is copy, feedback, read aloud, Sources, then
+the model control (the regenerate selector or the read-only model label). The model control is last, so its unfolding
+moves no other button. `sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records
 the opener in a layout effect, before the covering panel's layout effect
 moves focus to the panel toggle. The chat
@@ -1299,6 +1309,10 @@ Opening or deleting the chat clears its record. Signing out clears all records.
    same packet objects, and give a rebuilt list new ones.
    `lib/timeline/chat/message/messageComponents/AgentMessage.tsx:AgentMessage` memoizes
    on `packetCount` and the array, because a send mutates its array in place.
+   The React Compiler compares by identity too. `usePacketProcessor` changes
+   `citations`, `citationMap` and `documentMap` in place, so it stays in the
+   compiler `refs` baseline. A compiled `AgentMessage` would show stale citation
+   chips. It does not compile today only because of `nextAnswerRef++` in a map.
 2. `packet-type-web-sets` **A new packet type needs more than an enum entry.**
    [[streaming-protocol]] lists the hand-mirrored places, including
    `findRenderer`. The web client keeps more hand-written sets that switch on

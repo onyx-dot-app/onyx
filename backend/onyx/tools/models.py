@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from onyx.agents.tools import PendingToolInput
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
@@ -464,6 +465,12 @@ class ToolContext(BaseModel):
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).
     shows_command_approvals: bool = False
+    # Asks the user to connect an integration and makes the call wait
+    # (chat/tool_questions.py:open_connect_request), given the call's ID and
+    # the integration's ID and name. None where no user can answer.
+    ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = Field(
+        default=None, exclude=True
+    )
 
 
 class ToolCallInfo(BaseModel):

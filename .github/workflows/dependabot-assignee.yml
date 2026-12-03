@@ -1,10 +1,9 @@
 name: Assign Dependabot PR
 
 on:
-  # pull_request_target gives the token write access on Dependabot PRs. This is
-  # safe ONLY because the job never checks out or executes PR code. Do not add a
-  # checkout step.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  # A Dependabot pull_request run gets a read-only token unless the job asks for
+  # more with `permissions`, as below.
+  pull_request:
     types:
       - opened
 

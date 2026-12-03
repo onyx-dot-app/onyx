@@ -561,7 +561,7 @@ drive only under pinned tags (craft-runtime-release.yml), from v6 on.
 
 {{/*
 The Firecracker release tag of one Onyx image tag, or empty. Releases
-publish the images only for stable, beta and nightly-latest git tags
+publish the images only for stable, beta, cloud and nightly-latest git tags
 (craft-runtime-release.yml), so 6.0.0 maps to v6.0.0, and other tags
 (6, 6.0, dev-build-*, edge) give none.
 */}}
@@ -570,7 +570,9 @@ publish the images only for stable, beta and nightly-latest git tags
 {{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+" $v -}}
 {{- $v = printf "v%s" $v -}}
 {{- end -}}
-{{- if or (regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[0-9]+)?$" $v) (regexMatch "^nightly-latest-[0-9A-Za-z.-]+$" $v) -}}
+{{- /* Cloud tags: the same rule as cloudTagRe in tools/ods/internal/release/cloud.go (no leading zeroes), so the chart never pins a tag the release does not publish. */ -}}
+{{- $cloud := regexMatch "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)-cloud\\.(0|[1-9][0-9]*)$" $v -}}
+{{- if or (regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[0-9]+)?$" $v) $cloud (regexMatch "^nightly-latest-[0-9A-Za-z.-]+$" $v) -}}
 {{- $v -}}
 {{- end -}}
 {{- end }}
@@ -594,7 +596,7 @@ release tag. The rootfs image is rootfs-<version> and SANDBOX_FC_TEMPLATE is
 {{- define "onyx.craftFcPinnedTag" -}}
 {{- $v := index . 0 -}}
 {{- if not (include "onyx.craftFcPinned" $v) -}}
-{{- fail (printf "craft.sandboxRuntime=firecracker needs a pinned %s, not %q: set global.version to a stable, beta or nightly-latest Onyx release tag (for example v6.0.0; not latest, edge, beta or a dev build), or set %s" (index . 1) $v (index . 2)) -}}
+{{- fail (printf "craft.sandboxRuntime=firecracker needs a pinned %s, not %q: set global.version to a stable, beta, cloud or nightly-latest Onyx release tag (for example v6.0.0; not latest, edge, beta or a dev build), or set %s" (index . 1) $v (index . 2)) -}}
 {{- end -}}
 {{- $v -}}
 {{- end }}

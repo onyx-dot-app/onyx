@@ -33,7 +33,7 @@ An operator deploys sandboxes on Kubernetes or Docker Compose. The Helm value
 sets `SANDBOX_RUNTIME` (backend default `pod`; `off` acts as `pod`). It serves
 the chat sandbox tools. With `auto`, the chart renders the
 host agent, sandbox-proxy and their certificates only
-when it has a stable, beta or nightly-latest release tag, or explicit image tags
+when it has a stable, beta, cloud or nightly-latest release tag, or explicit image tags
 (`onyx.craftFcEnabled`); the chart makes the node registration value when none
 is set and keeps it on upgrade, but not in renders without cluster access
 (`onyx.sandboxNodeRegistrationValue`); with a pre-v6 global.version or backend

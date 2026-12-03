@@ -12862,6 +12862,27 @@
       "toolApproval": {
         "agentRequest": "{agent} wants to run {tool}"
       },
+      "toolConnect": {
+        "refresh": {
+          "error": "Could not check the connection.",
+          "retry": "Try again"
+        },
+        "continue": {
+          "label": "Continue"
+        },
+        "card": {
+          "title": "Connect {name} to continue",
+          "description": "The response continues when you connect."
+        },
+        "notNow": {
+          "label": "Not now"
+        },
+        "step": {
+          "waiting": "Waiting for you to connect {name}",
+          "connected": "Connected {name}",
+          "notConnected": "{name} was not connected"
+        }
+      },
       "toolQuestion": {
         "header": "{count, plural, one {The agent has a question} other {The agent has # questions}}",
         "other": {

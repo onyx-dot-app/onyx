@@ -12862,6 +12862,27 @@
       "toolApproval": {
         "agentRequest": "{agent}이(가) {tool}을(를) 실행하려고 합니다"
       },
+      "toolConnect": {
+        "refresh": {
+          "error": "연결을 확인할 수 없습니다.",
+          "retry": "다시 시도"
+        },
+        "continue": {
+          "label": "계속"
+        },
+        "card": {
+          "title": "계속하려면 {name}을(를) 연결하세요",
+          "description": "연결하면 응답이 계속됩니다."
+        },
+        "notNow": {
+          "label": "나중에"
+        },
+        "step": {
+          "waiting": "{name} 연결을 기다리는 중",
+          "connected": "{name} 연결됨",
+          "notConnected": "{name}이(가) 연결되지 않았습니다"
+        }
+      },
       "toolQuestion": {
         "header": "{count, plural, =1 {에이전트의 질문이 있습니다} other {에이전트의 질문이 #개 있습니다}}",
         "other": {

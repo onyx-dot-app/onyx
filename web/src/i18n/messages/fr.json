@@ -12862,6 +12862,27 @@
       "toolApproval": {
         "agentRequest": "{agent} veut exécuter {tool}"
       },
+      "toolConnect": {
+        "refresh": {
+          "error": "Impossible de vérifier la connexion.",
+          "retry": "Réessayer"
+        },
+        "continue": {
+          "label": "Continuer"
+        },
+        "card": {
+          "title": "Connectez {name} pour continuer",
+          "description": "La réponse reprend une fois la connexion établie."
+        },
+        "notNow": {
+          "label": "Pas maintenant"
+        },
+        "step": {
+          "waiting": "En attente de votre connexion à {name}",
+          "connected": "{name} connecté",
+          "notConnected": "{name} n’a pas été connecté"
+        }
+      },
       "toolQuestion": {
         "header": "{count, plural, one {L'agent a une question} other {L'agent a # questions}}",
         "other": {

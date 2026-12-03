@@ -12862,6 +12862,27 @@
       "toolApproval": {
         "agentRequest": "{agent} 想要运行 {tool}"
       },
+      "toolConnect": {
+        "refresh": {
+          "error": "无法检查连接。",
+          "retry": "重试"
+        },
+        "continue": {
+          "label": "继续"
+        },
+        "card": {
+          "title": "连接 {name} 以继续",
+          "description": "连接后回复将继续。"
+        },
+        "notNow": {
+          "label": "暂不"
+        },
+        "step": {
+          "waiting": "正在等待你连接 {name}",
+          "connected": "已连接 {name}",
+          "notConnected": "未连接 {name}"
+        }
+      },
       "toolQuestion": {
         "header": "{count, plural, =1 {智能体有一个问题} other {智能体有 # 个问题}}",
         "other": {

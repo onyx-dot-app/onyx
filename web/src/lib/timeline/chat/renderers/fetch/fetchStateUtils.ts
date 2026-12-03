@@ -16,8 +16,6 @@ export interface FetchState {
   documents: OnyxDocument[];
   /** While the step runs, the URLs that have not opened yet. */
   pendingUrls: string[];
-  /** The pages the step browses: the opened ones once it has finished. */
-  pageCount: number;
   hasStarted: boolean;
   isLoading: boolean;
   isComplete: boolean;
@@ -59,15 +57,11 @@ export const constructCurrentFetchState = (packets: Packet[]): FetchState => {
   const pendingUrls = isComplete
     ? []
     : urls.filter((url) => !openedUrls.has(url));
-  const pageCount = isComplete
-    ? documents.length || urls.length
-    : urls.length || documents.length;
 
   return {
     urls,
     documents,
     pendingUrls,
-    pageCount,
     hasStarted,
     isLoading,
     isComplete,
