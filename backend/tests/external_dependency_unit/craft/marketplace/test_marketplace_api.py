@@ -674,6 +674,40 @@ def test_a_tree_url_is_refused_when_github_gives_no_default_branch(
     )
 
 
+def test_detail_and_full_sync_read_an_unknown_stored_reason_code(
+    db_session: Session,
+    manager: User,
+    fake_github: FakeGitHub,
+    marketplace_ids: list[UUID],
+) -> None:
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=manager, owner=manager
+    )
+    marketplace.last_sync_result = [
+        {
+            "key": "alpha",
+            "path": None,
+            "status": "blocked",
+            "reason": "Previously blocked",
+            "reason_code": "retired_code",
+        }
+    ]
+    db_session.commit()
+    detail = api.get_marketplace(http_request(), marketplace.id, manager, db_session)
+    (entry,) = detail.entries
+    assert entry.status == MarketplaceEntryStatus.BLOCKED
+    assert entry.reason_code is None
+    assert entry.reason == "Previously blocked"
+
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    sync.run_marketplace_sync(marketplace.id, full=True)
+    db_session.expire_all()
+    detail = api.get_marketplace(http_request(), marketplace.id, manager, db_session)
+    assert [(entry.key, entry.status) for entry in detail.entries] == [
+        ("alpha", MarketplaceEntryStatus.OK)
+    ]
+
+
 def test_sync_replace_login_and_delete(
     db_session: Session,
     manager: User,
