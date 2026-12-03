@@ -16011,9 +16011,6 @@
         "description": "Choisissez qui peut utiliser cette compétence et comment elle est installée.",
         "accessTitle": "Qui peut accéder",
         "peopleTitle": "Personnes ayant accès",
-        "manageIndividualAccess": "Gérer les accès individuels",
-        "individualAccessTitle": "Accès individuels",
-        "ownershipTitle": "Propriété",
         "published": {
           "title": "Organisation",
           "description": "Publiée. Tout le monde dans l'organisation peut utiliser cette compétence."
@@ -16060,7 +16057,9 @@
         },
         "groupsLoadFailed": "Onyx n'a pas pu charger vos groupes, les partages de groupe ne peuvent donc pas changer.",
         "groupsRetry": "Réessayer",
-        "groupSharesLocked": "Cette compétence est partagée avec un groupe que vous ne gérez pas, vous ne pouvez donc pas modifier ses partages de groupe. Demandez à un gestionnaire de compétences de l'organisation."
+        "groupSharesLocked": "Cette compétence est partagée avec un groupe que vous ne gérez pas, vous ne pouvez donc pas modifier ses partages de groupe. Demandez à un gestionnaire de compétences de l'organisation.",
+        "generalAccessTitle": "Accès général",
+        "privateDescription": "Seules les personnes ayant accès peuvent l'utiliser."
       },
       "tabs": {
         "details": "Détails",

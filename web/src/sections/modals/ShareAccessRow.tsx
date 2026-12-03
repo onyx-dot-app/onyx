@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 
-import { Card, IconContainer } from "@opal/components";
+import { Card, IconContainer, Text } from "@opal/components";
 import { ContentAction, Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
@@ -84,7 +84,8 @@ export function ShareAccessRow({
   );
 
   return (
-    <Card color="background-tint-01" rounding={3} padding={0.5}>
+    // Plain rows, as Google Drive's sharing dialog has them.
+    <Card color="transparent" rounding={3} padding={0.5}>
       {titleSlot ? (
         // ContentAction can't host a component title, so the scope row
         // (a dropdown in the title position) lays out its own row.
@@ -105,7 +106,14 @@ export function ShareAccessRow({
             grow={1}
           >
             <IconContainer icon={LeadingIcon} />
-            {titleSlot}
+            <Section alignItems="start" height="auto" gap={0}>
+              {titleSlot}
+              {description && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {description}
+                </Text>
+              )}
+            </Section>
           </Section>
           <PermissionColumns
             rightChildren={rightChildren}

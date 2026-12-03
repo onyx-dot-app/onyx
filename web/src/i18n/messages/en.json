@@ -16011,9 +16011,6 @@
         "description": "Choose who can use this skill and how it is installed.",
         "accessTitle": "Who can access",
         "peopleTitle": "People with access",
-        "manageIndividualAccess": "Manage individual access",
-        "individualAccessTitle": "Individual access",
-        "ownershipTitle": "Ownership",
         "published": {
           "title": "Organization",
           "description": "Published. Everyone in the organization can use this skill."
@@ -16060,7 +16057,9 @@
         },
         "groupsLoadFailed": "Onyx could not load your groups, so group shares cannot change.",
         "groupsRetry": "Try again",
-        "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager."
+        "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager.",
+        "generalAccessTitle": "General access",
+        "privateDescription": "Only the people with access can use it."
       },
       "tabs": {
         "details": "Details",

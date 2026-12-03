@@ -12,7 +12,7 @@ import {
   MessageCard,
   Modal,
 } from "@opal/components";
-import { ContentAction, Section, toast } from "@opal/layouts";
+import { Content, ContentAction, Section, toast } from "@opal/layouts";
 import { SvgShare, SvgUser, SvgUsers, SvgX } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import useShareableGroups, {
@@ -78,6 +78,7 @@ export default function ShareIntegrationModal({
 }: ShareIntegrationModalProps) {
   const t = useTranslations("integrations.share");
   const installation = useTranslations("admin.integrations.installation");
+  const shareCopy = useTranslations("skills.modals.share");
   const { mutate: mutateKey } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const policyOptions = useIntegrationPolicyOptions();
@@ -249,6 +250,10 @@ export default function ShareIntegrationModal({
                 }
               />
               <Section gap={1} alignItems="stretch" height="auto">
+                <Content
+                  font="main-content-emphasis"
+                  title={shareCopy("peopleTitle")}
+                />
                 {currentUsers.length === 0 && currentGroups.length === 0 && (
                   <MessageCard variant="default" title={t("empty")} />
                 )}
@@ -309,6 +314,12 @@ export default function ShareIntegrationModal({
           )}
           {isPrivate && managesOrganization && (
             <Divider paddingParallel={0} paddingPerpendicular={0} />
+          )}
+          {managesOrganization && (
+            <Content
+              font="main-content-emphasis"
+              title={shareCopy("generalAccessTitle")}
+            />
           )}
           {managesOrganization && (
             <ContentAction

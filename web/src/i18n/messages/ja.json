@@ -16011,9 +16011,6 @@
         "description": "このスキルを使用できるユーザーとインストール方法を選択します。",
         "accessTitle": "アクセス範囲",
         "peopleTitle": "アクセスできるユーザー",
-        "manageIndividualAccess": "個別のアクセスを管理",
-        "individualAccessTitle": "個別のアクセス",
-        "ownershipTitle": "所有権",
         "published": {
           "title": "組織",
           "description": "公開済み。組織内の全員がこのスキルを使用できます。"
@@ -16060,7 +16057,9 @@
         },
         "groupsLoadFailed": "Onyx がグループを読み込めなかったため、グループの共有を変更できません。",
         "groupsRetry": "再試行",
-        "groupSharesLocked": "このスキルは管理していないグループと共有されているため、グループの共有を変更できません。組織全体のスキル管理者に依頼してください。"
+        "groupSharesLocked": "このスキルは管理していないグループと共有されているため、グループの共有を変更できません。組織全体のスキル管理者に依頼してください。",
+        "generalAccessTitle": "一般的なアクセス",
+        "privateDescription": "アクセス権を持つユーザーのみが使用できます。"
       },
       "tabs": {
         "details": "詳細",

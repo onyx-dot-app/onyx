@@ -79,9 +79,6 @@ export function AddPeoplePicker({
 
   const suggestions = useMemo((): Suggestion[] => {
     const trimmedQuery = query.trim().toLowerCase();
-    if (!trimmedQuery) {
-      return [];
-    }
 
     const userSuggestions = users
       .filter((user) => user.email.toLowerCase().includes(trimmedQuery))
@@ -103,7 +100,12 @@ export function AddPeoplePicker({
         type: "group" as const,
       }));
 
-    return [...userSuggestions, ...groupSuggestions].slice(0, 8);
+    // An empty field suggests the groups first, so they show on open.
+    return (
+      trimmedQuery
+        ? [...userSuggestions, ...groupSuggestions]
+        : [...groupSuggestions, ...userSuggestions]
+    ).slice(0, 8);
   }, [
     existingGroupIds,
     existingUserIds,

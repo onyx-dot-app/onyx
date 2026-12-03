@@ -5,7 +5,6 @@ import {
   screen,
   setupUser,
   waitFor,
-  within,
 } from "@tests/setup/test-utils";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
@@ -93,6 +92,29 @@ describe("ShareSkillModal", () => {
       .mockReset()
       .mockResolvedValue(customFixture({ user_permission: "OWNER" }));
     mockUpdateSkillShares.mockReset().mockResolvedValue({});
+  });
+
+  it("shows no owner row for an item with no owner that the user cannot assign", async () => {
+    mockIsAdmin = false;
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "VIEWER",
+        owner: null,
+        ownership_vacant: true,
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    await screen.findByText("General access");
+    expect(screen.queryByText("No active owner")).not.toBeInTheDocument();
+    expect(screen.queryByText("Owner")).not.toBeInTheDocument();
   });
 
   it("drops a refused name after the user picks another recipient", async () => {
@@ -260,12 +282,12 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await screen.findByText("Ownership");
-    expect(screen.queryByText("People with access")).not.toBeInTheDocument();
+    // The people, the organization and its install setting are one view.
+    await screen.findByText("General access");
+    expect(screen.getByText("People with access")).toBeInTheDocument();
     expect(
-      screen.queryByPlaceholderText("Add users, groups, and accounts")
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("Ownership")).toBeInTheDocument();
+      screen.getByPlaceholderText("Add users, groups, and accounts")
+    ).toBeInTheDocument();
     await pickCompanySetting(/^Installed/);
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
@@ -375,10 +397,8 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Manage individual access" })
-    );
-    expect(screen.queryByText("People with access")).not.toBeInTheDocument();
+    // People and groups show at once, also for a published skill.
+    await screen.findByText("People with access");
     for (const name of ["editor@example.com", "Editors"]) {
       await user.click(
         screen.getByRole("button", { name: `Update access for ${name}` })
@@ -420,9 +440,8 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Manage individual access" })
-    );
+    // People and groups show at once, also for a published skill.
+    await screen.findByText("People with access");
     expect(
       screen.getByRole("button", { name: "Update access for Editors" })
     ).toBeDisabled();
@@ -451,9 +470,8 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Manage individual access" })
-    );
+    // People and groups show at once, also for a published skill.
+    await screen.findByText("People with access");
     expect(
       screen.getByRole("button", { name: "Update access for Design" })
     ).toBeDisabled();
@@ -483,9 +501,8 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Manage individual access" })
-    );
+    // People and groups show at once, also for a published skill.
+    await screen.findByText("People with access");
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Onyx could not load your groups"
     );
@@ -853,18 +870,8 @@ describe("ShareSkillModal", () => {
     ).not.toBeInTheDocument();
 
     fireEvent.click(design);
-    // A group with a share cannot be Not available.
-    expect(
-      screen.queryByRole("option", { name: /^Not available/ })
-    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("option", { name: /^Available/ }));
     await user.click(screen.getByRole("button", { name: "Remove Ops" }));
-    fireEvent.click(screen.getByRole("combobox", { name: "Add a group" }));
-    fireEvent.click(screen.getByRole("option", { name: "Sales" }));
-    fireEvent.click(
-      screen.getByRole("combobox", { name: "Setting for Sales" })
-    );
-    fireEvent.click(screen.getByRole("option", { name: /^Installed/ }));
 
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mockUpdateSkillShares).toHaveBeenCalled());
@@ -872,8 +879,54 @@ describe("ShareSkillModal", () => {
     expect(payload.installation_policy).toBeUndefined();
     expect(payload.group_settings).toEqual([
       { group_id: 3, installation_policy: "AVAILABLE" },
-      { group_id: 5, installation_policy: "DEFAULT" },
       { group_id: 4, installation_policy: null },
+    ]);
+  });
+
+  it("Not available on a shared group removes its share", async () => {
+    const user = setupUser();
+    mockGroups = [{ id: 3, name: "Design" }];
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        installation_policy: null,
+        default_installation_policy: "AVAILABLE",
+        group_shares: [
+          { group_id: 3, group_name: "Design", permission: "VIEWER" },
+        ],
+        group_summaries: [
+          {
+            group_id: 3,
+            group_name: "Design",
+            permission: "VIEWER",
+            installation_policy: null,
+          },
+        ],
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    fireEvent.click(
+      await screen.findByRole("combobox", { name: "Setting for Design" })
+    );
+    fireEvent.click(screen.getByRole("option", { name: /^Not available/ }));
+    // The row stays, as a group setting only.
+    expect(screen.getByText("Group setting only")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockUpdateSkillShares).toHaveBeenCalled());
+    const payload = mockUpdateSkillShares.mock.calls[0][1];
+    expect(payload.group_shares).toEqual([]);
+    expect(payload.group_settings).toEqual([
+      { group_id: 3, installation_policy: "NOT_AVAILABLE" },
     ]);
   });
 
@@ -908,8 +961,7 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    const row = await screen.findByRole("group", { name: "Design" });
-    expect(within(row).getByText("Shared with this group")).toBeInTheDocument();
+    await screen.findByRole("combobox", { name: "Setting for Design" });
 
     await user.click(
       screen.getByRole("button", { name: "Update access for Design" })
@@ -918,7 +970,7 @@ describe("ShareSkillModal", () => {
       await screen.findByRole("option", { name: "Remove Access" })
     );
 
-    expect(within(row).getByText("Group setting only")).toBeInTheDocument();
+    expect(screen.getByText("Group setting only")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Remove Design" })
     ).toBeInTheDocument();
@@ -953,7 +1005,7 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await screen.findByRole("group", { name: "Design" });
+    await screen.findByRole("combobox", { name: "Setting for Design" });
 
     await user.click(
       screen.getByRole("button", { name: "Update access for Design" })
@@ -963,7 +1015,7 @@ describe("ShareSkillModal", () => {
     );
 
     expect(
-      screen.queryByRole("group", { name: "Design" })
+      screen.queryByRole("combobox", { name: "Setting for Design" })
     ).not.toBeInTheDocument();
   });
 
@@ -992,7 +1044,7 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await screen.findByText("Ownership");
+    await screen.findByText("General access");
     expect(screen.queryByText("Group Access")).not.toBeInTheDocument();
   });
 

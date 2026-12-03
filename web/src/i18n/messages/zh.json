@@ -16011,9 +16011,6 @@
         "description": "选择谁可以使用此技能及其安装方式。",
         "accessTitle": "谁可以访问",
         "peopleTitle": "有访问权限的人员",
-        "manageIndividualAccess": "管理单独访问权限",
-        "individualAccessTitle": "单独访问权限",
-        "ownershipTitle": "所有权",
         "published": {
           "title": "组织",
           "description": "已发布。组织中的所有人都可以使用此技能。"
@@ -16060,7 +16057,9 @@
         },
         "groupsLoadFailed": "Onyx 无法加载您的群组，因此无法更改群组共享。",
         "groupsRetry": "重试",
-        "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。"
+        "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。",
+        "generalAccessTitle": "常规访问权限",
+        "privateDescription": "只有拥有访问权限的人可以使用。"
       },
       "tabs": {
         "details": "详情",

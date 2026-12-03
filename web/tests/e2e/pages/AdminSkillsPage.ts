@@ -71,12 +71,13 @@ export class AdminSkillsPage {
     await expect(this.page.getByRole("dialog")).toBeVisible();
   }
 
-  /** Adds a group in Group Access and gives it a policy, then saves. */
+  /** Adds a group from the add field, gives it a policy on its row, then
+   * saves. */
   async setGroupPolicy(group: string, policy: RegExp): Promise<void> {
     await this.page
       .getByRole("dialog")
-      .getByRole("combobox", { name: "Add a group" })
-      .click();
+      .getByPlaceholder("Add users, groups, and accounts")
+      .fill(group);
     await this.page.getByRole("option", { name: group }).click();
     await this.page
       .getByRole("dialog")

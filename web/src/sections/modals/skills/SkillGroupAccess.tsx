@@ -33,6 +33,52 @@ interface SkillGroupAccessProps {
   requiredDescription?: string | RichStr;
 }
 
+/** The install setting choices of a group: the Organization setting it
+ * falls back to, then each setting. */
+export function useGroupPolicyOptions(
+  company: SkillInstallationPolicy | null,
+  requiredDescription?: string | RichStr
+): SelectOption[] {
+  return usePolicyOptions({
+    inherit: { scope: "group", policy: company },
+  }).map((option) =>
+    option.value === "REQUIRED" && requiredDescription
+      ? { ...option, description: requiredDescription }
+      : option
+  );
+}
+
+interface GroupPolicySelectProps {
+  name: string;
+  value: PolicyChoice;
+  options: SelectOption[];
+  disabled?: boolean;
+  onChange: (choice: PolicyChoice) => void;
+}
+
+/** A group's install setting, compact enough for a sharing row. */
+export function GroupPolicySelect({
+  name,
+  value,
+  options,
+  disabled,
+  onChange,
+}: GroupPolicySelectProps) {
+  const t = useTranslations("skills.modals.share.groupAccess");
+  return (
+    <InputSingleSelect
+      placeholder={t("select", { name })}
+      value={value}
+      defaultOption={INHERIT}
+      options={options}
+      disabled={disabled}
+      onValueChange={(next) => {
+        if (isPolicyChoice(next)) onChange(next);
+      }}
+    />
+  );
+}
+
 /** Claude's "Group access": one row for each group and its setting. A group
  * share keeps its row; choose the organization setting to clear it. */
 export default function SkillGroupAccess({
@@ -46,13 +92,7 @@ export default function SkillGroupAccess({
   requiredDescription,
 }: SkillGroupAccessProps) {
   const t = useTranslations("skills.modals.share.groupAccess");
-  const options = usePolicyOptions({
-    inherit: { scope: "group", policy: company },
-  }).map((option) =>
-    option.value === "REQUIRED" && requiredDescription
-      ? { ...option, description: requiredDescription }
-      : option
-  );
+  const options = useGroupPolicyOptions(company, requiredDescription);
   // A group with a share cannot be Not available.
   const sharedOptions = options.filter(
     (option) => option.value !== "NOT_AVAILABLE"
@@ -64,7 +104,7 @@ export default function SkillGroupAccess({
   return (
     <Section gap={3} height="auto" alignItems="stretch">
       <ContentAction
-        font="main-ui-action"
+        font="main-content-emphasis"
         title={t("title")}
         description={t("description")}
         padding={0}
@@ -168,15 +208,12 @@ function GroupPolicyRow({
           basis={14}
         >
           <Section width="full" height="auto" alignItems="stretch">
-            <InputSingleSelect
-              placeholder={t("select", { name })}
+            <GroupPolicySelect
+              name={name}
               value={value}
-              defaultOption={INHERIT}
               options={options}
               disabled={disabled}
-              onValueChange={(next) => {
-                if (isPolicyChoice(next)) onChange(next);
-              }}
+              onChange={onChange}
             />
           </Section>
           {onRemove && (

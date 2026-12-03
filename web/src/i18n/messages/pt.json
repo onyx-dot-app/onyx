@@ -16011,9 +16011,6 @@
         "description": "Escolha quem pode usar esta habilidade e como ela é instalada.",
         "accessTitle": "Quem pode acessar",
         "peopleTitle": "Pessoas com acesso",
-        "manageIndividualAccess": "Gerenciar acesso individual",
-        "individualAccessTitle": "Acesso individual",
-        "ownershipTitle": "Propriedade",
         "published": {
           "title": "Organização",
           "description": "Publicada. Todos na organização podem usar esta habilidade."
@@ -16060,7 +16057,9 @@
         },
         "groupsLoadFailed": "O Onyx não conseguiu carregar seus grupos, então os compartilhamentos de grupo não podem mudar.",
         "groupsRetry": "Tentar novamente",
-        "groupSharesLocked": "Esta habilidade é compartilhada com um grupo que você não gerencia, então você não pode alterar os compartilhamentos de grupo. Peça a um gerente de habilidades de toda a organização."
+        "groupSharesLocked": "Esta habilidade é compartilhada com um grupo que você não gerencia, então você não pode alterar os compartilhamentos de grupo. Peça a um gerente de habilidades de toda a organização.",
+        "generalAccessTitle": "Acesso geral",
+        "privateDescription": "Somente as pessoas com acesso podem usá-lo."
       },
       "tabs": {
         "details": "Detalhes",

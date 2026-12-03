@@ -128,9 +128,12 @@
   setting (`SkillShareRequest.group_settings`, also on a group with no share)
   replaces the Organization setting for that group's members. It also needs
   organization-wide `MANAGE_PLUGINS`; a group manager cannot set one. The
-  share dialog has a **Group Access** section
-  (`web/src/sections/modals/skills/SkillGroupAccess.tsx`) for those holders:
-  one row per group with its setting. The dialog keeps one list of group
+  share dialog (Google Drive's layout: the add field, People with access with
+  the owner first, then General access) shows each group setting on the
+  group's row for those holders (`GroupPolicySelect` in
+  `web/src/sections/modals/skills/SkillGroupAccess.tsx`); a group with a
+  setting and no share is a "Group setting only" row, and Not available on a
+  shared group removes its share. The dialog keeps one list of group
   settings; each row's share comes from the share draft
   (`web/src/lib/skills/sharing.ts:groupAccessRows`), and Save sends the
   changed settings. `PluginAccess.group_shares` is derived from `group_rows`.

@@ -55,7 +55,10 @@ import {
   type GroupSettingRow,
   type SkillSharingDraft,
 } from "@/lib/skills/sharing";
-import SkillGroupAccess from "@/sections/modals/skills/SkillGroupAccess";
+import {
+  GroupPolicySelect,
+  useGroupPolicyOptions,
+} from "@/sections/modals/skills/SkillGroupAccess";
 import { Permission, type MinimalUserSnapshot } from "@/lib/types";
 import {
   Button,
@@ -69,6 +72,7 @@ import {
   SvgArrowLeft,
   SvgBubbleText,
   SvgLock,
+  SvgMinusCircle,
   SvgOrganization,
   SvgShare,
   SvgUser,
@@ -77,7 +81,6 @@ import {
 } from "@opal/icons";
 import { markdown } from "@opal/utils";
 import {
-  useInstallationPolicyCopy,
   usePolicyOptions,
   usePublishAction,
   useSharingAllowed,
@@ -160,7 +163,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
-  const policyCopy = useInstallationPolicyCopy();
   const companyOptions = usePolicyOptions({
     inherit: {
       scope: "skill",
@@ -195,13 +197,15 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   const [view, setView] = useState<ShareModalView>("share");
   const [installationPolicy, setInstallationPolicy] =
     useState<SkillInstallationPolicy | null>(null);
+  const groupPolicyOptions = useGroupPolicyOptions(
+    installationPolicy ?? loadedSkill?.default_installation_policy ?? null
+  );
   const [initialPolicy, setInitialPolicy] =
     useState<SkillInstallationPolicy | null>(null);
   const [groupSettings, setGroupSettings] = useState<GroupSettingRow[]>([]);
   const [initialGroupSettings, setInitialGroupSettings] = useState<
     GroupSettingRow[]
   >([]);
-  const [showIndividualAccess, setShowIndividualAccess] = useState(false);
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   // The skill as the dialog was filled, so a save sends only the fields the
@@ -212,7 +216,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   // not wipe in-progress staged edits.
   useEffect(() => {
     if (!open) {
-      setShowIndividualAccess(false);
       setHydrated(false);
       setDraftState(null);
       return;
@@ -527,10 +530,234 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   function renderSharingContent() {
     if (!skill || !draftState || !effectiveState) return null;
 
+    // An admin sets each group's install setting on its row. Not available
+    // removes the group's share, since a shared group cannot have it.
+    function groupPolicy(groupId: number) {
+      if (!canSetGroupSettings) return undefined;
+      const row = shownGroupRows.find((shown) => shown.group_id === groupId);
+      if (!row) return undefined;
+      return (
+        <Section width={15} height="auto">
+          <GroupPolicySelect
+            name={row.group_name}
+            value={row.choice}
+            options={groupPolicyOptions}
+            disabled={saving}
+            onChange={(choice) => {
+              if (choice === "NOT_AVAILABLE" && row.permission !== null)
+                removeGroupShare(groupId);
+              setGroupSettings((settings) => [
+                ...settings.filter((setting) => setting.group_id !== groupId),
+                { group_id: groupId, group_name: row.group_name, choice },
+              ]);
+            }}
+          />
+        </Section>
+      );
+    }
+
+    // Who has access: the people and groups, with the owner first; then the
+    // organization; then the group settings that an admin overrides.
     return (
       <Section gap={4} height="auto" alignItems="stretch">
         <Section gap={3} height="auto" alignItems="stretch">
-          <Content font="main-ui-action" title={t("share.accessTitle")} />
+          {canEditShares && !sharingAllowed && <SharingOffNotice />}
+          {canEditShares ? (
+            <AddPeoplePicker
+              disabled={!sharingAllowed}
+              existingGroupIds={existingGroupIds}
+              existingUserIds={existingUserIds}
+              groups={groupSharesLocked ? [] : (shareableGroupsData ?? [])}
+              onAddGroup={(group) => {
+                setStagedGroups((currentGroups) => [...currentGroups, group]);
+              }}
+              onAddUser={(user) => {
+                setStagedUsers((currentUsers) => [...currentUsers, user]);
+              }}
+              onRemoveGroup={(groupId) => {
+                setStagedGroups((currentGroups) =>
+                  currentGroups.filter((group) => group.id !== groupId)
+                );
+              }}
+              onRemoveUser={(userId) => {
+                setStagedUsers((currentUsers) =>
+                  currentUsers.filter((user) => user.id !== userId)
+                );
+              }}
+              onStagedPermissionChange={setStagedPermission}
+              stagedGroups={stagedGroups}
+              stagedPermission={stagedPermission}
+              stagedUsers={stagedUsers}
+              users={shareableUsersData ?? []}
+            />
+          ) : null}
+          <Section gap={1} height="auto" alignItems="stretch">
+            <Content
+              font="main-content-emphasis"
+              title={t("share.peopleTitle")}
+            />
+            {skill.owner ? (
+              <ShareAccessRow
+                avatarInitials={getUserInitials(null, skill.owner.email)}
+                icon={SvgUser}
+                rightChildren={
+                  <StaticPermissionLabel
+                    icon={SvgUserManage}
+                    label={t("share.ownerLabel")}
+                    muted={!canTransfer}
+                  />
+                }
+                title={
+                  currentUser && skill.owner.id === currentUser.id
+                    ? t("share.currentUserLabel", {
+                        email: skill.owner.email,
+                      })
+                    : skill.owner.email
+                }
+                trailing={
+                  canTransfer ? (
+                    <TransferTrailingButton
+                      onTransfer={() => setView("transfer")}
+                    />
+                  ) : undefined
+                }
+              />
+            ) : (
+              // With no owner, the row is only a way to assign one.
+              canTransfer && (
+                <ShareAccessRow
+                  icon={SvgUserManage}
+                  title={t("share.noOwnerTitle")}
+                  trailing={
+                    <TransferTrailingButton
+                      onTransfer={() => setView("transfer")}
+                    />
+                  }
+                />
+              )
+            )}
+            {effectiveState.userShares.map((share) => {
+              const isCurrentUser = currentUser?.id === share.user.id;
+              return (
+                <ShareAccessRow
+                  avatarInitials={getUserInitials(null, share.user.email)}
+                  icon={SvgUser}
+                  key={share.user.id}
+                  rightChildren={
+                    <SharePermissionMenu
+                      ariaLabel={t("share.permissionMenu.ariaLabel", {
+                        name: share.user.email,
+                      })}
+                      disabled={!canEditShares}
+                      onChange={(permission) =>
+                        updateUserSharePermission(share.user.id, permission)
+                      }
+                      onRemove={() => removeUserShare(share.user.id)}
+                      options={levelOptions(share.permission)}
+                      value={share.permission}
+                    />
+                  }
+                  title={
+                    isCurrentUser
+                      ? t("share.currentUserLabel", {
+                          email: share.user.email,
+                        })
+                      : share.user.email
+                  }
+                />
+              );
+            })}
+
+            {groupsError && effectiveState.groupShares.length > 0 ? (
+              <Section
+                flexDirection="row"
+                justifyContent="between"
+                gap={2}
+                height="auto"
+              >
+                <Text as="p" font="secondary-body" color="text-03" role="alert">
+                  {t("share.groupsLoadFailed")}
+                </Text>
+                <Button
+                  prominence="secondary"
+                  onClick={() => void refreshShareableGroups()}
+                >
+                  {t("share.groupsRetry")}
+                </Button>
+              </Section>
+            ) : canEditShares && groupSharesLocked ? (
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("share.groupSharesLocked")}
+              </Text>
+            ) : null}
+            {effectiveState.groupShares.map((share) => (
+              <ShareAccessRow
+                avatarIcon={SvgUsers}
+                icon={SvgUsers}
+                key={share.group_id}
+                rightChildren={
+                  <SharePermissionMenu
+                    ariaLabel={t("share.permissionMenu.ariaLabel", {
+                      name: share.group_name,
+                    })}
+                    disabled={
+                      !canEditShares ||
+                      groupSharesLocked ||
+                      !manageableGroupIds.has(share.group_id)
+                    }
+                    onChange={(permission) =>
+                      updateGroupSharePermission(share.group_id, permission)
+                    }
+                    onRemove={() => removeGroupShare(share.group_id)}
+                    options={levelOptions(share.permission)}
+                    value={share.permission}
+                  />
+                }
+                trailing={groupPolicy(share.group_id)}
+                title={share.group_name}
+              />
+            ))}
+            {canSetGroupSettings &&
+              shownGroupRows
+                .filter((row) => row.permission === null)
+                .map((row) => (
+                  <ShareAccessRow
+                    avatarIcon={SvgUsers}
+                    icon={SvgUsers}
+                    key={row.group_id}
+                    title={row.group_name}
+                    description={t("share.groupAccess.settingOnly")}
+                    rightChildren={
+                      <Button
+                        icon={SvgMinusCircle}
+                        prominence="tertiary"
+                        tooltip={t("share.groupAccess.remove", {
+                          name: row.group_name,
+                        })}
+                        aria-label={t("share.groupAccess.remove", {
+                          name: row.group_name,
+                        })}
+                        disabled={saving}
+                        onClick={() =>
+                          setGroupSettings((settings) =>
+                            settings.filter(
+                              (setting) => setting.group_id !== row.group_id
+                            )
+                          )
+                        }
+                      />
+                    }
+                    trailing={groupPolicy(row.group_id)}
+                  />
+                ))}
+          </Section>
+        </Section>
+        <Divider paddingParallel={0} paddingPerpendicular={0} />
+        <Section gap={3} height="auto" alignItems="stretch">
+          <Content
+            font="main-content-emphasis"
+            title={t("share.generalAccessTitle")}
+          />
           {isPublished ? (
             <ShareAccessRow
               icon={SvgOrganization}
@@ -548,6 +775,11 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
           ) : (
             <ShareAccessRow
               icon={effectiveState.isPublic ? SvgOrganization : SvgLock}
+              description={
+                effectiveState.isPublic
+                  ? t(`${shareCopy}.published.description`)
+                  : t("share.privateDescription")
+              }
               titleSlot={
                 <SharePermissionMenu
                   ariaLabel={t("share.scopeMenu.ariaLabel")}
@@ -593,265 +825,30 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               }
             />
           )}
-        </Section>
-
-        {(isOrganizationManager || canSetGroupSettings) && (
-          <Divider paddingParallel={0} paddingPerpendicular={0} />
-        )}
-        {isOrganizationManager && (
-          <Section gap={3} height="auto" alignItems="stretch">
-            <ContentAction
-              font="main-ui-action"
-              title={t("share.installation.title")}
-              description={t(`${shareCopy}.installation.description`)}
-              padding={0}
-              rightChildren={
-                <Section width={15} height="auto">
-                  <InputSingleSelect
-                    placeholder={t("share.installation.title")}
-                    value={toPolicyChoice(installationPolicy)}
-                    defaultOption={INHERIT}
-                    options={companyOptions}
-                    disabled={saving || !canEditShares}
-                    onValueChange={(value) => {
-                      if (isPolicyChoice(value))
-                        setInstallationPolicy(fromPolicyChoice(value));
-                    }}
-                  />
-                </Section>
-              }
-            />
-            <Text as="p" color="text-03" font="secondary-body" role="status">
-              {policyCopy.description(installationPolicy)}
-            </Text>
-          </Section>
-        )}
-
-        {canSetGroupSettings && (
-          <SkillGroupAccess
-            rows={shownGroupRows}
-            company={
-              installationPolicy ??
-              loadedSkill?.default_installation_policy ??
-              null
-            }
-            groups={shareableGroupsData ?? []}
-            disabled={saving}
-            onChoice={(groupId, choice) => {
-              const row = shownGroupRows.find(
-                (shown) => shown.group_id === groupId
-              );
-              if (!row) return;
-              setGroupSettings((settings) => [
-                ...settings.filter((setting) => setting.group_id !== groupId),
-                { group_id: groupId, group_name: row.group_name, choice },
-              ]);
-            }}
-            onAdd={(group) =>
-              setGroupSettings((settings) => [
-                ...settings,
-                { group_id: group.id, group_name: group.name, choice: INHERIT },
-              ])
-            }
-            onRemove={(groupId) =>
-              setGroupSettings((settings) =>
-                settings.filter((setting) => setting.group_id !== groupId)
-              )
-            }
-          />
-        )}
-
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
-        {effectiveState.isPublic && (
-          <Section height="auto" alignItems="start">
-            <Button
-              prominence="secondary"
-              aria-expanded={showIndividualAccess}
-              onClick={() => setShowIndividualAccess((shown) => !shown)}
-            >
-              {t("share.manageIndividualAccess")}
-            </Button>
-          </Section>
-        )}
-        {(!effectiveState.isPublic || showIndividualAccess) && (
-          <Section gap={3} height="auto" alignItems="stretch">
-            <Content
-              font="main-ui-action"
-              title={t(
-                effectiveState.isPublic
-                  ? "share.individualAccessTitle"
-                  : "share.peopleTitle"
-              )}
-            />
-            {canEditShares && !sharingAllowed && <SharingOffNotice />}
-            {canEditShares ? (
-              <AddPeoplePicker
-                disabled={!sharingAllowed}
-                existingGroupIds={existingGroupIds}
-                existingUserIds={existingUserIds}
-                groups={groupSharesLocked ? [] : (shareableGroupsData ?? [])}
-                onAddGroup={(group) => {
-                  setStagedGroups((currentGroups) => [...currentGroups, group]);
-                }}
-                onAddUser={(user) => {
-                  setStagedUsers((currentUsers) => [...currentUsers, user]);
-                }}
-                onRemoveGroup={(groupId) => {
-                  setStagedGroups((currentGroups) =>
-                    currentGroups.filter((group) => group.id !== groupId)
-                  );
-                }}
-                onRemoveUser={(userId) => {
-                  setStagedUsers((currentUsers) =>
-                    currentUsers.filter((user) => user.id !== userId)
-                  );
-                }}
-                onStagedPermissionChange={setStagedPermission}
-                stagedGroups={stagedGroups}
-                stagedPermission={stagedPermission}
-                stagedUsers={stagedUsers}
-                users={shareableUsersData ?? []}
-              />
-            ) : null}
-            {(effectiveState.userShares.length > 0 ||
-              effectiveState.groupShares.length > 0) && (
-              <Section gap={1} height="auto" alignItems="stretch">
-                {effectiveState.userShares.map((share) => {
-                  const isCurrentUser = currentUser?.id === share.user.id;
-                  return (
-                    <ShareAccessRow
-                      avatarInitials={getUserInitials(null, share.user.email)}
-                      icon={SvgUser}
-                      key={share.user.id}
-                      rightChildren={
-                        <SharePermissionMenu
-                          ariaLabel={t("share.permissionMenu.ariaLabel", {
-                            name: share.user.email,
-                          })}
-                          disabled={!canEditShares}
-                          onChange={(permission) =>
-                            updateUserSharePermission(share.user.id, permission)
-                          }
-                          onRemove={() => removeUserShare(share.user.id)}
-                          options={levelOptions(share.permission)}
-                          value={share.permission}
-                        />
-                      }
-                      title={
-                        isCurrentUser
-                          ? t("share.currentUserLabel", {
-                              email: share.user.email,
-                            })
-                          : share.user.email
-                      }
+          {isOrganizationManager && (
+            <Section gap={1} height="auto" alignItems="stretch">
+              <ContentAction
+                font="main-ui-action"
+                title={t("share.installation.title")}
+                description={t(`${shareCopy}.installation.description`)}
+                padding={0}
+                rightChildren={
+                  <Section width={15} height="auto">
+                    <InputSingleSelect
+                      placeholder={t("share.installation.title")}
+                      value={toPolicyChoice(installationPolicy)}
+                      defaultOption={INHERIT}
+                      options={companyOptions}
+                      disabled={saving || !canEditShares}
+                      onValueChange={(value) => {
+                        if (isPolicyChoice(value))
+                          setInstallationPolicy(fromPolicyChoice(value));
+                      }}
                     />
-                  );
-                })}
-
-                {groupsError && effectiveState.groupShares.length > 0 ? (
-                  <Section
-                    flexDirection="row"
-                    justifyContent="between"
-                    gap={2}
-                    height="auto"
-                  >
-                    <Text
-                      as="p"
-                      font="secondary-body"
-                      color="text-03"
-                      role="alert"
-                    >
-                      {t("share.groupsLoadFailed")}
-                    </Text>
-                    <Button
-                      prominence="secondary"
-                      onClick={() => void refreshShareableGroups()}
-                    >
-                      {t("share.groupsRetry")}
-                    </Button>
                   </Section>
-                ) : canEditShares && groupSharesLocked ? (
-                  <Text as="p" font="secondary-body" color="text-03">
-                    {t("share.groupSharesLocked")}
-                  </Text>
-                ) : null}
-                {effectiveState.groupShares.map((share) => (
-                  <ShareAccessRow
-                    avatarIcon={SvgUsers}
-                    icon={SvgUsers}
-                    key={share.group_id}
-                    rightChildren={
-                      <SharePermissionMenu
-                        ariaLabel={t("share.permissionMenu.ariaLabel", {
-                          name: share.group_name,
-                        })}
-                        disabled={
-                          !canEditShares ||
-                          groupSharesLocked ||
-                          !manageableGroupIds.has(share.group_id)
-                        }
-                        onChange={(permission) =>
-                          updateGroupSharePermission(share.group_id, permission)
-                        }
-                        onRemove={() => removeGroupShare(share.group_id)}
-                        options={levelOptions(share.permission)}
-                        value={share.permission}
-                      />
-                    }
-                    title={share.group_name}
-                  />
-                ))}
-              </Section>
-            )}
-          </Section>
-        )}
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
-        <Section gap={3} height="auto" alignItems="stretch">
-          <Content font="main-ui-action" title={t("share.ownershipTitle")} />
-          {skill.owner ? (
-            <ShareAccessRow
-              avatarInitials={getUserInitials(null, skill.owner.email)}
-              icon={SvgUser}
-              rightChildren={
-                <StaticPermissionLabel
-                  icon={SvgUserManage}
-                  label={t("share.ownerLabel")}
-                  muted={!canTransfer}
-                />
-              }
-              title={
-                currentUser && skill.owner.id === currentUser.id
-                  ? t("share.currentUserLabel", {
-                      email: skill.owner.email,
-                    })
-                  : skill.owner.email
-              }
-              trailing={
-                canTransfer ? (
-                  <TransferTrailingButton
-                    onTransfer={() => setView("transfer")}
-                  />
-                ) : undefined
-              }
-            />
-          ) : (
-            <ShareAccessRow
-              icon={SvgUserManage}
-              rightChildren={
-                <StaticPermissionLabel
-                  icon={SvgUserManage}
-                  label={t("share.ownerLabel")}
-                />
-              }
-              title={t("share.noOwnerTitle")}
-              trailing={
-                canTransfer ? (
-                  <TransferTrailingButton
-                    onTransfer={() => setView("transfer")}
-                  />
-                ) : undefined
-              }
-            />
+                }
+              />
+            </Section>
           )}
         </Section>
       </Section>

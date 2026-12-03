@@ -16011,9 +16011,6 @@
         "description": "Wählen Sie, wer diesen Skill nutzen kann und wie er installiert wird.",
         "accessTitle": "Wer hat Zugriff",
         "peopleTitle": "Personen mit Zugriff",
-        "manageIndividualAccess": "Individuellen Zugriff verwalten",
-        "individualAccessTitle": "Individueller Zugriff",
-        "ownershipTitle": "Eigentümerschaft",
         "published": {
           "title": "Organisation",
           "description": "Veröffentlicht. Jeder in der Organisation kann diesen Skill verwenden."
@@ -16060,7 +16057,9 @@
         },
         "groupsLoadFailed": "Onyx konnte Ihre Gruppen nicht laden, daher können Gruppenfreigaben nicht geändert werden.",
         "groupsRetry": "Erneut versuchen",
-        "groupSharesLocked": "Dieser Skill ist für eine Gruppe freigegeben, die Sie nicht verwalten. Daher können Sie die Gruppenfreigaben nicht ändern. Fragen Sie einen organisationsweiten Skill-Manager."
+        "groupSharesLocked": "Dieser Skill ist für eine Gruppe freigegeben, die Sie nicht verwalten. Daher können Sie die Gruppenfreigaben nicht ändern. Fragen Sie einen organisationsweiten Skill-Manager.",
+        "generalAccessTitle": "Allgemeiner Zugriff",
+        "privateDescription": "Nur Personen mit Zugriff können es verwenden."
       },
       "tabs": {
         "details": "Details",
