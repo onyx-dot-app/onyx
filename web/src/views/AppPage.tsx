@@ -94,7 +94,11 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { isFilePending, resendFiles } from "@/lib/projects/utils";
 import { OnboardingFlow } from "@/lib/onboarding/components";
-import { useOnboardingLayout, useShowOnboarding } from "@/lib/onboarding/hooks";
+import {
+  useOnboardingInputLock,
+  useOnboardingLayout,
+  useShowOnboarding,
+} from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
 import { Button, Presence, ShadowDiv, Spacer } from "@opal/components";
 import { ChatInputLoader, PageLoader } from "@opal/loaders";
@@ -290,7 +294,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     onboardingState,
     onboardingActions,
     isOnboardingResolved,
-    locksComposer: onboardingLocksComposer,
     finishOnboarding,
     hideOnboarding,
   } = useShowOnboarding({
@@ -831,6 +834,14 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     !onboardingDismissed;
   const { laidOut: onboardingLaidOut, onExited: handleOnboardingExited } =
     useOnboardingLayout(onboardingVisible, isReady);
+  const noProvider =
+    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
+  const onboardingLocksInput = useOnboardingInputLock({
+    visible: onboardingVisible,
+    noProvider,
+    userId: user?.id,
+    stepIndex: onboardingState.stepIndex,
+  });
 
   // In a chat, the messages scroll under the composer row, so the scrollbar
   // spans the page. The row's height keeps the last message clear of it.
@@ -847,10 +858,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (activeAgent?.starter_messages?.length ?? 0) > 0;
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
-  const composerDisabled =
-    (!llmManager.isLoadingProviders && llmManager.hasAnyProvider === false) ||
-    // Only while the onboarding steps are on screen.
-    (onboardingVisible && onboardingLocksComposer);
+  const composerDisabled = noProvider || onboardingLocksInput;
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
