@@ -1397,18 +1397,27 @@ def test_a_plugin_skill_with_a_built_in_name_keeps_it_and_onyx_is_reserved(
     users: tuple[User, User, User],
 ) -> None:
     """Built-ins are in the ``onyx`` namespace, so a plugin's skill can have a
-    built-in's name. Only a plugin named ``onyx`` is refused."""
+    built-in's name and both load. Only a plugin named ``onyx`` is refused."""
     author, _, _ = users
-    saved = _save(author, _plugin_zip("kit", ["slack", "onyx"]), db_session)
+    saved = _save(author, _plugin_zip("kit", ["pptx", "onyx"]), db_session)
 
     assert saved.enabled is True
     chat = {
         skill.name: skill
-        for skill in list_chat_skills(db_session, author, with_sandbox=False)
-        if skill.plugin_id == saved.plugin.id
+        for skill in list_chat_skills(db_session, author, with_sandbox=True)
+        if skill.plugin_id == saved.plugin.id or skill.built_in_skill_id == "pptx"
     }
-    assert sorted(chat) == ["kit:onyx", "kit:slack"]
-    assert chat["kit:slack"].folder == "kit--slack"
+    assert sorted(chat) == ["kit:onyx", "kit:pptx", "onyx:pptx"]
+    assert (chat["onyx:pptx"].folder, chat["kit:pptx"].folder) == (
+        "onyx--pptx",
+        "kit--pptx",
+    )
+    plugin_files = build_chat_skill_files(chat["kit:pptx"], author, db_session)
+    built_in_files = build_chat_skill_files(chat["onyx:pptx"], author, db_session)
+    assert plugin_files is not None and built_in_files is not None
+    assert plugin_files.files["kit--pptx/SKILL.md"].startswith(b"---\nname: kit:pptx\n")
+    assert "onyx--pptx/editing.md" in built_in_files.files
+    assert not any(path.startswith("onyx--") for path in plugin_files.files)
 
     with pytest.raises(OnyxError) as reserved:
         api.inspect_plugin_upload(

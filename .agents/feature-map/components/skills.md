@@ -353,7 +353,7 @@ segment, `uploads` for the user's own "My uploads", or the sharer's handle
 upload that another user shares (`name_custom_skills`). The source label is
 the marketplace name or the sharer's email. A source prefix that would be
 `onyx` or `uploads` without meaning that source gets `-marketplace` or
-`-user` (`skills/naming.py:name_segment`). A name or folder that
+`-user` (`skills/naming.py:name_segment`). A name that
 still clashes goes to the first in one order (`name_custom_skills`: a published
 plugin, of the Organization library or a company marketplace, before
 others, then the older plugin); the others are
