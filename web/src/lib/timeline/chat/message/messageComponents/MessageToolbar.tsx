@@ -76,9 +76,6 @@ const SourcesButton = React.memo(function SourcesButton({
     if (shown) {
       updateCurrentRightPanel({ type: "hideSources" });
     } else {
-      // Another answer's sources start without the last answer's filters
-      if (selectedMessageForDocDisplay !== nodeId)
-        updateCurrentRightPanel({ type: "resetSourcesFilters" });
       updateCurrentSelectedNodeForDocDisplay(nodeId);
       updateCurrentRightPanel({
         type: "showTab",
@@ -88,7 +85,6 @@ const SourcesButton = React.memo(function SourcesButton({
   }, [
     nodeId,
     shown,
-    selectedMessageForDocDisplay,
     updateCurrentRightPanel,
     updateCurrentSelectedNodeForDocDisplay,
   ]);

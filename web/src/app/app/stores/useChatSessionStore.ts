@@ -491,8 +491,20 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     sessionId: string,
     selectedMessageForDocDisplay: number | null
   ) => {
+    const session = get().sessions.get(sessionId);
+    // Another answer's sources start without the last answer's search and
+    // filters
+    const otherAnswer =
+      session !== undefined &&
+      selectedMessageForDocDisplay !== null &&
+      selectedMessageForDocDisplay !== session.selectedNodeIdForDocDisplay;
     get().updateSessionData(sessionId, {
       selectedNodeIdForDocDisplay: selectedMessageForDocDisplay,
+      ...(otherAnswer && {
+        rightPanel: rightPanelReducer(session.rightPanel, {
+          type: "resetSourcesFilters",
+        }),
+      }),
     });
   },
 

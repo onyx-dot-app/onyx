@@ -4,10 +4,12 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
 
 /**
- * The chat's right panel on the tab that previews a file linked from a chat
- * answer. The panel takes the name of its active tab, here the file's name.
+ * The chat's right panel on the tab that previews a chat file, such as one
+ * that an answer links or a question attaches. The panel takes the name of
+ * its active tab, here the file's name.
  */
 export class FilePreviewPanelPage {
   private readonly panel: Locator;
@@ -35,6 +37,14 @@ export class FilePreviewPanelPage {
       .getByRole("button", { name: this.fileName });
     await expect(link).toBeVisible({ timeout: 5000 });
     await link.click();
+    await this.expectOpen();
+  }
+
+  /**
+   * Checks that the file's preview shows in its own selected panel tab, not
+   * in a dialog.
+   */
+  async expectOpen(): Promise<void> {
     await expect(
       this.panel.getByRole("tab", { name: this.fileName, exact: true })
     ).toHaveAttribute("aria-selected", "true");
@@ -44,9 +54,14 @@ export class FilePreviewPanelPage {
     await expect(this.page.getByRole("dialog")).toHaveCount(0);
   }
 
-  /** Checks that the preview shows `text`. */
-  async expectText(text: string | RegExp): Promise<void> {
-    await expect(this.panel.getByText(text)).toBeVisible();
+  /** Checks that the preview shows `text`, as a whole text or inside one. */
+  async expectText(text: string | RegExp, exact = false): Promise<void> {
+    await expect(this.panel.getByText(text, { exact })).toBeVisible();
+  }
+
+  /** Captures the panel for visual review. */
+  async screenshot(name: string): Promise<void> {
+    await expectElementScreenshot(this.panel, { name });
   }
 
   /** Checks the icon-only download link and the tooltip that names it. */

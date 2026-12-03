@@ -252,3 +252,18 @@ describe("the right panel, per chat", () => {
     }
   });
 });
+
+describe("the Sources filters", () => {
+  test("start over when another answer is selected, as the message switcher does, and stay for the same answer", () => {
+    openChat("first");
+    const store = useChatSessionStore.getState();
+    store.updateCurrentSelectedNodeForDocDisplay(2);
+    store.updateCurrentRightPanel({ type: "setSourcesSearch", search: "q3" });
+
+    store.updateCurrentSelectedNodeForDocDisplay(2);
+    expect(panel("first")?.sourcesSearch).toBe("q3");
+
+    store.updateCurrentSelectedNodeForDocDisplay(4);
+    expect(panel("first")?.sourcesSearch).toBe("");
+  });
+});

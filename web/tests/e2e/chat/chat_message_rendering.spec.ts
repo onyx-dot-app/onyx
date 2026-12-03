@@ -1,5 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
+import { FilePreviewPanelPage } from "@tests/e2e/pages/FilePreviewPanelPage";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
 import {
@@ -609,7 +610,7 @@ The platform architecture document provides additional context on how these impr
 
         // A cited document without a link opens its preview as a panel tab
         await chat.openSource("Team notes.md");
-        await chat.expectPreviewTab("Team notes.md");
+        await new FilePreviewPanelPage(page, "Team notes.md").expectOpen();
       });
     });
 

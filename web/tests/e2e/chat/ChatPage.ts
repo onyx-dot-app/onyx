@@ -270,21 +270,6 @@ export class ChatPage {
     await this.sourcesPanel().getByRole("button", { name: title }).click();
   }
 
-  /**
-   * Checks that the right panel shows a file's or document's preview in its
-   * own selected tab, not in a dialog.
-   */
-  async expectPreviewTab(title: string): Promise<void> {
-    await expect(this.rightPanelTab(title)).toHaveAttribute(
-      "aria-selected",
-      "true"
-    );
-    await expect(
-      this.page.getByRole("region", { name: `Preview of ${title}` })
-    ).toBeVisible();
-    await expect(this.page.getByRole("dialog")).toHaveCount(0);
-  }
-
   /** A tab of the right panel's tab strip, by its label. */
   rightPanelTab(label: string): Locator {
     return this.page.getByRole("tab", { name: label, exact: true });

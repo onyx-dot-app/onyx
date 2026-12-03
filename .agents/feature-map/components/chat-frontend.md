@@ -832,8 +832,10 @@ multi-select over every connector of a document,
 `lib/search/utils.ts:getDocumentSourceTypes`; web results count as one,
 and only the shown answer's connectors apply) and by a time range on `updated_at`. The search and
 filters live in the panel state (`sourcesSearch`, `sourcesConnectors`,
-`sourcesUpdated`); the Sources button clears them when it opens another
-answer (`resetSourcesFilters`). A source or time filter hides the attached
+`sourcesUpdated`); they start over when the store selects another answer
+(`updateSelectedNodeForDocDisplay` applies `resetSourcesFilters`), from the
+Sources button, the message switcher or a new answer, and stay when Sources
+closes and opens on the same answer. A source or time filter hides the attached
 files. A row opens through
 `lib/search/utils.ts:openDocument`: the link in a new tab, else, for a file,
 the panel's opener. On the chat page (`presentInPanel` in
