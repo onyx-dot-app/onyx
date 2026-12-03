@@ -5,6 +5,7 @@ indexes key on the id. The downgrade folds rows that differ only by id back
 into one."""
 
 import importlib.util
+import threading
 from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -602,3 +603,84 @@ def test_upgrade_reruns_after_a_failure_left_the_column_committed(
         database="postgres", config_name="alembic", revision=INDEX_REVISION
     )
     _assert_new_indexes_only(engine)
+
+
+def test_upgrade_rebuilds_while_a_writer_updates_a_backfilled_row(
+    engine: Engine,
+    stub_retry_sleep: Callable[[Callable[[], None]], list[float]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A writer updates a backfilled row just before the index rebuild. The
+    backfill has committed, so the writer gets the row, and the rebuild waits
+    for the writer to end and completes."""
+    downgrade_postgres(
+        database="postgres", config_name="alembic", revision=PREVIOUS_REVISION
+    )
+    model = f"row-lock-model-{uuid4()}"
+    _insert_model(engine, _insert_provider(engine, model, "anthropic"), model)
+    backfilled = _insert_usage(
+        engine, _insert_user(engine), model, "anthropic", _current_month_start(), 1
+    )
+    writer_pid: list[int] = []
+    updated = threading.Event()
+    release = threading.Event()
+
+    def write() -> None:
+        with engine.connect() as writer:
+            writer_pid.append(
+                writer.execute(text("SELECT pg_backend_pid()")).scalar_one()
+            )
+            writer.execute(
+                text("UPDATE user_usage SET output_tokens = 1 WHERE id = :id"),
+                {"id": backfilled},
+            )
+            updated.set()
+            release.wait(timeout=30)
+            writer.rollback()
+
+    writer_thread = threading.Thread(target=write)
+    real_lock_wait = migration_lock_wait.with_bounded_lock_wait
+
+    def write_before_the_rebuild(
+        bind: Connection, change: Callable[[], None], description: str
+    ) -> None:
+        if description == "Rebuilding the user_usage dedup indexes":
+            writer_thread.start()
+            with engine.connect() as observer:
+                # The writer holds the row, or waits for the migration's lock.
+                for _ in range(1000):
+                    if updated.wait(timeout=0.01) or (
+                        writer_pid
+                        and observer.execute(
+                            text(
+                                "SELECT EXISTS (SELECT 1 FROM pg_locks "
+                                "WHERE pid = :pid AND NOT granted)"
+                            ),
+                            {"pid": writer_pid[0]},
+                        ).scalar_one()
+                    ):
+                        break
+                else:
+                    raise AssertionError("The writer did not reach the row.")
+        real_lock_wait(bind, change, description)
+
+    monkeypatch.setattr(
+        migration_lock_wait, "with_bounded_lock_wait", write_before_the_rebuild
+    )
+
+    def end_the_writer() -> None:
+        release.set()
+        writer_thread.join(timeout=10)
+
+    sleeps = stub_retry_sleep(end_the_writer)
+    try:
+        upgrade_postgres(
+            database="postgres", config_name="alembic", revision=INDEX_REVISION
+        )
+    finally:
+        release.set()
+        writer_thread.join(timeout=30)
+
+    assert len(sleeps) == 1
+    _assert_new_indexes_only(engine)
+    assert _usage_model_id(engine, backfilled) is not None

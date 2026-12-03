@@ -17,9 +17,10 @@ enforce. It fills a row only when its (model, provider) matches exactly one
 configuration; ambiguous rows stay NULL. The dedup indexes gain the column in
 the next revision.
 
-The upgrade commits after it adds the column, but Alembic records this revision
-later in the run. A failure later in the run leaves the column without the
-version row, so the rerun adds the column only if it is missing.
+The upgrade commits after it adds the column and again after the backfill, but
+Alembic records this revision later in the run. A failure later in the run
+leaves the column and the backfilled ids without the version row. The rerun
+adds the column only if it is missing and fills only rows that are still NULL.
 
 Adding and dropping the column take an ACCESS EXCLUSIVE lock on user_usage.
 They run through with_bounded_lock_wait. Each attempt waits a short time for
@@ -77,6 +78,10 @@ def upgrade() -> None:
             """
         )
     )
+    # Release the backfill's row locks before the next revision rebuilds the
+    # indexes. A writer that holds user_usage and waits on a backfilled row
+    # would otherwise block every attempt of the rebuild.
+    op.get_bind().commit()
 
 
 def downgrade() -> None:
