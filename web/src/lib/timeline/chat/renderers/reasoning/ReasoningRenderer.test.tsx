@@ -125,6 +125,20 @@ describe("reasoningPreview", () => {
     );
   });
 
+  it("waits for the line to close before reading bold text as a title", () => {
+    expect(reasoningPreview("**Note:**")).toBe("");
+    expect(reasoningPreview("**Planning the answer**", true)).toBe(
+      "Planning the answer"
+    );
+  });
+
+  it("closes a code block only on a fence that matches its opening one", () => {
+    const nested = "## Real\n````md\n```\n# not a title\n```\n````\n";
+    expect(reasoningPreview(nested)).toBe("Real");
+    const mixed = "## Real\n```\n~~~\n```\n# Outside\n";
+    expect(reasoningPreview(mixed)).toBe("Outside");
+  });
+
   it("finds a late title in a very long text", () => {
     const filler = "A line of reasoning.\n".repeat(20000);
     expect(reasoningPreview(`**First**\n${filler}**Last**\n${filler}`)).toBe(

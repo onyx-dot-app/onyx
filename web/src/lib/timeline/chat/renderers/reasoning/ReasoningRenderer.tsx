@@ -46,8 +46,14 @@ export const ReasoningRenderer: MessageRenderer<
     [packets]
   );
 
-  const title = useMemo(() => reasoningPreview(content), [content]);
-  const displayContent = useMemo(() => reasoningBody(content), [content]);
+  const title = useMemo(
+    () => reasoningPreview(content, hasEnd),
+    [content, hasEnd]
+  );
+  const displayContent = useMemo(
+    () => reasoningBody(content, hasEnd),
+    [content, hasEnd]
+  );
 
   // Track reasoning timing for minimum display duration
   const [reasoningStartTime, setReasoningStartTime] = useState<number | null>(
@@ -114,10 +120,10 @@ export const ReasoningRenderer: MessageRenderer<
     {
       icon: STEP_ICONS.thinking,
       status: title || thinkingStatus,
-      // A title from the reasoning itself stays; the default turns past tense.
+      // A title from the reasoning itself stays. The default turns past tense.
       doneStatus: title || thoughtStatus,
-      // Nothing to open until body text arrives; an opening title is the
-      // step's title.
+      // An opening title is the step's title, so there is nothing to open
+      // until body text arrives.
       content: displayContent.trim() ? reasoningContent : null,
       expandedText: reasoningContent,
     },
