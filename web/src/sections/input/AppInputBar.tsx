@@ -30,6 +30,7 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { settleChatSession } from "@/lib/chat/settleChatSession";
 import type {
   ChatSessionQueue,
+  ComposedMention,
   ComposedMessage,
   MessageEdit,
   PendingChatMessage,
@@ -561,6 +562,17 @@ const AppInputBar = React.memo(
     const questionRefusesFiles =
       questionWaits && currentMessageFiles.length > 0;
 
+    // The Deep Research pick has no tile, so the button restores it for a
+    // message that comes back to the composer. True when this turned it on.
+    function restoreDeepResearch(mentions: readonly ComposedMention[]) {
+      const researched = mentions.some(
+        (mention) => mention.name === DEEP_RESEARCH_SKILL_NAME
+      );
+      if (!researched || deepResearchEnabled) return false;
+      toggleDeepResearch();
+      return true;
+    }
+
     // The edit ends with the choice the draft had, so a cancelled edit does
     // not leave research on for the draft.
     const editTurnedResearchOn = useRef(false);
@@ -580,14 +592,8 @@ const AppInputBar = React.memo(
         },
       });
       setMessage(edited.message, edited.mentions);
-      // The Deep Research pick has no tile, so the button restores it.
-      const researched = edited.mentions.some(
-        (mention) => mention.name === DEEP_RESEARCH_SKILL_NAME
-      );
-      if (researched && !deepResearchEnabled) {
-        toggleDeepResearch();
+      if (restoreDeepResearch(edited.mentions))
         editTurnedResearchOn.current = true;
-      }
       setCurrentMessageFiles(files);
       setCursorToEnd();
     }
@@ -846,6 +852,7 @@ const AppInputBar = React.memo(
       }
       if (!isOpen) return;
       setMessage(combined.message, combined.mentions);
+      restoreDeepResearch(combined.mentions);
       setCursorToEnd();
     }
 
