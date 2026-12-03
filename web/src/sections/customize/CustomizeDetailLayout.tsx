@@ -164,27 +164,26 @@ export function FactsCard({ facts, footer }: FactsCardProps) {
     <Card padding={4} rounding={4} border="solid" color="background-tint-01">
       <Section gap={4} alignItems="stretch" height="auto">
         {facts.map((fact, index) => (
-          <Section
-            key={index}
-            flexDirection="row"
-            alignItems="start"
-            height="auto"
-            gap={4}
-          >
-            <Section alignItems="start" height="auto" grow={1} basis={0}>
-              <Text font="main-ui-body" color="text-03">
-                {fact.label}
-              </Text>
-            </Section>
+          <Hoverable.Root key={index} group={`fact-${index}`}>
             <Section
-              alignItems="stretch"
+              flexDirection="row"
+              alignItems="start"
               height="auto"
-              grow={1}
-              basis={0}
-              className="min-w-0 [overflow-wrap:anywhere]"
+              gap={4}
             >
-              {fact.copy ? (
-                <Hoverable.Root group={`fact-${index}`}>
+              <Section alignItems="start" height="auto" grow={1} basis={0}>
+                <Text font="main-ui-body" color="text-03">
+                  {fact.label}
+                </Text>
+              </Section>
+              <Section
+                alignItems="stretch"
+                height="auto"
+                grow={1}
+                basis={0}
+                className="min-w-0 [overflow-wrap:anywhere]"
+              >
+                {fact.copy ? (
                   <Section
                     flexDirection="row"
                     justifyContent="start"
@@ -210,26 +209,26 @@ export function FactsCard({ facts, footer }: FactsCardProps) {
                       />
                     </Hoverable.Item>
                   </Section>
-                </Hoverable.Root>
-              ) : fact.oneLine && !isRichNodes(fact.value) ? (
-                <Text
-                  font={fact.mono ? "main-ui-mono" : "main-ui-body"}
-                  color="text-04"
-                  maxLines={1}
-                  overflowTooltip
-                >
-                  {fact.value}
-                </Text>
-              ) : (
-                <Text
-                  font={fact.mono ? "main-ui-mono" : "main-ui-body"}
-                  color="text-04"
-                >
-                  {fact.value}
-                </Text>
-              )}
+                ) : fact.oneLine && !isRichNodes(fact.value) ? (
+                  <Text
+                    font={fact.mono ? "main-ui-mono" : "main-ui-body"}
+                    color="text-04"
+                    maxLines={1}
+                    overflowTooltip
+                  >
+                    {fact.value}
+                  </Text>
+                ) : (
+                  <Text
+                    font={fact.mono ? "main-ui-mono" : "main-ui-body"}
+                    color="text-04"
+                  >
+                    {fact.value}
+                  </Text>
+                )}
+              </Section>
             </Section>
-          </Section>
+          </Hoverable.Root>
         ))}
         {footer}
       </Section>

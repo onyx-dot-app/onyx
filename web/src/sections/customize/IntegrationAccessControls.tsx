@@ -79,7 +79,7 @@ async function uninstall(integration: MemberIntegration): Promise<void> {
   if (hasOwnConnection(integration)) await deleteUserConnection(integration.id);
 }
 
-function useIntegrationChange() {
+export function useIntegrationChange() {
   const t = useTranslations("integrations.menu");
   const { mutate } = useSWRConfig();
   const [busy, setBusy] = useState(false);

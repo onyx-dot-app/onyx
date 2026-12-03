@@ -126,6 +126,24 @@ test("the page is the catalog, with no Installed pill", async () => {
   ).not.toBeInTheDocument();
 });
 
+test("+ on an integration that needs no sign-in installs it in one click", async () => {
+  const fetchMock = mockFetch({
+    "/api/integrations": integrations,
+    "PUT /api/integrations/2/enabled": integrations[1],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await setupUser().click(
+    await screen.findByRole("button", { name: "Add Box" })
+  );
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/integrations/2/enabled",
+    expect.objectContaining({ method: "PUT" })
+  );
+  expect(window.location.pathname).toBe("/app/customize/integrations");
+});
+
 test("an integration the user cannot use is not shown", async () => {
   mockFetch({ "/api/integrations": integrations });
   render(<CustomizeIntegrationsPage />);

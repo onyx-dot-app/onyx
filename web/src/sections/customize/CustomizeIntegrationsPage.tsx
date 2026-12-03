@@ -19,6 +19,8 @@ import {
   customizeTabHref,
   integrationHref,
 } from "@/lib/customize/paths";
+import { setIntegrationEnabled } from "@/lib/integrations/svc";
+import { connectAction } from "@/lib/integrations/connect";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { MemberIntegration } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -31,6 +33,7 @@ import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import { useIntegrationCatalog } from "@/sections/integrations/useIntegrationCatalog";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { useIntegrationChange } from "@/sections/customize/IntegrationAccessControls";
 import {
   CustomizeCatalog,
   CustomizeEmpty,
@@ -58,6 +61,7 @@ export default function CustomizeIntegrationsPage() {
   const subtitle = useTranslations("customize.skills");
   const groupTitle = useCatalogGroupTitle();
   const kindLabel = useTranslations("customize.integrations.kind");
+  const change = useIntegrationChange();
 
   function open(integrationId: number) {
     navigation.go(integrationHref(integrationId));
@@ -135,7 +139,18 @@ export default function CustomizeIntegrationsPage() {
             .map((integration) => ({
               ...card(integration),
               description: description(integration),
-              add: { label: catalogCopy("add", { name: integration.name }) },
+              // One that needs a sign-in opens its page to connect.
+              add: {
+                label: catalogCopy("add", { name: integration.name }),
+                disabled: change.busy,
+                onClick:
+                  connectAction(integration) === null
+                    ? () =>
+                        void change.run(async () => {
+                          await setIntegrationEnabled(integration.id, true);
+                        })
+                    : undefined,
+              },
             })),
   }));
 

@@ -671,7 +671,9 @@ export default function AddIntegrationForm({
                 : INTEGRATION_SHAPE_ICONS[shape]
             }
             title={name}
-            description={unreachable ? undefined : summary(found)}
+            // The warning below asks to check the URL, so the card shows it;
+            // Back opens it to change.
+            description={unreachable ? url : summary(found)}
           />
         </Card>
         {unreachable && (

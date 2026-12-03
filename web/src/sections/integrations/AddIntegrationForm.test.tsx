@@ -343,6 +343,27 @@ describe("MCP server", () => {
     );
   });
 
+  test("a prefilled unreachable server shows the URL it asks to check", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "unreachable",
+      reason: "connection_failed",
+    });
+    mockFetch({ "/api/admin/integrations": [], "/api/integrations": [] });
+    open({
+      kind: "prefill",
+      prefill: {
+        name: "qa-lookup",
+        serverUrl: "https://lookup.example.com/sse",
+        transport: "SSE",
+      },
+    });
+
+    await screen.findByText(add.mcp.probe.unreachable);
+    expect(
+      screen.getByText("https://lookup.example.com/sse")
+    ).toBeInTheDocument();
+  });
+
   test("Continue checks an unreachable server again after Back", async () => {
     mockProbe
       .mockResolvedValueOnce({
