@@ -2,7 +2,7 @@
 ### main and on the four newest release lines, and opens one PR per branch that
 ### is behind.
 ###
-### The deploy gate (.github/scripts/audit-sandbox-browser.sh) fails every build
+### The deploy gate (.github/scripts/audit-browser.sh) fails every build
 ### whose Chrome is not the current stable, so a stale pin blocks each nightly
 ### and release tag until it moves. CVE Alerts cannot open this PR: the gate
 ### compares versions and reports no vulnerability for it to pin against.
