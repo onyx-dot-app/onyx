@@ -221,6 +221,30 @@ describe("loading and failure", () => {
 });
 
 describe("text formats", () => {
+  test.each([
+    ["notes.txt", "text/plain", false],
+    ["main.js", "text/javascript", true],
+  ])(
+    "%s uses the code background only for code",
+    async (name, mimeType, codeBackground) => {
+      jest
+        .mocked(fetchChatFile)
+        .mockResolvedValue(fileResponse("hello", mimeType, name));
+      const view = renderPreview(name);
+
+      await screen.findByText(/hello/);
+      // The body and the footer's fade each match the file kind
+      for (const selector of [
+        ".bg-background-code-01",
+        ".from-background-code-01",
+      ]) {
+        expect(view.container.querySelector(selector) !== null).toBe(
+          codeBackground
+        );
+      }
+    }
+  );
+
   test("code shows highlighted source, line numbers, its line count, copy and download", async () => {
     jest
       .mocked(fetchChatFile)
