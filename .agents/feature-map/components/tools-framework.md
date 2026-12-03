@@ -346,6 +346,22 @@ a `target` (`to` in the Claude shape), `interrupt_agent` a `target`, and `wait_a
 `..` for the caller's parent (`tools/tool_implementations/subagents/subagent_tools.py:_find_agent`, over `discover_agents`). A path names one agent on the branch: the spawn tool refuses a name whose
 path any visible agent holds, finished agents included (`agents/agent_coordination.py:register_child`).
 
+**Save skill tool.** `tools/tool_implementations/skills/save_skill_tool.py:SaveSkillTool`
+(`save_skill`) saves a skill or plugin that the agent wrote. Only an
+`ApprovalMode.INTERACTIVE` turn gets it (`chat/execution.py:construct_chat_tools`).
+With the sandbox it takes the `path` of a folder that the agent wrote with
+its own file tools, and reads every file out of the VM; its description then
+lists the server URLs of the user's MCP integrations, the only URLs a
+plugin's `.mcp.json` may use. Without the sandbox it takes one `skill_md`. Its checks are the upload routes' inspect functions; a call
+that fails them gets no card and returns `{"outcome": "invalid", "errors"}`.
+The card is a `Saves` row (new, or the next version of the user's own skill
+or plugin of that name) and one `./<path>` row per file, a binary file as its
+size and SHA-256. Its action `onyx:skills.save` always asks
+(`integrations/policy.py:always_asks`). On approval the runtime passes the
+approved request to the call (`ToolInvocation.approved`); `_run` checks the
+files again and saves only when the new card equals the approved one, so a
+file changed after the card fails the call.
+
 **Question tool.** `tools/tool_implementations/question/question_tool.py:QuestionTool`
 asks the user 1-4 multiple-choice questions and waits for the answers. Only the
 root `ChatFeature` gets it (`question_tool`, a factory that the agent calls with

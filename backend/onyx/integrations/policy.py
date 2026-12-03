@@ -45,6 +45,7 @@ from onyx.db.persona import user_can_access_persona
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.actions import integration_actions
 from onyx.integrations.models import (
+    SKILL_SAVE_ACTION_KEY,
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,
@@ -94,21 +95,23 @@ def parse_action_settings(raw: Mapping[str, object] | None) -> ActionSettings:
         return ActionSettings(default=LinkValue.BLOCKED)
 
 
-def always_asks(kind: IntegrationKind, action_key: str) -> bool:
+def always_asks(kind: IntegrationKind | None, action_key: str) -> bool:
     """A request to an API app that matches no action (the request tool)
     asks each time, unless the policy is Blocked. No setting, chat grant or
     run mode makes it Allow. An MCP tool with the same name is a usual
-    action."""
+    action. With no kind, a built-in action: a skill save asks each time."""
+    if kind is None:
+        return action_key == SKILL_SAVE_ACTION_KEY
     return kind is IntegrationKind.API and action_key == OTHER_REQUEST_ACTION_KEY
 
 
 def integration_action_always_asks(
     db_session: Session, integration_id: int | None, action_key: str
 ) -> bool:
-    """``always_asks`` for the integration with the ID. False for a built-in
-    action (no integration) and for a deleted integration."""
+    """``always_asks`` for the integration with the ID, or for the built-in
+    action with no integration. False for a deleted integration."""
     if integration_id is None:
-        return False
+        return always_asks(None, action_key)
     integration = get_integration_by_id(integration_id, db_session)
     return integration is not None and always_asks(integration.kind, action_key)
 

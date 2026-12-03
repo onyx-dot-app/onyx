@@ -755,10 +755,14 @@ def create_synced_plugin__no_commit(
     return plugin
 
 
-def find_upload_target(name: str, user: User, db_session: Session) -> Plugin | None:
+def find_upload_target(
+    name: str, user: User, db_session: Session, *, skill: bool = False
+) -> Plugin | None:
     """The plugin an upload of ``name`` adds a version to: one the user
     authored, in the user's uploads, then in the organization library. A new
-    version of another user's plugin is a bound upload (``plugin_id``)."""
+    version of another user's plugin is a bound upload (``plugin_id``).
+    ``skill`` finds a standalone skill instead of a plugin."""
+    root_skill = holds_one_root_skill(Plugin.current_version_id.expression)
     return db_session.scalars(
         select(Plugin)
         .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
@@ -768,7 +772,7 @@ def find_upload_target(name: str, user: User, db_session: Session) -> Plugin | N
                 (MarketplaceKind.USER_UPLOADS, MarketplaceKind.ORGANIZATION_LIBRARY)
             ),
             Plugin.author_user_id == user.id,
-            ~holds_one_root_skill(Plugin.current_version_id.expression),
+            root_skill if skill else ~root_skill,
         )
         .order_by(
             case((Marketplace.owner_user_id == user.id, 0), else_=1),

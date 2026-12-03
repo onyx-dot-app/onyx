@@ -38,6 +38,7 @@ class ToolRank(IntEnum):
     # Copies a skill's files into the sandbox: a skill operation, though it
     # runs in the VM.
     SKILLS_LOAD = auto()
+    SKILLS_SAVE = auto()
     SPAWN_AGENT = auto()
     LIST_AGENTS = auto()
     INTERRUPT_AGENT = auto()

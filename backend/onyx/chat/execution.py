@@ -109,6 +109,7 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LoadSkillTool,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.tools.tool_implementations.skills.save_skill_tool import SaveSkillTool
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
@@ -1164,9 +1165,14 @@ def construct_chat_tools(
                     with_sandbox=setup.sandbox_tools,
                 ),
             ]
+        # A save waits for the user's approval on its card, so only a run that
+        # a person can answer saves skills.
+        saves_skills = setup.approval_mode is ApprovalMode.INTERACTIVE
         # The chat agent and its subagents share one sandbox turn. Deep
         # research turns never offer the sandbox tools.
         if not setup.sandbox_tools:
+            if saves_skills:
+                tools.append(SaveSkillTool(user, None))
             return tools, None
         sandbox = SANDBOX_TOOLS[llm.config.tool_family]
         turn = SandboxTurn(
@@ -1190,6 +1196,8 @@ def construct_chat_tools(
         tools += sandbox_tools
         if setup.has_chat_skills:
             tools.append(LoadSkillTool(turn))
+        if saves_skills:
+            tools.append(SaveSkillTool(user, turn))
         return tools, turn
 
 
