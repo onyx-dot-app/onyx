@@ -23,12 +23,7 @@ import {
   type DropdownMenuItem,
 } from "@opal/components";
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
-import {
-  SvgChevronRight,
-  SvgFilter,
-  SvgMoreHorizontal,
-  SvgPlus,
-} from "@opal/icons";
+import { SvgChevronRight, SvgFilter, SvgPlus, SvgSettings } from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { useNavigation, usePathname } from "@opal/navigation";
 import {
@@ -37,7 +32,9 @@ import {
   type CustomizeTab,
 } from "@/lib/customize/paths";
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import MoreMenu from "@/sections/customize/MoreMenu";
 
 interface CustomizeGroupProps {
   title: string | RichStr;
@@ -96,7 +93,7 @@ interface CatalogPillsProps<T extends string> {
 }
 
 /** The sources of a catalog, as large pills under the page title. */
-export function CatalogPills<T extends string>({
+function CatalogPills<T extends string>({
   value,
   options,
   onChange,
@@ -395,6 +392,8 @@ interface CustomizeCatalogProps {
   installed: CatalogGroup[];
   /** Shown in place of the catalog when nothing is left to add. */
   empty: ReactNode;
+  /** A gear to this tab's admin page. */
+  adminLink?: boolean;
   controls?: ReactNode;
   /** After the pills, such as a link to manage the sources. */
   trailing?: ReactNode;
@@ -414,6 +413,7 @@ export function CustomizeCatalog({
   available,
   installed,
   empty,
+  adminLink = false,
   controls,
   trailing,
   loading,
@@ -421,6 +421,7 @@ export function CustomizeCatalog({
   children,
 }: CustomizeCatalogProps) {
   const t = useTranslations("customize");
+  const navigation = useNavigation();
   const showInstalled = usePathname().endsWith("/installed");
   const [chosenSource, setSource] = useState<string | null>(null);
   const [chosenFilter, setFilter] = useState("all");
@@ -465,6 +466,15 @@ export function CustomizeCatalog({
               label={t("skills.filter.label")}
             />
           )}
+          {adminLink && (
+            <Button
+              prominence="tertiary"
+              icon={SvgSettings}
+              aria-label={t(`${tab}.adminSettings`)}
+              tooltip={t(`${tab}.adminSettings`)}
+              {...navigation.linkTo(ADMIN_PATHS[tab])}
+            />
+          )}
           {controls}
         </>
       }
@@ -505,12 +515,18 @@ export function CustomizeCatalog({
   );
 }
 
+const ADMIN_PATHS = {
+  skills: ADMIN_ROUTES.SKILLS.path,
+  plugins: ADMIN_ROUTES.PLUGINS.path,
+  integrations: ADMIN_ROUTES.INTEGRATIONS.path,
+} as const satisfies Record<CustomizeTab, string>;
+
 interface AdminListLayoutProps {
   tab: CustomizeTab;
   icon: IconFunctionComponent;
   description: string | RichStr;
-  /** The pills after All: a title, or a value with its title. */
-  sources: (string | { value: string; title: string })[];
+  /** The pills after All. */
+  sources: { value: string; title: string }[];
   /** The open source, or null for All. */
   source: string | null;
   onSource: (source: string | null) => void;
@@ -538,12 +554,7 @@ export function AdminListLayout({
       headerChildren={
         <CatalogPills
           value={source ?? ALL_TAB}
-          options={[
-            { value: ALL_TAB, title: t("all") },
-            ...sources.map((item) =>
-              typeof item === "string" ? { value: item, title: item } : item
-            ),
-          ]}
+          options={[{ value: ALL_TAB, title: t("all") }, ...sources]}
           onChange={(next) => onSource(next === ALL_TAB ? null : next)}
           trailing={trailing}
         />
@@ -604,18 +615,7 @@ export function CustomizeRowActions({
         )
       )}
       {menu.length > 0 ? (
-        <Dropdown align="end" width={40}>
-          <Dropdown.Trigger asChild>
-            <Button
-              size="sm"
-              prominence="tertiary"
-              icon={SvgMoreHorizontal}
-              aria-label={menuLabel}
-              tooltip={menuLabel}
-            />
-          </Dropdown.Trigger>
-          <Dropdown.Data label={menuLabel} items={menu} />
-        </Dropdown>
+        <MoreMenu label={menuLabel} items={menu} />
       ) : (
         <Section width={1.5} height="auto" />
       )}

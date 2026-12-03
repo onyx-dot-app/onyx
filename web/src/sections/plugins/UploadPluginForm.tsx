@@ -23,7 +23,10 @@ import {
   type PluginUploadResult,
 } from "@/lib/skills/api";
 import type { PreparedSkillBundle } from "@/lib/skills/bundleUpload";
-import type { SkillCreationDraft } from "@/lib/skills/creationDraft";
+import {
+  bundleCreationDraft,
+  type SkillCreationDraft,
+} from "@/lib/skills/creationDraft";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import SkillBundlePicker from "@/sections/skills/SkillBundlePicker";
 import TakenNameField, { canUseName } from "@/sections/skills/TakenNameField";
@@ -286,15 +289,7 @@ export function UploadPluginForm({
     setError(null);
     try {
       const contents = await inspectSkillBundle(bundle.file);
-      onContinueSkill({
-        contents,
-        upload: {
-          file: bundle.file,
-          displayName: bundle.displayName,
-          entries: contents.files,
-          containsSkillMd: true,
-        },
-      });
+      onContinueSkill(bundleCreationDraft(bundle, contents));
     } catch (caught) {
       setError(
         failure(caught instanceof Error ? caught : null, t("readFailed"))

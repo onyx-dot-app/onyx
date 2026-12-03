@@ -6,9 +6,9 @@ import { useSWRConfig } from "swr";
 import { Button, Card, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { SvgX } from "@opal/icons";
+import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import { unlinkIntegrationServerUrl } from "@/lib/integrations/svc";
 import type { AdminIntegrationDetail } from "@/lib/integrations/types";
-import { refreshSkillLists } from "@/lib/skills/cache";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { PanelSection } from "@/sections/customize/CustomizePanel";
 
@@ -24,6 +24,7 @@ export default function LinkedServerUrls({
 }: LinkedServerUrlsProps) {
   const t = useTranslations("admin.integrations.detail.overview.linkedUrls");
   const { mutate } = useSWRConfig();
+  const refreshLists = useRefreshIntegrationLists(true);
   const [busy, setBusy] = useState(false);
   if (integration.extra_server_urls.length === 0) return null;
 
@@ -33,9 +34,7 @@ export default function LinkedServerUrls({
       await unlinkIntegrationServerUrl(integration.id, url);
       await Promise.all([
         mutate(SWR_KEYS.adminIntegration(integration.id)),
-        mutate(SWR_KEYS.integrations),
-        mutate(SWR_KEYS.adminRequestedIntegrations),
-        refreshSkillLists(mutate),
+        refreshLists(),
       ]);
     } catch (failure) {
       toast.error(

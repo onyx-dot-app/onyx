@@ -3,10 +3,8 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, type TableColumn } from "@opal/components";
-import AdminTable, {
-  AdminBulkMenu,
-  AdminNameCell,
-} from "@/sections/customize/AdminTable";
+import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import {
   ConfirmationModalLayout,
   Content,
@@ -79,6 +77,7 @@ export default function IntegrationsPage() {
   );
   const canCreate = isGlobalHolder || isScopedManager;
   const { data, error, isLoading } = useAdminIntegrations();
+  const hasAny = (data?.length ?? 0) > 0;
   const [query, setQuery] = useState("");
   // The open kind, "requested", or null for all.
   const [kind, setKind] = useState<string | null>(null);
@@ -89,6 +88,7 @@ export default function IntegrationsPage() {
   const [uninstalling, setUninstalling] = useState(false);
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const bulkCopy = useTranslations("admin.integrations.bulk");
+  const moreCopy = useTranslations("skills.bulk");
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
   const filterCopy = useTranslations("admin.integrations.filters");
   const { isMobile } = useScreenSize();
@@ -210,7 +210,7 @@ export default function IntegrationsPage() {
                 value: "requested",
                 title: requested.failed
                   ? requestedCopy("title")
-                  : `${requestedCopy("title")} (${requested.total})`,
+                  : requestedCopy("titleCount", { count: requested.total }),
               },
             ]
           : []),
@@ -236,7 +236,8 @@ export default function IntegrationsPage() {
           values={selectedIds}
           onSelectionChange={setSelectedIds}
           actions={
-            <AdminBulkMenu
+            <MoreMenu
+              label={moreCopy("moreActions")}
               disabled={selected.length === 0 || uninstalling}
               items={[
                 {
@@ -256,13 +257,9 @@ export default function IntegrationsPage() {
           emptyState={
             <IllustrationContent
               illustration={SvgUnPlugged}
-              title={
-                data && data.length > 0
-                  ? t("empty.noResults")
-                  : t("empty.title")
-              }
+              title={hasAny ? t("empty.noResults") : t("empty.title")}
               description={
-                data && data.length > 0
+                hasAny
                   ? t("empty.noResultsDescription")
                   : t("empty.description")
               }

@@ -10496,6 +10496,7 @@
       },
       "requested": {
         "title": "リクエスト済み",
+        "titleCount": "リクエスト済み ({count})",
         "description": "組織のプラグインが必要とする MCP サーバーです。追加するか、既存の連携を使用してください。",
         "usedBy": "使用元",
         "plugins": "{name}{others, plural, =0 {} other { ほか # 件}}",
@@ -15907,7 +15908,6 @@
         },
         "requirements": {
           "frontmatter": "SKILL.md には、名前と説明を含む有効なフロントマターが必要です。",
-          "singleSkill": "スキルは一度に 1 つずつアップロードしてください。",
           "title": "ファイルの要件",
           "zip": "ZIP ファイルには SKILL.md ファイルを含める必要があります。"
         },
@@ -16950,11 +16950,8 @@
       "catalog": {
         "add": "{name} を追加",
         "source": {
-          "organization": "組織から",
-          "shared": "{owner} が共有",
-          "onyx": "Onyx 提供"
+          "shared": "{owner} が共有"
         },
-        "open": "{name} を開く",
         "groups": {
           "onyx": "Onyx"
         }

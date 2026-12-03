@@ -109,6 +109,7 @@ describe("CreateSkillForm", () => {
       <CreateSkillForm
         page={page}
         onRequestClose={jest.fn()}
+        onImported={jest.fn()}
         onContinue={onContinue}
       />
     );
@@ -226,6 +227,7 @@ describe("CreateSkillForm", () => {
       <CreateSkillForm
         page={page}
         onRequestClose={jest.fn()}
+        onImported={jest.fn()}
         onContinue={onContinue}
       />
     );
@@ -256,6 +258,7 @@ describe("CreateSkillForm", () => {
           icon: page.icon,
         }}
         onRequestClose={jest.fn()}
+        onImported={jest.fn()}
         onContinue={jest.fn()}
       />
     );

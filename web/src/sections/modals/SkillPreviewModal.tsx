@@ -1,6 +1,5 @@
 "use client";
 
-import type { RichStr } from "@opal/types";
 import { richNodes } from "@opal/utils";
 import { IconLoader } from "@opal/loaders";
 import { useState } from "react";
@@ -35,18 +34,6 @@ interface SkillPreviewModalProps {
   unavailableReason?: string | null;
   onClose: () => void;
 }
-
-interface SkillPreviewContentProps extends Omit<
-  SkillPreviewModalProps,
-  "open"
-> {
-  closeLabel?: string | RichStr;
-}
-
-type SkillPreviewDetailsProps = Pick<
-  SkillPreviewModalProps,
-  "skillId" | "unavailableReason"
->;
 
 interface SkillInstructionsPanelProps {
   instructionsMarkdown: string;
@@ -172,118 +159,88 @@ export function SkillInstructionsPanel({
   );
 }
 
-export function SkillPreviewDetails({
+export default function SkillPreviewModal({
+  open,
   skillId,
+  fallbackTitle,
   unavailableReason = null,
-}: SkillPreviewDetailsProps) {
+  onClose,
+}: SkillPreviewModalProps) {
   const t = useTranslations("skills.modals");
-  const swrKey = skillId ? SWR_KEYS.userSkillPreview(skillId) : null;
   const {
     data: preview,
     error,
     isLoading,
-  } = useSWR<SkillPreview>(swrKey, errorHandlingFetcher);
+  } = useSWR<SkillPreview>(
+    open && skillId ? SWR_KEYS.userSkillPreview(skillId) : null,
+    errorHandlingFetcher
+  );
   const instructionsMarkdown =
     preview?.instructions_markdown || t("preview.noInstructions.message");
   const createdBy =
     preview?.source === "builtin" ? "Onyx" : preview?.author_email;
 
   return (
-    <>
-      {isLoading && (
-        <Section height="auto" className="min-h-40">
-          <IconLoader />
-        </Section>
-      )}
-
-      {error && !isLoading && (
-        <MessageCard
-          outerPadding={1}
-          innerPadding={1}
-          variant="error"
-          title={t("preview.loadError.title")}
-          description={t("preview.loadError.description")}
+    <Modal open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <Modal.Content width="lg" height="lg">
+        <Modal.Header
+          icon={SvgBlocks}
+          title={preview?.name ?? fallbackTitle ?? t("preview.fallbackTitle")}
+          description={preview?.description}
+          onClose={onClose}
         />
-      )}
+        <Modal.Body>
+          {isLoading && (
+            <Section height="auto" className="min-h-40">
+              <IconLoader />
+            </Section>
+          )}
 
-      {preview && !isLoading && !error && (
-        <Section gap={4} height="auto" alignItems="stretch">
-          {unavailableReason && (
+          {error && !isLoading && (
             <MessageCard
               outerPadding={1}
               innerPadding={1}
-              variant="warning"
-              title={t("preview.unavailable.title")}
-              description={unavailableReason}
+              variant="error"
+              title={t("preview.loadError.title")}
+              description={t("preview.loadError.description")}
             />
           )}
 
-          <CardGrid>
-            {createdBy && (
-              <Section height="auto" gap={1} alignItems="stretch">
-                <Text font="main-ui-action" color="text-05">
-                  {t("preview.metadata.createdBy.label")}
-                </Text>
-                <Text font="main-ui-body" color="text-04">
-                  {createdBy}
-                </Text>
-              </Section>
-            )}
-          </CardGrid>
+          {preview && !isLoading && !error && (
+            <Section gap={4} height="auto" alignItems="stretch">
+              {unavailableReason && (
+                <MessageCard
+                  outerPadding={1}
+                  innerPadding={1}
+                  variant="warning"
+                  title={t("preview.unavailable.title")}
+                  description={unavailableReason}
+                />
+              )}
 
-          <SkillInstructionsPanel
-            key={skillId}
-            instructionsMarkdown={instructionsMarkdown}
-          />
-        </Section>
-      )}
-    </>
-  );
-}
+              <CardGrid>
+                {createdBy && (
+                  <Section height="auto" gap={1} alignItems="stretch">
+                    <Text font="main-ui-action" color="text-05">
+                      {t("preview.metadata.createdBy.label")}
+                    </Text>
+                    <Text font="main-ui-body" color="text-04">
+                      {createdBy}
+                    </Text>
+                  </Section>
+                )}
+              </CardGrid>
 
-export function SkillPreviewContent({
-  skillId,
-  fallbackTitle,
-  unavailableReason = null,
-  onClose,
-  closeLabel,
-}: SkillPreviewContentProps) {
-  const t = useTranslations("skills.modals");
-  const { data: preview } = useSWR<SkillPreview>(
-    skillId ? SWR_KEYS.userSkillPreview(skillId) : null,
-    errorHandlingFetcher
-  );
-  return (
-    <>
-      <Modal.Header
-        icon={SvgBlocks}
-        title={preview?.name ?? fallbackTitle ?? t("preview.fallbackTitle")}
-        description={preview?.description}
-        onClose={onClose}
-      />
-      <Modal.Body>
-        <SkillPreviewDetails
-          skillId={skillId}
-          unavailableReason={unavailableReason}
-        />
-      </Modal.Body>
-      <Modal.Footer>
-        <Button onClick={onClose}>
-          {closeLabel ?? t("preview.closeButton.label")}
-        </Button>
-      </Modal.Footer>
-    </>
-  );
-}
-
-export default function SkillPreviewModal({
-  open,
-  ...props
-}: SkillPreviewModalProps) {
-  return (
-    <Modal open={open} onOpenChange={(isOpen) => !isOpen && props.onClose()}>
-      <Modal.Content width="lg" height="lg">
-        <SkillPreviewContent {...props} />
+              <SkillInstructionsPanel
+                key={skillId}
+                instructionsMarkdown={instructionsMarkdown}
+              />
+            </Section>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button onClick={onClose}>{t("preview.closeButton.label")}</Button>
+        </Modal.Footer>
       </Modal.Content>
     </Modal>
   );

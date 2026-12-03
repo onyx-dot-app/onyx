@@ -21,6 +21,14 @@ export function skillHref(skillId: string): `/app/customize/skills/${string}` {
   return `/app/customize/skills/${skillId}`;
 }
 
+/** One skill of an installed plugin, opened on the plugin's page. */
+export function pluginSkillHref(
+  pluginId: string,
+  path: string
+): `/app/customize/skills/${string}?skill=${string}` {
+  return `${skillHref(pluginId)}?skill=${encodeURIComponent(path)}`;
+}
+
 export function adminSkillHref(skillId: string): `/admin/skills/${string}` {
   return `/admin/skills/${skillId}`;
 }

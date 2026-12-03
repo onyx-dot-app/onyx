@@ -306,7 +306,8 @@ export function Table<TData>(props: DataTableProps<TData>) {
   function renderFooter(config: DataTableFooterConfig) {
     // Mode derived from selectionBehavior — single/multi-select use selection
     // footer, no-select uses summary footer.
-    if (isSelectable) {
+    // A page that shows the selected count itself gets the summary footer.
+    if (isSelectable && config.selectionSummary !== false) {
       return (
         <Footer
           mode="selection"
@@ -328,7 +329,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
               : undefined
           }
           isViewingSelected={isViewingSelected}
-          selectionSummary={config.selectionSummary}
           pageSize={resolvedPageSize}
           totalItems={totalItems}
           currentPage={currentPage}

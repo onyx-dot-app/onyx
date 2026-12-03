@@ -4,20 +4,14 @@ import type { ReactNode } from "react";
 
 import { useFormatter, useTranslations } from "next-intl";
 import {
-  Button,
-  Dropdown,
   Text,
   type TableColumn,
   type SearchableTableSearch,
 } from "@opal/components";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { Content, Section } from "@opal/layouts";
-import {
-  SvgArrowUpRight,
-  SvgMoreHorizontal,
-  SvgShare,
-  SvgXCircle,
-} from "@opal/icons";
+import { SvgArrowUpRight, SvgShare, SvgXCircle } from "@opal/icons";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { canShareSkill, hasUnpublishedChanges } from "@/lib/skills/sharing";
@@ -36,7 +30,7 @@ interface AdminSkillsTableProps {
   /** Whether a row can be selected. @default every row */
   canSelect?: (skill: CustomSkill) => boolean;
   /** The search bar above the rows, with its filters and bulk actions. */
-  search?: SearchableTableSearch;
+  search: SearchableTableSearch;
   filters?: ReactNode;
   actions?: ReactNode;
   emptyState?: ReactNode;
@@ -164,60 +158,43 @@ export default function AdminSkillsTable({
     {
       kind: "actions",
       cell: (skill) => (
-        <Section
-          width="auto"
-          height="auto"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <Dropdown align="end" width={40}>
-            <Dropdown.Trigger asChild>
-              <Button
-                size="sm"
-                prominence="tertiary"
-                icon={SvgMoreHorizontal}
-                aria-label={t("menu", { name: skill.name })}
-                tooltip={t("menu", { name: skill.name })}
-              />
-            </Dropdown.Trigger>
-            <Dropdown.Data
-              label={t("menu", { name: skill.name })}
-              items={[
+        <MoreMenu
+          label={t("menu", { name: skill.name })}
+          items={[
+            {
+              kind: "action",
+              id: "open",
+              icon: SvgArrowUpRight,
+              title: t("viewDetails"),
+              onSelect: () => onOpen(skill),
+            },
+            ...(canShareSkill(skill)
+              ? [
+                  {
+                    kind: "action" as const,
+                    id: "share",
+                    icon: SvgShare,
+                    title: t("share"),
+                    onSelect: () => onShare(skill),
+                  },
+                ]
+              : []),
+            {
+              kind: "group",
+              items: [
                 {
                   kind: "action",
-                  id: "open",
-                  icon: SvgArrowUpRight,
-                  title: t("viewDetails"),
-                  onSelect: () => onOpen(skill),
+                  id: "delete",
+                  icon: SvgXCircle,
+                  title: menuCopy("uninstall"),
+                  danger: true,
+                  disabled: !skill.can_delete,
+                  onSelect: () => onDelete(skill),
                 },
-                ...(canShareSkill(skill)
-                  ? [
-                      {
-                        kind: "action" as const,
-                        id: "share",
-                        icon: SvgShare,
-                        title: t("share"),
-                        onSelect: () => onShare(skill),
-                      },
-                    ]
-                  : []),
-                {
-                  kind: "group",
-                  items: [
-                    {
-                      kind: "action",
-                      id: "delete",
-                      icon: SvgXCircle,
-                      title: menuCopy("uninstall"),
-                      danger: true,
-                      disabled: !skill.can_delete,
-                      onSelect: () => onDelete(skill),
-                    },
-                  ],
-                },
-              ]}
-            />
-          </Dropdown>
-        </Section>
+              ],
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -241,7 +218,9 @@ export default function AdminSkillsTable({
       onRowClick={onOpen}
       getRowLabel={(skill) => t("open", { name: skill.name })}
       emptyState={emptyState}
-      {...(search ? { search, filters, actions } : {})}
+      search={search}
+      filters={filters}
+      actions={actions}
     />
   );
 }

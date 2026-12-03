@@ -22,7 +22,6 @@ import {
 } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgUploadCloud, SvgX } from "@opal/icons";
-import type { IconFunctionComponent } from "@opal/types";
 import { useNavigation } from "@opal/navigation";
 import { appType, getAppTypeLogo } from "@/lib/integrations/registry";
 import {
@@ -159,10 +158,6 @@ function presetSignIn(preset: IntegrationPreset): SignInDraft {
   };
 }
 
-function presetLogo(preset: IntegrationPreset): IconFunctionComponent {
-  return getAppTypeLogo(appType(preset.id));
-}
-
 interface AddIntegrationFormProps {
   /** Admin adds to either library; Customize adds to the user's own. */
   from: "admin" | "customize";
@@ -186,7 +181,6 @@ export default function AddIntegrationForm({
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   // Built-in Apps are added from the Customize catalog too, so a global
   // action manager can choose the organization from either panel.
-  const canChooseOrganization = isGlobalHolder;
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
 
@@ -237,7 +231,7 @@ export default function AddIntegrationForm({
     }
     if (start.kind === "preset") pickPreset(start.preset);
     return () => run.current?.abort();
-    // Runs once: the prefill is where this modal starts.
+    // Runs once: the prefill is where this form starts.
   }, []);
 
   const shape: Exclude<IntegrationShape, "custom"> =
@@ -456,7 +450,7 @@ export default function AddIntegrationForm({
     setLineErrors([]);
     try {
       const request: IntegrationCreate = {
-        for_organization: canChooseOrganization && forOrganization,
+        for_organization: isGlobalHolder && forOrganization,
         name: name.trim(),
         description: null,
         ...signInPayload(signIn),
@@ -529,15 +523,14 @@ export default function AddIntegrationForm({
     }
   }
 
-  const named = (flow === "preset" || prefill) && step === "setup";
   const title =
-    flow === "preset" || named
+    flow === "preset" || (prefill && step === "setup")
       ? t("modal.namedTitle", { name })
       : t(`modal.${flow}.title`);
   const showAdvanced =
     signIn.authMode !== "none" ||
     detection?.shape === "mcp_server" ||
-    canChooseOrganization;
+    isGlobalHolder;
 
   function connectStep() {
     const apiUrl = normalizedUrl(url);
@@ -660,7 +653,7 @@ export default function AddIntegrationForm({
           <Content
             icon={
               found.shape === "preset"
-                ? presetLogo(found.preset)
+                ? getAppTypeLogo(appType(found.preset.id))
                 : INTEGRATION_SHAPE_ICONS[shape]
             }
             title={name}
@@ -764,7 +757,7 @@ export default function AddIntegrationForm({
                   />
                 </InputVertical>
               )}
-              {canChooseOrganization && (
+              {isGlobalHolder && (
                 <InputVertical
                   title={t("owner.title")}
                   description={
@@ -798,16 +791,16 @@ export default function AddIntegrationForm({
     );
   }
 
-  const backButton =
-    step === "connect" || flow === "preset" ? (
-      <Button prominence="secondary" disabled={busy} onClick={onClose}>
-        {t("cancel")}
-      </Button>
-    ) : (
-      <Button prominence="secondary" disabled={busy} onClick={back}>
-        {t("back")}
-      </Button>
-    );
+  const cancels = step === "connect" || flow === "preset";
+  const backButton = (
+    <Button
+      prominence="secondary"
+      disabled={busy}
+      onClick={cancels ? onClose : back}
+    >
+      {cancels ? t("cancel") : t("back")}
+    </Button>
+  );
 
   const description =
     step !== "setup" && flow !== "preset"
@@ -840,16 +833,10 @@ export default function AddIntegrationForm({
           </Text>
         </Section>
       )}
-      {step === "setup" &&
-        detection &&
-        (detection.shape === "preset" ? (
-          <>
-            <PresetSetupPanel preset={detection.preset} />
-            {setupStep(detection)}
-          </>
-        ) : (
-          setupStep(detection)
-        ))}
+      {step === "setup" && detection?.shape === "preset" && (
+        <PresetSetupPanel preset={detection.preset} />
+      )}
+      {step === "setup" && detection && setupStep(detection)}
     </>
   );
   const footer = (

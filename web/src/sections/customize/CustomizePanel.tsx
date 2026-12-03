@@ -4,8 +4,8 @@ import { Fragment, type MouseEvent, type ReactNode } from "react";
 import type { Route } from "next";
 import { useNavigation } from "@opal/navigation";
 import { useTranslations } from "next-intl";
-import { Badge, Button, Text, type BadgeProps } from "@opal/components";
-import { SvgChevronRight } from "@opal/icons";
+import { Badge, Button, Tabs, Text, type BadgeProps } from "@opal/components";
+import { SvgBlocks, SvgChevronRight } from "@opal/icons";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
@@ -19,18 +19,27 @@ export interface Crumb {
   href?: Route;
 }
 
-interface CustomizePanelProps {
+export interface DetailTab<T extends string> {
+  value: T;
+  label: string | RichStr;
+  content: ReactNode;
+  /** Keep the tab's state, such as unsaved edits, while another tab shows. */
+  keepMounted?: boolean;
+}
+
+interface CustomizePanelProps<T extends string> {
   /** The pages above this one, outermost first, such as Plugins > GitHub. */
   trail?: Crumb[];
   /** In place of a breadcrumb, a link back to the parent page. */
   back?: ReactNode;
   /** The last breadcrumb, when it differs from the title. */
   current?: { label: string | RichStr; kind?: string };
-  icon: IconFunctionComponent;
+  icon?: IconFunctionComponent;
   title: string | RichStr;
   description?: string | RichStr;
   /** A badge at the start of the description line, such as Required. */
   badge?: BadgeProps;
+  /** A mono line under the title, such as a source. */
   url?: string;
   status?: ReactNode;
   actions?: ReactNode;
@@ -38,15 +47,19 @@ interface CustomizePanelProps {
   canLeave?: () => boolean;
   loading: boolean;
   error: string | false;
+  /** Tabs above the children; null until the item has loaded. */
+  tabs?: DetailTab<T>[] | null;
+  tab?: T;
+  onTabChange?: (tab: T) => void;
   children?: ReactNode;
 }
 
 /** A Customize subpage: a breadcrumb back to its list, then the item. */
-export default function CustomizePanel({
+export default function CustomizePanel<T extends string = string>({
   trail,
   back,
   current,
-  icon: Icon,
+  icon: Icon = SvgBlocks,
   title,
   description,
   badge,
@@ -56,8 +69,16 @@ export default function CustomizePanel({
   canLeave,
   loading,
   error,
+  tabs,
+  tab,
+  onTabChange,
   children,
-}: CustomizePanelProps) {
+}: CustomizePanelProps<T>) {
+  // A tab this user cannot see, for example from a shared link, shows the
+  // first tab.
+  const shown = tabs?.some((candidate) => candidate.value === tab)
+    ? tab
+    : tabs?.[0]?.value;
   // The same settings header as the list pages: the breadcrumb above the
   // title, the actions at its end, and the source and status under it.
   return (
@@ -132,7 +153,37 @@ export default function CustomizePanel({
           </Section>
         )}
       </SettingsLayouts.Header>
-      <SettingsLayouts.Body>{children}</SettingsLayouts.Body>
+      <SettingsLayouts.Body>
+        {tabs && (
+          <Tabs
+            value={shown}
+            variant="underline"
+            gap={6}
+            onValueChange={(value) => {
+              const next = tabs.find((candidate) => candidate.value === value);
+              if (next) onTabChange?.(next.value);
+            }}
+          >
+            <Tabs.List>
+              {tabs.map((candidate) => (
+                <Tabs.Trigger key={candidate.value} value={candidate.value}>
+                  {candidate.label}
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+            {tabs.map((candidate) => (
+              <Tabs.Content
+                key={candidate.value}
+                value={candidate.value}
+                keepMounted={candidate.keepMounted}
+              >
+                {candidate.content}
+              </Tabs.Content>
+            ))}
+          </Tabs>
+        )}
+        {children}
+      </SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );
 }

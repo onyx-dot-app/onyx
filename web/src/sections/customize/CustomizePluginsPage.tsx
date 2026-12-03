@@ -5,14 +5,13 @@ import { useLocale, useTranslations } from "next-intl";
 import { Button, MessageCard, Text } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { Section } from "@opal/layouts";
-import { SvgSettings, SvgPackage, SvgUploadCloud } from "@opal/icons";
+import { SvgPackage, SvgUploadCloud } from "@opal/icons";
 import { PageLoader } from "@opal/loaders";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
-import useUserSkills from "@/hooks/useUserSkills";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { PLUGIN_GROUPS, groupPlugins } from "@/lib/customize/plugins";
-import { usePanel } from "@/lib/customize/hooks";
+import { usePanel, usePluginEntries } from "@/lib/customize/hooks";
 import {
   isPluginId,
   createPluginHref,
@@ -21,12 +20,7 @@ import {
   pluginsHref,
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
-import {
-  memberPluginEntries,
-  panelShowsSkill,
-  pluginSwitch,
-  type MemberPluginEntry,
-} from "@/lib/plugins/directory";
+import { pluginSwitch, type MemberPluginEntry } from "@/lib/plugins/directory";
 import {
   useNameInUseCopy,
   usePluginEnablement,
@@ -74,10 +68,10 @@ export default function CustomizePluginsPage() {
   const onMarketplaceAdded = useMarketplaceAdded();
   const marketplaceList = useMarketplaces();
   const locale = useLocale();
-  const { user, isAdmin } = useUser();
+  const { isAdmin } = useUser();
   const revalidate = useRefreshPluginLists();
   const nameInUseCopy = useNameInUseCopy();
-  const skills = useUserSkills();
+  const { skills, entries, userEmail } = usePluginEntries(panel);
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<string | null>(null);
   const [sharing, setSharing] = useState<CustomSkill | null>(null);
@@ -88,7 +82,6 @@ export default function CustomizePluginsPage() {
   );
   const creating = searchParams.get("create") !== null;
   const pluginsCrumb = useListCrumb("plugins");
-  const userEmail = user?.email ?? null;
   const openPlugin = (id: string) =>
     navigation.go(pluginHref(id, undefined, panel));
   function openMarketplaces(view: MarketplacesView) {
@@ -97,17 +90,6 @@ export default function CustomizePluginsPage() {
   const uploadPlugin = () => navigation.go(createPluginHref(panel));
   const addMarketplace = () => openMarketplaces({ kind: "add" });
 
-  const entries = useMemo(
-    () =>
-      memberPluginEntries(
-        (skills.data?.customs ?? []).filter(
-          (skill) => skill.kind === "plugin" && panelShowsSkill(skill, panel)
-        ),
-        userEmail,
-        locale
-      ),
-    [skills.data, panel, userEmail, locale]
-  );
   const enablement = usePluginEnablement(skills.refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
@@ -270,7 +252,7 @@ export default function CustomizePluginsPage() {
         tab="plugins"
         icon={ADMIN_ROUTES.PLUGINS.icon}
         description={adminCopy("description")}
-        sources={adminSources}
+        sources={adminSources.map((title) => ({ value: title, title }))}
         source={source}
         onSource={(next) => {
           setSource(next);
@@ -369,7 +351,6 @@ export default function CustomizePluginsPage() {
         .filter((item) => item.title === title)
         .map(({ entry }) => ({
           ...card(entry),
-          description: card(entry).description,
           add: {
             label: t("catalog.install", { name: entry.name }),
             disabled:
@@ -391,20 +372,8 @@ export default function CustomizePluginsPage() {
       trailing={manageMarketplaces}
       loading={skills.isLoading}
       error={skills.error ? t("plugins.loadFailed") : false}
-      controls={
-        <>
-          {isAdmin && (
-            <Button
-              prominence="tertiary"
-              icon={SvgSettings}
-              aria-label={t("plugins.adminSettings")}
-              tooltip={t("plugins.adminSettings")}
-              {...navigation.linkTo(ADMIN_ROUTES.PLUGINS.path)}
-            />
-          )}
-          {addMenu}
-        </>
-      }
+      adminLink={isAdmin}
+      controls={addMenu}
       empty={
         entries.length === 0 || query.trim() ? (
           emptyState

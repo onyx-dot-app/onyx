@@ -4,19 +4,10 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import InstallToggleButton from "@/sections/customize/InstallToggleButton";
 import { useSWRConfig } from "swr";
-import {
-  Button,
-  Dropdown,
-  Tooltip,
-  type DropdownMenuItem,
-} from "@opal/components";
+import { Tooltip, type DropdownMenuItem } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
-import {
-  SvgMoreHorizontal,
-  SvgOrganization,
-  SvgShare,
-  SvgUnplug,
-} from "@opal/icons";
+import { SvgOrganization, SvgShare, SvgUnplug } from "@opal/icons";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { integrationGroup } from "@/lib/customize/integrations";
 import { connectAction } from "@/lib/integrations/connect";
 import {
@@ -165,7 +156,6 @@ export function IntegrationMenu({ integration }: IntegrationMenuProps) {
         ]
       : []),
   ];
-  const label = t("label", { name: integration.name });
 
   return (
     <Section
@@ -173,18 +163,7 @@ export function IntegrationMenu({ integration }: IntegrationMenuProps) {
       height="auto"
       onClick={(event) => event.stopPropagation()}
     >
-      <Dropdown align="end" width={40}>
-        <Dropdown.Trigger asChild>
-          <Button
-            size="sm"
-            prominence="tertiary"
-            icon={SvgMoreHorizontal}
-            aria-label={label}
-            tooltip={label}
-          />
-        </Dropdown.Trigger>
-        <Dropdown.Data label={label} items={items} />
-      </Dropdown>
+      <MoreMenu label={t("label", { name: integration.name })} items={items} />
       {sharing && (
         <ShareIntegrationModal
           integration={integration}

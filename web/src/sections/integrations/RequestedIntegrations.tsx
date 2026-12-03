@@ -3,14 +3,14 @@
 import { useTranslations } from "next-intl";
 import {
   Button,
-  Dropdown,
   MessageCard,
   Text,
   type SearchableTableSearch,
   type TableColumn,
 } from "@opal/components";
 import { IllustrationContent, Section } from "@opal/layouts";
-import { SvgMoreHorizontal, SvgPlus } from "@opal/icons";
+import { SvgPlus } from "@opal/icons";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useNavigation } from "@opal/navigation";
 import { newIntegrationHref } from "@/lib/customize/paths";
@@ -119,35 +119,18 @@ export default function RequestedIntegrations({
       showColumnVisibility: false,
       showSorting: false,
       cell: (server) => (
-        <Section
-          width="auto"
-          height="auto"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <Dropdown align="end" width={40}>
-            <Dropdown.Trigger asChild>
-              <Button
-                size="sm"
-                prominence="tertiary"
-                icon={SvgMoreHorizontal}
-                aria-label={menuCopy("menu", { name: server.name })}
-                tooltip={menuCopy("menu", { name: server.name })}
-              />
-            </Dropdown.Trigger>
-            <Dropdown.Data
-              label={menuCopy("menu", { name: server.name })}
-              items={[
-                {
-                  kind: "action",
-                  id: "add",
-                  icon: SvgPlus,
-                  title: needCopy("add.label"),
-                  onSelect: () => add(server),
-                },
-              ]}
-            />
-          </Dropdown>
-        </Section>
+        <MoreMenu
+          label={menuCopy("menu", { name: server.name })}
+          items={[
+            {
+              kind: "action",
+              id: "add",
+              icon: SvgPlus,
+              title: needCopy("add.label"),
+              onSelect: () => add(server),
+            },
+          ]}
+        />
       ),
     },
   ];

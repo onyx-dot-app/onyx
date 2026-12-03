@@ -163,23 +163,30 @@ interface LogoSource {
   service_urls?: readonly string[];
 }
 
-export function integrationLogo(
-  integration: LogoSource
-): IconFunctionComponent {
-  const preset = appType(integration.preset_id);
-  if (preset !== "CUSTOM") return getAppTypeLogo(preset);
-  const urls = [
-    integration.server_url ?? null,
-    ...(integration.service_urls ?? []),
-  ];
+/** The brand icon of a server host, then of a brand word in the name. */
+function brandIcon(
+  name: string,
+  urls: readonly (string | null)[]
+): IconFunctionComponent | undefined {
   for (const url of urls) {
     const host = url ? hostOf(url) : null;
     const brand = host ? brandOfHost(host) : undefined;
     if (brand) return brand.icon;
   }
+  return brandOfName(name)?.icon;
+}
+
+export function integrationLogo(
+  integration: LogoSource
+): IconFunctionComponent {
+  const preset = appType(integration.preset_id);
+  if (preset !== "CUSTOM") return getAppTypeLogo(preset);
   // With no brand, the type icon takes a tint from the skill palette.
   return (
-    brandOfName(integration.name)?.icon ??
+    brandIcon(integration.name, [
+      integration.server_url ?? null,
+      ...(integration.service_urls ?? []),
+    ]) ??
     tintedIcon(
       INTEGRATION_SHAPE_ICONS[integration.shape],
       stableTint(integration.name)
@@ -192,10 +199,5 @@ export function serverBrandLogo(
   name: string,
   url: string
 ): IconFunctionComponent | null {
-  const host = hostOf(url);
-  return (
-    (host ? brandOfHost(host)?.icon : undefined) ??
-    brandOfName(name)?.icon ??
-    null
-  );
+  return brandIcon(name, [url]) ?? null;
 }

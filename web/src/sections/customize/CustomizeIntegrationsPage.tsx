@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@opal/components";
-import { SvgPlug, SvgSettings } from "@opal/icons";
+import { SvgPlug } from "@opal/icons";
 import { SvgUnPlugged } from "@opal/illustrations";
 import SvgNoResult from "@opal/illustrations/no-result";
 import {
@@ -12,7 +12,6 @@ import {
   usePathname,
   useSearchParams,
 } from "@opal/navigation";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { groupIntegrations } from "@/lib/customize/integrations";
 import {
   addIntegrationHref,
@@ -44,7 +43,6 @@ import {
 
 export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");
-  const tabCopy = useTranslations("customize.tabs");
   const locale = useLocale();
   const navigation = useNavigation();
   const params = useParams<{ integrationId?: string }>();
@@ -64,10 +62,6 @@ export default function CustomizeIntegrationsPage() {
   const kindLabel = useTranslations("customize.integrations.kind");
   const pageCopy = useTranslations("customize.integrationPage");
   const change = useIntegrationChange();
-
-  function open(integrationId: number) {
-    navigation.go(integrationHref(integrationId));
-  }
 
   const integrations = data ?? [];
   const all = groupIntegrations(integrations, "", locale);
@@ -121,7 +115,7 @@ export default function CustomizeIntegrationsPage() {
     title: integration.name,
     description: kindLabel(integration.shape),
     label: t("open", { name: integration.name }),
-    onOpen: () => open(integration.id),
+    onOpen: () => navigation.go(integrationHref(integration.id)),
   });
   const kinds = [...new Set(matches.on.map((item) => kindLabel(item.shape)))];
   const installed: CatalogGroup[] = kinds.sort().map((title) => ({
@@ -166,8 +160,6 @@ export default function CustomizeIntegrationsPage() {
             })),
   }));
 
-  // An integration and the add form are subpages; the installed ones are in
-  // the sidebar, so the page itself is the catalog.
   return (
     <CustomizeCatalog
       tab="integrations"
@@ -177,20 +169,8 @@ export default function CustomizeIntegrationsPage() {
       installed={installed}
       loading={isLoading || catalog.loading}
       error={error || catalog.failed ? t("loadFailed") : false}
-      controls={
-        canAdd && (
-          <>
-            <Button
-              prominence="tertiary"
-              icon={SvgSettings}
-              aria-label={t("adminSettings")}
-              tooltip={t("adminSettings")}
-              {...navigation.linkTo(ADMIN_ROUTES.INTEGRATIONS.path)}
-            />
-            <AddIntegrationMenu from="customize" />
-          </>
-        )
-      }
+      adminLink={canAdd}
+      controls={canAdd && <AddIntegrationMenu from="customize" />}
       empty={
         all.available.length === 0 && presets.length === 0 ? (
           <CustomizeEmpty

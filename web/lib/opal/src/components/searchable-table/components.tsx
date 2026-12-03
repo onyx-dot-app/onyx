@@ -4,7 +4,7 @@ import type { ReactNode, Ref } from "react";
 import InputTypeIn from "@opal/components/inputs/texts/input-type-in/components";
 import { Table } from "@opal/components/table/components";
 import { Divider } from "@opal/components/divider/components";
-import type { DataTableProps } from "@opal/components/table/types";
+import type { DataTableProps } from "@opal/components/table/components";
 import { Section } from "@opal/layouts";
 
 export interface SearchableTableSearch {

@@ -53,6 +53,7 @@ function renderTable(skills: CustomSkill[]) {
       onOpen={onOpen}
       onShare={onShare}
       onDelete={onDelete}
+      search={{ value: "", onChange: jest.fn(), placeholder: "Search skills" }}
     />
   );
   return { onShare, onDelete, onOpen };

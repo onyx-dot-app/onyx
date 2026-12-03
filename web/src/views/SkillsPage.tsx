@@ -78,6 +78,7 @@ export default function AdminSkillsPage() {
         ),
     [data]
   );
+  const hasAny = items.length > 0;
   const enablement = usePluginEnablement(refresh);
 
   // The groups of the summaries the caller may see.
@@ -201,74 +202,70 @@ export default function AdminSkillsPage() {
       )}
 
       {!isLoading && !error && (
-        <>
-          <Section height="auto" alignItems="stretch">
-            <AdminSkillsTable
-              skills={visibleItems}
-              bulk={bulk}
-              onOpen={(skill) => navigation.go(adminSkillHref(skill.id))}
-              onShare={setShareTarget}
-              onDelete={(skill) => bulk.confirmDelete([skill])}
-              search={{
-                value: searchQuery,
-                onChange: (next) => {
-                  setSearchQuery(next);
-                  bulk.reset();
-                },
-                placeholder: t("page.search.placeholder"),
-                ref: searchInputRef,
-                readOnly: bulk.busy,
-              }}
-              filters={
-                groupOptions.length > 0 && (
-                  <InputSingleSelect
-                    search
-                    placeholder={t("groups.filter.placeholder")}
-                    value={
-                      activeGroupId === null ? "all" : String(activeGroupId)
-                    }
-                    defaultOption="all"
-                    disabled={bulk.busy}
-                    options={[
-                      {
-                        value: "all",
-                        title: t("groups.filter.all"),
-                        icon: SvgUsers,
-                      },
-                      ...groupOptions.map((group) => ({
-                        value: String(group.id),
-                        title: group.name,
-                        icon: SvgUsers,
-                      })),
-                    ]}
-                    onValueChange={(value) => {
-                      setGroupFilter(value === "all" ? "" : value);
-                      bulk.reset();
-                    }}
-                  />
-                )
-              }
-              actions={bulk.toolbarActions}
-              emptyState={
-                <IllustrationContent
-                  illustration={SvgNoResult}
-                  title={
-                    items.length === 0
-                      ? t("page.empty.noSkills.title")
-                      : t("page.empty.noMatches.title")
-                  }
-                  description={
-                    items.length === 0
-                      ? t("page.empty.noSkills.description")
-                      : activeGroupId !== null
-                        ? t("page.empty.noMatches.groupDescription")
-                        : t("page.empty.noMatches.description")
-                  }
+        <Section height="auto" alignItems="stretch">
+          <AdminSkillsTable
+            skills={visibleItems}
+            bulk={bulk}
+            onOpen={(skill) => navigation.go(adminSkillHref(skill.id))}
+            onShare={setShareTarget}
+            onDelete={(skill) => bulk.confirmDelete([skill])}
+            search={{
+              value: searchQuery,
+              onChange: (next) => {
+                setSearchQuery(next);
+                bulk.reset();
+              },
+              placeholder: t("page.search.placeholder"),
+              ref: searchInputRef,
+              readOnly: bulk.busy,
+            }}
+            filters={
+              groupOptions.length > 0 && (
+                <InputSingleSelect
+                  search
+                  placeholder={t("groups.filter.placeholder")}
+                  value={activeGroupId === null ? "all" : String(activeGroupId)}
+                  defaultOption="all"
+                  disabled={bulk.busy}
+                  options={[
+                    {
+                      value: "all",
+                      title: t("groups.filter.all"),
+                      icon: SvgUsers,
+                    },
+                    ...groupOptions.map((group) => ({
+                      value: String(group.id),
+                      title: group.name,
+                      icon: SvgUsers,
+                    })),
+                  ]}
+                  onValueChange={(value) => {
+                    setGroupFilter(value === "all" ? "" : value);
+                    bulk.reset();
+                  }}
                 />
-              }
-            />
-          </Section>
-        </>
+              )
+            }
+            actions={bulk.toolbarActions}
+            emptyState={
+              <IllustrationContent
+                illustration={SvgNoResult}
+                title={
+                  hasAny
+                    ? t("page.empty.noMatches.title")
+                    : t("page.empty.noSkills.title")
+                }
+                description={
+                  !hasAny
+                    ? t("page.empty.noSkills.description")
+                    : activeGroupId !== null
+                      ? t("page.empty.noMatches.groupDescription")
+                      : t("page.empty.noMatches.description")
+                }
+              />
+            }
+          />
+        </Section>
       )}
       {canManageOrgSkills && <SkillPublishingCard />}
 

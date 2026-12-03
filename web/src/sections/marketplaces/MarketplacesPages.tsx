@@ -18,9 +18,7 @@ import {
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
 import { marketplaceSource } from "@/lib/marketplaces/utils";
 import { useRefreshPluginLists } from "@/lib/skills/hooks";
-import CustomizeDetailLayout, {
-  DetailOverview,
-} from "@/sections/customize/CustomizeDetailLayout";
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import CustomizePanel, {
   type Crumb,
 } from "@/sections/customize/CustomizePanel";
@@ -154,46 +152,47 @@ function MarketplaceDetailView({
 
   const name = marketplace?.name ?? t("detail.title");
   return (
-    <CustomizeDetailLayout
+    <CustomizePanel
       trail={trail}
       icon={SvgGitHub}
       title={name}
       url={marketplace ? marketplaceSource(marketplace) : undefined}
-      tags={marketplace && <MarketplaceSyncStatus marketplace={marketplace} />}
+      status={
+        marketplace && <MarketplaceSyncStatus marketplace={marketplace} />
+      }
       actions={
-        marketplace?.can_manage
-          ? [
-              <InstallToggleButton
-                key="remove"
-                installed
-                disabled={busy.has(marketplace.id)}
-                onClick={() => remove(marketplace)}
-              />,
-              <Button
-                key="sync"
-                prominence="secondary"
-                icon={SvgRefreshCw}
-                disabled={busy.has(marketplace.id) || marketplace.syncing}
-                onClick={() => syncNow(marketplace)}
-              >
-                {t("sync.now")}
-              </Button>,
-              <Dropdown key="menu" align="end" width={60}>
-                <Dropdown.Trigger asChild>
-                  <Button
-                    prominence="tertiary"
-                    icon={SvgMoreHorizontal}
-                    aria-label={t("menu", { name })}
-                    tooltip={t("menu", { name })}
-                  />
-                </Dropdown.Trigger>
-                <Dropdown.Data
-                  label={t("menu", { name })}
-                  items={menu(marketplace, { besideButtons: true })}
+        marketplace?.can_manage && (
+          <>
+            <InstallToggleButton
+              installed
+              disabled={busy.has(marketplace.id)}
+              onClick={() => remove(marketplace)}
+            />
+            <Button
+              prominence="secondary"
+              icon={SvgRefreshCw}
+              disabled={busy.has(marketplace.id) || marketplace.syncing}
+              onClick={() => syncNow(marketplace)}
+            >
+              {t("sync.now")}
+            </Button>
+            {/* Wider than other menus: an item has a description. */}
+            <Dropdown align="end" width={60}>
+              <Dropdown.Trigger asChild>
+                <Button
+                  prominence="tertiary"
+                  icon={SvgMoreHorizontal}
+                  aria-label={t("menu", { name })}
+                  tooltip={t("menu", { name })}
                 />
-              </Dropdown>,
-            ]
-          : undefined
+              </Dropdown.Trigger>
+              <Dropdown.Data
+                label={t("menu", { name })}
+                items={menu(marketplace, { besideButtons: true })}
+              />
+            </Dropdown>
+          </>
+        )
       }
       loading={isLoading}
       error={error ? t("detail.loadFailed") : false}
@@ -237,6 +236,6 @@ function MarketplaceDetailView({
       onTabChange={setTab}
     >
       {modals}
-    </CustomizeDetailLayout>
+    </CustomizePanel>
   );
 }

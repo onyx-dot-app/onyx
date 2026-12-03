@@ -11,7 +11,6 @@ import useSWR, { useSWRConfig } from "swr";
 import {
   Button,
   Card,
-  Dropdown,
   LineItemButton,
   MessageCard,
   Text,
@@ -20,13 +19,7 @@ import {
 } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import {
-  SvgBlocks,
-  SvgMoreHorizontal,
-  SvgShare,
-  SvgTrash,
-  SvgUploadCloud,
-} from "@opal/icons";
+import { SvgBlocks, SvgShare, SvgTrash, SvgUploadCloud } from "@opal/icons";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
@@ -73,11 +66,12 @@ import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
-import CustomizeDetailLayout, {
-  DetailOverview,
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
+import MoreMenu from "@/sections/customize/MoreMenu";
+import CustomizePanel, {
+  type Crumb,
   type DetailTab,
-} from "@/sections/customize/CustomizeDetailLayout";
-import type { Crumb } from "@/sections/customize/CustomizePanel";
+} from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 
 interface PluginTabProps {
@@ -104,60 +98,45 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const author = manifest?.author?.name ?? manifest?.author?.email ?? null;
   const link = manifest?.homepage ?? manifest?.repository ?? null;
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
-      <DetailOverview
-        facts={[
-          ...(blocked
-            ? [{ label: switchCopy("title"), value: switchCopy(blocked) }]
-            : nameInUse
-              ? [
-                  {
-                    label: switchCopy("title"),
-                    value: nameInUseCopy(nameInUse),
-                  },
-                ]
-              : []),
-          // The managed card names the marketplace of a synced plugin.
-          ...(entry.marketplace
-            ? []
-            : [{ label: t("location"), value: sections(entry.section) }]),
-          ...(entry.ownerEmail
-            ? [{ label: t("owner"), value: entry.ownerEmail }]
-            : []),
-          ...(entry.skill.needed_count > 0
-            ? [
-                {
-                  label: customizeCopy("tabs.integrations"),
-                  value: customizeCopy("plugins.integrations", {
-                    available: entry.skill.available_count,
-                    needed: entry.skill.needed_count,
-                  }),
-                },
-              ]
-            : []),
-          ...(manifest?.version
-            ? [{ label: t("version"), value: manifest.version }]
-            : []),
-          ...(author ? [{ label: t("author"), value: author }] : []),
-          ...(link
-            ? [{ label: t("homepage"), value: link, mono: true, oneLine: true }]
-            : []),
-          ...(manifest?.license
-            ? [{ label: t("license"), value: manifest.license }]
-            : []),
-          ...(manifest && manifest.unused_parts.length > 0
-            ? [
-                {
-                  label: t("notUsed"),
-                  value: manifest.unused_parts
-                    .map((part) => unusedCopy(part))
-                    .join(", "),
-                },
-              ]
-            : []),
-        ]}
-      />
-    </Section>
+    <DetailOverview
+      facts={[
+        blocked
+          ? { label: switchCopy("title"), value: switchCopy(blocked) }
+          : nameInUse && {
+              label: switchCopy("title"),
+              value: nameInUseCopy(nameInUse),
+            },
+        // The managed card names the marketplace of a synced plugin.
+        !entry.marketplace && {
+          label: t("location"),
+          value: sections(entry.section),
+        },
+        !!entry.ownerEmail && { label: t("owner"), value: entry.ownerEmail },
+        entry.skill.needed_count > 0 && {
+          label: customizeCopy("tabs.integrations"),
+          value: customizeCopy("plugins.integrations", {
+            available: entry.skill.available_count,
+            needed: entry.skill.needed_count,
+          }),
+        },
+        !!manifest?.version && { label: t("version"), value: manifest.version },
+        !!author && { label: t("author"), value: author },
+        !!link && {
+          label: t("homepage"),
+          value: link,
+          mono: true,
+          oneLine: true,
+        },
+        !!manifest?.license && { label: t("license"), value: manifest.license },
+        !!manifest &&
+          manifest.unused_parts.length > 0 && {
+            label: t("notUsed"),
+            value: manifest.unused_parts
+              .map((part) => unusedCopy(part))
+              .join(", "),
+          },
+      ]}
+    />
   );
 }
 
@@ -423,10 +402,7 @@ export default function MemberPluginDetailPage({
       : []),
   ];
 
-  const requested = parsePluginPageTab(searchParams.get("tab"));
-  const tab = tabs?.some((item) => item.value === requested)
-    ? requested
-    : "overview";
+  const tab = parsePluginPageTab(searchParams.get("tab"));
   const openSkillPath = searchParams.get("skill");
   const openSkill = openSkillPath
     ? plugin?.skills.find((candidate) => candidate.path === openSkillPath)
@@ -470,13 +446,13 @@ export default function MemberPluginDetailPage({
 
   if (entry && openSkill)
     return (
-      <CustomizeDetailLayout
+      <CustomizePanel
         trail={[...pluginTrail, pluginCrumb(`${base}?tab=skills`)]}
         current={{ label: openSkill.name, kind: skillCopy("kind") }}
         icon={skillIcon({ id: openSkill.path, ...openSkill })}
         title={openSkill.name}
         description={openSkill.description}
-        tags={
+        status={
           <Text as="p" font="secondary-body" color="text-03">
             {entry.marketplace
               ? skillCopy("sourceSynced", { plugin: entry.name })
@@ -485,9 +461,6 @@ export default function MemberPluginDetailPage({
         }
         loading={false}
         error={false}
-        tabs={null}
-        tab="overview"
-        onTabChange={() => undefined}
       >
         <PluginSkillInstructions
           pluginId={pluginId}
@@ -501,11 +474,11 @@ export default function MemberPluginDetailPage({
               : skillCopy("editUploaded", { plugin: entry.name })
           }
         />
-      </CustomizeDetailLayout>
+      </CustomizePanel>
     );
 
   return (
-    <CustomizeDetailLayout
+    <CustomizePanel
       trail={pluginTrail}
       icon={entry ? skillIcon(entry.skill) : SvgBlocks}
       title={entry?.name ?? t("title")}
@@ -530,42 +503,23 @@ export default function MemberPluginDetailPage({
         })
       }
       actions={
-        entry
-          ? [
-              <SkillInstallButton
-                key="install"
-                skill={entry.skill}
-                enablement={enablement}
-              />,
-              ...(skill && canShareSkill(skill)
-                ? [
-                    <Button
-                      key="share"
-                      prominence="secondary"
-                      icon={SvgShare}
-                      onClick={() => setSharing(true)}
-                    >
-                      {t("actions.share")}
-                    </Button>,
-                  ]
-                : []),
-              ...(menu.length > 0
-                ? [
-                    <Dropdown key="menu" align="end" width={40}>
-                      <Dropdown.Trigger asChild>
-                        <Button
-                          prominence="tertiary"
-                          icon={SvgMoreHorizontal}
-                          aria-label={t("actions.menu")}
-                          tooltip={t("actions.menu")}
-                        />
-                      </Dropdown.Trigger>
-                      <Dropdown.Data label={t("actions.menu")} items={menu} />
-                    </Dropdown>,
-                  ]
-                : []),
-            ]
-          : undefined
+        entry && (
+          <>
+            <SkillInstallButton skill={entry.skill} enablement={enablement} />
+            {skill && canShareSkill(skill) && (
+              <Button
+                prominence="secondary"
+                icon={SvgShare}
+                onClick={() => setSharing(true)}
+              >
+                {t("actions.share")}
+              </Button>
+            )}
+            {menu.length > 0 && (
+              <MoreMenu header label={t("actions.menu")} items={menu} />
+            )}
+          </>
+        )
       }
     >
       {skill && (
@@ -601,6 +555,6 @@ export default function MemberPluginDetailPage({
           onClose={() => setTurnedOn(null)}
         />
       )}
-    </CustomizeDetailLayout>
+    </CustomizePanel>
   );
 }

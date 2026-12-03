@@ -20,7 +20,7 @@ export type SkillListItem =
   | { type: "skill"; skill: Skill }
   | { type: "pluginSkill"; plugin: Skill; entry: PluginSkillSummary };
 
-export type GroupedSkills = Record<SkillGroup, SkillListItem[]>;
+type GroupedSkills = Record<SkillGroup, SkillListItem[]>;
 
 export interface SkillListOptions {
   userId: string | null;
@@ -31,7 +31,7 @@ export interface SkillListOptions {
   locale: string;
 }
 
-export function skillGroup(skill: Skill, userId: string | null): SkillGroup {
+function skillGroup(skill: Skill, userId: string | null): SkillGroup {
   if (skill.source === "builtin") return "builtin";
   if (skill.marketplace?.kind === "github") return "marketplace";
   if (userId !== null && skill.owner?.id === userId) return "mine";

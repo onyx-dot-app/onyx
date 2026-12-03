@@ -3,6 +3,7 @@
 import { useCallback, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
+import { refreshSkillLists } from "@/lib/skills/cache";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   RequestedServer,
@@ -32,16 +33,20 @@ export function useRequestedIntegrations(enabled: boolean) {
 }
 
 /** Refreshes every list that adding or uninstalling an integration changes,
- * including the servers that plugins request. */
-export function useRefreshIntegrationLists(): () => Promise<void> {
+ * including the servers that plugins request. With `withSkills`, also the
+ * skill lists, whose needs a linked server URL can meet. */
+export function useRefreshIntegrationLists(
+  withSkills = false
+): () => Promise<void> {
   const { mutate } = useSWRConfig();
   return useCallback(async () => {
     await Promise.all([
       mutate(SWR_KEYS.adminIntegrations),
       mutate(SWR_KEYS.adminRequestedIntegrations),
       mutate(SWR_KEYS.integrations),
+      withSkills && refreshSkillLists(mutate),
     ]);
-  }, [mutate]);
+  }, [mutate, withSkills]);
 }
 
 /** The integrations that the user can attach to an agent. */

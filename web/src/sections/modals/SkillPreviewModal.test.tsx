@@ -1,9 +1,6 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
-import { Modal } from "@opal/components";
-import { markdown } from "@opal/utils";
 import SkillPreviewModal, {
   SkillInstructionsPanel,
-  SkillPreviewContent,
 } from "@/sections/modals/SkillPreviewModal";
 import type { SkillPreview } from "@/lib/skills/types";
 
@@ -39,9 +36,12 @@ describe("SkillPreviewModal", () => {
     const { rerender } = render(
       <SkillPreviewModal open={false} skillId="skill-id" onClose={jest.fn()} />
     );
-    expect(mockUseSWR).not.toHaveBeenCalled();
+    expect(mockUseSWR).toHaveBeenLastCalledWith(null, expect.anything());
     rerender(<SkillPreviewModal open skillId="skill-id" onClose={jest.fn()} />);
-    expect(mockUseSWR).toHaveBeenCalled();
+    expect(mockUseSWR).toHaveBeenLastCalledWith(
+      expect.stringContaining("skill-id"),
+      expect.anything()
+    );
     expect(screen.getByText("CRM lookup")).toBeVisible();
   });
 
@@ -66,23 +66,6 @@ describe("SkillPreviewModal", () => {
       screen.getByText("Not available in this workspace.")
     ).toBeInTheDocument();
   });
-});
-
-it("preserves formatted custom close labels", () => {
-  mockUseSWR.mockReturnValue({ data: preview(), isLoading: false });
-  render(
-    <Modal open>
-      <Modal.Content>
-        <SkillPreviewContent
-          skillId="skill-id"
-          onClose={jest.fn()}
-          closeLabel={markdown("**Back** to skills")}
-        />
-      </Modal.Content>
-    </Modal>
-  );
-  const button = screen.getByRole("button", { name: "Back to skills" });
-  expect(button.querySelector("strong")).toHaveTextContent("Back");
 });
 
 test("the SKILL.md source quotes a value that YAML would misread", async () => {

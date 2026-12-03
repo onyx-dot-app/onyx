@@ -33,10 +33,6 @@ interface FooterSelectionModeProps {
   isViewingSelected?: boolean;
   /** Clears all selections. */
   onClear?: () => void;
-  /** Show the selection count, hint and buttons. Off, the footer is the
-   * summary footer: the range at the start and the pages at the end.
-   * @default true */
-  selectionSummary?: boolean;
   /** Number of items displayed per page. */
   pageSize: number;
   /** Total number of items across all pages. */
@@ -111,29 +107,6 @@ function getSelectionMessage(
 export default function Footer(props: FooterProps) {
   const resolvedSize = useTableSize();
   const isSmall = resolvedSize === 2.25;
-  // A selection table whose page shows the count itself has the summary
-  // footer, so every table reads the same: the range at the start, the
-  // pages at the end.
-  const summary =
-    props.mode === "summary"
-      ? props
-      : props.selectionSummary === false
-        ? {
-            rangeStart:
-              props.totalItems === 0
-                ? 0
-                : isFinite(props.pageSize)
-                  ? (props.currentPage - 1) * props.pageSize + 1
-                  : 1,
-            rangeEnd: Math.min(
-              props.currentPage * props.pageSize,
-              props.totalItems
-            ),
-            totalItems: props.totalItems,
-            units: props.units,
-            leftExtra: undefined,
-          }
-        : null;
   return (
     <div
       className="table-footer flex w-full items-center justify-between border-t border-border-01"
@@ -141,54 +114,50 @@ export default function Footer(props: FooterProps) {
     >
       {/* Left side */}
       <div className="flex items-center gap-1 px-1">
-        {summary ? (
+        {props.mode === "selection" ? (
+          <SelectionLeft
+            selectionState={props.selectionState}
+            multiSelect={props.multiSelect}
+            selectedCount={props.selectedCount}
+            onView={props.onView}
+            isViewingSelected={props.isViewingSelected}
+            onClear={props.onClear}
+            isSmall={isSmall}
+          />
+        ) : (
           <>
             <SummaryLeft
-              rangeStart={summary.rangeStart}
-              rangeEnd={summary.rangeEnd}
-              totalItems={summary.totalItems}
-              units={summary.units}
+              rangeStart={props.rangeStart}
+              rangeEnd={props.rangeEnd}
+              totalItems={props.totalItems}
+              units={props.units}
               isSmall={isSmall}
             />
-            {summary.leftExtra}
+            {props.leftExtra}
           </>
-        ) : (
-          props.mode === "selection" && (
-            <SelectionLeft
-              selectionState={props.selectionState}
-              multiSelect={props.multiSelect}
-              selectedCount={props.selectedCount}
-              onView={props.onView}
-              isViewingSelected={props.isViewingSelected}
-              onClear={props.onClear}
-              isSmall={isSmall}
-            />
-          )
         )}
       </div>
 
       {/* Right side */}
       <div className="flex items-center gap-2 px-1 py-2">
-        {summary ? (
+        {props.mode === "selection" ? (
+          <Pagination
+            variant="count"
+            pageSize={props.pageSize}
+            totalItems={props.totalItems}
+            currentPage={props.currentPage}
+            totalPages={props.totalPages}
+            onChange={props.onPageChange}
+            units={props.units}
+            size={isSmall ? "sm" : "md"}
+          />
+        ) : (
           <Pagination
             currentPage={props.currentPage}
             totalPages={props.totalPages}
             onChange={props.onPageChange}
             size={isSmall ? "md" : "lg"}
           />
-        ) : (
-          props.mode === "selection" && (
-            <Pagination
-              variant="count"
-              pageSize={props.pageSize}
-              totalItems={props.totalItems}
-              currentPage={props.currentPage}
-              totalPages={props.totalPages}
-              onChange={props.onPageChange}
-              units={props.units}
-              size={isSmall ? "sm" : "md"}
-            />
-          )
         )}
       </div>
     </div>

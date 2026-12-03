@@ -13,9 +13,9 @@ import {
   type IntegrationDetailTab,
 } from "@/lib/integrations/utils";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
-import CustomizeDetailLayout, {
+import CustomizePanel, {
   type DetailTab,
-} from "@/sections/customize/CustomizeDetailLayout";
+} from "@/sections/customize/CustomizePanel";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewTab";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
@@ -81,7 +81,7 @@ export default function IntegrationDetailPage({
     : null;
 
   return (
-    <CustomizeDetailLayout
+    <CustomizePanel
       trail={[listCrumb]}
       icon={
         data
@@ -108,7 +108,7 @@ export default function IntegrationDetailPage({
       tab={parseIntegrationTab(searchParams.get("tab"))}
       onTabChange={selectTab}
       actions={data && status ? actions(data, status) : undefined}
-    ></CustomizeDetailLayout>
+    />
   );
 
   function actions(

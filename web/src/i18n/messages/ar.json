@@ -10496,6 +10496,7 @@
       },
       "requested": {
         "title": "المطلوبة",
+        "titleCount": "المطلوبة ({count})",
         "description": "خوادم MCP التي تحتاجها إضافات مؤسستك. أضف واحدًا، أو استخدم تكاملًا لديك بالفعل.",
         "usedBy": "تستخدمه",
         "plugins": "{name}{others, plural, =0 {} zero {} one { و# أخرى} two { و# أخريان} few { و# أخرى} many { و# أخرى} other { و# أخرى}}",
@@ -15907,7 +15908,6 @@
         },
         "requirements": {
           "frontmatter": "يجب أن يتضمن SKILL.md ترويسة صالحة تحتوي على اسم ووصف.",
-          "singleSkill": "ارفع مهارة واحدة في كل مرة.",
           "title": "متطلبات الملف",
           "zip": "يجب أن تحتوي ملفات ZIP على ملف SKILL.md."
         },
@@ -16950,11 +16950,8 @@
       "catalog": {
         "add": "إضافة {name}",
         "source": {
-          "organization": "من مؤسستك",
-          "shared": "شاركه {owner}",
-          "onyx": "من Onyx"
+          "shared": "شاركه {owner}"
         },
-        "open": "فتح {name}",
         "groups": {
           "onyx": "Onyx"
         }

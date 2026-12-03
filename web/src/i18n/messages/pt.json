@@ -10496,6 +10496,7 @@
       },
       "requested": {
         "title": "Solicitadas",
+        "titleCount": "Solicitadas ({count})",
         "description": "Servidores MCP de que os plugins da sua organização precisam. Adicione um ou use uma integração que você já tem.",
         "usedBy": "Usado por",
         "plugins": "{name}{others, plural, =0 {} one { e mais #} other { e mais #}}",
@@ -15907,7 +15908,6 @@
         },
         "requirements": {
           "frontmatter": "O SKILL.md precisa ter um frontmatter válido com nome e descrição.",
-          "singleSkill": "Envie uma habilidade por vez.",
           "title": "Requisitos do arquivo",
           "zip": "Os arquivos ZIP precisam conter um arquivo SKILL.md."
         },
@@ -16950,11 +16950,8 @@
       "catalog": {
         "add": "Adicionar {name}",
         "source": {
-          "organization": "Da sua organização",
-          "shared": "Compartilhada por {owner}",
-          "onyx": "Do Onyx"
+          "shared": "Compartilhada por {owner}"
         },
-        "open": "Abrir {name}",
         "groups": {
           "onyx": "Onyx"
         }

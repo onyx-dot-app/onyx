@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
-import { AdminBulkMenu } from "@/sections/customize/AdminTable";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { ConfirmationModalLayout, Content, Section } from "@opal/layouts";
 import { SvgAlertTriangle, SvgShare, SvgXCircle } from "@opal/icons";
 import {
@@ -74,7 +74,8 @@ export function usePluginBulkActions({
   }, [nothingSelected, setSharingOpen]);
 
   const toolbarActions = (
-    <AdminBulkMenu
+    <MoreMenu
+      label={bulkCopy("moreActions")}
       disabled={locked || selectedItems.length === 0}
       items={[
         {

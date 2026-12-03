@@ -5,7 +5,6 @@ import { useState } from "react";
 import {
   Badge,
   Button,
-  Dropdown,
   MessageCard,
   Text,
   type TableColumn,
@@ -14,7 +13,8 @@ import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import { Section } from "@opal/layouts";
 import { SvgGitHub } from "@opal/logos";
 import { IconLoader } from "@opal/loaders";
-import { SvgArrowUpRight, SvgMoreHorizontal, SvgRefreshCw } from "@opal/icons";
+import { SvgArrowUpRight, SvgRefreshCw } from "@opal/icons";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import type { MarketplacesState } from "@/lib/marketplaces/hooks";
 import type { MarketplaceSummary } from "@/lib/marketplaces/types";
@@ -91,30 +91,19 @@ export default function MarketplacesTable({
     showSorting: false,
     cell: (row) =>
       row.can_manage ? (
-        <Dropdown align="end" width={60}>
-          <Dropdown.Trigger asChild>
-            <Button
-              prominence="tertiary"
-              size="sm"
-              icon={SvgMoreHorizontal}
-              aria-label={t("menu", { name: row.name })}
-              tooltip={t("menu", { name: row.name })}
-            />
-          </Dropdown.Trigger>
-          <Dropdown.Data
-            label={t("menu", { name: row.name })}
-            items={[
-              {
-                kind: "action",
-                id: "open",
-                icon: SvgArrowUpRight,
-                title: tableCopy("viewDetails"),
-                onSelect: () => onOpen(row),
-              },
-              ...menu(row),
-            ]}
-          />
-        </Dropdown>
+        <MoreMenu
+          label={t("menu", { name: row.name })}
+          items={[
+            {
+              kind: "action",
+              id: "open",
+              icon: SvgArrowUpRight,
+              title: tableCopy("viewDetails"),
+              onSelect: () => onOpen(row),
+            },
+            ...menu(row),
+          ]}
+        />
       ) : null,
   };
   const columns: TableColumn<MarketplaceSummary>[] = [

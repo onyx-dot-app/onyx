@@ -2,43 +2,26 @@
 
 import { useTranslations } from "next-intl";
 import {
-  Button,
-  Dropdown,
   SearchableTable,
-  Table,
   Text,
   type BadgeProps,
-  type DataTableProps,
-  type DropdownMenuItem,
   type SearchableTableProps,
 } from "@opal/components";
-import { SvgMoreHorizontal } from "@opal/icons";
 import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
-/** The rows one page of an admin list shows. */
-export const ADMIN_PAGE_SIZE = 10;
-
-type AdminTableProps<TData> =
-  | DataTableProps<TData>
-  | SearchableTableProps<TData>;
-
 /** The table of the admin Skills, Integrations and Plugins pages: rows
- * resting on the page with dividers, ten to a page, and with `search`, the
- * search bar above them with the selected count at its start. */
-export default function AdminTable<TData>(props: AdminTableProps<TData>) {
+ * resting on the page with dividers, ten to a page, and the search bar above
+ * them with the selected count at its start. */
+export default function AdminTable<TData>(props: SearchableTableProps<TData>) {
   const bulkCopy = useTranslations("skills.bulk");
-  const shared = {
-    appearance: "list",
-    pageSize: ADMIN_PAGE_SIZE,
-    // The bar above shows the count, so the footer is only the pages.
-    footer: { selectionSummary: false },
-  } as const;
-  if (!("search" in props)) return <Table {...shared} {...props} />;
   const selected = props.values?.size ?? 0;
   return (
     <SearchableTable
-      {...shared}
+      appearance="list"
+      pageSize={10}
+      // The bar above shows the count, so the footer is only the pages.
+      footer={{ selectionSummary: false }}
       summary={
         selected > 0 && (
           <Text font="main-ui-action" color="text-04">
@@ -48,33 +31,6 @@ export default function AdminTable<TData>(props: AdminTableProps<TData>) {
       }
       {...props}
     />
-  );
-}
-
-interface AdminBulkMenuProps {
-  items: DropdownMenuItem[];
-  /** With nothing selected the menu stays in place, disabled, so the search
-   * beside it does not move. */
-  disabled: boolean;
-}
-
-/** The "…" menu of actions for the selected rows of an admin table. */
-export function AdminBulkMenu({ items, disabled }: AdminBulkMenuProps) {
-  const bulkCopy = useTranslations("skills.bulk");
-  return (
-    <Dropdown align="end" width={40} disabled={disabled}>
-      <Dropdown.Trigger asChild>
-        <Button
-          size="sm"
-          prominence="tertiary"
-          icon={SvgMoreHorizontal}
-          aria-label={bulkCopy("moreActions")}
-          tooltip={bulkCopy("moreActions")}
-          disabled={disabled}
-        />
-      </Dropdown.Trigger>
-      <Dropdown.Data label={bulkCopy("moreActions")} items={items} />
-    </Dropdown>
   );
 }
 

@@ -10496,6 +10496,7 @@
       },
       "requested": {
         "title": "已请求",
+        "titleCount": "已请求 ({count})",
         "description": "组织插件需要的 MCP 服务器。添加一个，或使用已有的集成。",
         "usedBy": "使用方",
         "plugins": "{name}{others, plural, =0 {} other { 等 # 个}}",
@@ -15907,7 +15908,6 @@
         },
         "requirements": {
           "frontmatter": "SKILL.md 必须包含有效的 frontmatter，并带有名称和描述。",
-          "singleSkill": "每次只能上传一个技能。",
           "title": "文件要求",
           "zip": "ZIP 文件必须包含一个 SKILL.md 文件。"
         },
@@ -16950,11 +16950,8 @@
       "catalog": {
         "add": "添加 {name}",
         "source": {
-          "organization": "来自你的组织",
-          "shared": "由 {owner} 共享",
-          "onyx": "由 Onyx 提供"
+          "shared": "由 {owner} 共享"
         },
-        "open": "打开 {name}",
         "groups": {
           "onyx": "Onyx"
         }

@@ -10496,6 +10496,7 @@
       },
       "requested": {
         "title": "요청됨",
+        "titleCount": "요청됨 ({count})",
         "description": "조직의 플러그인에 필요한 MCP 서버입니다. 추가하거나 기존 통합을 사용하세요.",
         "usedBy": "사용 위치",
         "plugins": "{name}{others, plural, =0 {} other { 외 #개}}",
@@ -15907,7 +15908,6 @@
         },
         "requirements": {
           "frontmatter": "SKILL.md에는 이름과 설명이 있는 올바른 프론트매터가 있어야 합니다.",
-          "singleSkill": "한 번에 스킬 하나만 업로드하세요.",
           "title": "파일 요구 사항",
           "zip": "ZIP 파일에는 SKILL.md 파일이 있어야 합니다."
         },
@@ -16950,11 +16950,8 @@
       "catalog": {
         "add": "{name} 추가",
         "source": {
-          "organization": "조직에서 제공",
-          "shared": "{owner} 님이 공유",
-          "onyx": "Onyx 제공"
+          "shared": "{owner} 님이 공유"
         },
-        "open": "{name} 열기",
         "groups": {
           "onyx": "Onyx"
         }

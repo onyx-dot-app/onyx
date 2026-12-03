@@ -4,11 +4,14 @@ import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
-import { SvgPlus, SvgSettings } from "@opal/icons";
+import { SvgPlus } from "@opal/icons";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { newSkillHref, skillHref } from "@/lib/customize/paths";
+import {
+  newSkillHref,
+  pluginSkillHref,
+  skillHref,
+} from "@/lib/customize/paths";
 import {
   SKILL_GROUPS,
   groupSkills,
@@ -129,9 +132,7 @@ export default function CustomizeSkillsPage() {
               description: item.entry.description,
               label: t("open", { name: item.entry.name }),
               onOpen: () =>
-                navigation.go(
-                  `${skillHref(item.plugin.id)}?skill=${encodeURIComponent(item.entry.path)}`
-                ),
+                navigation.go(pluginSkillHref(item.plugin.id, item.entry.path)),
             }
     ),
   }));
@@ -213,20 +214,8 @@ export default function CustomizeSkillsPage() {
       onQueryChange={setQuery}
       available={available}
       installed={installed}
-      controls={
-        <>
-          {isAdmin && (
-            <Button
-              prominence="tertiary"
-              icon={SvgSettings}
-              aria-label={t("adminSettings")}
-              tooltip={t("adminSettings")}
-              {...navigation.linkTo(ADMIN_ROUTES.SKILLS.path)}
-            />
-          )}
-          <AddSkillMenu />
-        </>
-      }
+      adminLink={isAdmin}
+      controls={<AddSkillMenu />}
       loading={isLoading}
       error={error ? t("loadFailed") : false}
       empty={

@@ -9,7 +9,7 @@ import { useLastSyncCopy } from "@/sections/marketplaces/MarketplaceSyncStatus";
 /** The source, scope, login and sync of a marketplace, as label and value. */
 export function useMarketplaceFacts(): (
   marketplace: MarketplaceDetail
-) => DetailFact[] {
+) => (DetailFact | false | null)[] {
   const t = useTranslations("plugins.marketplaces");
   const lastSync = useLastSyncCopy(false);
   const policyCopy = useInstallationPolicyCopy();
@@ -33,24 +33,16 @@ export function useMarketplaceFacts(): (
       value: marketplace.ref ?? t("source.defaultBranch"),
       mono: marketplace.ref !== null,
     },
-    ...(marketplace.last_synced_revision
-      ? [
-          {
-            label: t("source.commit"),
-            value: marketplace.last_synced_revision.slice(0, 12),
-            mono: true,
-          },
-        ]
-      : []),
+    !!marketplace.last_synced_revision && {
+      label: t("source.commit"),
+      value: marketplace.last_synced_revision.slice(0, 12),
+      mono: true,
+    },
     { label: t("detail.scope"), value: t(`scope.${marketplace.scope}`) },
-    ...(marketplace.default_installation_policy
-      ? [
-          {
-            label: t("defaultAccess.title"),
-            value: policyCopy.label(marketplace.default_installation_policy),
-          },
-        ]
-      : []),
+    !!marketplace.default_installation_policy && {
+      label: t("defaultAccess.title"),
+      value: policyCopy.label(marketplace.default_installation_policy),
+    },
     {
       label: t("detail.login"),
       value: marketplace.login_user?.email ?? t("detail.noLogin"),

@@ -5,14 +5,13 @@ import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import {
   Button,
-  Dropdown,
   MessageCard,
   useCreateModal,
   type DropdownMenuItem,
 } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgEdit, SvgMoreHorizontal, SvgShare, SvgXCircle } from "@opal/icons";
+import { SvgEdit, SvgShare, SvgXCircle } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import {
@@ -34,9 +33,10 @@ import type { SkillEditableDetail, SkillPreview } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
-import CustomizeDetailLayout, {
+import CustomizePanel, {
   type DetailTab,
-} from "@/sections/customize/CustomizeDetailLayout";
+} from "@/sections/customize/CustomizePanel";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
@@ -298,7 +298,7 @@ export default function CustomizeSkillPage({
     : null;
 
   return (
-    <CustomizeDetailLayout
+    <CustomizePanel
       trail={[skillsCrumb]}
       icon={skill ? skillIcon(skill) : undefined}
       title={skill?.name ?? t("title")}
@@ -331,46 +331,30 @@ export default function CustomizeSkillPage({
         )
       }
       actions={
-        skill
-          ? [
-              <SkillInstallButton
-                key="install"
-                skill={listed ?? skill}
-                enablement={enablement}
-                // Uninstall deletes a skill the user can delete.
-                onUninstall={
-                  skill.can_delete ? () => removeModal.toggle(true) : undefined
-                }
-              />,
-              ...(canEdit && !listed?.marketplace?.personal
-                ? [
-                    <Button
-                      key="share"
-                      prominence="secondary"
-                      icon={SvgShare}
-                      onClick={() => setSharing(true)}
-                    >
-                      {t("share")}
-                    </Button>,
-                  ]
-                : []),
-              ...(menu.length > 0
-                ? [
-                    <Dropdown key="menu" align="end" width={40}>
-                      <Dropdown.Trigger asChild>
-                        <Button
-                          prominence="tertiary"
-                          icon={SvgMoreHorizontal}
-                          aria-label={t("menu")}
-                          tooltip={t("menu")}
-                        />
-                      </Dropdown.Trigger>
-                      <Dropdown.Data label={t("menu")} items={menu} />
-                    </Dropdown>,
-                  ]
-                : []),
-            ]
-          : undefined
+        skill && (
+          <>
+            <SkillInstallButton
+              skill={listed ?? skill}
+              enablement={enablement}
+              // Uninstall deletes a skill the user can delete.
+              onUninstall={
+                skill.can_delete ? () => removeModal.toggle(true) : undefined
+              }
+            />
+            {canEdit && !listed?.marketplace?.personal && (
+              <Button
+                prominence="secondary"
+                icon={SvgShare}
+                onClick={() => setSharing(true)}
+              >
+                {t("share")}
+              </Button>
+            )}
+            {menu.length > 0 && (
+              <MoreMenu header label={t("menu")} items={menu} />
+            )}
+          </>
+        )
       }
     >
       <UnsavedChangesModal
@@ -407,6 +391,6 @@ export default function CustomizeSkillPage({
           />
         )}
       </removeModal.Provider>
-    </CustomizeDetailLayout>
+    </CustomizePanel>
   );
 }

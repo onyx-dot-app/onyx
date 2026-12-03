@@ -6,7 +6,10 @@ import { Button, MessageCard, Text, useCreateModal } from "@opal/components";
 import { SvgUploadCloud } from "@opal/icons";
 import { inspectSkillBundle, uploadSkillBundles } from "@/lib/skills/api";
 import type { PreparedSkillBundle } from "@/lib/skills/bundleUpload";
-import type { SkillCreationDraft } from "@/lib/skills/creationDraft";
+import {
+  bundleCreationDraft,
+  type SkillCreationDraft,
+} from "@/lib/skills/creationDraft";
 import SkillBundlePicker from "@/sections/skills/SkillBundlePicker";
 import { Section } from "@opal/layouts";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
@@ -30,7 +33,7 @@ interface CreateSkillFormProps {
   onRequestClose: () => void;
   onContinue: (draft: SkillCreationDraft) => void;
   /** Refreshes the skills after an upload of several skills. */
-  onImported?: () => void;
+  onImported: () => void;
   page: CreatePageChrome;
 }
 
@@ -90,7 +93,7 @@ export function CreateSkillForm({
             : undefined
         );
         setResult(imported);
-        if (imported.imported.length > 0) onImported?.();
+        if (imported.imported.length > 0) onImported();
       } catch (error) {
         setErrorMessage(
           error instanceof Error ? error.message : t("create.readError.message")
@@ -105,15 +108,7 @@ export function CreateSkillForm({
     setErrorMessage(null);
     try {
       const contents = await inspectSkillBundle(bundle.file);
-      const draft: SkillCreationDraft = {
-        contents,
-        upload: {
-          file: bundle.file,
-          displayName: bundle.displayName,
-          entries: contents.files,
-          containsSkillMd: true,
-        },
-      };
+      const draft = bundleCreationDraft(bundle, contents);
       reset();
       onContinue(draft);
     } catch (error) {
@@ -146,15 +141,11 @@ export function CreateSkillForm({
                     setBatchFiles([]);
                     setErrorMessage(null);
                   }}
-                  onBatchChange={
-                    onImported
-                      ? (files) => {
-                          setBatchFiles(files);
-                          setBundle(null);
-                          setErrorMessage(null);
-                        }
-                      : undefined
-                  }
+                  onBatchChange={(files) => {
+                    setBatchFiles(files);
+                    setBundle(null);
+                    setErrorMessage(null);
+                  }}
                   onError={(message) => {
                     setBundle(null);
                     setBatchFiles([]);
@@ -232,9 +223,7 @@ export function CreateSkillForm({
                       {t("create.requirements.zip")}
                     </Text>
                     <Text as="li" font="secondary-body" color="text-03">
-                      {onImported
-                        ? t("create.batch.requirement")
-                        : t("create.requirements.singleSkill")}
+                      {t("create.batch.requirement")}
                     </Text>
                   </ul>
                 </div>

@@ -55,13 +55,11 @@ export default function AddSkillMenu(props: AddSkillMenuProps) {
         ];
 
   return (
-    <>
-      <Dropdown align="end" width={60}>
-        <Dropdown.Trigger asChild>
-          <Button icon={SvgPlus}>{t("label")}</Button>
-        </Dropdown.Trigger>
-        <Dropdown.Data label={t("label")} items={items} />
-      </Dropdown>
-    </>
+    <Dropdown align="end" width={60}>
+      <Dropdown.Trigger asChild>
+        <Button icon={SvgPlus}>{t("label")}</Button>
+      </Dropdown.Trigger>
+      <Dropdown.Data label={t("label")} items={items} />
+    </Dropdown>
   );
 }

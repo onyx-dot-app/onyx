@@ -15,14 +15,15 @@ import {
   installedHref,
   integrationHref,
   pluginHref,
+  pluginSkillHref,
   skillHref,
   type CustomizeTab,
   type PluginPagePath,
 } from "@/lib/customize/paths";
+import { usePluginEntries } from "@/lib/customize/hooks";
 import { groupPlugins, PLUGIN_GROUPS } from "@/lib/customize/plugins";
 import { groupSkills, SKILL_GROUPS } from "@/lib/customize/skills";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import { memberPluginEntries, panelShowsSkill } from "@/lib/plugins/directory";
 import { useChatBuiltInSkillIds } from "@/lib/skills/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { skillIcon } from "@/sections/customize/skillIcon";
@@ -142,7 +143,7 @@ function InstalledSkills() {
                     key: `${item.plugin.id}/${item.entry.path}`,
                     icon: skillIcon({ id: item.entry.path, ...item.entry }),
                     name: item.entry.name,
-                    href: `${skillHref(item.plugin.id)}?skill=${encodeURIComponent(item.entry.path)}`,
+                    href: pluginSkillHref(item.plugin.id, item.entry.path),
                     selected:
                       pathname === skillHref(item.plugin.id) &&
                       openSkill === item.entry.path,
@@ -156,16 +157,11 @@ function InstalledSkills() {
 function InstalledPlugins() {
   const locale = useLocale();
   const pathname = usePathname();
-  const { user } = useUser();
-  const { data, isLoading } = useUserSkills();
-  const userEmail = user?.email ?? null;
-  const entries = memberPluginEntries(
-    (data?.customs ?? []).filter(
-      (skill) => skill.kind === "plugin" && panelShowsSkill(skill, "customize")
-    ),
+  const {
+    skills: { isLoading },
+    entries,
     userEmail,
-    locale
-  );
+  } = usePluginEntries("customize");
   const groups = groupPlugins(entries, {
     userEmail,
     query: "",

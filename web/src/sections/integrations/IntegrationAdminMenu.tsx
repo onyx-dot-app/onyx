@@ -3,19 +3,15 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
-import { Button, Dropdown, type DropdownMenuItem } from "@opal/components";
+import { Button, type DropdownMenuItem } from "@opal/components";
 import { ConfirmationModalLayout, toast } from "@opal/layouts";
-import {
-  SvgArrowUpRight,
-  SvgMoreHorizontal,
-  SvgPlayCircle,
-  SvgXCircle,
-} from "@opal/icons";
+import { SvgArrowUpRight, SvgPlayCircle, SvgXCircle } from "@opal/icons";
 import { deleteIntegration, updateIntegration } from "@/lib/integrations/svc";
 import type { AdminIntegration } from "@/lib/integrations/types";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import InstallToggleButton from "@/sections/customize/InstallToggleButton";
+import MoreMenu from "@/sections/customize/MoreMenu";
 
 interface IntegrationAdminMenuProps {
   integration: AdminIntegration;
@@ -43,7 +39,7 @@ export default function IntegrationAdminMenu({
 
   async function refresh() {
     await Promise.all([
-      mutate(SWR_KEYS.adminIntegrations),
+      refreshIntegrationLists(),
       mutate(SWR_KEYS.adminIntegration(integration.id)),
     ]);
   }
@@ -115,7 +111,6 @@ export default function IntegrationAdminMenu({
       : []),
   ];
   if (items.length === 0) return null;
-  const label = t("menuFor", { name: integration.name });
 
   return (
     <>
@@ -140,18 +135,10 @@ export default function IntegrationAdminMenu({
           )}
         </>
       ) : (
-        <Dropdown align="end" width={40}>
-          <Dropdown.Trigger asChild>
-            <Button
-              size="sm"
-              prominence="tertiary"
-              icon={SvgMoreHorizontal}
-              aria-label={label}
-              tooltip={t("menu")}
-            />
-          </Dropdown.Trigger>
-          <Dropdown.Data label={label} items={items} />
-        </Dropdown>
+        <MoreMenu
+          label={t("menuFor", { name: integration.name })}
+          items={items}
+        />
       )}
       {confirmDelete && (
         <ConfirmationModalLayout
