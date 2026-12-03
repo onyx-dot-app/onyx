@@ -1,11 +1,14 @@
 """Migrations 3951a74ef078 and f9f6abda4011 build their index_attempt_errors
 indexes inside the schema's migration transaction. From each state that a
 failed concurrent build of these revisions can leave, the upgrade changes
-nothing until its transaction commits, and then leaves one valid index. A
-writer that holds the table past the lock timeout fails the upgrade or
-downgrade, and the rollback leaves the table as it was."""
+nothing until its transaction commits, and then leaves one valid index. The
+upgrade and downgrade wait for a writer that holds the table for a short
+time. A writer that outlasts the lock wait fails them, and the rollback
+leaves the table as it was."""
 
 import importlib.util
+import logging
+import threading
 from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -25,6 +28,7 @@ from onyx.configs.app_configs import (
     POSTGRES_PORT,
     POSTGRES_USER,
 )
+from onyx.db.engine import migration_lock_wait
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from onyx.db.enums import CCPairRunKind, IndexAttemptErrorResolvedReason
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
@@ -253,25 +257,80 @@ def test_upgrade_converges_in_the_migration_transaction(
         assert foreign_keys == 1
 
 
-@pytest.mark.parametrize("direction", get_args(Direction))
-@pytest.mark.parametrize("file_name", [UNRESOLVED_FILE, RESOLUTION_FILE])
-def test_migration_fails_cleanly_while_a_writer_holds_index_attempt_errors(
+def _locked_migration(
     engine: Engine,
     file_name: str,
     direction: Direction,
     monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A writer outlasts lock_timeout: the upgrade or downgrade fails, its
-    rollback leaves the table as it was, and a rerun after the writer ends
-    completes."""
+    lock_attempts: int,
+) -> Callable[[], None]:
+    """Sets the start state of the case, shortens the lock wait budget, and
+    returns the upgrade or downgrade to run."""
     if direction == "upgrade" and file_name == UNRESOLVED_FILE:
         _drop_index(engine, UNRESOLVED_INDEX)
     if direction == "downgrade" and file_name == RESOLUTION_FILE:
         _commit_resolution_columns(engine)
-    start = _state(engine)
+    monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
+    monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", lock_attempts)
+    monkeypatch.setattr(migration_lock_wait, "RETRY_DELAY_SECONDS", 0.1)
     migration = _load_migration(file_name)
-    monkeypatch.setattr(migration, "LOCK_TIMEOUT", "100ms")
-    run = migration.upgrade if direction == "upgrade" else migration.downgrade
+    return migration.upgrade if direction == "upgrade" else migration.downgrade
+
+
+def _lock_retries(caplog: pytest.LogCaptureFixture) -> int:
+    return sum("timed out waiting for a lock" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("direction", get_args(Direction))
+@pytest.mark.parametrize("file_name", [UNRESOLVED_FILE, RESOLUTION_FILE])
+def test_migration_waits_for_a_writer_that_holds_index_attempt_errors_briefly(
+    engine: Engine,
+    file_name: str,
+    direction: Direction,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A writer holds the table past one lock_timeout but ends within the
+    wait budget: the upgrade or downgrade retries and completes."""
+    run = _locked_migration(engine, file_name, direction, monkeypatch, 20)
+    caplog.set_level(logging.WARNING, logger=migration_lock_wait.logger.name)
+
+    with engine.connect() as writer, engine.connect() as conn:
+        writer.execute(text("LOCK TABLE index_attempt_errors IN ROW EXCLUSIVE MODE"))
+        # Ends the writer after several lock timeouts, well inside the budget.
+        release = threading.Timer(0.5, writer.rollback)
+        release.start()
+        try:
+            # Bounds the wait of a migration that has no lock timeout.
+            conn.execute(text("SET statement_timeout = '10s'"))
+            lock_timeout = conn.execute(text("SHOW lock_timeout")).scalar_one()
+            with Operations.context(MigrationContext.configure(conn)):
+                run()
+            assert conn.execute(text("SHOW lock_timeout")).scalar_one() == lock_timeout
+            conn.commit()
+        finally:
+            release.join()
+
+    assert _lock_retries(caplog) >= 1
+    names = [name for name, _, _ in _state(engine)[0]]
+    assert (INDEX_NAMES[file_name] in names) == (direction == "upgrade")
+
+
+@pytest.mark.parametrize("direction", get_args(Direction))
+@pytest.mark.parametrize("file_name", [UNRESOLVED_FILE, RESOLUTION_FILE])
+def test_migration_fails_cleanly_while_a_writer_outlasts_the_lock_wait(
+    engine: Engine,
+    file_name: str,
+    direction: Direction,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A writer outlasts every lock wait attempt: the upgrade or downgrade
+    fails, its rollback leaves the table as it was, and a rerun after the
+    writer ends completes."""
+    run = _locked_migration(engine, file_name, direction, monkeypatch, 3)
+    caplog.set_level(logging.WARNING, logger=migration_lock_wait.logger.name)
+    start = _state(engine)
 
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text("LOCK TABLE index_attempt_errors IN ROW EXCLUSIVE MODE"))
@@ -282,6 +341,7 @@ def test_migration_fails_cleanly_while_a_writer_holds_index_attempt_errors(
                 run()
         conn.rollback()
         writer.rollback()
+    assert _lock_retries(caplog) == 2
     assert _state(engine) == start
 
     _migrate(engine, run, commit=True)

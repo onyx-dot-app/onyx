@@ -19,10 +19,15 @@ is small on most deployments. At 3M rows, the backfill and the index build
 block the table for a few seconds. The index is built without
 CONCURRENTLY: a concurrent build waits for the table's writers and then for
 every transaction in the database, in all schemas, whose snapshot is older
-than its second scan, and it cannot run in the migration transaction. A short
-lock_timeout makes a schema with a long-running writer fail quickly instead of
-queueing the pipeline's writes behind the migration; the transaction then
-rolls back every change of the attempt, so a rerun starts from the same state.
+than its second scan, and it cannot run in the migration transaction.
+
+The columns, the index and the backfill run in one savepoint with a short
+lock_timeout, so the pipeline's writes do not queue long behind a waiting
+ALTER TABLE. A timed-out attempt rolls back the whole block to its savepoint
+and runs it again, so a writer that holds the table for a few seconds, such
+as a worker that the deploy has not stopped yet, does not fail the schema. A
+writer that outlasts every attempt fails the schema; the transaction then
+rolls back every change, so a rerun starts from the same state.
 
 The FK is added valid: its check scans index_attempt_errors under ADD COLUMN's
 lock, measured at 95 ms on 3M rows, and a NOT VALID add would need a raw
@@ -37,6 +42,7 @@ it again.
 from alembic import op
 import sqlalchemy as sa
 
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 from onyx.db.enums import CCPairRunKind, IndexAttemptErrorResolvedReason
 
 
@@ -49,7 +55,6 @@ depends_on = None
 _TABLE = "index_attempt_errors"
 _COLUMN = "resolved_by_index_attempt_id"
 _INDEX_NAME = "ix_index_attempt_errors_resolved_by_index_attempt_id"
-LOCK_TIMEOUT = "5s"
 
 
 def _close_errors_under_resolved_runs() -> None:
@@ -85,48 +90,53 @@ def _close_errors_under_resolved_runs() -> None:
 
 
 def upgrade() -> None:
-    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
-    existing: set[str] = {
-        column["name"] for column in sa.inspect(op.get_bind()).get_columns(_TABLE)
-    }
-    for column in (
-        sa.Column(
-            "resolved_reason",
-            sa.Enum(
-                IndexAttemptErrorResolvedReason,
-                native_enum=False,
-                values_callable=lambda x: [e.value for e in x],
+    def add_resolution() -> None:
+        existing: set[str] = {
+            column["name"] for column in sa.inspect(op.get_bind()).get_columns(_TABLE)
+        }
+        for column in (
+            sa.Column(
+                "resolved_reason",
+                sa.Enum(
+                    IndexAttemptErrorResolvedReason,
+                    native_enum=False,
+                    values_callable=lambda x: [e.value for e in x],
+                ),
+                nullable=True,
             ),
-            nullable=True,
-        ),
-        sa.Column(
-            _COLUMN,
-            sa.Integer(),
-            sa.ForeignKey("index_attempt.id", ondelete="SET NULL"),
-            nullable=True,
-        ),
-        sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True),
-    ):
-        if column.name not in existing:
-            op.add_column(_TABLE, column)
-    # Before the backfill, so the strongest lock is the first one this
-    # revision takes when the columns already exist.
-    op.drop_index(_INDEX_NAME, table_name=_TABLE, if_exists=True)
-    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small on most deployments and takes seconds at 3M rows; mostly written by background indexing; the lock lasts until this schema's migration commits
-        _INDEX_NAME,
-        _TABLE,
-        [_COLUMN],
-        postgresql_where=sa.column(_COLUMN).is_not(None),
+            sa.Column(
+                _COLUMN,
+                sa.Integer(),
+                sa.ForeignKey("index_attempt.id", ondelete="SET NULL"),
+                nullable=True,
+            ),
+            sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True),
+        ):
+            if column.name not in existing:
+                op.add_column(_TABLE, column)
+        # Before the backfill, so the strongest lock is the first one this
+        # revision takes when the columns already exist.
+        op.drop_index(_INDEX_NAME, table_name=_TABLE, if_exists=True)
+        op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small on most deployments and takes seconds at 3M rows; mostly written by background indexing; the lock lasts until this schema's migration commits
+            _INDEX_NAME,
+            _TABLE,
+            [_COLUMN],
+            postgresql_where=sa.column(_COLUMN).is_not(None),
+        )
+        _close_errors_under_resolved_runs()
+
+    with_bounded_lock_wait(
+        op.get_bind(), add_resolution, f"Adding the resolution columns to {_TABLE}"
     )
-    _close_errors_under_resolved_runs()
-    # SET LOCAL lasts until commit, and later revisions share this transaction.
-    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def downgrade() -> None:
-    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
-    op.drop_index(_INDEX_NAME, table_name=_TABLE)
-    op.drop_column(_TABLE, "resolved_at")
-    op.drop_column(_TABLE, _COLUMN)
-    op.drop_column(_TABLE, "resolved_reason")
-    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
+    def drop_resolution() -> None:
+        op.drop_index(_INDEX_NAME, table_name=_TABLE)
+        op.drop_column(_TABLE, "resolved_at")
+        op.drop_column(_TABLE, _COLUMN)
+        op.drop_column(_TABLE, "resolved_reason")
+
+    with_bounded_lock_wait(
+        op.get_bind(), drop_resolution, f"Dropping the resolution columns of {_TABLE}"
+    )
