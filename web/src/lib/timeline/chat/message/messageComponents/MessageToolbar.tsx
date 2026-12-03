@@ -72,9 +72,9 @@ const SourcesButton = React.memo(function SourcesButton({
   const shown = selectedMessageForDocDisplay === nodeId && sourcesPanelVisible;
 
   const handleSourceClick = useCallback(() => {
+    // Closing keeps the answer selected, so opening it again keeps its filters
     if (shown) {
       updateCurrentRightPanel({ type: "hideSources" });
-      updateCurrentSelectedNodeForDocDisplay(null);
     } else {
       // Another answer's sources start without the last answer's filters
       if (selectedMessageForDocDisplay !== nodeId)

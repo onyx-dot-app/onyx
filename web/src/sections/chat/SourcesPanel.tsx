@@ -44,6 +44,11 @@ function documentMetadata(document: OnyxDocument): string[] {
     .map(([key, value]) => `${key}: ${[value].flat().join(", ")}`);
 }
 
+// The row's title: the document's name, else its ID
+function documentTitle(document: OnyxDocument): string {
+  return document.semantic_identifier || document.document_id;
+}
+
 function documentOrigin(document: OnyxDocument): string {
   if (isWebResult(document) && URL.canParse(document.link))
     return new URL(document.link).hostname.replace(/^www\./, "");
@@ -73,7 +78,7 @@ const SourceRow = memo(function SourceRow({
   return (
     <LineItemButton
       icon={documentIcon(document)}
-      title={document.semantic_identifier || document.document_id}
+      title={documentTitle(document)}
       titleMaxLines={2}
       // Plain text, so an address or URL in it is no link inside the button
       description={details}
@@ -169,7 +174,7 @@ export const SourcesPanel = memo(function SourcesPanel({
         new Date(document.updated_at) >= cutoff)) &&
     (!search ||
       [
-        document.semantic_identifier ?? "",
+        documentTitle(document),
         documentOrigin(document),
         ...documentMetadata(document),
       ].some((text) => text.toLocaleLowerCase().includes(search)));
@@ -184,7 +189,7 @@ export const SourcesPanel = memo(function SourcesPanel({
       file.user_file_id !== null &&
       sources.size === 0 &&
       time === null &&
-      (!search || (file.name ?? "").toLocaleLowerCase().includes(search))
+      (!search || (file.name || file.id).toLocaleLowerCase().includes(search))
   );
   const filtering = search !== "" || sources.size > 0 || time !== null;
 

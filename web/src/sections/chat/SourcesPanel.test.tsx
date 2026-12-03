@@ -248,3 +248,28 @@ test("a document indexed through several connectors shows under each of them", a
   expect(screen.getByText("Board update")).toBeVisible();
   expect(screen.queryByText("Pricing decision")).toBeNull();
 });
+
+test("the search matches the ID that a row without a name shows as its title", () => {
+  seed();
+  const store = useChatSessionStore.getState();
+  const tree = store.sessions.get(SESSION_ID)!.messageTree;
+  store.updateSessionData(SESSION_ID, {
+    messageTree: new Map(tree).set(2, {
+      ...tree.get(2)!,
+      documents: [
+        sourceDocument("first", "Pricing decision"),
+        { ...sourceDocument("untitled-doc-7", ""), semantic_identifier: "" },
+      ],
+    }),
+  });
+  render(<SourcesPanel setPresentingDocument={jest.fn()} />);
+
+  act(() =>
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "setSourcesSearch",
+      search: "untitled-doc",
+    })
+  );
+  expect(screen.getByText("untitled-doc-7")).toBeVisible();
+  expect(screen.queryByText("Pricing decision")).toBeNull();
+});

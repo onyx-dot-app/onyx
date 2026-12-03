@@ -385,7 +385,8 @@
   with a click or the arrow keys, reorder by drag or Alt+arrow among the
   file tabs (on a touch screen, a swipe scrolls the strip and a press and
   hold starts the drag), and closing
-  the active tab returns to the Files list or file tab used before it, else to its
+  the active tab returns to the Files list, file tab or document tab used
+  before it, else to its
   neighbor; with no tab left, the panel closes. Files, Sources and the
   browser close with their close buttons but cannot move, and a file tab
   cannot drop on them. File
