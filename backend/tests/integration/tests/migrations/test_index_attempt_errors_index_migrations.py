@@ -122,7 +122,8 @@ def _state(engine: Engine) -> tuple[list[tuple[str, bool, str]], list[str]]:
             conn.execute(
                 text(
                     "SELECT column_name FROM information_schema.columns "
-                    "WHERE table_name = 'index_attempt_errors' "
+                    "WHERE table_schema = current_schema() "
+                    "AND table_name = 'index_attempt_errors' "
                     "AND column_name IN :names ORDER BY column_name"
                 ).bindparams(names=RESOLUTION_COLUMNS),
             ).scalars()
