@@ -10,6 +10,7 @@ from collections.abc import Callable, Generator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import ModuleType
+from typing import Literal, get_args
 
 import pytest
 from alembic.migration import MigrationContext
@@ -36,6 +37,7 @@ RESOLUTION_FILE = "f9f6abda4011_add_resolution_to_index_attempt_errors.py"
 UNRESOLVED_INDEX = "ix_index_attempt_errors_unresolved_cc_pair_document"
 RESOLUTION_INDEX = "ix_index_attempt_errors_resolved_by_index_attempt_id"
 RESOLUTION_COLUMNS = ("resolved_reason", "resolved_by_index_attempt_id", "resolved_at")
+Direction = Literal["upgrade", "downgrade"]
 INDEX_NAMES = {UNRESOLVED_FILE: UNRESOLVED_INDEX, RESOLUTION_FILE: RESOLUTION_INDEX}
 INDEX_SQL = {
     UNRESOLVED_INDEX: "(connector_credential_pair_id, document_id) "
@@ -169,8 +171,8 @@ def _migrate(engine: Engine, step: Callable[[], None], commit: bool) -> None:
 
 
 def _commit_resolution_columns(engine: Engine) -> None:
-    """The columns a concurrent build of f9f6abda4011 committed before its
-    index build, with the revision unstamped."""
+    """Commits f9f6abda4011's columns and a valid index, with the revision
+    unstamped. A failed concurrent build leaves the same columns."""
     _migrate(engine, _load_migration(RESOLUTION_FILE).upgrade, commit=True)
 
 
@@ -249,10 +251,13 @@ def test_upgrade_converges_in_the_migration_transaction(
         assert foreign_keys == 1
 
 
-@pytest.mark.parametrize("direction", ["upgrade", "downgrade"])
+@pytest.mark.parametrize("direction", get_args(Direction))
 @pytest.mark.parametrize("file_name", [UNRESOLVED_FILE, RESOLUTION_FILE])
 def test_migration_fails_cleanly_while_a_writer_holds_index_attempt_errors(
-    engine: Engine, file_name: str, direction: str, monkeypatch: pytest.MonkeyPatch
+    engine: Engine,
+    file_name: str,
+    direction: Direction,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A writer outlasts lock_timeout: the upgrade or downgrade fails, its
     rollback leaves the table as it was, and a rerun after the writer ends
@@ -264,7 +269,7 @@ def test_migration_fails_cleanly_while_a_writer_holds_index_attempt_errors(
     start = _state(engine)
     migration = _load_migration(file_name)
     monkeypatch.setattr(migration, "LOCK_TIMEOUT", "100ms")
-    step = migration.upgrade if direction == "upgrade" else migration.downgrade
+    run = migration.upgrade if direction == "upgrade" else migration.downgrade
 
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text("LOCK TABLE index_attempt_errors IN ROW EXCLUSIVE MODE"))
@@ -272,12 +277,12 @@ def test_migration_fails_cleanly_while_a_writer_holds_index_attempt_errors(
         conn.execute(text("SET statement_timeout = '10s'"))
         with Operations.context(MigrationContext.configure(conn)):
             with pytest.raises(OperationalError, match="lock timeout"):
-                step()
+                run()
         conn.rollback()
         writer.rollback()
     assert _state(engine) == start
 
-    _migrate(engine, step, commit=True)
+    _migrate(engine, run, commit=True)
     names = [name for name, _, _ in _state(engine)[0]]
     assert (INDEX_NAMES[file_name] in names) == (direction == "upgrade")
 
