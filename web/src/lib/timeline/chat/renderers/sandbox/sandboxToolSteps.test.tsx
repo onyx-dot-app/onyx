@@ -14,6 +14,17 @@ import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMes
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import type { MinimalAgent } from "@/lib/agents/types";
 
+/** A failed step's row carries a red icon and the word "Failed" beside its
+ *  title. */
+function expectFailedWord(title: HTMLElement) {
+  const row = title.closest<HTMLElement>(".opal-line");
+  expect(row).not.toBeNull();
+  expect(within(row!).getByText("Failed")).toBeInTheDocument();
+  expect(row!.querySelector("svg")).toHaveStyle({
+    color: "var(--status-error-05)",
+  });
+}
+
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
     resetTTS: jest.fn(),
@@ -202,10 +213,8 @@ test("a command shows its output while it runs and how it ended", async () => {
     expect(view.container).not.toHaveTextContent("test_9 ok");
     expect(screen.getByText("Exit code 2")).toBeInTheDocument();
     expect(screen.getByText("Output truncated")).toBeInTheDocument();
-    // A failed command is a failed step: red, as failed Python is.
-    expect(
-      screen.getByText("Command failed").closest(".opal-line")
-    ).toHaveAttribute("data-opal-line-status", "error");
+    // A failed command is a failed step: it says so, as failed Python does.
+    expectFailedWord(screen.getByText("Command failed"));
   } finally {
     view.unmount();
   }
@@ -350,10 +359,7 @@ test("a poll that reports a command deadline shows the time limit in its title",
     await expandTimeline();
     const title = screen.getByText("Stopped at its time limit");
     expect(screen.queryByText("Checked session 7")).not.toBeInTheDocument();
-    expect(title.closest(".opal-line")).toHaveAttribute(
-      "data-opal-line-status",
-      "error"
-    );
+    expectFailedWord(title);
   } finally {
     view.unmount();
   }
@@ -1262,7 +1268,7 @@ test("a Ctrl+C that stops a running process is not a failure", async () => {
   }
 });
 
-test("input that ends the command with a failure names it in a red title", async () => {
+test("input that ends the command with a failure names it in its title", async () => {
   const input = at({ turn_index: 0, tab_index: 0 });
   const view = render(
     renderMessage([
@@ -1288,10 +1294,7 @@ test("input that ends the command with a failure names it in a red title", async
   try {
     await expandTimeline();
     const title = screen.getAllByText("Exit code 1")[0]!;
-    expect(title.closest(".opal-line")).toHaveAttribute(
-      "data-opal-line-status",
-      "error"
-    );
+    expectFailedWord(title);
     expect(view.container).not.toHaveTextContent("Sent input to session 4");
   } finally {
     view.unmount();

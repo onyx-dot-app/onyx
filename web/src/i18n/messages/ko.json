@@ -12600,6 +12600,9 @@
           "image": "이미지 생성",
           "memory": "메모리 업데이트"
         },
+        "stepFailed": {
+          "label": "실패"
+        },
         "thoughtDuration": {
           "label": "{duration} 동안 작업함"
         },

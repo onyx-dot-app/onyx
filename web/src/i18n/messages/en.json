@@ -12600,6 +12600,9 @@
           "image": "made images",
           "memory": "updated memory"
         },
+        "stepFailed": {
+          "label": "Failed"
+        },
         "thoughtDuration": {
           "label": "Worked for {duration}"
         },

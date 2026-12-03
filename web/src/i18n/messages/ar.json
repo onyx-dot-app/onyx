@@ -12600,6 +12600,9 @@
           "image": "أنشأ صورًا",
           "memory": "حدّث الذاكرة"
         },
+        "stepFailed": {
+          "label": "فشل"
+        },
         "thoughtDuration": {
           "label": "عمل لمدة {duration}"
         },

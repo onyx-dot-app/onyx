@@ -12600,6 +12600,9 @@
           "image": "a créé des images",
           "memory": "a mis à jour la mémoire"
         },
+        "stepFailed": {
+          "label": "Échec"
+        },
         "thoughtDuration": {
           "label": "A travaillé pendant {duration}"
         },
