@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import {
   ChatState,
   RegenerationState,
@@ -860,6 +861,21 @@ export const useCurrentRightPanelState = () =>
       : null;
     return currentSession?.rightPanel ?? INITIAL_RIGHT_PANEL;
   });
+
+/** The open chat's Sources search and filters, and nothing else of its panel. */
+export const useCurrentSourcesFilters = () =>
+  useChatSessionStore(
+    useShallow((state) => {
+      const panel =
+        state.sessions.get(state.currentSessionId ?? "")?.rightPanel ??
+        INITIAL_RIGHT_PANEL;
+      return {
+        search: panel.sourcesSearch,
+        connectors: panel.sourcesConnectors,
+        updated: panel.sourcesUpdated,
+      };
+    })
+  );
 
 /** Whether the open chat's right panel shows Sources. */
 export const useSourcesShown = () =>

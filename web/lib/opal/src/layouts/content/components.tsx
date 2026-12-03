@@ -348,6 +348,10 @@ function ContentDescription({
         as="p"
         maxLines={maxLines}
         overflowTooltip={maxLines !== undefined}
+        // A plain description keeps its line breaks, as a markdown one does
+        wordWrap={
+          typeof description === "string" ? "whitespace-pre-line" : undefined
+        }
       >
         {description}
       </Text>

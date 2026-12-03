@@ -11828,23 +11828,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "Cited Sources"
-      },
-      "closeButton": {
-        "tooltip": "Close Sidebar"
-      },
-      "foundSources": {
-        "title": "Found Sources"
-      },
-      "moreSources": {
-        "title": "More"
-      },
-      "userFiles": {
-        "title": "User Files"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "Connect"
@@ -13500,7 +13483,10 @@
         "olderVersion": "<isolate>{name}</isolate> (v{version} of {latest})"
       },
       "sourcesTab": {
-        "label": "Sources"
+        "label": "Sources",
+        "search": {
+          "placeholder": "Search sources"
+        }
       },
       "toggleButton": {
         "label": "Toggle panel"
@@ -13725,6 +13711,28 @@
           "unifiedTooltip": "Switch to unified"
         }
       }
+    },
+    "sourcesPanel": {
+      "title": "Sources",
+      "cited": "Cited",
+      "alsoFound": "Also found",
+      "found": "Found",
+      "attachedFiles": "Attached files",
+      "closeButton": {
+        "tooltip": "Close Sidebar"
+      },
+      "sourceFilter": {
+        "all": "All sources",
+        "count": "{count, plural, one {# source} other {# sources}}"
+      },
+      "timeFilter": {
+        "all": "Any time",
+        "day": "Past 24 hours",
+        "week": "Past week",
+        "month": "Past month",
+        "year": "Past year"
+      },
+      "noMatch": "No sources match."
     }
   },
   "common": {

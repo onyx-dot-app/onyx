@@ -649,7 +649,7 @@ is built from the output-panel parts (`sections/output-panel/` and
 `lib/outputPanel/`): the presentational parts,
 the tab rules, and `sections/output-panel/PanelResize.tsx:useOutputPanelWorkspace`, which measures
 the workspace, resizes the panel, makes the covered page inert after it moves
-focus out, and restores a full panel on Escape. A file tab and
+focus out, and restores a full panel on Escape. A file tab, a document tab and
 `PreviewModal` show a file through `sections/file-preview/FilePreview.tsx:FilePreviewBody`,
 with one renderer per format in `sections/file-preview/`. Each loads the file
 with `lib/filePreview/hooks.ts:useChatFilePreview`, an SWR read that
@@ -716,7 +716,15 @@ files hold a newer version (`newestVersion`). A card
 saved without `artifact_id` whose file the list holds opens the listed
 file, so the card and its tile share one tab. The panel shows a pinned tab's file, else the newest
 version of its artifact, so a card always opens its own file, also one that
-the list does not hold. A background
+the list does not hold. A document tab (`ChatDocumentTab`, keyed by
+`contentTabId` on the document ID) previews a chat file that the answer
+cites or a question holds: the `openDocument` action adds it to `tabs` at
+the end, as a file tab is, keeping only the document's ID and name.
+`ChatRightPanel` shows both content tab kinds with one
+`sections/chat/PublishedFileViews.tsx:PublishedFilePreview`; a document's file ID comes
+from `lib/search/utils.ts:documentFileId`, as in `PreviewModal`. A document
+tab's URL bar shows its name, with no search and no reload, and it names
+the panel; only the Files list and file tabs mark the listed files seen. A background
 subagent's files are not in the root stream; they appear at the next
 latest-page load, for example when the turn that its results start settles.
 Foreground subagent publishes stream nested in the root answer.
@@ -755,11 +763,13 @@ packet, stripped where it renders.
 The panel's state and its transitions are one pure module,
 `lib/chat/rightPanel.ts:rightPanelReducer`, which owns the tabs: the mode
 (closed, medium or full), the open tabs in strip order (`tabs`: the Files
-list, Sources, `RIGHT_PANEL_BROWSER_TAB` and each file tab with its file),
-width, search and seen files. All tabs follow the shared tab rules
-(`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`); the history
-holds only the Files list and file tabs. The browser's pages show as tabs in the browser's
-place while `tabs` holds it (`openBrowser`; `closeTab` of
+list, Sources, `RIGHT_PANEL_BROWSER_TAB`, each file tab with its file and
+each document tab with its document), width, the Files search (`search`),
+the Sources search (`sourcesSearch`) and seen files. All tabs follow the
+shared tab rules (`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`);
+the history holds only the Files list and content tabs (`isFilesTab`). The
+browser's pages show as tabs in the
+browser's place while `tabs` holds it (`openBrowser`; `closeTab` of
 `RIGHT_PANEL_BROWSER_TAB` closes it), and `RIGHT_PANEL_BROWSER_TAB` is the
 active tab while the browser shows. The page list and the selected page come
 from the stream, not from this state; `useChatBrowserTabs` gives each page a
@@ -802,8 +812,40 @@ showed as lag and a shifting layout. Only a panel without a reserve (NRF's
 Sources) slides; it carries transition timing only while it slides, because
 CSS `transition-property` defaults to `all`. The chat panel throws without the
 workspace context.
-In the panel, `sections/document-sidebar/DocumentsSidebar.tsx` gets no
-`closeSidebar` and draws no frame; NRF draws its frame. `sections/chat/ChatSidePanel.tsx` is
+In the panel, `sections/chat/SourcesPanel.tsx` gets no `onClose` and draws
+no frame; for NRF it draws its frame and close button. It lists the selected
+answer's cited documents in citation order (`getCitations` of its packets),
+the other documents it found, and the files attached to its question, as
+Opal `LineItemButton` rows. A row shows the source icon (a web result's site
+favicon, `refresh-components/WebResultIcon.tsx:documentIcon`, one component
+per host), the title, a details line (the connector's name or
+the site's host, the age of `updated_at`, and the first three `metadata`
+entries) and a plain-text excerpt: the `match_highlights` passages without
+their `<hi>` tags, else the blurb (OpenSearch returns highlights only when
+`OPENSEARCH_MATCH_HIGHLIGHTS_DISABLED` is off), parsed once per document.
+The description is a plain string, not markdown, so an address or URL in it
+is no link inside the row's button; Opal keeps a plain description's line
+breaks (`whitespace-pre-line`). On the Sources tab the panel's URL bar is
+the search; it matches the title, origin, shown excerpt and metadata, and an
+attached file's name. Two filter tiles under it filter by connector (a
+multi-select; web results count as one, and only the shown answer's
+connectors apply) and by a time range on `updated_at`. The search and
+filters live in the panel state (`sourcesSearch`, `sourcesConnectors`,
+`sourcesUpdated`); the Sources button clears them when it opens another
+answer (`resetSourcesFilters`). A source or time filter hides the attached
+files. A row opens through
+`lib/search/utils.ts:openDocument`: the link in a new tab, else, for a file,
+the panel's opener. On the chat page (`presentInPanel` in
+`views/AppPage.tsx`) and the shared view, that opener dispatches
+`openDocument`, for Sources rows, inline citations, a question's attached
+files, chat file links in an answer and a subagent's conversation. The project panel,
+the input bar's attachments, the Search page and NRF's Sources panel open
+`PreviewModal`.
+The toolbar's Sources button
+(`lib/timeline/chat/message/messageComponents/MessageToolbar.tsx:SourcesButton`) is an Opal `SelectButton` with the first
+cited document's icon, else the first found one's; a click opens Sources on
+that answer, or closes it when it shows that answer already; `aria-expanded` marks the answer whose sources the
+panel shows and keeps that answer's footer shown. `sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records
 the opener in a layout effect, before the covering panel's layout effect
 moves focus to the panel toggle. The chat

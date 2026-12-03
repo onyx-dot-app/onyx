@@ -3,6 +3,10 @@
  */
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
+  CHAT_PANEL_STORAGE_PREFIX,
+  contentTabId,
+  INITIAL_RIGHT_PANEL,
+  RIGHT_PANEL_BROWSER_TAB,
   RIGHT_PANEL_FILES_TAB,
   RIGHT_PANEL_SOURCES_TAB,
   rightPanelFileTab,
@@ -158,6 +162,25 @@ describe("the right panel, per chat", () => {
     openChat("first");
     expect(panel("first")?.mode).toBe("closed");
     expect(panel("first")?.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
+  });
+
+  test("a document's preview tab comes back through a reload", () => {
+    const document = {
+      document_id: "file__abc",
+      semantic_identifier: "notes.pdf",
+    };
+    openChat("first");
+    useChatSessionStore
+      .getState()
+      .updateCurrentRightPanel({ type: "openDocument", document });
+
+    reload();
+    openChat("first");
+    expect(panel("first")).toMatchObject({
+      mode: "medium",
+      tabs: [{ document }],
+      activeId: contentTabId({ document }),
+    });
   });
 
   test("a panel stored on the browser opens on the last shown Files tab, else closes", () => {

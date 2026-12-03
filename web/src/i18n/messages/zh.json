@@ -11828,23 +11828,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "引用的来源"
-      },
-      "closeButton": {
-        "tooltip": "关闭侧边栏"
-      },
-      "foundSources": {
-        "title": "找到的来源"
-      },
-      "moreSources": {
-        "title": "更多"
-      },
-      "userFiles": {
-        "title": "用户文件"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "连接"
@@ -13500,7 +13483,10 @@
         "olderVersion": "<isolate>{name}</isolate>（第 {version} 版，共 {latest} 版）"
       },
       "sourcesTab": {
-        "label": "来源"
+        "label": "来源",
+        "search": {
+          "placeholder": "搜索来源"
+        }
       },
       "toggleButton": {
         "label": "显示或隐藏面板"
@@ -13725,6 +13711,28 @@
           "unifiedTooltip": "切换为统一视图"
         }
       }
+    },
+    "sourcesPanel": {
+      "title": "来源",
+      "cited": "已引用",
+      "alsoFound": "其他结果",
+      "found": "已找到",
+      "attachedFiles": "附件",
+      "closeButton": {
+        "tooltip": "关闭侧边栏"
+      },
+      "sourceFilter": {
+        "all": "所有来源",
+        "count": "{count, plural, other {# 个来源}}"
+      },
+      "timeFilter": {
+        "all": "任何时间",
+        "day": "过去 24 小时",
+        "week": "过去一周",
+        "month": "过去一个月",
+        "year": "过去一年"
+      },
+      "noMatch": "没有匹配的来源。"
     }
   },
   "common": {

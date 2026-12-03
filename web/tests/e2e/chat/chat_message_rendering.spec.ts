@@ -543,6 +543,15 @@ Key advantages include:
               "Onyx platform architecture document covering microservices, data flow, and deployment topology.",
             is_internet: false,
           },
+          // An uploaded file has no link: it opens its preview
+          {
+            document_id: "file-doc-1",
+            semantic_identifier: "Team notes.md",
+            link: "",
+            source_type: "file",
+            blurb: "Notes from the Q3 planning meeting.",
+            is_internet: false,
+          },
         ];
 
         const internalResponse = `Based on your company's internal documents, here is the engineering roadmap:
@@ -568,6 +577,7 @@ The platform architecture document provides additional context on how these impr
               citations: {
                 1: "confluence-doc-1",
                 2: "gdrive-doc-1",
+                3: "file-doc-1",
               },
               isInternetSearch: false,
             }),
@@ -587,6 +597,28 @@ The platform architecture document provides additional context on how these impr
         );
 
         await screenshotToolbarButtonHoverStates(page, "chat-internal-search");
+
+        // The Sources button opens the answer's sources in the right panel
+        await aiMessage
+          .getByTestId("AgentMessage/toolbar")
+          .getByRole("button", { name: "Sources" })
+          .click();
+        const sources = page.getByRole("tabpanel", { name: "Sources" });
+        await expect(sources).toContainText("Cited");
+        await expect(sources).toContainText("Q3 2025 Engineering Roadmap");
+        await expect(sources).toContainText(
+          "Platform Architecture Overview.pdf"
+        );
+
+        // A cited document without a link opens its preview as a panel tab
+        await sources.getByRole("button", { name: /Team notes\.md/ }).click();
+        await expect(
+          page.getByRole("tab", { name: "Team notes.md" })
+        ).toHaveAttribute("aria-selected", "true");
+        await expect(
+          page.getByRole("region", { name: "Preview of Team notes.md" })
+        ).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
       });
     });
 

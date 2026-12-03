@@ -42,7 +42,8 @@ import {
   RIGHT_PANEL_FILES_TAB,
   RIGHT_PANEL_SOURCES_TAB,
   openCardFileAction,
-  rightPanelFileTab,
+  contentTabId,
+  isDocumentTab,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
@@ -51,6 +52,7 @@ import {
   PANEL_TOGGLE_RESERVE_VAR,
 } from "@/lib/outputPanel/layout";
 import { retainedFileViewers } from "@/lib/outputPanel/tabs";
+import { documentFileId } from "@/lib/search/utils";
 import { getFileIcon } from "@/lib/utils";
 import { useSettings } from "@/lib/settings/hooks";
 import { useIncognito } from "@/providers/IncognitoProvider";
@@ -123,34 +125,111 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   browserAvailable = false,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
-  // Each tab's shown file, with the name that the list gives its artifact,
-  // and the artifact's newest version
-  const fileTabs = useMemo(
-    () =>
+  // The file and document tabs, in strip order: each tab's strip item and the
+  // chat file that its preview loads. A file tab shows its artifact's newest
+  // version, or when pinned the version it opened with, under the name that
+  // the list gives the artifact.
+  const contentTabs = useMemo(() => {
+    const fileTabs = new Map(
       state.tabs.flatMap((tab) => {
-        if (typeof tab === "string") return [];
+        if (typeof tab === "string" || isDocumentTab(tab)) return [];
         const { file, pinned } = tab;
         const newest = newestVersion(file, files);
-        const shownVersion = pinned ? file : newest;
+        const version = pinned ? file : newest;
         // A rename reaches the list, not the file that the tab opened with
         const name =
           files.find((listed) => artifactKey(listed) === artifactKey(file))
             ?.name ?? file.name;
         return [
+          [
+            contentTabId(tab),
+            {
+              file: version.name === name ? version : { ...version, name },
+              newest,
+              pinned,
+            },
+          ] as const,
+        ];
+      })
+    );
+    // Tabs of one shown name show their path. A tab of an older version says
+    // which version it shows.
+    const sharingALabel = filesSharingALabel(
+      [...fileTabs.values()].map((tab) => tab.file)
+    );
+    return state.tabs.flatMap(
+      (
+        tab
+      ): {
+        id: string;
+        item: PanelTabItem;
+        preview: Pick<PublishedFile, "file_id" | "name" | "title">;
+        // A published file's tab: the version that it shows
+        file?: PublishedFile;
+        pinned: boolean;
+      }[] => {
+        if (typeof tab === "string") return [];
+        const id = contentTabId(tab);
+        if (isDocumentTab(tab)) {
+          const name =
+            tab.document.semantic_identifier || tab.document.document_id;
+          return [
+            {
+              id,
+              item: { id, label: name, icon: getFileIcon(name), movable: true },
+              preview: {
+                file_id: documentFileId(tab.document),
+                name,
+                title: null,
+              },
+              pinned: false,
+            },
+          ];
+        }
+        const fileTab = fileTabs.get(id);
+        if (!fileTab) return [];
+        const { file, newest, pinned } = fileTab;
+        const name = sharingALabel.has(file.file_id)
+          ? publishedFilePath(file)
+          : publishedFileLabel(file);
+        const values = {
+          name,
+          version: file.version ?? 1,
+          latest: newest.version ?? 1,
+        };
+        return [
           {
-            id: rightPanelFileTab(file),
-            file:
-              shownVersion.name === name
-                ? shownVersion
-                : { ...shownVersion, name },
-            newest,
+            id,
+            item: {
+              id,
+              icon: getFileIcon(file.name),
+              movable: true,
+              ...(newest.file_id === file.file_id
+                ? { label: name }
+                : {
+                    label: t.markup("fileTab.olderVersion", {
+                      ...values,
+                      isolate: (chunks) => chunks,
+                    }),
+                    // The name shows in its own direction, apart from the
+                    // sentence
+                    content: richNodes(
+                      t.rich("fileTab.olderVersion", {
+                        ...values,
+                        isolate: (chunks) => <bdi>{chunks}</bdi>,
+                      })
+                    ),
+                  }),
+            },
+            preview: file,
+            file,
             pinned,
           },
         ];
-      }),
-    [state.tabs, files]
-  );
-  const fileByTab = new Map(fileTabs.map((tab) => [tab.id, tab.file]));
+      }
+    );
+  }, [state.tabs, files, t]);
+  const contentById = new Map(contentTabs.map((tab) => [tab.id, tab]));
 
   const showFilesList = useCallback(
     () => dispatch({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB }),
@@ -169,51 +248,15 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     },
   });
   const shown =
-    state.activeId === RIGHT_PANEL_SOURCES_TAB || fileByTab.has(state.activeId)
+    state.activeId === RIGHT_PANEL_SOURCES_TAB ||
+    contentById.has(state.activeId)
       ? state.activeId
       : browser.shown
         ? browser.tabId
         : RIGHT_PANEL_FILES_TAB;
-  const shownFile = fileByTab.get(shown);
-  const shownPinned = fileTabs.some((tab) => tab.id === shown && tab.pinned);
-  // Tabs of one shown name show their path. A tab of an older version says
-  // which version it shows.
-  const sharingALabel = filesSharingALabel(fileTabs.map((tab) => tab.file));
-  const fileTabItems = new Map(
-    fileTabs.map(({ id, file, newest }): [string, PanelTabItem] => {
-      const name = sharingALabel.has(file.file_id)
-        ? publishedFilePath(file)
-        : publishedFileLabel(file);
-      const tab = {
-        id,
-        icon: getFileIcon(file.name),
-        movable: true,
-      };
-      if (newest.file_id === file.file_id) return [id, { ...tab, label: name }];
-      const values = {
-        name,
-        version: file.version ?? 1,
-        latest: newest.version ?? 1,
-      };
-      return [
-        id,
-        {
-          ...tab,
-          label: t.markup("fileTab.olderVersion", {
-            ...values,
-            isolate: (chunks) => chunks,
-          }),
-          // The name shows in its own direction, apart from the sentence
-          content: richNodes(
-            t.rich("fileTab.olderVersion", {
-              ...values,
-              isolate: (chunks) => <bdi>{chunks}</bdi>,
-            })
-          ),
-        },
-      ];
-    })
-  );
+  const shownContent = contentById.get(shown);
+  const shownFile = shownContent?.file;
+  const shownPinned = shownContent?.pinned ?? false;
   // The strip follows the panel's tab order. The open browser shows a tab
   // per page in its place, as T3 Code lists its browser tabs among its other
   // tabs: a globe, the page's title or host, a close button. Only file tabs
@@ -247,12 +290,12 @@ export const ChatRightPanel = memo(function ChatRightPanel({
           movable: false,
         })
       );
-    const item = fileTabItems.get(rightPanelFileTab(tab.file));
+    const item = contentById.get(contentTabId(tab))?.item;
     return item ? [item] : [];
   });
   const retainedTabs = new Set(
     retainedFileViewers(
-      [shown, ...state.history].filter((tabId) => fileByTab.has(tabId))
+      [shown, ...state.history].filter((tabId) => contentById.has(tabId))
     )
   );
 
@@ -279,29 +322,17 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     sessionId,
   });
 
-  // Files listed when the panel first shows them count as seen
+  // Files listed when the panel first shows the Files list or a file count
+  // as seen
   const { seenFileIds, seenInitialized } = state;
+  const showsFiles = shown === RIGHT_PANEL_FILES_TAB || shownFile !== undefined;
   useEffect(() => {
-    if (
-      filesLoaded &&
-      open &&
-      shown !== RIGHT_PANEL_SOURCES_TAB &&
-      !browser.shown &&
-      !seenInitialized
-    )
+    if (filesLoaded && open && showsFiles && !seenInitialized)
       dispatch({
         type: "initializeSeen",
         fileIds: files.map((file) => file.file_id),
       });
-  }, [
-    filesLoaded,
-    open,
-    shown,
-    browser.shown,
-    seenInitialized,
-    files,
-    dispatch,
-  ]);
+  }, [filesLoaded, open, showsFiles, seenInitialized, files, dispatch]);
   // A shown file counts as seen, also a new version that its open tab
   // moves to
   const shownFileId = open ? shownFile?.file_id : undefined;
@@ -518,7 +549,9 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               ? t("sourcesTab.label")
               : browser.shown
                 ? t("browserTab.label")
-                : t("filesTab.label")
+                : shownContent && !shownFile
+                  ? shownContent.preview.name
+                  : t("filesTab.label")
           }
           className="relative h-full w-full bg-background-neutral-00 border-s"
         >
@@ -582,30 +615,45 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               />
             }
             toolbar={
-              // Reload before the search or the file's path. The
-              // Browser has its own URL bar.
-              shown !== RIGHT_PANEL_SOURCES_TAB &&
-              !browser.shown && (
+              // Reload before the search or the file's path. Sources has a
+              // search; the Browser has its own URL bar.
+              shown === RIGHT_PANEL_SOURCES_TAB ? (
+                <PanelUrlBar
+                  searchValue={state.sourcesSearch}
+                  onSearchChange={(search) =>
+                    dispatch({ type: "setSourcesSearch", search })
+                  }
+                  placeholder={t("sourcesTab.search.placeholder")}
+                />
+              ) : browser.shown ? null : (
+                // The Files list has the search; a file or document tab
+                // shows its path or name, and its preview's actions. Reload
+                // loads the file list, so a document tab has none.
                 <PanelUrlBar
                   displayUrl={
-                    shownFile ? publishedFilePath(shownFile) : undefined
+                    shownFile
+                      ? publishedFilePath(shownFile)
+                      : shownContent?.preview.name
                   }
                   searchValue={state.search}
                   onSearchChange={
-                    shownFile
+                    shownContent
                       ? undefined
                       : (search) => dispatch({ type: "setSearch", search })
                   }
                   placeholder={t("filesTab.search.placeholder")}
-                  refresh={{
-                    label: t("reloadButton.label"),
-                    onRefresh: () => void reload(),
-                    isRefreshing: false,
-                    isUserRefreshing: reloading,
-                  }}
+                  refresh={
+                    shownContent && !shownFile
+                      ? undefined
+                      : {
+                          label: t("reloadButton.label"),
+                          onRefresh: () => void reload(),
+                          isRefreshing: false,
+                          isUserRefreshing: reloading,
+                        }
+                  }
                 >
-                  {/* The shown file's preview puts its actions here */}
-                  {shownFile && <div ref={setActionsSlot} />}
+                  {shownContent && <div ref={setActionsSlot} />}
                 </PanelUrlBar>
               )
             }
@@ -633,64 +681,70 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   id={panelContentDomId(shown)}
                   role="tabpanel"
                   aria-labelledby={panelTabDomId(shown)}
-                  className="absolute inset-0 overflow-y-auto"
+                  className="absolute inset-0"
                 >
                   {sources}
                 </div>
               )}
-              {browser.sessionId !== null && (
-                // One view for all the browser's tabs, mounted while the
-                // browser is open: a switch of tabs keeps its connection
+              {[
+                ...(browser.sessionId === null
+                  ? []
+                  : [
+                      {
+                        // One view for all the browser's tabs, mounted while
+                        // the browser is open: a switch of tabs keeps its
+                        // connection
+                        key: RIGHT_PANEL_BROWSER_TAB,
+                        id: browser.tabId,
+                        visible: open && browser.shown,
+                        // Keyed: another chat's tab ids can match this chat's
+                        content: (
+                          <BrowserPanel
+                            key={browser.sessionId}
+                            sessionId={browser.sessionId}
+                            stream={browser.stream}
+                          />
+                        ),
+                      },
+                    ]),
+                ...contentTabs
+                  .filter((tab) => retainedTabs.has(tab.id))
+                  .map((tab) => {
+                    const visible = open && tab.id === shown;
+                    return {
+                      key: tab.id,
+                      id: tab.id,
+                      visible,
+                      content: (
+                        <PreviewActionsSlotContext.Provider
+                          value={visible ? actionsSlot : null}
+                        >
+                          <PublishedFilePreview file={tab.preview} />
+                        </PreviewActionsSlotContext.Provider>
+                      ),
+                    };
+                  }),
+              ].map(({ key, id, visible, content }) => (
                 <div
-                  id={panelContentDomId(browser.tabId)}
+                  key={key}
+                  id={panelContentDomId(id)}
                   role="tabpanel"
-                  aria-labelledby={panelTabDomId(browser.tabId)}
-                  aria-hidden={!(open && browser.shown)}
-                  inert={!(open && browser.shown)}
+                  aria-labelledby={panelTabDomId(id)}
+                  aria-hidden={!visible}
+                  inert={!visible}
+                  // A hidden tab keeps its state and scroll but leaves
+                  // layout, so a change of width does not reach it.
+                  // `invisible` hides it where content-visibility is
+                  // unsupported.
                   className={cn(
                     "absolute inset-0",
-                    !(open && browser.shown) &&
+                    !visible &&
                       "invisible pointer-events-none [content-visibility:hidden]"
                   )}
                 >
-                  {/* Keyed: another chat's tab ids can match this chat's */}
-                  <BrowserPanel
-                    key={browser.sessionId}
-                    sessionId={browser.sessionId}
-                    stream={browser.stream}
-                  />
+                  {content}
                 </div>
-              )}
-              {fileTabs
-                .filter((tab) => retainedTabs.has(tab.id))
-                .map(({ id, file }) => {
-                  const visible = open && id === shown;
-                  return (
-                    <div
-                      key={id}
-                      id={panelContentDomId(id)}
-                      role="tabpanel"
-                      aria-labelledby={panelTabDomId(id)}
-                      aria-hidden={!visible}
-                      inert={!visible}
-                      // A hidden tab keeps its state and scroll but leaves
-                      // layout, so a change of width does not reach it.
-                      // `invisible` hides it where content-visibility is
-                      // unsupported.
-                      className={cn(
-                        "absolute inset-0",
-                        !visible &&
-                          "invisible pointer-events-none [content-visibility:hidden]"
-                      )}
-                    >
-                      <PreviewActionsSlotContext.Provider
-                        value={visible ? actionsSlot : null}
-                      >
-                        <PublishedFilePreview file={file} />
-                      </PreviewActionsSlotContext.Provider>
-                    </div>
-                  );
-                })}
+              ))}
             </div>
           </OutputPanelLayout>
           {/* Beside the room of the toggle, which the panel places over the
