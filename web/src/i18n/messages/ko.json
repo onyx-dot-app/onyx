@@ -12362,6 +12362,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {웹 페이지를 탐색했습니다} other {웹 페이지 #개를 탐색했습니다}}"
+          },
+          "failed": {
+            "status": "{count, plural, other {웹 페이지 #개를 열지 못했습니다}}"
           }
         },
         "fileReader": {

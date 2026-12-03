@@ -1,6 +1,6 @@
 import {
+  Packet,
   PacketType,
-  FetchToolPacket,
   FetchToolUrls,
 } from "@/app/app/services/streamingModels";
 import { OnyxDocument } from "@/lib/search/types";
@@ -21,13 +21,14 @@ export interface FetchState {
   hasStarted: boolean;
   isLoading: boolean;
   isComplete: boolean;
+  /** The server ended the step with URLs to open and no opened page. */
+  failed: boolean;
 }
 
-/** Constructs the current fetch state from fetch tool packets. The pages
- * arrive one packet at a time, as each one opens. */
-export const constructCurrentFetchState = (
-  packets: FetchToolPacket[]
-): FetchState => {
+/** Constructs the current fetch state from a step's packets. The pages
+ * arrive one packet at a time, as each one opens. A step that is not a page
+ * fetch has not started. */
+export const constructCurrentFetchState = (packets: Packet[]): FetchState => {
   const startPacket = packets.find(
     (packet) => packet.obj.type === PacketType.FETCH_TOOL_START
   );
@@ -70,5 +71,14 @@ export const constructCurrentFetchState = (
     hasStarted,
     isLoading,
     isComplete,
+    // An end that the client added means a stop cut the fetch off.
+    failed:
+      isComplete &&
+      !(
+        sectionEnd?.obj.type === PacketType.SECTION_END &&
+        sectionEnd.obj.synthetic
+      ) &&
+      urls.length > 0 &&
+      documents.length === 0,
   };
 };
