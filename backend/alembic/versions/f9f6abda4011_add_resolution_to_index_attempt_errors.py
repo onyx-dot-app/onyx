@@ -9,19 +9,31 @@ Revision ID: f9f6abda4011
 Revises: c4e1a7d2b9f3
 Create Date: 2026-11-02 19:00:00.000000
 
-index_attempt_errors can be large, so the index on the closing run is built
-CONCURRENTLY: commit the migration transaction, then build on a dedicated
-AUTOCOMMIT connection. That connection does not get the migration connection's
-search_path, so the operations name the schema. The FK is added valid: its
-check scans index_attempt_errors under ADD COLUMN's lock, measured at 95 ms on
-3M rows, and a NOT VALID add would need a raw VALIDATE CONSTRAINT.
+The columns, the backfill and the index on the closing run share the
+schema's migration transaction. ADD COLUMN takes an ACCESS EXCLUSIVE lock on
+index_attempt_errors, so reads and writes of the table wait until the
+transaction commits. Only the background indexing and docprocessing pipeline
+writes to the table; the admin error views read it. The table is small on
+most deployments (at most about 80k rows in a cloud tenant schema). A
+self-hosted deployment with 3M rows blocks the table for a few seconds while
+the backfill and the index build run. The index is built without
+CONCURRENTLY: a concurrent build waits for every older transaction in the
+database, in all schemas, and cannot run in the migration transaction. A short
+lock_timeout makes a schema with a long-running writer fail quickly instead of
+queueing the pipeline's writes behind the migration; the transaction then
+rolls back, so a rerun starts from a clean state.
+
+The FK is added valid: its check scans index_attempt_errors under ADD COLUMN's
+lock, measured at 95 ms on 3M rows, and a NOT VALID add would need a raw
+VALIDATE CONSTRAINT.
+
+A concurrent build of this revision that failed can leave the columns
+committed without the revision stamp, and an INVALID index. The upgrade adds
+only the missing columns, and drops any index with the index's name and builds
+it again.
 """
 
-from collections.abc import Callable
-
 from alembic import op
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 import sqlalchemy as sa
 
 from onyx.db.enums import CCPairRunKind, IndexAttemptErrorResolvedReason
@@ -36,41 +48,7 @@ depends_on = None
 _TABLE = "index_attempt_errors"
 _COLUMN = "resolved_by_index_attempt_id"
 _INDEX_NAME = "ix_index_attempt_errors_resolved_by_index_attempt_id"
-
-
-def _index_state(conn: sa.engine.Connection, schema: str) -> bool | None:
-    """None if the index does not exist, else pg_index.indisvalid. A failed
-    concurrent build leaves an INVALID index."""
-    pg_index: sa.TableClause = sa.table(
-        "pg_index",
-        sa.column("indexrelid"),
-        sa.column("indisvalid"),
-        schema="pg_catalog",
-    )
-    quote: Callable[[str], str] = conn.dialect.identifier_preparer.quote
-    return conn.execute(
-        sa.select(pg_index.c.indisvalid).where(
-            pg_index.c.indexrelid
-            == sa.func.to_regclass(f"{quote(schema)}.{quote(_INDEX_NAME)}")
-        )
-    ).scalar_one_or_none()
-
-
-def _release_migration_snapshot() -> tuple[sa.engine.Connection, str]:
-    """Commits the migration transaction and returns (bind, its schema)."""
-    bind: sa.engine.Connection = op.get_bind()
-    schema: str = bind.execute(sa.select(sa.func.current_schema())).scalar_one()
-    bind.commit()
-    return bind, schema
-
-
-def _drop_index_concurrently(ops: Operations, schema: str) -> None:
-    ops.drop_index(
-        _INDEX_NAME,
-        table_name=_TABLE,
-        schema=schema,
-        postgresql_concurrently=True,
-    )
+LOCK_TIMEOUT = "5s"
 
 
 def _close_errors_under_resolved_runs() -> None:
@@ -106,8 +84,7 @@ def _close_errors_under_resolved_runs() -> None:
 
 
 def upgrade() -> None:
-    # The index build runs after the columns commit, so a failed build leaves
-    # them in place with the revision unstamped, and the rerun skips them.
+    op.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
     existing: set[str] = {
         column["name"] for column in sa.inspect(op.get_bind()).get_columns(_TABLE)
     }
@@ -131,34 +108,22 @@ def upgrade() -> None:
     ):
         if column.name not in existing:
             op.add_column(_TABLE, column)
+    # Before the backfill, so the strongest lock is the first one this
+    # revision takes when the columns already exist.
+    op.drop_index(_INDEX_NAME, table_name=_TABLE, if_exists=True)
+    op.create_index(  # migration-design: allow blocking-index - index_attempt_errors is small per schema and only the background indexing pipeline writes to it
+        _INDEX_NAME,
+        _TABLE,
+        [_COLUMN],
+        postgresql_where=sa.column(_COLUMN).is_not(None),
+    )
     _close_errors_under_resolved_runs()
-
-    bind, schema = _release_migration_snapshot()
-    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        state: bool | None = _index_state(conn, schema)
-        if state is True:
-            return
-        ops: Operations = Operations(MigrationContext.configure(conn))
-        if state is False:
-            _drop_index_concurrently(ops, schema)
-        ops.create_index(
-            _INDEX_NAME,
-            _TABLE,
-            [_COLUMN],
-            schema=schema,
-            postgresql_where=sa.column(_COLUMN).is_not(None),
-            postgresql_concurrently=True,
-        )
+    # SET LOCAL lasts until commit, and later revisions share this transaction.
+    op.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def downgrade() -> None:
-    bind, schema = _release_migration_snapshot()
-    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        if _index_state(conn, schema) is not None:
-            _drop_index_concurrently(
-                Operations(MigrationContext.configure(conn)), schema
-            )
-
+    op.drop_index(_INDEX_NAME, table_name=_TABLE)
     op.drop_column(_TABLE, "resolved_at")
     op.drop_column(_TABLE, _COLUMN)
     op.drop_column(_TABLE, "resolved_reason")
