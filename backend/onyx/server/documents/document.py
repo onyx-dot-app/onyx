@@ -40,6 +40,20 @@ from onyx.utils.audit import (
 router = APIRouter(prefix="/document")
 
 
+# Chunk indexes per content read query. A default read of 100,000 characters
+# usually needs one or two queries.
+_CONTENT_CHUNKS_PER_QUERY = 32
+
+
+def _user_index_filters(user: User, db_session: Session) -> IndexFilters:
+    """The access filters of search, for reads by document id."""
+    user_access_filters = build_access_filters_for_user(user, db_session)
+    return IndexFilters(
+        access_control_list=user_access_filters.access_control_list,
+        cc_pair_access=user_access_filters.cc_pair_access,
+    )
+
+
 def _retrieve_chunks_for_user(
     request: DocumentSectionRequest,
     user: User,
@@ -48,15 +62,11 @@ def _retrieve_chunks_for_user(
     batch_retrieval: bool = False,
 ) -> list[InferenceChunk]:
     """Chunks of one document, with the same access filters as search."""
-    user_access_filters = build_access_filters_for_user(user, db_session)
     document_index = get_default_document_index(search_settings, None)
     return censor_chunks_for_user(
         document_index.id_based_retrieval(
             chunk_requests=[request],
-            filters=IndexFilters(
-                access_control_list=user_access_filters.access_control_list,
-                cc_pair_access=user_access_filters.cc_pair_access,
-            ),
+            filters=_user_index_filters(user, db_session),
             batch_retrieval=batch_retrieval,
         ),
         user,
@@ -126,22 +136,41 @@ def get_document_content(
     Applies the same document permissions as search: a document the caller
     cannot search, or one an admin hid, returns 404.
     """
-    # A query returns at most one result window, so ask for the first
-    # window of chunk indexes: the text is then always a contiguous prefix.
-    chunks = _retrieve_chunks_for_user(
-        DocumentSectionRequest(
-            document_id=document_id,
-            min_chunk_ind=0,
-            max_chunk_ind=DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW - 1,
-        ),
-        user,
-        db_session,
-        get_current_search_settings(db_session),
+    document_index = get_default_document_index(
+        get_current_search_settings(db_session), None
     )
+    filters = _user_index_filters(user, db_session)
+    # Read chunk indexes in order, a range at a time, and stop once the text is
+    # longer than max_chars. The text is then always a contiguous prefix.
+    chunks: list[InferenceChunk] = []
+    text_length = -1  # The joined length: one "\n" between chunks.
+    truncated = True
+    for start in range(
+        0, DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW, _CONTENT_CHUNKS_PER_QUERY
+    ):
+        end = start + _CONTENT_CHUNKS_PER_QUERY - 1
+        retrieved = document_index.id_based_retrieval(
+            chunk_requests=[
+                DocumentSectionRequest(
+                    document_id=document_id, min_chunk_ind=start, max_chunk_ind=end
+                )
+            ],
+            filters=filters,
+        )
+        batch = sorted(
+            censor_chunks_for_user(retrieved, user), key=lambda chunk: chunk.chunk_id
+        )
+        chunks.extend(batch)
+        text_length += sum(len(chunk.content) + 1 for chunk in batch)
+        if text_length > max_chars:
+            break
+        # Censoring can drop chunks, so the uncensored count finds the end.
+        if len(retrieved) < _CONTENT_CHUNKS_PER_QUERY:
+            truncated = False
+            break
     if not chunks:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Document not found")
 
-    chunks.sort(key=lambda chunk: chunk.chunk_id)
     first = chunks[0]
     content = "\n".join(chunk.content for chunk in chunks)
     emit_audit_event(
@@ -159,8 +188,7 @@ def get_document_content(
         updated_at=first.updated_at,
         metadata=first.metadata,
         content=content[:max_chars],
-        truncated=len(content) > max_chars
-        or len(chunks) >= DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW,
+        truncated=truncated,
     )
 
 
