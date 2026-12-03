@@ -29,9 +29,10 @@ function PermissionColumns({
       shrink={false}
     >
       {install !== undefined && (
+        // Right-aligned, so a short setting sits beside the permission.
         <Section
           flexDirection="row"
-          justifyContent="start"
+          justifyContent="end"
           alignItems="center"
           width={11}
           height="auto"
@@ -137,9 +138,12 @@ export function ShareAccessRow({
               </Text>
             )}
             {description && (
-              <Text as="p" font="secondary-body" color="text-03">
-                {description}
-              </Text>
+              // Under a dropdown title, the line starts where its text does.
+              <div className={titleSlot ? "ps-2" : undefined}>
+                <Text as="p" font="secondary-body" color="text-03">
+                  {description}
+                </Text>
+              </div>
             )}
           </Section>
         </Section>
