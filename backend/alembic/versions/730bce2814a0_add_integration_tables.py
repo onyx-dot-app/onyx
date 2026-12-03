@@ -53,7 +53,7 @@ depends_on = None
 # Records of a gated action. Each gets the integration of its gated_app_id.
 RECORD_TABLES = ("action_receipt", "action_approval", "approval_request")
 # The wait for the lock of each VALIDATE CONSTRAINT.
-LOCK_TIMEOUT = "60s"
+VALIDATE_LOCK_TIMEOUT = "60s"
 # Created-at of a row whose source has no timestamp (tool rows have none).
 FALLBACK_CREATED_AT = "2026-11-13 00:00:00+00"
 _INSTALLATION_POLICIES = ("REQUIRED", "DEFAULT", "AVAILABLE", "NOT_AVAILABLE")
@@ -1558,13 +1558,13 @@ def upgrade() -> None:
             ]
         )
     for statements in steps:
-        bind.exec_driver_sql(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
+        bind.exec_driver_sql(f"SET LOCAL lock_timeout = '{VALIDATE_LOCK_TIMEOUT}'")
         for statement in statements:
             bind.exec_driver_sql(statement)
         bind.commit()
 
 
-def downgrade() -> None:
+def _drop_integrations() -> None:
     # An approval made after the upgrade with no gated_app cannot stay.
     op.execute("DELETE FROM approval_request WHERE gated_app_id IS NULL")
     op.alter_column(
@@ -1595,3 +1595,11 @@ def downgrade() -> None:
     ):
         op.drop_table(table)
     op.drop_table("integration")
+
+
+def downgrade() -> None:
+    # The drops take ACCESS EXCLUSIVE locks on chat_session and the record
+    # tables, which also block reads.
+    with_bounded_lock_wait(
+        op.get_bind(), _drop_integrations, "Dropping the integration tables"
+    )

@@ -31,7 +31,8 @@ INDEX_NAME = "ix_integration_api_app_id"
 FK_NAME = "fk_integration_api_app"
 SINGLE_KIND = "ck_integration_single_kind_row"
 ACTION_SOURCE = "ck_integration_action_source"
-LOCK_TIMEOUT = "60s"
+# The lock wait of each statement on the AUTOCOMMIT connection.
+AUTOCOMMIT_LOCK_TIMEOUT = "60s"
 
 # The id of each copied row is the id of its integration, so the link needs
 # no lookup.
@@ -194,7 +195,7 @@ def upgrade() -> None:
     # env.py owns the transaction, so Alembic's autocommit_block cannot be used.
     bind.commit()
     with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.exec_driver_sql(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
+        conn.exec_driver_sql(f"SET lock_timeout = '{AUTOCOMMIT_LOCK_TIMEOUT}'")
         # A plain SET outlives the statement on this pooled connection.
         try:
             _build_index_and_validate(conn, schema)

@@ -8,7 +8,7 @@ import json
 import sys
 from collections.abc import Generator
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -487,7 +487,9 @@ def test_upgrade_retries_while_integration_is_locked(
         retries.append(delay)
         reader.rollback()
 
-    monkeypatch.setattr(migration_lock_wait.time, "sleep", end_the_reader)
+    monkeypatch.setattr(
+        migration_lock_wait, "time", SimpleNamespace(sleep=end_the_reader)
+    )
     try:
         with engine.connect() as conn:
             with Operations.context(MigrationContext.configure(conn)):
