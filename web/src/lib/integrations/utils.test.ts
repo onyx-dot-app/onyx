@@ -1,4 +1,7 @@
-import { toolNameIntegrationId } from "@/lib/integrations/registry";
+import {
+  isMcpToolName,
+  toolNameIntegrationId,
+} from "@/lib/integrations/registry";
 import { parsePositiveId } from "@/lib/integrations/utils";
 
 describe("route ID boundary", () => {
@@ -33,4 +36,9 @@ test("a qualified tool name gives its integration", () => {
   expect(toolNameIntegrationId("app__7__github_user_read")).toBe(7);
   expect(toolNameIntegrationId("get_me")).toBeNull();
   expect(toolNameIntegrationId("mcp__x__get_me")).toBeNull();
+});
+
+test("only an MCP server's tool has an MCP tool name", () => {
+  expect(isMcpToolName("mcp__18__Acme_Tracker__get_me")).toBe(true);
+  expect(isMcpToolName("custom__4__list_reports")).toBe(false);
 });

@@ -85,8 +85,8 @@ export function useMemberIntegrations() {
 }
 
 /** A tool call's integration: the one the call names, else the one in the
- *  tool's qualified name, else the tool list's. Null until the user's
- *  integrations load. */
+ *  tool's qualified name, else the tool list's. `integration` is null until
+ *  the user's integrations load. */
 export function useToolIntegration(
   toolId: number | null | undefined,
   appIntegrationId: number | null | undefined,

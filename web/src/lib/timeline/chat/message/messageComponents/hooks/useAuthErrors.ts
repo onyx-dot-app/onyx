@@ -6,12 +6,13 @@ import {
   PacketType,
   Placement,
 } from "@/app/app/services/streamingModels";
+import { toolNameIntegrationId } from "@/lib/integrations/registry";
 
 export interface AuthError {
   turnIndex: number;
   toolName: string;
   toolId: number | null;
-  /** The integration of an app tool, which has no tool ID. */
+  /** The integration the call or its qualified tool name gives. */
   integrationId: number | null;
 }
 
@@ -34,8 +35,8 @@ function callKey(placement: Placement): string {
 function computeAuthErrors(rawPackets: Packet[]): AuthError[] {
   const labels = new Map<string, string>();
   const errors: AuthError[] = [];
-  // Labels can repeat across tools, so deduplicate on the tool ID or the
-  // qualified tool name within each section.
+  // Labels can repeat across tools, so deduplicate on the integration, else
+  // the tool ID or the qualified tool name, within each section.
   const seen = new Set<string>();
 
   for (const packet of rawPackets) {
@@ -60,12 +61,14 @@ function computeAuthErrors(rawPackets: Packet[]): AuthError[] {
       continue;
     }
 
-    // One card for each integration: an app has a tool for each action.
+    // One card for each integration, which has a tool for each action.
+    const integrationId =
+      delta.integration_id ?? toolNameIntegrationId(delta.tool_name);
     const key =
-      delta.tool_id != null
-        ? `id:${delta.tool_id}`
-        : delta.integration_id != null
-          ? `integration:${delta.integration_id}`
+      integrationId != null
+        ? `integration:${integrationId}`
+        : delta.tool_id != null
+          ? `id:${delta.tool_id}`
           : `name:${delta.tool_name}`;
     if (seen.has(key)) {
       continue;
@@ -75,7 +78,7 @@ function computeAuthErrors(rawPackets: Packet[]): AuthError[] {
       turnIndex: packet.placement.turn_index,
       toolName: labels.get(callKey(packet.placement)) ?? delta.tool_name,
       toolId: delta.tool_id ?? null,
-      integrationId: delta.integration_id ?? null,
+      integrationId,
     });
   }
 

@@ -40,7 +40,25 @@ function authError(
 }
 
 describe("useAuthErrors", () => {
-  it("reports each tool without an ID once, keyed by its qualified name", () => {
+  it("reports one card for two tools of one MCP server", () => {
+    const packets = [
+      ...authError(0, "mcp__3__github__create_issue", "Create issue", null),
+      ...authError(1, "mcp__3__github__get_me", "Get me", null),
+    ];
+
+    const { result } = renderHook(() => useAuthErrors(packets));
+
+    expect(result.current).toEqual([
+      {
+        turnIndex: 0,
+        toolName: "Create issue",
+        toolId: null,
+        integrationId: 3,
+      },
+    ]);
+  });
+
+  it("reports each tool without an ID once, by the integration in its name", () => {
     const packets = [
       ...authError(0, "mcp__3__github__create_issue", "Create issue", null),
       ...authError(1, "mcp__3__github__create_issue", "Create issue", null),
@@ -54,13 +72,13 @@ describe("useAuthErrors", () => {
         turnIndex: 0,
         toolName: "Create issue",
         toolId: null,
-        integrationId: null,
+        integrationId: 3,
       },
       {
         turnIndex: 2,
         toolName: "New issue",
         toolId: null,
-        integrationId: null,
+        integrationId: 4,
       },
     ]);
   });
@@ -74,7 +92,7 @@ describe("useAuthErrors", () => {
     const { result } = renderHook(() => useAuthErrors(packets));
 
     expect(result.current).toEqual([
-      { turnIndex: 0, toolName: "Get user", toolId: 7, integrationId: null },
+      { turnIndex: 0, toolName: "Get user", toolId: 7, integrationId: 7 },
     ]);
   });
 
@@ -97,8 +115,8 @@ describe("useAuthErrors", () => {
     const { result } = renderHook(() => useAuthErrors(packets));
 
     expect(result.current).toEqual([
-      { turnIndex: 0, toolName: "Get user", toolId: 7, integrationId: null },
-      { turnIndex: 2, toolName: "Get user", toolId: 7, integrationId: null },
+      { turnIndex: 0, toolName: "Get user", toolId: 7, integrationId: 7 },
+      { turnIndex: 2, toolName: "Get user", toolId: 7, integrationId: 7 },
     ]);
   });
 
@@ -128,8 +146,8 @@ describe("useAuthErrors", () => {
     rerender();
 
     expect(result.current).toEqual([
-      { turnIndex: 0, toolName: "Get user", toolId: 7, integrationId: null },
-      { turnIndex: 2, toolName: "Get user", toolId: 7, integrationId: null },
+      { turnIndex: 0, toolName: "Get user", toolId: 7, integrationId: 7 },
+      { turnIndex: 2, toolName: "Get user", toolId: 7, integrationId: 7 },
     ]);
   });
 

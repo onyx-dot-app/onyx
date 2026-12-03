@@ -55,7 +55,8 @@ export function getAppTypeLogo(
 export function integrationLogo(
   presetId: string | null
 ): IconFunctionComponent | null {
-  return _BUILT_IN_LOGOS[appType(presetId)] ?? null;
+  const type = appType(presetId);
+  return type === "CUSTOM" ? null : getAppTypeLogo(type);
 }
 
 /** The integration a chat tool belongs to, read from the tool's qualified
@@ -64,6 +65,11 @@ export function integrationLogo(
 export function toolNameIntegrationId(toolName: string): number | null {
   const id = /^(?:mcp|custom|app)__(\d+)__/.exec(toolName)?.[1];
   return id === undefined ? null : Number(id);
+}
+
+/** Whether a qualified chat tool name is an MCP server's tool. */
+export function isMcpToolName(toolName: string): boolean {
+  return toolName.startsWith("mcp__");
 }
 
 // Keep in sync with backend Pydantic models in

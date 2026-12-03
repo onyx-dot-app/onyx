@@ -12,7 +12,7 @@ import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types"
 import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
 
 const mockIntegration: {
-  current: { preset_id: string | null; name?: string } | null;
+  current: { preset_id: string | null; name: string } | null;
 } = {
   current: null,
 };
@@ -56,9 +56,10 @@ function packets(
 
 function withData(
   responseType: string,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  toolName = "mcp__4__reports__get_meta_data"
 ): CustomToolPacket[] {
-  return packets(null, undefined, undefined, responseType).map((packet) =>
+  return packets(null, toolName, "get_meta_data", responseType).map((packet) =>
     packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
       ? ({ ...packet, obj: { ...packet.obj, data } } as CustomToolPacket)
       : packet
@@ -131,7 +132,7 @@ describe("CustomToolRenderer", () => {
   });
 
   test("a call of a preset integration shows the integration's logo", () => {
-    mockIntegration.current = { preset_id: "GITHUB" };
+    mockIntegration.current = { preset_id: "GITHUB", name: "GitHub" };
     expect(stepIcon()).toBe(SvgGitHub);
   });
 
@@ -143,10 +144,29 @@ describe("CustomToolRenderer", () => {
     ).toBeInTheDocument();
   });
 
+  test("an integration with a blank name keeps the tool's code span", () => {
+    mockIntegration.current = { preset_id: null, name: "  " };
+    renderStatus(null);
+    expect(screen.getByText("Executed get_meta_data")).toBeInTheDocument();
+  });
+
   test("a response shows without the envelope the backend sends it in", () => {
     renderPackets(withData("json", { tool_result: { plan: "team" } }));
     expect(screen.getByText("plan:")).toBeInTheDocument();
     expect(screen.queryByText(/tool_result/)).not.toBeInTheDocument();
+  });
+
+  test("an API tool's response keeps a field named like the envelope", () => {
+    renderPackets(
+      withData("json", { tool_result: "kept" }, "custom__4__get_meta_data")
+    );
+    expect(screen.getByText("tool_result:")).toBeInTheDocument();
+  });
+
+  test("a title drops the bidi controls of its names", () => {
+    mockIntegration.current = { preset_id: null, name: "Acme\u202e" };
+    renderStatus(null, "get", "get\u202e_meta");
+    expect(screen.getByText("Executed get_meta in Acme")).toBeInTheDocument();
   });
 
   test("a tool's own error shows as plain text", () => {
@@ -159,7 +179,7 @@ describe("CustomToolRenderer", () => {
 
   test("a call with no integration, or a custom one, keeps the tool icon", () => {
     expect(stepIcon()).toBe(STEP_ICONS.tool);
-    mockIntegration.current = { preset_id: null };
+    mockIntegration.current = { preset_id: null, name: "Reports API" };
     expect(stepIcon()).toBe(STEP_ICONS.tool);
   });
 

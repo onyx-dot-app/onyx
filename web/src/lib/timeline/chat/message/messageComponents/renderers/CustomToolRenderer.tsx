@@ -21,7 +21,12 @@ import { downloadFile } from "@/lib/download";
 import { openExternalLink } from "@/lib/search/utils";
 import { SvgDownload, SvgExternalLink } from "@opal/icons";
 import { STEP_ICONS } from "@/lib/timeline/icons";
-import { codeSpan, escapeMarkdown, markdown } from "@opal/utils";
+import {
+  codeSpan,
+  escapeMarkdown,
+  markdown,
+  stripBidiControls,
+} from "@opal/utils";
 import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
 import {
   flatFields,
@@ -32,7 +37,7 @@ import {
 } from "@/lib/timeline/chat/toolPayload";
 import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
 import { useToolIntegration } from "@/lib/integrations/hooks";
-import { integrationLogo } from "@/lib/integrations/registry";
+import { integrationLogo, isMcpToolName } from "@/lib/integrations/registry";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -138,7 +143,12 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     isComplete,
     notRun,
   } = constructCustomToolState(packets, t("customTool.fallbackName.label"));
-  const data = useMemo(() => toolOutput(rawData), [rawData]);
+  const toolFailed = responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE;
+  const fromMcp = qualifiedName !== undefined && isMcpToolName(qualifiedName);
+  const data = useMemo(
+    () => (fromMcp ? toolOutput(rawData, toolFailed) : rawData),
+    [rawData, toolFailed, fromMcp]
+  );
 
   useEffect(() => {
     if (isComplete) {
@@ -157,18 +167,19 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   const icon = logo ?? STEP_ICONS.tool;
 
   // The title names the tool and its integration. A tool with no known
-  // integration shows its name as a code span.
-  const integrationName = integration?.name ?? null;
-  const named = useMemo(
-    () =>
-      integrationName === null
-        ? codeSpan(toolName)
-        : tApproval("headline.singleAction", {
-            action: escapeMarkdown(toolName),
-            app: `**${escapeMarkdown(integrationName)}**`,
-          }),
-    [toolName, integrationName, tApproval]
-  );
+  // integration shows its name as a code span. Tools and integrations choose
+  // these names, so they show without bidi controls.
+  const integrationName =
+    stripBidiControls(integration?.name ?? "").trim() || null;
+  const named = useMemo(() => {
+    const name = stripBidiControls(toolName);
+    return integrationName === null
+      ? codeSpan(name)
+      : tApproval("headline.singleAction", {
+          action: escapeMarkdown(name),
+          app: `**${escapeMarkdown(integrationName)}**`,
+        });
+  }, [toolName, integrationName, tApproval]);
   // A stopped step keeps the running title. A done or failed one says how it
   // ended, the tool's own errors included.
   const status = markdown(
@@ -224,7 +235,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     [data]
   );
   const hasFiles = !error && !!fileIds && fileIds.length > 0;
-  const toolFailed = responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE;
   const argFields = useMemo(() => flatFields(toolArgs), [toolArgs]);
   const dataFields = useMemo(() => flatFields(data), [data]);
   const showArgs = !isEmptyPayload(toolArgs);

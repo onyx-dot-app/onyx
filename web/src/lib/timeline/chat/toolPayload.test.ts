@@ -72,17 +72,18 @@ describe("isEcho", () => {
 
 describe("toolOutput", () => {
   test("takes the output out of its one-key envelope", () => {
-    expect(toolOutput({ tool_result: [1, 2] })).toEqual([1, 2]);
-    expect(toolOutput({ error: "locked" })).toBe("locked");
+    expect(toolOutput({ tool_result: [1, 2] }, false)).toEqual([1, 2]);
+    expect(toolOutput({ error: "locked" }, true)).toBe("locked");
   });
 
   test("keeps any other payload", () => {
-    expect(toolOutput({ tool_result: 1, count: 2 })).toEqual({
+    expect(toolOutput({ tool_result: 1, count: 2 }, false)).toEqual({
       tool_result: 1,
       count: 2,
     });
-    expect(toolOutput({ result: 1 })).toEqual({ result: 1 });
-    expect(toolOutput("text")).toBe("text");
-    expect(toolOutput(undefined)).toBeUndefined();
+    expect(toolOutput({ error: "x" }, false)).toEqual({ error: "x" });
+    expect(toolOutput({ tool_result: 1 }, true)).toEqual({ tool_result: 1 });
+    expect(toolOutput("text", false)).toBe("text");
+    expect(toolOutput(undefined, false)).toBeUndefined();
   });
 });

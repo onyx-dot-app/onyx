@@ -32,18 +32,19 @@ export function flatFields(payload: JsonValue | undefined): ToolField[] | null {
   return fields;
 }
 
-/** A tool's own output, taken out of the one-key `tool_result` or `error`
- * object the backend sends it in. */
+/** An MCP tool's own output, taken out of the one-key object the backend
+ * sends it in: `error` for a failed call, `tool_result` for any other. An API
+ * tool's response has no such object, so pass only an MCP tool's payload. */
 export function toolOutput(
-  payload: JsonValue | undefined
+  payload: JsonValue | undefined,
+  failed: boolean
 ): JsonValue | undefined {
   if (!isJsonObject(payload)) return payload;
   const keys = Object.keys(payload);
-  const key = keys[0];
-  if (keys.length !== 1 || (key !== "tool_result" && key !== "error")) {
-    return payload;
-  }
-  return payload[key];
+  const envelope = failed ? "error" : "tool_result";
+  return keys.length === 1 && keys[0] === envelope
+    ? payload[envelope]
+    : payload;
 }
 
 /** Whether a payload shows nothing: no value, blank text, `{}` or `[]`. */
