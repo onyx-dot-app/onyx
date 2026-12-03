@@ -137,7 +137,6 @@ def test_the_upgrade_fills_the_owner_and_the_downgrade_drops_it(
                 )
             ).scalar_one()
             # "c": deleting the user deletes the artifact, as it does the chat.
-            # The upgrade adds the key NOT VALID, then validates it.
             delete_rule = tuple(
                 conn.execute(
                     text(
