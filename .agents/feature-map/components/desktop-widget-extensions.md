@@ -407,7 +407,7 @@ panel picks up the new session when the user returns.
   macOS, Windows and Linux and builds unsigned installers. On macOS,
   `desktop/README.md` describes the QA harness (`desktop/src-tauri/src/qa.rs`).
 - Widget: `cd widget && bun run type-check && bun run test` (tests in
-  `widget/tests/`, also run by `.github/workflows/pr-quality-checks.yml`). By hand, send a message, reload,
+  `widget/tests/`, run by the Widget unit tests job in `.github/workflows/pr-jest-tests.yml`). By hand, send a message, reload,
   and confirm the transcript returns.
 - Extension: by hand, select text on a page and confirm the panel opens with
   it as the prompt. Try `onyx <query>` in the address bar.
