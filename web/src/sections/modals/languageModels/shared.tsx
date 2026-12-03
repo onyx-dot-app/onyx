@@ -1050,13 +1050,14 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   children,
   description,
 }: ModalWrapperProps<T>) {
-  // The initial models include the provider's known models, so the form
-  // starts once they load.
+  // A saved model list is ready to edit before the catalog loads.
   const { isLoading: knownModelsLoading } =
     useWellKnownLLMProvider(providerName);
+  const waitingForModels =
+    knownModelsLoading && initialValues.model_configurations.length === 0;
   return (
     <Formik
-      key={knownModelsLoading ? "loading" : "ready"}
+      key={waitingForModels ? "loading" : "ready"}
       initialValues={initialValues}
       validationSchema={validationSchema}
       validateOnMount
@@ -1069,7 +1070,7 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
           onClose={onClose}
           description={description}
         >
-          {knownModelsLoading ? (
+          {waitingForModels ? (
             <Section padding={2}>
               <IconLoader />
             </Section>

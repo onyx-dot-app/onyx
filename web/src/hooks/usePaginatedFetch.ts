@@ -67,9 +67,10 @@ function usePaginatedFetch<T extends PaginatedType>({
   const currentPath = usePathname();
   const searchParams = useSearchParams();
 
-  const [currentPage, setCurrentPage] = useState(() =>
-    disableUrlSync ? 1 : parseInt(searchParams?.get("page") || "1", 10)
-  );
+  const [currentPage, setCurrentPage] = useState(() => {
+    const page = disableUrlSync ? 1 : Number(searchParams?.get("page"));
+    return Number.isSafeInteger(page) && page > 0 ? page : 1;
+  });
 
   // The total the last loaded batch reported, kept while the next one loads.
   const [totalItems, setTotalItems] = useState(0);
@@ -136,16 +137,29 @@ function usePaginatedFetch<T extends PaginatedType>({
   );
   useSWR<PaginatedApiResponse<T>>(batchUrl(0), fetchBatch);
 
-  const pageData = useMemo(() => {
-    if (batch === undefined) return undefined;
-    const startIndex = batchPageNum * itemsPerPage;
-    return batch.items.slice(startIndex, startIndex + itemsPerPage);
-  }, [batch, batchPageNum, itemsPerPage]);
-  // The last loaded page stays shown while the next one loads.
-  const [currentPageData, setCurrentPageData] = useState<T[] | null>(null);
-  if (pageData !== undefined && pageData !== currentPageData) {
-    setCurrentPageData(pageData);
+  // Keep the last loaded page while SWR fetches the next batch.
+  const [loadedPage, setLoadedPage] = useState<{
+    batch: PaginatedApiResponse<T>;
+    start: number;
+    size: number;
+  } | null>(null);
+  const start = batchPageNum * itemsPerPage;
+  if (
+    batch !== undefined &&
+    (loadedPage?.batch !== batch ||
+      loadedPage.start !== start ||
+      loadedPage.size !== itemsPerPage)
+  ) {
+    setLoadedPage({ batch, start, size: itemsPerPage });
   }
+  const currentPageData = useMemo(
+    () =>
+      loadedPage?.batch.items.slice(
+        loadedPage.start,
+        loadedPage.start + loadedPage.size
+      ) ?? null,
+    [loadedPage]
+  );
 
   const totalPages =
     totalItems === 0 ? 1 : Math.ceil(totalItems / itemsPerPage);

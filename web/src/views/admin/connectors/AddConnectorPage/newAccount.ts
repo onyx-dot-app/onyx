@@ -1,4 +1,4 @@
-import { getIn } from "formik";
+import { getIn, prepareDataForValidation } from "formik";
 import type { ValidSources } from "@/lib/connectors/types/source";
 import type {
   CredentialSpec,
@@ -44,7 +44,11 @@ export const SAVED_ACCOUNT_KEY_FIELD = "saved_account_key";
 export function newAccountKeyOf(
   values: Readonly<Record<string, unknown>>
 ): string {
-  return JSON.stringify(values[NEW_ACCOUNT_FIELD] ?? null);
+  // Formik converts empty strings to undefined before schema validation.
+  const account = prepareDataForValidation({
+    [NEW_ACCOUNT_FIELD]: values[NEW_ACCOUNT_FIELD],
+  });
+  return JSON.stringify(account[NEW_ACCOUNT_FIELD] ?? null);
 }
 
 /** The new account's display name, kept apart from its credential values. */
