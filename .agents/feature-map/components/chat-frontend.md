@@ -227,7 +227,7 @@
   as checkboxes; the user toggles any of them and can also write in Other.
   The record joins several chosen options as a list. The record is a closed
   timeline step titled "Answered N questions", or with the outcome when the
-  card has no answers; it opens onto each question and its answer. The user submits on the last page,
+  card has no answers (a cancelled or closed question shows as a stopped step, with the stop icon); it opens onto each question and its answer. The user submits on the last page,
   where Submit replaces Next. Submit stays disabled, with a hint that
   names the unanswered questions, until each question has an answer.
   Waiting cards show in their own region after the approval

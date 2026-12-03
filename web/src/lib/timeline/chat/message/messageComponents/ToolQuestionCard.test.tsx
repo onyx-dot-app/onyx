@@ -6,6 +6,7 @@ import {
   waitFor,
 } from "@tests/setup/test-utils";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
+import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import {
   PENDING_QUESTION,
@@ -540,22 +541,41 @@ describe("record", () => {
     expect(screen.getByText("Docs (and the README)")).toBeVisible();
   });
 
+  function iconMarkup(Icon: (typeof STEP_ICONS)[keyof typeof STEP_ICONS]) {
+    const view = render(<Icon />);
+    const markup = view.container.querySelector("svg")?.innerHTML;
+    view.unmount();
+    return markup;
+  }
+
   test.each([
     [
       "answered in the chat",
       { kind: "answered", answers: null, message: "Only the docs" },
       "Answered in the chat",
+      STEP_ICONS.request,
     ],
-    ["cancelled", { kind: "cancelled" }, "Not answered"],
-    ["closed", { kind: "closed" }, "No longer waiting"],
-  ] satisfies [string, ToolQuestionStatus, string][])(
+    ["cancelled", { kind: "cancelled" }, "Not answered", STEP_ICONS.stopped],
+    ["closed", { kind: "closed" }, "No longer waiting", STEP_ICONS.stopped],
+  ] satisfies [
+    string,
+    ToolQuestionStatus,
+    string,
+    (typeof STEP_ICONS)[keyof typeof STEP_ICONS],
+  ][])(
     "a question %s is a step titled with its outcome that opens onto the question",
-    async (_, status, outcome) => {
+    async (_, status, outcome, icon) => {
       const user = setupUser();
+      const expectedIcon = iconMarkup(icon);
       renderRecord(status);
 
       expect(screen.getByRole("status")).toHaveTextContent(outcome);
       const toggle = screen.getByRole("button", { name: `Expand ${outcome}` });
+      // Only an answered question shows the question icon of a done step.
+      expect(expectedIcon).toBeTruthy();
+      expect(
+        screen.getByTestId("tool-question-card").querySelector("svg")?.innerHTML
+      ).toBe(expectedIcon);
       await user.click(toggle);
       expect(screen.getByText("Which files should I change?")).toBeVisible();
     }
