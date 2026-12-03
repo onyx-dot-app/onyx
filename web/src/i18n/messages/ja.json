@@ -12862,6 +12862,27 @@
       "toolApproval": {
         "agentRequest": "{agent} が {tool} を実行しようとしています"
       },
+      "toolConnect": {
+        "refresh": {
+          "error": "接続を確認できませんでした。",
+          "retry": "再試行"
+        },
+        "continue": {
+          "label": "続行"
+        },
+        "card": {
+          "title": "続行するには {name} を接続してください",
+          "description": "接続すると応答が続行されます。"
+        },
+        "notNow": {
+          "label": "今はしない"
+        },
+        "step": {
+          "waiting": "{name} の接続を待っています",
+          "connected": "{name} を接続しました",
+          "notConnected": "{name} は接続されませんでした"
+        }
+      },
       "toolQuestion": {
         "header": "{count, plural, =1 {エージェントから質問があります} other {エージェントから # 件の質問があります}}",
         "other": {

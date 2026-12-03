@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import JsonValue
 
-from onyx.agents.tools import ToolInvocation
+from onyx.agents.tools import PendingToolInput, ToolInvocation
 from onyx.db.enums import MCPTransport
 from onyx.integrations.call_credentials import (
     credentials_near_expiry,
@@ -13,6 +13,7 @@ from onyx.integrations.call_credentials import (
     mcp_oauth_provider,
     resolve_fresh_call_credentials,
 )
+from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.models import CallCredentials
 from onyx.llm.cancellation import AgentCancelled
@@ -46,6 +47,10 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.api_app.connect_tool import (
+    ask_to_connect_or,
+    card_can_connect,
+)
 from onyx.tools.tool_implementations.http_request import failed_tool_result
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
@@ -140,6 +145,7 @@ class MCPTool(Tool):
         self._credentials = credentials
         self._oauth_server = oauth_server
         self._additional_headers = additional_headers or {}
+        self._awaits_reconnect = False
 
         self._mcp_tool_name = tool_name
         self._name = normalize_external_tool_name(
@@ -211,7 +217,28 @@ class MCPTool(Tool):
             is_error=True,
         )
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _sign_in_failed(
+        self, failure: ToolResult, invocation: ToolInvocation, context: ToolContext
+    ) -> ToolResult | PendingToolInput:
+        """A call that could not sign in waits for the user to connect again,
+        when the sign-in is the user's own."""
+        outcome = ask_to_connect_or(
+            failure,
+            context=context,
+            call_id=invocation.call_id,
+            integration_id=self._integration_id,
+            integration_name=self._integration_name,
+            user_can_connect=self._credentials.connection_user_id is not None
+            and card_can_connect(self._credentials.auth_method),
+        )
+        # A run that takes the answer without a park keeps this tool, so its
+        # next call reads the user's new sign-in.
+        self._awaits_reconnect = outcome is not failure
+        return outcome
+
+    def _run(
+        self, invocation: ToolInvocation, context: ToolContext
+    ) -> ToolResult | PendingToolInput:
         """Check credentials, call the server, and report tool or authentication errors."""
         _start = time.monotonic()
         _server = self._integration_name
@@ -233,8 +260,10 @@ class MCPTool(Tool):
                 )
             # The OAuth provider sends the stored token, which can be newer
             # than the construction credential.
-            if self._oauth_server is not None or credentials_near_expiry(
-                self._credentials
+            if (
+                self._oauth_server is not None
+                or self._awaits_reconnect
+                or credentials_near_expiry(self._credentials)
             ):
                 resolved = resolve_fresh_call_credentials(
                     self._credentials, self._acting_user_id
@@ -246,14 +275,19 @@ class MCPTool(Tool):
                         resolved.code.value,
                     )
                     outcome = MCPToolCallStatus.AUTH_ERROR
-                    return failed_tool_result(
+                    failure = failed_tool_result(
                         tool_name=self._name,
                         integration_id=self._integration_id,
                         message=f"The {self._name} tool from "
                         f"{self._integration_name} cannot run: {resolved.reason}",
                         is_auth_error=True,
                     )
+                    # A sign-in that is not set up needs an admin, not the user.
+                    if resolved.code is ConnectionState.NOT_SET_UP:
+                        return failure
+                    return self._sign_in_failed(failure, invocation, context)
                 self._credentials = resolved
+                self._awaits_reconnect = False
             credentials = self._credentials
             headers = merge_mcp_headers(request_headers, credentials.headers)
             auth = (
@@ -306,11 +340,14 @@ class MCPTool(Tool):
                 if isinstance(e, MCPReauthenticationRequired)
                 else None
             )
+            # Only a sign-in that is now marked rejected can be fixed by the
+            # user's reconnect, so only that failure waits for one.
+            rejected = False
             if credentials is not None and (
                 has_unauthorized_response(e) or rejected_token_fingerprint is not None
             ):
                 try:
-                    mark_credential_rejected(
+                    rejected = mark_credential_rejected(
                         credentials,
                         rejected_token_fingerprint=rejected_token_fingerprint,
                     )
@@ -335,7 +372,7 @@ class MCPTool(Tool):
 
             if is_auth_error:
                 outcome = MCPToolCallStatus.AUTH_ERROR
-                return failed_tool_result(
+                failure = failed_tool_result(
                     tool_name=self._name,
                     integration_id=self._integration_id,
                     message=f"Authentication failed for the {self._name} tool "
@@ -345,6 +382,9 @@ class MCPTool(Tool):
                     status_code=status_code,
                     is_auth_error=True,
                 )
+                if not rejected:
+                    return failure
+                return self._sign_in_failed(failure, invocation, context)
             if is_unreachable_error(e):
                 return failed_tool_result(
                     tool_name=self._name,

@@ -13,7 +13,10 @@ import {
 import { getConfiguredSources } from "@/lib/connectors/utils";
 import type { OnSubmitProps } from "@/hooks/useChatController";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { PacketType } from "@/app/app/services/streamingModels";
+import {
+  PacketType,
+  type ToolQuestionAnswer,
+} from "@/app/app/services/streamingModels";
 import { SUBMIT_MESSAGE_TYPES } from "@/lib/extension/constants";
 import { useAvailableSources } from "@/lib/connectors/hooks";
 import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
@@ -405,6 +408,39 @@ export function useToolApprovalDecision(
       if (sessionId !== null) await follow.continued(sessionId, continuation);
     },
     [approvalId, follow]
+  );
+}
+
+/** Sends a card's answers to a question request and follows the response
+ * that they continue. A request that no longer waits shows as closed. */
+export function useToolQuestionAnswers(
+  questionRequestId: string
+): (answers: ToolQuestionAnswer[]) => Promise<void> {
+  const follow = useFollowUserInput();
+  return useCallback(
+    async (answers: ToolQuestionAnswer[]) => {
+      const { recordAnswer } = useToolRequestUi.getState();
+      const sessionId = useChatSessionStore.getState().currentSessionId;
+      let continuation: ChatStream | null;
+      try {
+        const response = await postQuestionAnswers(questionRequestId, {
+          answers,
+        });
+        continuation = response.continuation;
+        recordAnswer(questionRequestId, {
+          kind: "answered",
+          answers,
+          message: null,
+        });
+      } catch (cause) {
+        if (!isClosedRequestError(cause)) throw cause;
+        recordAnswer(questionRequestId, { kind: "closed" });
+        if (sessionId !== null) await follow.refused(sessionId);
+        return;
+      }
+      if (sessionId !== null) await follow.continued(sessionId, continuation);
+    },
+    [questionRequestId, follow]
   );
 }
 
