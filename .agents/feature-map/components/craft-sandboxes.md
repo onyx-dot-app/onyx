@@ -390,7 +390,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `availability.nodes_accepting_new_sandboxes` returns plus
   `SANDBOX_FAIR_USE_CONTAINER_CAPACITY`; a node with no cap or an unset
   container capacity makes it unknown, which does not enforce the share. It
-  takes no cluster lock, so concurrent starts can overshoot it a little.
+  takes no cluster lock, so concurrent starts can overshoot it a little; it
+  drops another tenant's stopped member only under that tenant's lock.
   A refused start raises `SandboxBusyError`, a `HarnessSandboxError` whose
   message names the plan limit; nothing running is stopped. Under the tenant
   lock, a check drops the tenant's members (tenant set; non-paying set in

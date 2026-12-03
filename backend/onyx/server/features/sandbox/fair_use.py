@@ -248,8 +248,27 @@ def _running_non_paying_sandboxes(
         if liveness.running(tenant_id, UUID(sandbox_id)):
             count += 1
         else:
-            shared_cache.set_remove(_NON_PAYING_SET_KEY, raw)
+            _drop_other_tenant_member(shared_cache, raw, tenant_id, UUID(sandbox_id))
     return count
+
+
+def _drop_other_tenant_member(
+    shared_cache: CacheBackend, raw: bytes, tenant_id: str, sandbox_id: UUID
+) -> None:
+    """Drop another tenant's stopped member under that tenant's lock, after a
+    second look: a start of that sandbox records it under the same lock, so
+    the drop never erases a new start. A held lock skips the drop; that
+    tenant's own check drops it later."""
+    tenant_cache = get_cache_backend(tenant_id=tenant_id)
+    lock = tenant_cache.lock(_TENANT_LOCK, timeout=_LOCK_LEASE_SECONDS)
+    if not lock.acquire(blocking=False):
+        return
+    try:
+        fresh = _Liveness(shared_cache, int(time.time()))
+        if not fresh.running(tenant_id, sandbox_id):
+            shared_cache.set_remove(_NON_PAYING_SET_KEY, raw)
+    finally:
+        _release(lock)
 
 
 def _release(lock: CacheLock) -> None:

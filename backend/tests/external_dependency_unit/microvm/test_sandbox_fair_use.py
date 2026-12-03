@@ -295,6 +295,39 @@ def test_non_paying_cluster_share(
     _start(trials[3])
 
 
+def test_the_share_drops_another_tenants_member_only_under_its_lock(
+    plans: SetPlan,
+    new_tenant: NewTenant,
+    add_node: AddNode,
+    shared_cache: CacheBackend,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A share check never erases a member that a start of that tenant may be
+    recording: it drops another tenant's stopped member only under that
+    tenant's lock."""
+    monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT", 30.0)
+    _full_node(add_node, shared_cache, monkeypatch, max_vms=100)
+    restarting, checking = new_tenant(), new_tenant()
+    plans(restarting, NON_PAYING)
+    plans(checking, NON_PAYING)
+    stopped = _start(restarting)
+    _stop(restarting, stopped)
+    member = f"{restarting}/{stopped}"
+
+    # The restarting tenant's start holds its lock while it records the start.
+    held = get_cache_backend(tenant_id=restarting).lock(
+        fair_use._TENANT_LOCK, timeout=30
+    )
+    assert held.acquire(blocking_timeout=1)
+    try:
+        _start(checking)
+        assert shared_cache.set_contains(fair_use._NON_PAYING_SET_KEY, member)
+    finally:
+        held.release()
+    _start(checking)
+    assert not shared_cache.set_contains(fair_use._NON_PAYING_SET_KEY, member)
+
+
 def test_capacity_counts_accepting_nodes_and_a_node_without_a_cap_is_unknown(
     plans: SetPlan,  # noqa: ARG001
     add_node: AddNode,
