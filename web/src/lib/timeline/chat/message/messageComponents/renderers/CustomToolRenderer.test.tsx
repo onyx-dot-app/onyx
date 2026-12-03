@@ -11,7 +11,9 @@ import { STEP_ICONS } from "@/lib/timeline/icons";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
 
-const mockIntegration: { current: { preset_id: string | null } | null } = {
+const mockIntegration: {
+  current: { preset_id: string | null; name?: string } | null;
+} = {
   current: null,
 };
 
@@ -50,6 +52,17 @@ function packets(
     },
     { placement, obj: { type: PacketType.SECTION_END } },
   ] as CustomToolPacket[];
+}
+
+function withData(
+  responseType: string,
+  data: Record<string, unknown>
+): CustomToolPacket[] {
+  return packets(null, undefined, undefined, responseType).map((packet) =>
+    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+      ? ({ ...packet, obj: { ...packet.obj, data } } as CustomToolPacket)
+      : packet
+  );
 }
 
 function renderStatus(
@@ -120,6 +133,28 @@ describe("CustomToolRenderer", () => {
   test("a call of a preset integration shows the integration's logo", () => {
     mockIntegration.current = { preset_id: "GITHUB" };
     expect(stepIcon()).toBe(SvgGitHub);
+  });
+
+  test("a call of an integration names it in the title, with no code span", () => {
+    mockIntegration.current = { preset_id: null, name: "Acme *Tracker*" };
+    renderStatus(null);
+    expect(
+      screen.getByText("Executed get_meta_data in Acme *Tracker*")
+    ).toBeInTheDocument();
+  });
+
+  test("a response shows without the envelope the backend sends it in", () => {
+    renderPackets(withData("json", { tool_result: { plan: "team" } }));
+    expect(screen.getByText("plan:")).toBeInTheDocument();
+    expect(screen.queryByText(/tool_result/)).not.toBeInTheDocument();
+  });
+
+  test("a tool's own error shows as plain text", () => {
+    renderPackets(
+      withData(CUSTOM_TOOL_ERROR_RESPONSE_TYPE, { error: "Issue 3 is locked" })
+    );
+    expect(screen.getByText("Issue 3 is locked")).toBeInTheDocument();
+    expect(screen.queryByText("error:")).not.toBeInTheDocument();
   });
 
   test("a call with no integration, or a custom one, keeps the tool icon", () => {

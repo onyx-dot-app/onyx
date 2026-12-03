@@ -58,6 +58,14 @@ export function integrationLogo(
   return _BUILT_IN_LOGOS[appType(presetId)] ?? null;
 }
 
+/** The integration a chat tool belongs to, read from the tool's qualified
+ * name (`mcp__<id>__`, `custom__<id>__` or `app__<id>__`). Saved chats keep
+ * these names. Null for any other tool. */
+export function toolNameIntegrationId(toolName: string): number | null {
+  const id = /^(?:mcp|custom|app)__(\d+)__/.exec(toolName)?.[1];
+  return id === undefined ? null : Number(id);
+}
+
 // Keep in sync with backend Pydantic models in
 // `backend/onyx/external_apps/models.py`.
 

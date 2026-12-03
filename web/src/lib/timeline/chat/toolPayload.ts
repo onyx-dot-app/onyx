@@ -32,6 +32,20 @@ export function flatFields(payload: JsonValue | undefined): ToolField[] | null {
   return fields;
 }
 
+/** A tool's own output, taken out of the one-key `tool_result` or `error`
+ * object the backend sends it in. */
+export function toolOutput(
+  payload: JsonValue | undefined
+): JsonValue | undefined {
+  if (!isJsonObject(payload)) return payload;
+  const keys = Object.keys(payload);
+  const key = keys[0];
+  if (keys.length !== 1 || (key !== "tool_result" && key !== "error")) {
+    return payload;
+  }
+  return payload[key];
+}
+
 /** Whether a payload shows nothing: no value, blank text, `{}` or `[]`. */
 export function isEmptyPayload(payload: JsonValue | undefined): boolean {
   if (payload === null || payload === undefined) return true;
