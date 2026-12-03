@@ -10332,7 +10332,8 @@
           "oauth2": "OAuth",
           "apiKey": "Clave de API",
           "onyxLogin": "Inicio de sesión de Onyx",
-          "managed": "Administrado por Onyx"
+          "managed": "Administrado por Onyx",
+          "clientCredentials": "Credenciales de cliente (máquina a máquina)"
         },
         "header": {
           "name": {
@@ -10367,11 +10368,15 @@
           "clientSecret": "Secreto de cliente",
           "clientSecretPlaceholder": "Agrega el secreto de cliente",
           "clientSecretSaved": "Guardado. Introduce un secreto nuevo para reemplazarlo.",
+          "clientSecretError": "Añade el secreto del cliente.",
           "scopes": {
             "title": "Ámbitos",
             "description": "Separa los ámbitos con espacios.",
             "placeholder": "Por ejemplo: read write"
           }
+        },
+        "clientCredentials": {
+          "description": "Onyx obtiene su propio token de acceso de la URL del token con el ID y el secreto del cliente, y lo renueva antes de que caduque. Nadie inicia sesión."
         }
       },
       "detail": {
@@ -10432,7 +10437,8 @@
           },
           "signIn": {
             "title": "Inicio de sesión",
-            "description": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, cada usuario debe volver a conectarse."
+            "description": "Si cambias el método de inicio de sesión, el cliente, las URL o los ámbitos, cada usuario debe volver a conectarse.",
+            "clientCredentialsDescription": "Cuando guardas un cambio en la configuración de inicio de sesión, Onyx obtiene un token nuevo. Los usuarios no necesitan conectarse."
           },
           "alwaysAllow": {
             "title": "Los usuarios pueden guardar «Permitir siempre»",
@@ -10449,7 +10455,8 @@
             "disconnect": "Desconectar",
             "connected": "Se conectó la cuenta de la organización.",
             "disconnected": "Se desconectó la cuenta de la organización.",
-            "failed": "No se pudo cambiar la conexión de la organización."
+            "failed": "No se pudo cambiar la conexión de la organización.",
+            "newToken": "Obtener un token nuevo"
           },
           "preset": {
             "title": "Configuración de la cuenta",

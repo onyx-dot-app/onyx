@@ -10332,7 +10332,8 @@
           "oauth2": "OAuth",
           "apiKey": "API 密钥",
           "onyxLogin": "Onyx 登录",
-          "managed": "由 Onyx 管理"
+          "managed": "由 Onyx 管理",
+          "clientCredentials": "客户端凭据（机器对机器）"
         },
         "header": {
           "name": {
@@ -10367,11 +10368,15 @@
           "clientSecret": "客户端密钥",
           "clientSecretPlaceholder": "添加客户端密钥",
           "clientSecretSaved": "已保存。输入新密钥可替换它。",
+          "clientSecretError": "请添加客户端密钥。",
           "scopes": {
             "title": "权限范围",
             "description": "用空格分隔各个权限范围。",
             "placeholder": "例如：read write"
           }
+        },
+        "clientCredentials": {
+          "description": "Onyx 使用客户端 ID 和密钥从令牌 URL 获取自己的访问令牌，并在过期前续订。无需任何人登录。"
         }
       },
       "detail": {
@@ -10432,7 +10437,8 @@
           },
           "signIn": {
             "title": "登录",
-            "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。"
+            "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。",
+            "clientCredentialsDescription": "保存登录设置的更改后，Onyx 会获取新的令牌。用户无需连接。"
           },
           "alwaysAllow": {
             "title": "用户可保存“始终允许”",
@@ -10449,7 +10455,8 @@
             "disconnect": "断开连接",
             "connected": "已连接组织账户。",
             "disconnected": "已断开组织账户。",
-            "failed": "无法更改组织连接。"
+            "failed": "无法更改组织连接。",
+            "newToken": "获取新令牌"
           },
           "preset": {
             "title": "账户设置",

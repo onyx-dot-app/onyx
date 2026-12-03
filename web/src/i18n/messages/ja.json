@@ -10332,7 +10332,8 @@
           "oauth2": "OAuth",
           "apiKey": "API キー",
           "onyxLogin": "Onyx ログイン",
-          "managed": "Onyx が管理"
+          "managed": "Onyx が管理",
+          "clientCredentials": "クライアント資格情報（マシン間）"
         },
         "header": {
           "name": {
@@ -10367,11 +10368,15 @@
           "clientSecret": "クライアントシークレット",
           "clientSecretPlaceholder": "クライアントシークレットを入力",
           "clientSecretSaved": "保存済みです。置き換えるには新しいシークレットを入力してください。",
+          "clientSecretError": "クライアントシークレットを入力してください。",
           "scopes": {
             "title": "スコープ",
             "description": "スコープはスペースで区切ります。",
             "placeholder": "例: read write"
           }
+        },
+        "clientCredentials": {
+          "description": "Onyx はクライアント ID とシークレットを使ってトークン URL から自身のアクセストークンを取得し、期限切れの前に更新します。ユーザーのサインインは不要です。"
         }
       },
       "detail": {
@@ -10432,7 +10437,8 @@
           },
           "signIn": {
             "title": "ログイン",
-            "description": "ログイン方法、クライアント、URL、スコープを変更すると、各ユーザーは再接続する必要があります。"
+            "description": "ログイン方法、クライアント、URL、スコープを変更すると、各ユーザーは再接続する必要があります。",
+            "clientCredentialsDescription": "ログイン設定の変更を保存すると、Onyx は新しいトークンを取得します。ユーザーが接続する必要はありません。"
           },
           "alwaysAllow": {
             "title": "ユーザーによる「常に許可」の保存",
@@ -10449,7 +10455,8 @@
             "disconnect": "接続を解除",
             "connected": "組織アカウントを接続しました。",
             "disconnected": "組織アカウントの接続を解除しました。",
-            "failed": "組織の接続を変更できませんでした。"
+            "failed": "組織の接続を変更できませんでした。",
+            "newToken": "新しいトークンを取得"
           },
           "preset": {
             "title": "アカウント設定",

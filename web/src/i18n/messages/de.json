@@ -10332,7 +10332,8 @@
           "oauth2": "OAuth",
           "apiKey": "API-Schlüssel",
           "onyxLogin": "Onyx-Anmeldung",
-          "managed": "Von Onyx verwaltet"
+          "managed": "Von Onyx verwaltet",
+          "clientCredentials": "Client-Anmeldedaten (Maschine zu Maschine)"
         },
         "header": {
           "name": {
@@ -10367,11 +10368,15 @@
           "clientSecret": "Client-Secret",
           "clientSecretPlaceholder": "Client-Secret eingeben",
           "clientSecretSaved": "Gespeichert. Geben Sie ein neues Secret ein, um es zu ersetzen.",
+          "clientSecretError": "Geben Sie das Client-Secret ein.",
           "scopes": {
             "title": "Scopes",
             "description": "Trennen Sie Scopes durch Leerzeichen.",
             "placeholder": "Zum Beispiel: read write"
           }
+        },
+        "clientCredentials": {
+          "description": "Onyx holt sich mit Client-ID und Secret selbst ein Zugriffstoken von der Token-URL und erneuert es vor Ablauf. Niemand meldet sich an."
         }
       },
       "detail": {
@@ -10432,7 +10437,8 @@
           },
           "signIn": {
             "title": "Anmeldung",
-            "description": "Wenn Sie die Anmeldemethode, den Client, die URLs oder die Scopes ändern, muss sich jeder Nutzer neu verbinden."
+            "description": "Wenn Sie die Anmeldemethode, den Client, die URLs oder die Scopes ändern, muss sich jeder Nutzer neu verbinden.",
+            "clientCredentialsDescription": "Wenn Sie eine Änderung an den Anmeldeeinstellungen speichern, holt Onyx ein neues Token. Nutzer müssen sich nicht verbinden."
           },
           "alwaysAllow": {
             "title": "Nutzer dürfen „Immer erlauben“ speichern",
@@ -10449,7 +10455,8 @@
             "disconnect": "Trennen",
             "connected": "Das Organisationskonto wurde verbunden.",
             "disconnected": "Das Organisationskonto wurde getrennt.",
-            "failed": "Die Organisationsverbindung konnte nicht geändert werden."
+            "failed": "Die Organisationsverbindung konnte nicht geändert werden.",
+            "newToken": "Neues Token abrufen"
           },
           "preset": {
             "title": "Kontoeinstellungen",

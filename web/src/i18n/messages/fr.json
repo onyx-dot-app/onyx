@@ -10332,7 +10332,8 @@
           "oauth2": "OAuth",
           "apiKey": "Clé API",
           "onyxLogin": "Connexion Onyx",
-          "managed": "Géré par Onyx"
+          "managed": "Géré par Onyx",
+          "clientCredentials": "Identifiants client (machine à machine)"
         },
         "header": {
           "name": {
@@ -10367,11 +10368,15 @@
           "clientSecret": "Secret client",
           "clientSecretPlaceholder": "Saisir le secret client",
           "clientSecretSaved": "Enregistré. Saisissez un nouveau secret pour le remplacer.",
+          "clientSecretError": "Ajoutez le secret du client.",
           "scopes": {
             "title": "Portées",
             "description": "Séparez les portées par des espaces.",
             "placeholder": "Par exemple : read write"
           }
+        },
+        "clientCredentials": {
+          "description": "Onyx obtient son propre jeton d'accès auprès de l'URL du jeton avec l'ID et le secret du client, et le renouvelle avant son expiration. Personne ne se connecte."
         }
       },
       "detail": {
@@ -10432,7 +10437,8 @@
           },
           "signIn": {
             "title": "Connexion",
-            "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter."
+            "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter.",
+            "clientCredentialsDescription": "Lorsque vous enregistrez une modification des paramètres de connexion, Onyx obtient un nouveau jeton. Les utilisateurs n'ont pas besoin de se connecter."
           },
           "alwaysAllow": {
             "title": "Les utilisateurs peuvent enregistrer « Toujours autoriser »",
@@ -10449,7 +10455,8 @@
             "disconnect": "Déconnecter",
             "connected": "Le compte de l’organisation a été connecté.",
             "disconnected": "Le compte de l’organisation a été déconnecté.",
-            "failed": "Impossible de modifier la connexion de l’organisation."
+            "failed": "Impossible de modifier la connexion de l’organisation.",
+            "newToken": "Obtenir un nouveau jeton"
           },
           "preset": {
             "title": "Paramètres du compte",

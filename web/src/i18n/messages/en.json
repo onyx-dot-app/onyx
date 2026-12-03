@@ -10332,7 +10332,8 @@
           "oauth2": "OAuth",
           "apiKey": "API key",
           "onyxLogin": "Onyx login",
-          "managed": "Managed by Onyx"
+          "managed": "Managed by Onyx",
+          "clientCredentials": "Client credentials (machine to machine)"
         },
         "header": {
           "name": {
@@ -10367,11 +10368,15 @@
           "clientSecret": "Client Secret",
           "clientSecretPlaceholder": "Add the client secret",
           "clientSecretSaved": "Saved. Enter a new secret to replace it.",
+          "clientSecretError": "Add the client secret.",
           "scopes": {
             "title": "Scopes",
             "description": "Separate scopes with spaces.",
             "placeholder": "For example: read write"
           }
+        },
+        "clientCredentials": {
+          "description": "Onyx gets its own access token from the token URL with the client ID and secret, and renews it before it expires. No one signs in."
         }
       },
       "detail": {
@@ -10432,7 +10437,8 @@
           },
           "signIn": {
             "title": "Sign-in",
-            "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again."
+            "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
+            "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect."
           },
           "alwaysAllow": {
             "title": "Users Can Save Always Allow",
@@ -10449,7 +10455,8 @@
             "disconnect": "Disconnect",
             "connected": "Connected the organization account.",
             "disconnected": "Disconnected the organization account.",
-            "failed": "Could not change the organization connection."
+            "failed": "Could not change the organization connection.",
+            "newToken": "Get new token"
           },
           "preset": {
             "title": "Account settings",
