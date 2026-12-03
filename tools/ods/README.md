@@ -1216,7 +1216,7 @@ ODS skips approved, closed, and merged PRs. It also skips PRs you already approv
 Use `--stack` or `-s` to approve a full PR stack from one PR number, for example `ods stamp -s 18880`.
 ODS follows the base branches down to the PR that targets the default branch.
 It then adds every open PR whose base is the branch of a PR in the stack, including fork PRs.
-If two open PRs use the same branch below the given PR, ODS stops with an error.
+ODS stops with an error before any approval if two open PRs use the same branch below the given PR, or if more than 100 open PRs use one stack branch as their base.
 It prints the stack and approves the PRs from the bottom up. The same author and approval checks apply to each PR.
 
 ### `run-ci` - Run CI on Fork PRs

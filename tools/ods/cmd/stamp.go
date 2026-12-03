@@ -85,7 +85,10 @@ type stampStackPR struct {
 	IsCrossRepository        bool
 }
 
-const stampStackFields = "number,baseRefName,headRefName,isCrossRepository"
+const (
+	stampStackFields    = "number,baseRefName,headRefName,isCrossRepository"
+	stampStackListLimit = 100
+)
 
 // stampStacks replaces each PR with its stack and drops repeats.
 func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]string, error) {
@@ -170,13 +173,17 @@ func stampStack(cmd *cobra.Command, repoName, defaultBranch, number string) ([]s
 }
 
 func stampOpenPRs(cmd *cobra.Command, repo, filter, branch string) ([]stampStackPR, error) {
-	out, err := stampGH(cmd, "pr", "list", "--repo", repo, "--state", "open", filter, branch, "--limit", "100", "--json", stampStackFields)
+	out, err := stampGH(cmd, "pr", "list", "--repo", repo, "--state", "open", filter, branch,
+		"--limit", strconv.Itoa(stampStackListLimit+1), "--json", stampStackFields)
 	if err != nil {
 		return nil, fmt.Errorf("list open PRs in %s with %s %s: %w", repo, filter, branch, err)
 	}
 	var prs []stampStackPR
 	if err := json.Unmarshal(out, &prs); err != nil {
 		return nil, fmt.Errorf("read open PRs in %s with %s %s: %w", repo, filter, branch, err)
+	}
+	if len(prs) > stampStackListLimit {
+		return nil, fmt.Errorf("more than %d open PRs in %s use %s %s", stampStackListLimit, repo, filter, branch)
 	}
 	return prs, nil
 }

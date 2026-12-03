@@ -176,19 +176,33 @@ func TestStampStackApprovesWholeStack(t *testing.T) {
 	}
 }
 
-func TestStampStackRejectsAmbiguousParent(t *testing.T) {
-	calls := gitrelFakeGH(t, `
+func TestStampStackStopsOnIncompleteStack(t *testing.T) {
+	var manyChildren []string
+	for n := 10; n <= 10+stampStackListLimit; n++ {
+		manyChildren = append(manyChildren, fmt.Sprintf(`{"number":%d,"baseRefName":"b3","headRefName":"c%d"}`, n, n))
+	}
+	for _, tc := range []struct {
+		name, gh, want string
+	}{
+		{"ambiguous parent", `*"--head b2 "*) echo '[{"number":1,"baseRefName":"main","headRefName":"b2"},{"number":2,"baseRefName":"main","headRefName":"b2"}]' ;;`, "2 open PRs use b2"},
+		{"too many children", `*"--head b2 "*) echo '[]' ;;
+*"--base b3 "*) echo '[` + strings.Join(manyChildren, ",") + `]' ;;`, "more than 100 open PRs"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := gitrelFakeGH(t, `
 "repo view "*) echo main ;;
 "pr view 3 "*) echo '{"number":3,"baseRefName":"b2","headRefName":"b3"}' ;;
-*"--head b2 "*) echo '[{"number":1,"baseRefName":"main","headRefName":"b2"},{"number":2,"baseRefName":"main","headRefName":"b2"}]' ;;`)
-	cmd := NewStampCommand()
-	cmd.SetArgs([]string{"--stack", "3"})
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "2 open PRs use b2") {
-		t.Fatalf("expected an ambiguous parent error, got %v", err)
-	}
-	if reviews := gitrelCallsWithPrefix(calls(), "pr", "review"); len(reviews) > 0 {
-		t.Fatalf("approved PRs despite the error: %v", reviews)
+`+tc.gh)
+			cmd := NewStampCommand()
+			cmd.SetArgs([]string{"--stack", "3"})
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected an error with %q, got %v", tc.want, err)
+			}
+			if reviews := gitrelCallsWithPrefix(calls(), "pr", "review"); len(reviews) > 0 {
+				t.Fatalf("approved PRs despite the error: %v", reviews)
+			}
+		})
 	}
 }
