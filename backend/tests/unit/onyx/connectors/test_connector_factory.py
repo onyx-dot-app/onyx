@@ -219,6 +219,7 @@ class TestConnectorMappingIntegrity:
             DocumentSource.USER_FILE,  # Special placeholder, no connector needed
             DocumentSource.CHAT_ARTIFACT,  # Indexed from published files, no connector
             DocumentSource.CRAFT_FILE,  # Direct S3 upload via API, no connector needed
+            DocumentSource.MOCK_CONNECTOR,  # Test fixture, registered only in test mode
             # Add other legitimately unmapped sources here if they exist
         }
         # An event source is drained by EventInboxConnector, which the factory

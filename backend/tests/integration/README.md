@@ -35,6 +35,9 @@ the schema or client for other work.
    python -m dotenv -f .env run -- pytest -s tests/integration/tests/path_to/test_file.py::test_function_name
    ```
 
+The API server and background workers must run with `INTEGRATION_TESTS_MODE=true`. Outside test mode, Onyx does not
+register the mock connector that some tests use.
+
 Running some single tests require the `mock_connector_server` container to be running. If the above doesn't work, 
 navigate to `backend/tests/integration/mock_services` and run
 ```sh

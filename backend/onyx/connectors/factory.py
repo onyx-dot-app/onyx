@@ -571,9 +571,7 @@ def validate_connector_credential_bindings(
 
 
 # Pairing validation does not apply to these sources.
-_SOURCES_WITHOUT_PAIRING_VALIDATION = frozenset(
-    {DocumentSource.INGESTION_API, DocumentSource.MOCK_CONNECTOR}
-)
+_SOURCES_WITHOUT_PAIRING_VALIDATION = frozenset({DocumentSource.INGESTION_API})
 # Pairing and edit validations run the named checks; indexing and perm-sync
 # attempts keep the legacy validation.
 _NAMED_CHECK_TRIGGERS = frozenset(

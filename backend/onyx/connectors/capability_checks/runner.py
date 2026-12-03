@@ -1081,9 +1081,8 @@ def generate_capability_report(
     config; when construction raises, instance-requiring checks are SKIPPED.
     When a supplied config fails to instantiate, the failure is surfaced on
     instance-requiring checks instead (see ``_missing_instance_outcome``).
-    Unlike ``validate_ccpair_for_user``, no source is exempted: MOCK_CONNECTOR
-    must run so integration tests can exercise the full pipeline. ``credential``
-    may be a detached instance; only loaded columns are read. ``source`` picks
+    No source is exempted, so integration tests exercise the full pipeline with
+    the mock connector. ``credential`` may be a detached instance; only loaded columns are read. ``source`` picks
     the checks: the connector's source for a connector-scoped run, which for a
     family credential may not be the credential's own source. It defaults to the
     credential's source. ``on_result`` is forwarded to ``run_capability_checks``
