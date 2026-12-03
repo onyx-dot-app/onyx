@@ -2,11 +2,11 @@
 
 from onyx.microvm.models import OutputStream
 from onyx.prompts.sandbox_tools import EXEC_COMMAND_DESCRIPTION
-from onyx.server.features.build.sandbox.exec_output import (
+from onyx.server.features.sandbox.exec_output import (
     EXEC_CALL_OUTPUT_MAX_BYTES,
     ExecOutputBuffer,
 )
-from onyx.server.features.build.sandbox.models import ExecCommandResult
+from onyx.server.features.sandbox.models import ExecCommandResult
 from onyx.tools.tool_implementations.sandbox.models import SandboxExecResult
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import _exec_result
 

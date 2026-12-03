@@ -447,7 +447,7 @@ def test_enable_and_disable_write_the_user_choice(owner: DATestUser) -> None:
     assert bulk_enabled[1] is not None and bulk_enabled[1] > enabled[1]
 
 
-def test_replacing_a_same_named_skill_turns_the_other_plugin_off(
+def test_turning_on_a_same_named_skill_keeps_the_other_plugin_on(
     owner: DATestUser,
 ) -> None:
     name = unique_name("same-choice")
@@ -464,10 +464,10 @@ def test_replacing_a_same_named_skill_turns_the_other_plugin_off(
         ],
     )
 
-    SkillManager.set_enabled(second, owner, enabled=True, replace_conflict=True)
+    SkillManager.set_enabled(second, owner, enabled=True)
     first_choice = _choice(first.id, owner.id)
     second_choice = _choice(second.id, owner.id)
-    assert first_choice is not None and first_choice[0] is False
+    assert first_choice is not None and first_choice[0] is True
     assert second_choice is not None and second_choice[0] is True
 
 
@@ -517,7 +517,7 @@ def test_transfer_with_a_used_name_returns_conflict(owner: DATestUser) -> None:
     assert again.status_code == 409
     assert again.json()["taken_name"] == name
 
-    reserved = _transfer(owner, skill.id, new_owner.id, name="pptx")
+    reserved = _transfer(owner, skill.id, new_owner.id, name="onyx")
     assert reserved.status_code == 400
     assert reserved.json()["error_code"] == "INVALID_INPUT"
     assert _plugin(skill.id).author_user_id == UUID(owner.id)

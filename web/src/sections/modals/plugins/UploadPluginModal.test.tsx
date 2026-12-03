@@ -82,7 +82,6 @@ function preview(over: Partial<PluginUploadPreview> = {}): PluginUploadPreview {
       name_taken: false,
     },
     will_enable: true,
-    name_conflicts: [],
     unchanged: false,
     ...over,
   };
@@ -142,7 +141,6 @@ test("a plugin zip shows the preview and Save as a new plugin asks for a free na
       plugin: { id: "p1", name: "review-kit-copy", plugin: null },
       enabled: false,
       unchanged: false,
-      name_conflicts: [],
     },
   });
   renderModal();
@@ -297,7 +295,7 @@ test("a file that finishes preparing after the modal closes is not read", async 
   expect(mockKindReads).toBe(0);
 });
 
-test("a skill name clash says the plugin is saved off", async () => {
+test("a plugin saved off says the save turns on no integrations", async () => {
   mockFetch({
     "/api/integrations": [],
     "POST /api/plugins/upload/inspect": () =>
@@ -310,7 +308,6 @@ test("a skill name clash says the plugin is saved off", async () => {
           name_taken: false,
         },
         will_enable: false,
-        name_conflicts: ["old-kit"],
       }),
   });
   renderModal();
@@ -318,11 +315,6 @@ test("a skill name clash says the plugin is saved off", async () => {
 
   expect(
     await screen.findByText(
-      "The plugin is saved off. old-kit already has a skill with the same name."
-    )
-  ).toBeInTheDocument();
-  expect(
-    screen.getByText(
       "The plugin is off after the save, so the save turns on no integrations."
     )
   ).toBeInTheDocument();

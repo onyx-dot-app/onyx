@@ -51,17 +51,17 @@ from onyx.llm.models import (
 from onyx.microvm.daemon_client import SandboxDaemonErrorReason
 from onyx.microvm.models import FileListing
 from onyx.prompts.sandbox_tools import SEARCH_FILE_GUIDANCE
-from onyx.server.features.build.sandbox import harness_factory
-from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
-from onyx.server.features.build.sandbox.firecracker import harness_state, purge
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox import harness_factory
+from onyx.server.features.sandbox.file_copy_state import copy_generation_key
+from onyx.server.features.sandbox.firecracker import harness_state, purge
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     SessionFiles,
     search_file_name,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.query_and_chat.chat_backend import delete_chat_session_by_id
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.tools.constants import SPAWN_AGENT_TOOL_NAME

@@ -25,9 +25,7 @@ class ResolvedSandbox(BaseModel):
     sandbox_name: str
     sandbox_ip: str
 
-    def with_session(
-        self, session_id: UUID, chat_command_id: UUID | None = None
-    ) -> "SessionContext":
+    def with_session(self, session_id: UUID, chat_command_id: UUID) -> "SessionContext":
         return SessionContext(
             session_id=session_id,
             chat_command_id=chat_command_id,
@@ -40,14 +38,13 @@ class ResolvedSandbox(BaseModel):
 
 
 class SessionContext(BaseModel):
-    """Sandbox identity + the verified session to route the card to."""
+    """Sandbox identity + the verified chat to route the card to."""
 
     model_config = ConfigDict(frozen=True)
 
+    # The chat of the chat VM command that sent the request.
     session_id: UUID
-    # The chat VM command that sent the request; `session_id` is then its
-    # chat. None for a Craft session and for a chat request with no command.
-    chat_command_id: UUID | None = None
+    chat_command_id: UUID
     user_id: UUID
     sandbox_id: UUID
     tenant_id: str

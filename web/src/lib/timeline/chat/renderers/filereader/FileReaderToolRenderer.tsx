@@ -58,8 +58,7 @@ export const FileReaderToolRenderer: MessageRenderer<
   {}
 > = ({ packets, onComplete, stopPacketSeen, renderType, children }) => {
   const t = useTranslations("chat.messages.timeline");
-  // The file preview shares Craft's read-step labels.
-  const tRead = useTranslations("craft.toolCards.read");
+  const tRead = useTranslations("chat.toolCards.read");
   const state = constructFileReaderState(packets);
 
   useEffect(() => {

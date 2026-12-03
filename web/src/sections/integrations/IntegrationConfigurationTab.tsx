@@ -354,9 +354,11 @@ export default function IntegrationConfigurationTab({
             font="main-ui-action"
             title={t("signIn.title")}
             description={
-              integration.auth_mode !== "none"
-                ? t("signIn.description")
-                : undefined
+              integration.auth_mode === "none"
+                ? undefined
+                : signIn.authMethod === "client_credentials"
+                  ? t("signIn.clientCredentialsDescription")
+                  : t("signIn.description")
             }
           />
           <IntegrationSignInFields
@@ -424,8 +426,19 @@ export default function IntegrationConfigurationTab({
               gap={2}
               height="auto"
             >
-              {organizationState === "connected" ||
-              organizationState === "needs_reconnect" ? (
+              {integration.auth_method === "client_credentials" ? (
+                // Onyx gets the token itself; this asks for a new one now.
+                <Button
+                  prominence={
+                    organizationState === "connected" ? "secondary" : "primary"
+                  }
+                  disabled={disabled}
+                  onClick={() => void connectWithFields()}
+                >
+                  {t("organization.newToken")}
+                </Button>
+              ) : organizationState === "connected" ||
+                organizationState === "needs_reconnect" ? (
                 <Button
                   prominence="secondary"
                   disabled={disabled}

@@ -38,9 +38,6 @@ def _fetch_settings(
         lambda _module, _name, fallback: fallback,
     )
     monkeypatch.setattr(settings_api.global_version, "is_ee_version", lambda: False)
-    monkeypatch.setattr(
-        settings_api, "is_craft_available_for_deployment", lambda _user: False
-    )
     caller: Any = user
     return settings_api.fetch_settings(user=caller, db_session=MagicMock())
 

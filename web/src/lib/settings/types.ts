@@ -73,19 +73,6 @@ export interface Settings {
   // Default Assistant settings
   disable_default_assistant?: boolean;
 
-  // Onyx Craft (Build Mode) feature flag
-  onyx_craft_enabled?: boolean;
-
-  // Deployment-level Craft availability, ignoring workspace/per-user policy.
-  // Gates visibility of the admin Craft-access controls.
-  onyx_craft_available?: boolean;
-
-  // Craft is switched on but the tier is too low: show the upgrade prompt.
-  onyx_craft_requires_upgrade?: boolean;
-
-  // Workspace default for Craft access; per-user overrides win.
-  craft_default_enabled?: boolean;
-
   // Admin switch for the chat browser: the agent's browser tools and the
   // live view in the chat panel.
   browser_enabled?: boolean;
@@ -101,19 +88,9 @@ export interface Settings {
 
   oauth_provider_enabled?: boolean;
 
-  // Workspace-wide instructions injected into every Craft agent's system
-  // prompt (AGENTS.md).
-  craft_instructions?: string | null;
-
   plugin_publishing?: PluginPublishingPolicy;
   // Whether members can share skills with people and groups. Admins always can.
   plugin_sharing?: boolean;
-
-  // Dev/debug flag: when true, the Craft UI renders an "Opencode pod logs"
-  // button that streams the user's sandbox pod logs in real time. Backed
-  // by the ENABLE_OPENCODE_DEBUGGING env var on the server. Never set in
-  // production — the underlying SSE endpoint also gates on the env var.
-  opencode_debugging_enabled?: boolean;
 
   // Whether EE features are unlocked (user has a valid enterprise license).
   // Controls UI visibility of EE features like user groups, analytics, RBAC.
@@ -196,20 +173,6 @@ export interface EnterpriseSettings {
   // Custom help link surfaced in the profile dropdown alongside "Help & FAQ".
   custom_help_link_url: string | null;
   custom_help_link_label: string | null;
-}
-
-/**
- * Combined settings shape returned by the server-side `fetchSettingsSS`
- * helper in `lib/settings/svcSS.ts`. Used only for SSR — client
- * components access settings via the SWR hooks in `lib/settings/hooks.ts`.
- */
-export interface CombinedSettings {
-  settings: Settings;
-  enterpriseSettings: EnterpriseSettings | null;
-  customAnalyticsScript: string | null;
-  webVersion: string | null;
-  webDomain: string | null;
-  appName: string;
 }
 
 /**

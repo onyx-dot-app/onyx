@@ -59,7 +59,7 @@ You can also use them individually if you need more granular control.
 | Module        | Resource                                                                 |
 | ------------- | ------------------------------------------------------------------------ |
 | `vpc`         | VPC, public/private subnets across AZs, NAT, and an S3 gateway endpoint  |
-| `eks`         | EKS cluster, managed node groups (main, dedicated OpenSearch, optional GPU and Craft sandbox), addons, IRSA  |
+| `eks`         | EKS cluster, managed node groups (main, dedicated OpenSearch, optional GPU and sandbox), addons, IRSA  |
 | `postgres`    | RDS for PostgreSQL with backups and CloudWatch alarms                    |
 | `redis`       | ElastiCache for Redis replication group with TLS in transit              |
 | `s3`          | S3 bucket for the Onyx file store, locked to the VPC's S3 endpoint       |
@@ -257,10 +257,10 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
   Optional auth token for Redis. Marked sensitive.
 </ParamField>
 
-### Craft sandboxes
+### Sandboxes
 
 <ParamField path="enable_craft" type="bool" default="true">
-  Create the sandbox node group for chat sandbox tools and [Craft](/deployment/local/craft_kubernetes).
+  Create the sandbox node group for chat sandbox tools.
   The nodes carry the `onyx.app/workload=sandbox` label and the `workload=sandbox:NoSchedule` taint that the Helm chart
   selects by default, and limit the instance metadata hop count to 1.
   Tune the group with the `craft_sandbox_node_*` variables. Set `false` for no sandbox nodes.
@@ -277,8 +277,9 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
 </ParamField>
 
 <ParamField path="enable_craft_pod_sandbox_node_group" type="bool" default="false">
-  With the Firecracker runtime, also create a small node group for Craft pod sandboxes,
-  without the `onyx.app/kvm` taint. Size it with the `craft_pod_sandbox_node_*` variables.
+  With the Firecracker runtime, also create a small node group for sandbox pods, without the `onyx.app/kvm` taint.
+  A new sandbox runs as a pod only when no live KVM node has the sandbox template and accepts new sandboxes.
+  A pod that runs keeps its runtime until it stops. Size the group with the `craft_pod_sandbox_node_*` variables.
 </ParamField>
 
 <Warning>

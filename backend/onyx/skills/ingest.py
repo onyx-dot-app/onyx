@@ -7,7 +7,6 @@ from onyx.configs.constants import FileOrigin
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore
-from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
     build_single_file_bundle,
@@ -27,6 +26,7 @@ from onyx.skills.models import (
     PluginSkillContent,
     PluginVersionContent,
 )
+from onyx.skills.naming import name_error
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -111,11 +111,8 @@ def ingest_skill_bundle(
         check_skill_md_size(raw_skill_md)
         document = parse_skill_document(raw_skill_md)
         name = expected_name
-    if name in BUILT_IN_SKILLS:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"skill name '{name}' is reserved",
-        )
+    if (error := name_error(name, f"skill name '{name}'")) is not None:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, error)
     content = store_version_content(
         bundle_content,
         display_name=f"{name}.zip",

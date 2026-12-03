@@ -45,7 +45,7 @@ function ParentDivider({ parentTitle }: ParentDividerProps) {
   const t = useTranslations("chat.subagents.view");
   const { openParent } = useSubagentNavigation();
   return (
-    <div className="pt-3 pb-2 sm:pt-4">
+    <div className="pt-3 pb-6 sm:pt-4">
       <Section flexDirection="row" gap={2} height="fit">
         <span aria-hidden className="h-px flex-1 bg-border-01" />
         <Button
@@ -160,6 +160,7 @@ export function SubagentView({
                           key={message.nodeId}
                           content={message.message}
                           files={message.files}
+                          setPresentingDocument={setPresentingDocument}
                           nodeId={message.nodeId}
                         />
                       );

@@ -254,7 +254,7 @@ async def test_auth_deletion_runs_file_cleanup_off_the_event_loop(
     loop_thread = threading.get_ident()
     cleanup_threads: list[int] = []
 
-    def record_thread(_cleanup: object, _db_session: Session) -> None:
+    def record_thread(_cleanup: object) -> None:
         cleanup_threads.append(threading.get_ident())
 
     try:

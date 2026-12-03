@@ -20,7 +20,6 @@ APPROVAL_DECIDED_FIELDS = (
 )
 
 EGRESS_TARGET_FIELDS = f"{_EGRESS_CONTEXT_FIELDS} {_EGRESS_REQUEST_FIELDS}"
-EGRESS_MATCHED_FIELDS = f"{EGRESS_TARGET_FIELDS} {_EGRESS_ACTION_FIELDS}"
 EGRESS_SESSION_MATCHED_FIELDS = (
     f"{_EGRESS_SESSION_FIELDS} {_EGRESS_REQUEST_FIELDS} {_EGRESS_ACTION_FIELDS}"
 )
@@ -93,18 +92,6 @@ def egress_target_args(
     return (
         *_egress_context_args(sandbox),
         *_egress_request_args(flow),
-    )
-
-
-def egress_matched_args(
-    flow: http.HTTPFlow,
-    sandbox: ResolvedSandbox | SessionContext,
-    matched_actions: AllMatchedActions,
-    policy: ActionPolicy | str,
-) -> tuple[object, ...]:
-    return (
-        *egress_target_args(flow, sandbox),
-        *_egress_action_args(matched_actions, policy),
     )
 
 

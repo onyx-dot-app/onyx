@@ -122,8 +122,8 @@ from onyx.microvm.models import (
     FileType,
     HostAgentErrorReason,
 )
-from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.file_copy_state import copy_generation_key
+from onyx.server.features.sandbox.harness_base import (
     AGENT_FILES_DIR,
     CHAT_FILES_DIR,
     PROJECT_FILES_DIR,
@@ -134,7 +134,7 @@ from onyx.server.features.build.sandbox.harness_base import (
     search_file_name,
     session_relative_path,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.settings.store import load_settings
 from onyx.tools.tool_implementations.sandbox.models import (
     SEARCH_FILE_MAX_BYTES,

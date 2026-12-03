@@ -5,9 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from onyx.db.enums import AccountType
+from onyx.db.enums import AccountType, UsageType, WindowAnchor
 from onyx.db.models import User
-from onyx.db.usage import UsageType
 from onyx.server.tenant_usage_limits import TenantUsageLimitKeys
 
 DataT = TypeVar("DataT")
@@ -53,8 +52,6 @@ class FullUserSnapshot(BaseModel):
     last_active: datetime.datetime | None = None
     groups: list[UserGroupInfo]
     is_scim_synced: bool
-    # Per-user Craft override; None = follow the workspace default.
-    craft_enabled: bool | None
 
     @classmethod
     def from_user_model(
@@ -79,7 +76,6 @@ class FullUserSnapshot(BaseModel):
             last_active=last_active,
             groups=groups or [],
             is_scim_synced=is_scim_synced,
-            craft_enabled=user.craft_enabled,
         )
 
 
@@ -92,7 +88,7 @@ class InvitedUserSnapshot(BaseModel):
 
 
 """
-Tenant usage limit policies (enforced in ``onyx.server.usage_limits``)
+Tenant usage limit plans (used in ``onyx.server.usage_limits``)
 """
 
 
@@ -105,47 +101,41 @@ class LimitScope(str, Enum):
 class LimitMeasure(str, Enum):
     """Where a limit's current usage is read from."""
 
-    # A tenant_usage column. Checked before the call, added after it, so one
+    # A tenant_usage_counter row. Checked before the call, added after it, so one
     # call can pass the line; callers that need an exact stop pass the amount
     # they are about to use as ``pending_amount``.
     COUNTER = "counter"
 
 
-class WindowAnchor(str, Enum):
-    """Where a limit's windows are counted from."""
-
-    # A grid shared by every tenant, from ``onyx.db.usage.get_current_window_start``:
-    # with the default USAGE_LIMIT_WINDOW_SECONDS, the calendar week from Monday
-    # 00:00 UTC. Not counted from the tenant's sign-up.
-    CALENDAR = "calendar"
-
-
 class LimitWindow(BaseModel):
-    """The period a limit's usage is counted over before it starts from zero."""
+    """How long usage is counted before it starts again from zero."""
 
     model_config = ConfigDict(frozen=True)
 
     anchor: WindowAnchor
-    # Length of one window. None means one window that never resets.
+    # Length of one period. None means one period that never ends.
     length_seconds: int | None = None
 
     @model_validator(mode="after")
-    def _calendar_has_length(self) -> "LimitWindow":
+    def _length_is_valid(self) -> "LimitWindow":
         if self.anchor == WindowAnchor.CALENDAR and self.length_seconds is None:
             raise ValueError("A calendar window needs a length")
+        if self.length_seconds is not None and self.length_seconds <= 0:
+            raise ValueError("A window length must be positive")
         return self
 
 
 class LimitPolicyName(str, Enum):
-    """The plans a tenant can be held to. Fixed in code; one ``LimitPolicy`` each."""
+    """The plans. Each has one ``LimitPolicy``."""
 
     CLOUD_TRIAL = "cloud_trial"
     CLOUD_PAID = "cloud_paid"
+    PLAYGROUND = "playground"
 
 
 class Allowance(BaseModel):
-    """One usage type under one policy: how much, over what window, whose usage,
-    read from where, and which override field can replace the amount."""
+    """One limit in one plan: how much, over what period, whose usage, where to
+    read it, and which override field can replace the amount."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -153,9 +143,14 @@ class Allowance(BaseModel):
     limit: int
     scope: LimitScope = LimitScope.TENANT
     measure: LimitMeasure = LimitMeasure.COUNTER
-    # Required for a COUNTER; it names the tenant_usage row the count lives in.
+    # Required for a COUNTER; it picks the period the count is added up in.
+    # Changing a counter's window starts its count again from 0: the new
+    # period is a new row, and the usage counted under the old window is not
+    # carried over (its rows stay, unread). Changing only ``limit`` keeps the
+    # count. To carry usage over, add the old total into the new period's row
+    # when the change ships, or read the old window's usage alongside the new.
     window: LimitWindow | None = None
-    # Field of cloud's override record that replaces ``limit`` for one tenant.
+    # Cloud only: the override field that replaces ``limit`` for one tenant.
     override_field: TenantUsageLimitKeys | None = None
 
     @model_validator(mode="after")
@@ -166,7 +161,7 @@ class Allowance(BaseModel):
 
 
 class LimitPolicy(BaseModel):
-    """Everything one plan allows. A usage type with no allowance is unlimited."""
+    """All limits of one plan. A limit not listed here is not limited."""
 
     model_config = ConfigDict(frozen=True)
 

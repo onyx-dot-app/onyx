@@ -46,7 +46,7 @@ from ee.onyx.server.log_export.storage import (
     save_receipt,
 )
 from onyx import __version__
-from onyx.server.features.build.sandbox.kubernetes.k8s_client import (
+from onyx.server.features.sandbox.kubernetes.k8s_client import (
     build_core_v1_api,
 )
 from onyx.utils.logger import setup_logger

@@ -42,25 +42,19 @@ def _import_app_configs(env: dict[str, str], names: list[str]) -> dict[str, Any]
     ],
 )
 def test_a_bad_limiter_budget_turns_the_limiter_off(name: str) -> None:
-    values = _import_app_configs(
-        {"ENABLE_SOURCE_API_LIMITER": "true", name: "12,000"},
-        ["ENABLE_SOURCE_API_LIMITER"],
-    )
+    values = _import_app_configs({name: "12,000"}, ["SOURCE_API_LIMITER_ENABLED"])
 
-    assert values == {"ENABLE_SOURCE_API_LIMITER": False}
+    assert values == {"SOURCE_API_LIMITER_ENABLED": False}
 
 
 def test_valid_limiter_budgets_keep_the_limiter_on() -> None:
     values = _import_app_configs(
-        {
-            "ENABLE_SOURCE_API_LIMITER": "true",
-            "GOOGLE_DRIVE_QUOTA_PER_PROJECT": "12000",
-        },
-        ["ENABLE_SOURCE_API_LIMITER", "GOOGLE_DRIVE_QUOTA_PER_PROJECT"],
+        {"GOOGLE_DRIVE_QUOTA_PER_PROJECT": "12000"},
+        ["SOURCE_API_LIMITER_ENABLED", "GOOGLE_DRIVE_QUOTA_PER_PROJECT"],
     )
 
     assert values == {
-        "ENABLE_SOURCE_API_LIMITER": True,
+        "SOURCE_API_LIMITER_ENABLED": True,
         "GOOGLE_DRIVE_QUOTA_PER_PROJECT": 12000,
     }
 

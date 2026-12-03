@@ -64,13 +64,23 @@ def test_prepull_names_the_image_the_sandboxes_run_and_never_runs() -> None:
         assert key not in prepull
 
 
-def test_shared_parts_match_the_craft_overlay() -> None:
-    """Both overlays can be layered: Compose merges identical parts."""
-    craft = yaml.safe_load((COMPOSE_DIR / "docker-compose.craft.yml").read_text())
-    sandbox = yaml.safe_load(OVERLAY.read_text())
-    assert sandbox["services"]["sandbox-proxy"] == craft["services"]["sandbox-proxy"]
-    assert sandbox["networks"] == craft["networks"]
-    assert sandbox["volumes"] == craft["volumes"]
+def test_proxy_and_external_resources_keep_their_pinned_names() -> None:
+    """Running installs use these names, and the backend mounts the CA volume
+    into sandboxes by its unprefixed name."""
+    overlay = yaml.safe_load(OVERLAY.read_text())
+    proxy = overlay["services"]["sandbox-proxy"]
+    assert proxy["command"] == ["python", "-m", "onyx.sandbox_proxy.server"]
+    assert "onyx_craft_sandbox" in proxy["networks"]
+    assert "sandbox_proxy_ca:/var/lib/sandbox-proxy/ca" in proxy["volumes"]
+    assert any(
+        volume.endswith(":/var/run/docker.sock:ro") for volume in proxy["volumes"]
+    )
+    assert overlay["networks"] == {
+        "onyx_craft_sandbox": {"name": "onyx_craft_sandbox", "external": True}
+    }
+    assert overlay["volumes"] == {
+        "sandbox_proxy_ca": {"name": "sandbox_proxy_ca", "external": True}
+    }
 
 
 def test_embedded_sandbox_compose_copy_is_in_sync() -> None:

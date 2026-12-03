@@ -374,15 +374,15 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
 
     // Wait for MediaSource to be ready
     await new Promise<void>((resolve, reject) => {
-      if (!mediaSourceRef.current) {
+      const mediaSource = mediaSourceRef.current;
+      if (!mediaSource) {
         reject(new Error("MediaSource not initialized"));
         return;
       }
 
-      mediaSourceRef.current.onsourceopen = () => {
+      mediaSource.onsourceopen = () => {
         try {
-          sourceBufferRef.current =
-            mediaSourceRef.current!.addSourceBuffer("audio/mpeg");
+          sourceBufferRef.current = mediaSource.addSourceBuffer("audio/mpeg");
           sourceBufferRef.current.mode = "sequence";
 
           sourceBufferRef.current.onupdateend = () => {
@@ -396,7 +396,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
-      mediaSourceRef.current.onsourceclose = () => {
+      mediaSource.onsourceclose = () => {
         if (mediaSourceRef.current?.readyState === "closed") {
           reject(new Error("MediaSource closed unexpectedly"));
         }

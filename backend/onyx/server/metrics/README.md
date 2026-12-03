@@ -9,6 +9,10 @@ Update that page when you add a metric family, a port, or a setting.
 - **API server and MCP server:** `prometheus_setup.py` adds `prometheus-fastapi-instrumentator`
   and exposes `GET /metrics`, guarded by `metrics_auth.py:verify_metrics_token`. The guard fails
   closed: no `METRICS_AUTH_TOKEN` and no `DISABLE_METRICS_AUTH` means every scrape gets 401.
+- **API server with several worker processes:** set `PROMETHEUS_MULTIPROC_DIR`. Then `/metrics`
+  merges the metric files of all workers. Collectors in this process's `REGISTRY` are not
+  served. A collector that reads the state of all workers itself (see
+  `postgres_connection_pool.py:HeldConnectionsCollector`) goes in `process_spanning_collectors`.
 - **Celery workers:** `metrics_server.py:start_metrics_server(worker_type)` starts a standalone,
   unauthenticated server from the worker's `worker_ready` handler. Default ports are in
   `_DEFAULT_PORTS`. A worker type with no default port and no `PROMETHEUS_METRICS_PORT` starts
@@ -20,7 +24,10 @@ Update that page when you add a metric family, a port, or a setting.
 2. Name it `onyx_<thing>`. Counters end in `_total`. Durations end in `_seconds`, sizes in `_bytes`.
 3. Keep label cardinality bounded. Use IDs, enums, and route templates. Never use a free-form user
    string (a connector name, a raw path, an email) on a per-task or per-request series. A pull-based
-   collector, which emits one series per object, can carry such a label.
+   collector, which emits one series per object, can carry such a label. A label set stays exported,
+   even at 0, until code removes it. In multiprocess mode it cannot be removed. For a gauge of current state keyed by tenant or request,
+   export only the keys that hold a value (see `HeldConnectionsCollector`). For a per-tenant
+   counter, fold tenants that do not need their own series (see `per_tenant.py`).
 4. Multi-tenant: an HTTP-scoped or connector-scoped metric needs a `tenant_id` label, or an explicit
    single-tenant-only guard (see `connector_state_metrics.py`). Otherwise it mixes tenants.
 5. Wire it in:

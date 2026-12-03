@@ -21,8 +21,6 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB = 200
 DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB = 10000
 
-CRAFT_INSTRUCTIONS_MAX_LENGTH = 4000
-
 
 class PageType(str, Enum):
     CHAT = "chat"
@@ -127,10 +125,6 @@ class Settings(BaseModel):
     # Default Assistant settings
     disable_default_assistant: bool | None = False
 
-    # Workspace default for Craft access; per-user User.craft_enabled
-    # overrides win. The deployment-level Craft gate still applies on top.
-    craft_default_enabled: bool = True
-
     # Workspace UI language for users without a stored UserPreferences.language.
     default_language: SupportedLanguage = SupportedLanguage.EN
 
@@ -150,12 +144,6 @@ class Settings(BaseModel):
     # Organization-wide skill managers always can.
     plugin_sharing: bool = True
 
-    # Workspace-wide instructions injected into every Craft agent's AGENTS.md
-    # as an "Organization instructions" section.
-    craft_instructions: str | None = Field(
-        default=None, max_length=CRAFT_INSTRUCTIONS_MAX_LENGTH
-    )
-
     # Seat usage - populated by license enforcement when seat limit is exceeded
     seat_count: int | None = None
     used_seats: int | None = None
@@ -170,17 +158,6 @@ class UserSettings(Settings):
     notifications: list[NotificationResponse]
     needs_reindexing: bool
     tenant_id: str = POSTGRES_DEFAULT_SCHEMA
-    # Feature flag for Onyx Craft (Build Mode) - used for server-side redirects
-    onyx_craft_enabled: bool = False
-    # Deployment-level Craft availability, ignoring the per-user admin toggle.
-    # Gates visibility of the admin per-user Craft controls.
-    onyx_craft_available: bool = False
-    # Craft is switched on but the tier is too low: show the upgrade prompt.
-    onyx_craft_requires_upgrade: bool = False
-    # Dev/debug flag: when true, the FE renders a button that streams the
-    # user's sandbox pod's opencode-serve logs. Gated by the
-    # ENABLE_OPENCODE_DEBUGGING env var; never set in prod.
-    opencode_debugging_enabled: bool = False
     # True when a vector database (OpenSearch) is available.
     # False when DISABLE_VECTOR_DB is set — connectors, RAG search, and
     # document sets are unavailable.

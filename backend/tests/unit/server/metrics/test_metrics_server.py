@@ -1,11 +1,11 @@
 """Tests for the Prometheus metrics server module."""
 
 import socket
+import socketserver
 import urllib.request
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock, patch
-from wsgiref.simple_server import WSGIServer
 
 import pytest
 
@@ -174,8 +174,9 @@ class TestDualStackListener:
         server = object.__new__(mod._DualStackWSGIServer)
         server.address_family = socket.AF_INET6
         server.socket = parent.socket
+        server.server_address = ("::", 0)
 
-        with patch.object(WSGIServer, "server_bind", parent.server_bind):
+        with patch.object(socketserver.TCPServer, "server_bind", parent.server_bind):
             server.server_bind()
 
         assert [call[0] for call in parent.mock_calls] == [
@@ -199,9 +200,10 @@ class TestDualStackListener:
         server.address_family = socket.AF_INET6
         server.socket = MagicMock()
         server.socket.setsockopt.side_effect = OSError("Protocol not available")
+        server.server_address = ("::", 0)
 
         bound = MagicMock()
-        with patch.object(WSGIServer, "server_bind", bound):
+        with patch.object(socketserver.TCPServer, "server_bind", bound):
             with patch.object(mod.logger, "warning") as warn:
                 server.server_bind()  # must not raise
 
@@ -215,11 +217,31 @@ class TestDualStackListener:
         server = object.__new__(mod._DualStackWSGIServer)
         server.address_family = socket.AF_INET
         server.socket = MagicMock()
+        server.server_address = ("0.0.0.0", 0)
 
-        with patch.object(WSGIServer, "server_bind", lambda _self: None):
+        with patch.object(socketserver.TCPServer, "server_bind", lambda _self: None):
             server.server_bind()
 
         server.socket.setsockopt.assert_not_called()
+
+    def test_server_bind_skips_reverse_dns(self) -> None:
+        """A reverse DNS lookup of the bind address can block worker startup
+        for the resolver timeout."""
+        import onyx.server.metrics.metrics_server as mod
+
+        server = object.__new__(mod._DualStackWSGIServer)
+        server.address_family = socket.AF_INET
+        server.socket = MagicMock()
+        server.server_address = ("127.0.0.1", 9097)
+
+        with (
+            patch.object(socket, "getfqdn", side_effect=AssertionError("DNS lookup")),
+            patch.object(socketserver.TCPServer, "server_bind", lambda _self: None),
+        ):
+            server.server_bind()
+
+        assert server.server_name == "127.0.0.1"
+        assert server.server_port == 9097
 
     @pytest.mark.skipif(
         not _ipv6_loopback_available(), reason="IPv6 loopback unavailable"

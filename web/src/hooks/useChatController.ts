@@ -133,7 +133,6 @@ interface UseChatControllerProps {
   activeAgent: MinimalAgent | undefined;
   availableAgents: MinimalAgent[];
   existingChatSessionId: string | null;
-  selectedDocuments: OnyxDocument[];
   searchParams: URLSearchParams;
   resetInputBar: () => void;
   /** Puts a question back after a send fails before it starts. */
@@ -146,7 +145,6 @@ export default function useChatController({
   availableAgents,
   activeAgent,
   existingChatSessionId,
-  selectedDocuments,
   resetInputBar,
   restoreInputBar,
 }: UseChatControllerProps) {
@@ -804,11 +802,8 @@ export default function useChatController({
 
       const stopReason: StreamStopReason | null = null;
       let query: string | null = null;
-      let retrievalType: RetrievalType =
-        selectedDocuments.length > 0
-          ? RetrievalType.SelectedDocs
-          : RetrievalType.None;
-      let documents: OnyxDocument[] = selectedDocuments;
+      let retrievalType: RetrievalType = RetrievalType.None;
+      let documents: OnyxDocument[] = [];
       let citations: CitationMap = {};
       let aiMessageImages: FileDescriptor[] | null = null;
       let error: string | null = null;
@@ -1583,7 +1578,6 @@ export default function useChatController({
       availableAgents,
       existingChatSessionId,
       incognitoSessionId,
-      selectedDocuments,
       searchParams,
       resetInputBar,
       restoreInputBar,

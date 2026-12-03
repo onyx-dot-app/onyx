@@ -246,7 +246,7 @@ export function ResponseCursorScope({
 }
 
 /**
- * A response's layout, the same in chat and Craft: its items in arrival order,
+ * A response's layout: its items in arrival order,
  * 0.75rem apart, every item but a run card punched in (`ResponseInset`).
  *
  * The spacing is the column's gap, so an item that renders nothing (a hidden

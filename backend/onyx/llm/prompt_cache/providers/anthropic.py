@@ -5,9 +5,13 @@ from functools import partial
 
 from pydantic import JsonValue
 
+from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage, UserMessage
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
+
+# The lifetime of an ephemeral cache entry, which each read renews.
+EPHEMERAL_CACHE_LIFETIME_SECONDS = 300
 
 
 def _cache_markers(message: ChatCompletionMessage) -> list[dict[str, JsonValue]]:
@@ -106,6 +110,9 @@ class AnthropicPromptCacheProvider(PromptCacheProvider):
         """The head breakpoint ends after the first system message, so the
         shared system prompt caches across users."""
         return True
+
+    def cache_lifetime_seconds(self, llm_config: LLMConfig) -> int:  # noqa: ARG002
+        return EPHEMERAL_CACHE_LIFETIME_SECONDS
 
     def prepare_messages_for_caching(
         self,

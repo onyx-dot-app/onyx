@@ -217,7 +217,7 @@ async def test_a_deleted_user_leaves_no_files_for_the_next_holder_of_the_email(
             db_session.flush()
             cleanup = remove_all_api_keys__no_commit(db_session)
             db_session.commit()
-            finish_user_delete(cleanup, db_session)
+            finish_user_delete(cleanup)
         else:
             async with get_async_session_context_manager(
                 get_current_tenant_id()

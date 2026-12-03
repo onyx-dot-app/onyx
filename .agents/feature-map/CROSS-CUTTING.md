@@ -189,7 +189,6 @@ cloud (`USAGE_LIMITS_ENABLED`).
 | API key | The key's service account, if active | The service account's | GLOBAL and the API-call cap | `API` |
 | PAT | The owner, capped by the token's scopes | The owner's | USER, USER_GROUP, GLOBAL, and the API-call cap | `API` |
 | MCP server | The bearer's user (PAT, API key or OAuth grant) | That user's, applied by `/search` or `/search/raw` | The checks of the route it calls | none |
-| Craft sandbox | The session owner, through a Craft PAT | The owner's | Gateway budgets. No API-call count. | none |
 
 Notes:
 - **Federated Slack search ignores the document ACL.** On every surface, the
@@ -208,5 +207,6 @@ Notes:
   ([[desktop-widget-extensions#widget-passthrough-single-tenant]]).
 - **Discord.** No Discord member maps to an Onyx user, so a private channel does
   not make answers private ([[discord-bot#no-member-identity]]).
-- **Craft** model calls go through the gateway with the `CRAFT_SANDBOX` scope
-  and the `CRAFT_LLM_GENERATION` flow ([[llm-gateway#craft-token-stays-craft]]).
+- **Craft** (retired) sandbox tokens carry the `CRAFT_SANDBOX` scope. Migration
+  `d50e6cd658ac` deleted the stored ones, and the gateway refuses the scope
+  ([[llm-gateway#craft-token-stays-craft]]).

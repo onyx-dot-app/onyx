@@ -28,7 +28,7 @@ Some commands require external tools to be installed and configured:
 - **uv** - Required for `backend` commands
   - Install from [docs.astral.sh/uv](https://docs.astral.sh/uv/)
 
-- **GitHub CLI** (`gh`) - Required for `run-ci`, `cherry-pick`, and `trace` commands
+- **GitHub CLI** (`gh`) - Required for `stamp`, `run-ci`, `cherry-pick`, and `trace` commands
   - Install from [cli.github.com](https://cli.github.com/)
   - Authenticate with `gh auth login`
 
@@ -1203,6 +1203,21 @@ The allowlist is a JSON document of the form:
 
 `id` matches a finding's id or any of its aliases (case-insensitive); `ecosystem`
 and `expires` are optional (an expired entry stops suppressing).
+
+### `stamp` - Approve pull requests
+
+Run `ods stamp <pr-number> [pr-number...]` to approve PRs in `onyx-dot-app/onyx` with your authenticated GitHub CLI account.
+Use `-R onyx-internal` or `--repo onyx-internal` to approve PRs in `onyx-dot-app/onyx-internal`.
+By default, ODS approves PRs authored by Onyx organization members or the Devin, Dependabot, and Mintlify bots.
+Use `--allow-oss` to include external contributors for this invocation.
+You can stamp an open draft PR by number. ODS applies the same author checks to drafts.
+ODS skips approved, closed, and merged PRs. It also skips PRs you already approved at their current commit. If GitHub rejects an approval, ODS stops and reports the PR.
+
+Use `--stack` or `-s` to approve a full PR stack from one PR number, for example `ods stamp -s 18880`.
+ODS follows the base branches down. It stops at the default branch, or at a base branch that is not the head of an open PR, such as a release branch.
+It then adds every open PR whose base is the branch of a PR in the stack, including fork PRs.
+ODS stops with an error before any approval if two open PRs use the same branch below the given PR, or if more than 100 open PRs use one stack branch as their base.
+It prints the stack and approves the PRs from the bottom up. The same author and approval checks apply to each PR.
 
 ### `run-ci` - Run CI on Fork PRs
 

@@ -59,12 +59,12 @@ from pydantic import BaseModel
 from typing_extensions import override
 
 from onyx.configs.app_configs import (
-    ENABLE_SOURCE_API_LIMITER,
     GOOGLE_DOCS_READS_PER_PROJECT,
     GOOGLE_DOCS_READS_PER_USER,
     GOOGLE_DRIVE_QUOTA_MODEL,
     GOOGLE_DRIVE_QUOTA_PER_PROJECT,
     GOOGLE_DRIVE_QUOTA_PER_USER,
+    SOURCE_API_LIMITER_ENABLED,
 )
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.credential_families import (
@@ -747,7 +747,7 @@ def build_source_api_limiter(
     and one pause for each app registration in a tenant, whatever credential
     row holds the app. A connector whose config sets ``ru_per_minute`` has a
     budget of its own, keyed by ``cc_pair_id``, and still shares the pause."""
-    if not ENABLE_SOURCE_API_LIMITER:
+    if not SOURCE_API_LIMITER_ENABLED:
         return None
     if source in MICROSOFT_GRAPH_SOURCES:
         if load_credential_json is None:

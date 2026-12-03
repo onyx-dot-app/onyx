@@ -13,31 +13,31 @@ from uuid import UUID
 import pytest
 
 from onyx.cache.interface import CacheBackend
+from onyx.configs.sandbox_configs import SandboxRuntime
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.microvm import availability, registry
 from onyx.microvm.agent_client import HostAgentErrorReason
 from onyx.microvm.models import HarnessBackend, NodeStateReport, SandboxToolsOffReason
 from onyx.microvm.node_report import reconcile_node_report
-from onyx.server.features.build.configs import SandboxRuntime
-from onyx.server.features.build.sandbox import harness_factory, harness_selection
-from onyx.server.features.build.sandbox.container.models import (
+from onyx.server.features.sandbox import harness_factory, harness_selection
+from onyx.server.features.sandbox.container.models import (
     ContainerRecord,
     ContainerRuntimeKind,
 )
-from onyx.server.features.build.sandbox.container.state import (
+from onyx.server.features.sandbox.container.state import (
     clear_container_record,
     set_container_record,
 )
-from onyx.server.features.build.sandbox.firecracker import harness_sandbox
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker import harness_sandbox
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.harness_base import HarnessSandbox
-from onyx.server.features.build.sandbox.harness_selection import (
+from onyx.server.features.sandbox.harness_base import HarnessSandbox
+from onyx.server.features.sandbox.harness_selection import (
     SelectingHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
     AddNode,

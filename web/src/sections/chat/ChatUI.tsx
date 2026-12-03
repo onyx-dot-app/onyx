@@ -61,7 +61,7 @@ const SAVED_ROW_NEIGHBORS = 4;
 export interface ChatUIProps {
   activeAgent: MinimalAgent;
   llmManager: LlmManager;
-  setPresentingDocument: (doc: MinimalOnyxDocument | null) => void;
+  setPresentingDocument: (doc: MinimalOnyxDocument) => void;
   onMessageSelection: (nodeId: number) => void;
   stopGenerating: () => void;
 
@@ -307,6 +307,7 @@ const ChatUI = React.memo(
                 stopGenerating={stopGenerating}
                 content={message.message}
                 files={message.files}
+                setPresentingDocument={setPresentingDocument}
                 mentions={message.mentions}
                 timeSent={message.timeSent}
                 messageId={message.messageId}

@@ -15,6 +15,7 @@ Usage:
 
 import os
 import socket
+import socketserver
 import threading
 from socketserver import ThreadingMixIn
 from typing import Any, cast
@@ -87,7 +88,14 @@ class _DualStackWSGIServer(ThreadingMixIn, WSGIServer):
                     "listener will serve IPv6 scrapes only.",
                     e,
                 )
-        super().server_bind()
+        # HTTPServer.server_bind names the server with socket.getfqdn, a
+        # reverse DNS lookup that can block worker startup for the resolver
+        # timeout. The name only fills SERVER_NAME, which /metrics ignores.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = port
+        self.setup_environ()
 
 
 def _format_endpoint(addr: str, port: int) -> str:

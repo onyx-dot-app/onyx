@@ -61,12 +61,12 @@ from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.file_store.utils import save_chat_output_file
 from onyx.microvm.agent_client import HostAgentErrorReason
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2
-from onyx.server.features.build.sandbox import harness_factory
-from onyx.server.features.build.sandbox.firecracker import (
+from onyx.server.features.sandbox import harness_factory
+from onyx.server.features.sandbox.firecracker import (
     harness_sandbox,
     harness_state,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
 from onyx.server.query_and_chat import chat_backend

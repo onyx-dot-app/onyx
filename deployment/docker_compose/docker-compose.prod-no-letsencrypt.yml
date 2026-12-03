@@ -88,8 +88,6 @@ services:
     # Optional, only for debugging purposes
     volumes:
       - api_server_logs:/var/log/onyx
-      # Shared volume for persistent document storage (Craft file-system mode)
-      - file-system:/app/file-system
 
   background:
     image: ${ONYX_BACKEND_IMAGE:-onyxdotapp/onyx-backend:${IMAGE_TAG:-latest}}
@@ -159,8 +157,6 @@ services:
     # Optional, only for debugging purposes
     volumes:
       - background_logs:/var/log/onyx
-      # Shared volume for persistent document storage (Craft file-system mode)
-      - file-system:/app/file-system
     logging:
       driver: json-file
       options:
@@ -619,7 +615,5 @@ volumes:
   webhook_server_logs:
   inference_model_server_logs:
   indexing_model_server_logs:
-  # Shared volume for persistent document storage (Craft file-system mode)
-  file-system:
   # Persistent data for OpenSearch.
   opensearch-data:

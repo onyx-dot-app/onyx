@@ -26,19 +26,11 @@
               "overview/core_features/chat",
               "overview/core_features/agents",
               "overview/core_features/plugins",
+              "overview/core_features/skills",
               "overview/core_features/web_search",
               "overview/core_features/image_generation",
               "overview/core_features/voice_mode",
-              "overview/core_features/scheduled_tasks",
-              {
-                "group": "Craft",
-                "icon": "hammer",
-                "pages": [
-                  "overview/core_features/craft",
-                  "overview/core_features/craft_skills",
-                  "overview/core_features/craft_apps"
-                ]
-              }
+              "overview/core_features/scheduled_tasks"
             ]
           },
           {
@@ -112,26 +104,17 @@
             ]
           },
           {
-            "group": "Craft",
-            "icon": "hammer",
+            "group": "Firecracker",
+            "icon": "microchip",
             "pages": [
-              "deployment/local/craft",
-              "deployment/local/craft_kubernetes",
-              {
-                "group": "Firecracker",
-                "icon": "microchip",
-                "pages": [
-                  "deployment/kubernetes/craft-firecracker",
-                  "deployment/kubernetes/craft-firecracker-eks",
-                  "deployment/kubernetes/craft-firecracker-gke",
-                  "deployment/kubernetes/craft-firecracker-aks",
-                  "deployment/kubernetes/craft-firecracker-bare-metal",
-                  "deployment/kubernetes/craft-firecracker-operations",
-                  "deployment/kubernetes/craft-firecracker-monitoring",
-                  "deployment/kubernetes/craft-firecracker-sizing"
-                ]
-              },
-              "deployment/local/craft_docker_compose"
+              "deployment/kubernetes/craft-firecracker",
+              "deployment/kubernetes/craft-firecracker-eks",
+              "deployment/kubernetes/craft-firecracker-gke",
+              "deployment/kubernetes/craft-firecracker-aks",
+              "deployment/kubernetes/craft-firecracker-bare-metal",
+              "deployment/kubernetes/craft-firecracker-operations",
+              "deployment/kubernetes/craft-firecracker-monitoring",
+              "deployment/kubernetes/craft-firecracker-sizing"
             ]
           },
           {
@@ -355,7 +338,8 @@
                   "admins/plugins/overview",
                   "admins/plugins/mcp",
                   "admins/plugins/openapi",
-                  "admins/plugins/craft_apps"
+                  "admins/plugins/apps",
+                  "admins/managing_features/skills"
                 ]
               },
               {
@@ -364,14 +348,6 @@
                   "admins/actions/web_search",
                   "admins/actions/image_generation",
                   "admins/actions/voice_mode"
-                ]
-              },
-              {
-                "group": "Craft",
-                "icon": "hammer",
-                "pages": [
-                  "admins/managing_features/craft",
-                  "admins/managing_features/craft_skills"
                 ]
               }
             ]
@@ -698,7 +674,6 @@
             "group": "Architecture",
             "pages": [
               "security/architecture/system_description",
-              "security/architecture/craft",
               "security/architecture/data_flows",
               "security/architecture/data_storage",
               "security/architecture/access_controls",
@@ -886,7 +861,7 @@
     },
     {
       "source": "/admins/managing_features/craft_apps",
-      "destination": "/admins/plugins/craft_apps"
+      "destination": "/admins/plugins/apps"
     },
     {
       "source": "/overview/core_features/actions",
@@ -1139,6 +1114,46 @@
     {
       "source": "/overview/getting_started/open_source_statement",
       "destination": "/overview/miscellaneous/open_source_statement"
+    },
+    {
+      "source": "/overview/core_features/craft",
+      "destination": "/overview/core_features/chat"
+    },
+    {
+      "source": "/overview/core_features/craft_skills",
+      "destination": "/overview/core_features/skills"
+    },
+    {
+      "source": "/overview/core_features/craft_apps",
+      "destination": "/overview/core_features/plugins"
+    },
+    {
+      "source": "/admins/managing_features/craft",
+      "destination": "/admins/overview"
+    },
+    {
+      "source": "/admins/managing_features/craft_skills",
+      "destination": "/admins/managing_features/skills"
+    },
+    {
+      "source": "/admins/plugins/craft_apps",
+      "destination": "/admins/plugins/apps"
+    },
+    {
+      "source": "/deployment/local/craft",
+      "destination": "/deployment/overview"
+    },
+    {
+      "source": "/deployment/local/craft_kubernetes",
+      "destination": "/deployment/local/kubernetes#chat-sandboxes"
+    },
+    {
+      "source": "/deployment/local/craft_docker_compose",
+      "destination": "/deployment/local/docker#chat-sandboxes"
+    },
+    {
+      "source": "/security/architecture/craft",
+      "destination": "/security/architecture/data_flows"
     }
   ],
   "logo": {

@@ -83,15 +83,18 @@ test("a plugin that is only a root SKILL.md is left out", async () => {
   expect(screen.queryByText("lone-skill")).not.toBeInTheDocument();
 });
 
-test("a plugin that is off because another plugin holds its skill name says so", async () => {
+test("a plugin with a skill that does not load says which plugin keeps the name", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
     "/api/plugins": {
       builtins: [],
       customs: [
         plugin("held", "own-kit", {
-          enabled: false,
-          name_held_by: ["company-kit"],
+          name_in_use: {
+            name: "own-kit:review",
+            used_by_plugin: "own-kit",
+            used_by_source: "Acme",
+          },
         }),
       ],
     },
@@ -99,7 +102,9 @@ test("a plugin that is off because another plugin holds its skill name says so",
   render(<CustomizePluginsPage />);
 
   expect(
-    await screen.findByText(/Off: company-kit uses the same skill name/)
+    await screen.findByText(
+      /Not loaded: own-kit:review is already used by own-kit \(Acme\)/
+    )
   ).toBeInTheDocument();
 });
 
@@ -151,6 +156,27 @@ test("with no plugins and no marketplaces, one empty state offers upload and add
     screen.queryByRole("table", { name: "Marketplaces" })
   ).not.toBeInTheDocument();
   expect(document.getElementById("marketplaces")).toBeNull();
+});
+
+test("with no plugins, a marketplace in its first sync shows in the table as Syncing", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [] },
+    "/api/marketplaces": {
+      marketplaces: [
+        summaryFixture({
+          syncing: true,
+          plugin_count: 0,
+          last_synced_at: null,
+          last_synced_revision: null,
+        }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+  expect(within(table).getByText("Syncing")).toBeInTheDocument();
 });
 
 test("the empty state offers add marketplace only once the marketplaces load", async () => {

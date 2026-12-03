@@ -15,7 +15,7 @@ from onyx.chat.mention_models import (
     RecordedSkillMention,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.skill import list_chat_skills
+from onyx.db.skill import find_chat_skill
 from onyx.db.users import fetch_user_by_id
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.prompts.skill_prompts import (
@@ -207,11 +207,14 @@ def accept_picked_skills(
                 name=mention.name, instructions=text
             )
             message.mentions.append(
-                RecordedSkillMention(name=mention.name, version_id=version_id)
+                RecordedSkillMention(
+                    name=mention.name, version_id=version_id, path=skill.path
+                )
             )
             message.skill_messages.append(
                 PickedSkillMessage(
                     version_id=version_id,
+                    path=skill.path,
                     content=content,
                     token_count=len(tokenizer.encode(content)),
                 )
@@ -228,21 +231,14 @@ class SkillLoadError(Exception):
 def load_chat_skill_files(user_id: UUID, name: str) -> ChatSkillFiles:
     """The files of the user's chat skill `name`, at the version the user
     runs now. Raises SkillLoadError for an unknown or unreadable skill."""
-    from onyx.skills.push import build_chat_skill_files
+    from onyx.skills.skill_files import build_chat_skill_files
 
     with get_session_with_current_tenant() as db_session:
         user = fetch_user_by_id(db_session, user_id)
-        skill = next(
-            (
-                skill
-                for skill in (
-                    list_chat_skills(db_session, user, with_sandbox=True)
-                    if user
-                    else []
-                )
-                if skill.name == name
-            ),
-            None,
+        skill = (
+            find_chat_skill(name, db_session, user, with_sandbox=True)
+            if user is not None
+            else None
         )
         if user is None or skill is None:
             raise SkillLoadError(f"No skill is named '{name}'.")

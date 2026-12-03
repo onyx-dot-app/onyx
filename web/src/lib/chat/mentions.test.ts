@@ -1,8 +1,41 @@
-import { placeMentions, requestMentions } from "@/lib/chat/mentions";
+import {
+  filterMentionEntries,
+  placeMentions,
+  requestMentions,
+} from "@/lib/chat/mentions";
 import type { Mention } from "@/lib/chat/types";
+import type { PickerSections } from "@/lib/skills/picker";
 
 const skill = (name: string): Mention => ({ type: "skill", name });
 const at = (name: string, index: number) => ({ ...skill(name), index });
+
+describe("filterMentionEntries", () => {
+  const entries: PickerSections = {
+    skills: ["review-kit:review", "acme:review-kit:plan", "onyx:pptx"].map(
+      (name) => ({
+        kind: "skill",
+        name,
+        folder: name.replaceAll(":", "--"),
+        description: "",
+      })
+    ),
+    apps: [],
+    mcpServers: [],
+  };
+  const matches = (query: string) =>
+    filterMentionEntries(entries, query).skills.map((skill) => skill.name);
+
+  it("matches the last `:` segment of a name, ignoring case", () => {
+    expect(matches("Rev")).toEqual(["review-kit:review"]);
+    expect(matches("pl")).toEqual(["acme:review-kit:plan"]);
+  });
+
+  it("matches the full name through a `:`", () => {
+    expect(matches("review-kit:")).toEqual(["review-kit:review"]);
+    expect(matches("acme:review-kit:p")).toEqual(["acme:review-kit:plan"]);
+    expect(matches("kit:")).toEqual([]);
+  });
+});
 
 describe("placeMentions", () => {
   it("keeps a mention at its index, next to any text", () => {
@@ -38,6 +71,15 @@ describe("placeMentions", () => {
     expect(
       placeMentions("@code-review", [at("code-review", 0), skill("code")])
     ).toEqual([at("code-review", 0)]);
+  });
+
+  it("places a namespaced name without taking the start of a longer one", () => {
+    expect(
+      placeMentions("@kit:review-all then @kit:review", [
+        skill("kit:review"),
+        skill("kit:review-all"),
+      ])
+    ).toEqual([at("kit:review-all", 0), at("kit:review", 21)]);
   });
 
   it("drops a mention whose `@name` is gone", () => {
