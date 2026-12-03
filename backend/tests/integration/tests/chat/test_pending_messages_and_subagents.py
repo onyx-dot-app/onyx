@@ -703,7 +703,7 @@ def test_incognito_chat_has_no_child_agents(
     mock_llm: MockLLMScript,
     incognito_enabled: None,  # noqa: ARG001
 ) -> None:
-    """Incognito offers the model no child-agent tools."""
+    """Incognito rejects deep research and offers the model no child-agent tools."""
     nonce = uuid4().hex
     mock_llm.conversation(
         nonce,
@@ -725,6 +725,20 @@ def test_incognito_chat_has_no_child_agents(
     created.raise_for_status()
     private_id = UUID(created.json()["chat_session_id"])
     try:
+        research = ChatSessionManager.send_message(
+            private_id, f"Research privately. {nonce}", admin_user, deep_research=True
+        )
+        assert research.error is not None
+        assert research.error.error == (
+            "Deep research is not available in incognito. "
+            "Start a normal chat to use it."
+        )
+        # The rejected request saved no question or response.
+        assert not [
+            message
+            for message in _detail(private_id, admin_user).messages
+            if message.message_type in (MessageType.USER, MessageType.ASSISTANT)
+        ]
         private = ChatSessionManager.send_message(
             private_id, f"Private chat. {nonce}", admin_user, accepts_follow_ups=True
         )

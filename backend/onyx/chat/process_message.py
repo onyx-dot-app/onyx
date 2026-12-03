@@ -574,6 +574,18 @@ def prepare_chat_turn(
                     OnyxErrorCode.NOT_FOUND,
                     "The model that this response ran on is no longer available",
                 )
+            if asked_deep_research:
+                # Validate before the user message is saved.
+                if chat_session.incognito_record_mode is not None:
+                    raise OnyxError(
+                        OnyxErrorCode.BAD_REQUEST,
+                        "Deep research is not available in incognito. Start a normal chat to use it.",
+                    )
+                if chat_session.project_id:
+                    raise OnyxError(
+                        OnyxErrorCode.BAD_REQUEST,
+                        "Deep research is not supported for projects",
+                    )
             # One sandbox serves one user, and anonymous visitors share one
             # user. Incognito cleanup does not reach the sandbox's files. Two
             # models must not change one session directory at once, so a
@@ -1600,6 +1612,13 @@ def handle_multi_model_stream(
     if n_models < 2 or n_models > 3:
         yield StreamingError(
             error="Multi-model requires 2-3 overrides, got %d" % n_models,
+            error_code="VALIDATION_ERROR",
+            is_retryable=False,
+        )
+        return
+    if new_msg_req.deep_research:
+        yield StreamingError(
+            error="Multi-model is not supported with deep research",
             error_code="VALIDATION_ERROR",
             is_retryable=False,
         )
