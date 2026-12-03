@@ -1,90 +1,60 @@
-"""FastAPI router for scheduled tasks.
+"""FastAPI router for scheduled tasks, mounted at ``/scheduled-tasks``.
 
-Thin HTTP layer over ``onyx.db.scheduled_task``. Every handler:
-
-1. Validates request payload via Pydantic.
-2. Calls a DB op (which enforces ownership + raises ``OnyxError``).
-3. Optionally enqueues the executor task on the ``scheduled_tasks`` queue.
-
-The router is mounted at ``/scheduled-tasks``.
+A thin HTTP layer: the task operations are in
+``onyx.scheduled_tasks.operations``, which the agent tools call too. The
+router compiles the editor payload of a create request to a rule (an update
+compiles its payload in ``operations.update_task``) and reads run history.
 """
 
 from __future__ import annotations
 
 import base64
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    PositiveInt,
-    StringConstraints,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
-from onyx.background.celery.versioned_apps.client import app as celery_app
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import (
-    Permission,
-    ScheduledTaskRunStatus,
-    ScheduledTaskStatus,
-    ScheduledTaskTriggerSource,
-)
-from onyx.db.integration_policy import list_task_integration_links
-from onyx.db.models import ScheduledTask, ScheduledTaskRun, User
+from onyx.db.enums import Permission, ScheduledTaskRunStatus, ScheduledTaskStatus
+from onyx.db.models import ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
-    create_scheduled_task,
     get_run_of_chat_session,
     get_scheduled_task,
-    has_in_flight_run_for_task,
-    insert_run,
-    latest_runs_for_tasks,
     list_runs_for_task,
-    list_scheduled_tasks_for_user,
     mark_runs_viewed,
-    soft_delete_scheduled_task,
     unread_run_counts_for_user,
-    update_scheduled_task,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import list_task_integration_views
-from onyx.integrations.policy import parse_action_settings
-from onyx.scheduled_tasks.enqueue import send_scheduled_run
-from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
-from onyx.server.features.scheduled_tasks.schedule import (
+from onyx.scheduled_tasks import operations
+from onyx.scheduled_tasks.models import (
+    EditedTaskPrompt,
+    EditorSchedule,
+    RequestedTaskStatus,
+    RunNowResponse,
+    RunSummary,
+    ScheduledTaskDetail,
+    ScheduledTaskListItem,
+    TaskCreate,
+    TaskName,
+    TaskPrompt,
+    TaskUpdate,
+)
+from onyx.scheduled_tasks.schedule import (
     EDITOR_PAYLOAD_MODELS,
     EditorMode,
     EditorPayload,
-    EditorState,
     TimezoneName,
     compile_to_rrule,
-    decode_editor_state,
-    describe_rrule,
-    dispatch_fire,
-    next_fires,
-    rrule_to_cron,
 )
+from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.utils.datetime import datetime_to_utc
-from onyx.utils.logger import setup_logger
-from shared_configs.contextvars import get_current_tenant_id
-
-logger = setup_logger()
-
-
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
-# Number of future fires returned by the detail endpoint for UI preview.
-NEXT_RUNS_PREVIEW_COUNT = 3
 
 # Default and max page sizes for the runs listing endpoint.
 RUNS_DEFAULT_PAGE_SIZE = 50
@@ -97,33 +67,10 @@ RUNS_VIEWED_MAX_ENTRIES = 1000
 router = APIRouter(prefix="/scheduled-tasks")
 
 
-# ---------------------------------------------------------------------------
-# Pydantic models
-# ---------------------------------------------------------------------------
-
-
 class _Forbid(BaseModel):
     """Base model that rejects unknown fields."""
 
     model_config = ConfigDict(extra="forbid")
-
-
-TaskName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
-]
-TASK_PROMPT_MAX_CHARS = 20_000
-TaskPrompt = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=TASK_PROMPT_MAX_CHARS
-    ),
-]
-# A task saved before the limit can keep its longer prompt; see ``patch_task``.
-EditedTaskPrompt = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1)
-]
-# COMPLETED is set only when the rule has no more fires.
-RequestedTaskStatus = Literal[ScheduledTaskStatus.ACTIVE, ScheduledTaskStatus.PAUSED]
 
 
 def _dispatch_editor_payload(data: Any) -> Any:
@@ -193,44 +140,6 @@ class ScheduledTaskPatch(_Forbid):
         return self
 
 
-class RunSummary(BaseModel):
-    """Shape used both as ``last_run`` on the list payload and as a row in
-    the paginated runs listing.
-    """
-
-    id: str
-    status: ScheduledTaskRunStatus
-    trigger_source: ScheduledTaskTriggerSource
-    started_at: datetime
-    finished_at: datetime | None
-    chat_session_id: str | None
-    summary: str | None
-    skip_reason: str | None
-    error_class: str | None
-    error_detail: str | None
-    revision: int
-    viewed_revision: int | None
-
-    @classmethod
-    def from_model(cls, run: ScheduledTaskRun) -> "RunSummary":
-        return cls(
-            id=str(run.id),
-            status=run.status,
-            trigger_source=run.trigger_source,
-            started_at=run.started_at,
-            finished_at=run.finished_at,
-            chat_session_id=(
-                str(run.chat_session_id) if run.chat_session_id is not None else None
-            ),
-            summary=run.summary,
-            skip_reason=run.skip_reason,
-            error_class=run.error_class,
-            error_detail=run.error_detail,
-            revision=run.version,
-            viewed_revision=run.viewed_revision,
-        )
-
-
 class ScheduledRunContextResponse(BaseModel):
     """The run of a scheduled-run session, for the banner above its chat."""
 
@@ -244,7 +153,7 @@ class ScheduledRunContextResponse(BaseModel):
     viewed_revision: int | None
 
     @classmethod
-    def from_run(cls, run: ScheduledTaskRun) -> "ScheduledRunContextResponse":
+    def from_run(cls, run: ScheduledTaskRun) -> ScheduledRunContextResponse:
         return cls(
             run_id=str(run.id),
             task_id=str(run.task_id),
@@ -255,43 +164,6 @@ class ScheduledRunContextResponse(BaseModel):
             revision=run.version,
             viewed_revision=run.viewed_revision,
         )
-
-
-class _ScheduledTaskBase(BaseModel):
-    id: str
-    name: str
-    human_readable_schedule: str
-    rrule: str
-    timezone: str
-    # None: the rule has no cron form.
-    cron_expression: str | None
-    editor_mode: str
-    # The editor mode and payload of the rule; None when the editor cannot
-    # show it.
-    editor_state: EditorState | None
-    status: ScheduledTaskStatus
-    # The next fire of the schedule. Its run starts up to the task's offset
-    # later.
-    next_run_at: datetime | None
-    last_run: RunSummary | None
-    created_at: datetime
-    updated_at: datetime
-
-
-class ScheduledTaskListItem(_ScheduledTaskBase):
-    """Row in ``GET /scheduled-tasks``."""
-
-    unviewed_run_count: int
-
-
-class ScheduledTaskDetail(_ScheduledTaskBase):
-    """Response for ``GET /scheduled-tasks/{id}`` and the mutating endpoints
-    that return the full task.
-    """
-
-    prompt: str
-    next_runs: list[datetime]
-    integrations: list[IntegrationLinkConfiguration]
 
 
 class ScheduledTaskListResponse(BaseModel):
@@ -309,68 +181,6 @@ class UnviewedTaskCountResponse(BaseModel):
 
 class RunsViewedRequest(_Forbid):
     revisions: dict[UUID, PositiveInt] = Field(max_length=RUNS_VIEWED_MAX_ENTRIES)
-
-
-class RunNowResponse(BaseModel):
-    run_id: str
-    status: ScheduledTaskRunStatus
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _base_fields(
-    task: ScheduledTask, last_run: ScheduledTaskRun | None
-) -> dict[str, Any]:
-    return {
-        "id": str(task.id),
-        "name": task.name,
-        "human_readable_schedule": describe_rrule(task.rrule, task.timezone),
-        "rrule": task.rrule,
-        "timezone": task.timezone,
-        "cron_expression": rrule_to_cron(task.rrule),
-        "editor_mode": task.editor_mode,
-        "editor_state": decode_editor_state(task.rrule, task.editor_mode),
-        "status": task.status,
-        "next_run_at": (
-            dispatch_fire(task.rrule, task.timezone, task.next_run_at, task.id)
-            if task.next_run_at is not None
-            else None
-        ),
-        "last_run": RunSummary.from_model(last_run) if last_run is not None else None,
-        "created_at": task.created_at,
-        "updated_at": task.updated_at,
-    }
-
-
-def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
-    fields = _base_fields(
-        task, latest_runs_for_tasks(db_session, [task.id]).get(task.id)
-    )
-    next_run: datetime | None = fields["next_run_at"]
-    return ScheduledTaskDetail(
-        **fields,
-        prompt=task.prompt,
-        next_runs=(
-            [
-                next_run,
-                *next_fires(
-                    task.rrule, task.timezone, next_run, NEXT_RUNS_PREVIEW_COUNT - 1
-                ),
-            ]
-            if task.status == ScheduledTaskStatus.ACTIVE and next_run is not None
-            else []
-        ),
-        integrations=[
-            IntegrationLinkConfiguration(
-                integration_id=link.integration_id,
-                action_settings=parse_action_settings(link.action_settings),
-            )
-            for link in list_task_integration_links(db_session, task.id)
-        ],
-    )
 
 
 def _encode_cursor(run: ScheduledTaskRun) -> str:
@@ -391,28 +201,13 @@ def _decode_cursor(cursor: str | None) -> tuple[datetime, UUID] | None:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor") from e
 
 
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
-
-
 @router.get("")
 def list_scheduled_tasks(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> ScheduledTaskListResponse:
     """List the caller's scheduled tasks, newest first."""
-    tasks = list_scheduled_tasks_for_user(db_session=db_session, user_id=user.id)
-    unviewed = unread_run_counts_for_user(db_session=db_session, user_id=user.id)
-    last_runs = latest_runs_for_tasks(db_session, [task.id for task in tasks])
-    items = [
-        ScheduledTaskListItem(
-            **_base_fields(task, last_runs.get(task.id)),
-            unviewed_run_count=unviewed.get(task.id, 0),
-        )
-        for task in tasks
-    ]
-    return ScheduledTaskListResponse(items=items)
+    return ScheduledTaskListResponse(items=operations.list_tasks(db_session, user))
 
 
 @router.get("/unviewed-count")
@@ -453,57 +248,25 @@ def create_task(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> ScheduledTaskDetail:
-    """Create a new scheduled task.
-
-    Pipeline:
-      1. Compile ``editor_mode`` + ``editor_payload`` to a rule in the
-         request's time zone.
-      2. Insert via ``create_scheduled_task`` (which computes ``next_run_at``
-         when the task is created ACTIVE). A request with no integrations
-         turns on each integration of the new-task catalog.
-      3. If ``run_immediately`` is set, insert a ``manual_run_now`` run row
-         and enqueue the executor. Does NOT touch ``next_run_at``.
-    """
-    task = create_scheduled_task(
-        db_session=db_session,
-        user_id=user.id,
-        name=request.name,
-        prompt=request.prompt,
-        rrule=compile_to_rrule(
-            request.editor_payload, request.timezone, datetime.now(tz=UTC)
-        ),
-        timezone=request.timezone,
-        editor_mode=request.editor_mode,
-        status=request.status,
-        integrations=(
-            request.integrations
-            if request.integrations is not None
-            else [
-                IntegrationLinkConfiguration(
-                    integration_id=view.id, action_settings=view.action_settings
-                )
-                for view in list_task_integration_views(db_session, user, None)
-                if view.action_settings is not None
-            ]
+    """Create a task. The editor payload compiles to a rule in the request's
+    time zone. A request with no integrations turns on each integration of
+    the new-task catalog. ``run_immediately`` also starts a run."""
+    return operations.create_task(
+        db_session,
+        user,
+        TaskCreate(
+            name=request.name,
+            prompt=request.prompt,
+            rrule=compile_to_rrule(
+                request.editor_payload, request.timezone, datetime.now(tz=UTC)
+            ),
+            timezone=request.timezone,
+            editor_mode=request.editor_mode,
+            status=request.status,
+            run_immediately=request.run_immediately,
+            integrations=request.integrations,
         ),
     )
-
-    if request.run_immediately:
-        run = insert_run(
-            db_session=db_session,
-            task_id=task.id,
-            trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
-            status=ScheduledTaskRunStatus.QUEUED,
-        )
-        db_session.commit()
-        # Enqueue only after the row is durably persisted so the worker
-        # cannot race ahead of its own input.
-        send_scheduled_run(celery_app, run.id, get_current_tenant_id())
-    else:
-        db_session.commit()
-
-    db_session.refresh(task)
-    return _detail(db_session, task)
 
 
 @router.get("/{task_id}")
@@ -513,8 +276,7 @@ def get_task(
     db_session: Session = Depends(get_session),
 ) -> ScheduledTaskDetail:
     """Fetch one task + the next 3 fire times for the UI preview."""
-    task = get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
-    return _detail(db_session, task)
+    return operations.get_task(db_session, user, task_id)
 
 
 @router.patch("/{task_id}")
@@ -524,47 +286,25 @@ def patch_task(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> ScheduledTaskDetail:
-    """Apply a partial update.
-
-    If ``editor_mode`` + ``editor_payload`` are provided, the rule is
-    recompiled in the request's time zone, else in the task's. The DB op
-    handles ``next_run_at`` recomputation (schedule change, pause/resume) on
-    its own.
-    """
-    task = get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
-    if (
-        request.prompt is not None
-        and len(request.prompt) > TASK_PROMPT_MAX_CHARS
-        and request.prompt != task.prompt.strip()
-    ):
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"The prompt can have at most {TASK_PROMPT_MAX_CHARS} characters",
-        )
-
-    task = update_scheduled_task(
-        db_session=db_session,
-        task_id=task_id,
-        user_id=user.id,
-        name=request.name,
-        prompt=request.prompt,
-        rrule=(
-            compile_to_rrule(
-                request.editor_payload,
-                request.timezone or task.timezone,
-                datetime.now(tz=UTC),
-            )
-            if request.editor_payload is not None
-            else None
+    """Apply a partial update. An editor payload compiles to a rule in the
+    request's time zone, else in the task's (operations.update_task)."""
+    return operations.update_task(
+        db_session,
+        user,
+        task_id,
+        TaskUpdate(
+            name=request.name,
+            prompt=request.prompt,
+            schedule=None
+            if request.editor_mode is None or request.editor_payload is None
+            else EditorSchedule(
+                mode=request.editor_mode, payload=request.editor_payload
+            ),
+            timezone=request.timezone,
+            status=request.status,
+            integrations=request.integrations,
         ),
-        timezone=request.timezone,
-        editor_mode=request.editor_mode,
-        status=request.status,
-        integrations=request.integrations,
     )
-    db_session.commit()
-    db_session.refresh(task)
-    return _detail(db_session, task)
 
 
 @router.delete("/{task_id}")
@@ -575,8 +315,7 @@ def delete_task(
 ) -> Response:
     """Soft-delete a task. Deleting an already-deleted task is a no-op; a
     task that is missing or owned by another user is a 404."""
-    soft_delete_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
-    db_session.commit()
+    operations.delete_task(db_session, user, task_id)
     return Response(status_code=204)
 
 
@@ -586,32 +325,9 @@ def run_now(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> RunNowResponse:
-    """Fire a one-off ``manual_run_now`` execution.
-
-    Allowed on PAUSED tasks. A 409 while a run is QUEUED or RUNNING. Does NOT mutate ``next_run_at`` — that's
-    the dispatcher's job for recurring fires.
-    """
-    # The task row lock serializes run-now calls, so only one run starts.
-    task = get_scheduled_task(
-        db_session=db_session, task_id=task_id, user_id=user.id, lock=True
-    )
-    if has_in_flight_run_for_task(db_session=db_session, task_id=task.id):
-        raise OnyxError(
-            OnyxErrorCode.CONFLICT, "A run of this task is already in progress"
-        )
-    run = insert_run(
-        db_session=db_session,
-        task_id=task.id,
-        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
-        status=ScheduledTaskRunStatus.QUEUED,
-    )
-    db_session.commit()
-    if not send_scheduled_run(celery_app, run.id, get_current_tenant_id()):
-        raise OnyxError(
-            OnyxErrorCode.SERVICE_UNAVAILABLE,
-            "The run could not be started. Try again later.",
-        )
-    return RunNowResponse(run_id=str(run.id), status=run.status)
+    """Fire a one-off ``manual_run_now`` execution. Allowed on PAUSED tasks.
+    A 409 while a run is QUEUED or RUNNING."""
+    return operations.run_task_now(db_session, user, task_id)
 
 
 @router.get("/{task_id}/runs")

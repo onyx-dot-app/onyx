@@ -282,6 +282,10 @@ def _mock_chat_preparation(
         ),
     )
     monkeypatch.setattr(
+        "onyx.chat.process_message.get_run_of_chat_session",
+        lambda *_args: None,
+    )
+    monkeypatch.setattr(
         "onyx.chat.process_message.get_memories",
         lambda *_args: UserMemoryContext(user_info=UserInfo()),
     )

@@ -10,7 +10,11 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import PluginInstallationPolicy
 from onyx.db.models import Integration, ScheduledTask, User
-from onyx.db.scheduled_task import create_scheduled_task, update_scheduled_task
+from onyx.db.scheduled_task import (
+    create_scheduled_task,
+    get_scheduled_task,
+    update_scheduled_task,
+)
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import list_task_integration_views
 from onyx.integrations.models import ActionSettings, LinkValue
@@ -115,8 +119,9 @@ def test_a_task_stores_and_replaces_its_integrations(
 
     update_scheduled_task(
         db_session=db_session,
-        task_id=task_id,
-        user_id=owner.id,
+        task=get_scheduled_task(
+            db_session=db_session, task_id=task_id, user_id=owner.id, lock=True
+        ),
         integrations=[_link(second, {})],
     )
     db_session.commit()
@@ -167,7 +172,11 @@ def test_a_save_keeps_a_link_the_owner_lost_access_to(
     # The catalog leaves the link out, so the editor saves without it.
     assert integration.id not in _views(db_session, owner, task_id)
     update_scheduled_task(
-        db_session=db_session, task_id=task_id, user_id=owner.id, integrations=[]
+        db_session=db_session,
+        task=get_scheduled_task(
+            db_session=db_session, task_id=task_id, user_id=owner.id, lock=True
+        ),
+        integrations=[],
     )
     db_session.commit()
 

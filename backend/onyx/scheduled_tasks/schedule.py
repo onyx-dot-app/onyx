@@ -23,7 +23,6 @@ from __future__ import annotations
 import calendar
 import heapq
 import re
-import zoneinfo
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, datetime, time, timedelta
 from itertools import chain, islice
@@ -52,7 +51,7 @@ from pydantic import (
 )
 
 from onyx.configs.app_configs import SCHEDULED_TASK_FIRE_WINDOW_SECONDS
-from onyx.utils.datetime import datetime_to_utc
+from onyx.utils.datetime import datetime_to_utc, is_known_timezone
 
 EditorMode = Literal["interval", "daily_weekly", "advanced"]
 IntervalUnit = Literal["minutes", "hours", "days"]
@@ -60,11 +59,9 @@ IntervalUnit = Literal["minutes", "hours", "days"]
 # Pattern accepted from the UI's ``<input type="time">``. 24-hour, 0-23 / 0-59.
 _HH_MM_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
-_TIMEZONES = frozenset(zoneinfo.available_timezones())
-
 
 def _check_timezone(value: str) -> str:
-    if value not in _TIMEZONES:
+    if not is_known_timezone(value):
         raise ValueError(
             f"Unknown time zone {value!r}. Use an IANA name, for example "
             "America/Los_Angeles."
@@ -122,6 +119,7 @@ _HORIZON = timedelta(days=3653)
 _NO_RUN_IN_WINDOW = (
     "The schedule has no run in the next 10 years. Onyx looks 10 years ahead."
 )
+_ONE_TIME_PASSED = "The time of this one-time schedule has passed. Ask for a new time."
 # A larger COUNT would make the save time grow with the count.
 _MAX_COUNT = 1000
 
@@ -577,9 +575,10 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
     last fire, so the evaluation cost does not grow with COUNT, and the end
     names one instant also in an hour that occurs two times.
 
-    Raises ``ValueError`` for a rule that is not supported or that has no
-    fire in the window after ``now``.
+    Raises ``ValueError`` for an unknown time zone, a rule that is not
+    supported, or a rule that has no fire in the window after ``now``.
     """
+    _check_timezone(timezone)
     recurrence = parse_rrule(rrule_text)
     clocked, clock = _on_clock(recurrence, timezone)
     stored = format_rrule(
@@ -604,7 +603,8 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
         )
     )
     if not next_fires(stored, timezone, now, 1):
-        raise ValueError(_NO_RUN_IN_WINDOW)
+        one_time = len(recurrence.lines) == 1 and recurrence.lines[0].count == 1
+        raise ValueError(_ONE_TIME_PASSED if one_time else _NO_RUN_IN_WINDOW)
     return stored
 
 
@@ -825,6 +825,141 @@ def rrule_to_cron(rrule_text: str) -> str | None:
     return cron if converted.lines == lines else None
 
 
+def _local_now(timezone: str, now: datetime) -> datetime:
+    """``now`` on the clock of the time zone, to the minute."""
+    zone = ZoneInfo(_check_timezone(timezone))
+    return (
+        datetime_to_utc(now)
+        .astimezone(zone)
+        .replace(tzinfo=None, second=0, microsecond=0)
+    )
+
+
+def cron_schedule_rrule(
+    cron: str, recurring: bool, timezone: str, now: datetime
+) -> str:
+    """The rule of a cron in the time zone. A schedule that is not
+    recurring fires one time, at the first match of the cron after ``now``.
+
+    Raises ``ValueError`` for an unknown time zone or a cron with no rule.
+    """
+    local_now = _local_now(timezone, now)
+    try:
+        rule = cron_to_rrule(cron, local_now)
+    except (ValueError, KeyError) as e:
+        raise ValueError(f"Cron expression {cron!r} is not valid: {e}") from e
+    if recurring:
+        return rule
+    fires = next_fires(rule, timezone, now, 1)
+    if not fires:
+        raise ValueError(_NO_RUN_IN_WINDOW)
+    first = fires[0].astimezone(ZoneInfo(timezone)).replace(tzinfo=None)
+    return format_rrule(
+        Recurrence(dtstart=first, lines=(RuleLine(freq=DAILY, count=1),))
+    )
+
+
+# A VEVENT with a long description fits; a longer text is not a schedule.
+CALENDAR_SCHEDULE_MAX_CHARS = 4096
+# The RRULE lines of one calendar schedule. A cron gives at most two.
+_MAX_SCHEDULE_RULES = 10
+
+# Calendar properties that describe an event and do not change its fires.
+_EVENT_PROPERTIES = frozenset(
+    {
+        "BEGIN",
+        "END",
+        "UID",
+        "DTSTAMP",
+        "CREATED",
+        "LAST-MODIFIED",
+        "SEQUENCE",
+        "SUMMARY",
+        "DESCRIPTION",
+        "LOCATION",
+        "STATUS",
+        "DTEND",
+        "DURATION",
+        "TRANSP",
+        "CLASS",
+        "CATEGORIES",
+    }
+)
+
+
+def calendar_schedule_rrule(text: str, timezone: str, now: datetime) -> tuple[str, str]:
+    """The rule and the time zone of an RFC 5545 schedule: ``RRULE`` lines
+    (the ``RRULE:`` prefix is optional), with an optional ``DTSTART``, as
+    plain lines or in a ``VEVENT``. A ``TZID`` on ``DTSTART`` sets the
+    time zone; else the times are in ``timezone``. A UTC ``DTSTART``
+    (``Z``) moves to the clock of the time zone. With no ``DTSTART``, the
+    rule starts at ``now``. The tool arguments limit the text to
+    CALENDAR_SCHEDULE_MAX_CHARS characters.
+
+    Raises ``ValueError`` for an unknown time zone, a schedule that has no
+    supported rule, or a schedule with more than _MAX_SCHEDULE_RULES rules.
+    """
+    # Folded lines continue with a space or a tab (RFC 5545 3.1).
+    unfolded = re.sub(r"\r?\n[ \t]", "", text.strip())
+    dtstart: str | None = None
+    rules: list[str] = []
+    for raw in unfolded.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        upper = line.upper()
+        if upper.startswith("FREQ="):
+            rules.append(upper)
+            continue
+        name, _, value = line.partition(":")
+        property_name, *params = name.split(";")
+        property_name = property_name.upper()
+        if property_name == "RRULE":
+            rules.append(value.strip().upper())
+        elif property_name == "DTSTART":
+            if dtstart is not None:
+                raise ValueError("The schedule has more than one DTSTART")
+            for param in params:
+                key, _, param_value = param.partition("=")
+                if key.strip().upper() == "TZID":
+                    timezone = param_value.strip().strip('"')
+            dtstart = value.strip().upper()
+        elif property_name not in _EVENT_PROPERTIES and not property_name.startswith(
+            "X-"
+        ):
+            raise ValueError(
+                f"Calendar property {property_name} is not supported. Give "
+                "RRULE lines, with an optional DTSTART."
+            )
+    if not rules:
+        raise ValueError("The schedule has no RRULE")
+    if len(rules) > _MAX_SCHEDULE_RULES:
+        raise ValueError(
+            f"The schedule has more than {_MAX_SCHEDULE_RULES} RRULE lines"
+        )
+    if dtstart is None:
+        start = _local_now(timezone, now)
+    elif dtstart.endswith("Z"):
+        instant = _parse_local_time(dtstart[:-1], "DTSTART").replace(tzinfo=UTC)
+        local = instant.astimezone(ZoneInfo(_check_timezone(timezone)))
+        # A stored start is a local time, which names the first instance of
+        # an hour that occurs two times.
+        if local.fold:
+            raise ValueError(
+                f"DTSTART {dtstart} is in the second instance of a local hour "
+                f"that occurs two times in {timezone}. A schedule starts at a "
+                "local time, so give another start time."
+            )
+        start = local.replace(tzinfo=None)
+    else:
+        _check_timezone(timezone)
+        start = _parse_local_time(dtstart, "DTSTART")
+    text_rule = "\n".join(
+        [f"DTSTART:{start:%Y%m%dT%H%M%S}", *(f"RRULE:{rule}" for rule in rules)]
+    )
+    return format_rrule(parse_rrule(text_rule)), timezone
+
+
 # ---------------------------------------------------------------------------
 # Description
 # ---------------------------------------------------------------------------
@@ -1027,13 +1162,13 @@ class DailyWeeklyPayload(_PayloadBase):
 
 
 # A 5-field cron with long lists fits; a longer string is not a schedule.
-_CRON_MAX_CHARS = 256
+CRON_MAX_CHARS = 256
 
 
 class AdvancedPayload(_PayloadBase):
     """Validated payload for ``editor_mode == "advanced"``."""
 
-    cron: str = Field(max_length=_CRON_MAX_CHARS)
+    cron: str = Field(max_length=CRON_MAX_CHARS)
 
     @field_validator("cron")
     @classmethod

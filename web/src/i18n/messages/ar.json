@@ -12771,6 +12771,29 @@
           },
           "activity": "يستخدم {tool}",
           "open": "فتح {name}"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {جارٍ إنشاء مهمة مجدولة} failed {تعذّر إنشاء المهمة المجدولة} canceled {أُلغي} other {أُنشئت مهمة مجدولة}}"
+          },
+          "update": {
+            "status": "{phase, select, running {جارٍ تحديث المهمة المجدولة} failed {تعذّر تحديث المهمة المجدولة} canceled {أُلغي} other {حُدّثت المهمة المجدولة}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {جارٍ حذف المهمة المجدولة} failed {تعذّر حذف المهمة المجدولة} canceled {أُلغي} other {حُذفت المهمة المجدولة}}"
+          },
+          "list": {
+            "status": "{phase, select, running {جارٍ التحقق من المهام المجدولة} failed {تعذّر التحقق من المهام المجدولة} canceled {أُلغي} other {تم التحقق من المهام المجدولة}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {جارٍ بدء تشغيل المهمة المجدولة} failed {تعذّر بدء المهمة المجدولة} canceled {أُلغي} other {بدأ تشغيل المهمة المجدولة}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · التشغيل التالي {time} · {timeZone}",
+            "noNextRun": "{schedule} · لا يوجد تشغيل تالٍ",
+            "paused": "{schedule} · متوقفة مؤقتًا",
+            "open": "فتح"
+          }
         }
       },
       "toolApproval": {

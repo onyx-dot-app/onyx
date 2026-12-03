@@ -19,7 +19,7 @@ from onyx.configs.app_configs import (
     POSTGRES_USER,
 )
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
-from onyx.server.features.scheduled_tasks.schedule import (
+from onyx.scheduled_tasks.schedule import (
     EditorState,
     IntervalPayload,
     decode_editor_state,

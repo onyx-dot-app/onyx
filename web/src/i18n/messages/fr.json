@@ -12771,6 +12771,29 @@
           },
           "activity": "Utilise {tool}",
           "open": "Ouvrir {name}"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {Création d’une tâche planifiée} failed {Impossible de créer la tâche planifiée} canceled {Annulé} other {Tâche planifiée créée}}"
+          },
+          "update": {
+            "status": "{phase, select, running {Mise à jour de la tâche planifiée} failed {Impossible de mettre à jour la tâche planifiée} canceled {Annulé} other {Tâche planifiée mise à jour}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {Suppression de la tâche planifiée} failed {Impossible de supprimer la tâche planifiée} canceled {Annulé} other {Tâche planifiée supprimée}}"
+          },
+          "list": {
+            "status": "{phase, select, running {Vérification des tâches planifiées} failed {Impossible de vérifier les tâches planifiées} canceled {Annulé} other {Tâches planifiées vérifiées}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {Lancement d’une exécution de la tâche planifiée} failed {Impossible de lancer la tâche planifiée} canceled {Annulé} other {Exécution de la tâche planifiée lancée}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · Prochaine exécution {time} · {timeZone}",
+            "noNextRun": "{schedule} · Aucune prochaine exécution",
+            "paused": "{schedule} · En pause",
+            "open": "Ouvrir"
+          }
         }
       },
       "toolApproval": {

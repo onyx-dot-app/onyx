@@ -12771,6 +12771,29 @@
           },
           "activity": "{tool} を使用中",
           "open": "{name} を開く"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {スケジュールタスクを作成しています} failed {スケジュールタスクを作成できませんでした} canceled {キャンセルしました} other {スケジュールタスクを作成しました}}"
+          },
+          "update": {
+            "status": "{phase, select, running {スケジュールタスクを更新しています} failed {スケジュールタスクを更新できませんでした} canceled {キャンセルしました} other {スケジュールタスクを更新しました}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {スケジュールタスクを削除しています} failed {スケジュールタスクを削除できませんでした} canceled {キャンセルしました} other {スケジュールタスクを削除しました}}"
+          },
+          "list": {
+            "status": "{phase, select, running {スケジュールタスクを確認しています} failed {スケジュールタスクを確認できませんでした} canceled {キャンセルしました} other {スケジュールタスクを確認しました}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {スケジュールタスクの実行を開始しています} failed {スケジュールタスクを開始できませんでした} canceled {キャンセルしました} other {スケジュールタスクの実行を開始しました}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · 次回の実行 {time} · {timeZone}",
+            "noNextRun": "{schedule} · 次回の実行なし",
+            "paused": "{schedule} · 一時停止中",
+            "open": "開く"
+          }
         }
       },
       "toolApproval": {

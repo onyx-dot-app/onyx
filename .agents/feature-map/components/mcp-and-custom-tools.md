@@ -52,7 +52,11 @@
   it and no time limit. The user picks Approve once, Approve for this chat, or
   Reject. Approve once runs the exact call. Approve for this chat also runs
   later calls of that tool in the chat session with no card. An action that
-  always asks (`integrations/policy.py:always_asks`) has no Approve for this
+  always asks (`integrations/policy.py:always_asks`: an app's other-request
+  action, and the built-in actions of
+  `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task and
+  an agent's update that turns a paused task on)
+  has no Approve for this
   chat, no saved grant skips its card, and `decide_approval` saves such an
   approval as a single one. Reject gives the
   model a "did not run" result. Once no request of the response waits, the
@@ -994,8 +998,9 @@ default agent, is Blocked.
     their agents, at any status; those show in that call's card, with the
     agent's name (`ToolApprovalRequest.agent_name`). Every request shows the
     arguments saved on its row, and the kind of its integration
-    (`SavedToolApproval.integration_kind`, read by `load_chat_approvals`)
-    decides Approve for this chat by `always_asks`, so a replayed card equals
+    (`SavedToolApproval.integration_kind`, read by `load_chat_approvals`;
+    none for a built-in action) decides Approve for this chat by
+    `always_asks`, so a replayed card equals
     the live one. An
     agent's request never shows in a live stream: the client sees
     `approvals_version` change in the session status

@@ -1497,29 +1497,6 @@ def test_a_bot_runs_an_action_its_agent_allows(
     assert tool_result is not None and f"Hello, {name}!" in tool_result
 
 
-@pytest.fixture
-def usage_only_incognito(admin_user: DATestUser) -> Generator[None, None, None]:
-    security_url = f"{API_SERVER_URL}/admin/security"
-    response = client.get(security_url, headers=admin_user.headers)
-    response.raise_for_status()
-    previous = {
-        key: response.json()[key]
-        for key in ("incognito_availability", "incognito_record_mode")
-    }
-    client.put(
-        security_url,
-        json={
-            "incognito_availability": "everyone",
-            "incognito_record_mode": "usage_only",
-        },
-        headers=admin_user.headers,
-    ).raise_for_status()
-    yield
-    client.put(
-        security_url, json=previous, headers=admin_user.headers
-    ).raise_for_status()
-
-
 @pytest.mark.parametrize("policy", ["ask", "allow"])
 def test_a_usage_only_incognito_turn_gets_no_ask_action(
     connected_mcp_server: ConnectedMCPServer,

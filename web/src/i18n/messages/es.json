@@ -12771,6 +12771,29 @@
           },
           "activity": "Usando {tool}",
           "open": "Abrir {name}"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {Creando una tarea programada} failed {No se pudo crear la tarea programada} canceled {Cancelado} other {Se creó una tarea programada}}"
+          },
+          "update": {
+            "status": "{phase, select, running {Actualizando la tarea programada} failed {No se pudo actualizar la tarea programada} canceled {Cancelado} other {Se actualizó la tarea programada}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {Eliminando la tarea programada} failed {No se pudo eliminar la tarea programada} canceled {Cancelado} other {Se eliminó la tarea programada}}"
+          },
+          "list": {
+            "status": "{phase, select, running {Revisando las tareas programadas} failed {No se pudieron revisar las tareas programadas} canceled {Cancelado} other {Se revisaron las tareas programadas}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {Iniciando una ejecución de la tarea programada} failed {No se pudo iniciar la tarea programada} canceled {Cancelado} other {Se inició una ejecución de la tarea programada}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · Próxima ejecución {time} · {timeZone}",
+            "noNextRun": "{schedule} · Sin próxima ejecución",
+            "paused": "{schedule} · En pausa",
+            "open": "Abrir"
+          }
         }
       },
       "toolApproval": {
