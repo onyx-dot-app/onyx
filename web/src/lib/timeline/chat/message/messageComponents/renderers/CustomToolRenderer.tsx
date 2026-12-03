@@ -21,15 +21,19 @@ import { downloadFile } from "@/lib/download";
 import { openExternalLink } from "@/lib/search/utils";
 import { SvgDownload, SvgExternalLink } from "@opal/icons";
 import { STEP_ICONS } from "@/lib/timeline/icons";
-import { codeSpan, markdown } from "@opal/utils";
+import { codeSpan, escapeMarkdown, markdown } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
 import {
   flatFields,
   isEcho,
   isEmptyPayload,
+  toolOutput,
   type ToolField,
 } from "@/lib/timeline/chat/toolPayload";
 import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
+import { useToolIntegration } from "@/lib/integrations/hooks";
+import { integrationLogo, isMcpToolName } from "@/lib/integrations/registry";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -56,6 +60,9 @@ function constructCustomToolState(
   const data = latestDelta?.data;
   const fileIds = latestDelta?.file_ids || null;
   const error = latestDelta?.error || null;
+  const toolId = toolStart?.tool_id ?? latestDelta?.tool_id ?? null;
+  const integrationId = latestDelta?.integration_id ?? null;
+  const qualifiedName = toolStart?.tool_name ?? latestDelta?.tool_name;
 
   const isRunning = Boolean(toolStart && !toolEnd);
   const isComplete = Boolean(toolStart && toolEnd);
@@ -63,6 +70,9 @@ function constructCustomToolState(
 
   return {
     toolName,
+    toolId,
+    integrationId,
+    qualifiedName,
     toolArgs,
     responseType,
     data,
@@ -114,17 +124,27 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   children,
 }) => {
   const t = useTranslations("chat.messages");
+  const tApproval = useTranslations("common.approvalCard");
   const {
     toolName,
+    toolId,
+    integrationId,
+    qualifiedName,
     toolArgs,
     responseType,
-    data,
+    data: rawData,
     fileIds,
     error,
     isRunning,
     isComplete,
     notRun,
   } = constructCustomToolState(packets, t("customTool.fallbackName.label"));
+  const toolFailed = responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE;
+  const fromMcp = qualifiedName !== undefined && isMcpToolName(qualifiedName);
+  const data = useMemo(
+    () => (fromMcp ? toolOutput(rawData, toolFailed) : rawData),
+    [rawData, toolFailed, fromMcp]
+  );
 
   useEffect(() => {
     if (isComplete) {
@@ -132,51 +152,68 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     }
   }, [isComplete, onComplete]);
 
-  // A stopped step keeps the running title; a done or failed one says how it
-  // ended, the tool's own errors included. The tool's name is a code span.
+  // A call of an integration shows the integration's logo. A custom
+  // integration has none, so it keeps the tool icon.
+  const { integration } = useToolIntegration(toolId, integrationId);
+  const logo = integration && integrationLogo(integration.preset_id);
+  const icon = logo ?? STEP_ICONS.tool;
+
+  // The title names the tool and its integration. A tool with no known
+  // integration shows its name as a code span. Tools and integrations choose
+  // these names, so they show without bidi controls.
+  const integrationName =
+    stripBidiControls(integration?.name ?? "").trim() || null;
+  const named = useMemo(() => {
+    const name = stripBidiControls(toolName);
+    return integrationName === null
+      ? codeSpan(name)
+      : tApproval("headline.singleAction", {
+          action: escapeMarkdown(name),
+          app: `**${escapeMarkdown(integrationName)}**`,
+        });
+  }, [toolName, integrationName, tApproval]);
+  // A stopped step keeps the running title. A done or failed one says how it
+  // ended, the tool's own errors included.
   const status = markdown(
-    t("customTool.runningStatus.text", { toolName: codeSpan(toolName) })
+    t("customTool.runningStatus.text", { toolName: named })
   );
   const doneStatus = useMemo(() => {
     if (!isComplete) return null;
-    const chip = codeSpan(toolName);
     if (notRun)
-      return markdown(t("customTool.blockedStatus.text", { toolName: chip }));
+      return markdown(t("customTool.blockedStatus.text", { toolName: named }));
     if (error) {
       if (error.is_unreachable)
         return markdown(
-          t("customTool.unreachableStatus.text", { toolName: chip })
+          t("customTool.unreachableStatus.text", { toolName: named })
         );
       if (error.status_code === null)
         return markdown(
           error.is_auth_error
-            ? t("customTool.callFailedStatus.text", { toolName: chip })
-            : t("customTool.blockedStatus.text", { toolName: chip })
+            ? t("customTool.callFailedStatus.text", { toolName: named })
+            : t("customTool.blockedStatus.text", { toolName: named })
         );
       return markdown(
         error.is_auth_error
           ? t("customTool.authFailedStatus.text", {
-              toolName: chip,
+              toolName: named,
               statusCode: error.status_code,
             })
           : t("customTool.failedStatus.text", {
-              toolName: chip,
+              toolName: named,
               statusCode: error.status_code,
             })
       );
     }
     if (responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE)
       return markdown(
-        t("customTool.callFailedStatus.text", { toolName: chip })
+        t("customTool.callFailedStatus.text", { toolName: named })
       );
     if (responseType === "image")
-      return markdown(t("customTool.imagesStatus.text", { toolName: chip }));
+      return markdown(t("customTool.imagesStatus.text", { toolName: named }));
     if (responseType === "csv")
-      return markdown(t("customTool.fileStatus.text", { toolName: chip }));
-    return markdown(t("customTool.completedStatus.text", { toolName: chip }));
-  }, [toolName, responseType, error, isComplete, notRun, t]);
-
-  const icon = STEP_ICONS.tool;
+      return markdown(t("customTool.fileStatus.text", { toolName: named }));
+    return markdown(t("customTool.completedStatus.text", { toolName: named }));
+  }, [named, responseType, error, isComplete, notRun, t]);
 
   const toolArgsJson = useMemo(
     () => (toolArgs ? JSON.stringify(toolArgs, null, 2) : ""),
@@ -236,6 +273,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
               />
               {error ? (
                 <CodePanel.Output error>{error.message}</CodePanel.Output>
+              ) : toolFailed && typeof data === "string" ? (
+                <CodePanel.Output error>{data}</CodePanel.Output>
               ) : hasFiles ? (
                 <CodePanel.Content>
                   <Section alignItems="stretch" gap={0.5} height="fit">
@@ -316,6 +355,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       data,
       fileIds,
       error,
+      toolFailed,
       isRunning,
       t,
     ]

@@ -6,8 +6,23 @@ import {
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   PacketType,
 } from "@/app/app/services/streamingModels";
+import { SvgGitHub } from "@opal/logos";
+import { STEP_ICONS } from "@/lib/timeline/icons";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
+
+const mockIntegration: {
+  current: { preset_id: string | null; name: string } | null;
+} = {
+  current: null,
+};
+
+jest.mock("@/lib/integrations/hooks", () => ({
+  useToolIntegration: () => ({
+    integrationId: mockIntegration.current ? 4 : null,
+    integration: mockIntegration.current,
+  }),
+}));
 
 const placement = { turn_index: 0, tab_index: 0 };
 
@@ -37,6 +52,18 @@ function packets(
     },
     { placement, obj: { type: PacketType.SECTION_END } },
   ] as CustomToolPacket[];
+}
+
+function withData(
+  responseType: string,
+  data: Record<string, unknown>,
+  toolName = "mcp__4__reports__get_meta_data"
+): CustomToolPacket[] {
+  return packets(null, toolName, "get_meta_data", responseType).map((packet) =>
+    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+      ? ({ ...packet, obj: { ...packet.obj, data } } as CustomToolPacket)
+      : packet
+  );
 }
 
 function renderStatus(
@@ -78,7 +105,84 @@ function renderPackets(toolPackets: CustomToolPacket[]) {
   );
 }
 
+function stepIcon(): unknown {
+  let icon: unknown = null;
+  render(
+    <CustomToolRenderer
+      packets={packets(null)}
+      nestedCalls={[]}
+      state={{}}
+      onComplete={jest.fn()}
+      renderType={RenderType.FULL}
+      animate={false}
+      stopPacketSeen={false}
+    >
+      {(results) => {
+        icon = results[0]?.icon;
+        return <></>;
+      }}
+    </CustomToolRenderer>
+  );
+  return icon;
+}
+
 describe("CustomToolRenderer", () => {
+  afterEach(() => {
+    mockIntegration.current = null;
+  });
+
+  test("a call of a preset integration shows the integration's logo", () => {
+    mockIntegration.current = { preset_id: "GITHUB", name: "GitHub" };
+    expect(stepIcon()).toBe(SvgGitHub);
+  });
+
+  test("a call of an integration names it in the title, with no code span", () => {
+    mockIntegration.current = { preset_id: null, name: "Acme *Tracker*" };
+    renderStatus(null);
+    expect(
+      screen.getByText("Executed get_meta_data in Acme *Tracker*")
+    ).toBeInTheDocument();
+  });
+
+  test("an integration with a blank name keeps the tool's code span", () => {
+    mockIntegration.current = { preset_id: null, name: "  " };
+    renderStatus(null);
+    expect(screen.getByText("Executed get_meta_data")).toBeInTheDocument();
+  });
+
+  test("a response shows without the envelope the backend sends it in", () => {
+    renderPackets(withData("json", { tool_result: { plan: "team" } }));
+    expect(screen.getByText("plan:")).toBeInTheDocument();
+    expect(screen.queryByText(/tool_result/)).not.toBeInTheDocument();
+  });
+
+  test("an API tool's response keeps a field named like the envelope", () => {
+    renderPackets(
+      withData("json", { tool_result: "kept" }, "custom__4__get_meta_data")
+    );
+    expect(screen.getByText("tool_result:")).toBeInTheDocument();
+  });
+
+  test("a title drops the bidi controls of its names", () => {
+    mockIntegration.current = { preset_id: null, name: "Acme\u202e" };
+    renderStatus(null, "get", "get\u202e_meta");
+    expect(screen.getByText("Executed get_meta in Acme")).toBeInTheDocument();
+  });
+
+  test("a tool's own error shows as plain text", () => {
+    renderPackets(
+      withData(CUSTOM_TOOL_ERROR_RESPONSE_TYPE, { error: "Issue 3 is locked" })
+    );
+    expect(screen.getByText("Issue 3 is locked")).toBeInTheDocument();
+    expect(screen.queryByText("error:")).not.toBeInTheDocument();
+  });
+
+  test("a call with no integration, or a custom one, keeps the tool icon", () => {
+    expect(stepIcon()).toBe(STEP_ICONS.tool);
+    mockIntegration.current = { preset_id: null, name: "Reports API" };
+    expect(stepIcon()).toBe(STEP_ICONS.tool);
+  });
+
   test("shows a blocked destination as blocked on the error surface", () => {
     const message =
       "The get_meta_data tool could not run because its destination is not allowed.";
