@@ -273,6 +273,7 @@ class EgnyteConnector(
             raise ValueError("EGNYTE_CLIENT_ID environment variable must be set")
 
         oauth_kwargs = cls.AdditionalOauthKwargs(**additional_kwargs)
+        validate_domain(oauth_kwargs.egnyte_domain)
 
         callback_uri = get_oauth_callback_uri(base_domain, "egnyte")
         return (
@@ -324,16 +325,6 @@ class EgnyteConnector(
             backoff=0,
             delay=0.1,
         )
-        if not response.ok:
-            logger.error(
-                "Egnyte token exchange answered %s: %s",
-                response.status_code,
-                response.text[:500],
-            )
-            raise RuntimeError(
-                f"Egnyte answered HTTP {response.status_code} to the token exchange."
-            )
-
         token_data = response.json()
         return {
             "domain": oauth_kwargs.egnyte_domain,

@@ -1,3 +1,4 @@
+import functools
 import mimetypes
 from collections.abc import Callable
 from io import BytesIO
@@ -11,6 +12,7 @@ from onyx.configs.app_configs import (
     CONTINUE_ON_CONNECTOR_FAILURE,
     DRUPAL_WIKI_ATTACHMENT_SIZE_THRESHOLD,
     INDEX_BATCH_SIZE,
+    REQUEST_TIMEOUT_SECONDS,
     SKIP_SPREADSHEET_CONTENT,
 )
 from onyx.configs.constants import DocumentSource, FileOrigin
@@ -60,6 +62,7 @@ from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.b64 import get_image_type_from_bytes
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -169,6 +172,8 @@ class DrupalWikiConnector(
             attachments = response.json()
             logger.info("Found %s attachments for page %s", len(attachments), page_id)
             return attachments
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning("Failed to fetch attachments for page %s: %s", page_id, e)
             return []
@@ -267,6 +272,8 @@ class DrupalWikiConnector(
 
             try:
                 raw_bytes = self._download_attachment(attachment_id)
+            except SSRFException:
+                raise
             except Exception as e:
                 return [], f"Failed to download attachment: {e}"
 
@@ -385,7 +392,8 @@ class DrupalWikiConnector(
                 return [], f"No text extracted for {file_name}"
 
             return sections, None
-
+        except SSRFException:
+            raise
         except Exception as e:
             logger.error(
                 "Failed to process attachment %s on page %s: %s",
@@ -416,7 +424,11 @@ class DrupalWikiConnector(
         self._api_token = api_token
         self._get = retry_builder()(
             rate_limit_builder(max_calls=10, period=1)(
-                wrap_request_to_handle_ratelimiting(connector_http_session().get)
+                wrap_request_to_handle_ratelimiting(
+                    functools.partial(
+                        connector_http_session().get, timeout=REQUEST_TIMEOUT_SECONDS
+                    )
+                )
             )
         )
         self.headers.update(

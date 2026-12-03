@@ -65,6 +65,7 @@ from onyx.connectors.source_operations import (
     source_operation,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -726,6 +727,8 @@ class _OnyxConfluence:
                     )
                     found_empty_page = True
                     break
+            except SSRFException:
+                raise
             except Exception:
                 logger.exception(
                     "Error in confluence call to %s. Continuing.",
@@ -1208,6 +1211,8 @@ class _OnyxConfluence:
     def _probe_server_version(self) -> tuple[int, int] | None:
         try:
             info = self.get(_DC_SERVER_INFORMATION_PATH)
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning("Failed to probe Confluence server version: %s", e)
             return None
@@ -1348,6 +1353,8 @@ def _get_user(confluence_client: _OnyxConfluence, user_id: str) -> str:
         try:
             result = confluence_client.get_user_details_by_userkey(user_id)
             found_display_name = result.get("displayName")
+        except SSRFException:
+            raise
         except Exception:
             found_display_name = None
 
@@ -1355,6 +1362,8 @@ def _get_user(confluence_client: _OnyxConfluence, user_id: str) -> str:
             try:
                 result = confluence_client.get_user_details_by_accountid(user_id)
                 found_display_name = result.get("displayName")
+            except SSRFException:
+                raise
             except Exception:
                 found_display_name = None
 
@@ -1413,6 +1422,8 @@ def _fetch_user_email_by_username(
             _http_status(e),
             e,
         )
+    except SSRFException:
+        raise
     except Exception as e:
         logger.warning(
             "Failed to get confluence email for %s: %s - %s",
@@ -1438,6 +1449,8 @@ def _fetch_user_email_by_userkey(
             _http_status(e),
             e,
         )
+    except SSRFException:
+        raise
     except Exception as e:
         logger.warning(
             "Failed to get confluence email for userKey %s: %s - %s",

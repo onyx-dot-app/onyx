@@ -5,7 +5,7 @@ from typing import List
 
 import requests
 
-from onyx.configs.app_configs import INDEX_BATCH_SIZE
+from onyx.configs.app_configs import INDEX_BATCH_SIZE, REQUEST_TIMEOUT_SECONDS
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.cross_connector_utils.rate_limit_wrapper import (
     wrap_request_to_handle_ratelimiting,
@@ -91,7 +91,7 @@ def _rate_limited_freshdesk_get(
     session: requests.Session, url: str, auth: tuple, params: dict
 ) -> requests.Response:
     return wrap_request_to_handle_ratelimiting(session.get)(
-        url, auth=auth, params=params
+        url, auth=auth, params=params, timeout=REQUEST_TIMEOUT_SECONDS
     )
 
 

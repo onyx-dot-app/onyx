@@ -8,7 +8,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import NamedTuple
+from typing import NamedTuple, NoReturn
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -16,11 +16,25 @@ import pytest
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.axero.connector import AxeroConnector
 from onyx.connectors.bookstack.connector import BookstackConnector
+from onyx.connectors.capability_checks.generic_row import ssrf_refusal_in_chain
 from onyx.connectors.confluence.connector import ConfluenceConnector
+from onyx.connectors.confluence.source_operations import (
+    _fetch_user_email_by_userkey,
+    _get_user,
+    _OnyxConfluence,
+)
+from onyx.connectors.confluence.utils import process_attachment
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.discourse.connector import DiscourseConnector
 from onyx.connectors.drupal_wiki.connector import DrupalWikiConnector
+from onyx.connectors.exceptions import ConnectorValidationError
+from onyx.connectors.highspot.connector import HighspotConnector
 from onyx.connectors.jira.connector import JiraConnector
+from onyx.connectors.jira.source_operations import JiraApiError
+from onyx.connectors.outline.client import (
+    OutlineApiClient,
+    OutlineClientRequestFailedError,
+)
 from onyx.connectors.outline.connector import OutlineConnector
 from onyx.connectors.testrail import connector as testrail
 from onyx.connectors.xenforo.connector import XenforoConnector
@@ -74,9 +88,20 @@ def local_server() -> Iterator[_LocalServer]:
 
 
 @pytest.fixture(autouse=True)
-def _no_retry_waits(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Retry and rate-limit waits do not change where requests go."""
+def _isolated_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Requests go straight to the local server whatever the runner's proxy
+    settings, retry and rate-limit waits do not change where they go, and a
+    run leaves no class state behind."""
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    monkeypatch.setenv("NO_PROXY", "*")
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(
+        XenforoConnector,
+        "has_been_run_before",
+        XenforoConnector.has_been_run_before,
+    )
 
 
 def _jira(base_url: str) -> None:
@@ -195,16 +220,6 @@ _CONNECTORS: dict[str, Callable[[str], None]] = {
 }
 
 
-def _refused_by_guard(error: BaseException) -> bool:
-    """True when ``error`` is, or was raised while handling, an SSRF refusal."""
-    current: BaseException | None = error
-    while current is not None:
-        if isinstance(current, SSRFException):
-            return True
-        current = current.__cause__ or current.__context__
-    return False
-
-
 def _security_settings(level: SSRFProtectionLevel) -> MagicMock:
     settings = MagicMock()
     settings.return_value.ssrf_protection_level = level
@@ -226,7 +241,7 @@ def test_strictest_level_keeps_connector_requests_off_loopback(
     ):
         run_connector(local_server.base_url)
 
-    assert _refused_by_guard(raised.value), repr(raised.value)
+    assert ssrf_refusal_in_chain(raised.value), repr(raised.value)
     assert local_server.paths == []
 
 
@@ -247,3 +262,142 @@ def test_lower_level_lets_connector_requests_reach_loopback(
             pass
 
     assert len(local_server.paths) >= 1
+
+
+def _refuse(*_args: object, **_kwargs: object) -> NoReturn:
+    raise SSRFException("refused")
+
+
+def _drupal_with_refused_requests() -> DrupalWikiConnector:
+    connector = DrupalWikiConnector(base_url="https://wiki.example.com")
+    connector._get = _refuse
+    return connector
+
+
+def _drupal_attachment_list() -> None:
+    _drupal_with_refused_requests()._get_page_attachments(1)
+
+
+def _drupal_attachment_download() -> None:
+    _drupal_with_refused_requests()._process_attachment(
+        {"id": 1, "fileName": "notes.pdf", "fileSize": 10},
+        1,
+        "https://wiki.example.com/attachment/1",
+    )
+
+
+def _testrail_field_maps() -> None:
+    connector = testrail.TestRailConnector()
+    connector._api_get = _refuse  # ty: ignore[invalid-assignment]
+    connector._build_field_maps()
+
+
+def _highspot_item_content() -> None:
+    connector = HighspotConnector()
+    connector._client = MagicMock(get_item_content=_refuse)
+    connector._get_item_content(
+        {"id": "1", "content_name": "notes.pdf", "can_download": True}
+    )
+
+
+def _confluence_user_name() -> None:
+    client = MagicMock(
+        _url="https://refused.example.com",
+        get_user_details_by_userkey=_refuse,
+        get_user_details_by_accountid=_refuse,
+    )
+    _get_user(client, "refused-user")
+
+
+def _confluence_user_email() -> None:
+    _fetch_user_email_by_userkey(
+        MagicMock(get_user_details_by_userkey=_refuse), "refused-key"
+    )
+
+
+def _confluence_server_version() -> None:
+    _OnyxConfluence._probe_server_version(MagicMock(get=_refuse))
+
+
+def _confluence_attachment() -> None:
+    process_attachment(
+        MagicMock(download_attachment=_refuse),
+        {
+            "title": "notes.pdf",
+            "metadata": {"mediaType": "application/pdf"},
+            "extensions": {"fileSize": 10},
+        },
+        None,
+        allow_images=False,
+    )
+
+
+def _jira_issue_batch() -> None:
+    connector = JiraConnector(
+        jira_base_url="https://jira.example.com", project_key="PROJ"
+    )
+    search = MagicMock(side_effect=_refuse)
+    connector._search_issues_by_key = search
+    try:
+        connector._fetch_issues_by_key(["PROJ-1", "PROJ-2"])
+    finally:
+        # A refused batch is not retried one key at a time.
+        assert search.call_count == 1
+
+
+_BEST_EFFORT_CALLS: dict[str, Callable[[], None]] = {
+    "drupal_attachment_list": _drupal_attachment_list,
+    "drupal_attachment_download": _drupal_attachment_download,
+    "testrail_field_maps": _testrail_field_maps,
+    "highspot_item_content": _highspot_item_content,
+    "confluence_user_name": _confluence_user_name,
+    "confluence_user_email": _confluence_user_email,
+    "confluence_server_version": _confluence_server_version,
+    "confluence_attachment": _confluence_attachment,
+    "jira_issue_batch": _jira_issue_batch,
+}
+
+
+@pytest.mark.parametrize(
+    "call", list(_BEST_EFFORT_CALLS.values()), ids=list(_BEST_EFFORT_CALLS)
+)
+def test_a_refusal_in_a_best_effort_path_propagates(call: Callable[[], None]) -> None:
+    """Paths that skip a failed item still raise a refusal, so a blocked
+    destination ends the run or fails its document instead of dropping
+    content without a trace."""
+    with pytest.raises(SSRFException):
+        call()
+
+
+def test_jira_validation_logs_a_capped_body_and_keeps_it_out_of_the_error() -> None:
+    connector = JiraConnector(
+        jira_base_url="https://jira.example.com", project_key="PROJ"
+    )
+    body = "x" * 5000
+    with (
+        patch("onyx.connectors.jira.connector.logger") as logger,
+        pytest.raises(ConnectorValidationError) as raised,
+    ):
+        connector._handle_jira_connector_settings_error(
+            JiraApiError("bad request", status_code=400, body=body)
+        )
+
+    logged_body = logger.error.call_args.args[2]
+    assert logged_body == body[:1000]
+    assert body[:100] not in str(raised.value)
+
+
+def test_outline_invalid_json_logs_the_decode_error() -> None:
+    client = OutlineApiClient("https://outline.example.com", "token")
+    response = MagicMock(status_code=200, text="not json")
+    response.json.side_effect = ValueError("Expecting value: line 1 column 1")
+    client.session = MagicMock(post=MagicMock(return_value=response))
+
+    with (
+        patch("onyx.connectors.outline.client.logger") as logger,
+        pytest.raises(OutlineClientRequestFailedError) as raised,
+    ):
+        client.post("documents.list")
+
+    assert logger.warning.call_args.kwargs.get("exc_info") is True
+    assert "not json" not in str(raised.value)

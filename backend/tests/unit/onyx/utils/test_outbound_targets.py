@@ -463,5 +463,9 @@ def test_gitlab_session_refuses_a_plain_http_hop_to_the_same_host() -> None:
         "GET", "http://gitlab.example.com/api/v4/projects"
     ).prepare()
 
-    with pytest.raises(ConnectorValidationError):
+    with (
+        patch.object(requests.Session, "send") as send,
+        pytest.raises(ConnectorValidationError),
+    ):
         session.send(request)
+    send.assert_not_called()

@@ -64,7 +64,9 @@ class OutlineApiClient:
         try:
             return response.json()
         except Exception:
-            logger.warning("Outline returned invalid JSON: %s", response.text[:1000])
+            logger.warning(
+                "Outline returned invalid JSON: %s", response.text[:1000], exc_info=True
+            )
             raise OutlineClientRequestFailedError(
                 response.status_code,
                 "Response was successful but contained invalid JSON",

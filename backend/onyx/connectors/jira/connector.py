@@ -65,6 +65,7 @@ from onyx.connectors.models import (
 from onyx.db.enums import HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -323,9 +324,12 @@ def _perform_jql_search_v2(
 
 def _fails_the_whole_run(error: Exception) -> bool:
     """True for errors that every issue would hit: bad credentials, missing
-    permissions, or a rate limit the client could not wait out. The Cloud bulk
-    fetch raises these as a raw ``JiraApiError``."""
-    if isinstance(error, (CredentialExpiredError, InsufficientPermissionsError)):
+    permissions, a destination the security settings refuse, or a rate limit
+    the client could not wait out. The Cloud bulk fetch raises these as a raw
+    ``JiraApiError``."""
+    if isinstance(
+        error, (CredentialExpiredError, InsufficientPermissionsError, SSRFException)
+    ):
         return True
     return (
         isinstance(error, JiraApiError)
@@ -1152,7 +1156,7 @@ class JiraConnector(
         logger.error(
             "Jira API error during validation: %s body=%s",
             e,
-            e.body if isinstance(e, JiraApiError) else None,
+            e.body[:1000] if isinstance(e, JiraApiError) and e.body else None,
         )
 
         # Handle specific status codes with appropriate exceptions

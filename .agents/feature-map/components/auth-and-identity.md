@@ -210,8 +210,15 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    and connect to the checked IP, so a rebinding DNS server cannot swap the
    target. A `requests` session that a client library builds gets the same
    guard on every request and redirect from `utils/url.py:mount_ssrf_guard`,
-   which checks the addresses when it opens each connection. Connectors with a
+   which checks the addresses when it opens each connection. Behind a proxy it
+   resolves the host once and sends the request to a checked address, with the
+   original Host header and TLS name. It guards only the adapters the session
+   has when it is called, so call it after the library mounts its adapters.
+   A name that does not resolve raises `requests.ConnectionError`, never
+   `SSRFException`. Connectors with a
    configured server address use `connectors/outbound_http.py:connector_http_session`.
+   The name `localhost` follows the loopback flags; the other
+   `BLOCKED_HOSTNAMES` stay refused at every level.
    A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`

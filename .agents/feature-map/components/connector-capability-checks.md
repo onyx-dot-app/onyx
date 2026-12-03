@@ -91,7 +91,11 @@ A connector-scoped report belongs to one pair and holds its indexing.
 **Status mapping.** A check's `run` raises on failure.
 `connectors/capability_checks/models.py:check_error_kind` maps the exception
 class to a kind, and `CapabilityCheck.outcome_status` maps the kind to a
-status. The `ConnectorValidationError` family is FAILED. Timeouts, rate limits,
+status. The `ConnectorValidationError` family is FAILED, and so is an
+`SSRFException` anywhere in the exception chain: the SSRF Protection setting
+refused the configured address (`backend/onyx/connectors/capability_checks/generic_row.py:ssrf_refusal_in_chain`).
+A name that does not resolve is a connection error, not a refusal.
+Timeouts, rate limits,
 unreachable sources, inconclusive samples and unknown errors are INCOMPLETE,
 because they prove nothing about the credential. One exception: on a form run,
 a check with `fails_when_unreachable` (the sign-in checks) FAILS on a timeout
@@ -131,7 +135,10 @@ live run older than five minutes, so double clicks start one run.
 ## Contracts and traps
 
 1. `validation-error-family-blocks` **A check blocks only when it raises the
-   `ConnectorValidationError` family.** A raw `requests.HTTPError` or SDK error
+   `ConnectorValidationError` family, or an SSRF refusal reaches it.** An
+   `SSRFException` anywhere in the chain maps to INVALID with the "Address
+   blocked by security settings" row, so a connector need not translate it.
+   A raw `requests.HTTPError` or SDK error
    maps to UNEXPECTED, which is INCOMPLETE and never blocks Create or indexing.
    Translate a 401 to `CredentialInvalidError` and a 403 to
    `InsufficientPermissionsError` (`connectors/exceptions.py`).

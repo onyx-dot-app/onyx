@@ -6,6 +6,7 @@ httpx transport validates every hop, and the store-time error message steers
 operators to the right remedy."""
 
 import asyncio
+import socket
 
 import httpx
 import pytest
@@ -18,9 +19,9 @@ from onyx.server.security.models import SecuritySettings, SSRFProtectionLevel
 from onyx.server.security.store import _build_env_defaults
 from onyx.utils.url import SSRFException
 
-# IP literals (and the named host localhost, blocked by name) so validation never
+# IP literals (and a metadata name, blocked by name) so validation never
 # performs real DNS.
-NAMED_BLOCKED = ["http://localhost:9000/mcp"]  # in BLOCKED_HOSTNAMES
+NAMED_BLOCKED = ["http://metadata.google.internal/computeMetadata/v1/"]
 METADATA_AND_UNSPECIFIED = [
     "http://169.254.169.254/latest/meta-data/",  # cloud metadata (link-local)
     "http://0.0.0.0/mcp",  # unspecified
@@ -81,6 +82,30 @@ def test_disabled_allows_private(url: str, monkeypatch: pytest.MonkeyPatch) -> N
 def test_disabled_allows_loopback(url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """Disabling SSRF protection opens private networks and loopback together —
     the legacy two-step (private without loopback) no longer exists."""
+    _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
+    assert mcp_ssrf.validate_mcp_outbound_url(url) == url
+
+
+def test_localhost_follows_the_loopback_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The name localhost is loopback: refused where loopback is, reachable at
+    Disabled."""
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 9000))
+        ],
+    )
+    url = "http://localhost:9000/mcp"
+    for level in (
+        SSRFProtectionLevel.VALIDATE_ALL,
+        SSRFProtectionLevel.ALLOW_PRIVATE_NETWORK,
+    ):
+        _set_level(monkeypatch, level)
+        with pytest.raises(SSRFException):
+            mcp_ssrf.validate_mcp_outbound_url(url)
     _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
     assert mcp_ssrf.validate_mcp_outbound_url(url) == url
 
@@ -168,10 +193,10 @@ def test_oauth_challenge_transport_delegates_same_url_posts(
 
 
 @pytest.mark.parametrize(
-    "url", ["http://localhost:9000/mcp", "http://169.254.169.254/x"]
+    "url", ["http://metadata.google.internal/x", "http://169.254.169.254/x"]
 )
 def test_error_hint_for_never_allowed_omits_remedy(url: str) -> None:
-    """Named hosts (localhost) and link-local/metadata can't be opted into, so
+    """Metadata names and link-local addresses can't be opted into, so
     the message must not dangle the SSRF setting as a remedy."""
     with pytest.raises(OnyxError) as exc_info:
         mcp_ssrf.validate_mcp_url(url, "server_url", require_https=False)
@@ -193,12 +218,13 @@ def test_error_hint_for_private_points_at_allow_private_network() -> None:
     assert "never permitted" not in detail
 
 
-def test_error_hint_for_loopback_points_at_disabled() -> None:
+@pytest.mark.parametrize(
+    "url", ["http://127.0.0.1:8010/mcp", "http://localhost:8010/mcp"]
+)
+def test_error_hint_for_loopback_points_at_disabled(url: str) -> None:
     """Loopback reaches the app host itself, so it needs the Disabled level."""
     with pytest.raises(OnyxError) as exc_info:
-        mcp_ssrf.validate_mcp_url(
-            "http://127.0.0.1:8010/mcp", "server_url", require_https=False
-        )
+        mcp_ssrf.validate_mcp_url(url, "server_url", require_https=False)
     detail = exc_info.value.detail
     assert "SSRF Protection to Disabled" in detail
     assert "never permitted" not in detail

@@ -12,19 +12,27 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
+from pywikibot.comms import http as pywikibot_http
 
+from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
 from onyx.connectors.canvas.connector import CanvasConnector
+from onyx.connectors.capability_checks.generic_row import ssrf_refusal_in_chain
+from onyx.connectors.drupal_wiki.connector import DrupalWikiConnector
 from onyx.connectors.egnyte.connector import EgnyteConnector
 from onyx.connectors.exceptions import CredentialInvalidError
-from onyx.connectors.freshdesk.connector import FreshdeskConnector
+from onyx.connectors.freshdesk.connector import (
+    FreshdeskConnector,
+    _rate_limited_freshdesk_get,
+)
 from onyx.connectors.gong.connector import GongConnector
 from onyx.connectors.highspot.connector import HighspotConnector
 from onyx.connectors.lumapps.connector import LumAppsConnector
 from onyx.connectors.mediawiki.wiki import MediaWikiConnector
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.connectors.zendesk.connector import ZendeskConnector
 from onyx.connectors.zulip.connector import ZulipConnector
 from onyx.server.security.models import SSRFProtectionLevel
-from onyx.utils.url import SSRFException
 
 
 class _CountingServer(ThreadingHTTPServer):
@@ -75,14 +83,22 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[_CountingServer]:
         ]
 
     monkeypatch.setattr("onyx.utils.url.socket.getaddrinfo", resolve_to_server)
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
     monkeypatch.setenv("NO_PROXY", "*")
     # Retry backoffs of the connectors and their libraries.
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    # MediaWiki guards pywikibot's process-wide session; later tests get the
+    # session back as it was.
+    pywikibot_adapters = dict(pywikibot_http.session.adapters)
     try:
         yield httpd
     finally:
         httpd.shutdown()
         httpd.server_close()
+        pywikibot_http.session.adapters.clear()
+        pywikibot_http.session.adapters.update(pywikibot_adapters)
 
 
 def _set_level(level: SSRFProtectionLevel) -> contextlib.AbstractContextManager[Any]:
@@ -210,11 +226,8 @@ def test_strictest_level_refuses_a_loopback_server_before_connecting(
         except Exception as e:
             error = e
 
-    causes: list[BaseException] = []
-    while error is not None:
-        causes.append(error)
-        error = error.__cause__ or error.__context__
-    assert any(isinstance(cause, SSRFException) for cause in causes), causes
+    assert error is not None
+    assert ssrf_refusal_in_chain(error), repr(error)
     assert server.connections == 0
 
 
@@ -248,3 +261,52 @@ def test_egnyte_token_exchange_refuses_a_domain_that_leaves_egnyte_com(
         )
 
     assert server.connections == 0
+
+
+@pytest.mark.parametrize(
+    "domain", ["169.254.169.254#", "acme.internal.test/x?", "acme@10.0.0.5"]
+)
+def test_egnyte_authorization_url_refuses_a_domain_that_leaves_egnyte_com(
+    domain: str,
+) -> None:
+    with (
+        patch("onyx.connectors.egnyte.connector.EGNYTE_CLIENT_ID", "client"),
+        pytest.raises(CredentialInvalidError),
+    ):
+        EgnyteConnector.oauth_authorization_url(
+            "onyx.example.com", "state", {"egnyte_domain": domain}
+        )
+
+
+def _freshdesk_get() -> None:
+    _rate_limited_freshdesk_get(
+        connector_http_session(),
+        "https://acme.freshdesk.com/api/v2/tickets",
+        auth=("key", "x"),
+        params={},
+    )
+
+
+def _drupal_get() -> None:
+    connector = DrupalWikiConnector(base_url="https://wiki.example.com")
+    connector.load_credentials({"drupal_wiki_api_token": "token"})
+    connector._rate_limited_get("https://wiki.example.com/api/rest/scope/api/page")
+
+
+@pytest.mark.parametrize(
+    "guarded_get",
+    [
+        pytest.param(_freshdesk_get, id="freshdesk"),
+        pytest.param(_drupal_get, id="drupal_wiki"),
+    ],
+)
+def test_guarded_requests_have_a_timeout(guarded_get: Callable[[], None]) -> None:
+    with (
+        _set_level(SSRFProtectionLevel.VALIDATE_ALL),
+        patch.object(
+            requests.Session, "send", return_value=MagicMock(status_code=200)
+        ) as send,
+    ):
+        guarded_get()
+
+    assert send.call_args.kwargs["timeout"] == REQUEST_TIMEOUT_SECONDS

@@ -59,8 +59,8 @@ def outbound_ssrf_params(level: SSRFProtectionLevel) -> OutboundSSRFParams:
 
 
 _SSRF_HINT_NEVER_ALLOWED = (
-    " localhost, unspecified, and link-local/cloud-metadata addresses are never "
-    "permitted; use a loopback or private-network address instead."
+    " Cloud-metadata, cluster-internal, unspecified, and link-local addresses are "
+    "never permitted; use a loopback or private-network address instead."
 )
 _SSRF_HINT_SET_ALLOW_PRIVATE = (
     " To reach a private-network server, set SSRF Protection to Allow Private "
@@ -76,16 +76,18 @@ _SSRF_HINT_SET_DISABLED = (
 def ssrf_error_hint(url: str, error: Exception) -> str:
     """Suffix steering the operator to the remedy for a blocked host. A private
     LAN target is reachable at Allow Private Network (or Disabled); loopback needs
-    Disabled (it hits the app host itself). Link-local/metadata, unspecified, and
-    BLOCKED_HOSTNAMES (e.g. localhost) are never reachable, so suggest a different
-    address; scheme errors get no hint. Only literal IPs are classified —
-    a bare hostname is not resolved here."""
+    Disabled (it hits the app host itself), and so does the name localhost.
+    Link-local/metadata, unspecified, and the other BLOCKED_HOSTNAMES are never
+    reachable, so suggest a different address; scheme errors get no hint. Only
+    literal IPs and those names are classified — a hostname is not resolved here."""
     if "scheme" in str(error).lower():
         return ""
     try:
         host = (urlparse(url).hostname or "").lower()
     except ValueError:
         return ""
+    if host == "localhost":
+        return _SSRF_HINT_SET_DISABLED
     if host in BLOCKED_HOSTNAMES:
         return _SSRF_HINT_NEVER_ALLOWED
     try:

@@ -34,6 +34,7 @@ from onyx.connectors.testrail.config import (
 from onyx.file_processing.html_utils import format_document_soup
 from onyx.utils.logger import setup_logger
 from onyx.utils.text_processing import remove_markdown_image_references
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -224,6 +225,8 @@ class TestRailConnector(LoadConnector, PollConnector):
         try:
             fields = self._api_get("get_case_fields")
             return fields if isinstance(fields, list) else []
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning("Failed to fetch case fields from TestRail: %s", e)
             return []
@@ -282,6 +285,8 @@ class TestRailConnector(LoadConnector, PollConnector):
                                 items_str
                             )
 
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning("Failed to build field maps from TestRail: %s", e)
 

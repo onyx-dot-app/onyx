@@ -24,6 +24,7 @@ from onyx.file_processing.image_utils import store_image_and_create_section
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_after import parse_retry_after_seconds
+from onyx.utils.url import SSRFException
 
 if TYPE_CHECKING:
     from onyx.connectors.confluence.source_operations import (
@@ -150,6 +151,8 @@ def process_attachment(
                 text=None, file_name=None, error=f"Failed to extract text: {e}"
             )
 
+    except SSRFException:
+        raise
     except Exception as e:
         return AttachmentProcessingResult(
             text=None, file_name=None, error=f"Failed to process attachment: {e}"
@@ -461,6 +464,8 @@ def extract_text_from_confluence_html(
         # Wrap this in a try-except because there are some pages that might not exist
         try:
             page_contents = source_operations.find_page_by_title(title=page_title)
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning(
                 "Error getting page contents for object %s: %s",
