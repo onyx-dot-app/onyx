@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 from typing import Any
-from urllib.parse import quote
 from uuid import uuid4
 
 import pytest
@@ -15,6 +14,7 @@ from mcp.types import TextResourceContents
 from pydantic import AnyUrl
 
 from onyx.db.enums import AccessType
+from onyx.mcp_server.utils import DOCUMENT_URI_PREFIX, document_uri
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.http_client import client
@@ -31,12 +31,8 @@ from tests.integration.tests.mcp.test_mcp_server_search import (
     run_with_mcp_session,
 )
 
-DOCUMENT_TEMPLATE = "onyx://documents/{document_id}"
+DOCUMENT_TEMPLATE = DOCUMENT_URI_PREFIX + "{document_id}"
 RESOURCE_NOT_FOUND = -32002
-
-
-def _uri(document_id: str) -> str:
-    return "onyx://documents/" + quote(document_id, safe="")
 
 
 def _read_document(headers: dict[str, str], uri: str) -> dict[str, Any]:
@@ -113,8 +109,8 @@ def test_search_result_uri_reads_the_whole_document(
     (hit,) = [result for result in results if content in result["content"]]
 
     document = _read_document(headers, hit["uri"])
-    assert hit["uri"] == _uri(document["document_id"])
-    assert "/" not in hit["uri"].removeprefix("onyx://documents/")
+    assert hit["uri"] == document_uri(document["document_id"])
+    assert "/" not in hit["uri"].removeprefix(DOCUMENT_URI_PREFIX)
     assert document["content"] == content
     assert document["truncated"] is False
     assert document["title"] == hit["title"]
@@ -123,7 +119,10 @@ def test_search_result_uri_reads_the_whole_document(
 
 def test_unknown_document_is_resource_not_found(admin_user: DATestUser) -> None:
     headers = auth_headers(admin_user, "mcp-document-missing")
-    assert _read_error_code(headers, _uri("no-such-document")) == RESOURCE_NOT_FOUND
+    assert (
+        _read_error_code(headers, document_uri("no-such-document"))
+        == RESOURCE_NOT_FOUND
+    )
 
 
 def test_long_document_is_cut_to_the_size_limit(
@@ -137,7 +136,7 @@ def test_long_document_is_cut_to_the_size_limit(
     document_index_client.refresh()
     headers = auth_headers(admin_user, "mcp-document-long")
 
-    payload = _read_document(headers, _uri(document.id))
+    payload = _read_document(headers, document_uri(document.id))
     assert payload["truncated"] is True
     assert len(payload["content"]) == 100_000
 
@@ -177,7 +176,7 @@ def test_document_resource_respects_acl(
         private_cc_pair, "MCP private document resource text", api_key
     )
     document_index_client.refresh()
-    uri = _uri(document.id)
+    uri = document_uri(document.id)
     member_headers = auth_headers(member, "mcp-doc-acl-member")
     outsider_headers = auth_headers(outsider, "mcp-doc-acl-outsider")
 

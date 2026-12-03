@@ -4,16 +4,19 @@ from sqlalchemy.orm import Session
 from onyx.access.access import censor_chunks_for_user
 from onyx.auth.permissions import require_permission
 from onyx.configs.constants import PUBLIC_API_TAGS
-from onyx.context.search.models import IndexFilters
+from onyx.context.search.models import IndexFilters, InferenceChunk
 from onyx.context.search.preprocessing.access_filters import (
     build_access_filters_for_user,
 )
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
-from onyx.db.models import User
+from onyx.db.models import SearchSettings, User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import DocumentSectionRequest
+from onyx.document_index.opensearch.constants import (
+    DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.natural_language_processing.utils import get_tokenizer
@@ -21,12 +24,12 @@ from onyx.prompts.prompt_utils import build_doc_context_str
 from onyx.server.api_key_usage import check_api_key_usage
 from onyx.server.documents.models import (
     DOCUMENT_CONTENT_DEFAULT_MAX_CHARS,
+    DOCUMENT_CONTENT_MAX_CHARS,
     ChunkInfo,
     DocumentContent,
     DocumentInfo,
 )
 from onyx.server.utils_vector_db import require_vector_db
-from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_MAX_CHARS
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -35,6 +38,29 @@ from onyx.utils.audit import (
 )
 
 router = APIRouter(prefix="/document")
+
+
+def _retrieve_chunks_for_user(
+    request: DocumentSectionRequest,
+    user: User,
+    db_session: Session,
+    search_settings: SearchSettings,
+    batch_retrieval: bool = False,
+) -> list[InferenceChunk]:
+    """Chunks of one document, with the same access filters as search."""
+    user_access_filters = build_access_filters_for_user(user, db_session)
+    document_index = get_default_document_index(search_settings, None)
+    return censor_chunks_for_user(
+        document_index.id_based_retrieval(
+            chunk_requests=[request],
+            filters=IndexFilters(
+                access_control_list=user_access_filters.access_control_list,
+                cc_pair_access=user_access_filters.cc_pair_access,
+            ),
+            batch_retrieval=batch_retrieval,
+        ),
+        user,
+    )
 
 
 # Have to use a query parameter as FastAPI is interpreting the URL type document_ids
@@ -46,18 +72,11 @@ def get_document_info(
     db_session: Session = Depends(get_session),
 ) -> DocumentInfo:
     search_settings = get_current_search_settings(db_session)
-    document_index = get_default_document_index(search_settings, None)
-
-    user_access_filters = build_access_filters_for_user(user, db_session)
-    inference_chunks = censor_chunks_for_user(
-        document_index.id_based_retrieval(
-            chunk_requests=[DocumentSectionRequest(document_id=document_id)],
-            filters=IndexFilters(
-                access_control_list=user_access_filters.access_control_list,
-                cc_pair_access=user_access_filters.cc_pair_access,
-            ),
-        ),
+    inference_chunks = _retrieve_chunks_for_user(
+        DocumentSectionRequest(document_id=document_id),
         user,
+        db_session,
+        search_settings,
     )
 
     if not inference_chunks:
@@ -96,7 +115,7 @@ def get_document_info(
 def get_document_content(
     document_id: str = Query(...),
     max_chars: int = Query(
-        DOCUMENT_CONTENT_DEFAULT_MAX_CHARS, ge=1, le=OPEN_URL_MAX_CHARS
+        DOCUMENT_CONTENT_DEFAULT_MAX_CHARS, ge=1, le=DOCUMENT_CONTENT_MAX_CHARS
     ),
     user: User = Depends(require_permission(Permission.READ_SEARCH)),
     db_session: Session = Depends(get_session),
@@ -107,19 +126,17 @@ def get_document_content(
     Applies the same document permissions as search: a document the caller
     cannot search, or one an admin hid, returns 404.
     """
-    user_access_filters = build_access_filters_for_user(user, db_session)
-    document_index = get_default_document_index(
-        get_current_search_settings(db_session), None
-    )
-    chunks = censor_chunks_for_user(
-        document_index.id_based_retrieval(
-            chunk_requests=[DocumentSectionRequest(document_id=document_id)],
-            filters=IndexFilters(
-                access_control_list=user_access_filters.access_control_list,
-                cc_pair_access=user_access_filters.cc_pair_access,
-            ),
+    # A query returns at most one result window, so ask for the first
+    # window of chunk indexes: the text is then always a contiguous prefix.
+    chunks = _retrieve_chunks_for_user(
+        DocumentSectionRequest(
+            document_id=document_id,
+            min_chunk_ind=0,
+            max_chunk_ind=DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW - 1,
         ),
         user,
+        db_session,
+        get_current_search_settings(db_session),
     )
     if not chunks:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Document not found")
@@ -142,7 +159,8 @@ def get_document_content(
         updated_at=first.updated_at,
         metadata=first.metadata,
         content=content[:max_chars],
-        truncated=len(content) > max_chars,
+        truncated=len(content) > max_chars
+        or len(chunks) >= DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW,
     )
 
 
@@ -154,25 +172,16 @@ def get_chunk_info(
     db_session: Session = Depends(get_session),
 ) -> ChunkInfo:
     search_settings = get_current_search_settings(db_session)
-    document_index = get_default_document_index(search_settings, None)
-
-    user_access_filters = build_access_filters_for_user(user, db_session)
-    chunk_request = DocumentSectionRequest(
-        document_id=document_id,
-        min_chunk_ind=chunk_id,
-        max_chunk_ind=chunk_id,
-    )
-
-    inference_chunks = censor_chunks_for_user(
-        document_index.id_based_retrieval(
-            chunk_requests=[chunk_request],
-            filters=IndexFilters(
-                access_control_list=user_access_filters.access_control_list,
-                cc_pair_access=user_access_filters.cc_pair_access,
-            ),
-            batch_retrieval=True,
+    inference_chunks = _retrieve_chunks_for_user(
+        DocumentSectionRequest(
+            document_id=document_id,
+            min_chunk_ind=chunk_id,
+            max_chunk_ind=chunk_id,
         ),
         user,
+        db_session,
+        search_settings,
+        batch_retrieval=True,
     )
 
     if not inference_chunks:

@@ -131,7 +131,7 @@ The server provides four read-only tools. Each has a title and MCP annotations
 nothing is a successful, empty result.
 
 1. `search_indexed_documents`
-Search the user's private knowledge base indexed in Onyx. Returns ranked documents with content and, when the source supplies it, `metadata` such as a Jira reporter or assignee. Each result has a `uri` for the `document` resource, which holds the whole document. The result is one JSON text block, with no `structuredContent` copy.
+Search the user's private knowledge base indexed in Onyx. Returns ranked documents with content and, when the source supplies it, `metadata` such as a Jira reporter or assignee. A result from an indexed document has a `uri` for the `document` resource, which holds the whole document. A live Slack result has none. The result is one JSON text block, with no `structuredContent` copy.
 
 Pass `tags` (a list of `{"tag_key", "tag_value"}` pairs) to keep documents that match at least one pair.
 
