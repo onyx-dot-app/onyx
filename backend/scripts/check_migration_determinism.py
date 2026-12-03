@@ -55,6 +55,24 @@ _NOT_ROW_CALLS = {"Column", "create_table", "add_column", "alter_column"}
 _SQLALCHEMY_MODULES = {"sa", "sqlalchemy"}
 # Packages whose contents change between releases, unlike a revision file.
 _APP_PACKAGES = {"onyx", "ee", "shared_configs"}
+# Builtins and itertools whose result holds the members of the iterables they get.
+_ITERABLE_CALLS = {
+    "chain",
+    "dict",
+    "enumerate",
+    "filter",
+    "from_iterable",
+    "frozenset",
+    "iter",
+    "list",
+    "map",
+    "product",
+    "reversed",
+    "set",
+    "sorted",
+    "tuple",
+    "zip",
+}
 
 
 class _RunDependentFinder(ast.NodeVisitor):
@@ -160,21 +178,41 @@ def _is_sqlalchemy_update(call: ast.Call) -> bool:
 
 
 def _is_app_value(node: ast.expr, app_names: set[str]) -> bool:
-    """`Enum`, `module.REGISTRY.items()`, `list(Enum)`: an app value or a
-    call over one. A literal that only holds app values is fixed."""
+    """`Enum`, `REGISTRY.items()`, `get_registry()`, `list(Enum)`, `[*Enum]`,
+    `chain(Enum)`. A literal that lists app values one by one is fixed, and so is
+    another call that gets an app value, such as a query over an app model."""
     if isinstance(node, ast.Name):
         return node.id in app_names
-    if isinstance(node, ast.Attribute | ast.Subscript):
+    if isinstance(node, ast.Attribute | ast.Subscript | ast.Starred):
         return _is_app_value(node.value, app_names)
     if isinstance(node, ast.Call):
-        return any(_is_app_value(part, app_names) for part in [node.func, *node.args])
+        func = node.func
+        if (isinstance(func, ast.Name) and func.id in _ITERABLE_CALLS) or (
+            isinstance(func, ast.Attribute)
+            and func.attr in _ITERABLE_CALLS
+            and _terminal_name(func.value) == "itertools"
+        ):
+            return any(_is_app_value(arg, app_names) for arg in node.args)
+        return _is_app_value(node.func, app_names)
+    if isinstance(node, ast.List | ast.Tuple | ast.Set):
+        return any(
+            isinstance(element, ast.Starred) and _is_app_value(element, app_names)
+            for element in node.elts
+        )
     return False
 
 
 def _app_names(tree: ast.Module) -> set[str]:
-    """Names bound to application modules or their contents, by import or by a
-    module-level assignment such as `SOURCES = list(DocumentSource)`."""
+    """Names bound to application modules or their contents, by import or by an
+    assignment outside downgrade, such as `sources = list(DocumentSource)`."""
     names: set[str] = set()
+    downgrades = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "downgrade"
+    ]
+    in_downgrade = {id(node) for d in downgrades for node in ast.walk(d)}
+    assignments: list[tuple[list[ast.expr], ast.expr]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and not node.level and node.module:
             if node.module.split(".")[0] in _APP_PACKAGES:
@@ -185,16 +223,24 @@ def _app_names(tree: ast.Module) -> set[str]:
                 for alias in node.names
                 if alias.name.split(".")[0] in _APP_PACKAGES
             )
-    for statement in tree.body:
-        if isinstance(statement, ast.Assign | ast.AnnAssign) and statement.value:
-            if _is_app_value(statement.value, names):
-                targets = (
-                    statement.targets
-                    if isinstance(statement, ast.Assign)
-                    else [statement.target]
-                )
-                names.update(t.id for t in targets if isinstance(t, ast.Name))
-    return names
+        elif id(node) in in_downgrade:
+            continue
+        elif isinstance(node, ast.Assign):
+            assignments.append((node.targets, node.value))
+        elif isinstance(node, ast.AnnAssign | ast.NamedExpr) and node.value:
+            assignments.append(([node.target], node.value))
+    # Repeat until stable, so an alias of an alias is found in any order.
+    while True:
+        found = {
+            target.id
+            for targets, value in assignments
+            if _is_app_value(value, names)
+            for target in targets
+            if isinstance(target, ast.Name)
+        } - names
+        if not found:
+            return names
+        names |= found
 
 
 def _terminal_name(node: ast.expr | None) -> str | None:
