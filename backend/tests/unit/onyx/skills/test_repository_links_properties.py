@@ -21,6 +21,8 @@ from onyx.skills.bundle import (
     is_dropped_bundle_path,
 )
 from onyx.skills.ingest_from_github import RepositoryArchive, copy_repository_paths
+from onyx.skills.marketplace.models import BlockedPlugin
+from onyx.skills.marketplace.reader import build_entry_bundle
 
 # The repository folder of a checkout is "repo", which no target names, so a
 # target that leaves the repository never comes back into it.
@@ -360,3 +362,21 @@ def test_folder_links_that_repeat_dropped_files_stop_at_the_entry_count(
         copy_repository_paths(repository, "plugin", [""])
     records = ZIP_DIRECTORY_MAX_BYTES // ZIP_FILE_RECORD_BYTES
     assert checks <= 10_000 + records + 1
+
+
+def test_listed_folders_that_link_to_a_large_folder_stop_at_the_entry_limit(
+    lookups: Callable[[], int],
+) -> None:
+    # Each of 400 listed links lists the root of 800 names: 320,000 names.
+    links = {f"l{index}": "." for index in range(400)}
+    files = {f"f{index}/notes.md": b"" for index in range(400)}
+    result = build_entry_bundle(
+        RepositoryArchive(files=files, links=links),
+        "",
+        {"name": "kit", "source": "./", "skills": [f"./{link}" for link in links]},
+        "kit",
+        listed_skills_only=True,
+    )
+    assert lookups() <= 3 * ingest_from_github._ARCHIVE_MAX_MEMBERS
+    assert isinstance(result, BlockedPlugin)
+    assert "more than 10,000 entries" in result.reason

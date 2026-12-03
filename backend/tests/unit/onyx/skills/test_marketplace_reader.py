@@ -722,14 +722,15 @@ def test_empty_files_use_up_the_read_budget() -> None:
         files |= {
             f"{name}/skills/{name}/empty-{index:03}.txt": b"" for index in range(200)
         }
-    read = read_marketplace(files, None)
+    repository = RepositoryArchive(files=files)
+    read = read_marketplace(repository, None)
     assert isinstance(read, CompleteMarketplace), read
 
     # The file records of one entry fit, the records of two do not.
     built = list(
         build_entries(
             read.entries,
-            RepositoryArchive(files=files),
+            repository,
             None,
             ReadBudget(max_bytes=20_000, seconds=60),
             lambda _names: {},

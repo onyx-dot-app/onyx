@@ -16,6 +16,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import (
     DEFAULT_PER_FILE_MAX_BYTES,
     DEFAULT_TOTAL_MAX_BYTES,
+    SKILL_MD_NAME,
     ZIP_DIRECTORY_MAX_BYTES,
     ZIP_FILE_RECORD_BYTES,
     bundle_file_list_too_large_error,
@@ -173,8 +174,10 @@ def read_repository_archive(archive_bytes: bytes) -> RepositoryArchive:
 
 def _path_resolver(
     repository: RepositoryArchive,
-) -> tuple[Callable[[str], tuple[str, int] | None], Callable[[str], tuple[str, int]]]:
-    """``real_path``, which resolves a repository path, and ``follow``,
+) -> tuple[
+    Callable[[str, str], tuple[str, int] | None], Callable[[str], tuple[str, int]]
+]:
+    """``real_path``, which resolves a path in a real folder, and ``follow``,
     which resolves the target of one link. Both raise
     ValueError with the reason of the first link that cannot be followed:
     one that points to an absolute path, outside the repository, to nothing,
@@ -254,8 +257,10 @@ def _path_resolver(
                 "Point it inside the repository or replace it with a regular file."
             )
         chain.append(link)
-        resolved = real_path(target, posixpath.dirname(link), link)
-        chain.pop()
+        try:
+            resolved = real_path(target, posixpath.dirname(link), link)
+        finally:
+            chain.pop()
         if resolved is None:
             raise ValueError(
                 f"The symbolic link at '{link}' points to '{target}', "
@@ -328,7 +333,7 @@ def copy_repository_paths(
         if kept and (not kept[-1] or path.startswith(f"{kept[-1]}/")):
             continue
         kept.append(path)
-        resolved = real_path("/".join(part for part in (root, path) if part))
+        resolved = real_path("/".join(part for part in (root, path) if part), "")
         if resolved is not None:
             pending.append((resolved[0], path, 1, ()))
     while pending:
@@ -417,7 +422,9 @@ def first_repository_file(
     real_path, _ = _path_resolver(repository)
     for candidate in candidates:
         try:
-            resolved = real_path("/".join(part for part in (root, candidate) if part))
+            resolved = real_path(
+                "/".join(part for part in (root, candidate) if part), ""
+            )
         except ValueError:
             continue
         if resolved is not None and resolved[0] in repository.files:
@@ -425,41 +432,82 @@ def first_repository_file(
     return None
 
 
-def repository_folder_names(
-    repository: RepositoryArchive, path: str
-) -> list[str] | None:
-    """The sorted names directly in the folder that ``path`` resolves to,
-    following symbolic links; or None when the path is missing or is a file.
-    Raises ValueError for a link on ``path`` that cannot be followed."""
+def is_repository_folder(repository: RepositoryArchive, path: str) -> bool:
+    """Whether ``path`` resolves to a folder, following symbolic links.
+    Raises ValueError for a link on it that cannot be followed."""
     real_path, _ = _path_resolver(repository)
-    resolved = real_path(path)
-    if resolved is None or resolved[0] in repository.files:
-        return None
-    prefix = f"{resolved[0]}/" if resolved[0] else ""
-    return sorted(
-        {
-            descendant.removeprefix(prefix).split("/", maxsplit=1)[0]
-            for descendant in _descendants(repository, resolved[0])
-        }
+    resolved = real_path(path, "")
+    return resolved is not None and resolved[0] not in repository.files
+
+
+def listed_skill_paths(
+    repository: RepositoryArchive, root: str, folders: Iterable[str]
+) -> list[str]:
+    """The paths in the folder ``root`` that a bundle keeps for listed skill
+    folders: each folder that holds SKILL.md, or else each folder directly in
+    it that holds SKILL.md, and SKILL.md at ``root``. Other files are not
+    read, and a link in a listed folder that cannot be followed holds no
+    skill. Raises ValueError for a link on a listed folder that cannot be
+    followed, and when the listed folders and the names in them pass
+    ``_ARCHIVE_MAX_MEMBERS``, so links to large folders cannot grow the
+    work."""
+    files, links, unreadable = (
+        repository.files,
+        repository.links,
+        repository.unreadable,
     )
-
-
-def repository_entry_exists(repository: RepositoryArchive, path: str) -> bool:
-    """Whether the last name of ``path`` is a file, symbolic link or
-    unreadable entry in the folder that the rest of ``path`` resolves to,
-    following symbolic links. False when a link before the last name cannot
-    be followed."""
-    parent, _, name = path.rpartition("/")
+    sorted_paths = repository.sorted_paths
     real_path, _ = _path_resolver(repository)
-    try:
-        resolved = real_path(parent)
-    except ValueError:
-        return False
-    if resolved is None or resolved[0] in repository.files:
-        return False
-    entry = f"{resolved[0]}/{name}" if resolved[0] else name
-    return (
-        entry in repository.files
-        or entry in repository.links
-        or entry in repository.unreadable
+
+    def holds_skill(real: str) -> bool:
+        entry = f"{real}/{SKILL_MD_NAME}" if real else SKILL_MD_NAME
+        return entry in files or entry in links or entry in unreadable
+
+    kept: list[str] = []
+    scanned = 0
+    for folder in folders:
+        scanned += 1
+        if scanned > _ARCHIVE_MAX_MEMBERS:
+            raise _listed_too_large_error()
+        resolved = real_path("/".join(part for part in (root, folder) if part), "")
+        if resolved is None or resolved[0] in files:
+            continue
+        real = resolved[0]
+        if holds_skill(real):
+            kept.append(folder or SKILL_MD_NAME)
+            if folder:
+                continue
+        # Each name directly in the folder, one lookup each: a name's own
+        # path, or the paths under it, which "0" (after "/") skips.
+        prefix = f"{real}/" if real else ""
+        index = bisect.bisect_left(sorted_paths, prefix)
+        while index < len(sorted_paths) and sorted_paths[index].startswith(prefix):
+            name = sorted_paths[index][len(prefix) :].split("/", maxsplit=1)[0]
+            child = f"{prefix}{name}"
+            index = (
+                index + 1
+                if sorted_paths[index] == child
+                else bisect.bisect_left(sorted_paths, f"{child}0")
+            )
+            scanned += 1
+            if scanned > _ARCHIVE_MAX_MEMBERS:
+                raise _listed_too_large_error()
+            try:
+                resolved_child = real_path(name, real)
+            except ValueError:
+                continue
+            if (
+                resolved_child is not None
+                and resolved_child[0] not in files
+                and holds_skill(resolved_child[0])
+            ):
+                kept.append("/".join(part for part in (folder, name) if part))
+    return kept
+
+
+def _listed_too_large_error() -> ValueError:
+    return ValueError(
+        f"The listed skill folders hold more than {_ARCHIVE_MAX_MEMBERS:,} "
+        "entries. List fewer folders, or remove links that list the same "
+        "folder again."
     )

@@ -984,7 +984,9 @@ the app from the same rule
     `copy_repository_paths` follows links (`cp -RL`) only from the paths one
     entry's bundle keeps (its whole folder; for a root entry of listed
     skills, the MCP files and the skill folders in each listed folder, which
-    `repository_folder_names` finds without reading other files), so a link
+    `listed_skill_paths` finds without reading other files; the listed
+    folders and the names in them stop at `_ARCHIVE_MAX_MEMBERS`, so links
+    that list one large folder again cannot grow the work), so a link
     elsewhere in the repository never blocks an entry, but a link on the way
     to a kept path does. `first_repository_file` reads the first manifest
     candidate (`MARKETPLACE_MANIFEST_PATHS`, `PLUGIN_MANIFEST_PATHS`) that
