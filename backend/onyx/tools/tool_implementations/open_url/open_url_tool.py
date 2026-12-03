@@ -641,8 +641,8 @@ class OpenURLTool(Tool):
             ):
                 return ToolResult(content="The call timed out", is_error=True)
         else:
-            # Only these reads use the database: the crawl and the index reads
-            # hold no connection.
+            # A short session for the URL and access filter reads only: the
+            # crawl and the index reads hold no connection.
             with get_session_with_current_tenant() as db_session:
                 url_requests, unresolved_urls = _resolve_urls_to_document_ids(
                     urls, db_session

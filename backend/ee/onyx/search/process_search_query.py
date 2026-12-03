@@ -69,7 +69,7 @@ def _run_single_search(
     document_index: DocumentIndex,
     user: User,
     acl_filters: UserAccessFilters,
-    embedding_model: EmbeddingModel,
+    embedding_model: EmbeddingModel | None,
     federated_retrieval_infos: list[FederatedRetrievalInfo],
     forced_document_set: list[str] | None,
     num_hits: int | None = None,
@@ -123,11 +123,16 @@ def stream_search_query(
         )
         search_settings = get_current_search_settings(db_session)
         document_index = get_default_document_index(search_settings, None)
-        # Built in the session: it reads lazy search settings relationships.
-        embedding_model = EmbeddingModel.from_db_model(
-            search_settings=search_settings,
-            server_host=MODEL_SERVER_HOST,
-            server_port=MODEL_SERVER_PORT,
+        # A keyword-only search embeds nothing. Built in the session: it reads
+        # lazy search settings relationships.
+        embedding_model = (
+            None
+            if request.hybrid_alpha == 0.0
+            else EmbeddingModel.from_db_model(
+                search_settings=search_settings,
+                server_host=MODEL_SERVER_HOST,
+                server_port=MODEL_SERVER_PORT,
+            )
         )
         acl_filters = build_access_filters_for_user(user, db_session)
         forced_document_set = get_forced_document_set_names(db_session)

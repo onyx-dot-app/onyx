@@ -142,6 +142,9 @@ def test_search_ui_holds_no_connection_during_llm_and_index_calls(
             get_default_llm=MagicMock(return_value=llm),
             get_search_selection_llm=MagicMock(return_value=llm),
         ),
+        patch.object(
+            process_search_query.EmbeddingModel, "from_db_model"
+        ) as build_embedding_model,
     ):
         response = _client(search_backend.router, user).post(
             "/search/send-search-message",
@@ -156,6 +159,8 @@ def test_search_ui_holds_no_connection_during_llm_and_index_calls(
     assert response.status_code == 200
     assert response.json()["llm_selected_doc_ids"] == [chunk.document_id]
     assert during == {"expansion": [0], "index": [0, 0], "selection": [0]}
+    # A keyword-only search embeds nothing.
+    build_embedding_model.assert_not_called()
 
 
 def test_search_flow_classification_holds_no_connection_during_llm_call(

@@ -142,14 +142,12 @@ def sweep_incognito_generated_files(db_session: Session) -> None:
     deployment's only background pass.
     """
     cache = get_cache_backend()
-    ended = incognito_sessions_ended(
-        [
-            UUID(raw_id)
-            for raw_id in get_session_ids_with_incognito_files(
-                db_session, limit=INCOGNITO_FILE_CLEANUP_BATCH
-            )
-        ]
+    session_ids = get_session_ids_with_incognito_files(
+        db_session, limit=INCOGNITO_FILE_CLEANUP_BATCH
     )
+    # End the read transaction: the blob deletes hold no connection.
+    db_session.commit()
+    ended = incognito_sessions_ended([UUID(raw_id) for raw_id in session_ids])
     for session_id in ended:
         # A turn in flight owns its files, and an evicted context reads as
         # ended, so the processing fence decides, not the context.

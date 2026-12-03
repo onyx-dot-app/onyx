@@ -24,6 +24,7 @@ from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage
 from onyx.tools.models import ToolContext
+from onyx.tools.tool_implementations.open_url.models import WebContent
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -56,9 +57,19 @@ def test_open_url_holds_no_connection_during_crawl_and_index_reads(
     crawls: list[int] = []
     index_reads: list[int] = []
 
-    def crawl(_urls: list[str]) -> Iterator[Any]:
+    def crawl(urls: list[str]) -> Iterator[WebContent]:
+        # Samples the pool before and after each page, while the tool reads
+        # the stream.
+        for url in urls:
+            crawls.append(pool.checkedout() - baseline)
+            yield WebContent(
+                title="",
+                link=url,
+                full_content="",
+                scrape_successful=False,
+                failure_reason="not reachable",
+            )
         crawls.append(pool.checkedout() - baseline)
-        return iter([])
 
     def id_based_retrieval(**_kwargs: Any) -> list[Any]:
         index_reads.append(pool.checkedout() - baseline)
@@ -89,5 +100,5 @@ def test_open_url_holds_no_connection_during_crawl_and_index_reads(
         for message in run.snapshot().messages
         if isinstance(message, ToolResultMessage)
     ]
-    assert crawls == [0]
+    assert crawls == [0, 0]
     assert index_reads == [0]

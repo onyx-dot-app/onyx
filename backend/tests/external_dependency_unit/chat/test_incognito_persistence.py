@@ -9,15 +9,20 @@ stores.
 
 from collections.abc import Generator
 from io import BytesIO
+from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
 
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
-from onyx.chat.incognito import delete_incognito_generated_files
+from onyx.chat.incognito import (
+    delete_incognito_generated_files,
+    sweep_incognito_generated_files,
+)
 from onyx.chat.incognito_context import (
     load_incognito_context,
     save_incognito_response,
@@ -33,6 +38,7 @@ from onyx.db.chat import (
     reserve_chat_response_ids,
 )
 from onyx.db.chat_response import save_chat_turn
+from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.file_record import (
     FileRecordNotFoundError,
     get_incognito_file_ids,
@@ -300,3 +306,29 @@ def test_the_sweep_lookup_samples_under_a_limit(db_session: Session) -> None:
     assert len(get_session_ids_with_incognito_files(db_session, limit=1)) == 1
 
     assert delete_incognito_generated_files(session_id)
+
+
+def test_the_sweep_holds_no_connection_during_blob_deletes(db_session: Session) -> None:
+    """The sweep ends its read transaction before it calls the file store."""
+    session_id = uuid4()
+    file_id = _content_free_blob(session_id)
+    db_session.commit()
+    pool = cast(QueuePool, SqlEngine.get_engine().pool)
+    baseline = pool.checkedout()
+    file_store = get_default_file_store()
+    delete_file = file_store.delete_file
+    deletes: list[int] = []
+
+    def recording_delete(deleted_id: str, *args: Any, **kwargs: Any) -> None:
+        if deleted_id == file_id:
+            deletes.append(pool.checkedout() - baseline)
+        delete_file(deleted_id, *args, **kwargs)
+
+    with (
+        patch.object(file_store, "delete_file", side_effect=recording_delete),
+        get_session_with_current_tenant() as sweep_session,
+    ):
+        sweep_incognito_generated_files(sweep_session)
+
+    assert deletes == [0]
+    assert get_incognito_file_ids(str(session_id), db_session) == []

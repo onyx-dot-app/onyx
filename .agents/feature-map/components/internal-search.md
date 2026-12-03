@@ -193,7 +193,10 @@ and closes it before the search starts, so no request transaction stays open
 during the LLM, embedding and index calls. `ee/onyx/search/process_search_query.py`
 calls `search_pipeline` directly, with its own expansion and section target,
 and is the only caller of `FORCED_DOCUMENT_SET_NAMES` scope
-(`context/search/forced_document_set.py`). `backend/onyx/server/query_and_chat/query_backend.py:admin_search`
+(`context/search/forced_document_set.py`). It reads the search settings, access
+filters, federated sources and forced scope in one short session and passes them
+to `search_pipeline` as prefetched data, so expansion, retrieval and LLM
+selection hold no database connection. `backend/onyx/server/query_and_chat/query_backend.py:admin_search`
 calls the index directly for admin document inspection.
 
 ---
