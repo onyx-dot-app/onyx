@@ -66,6 +66,7 @@ from onyx.microvm.placement import find_vm, forget_placement, sandbox_placement_
 from onyx.microvm.registry import (
     clear_sandbox_daemon_key,
     clear_sandbox_reservation,
+    get_live_node,
     get_registered_node,
     get_sandbox_daemon_key,
     get_sandbox_placement,
@@ -76,6 +77,7 @@ from onyx.server.features.sandbox.daemon_harness import (
     DaemonHarnessSandbox,
     RunningInstance,
 )
+from onyx.server.features.sandbox.fair_use import sandbox_start_admission
 from onyx.server.features.sandbox.firecracker.harness_state import (
     last_attempt,
     mark_session_on_instance,
@@ -223,6 +225,30 @@ class FirecrackerHarnessSandbox(
             attempt=1,
             template=self._template,
         )
+
+        def placed_on_live_node() -> bool:
+            placement = get_sandbox_placement(tenant_cache, sandbox.sandbox_id)
+            return (
+                placement is not None
+                and get_live_node(shared_cache, placement.node_id, int(time.time()))
+                is not None
+            )
+
+        # A placement on a live node runs (or restarts) the counted VM;
+        # anything else starts a new one.
+        admission = sandbox_start_admission(
+            sandbox.tenant_id, sandbox.sandbox_id, running=placed_on_live_node
+        )
+        with admission:
+            return self._wake(shared_cache, tenant_cache, sandbox, request)
+
+    def _wake(
+        self,
+        shared_cache: CacheBackend,
+        tenant_cache: CacheBackend,
+        sandbox: HarnessSandboxKey,
+        request: VmRequest,
+    ) -> PlacedVm:
         give_up_at = time.monotonic() + WAKE_RETRY_SECONDS
         delay = 0.25
         pause = 0.0

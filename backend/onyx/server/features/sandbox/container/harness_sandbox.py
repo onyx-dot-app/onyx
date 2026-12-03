@@ -65,6 +65,10 @@ from onyx.server.features.sandbox.daemon_harness import (
     DaemonHarnessSandbox,
     RunningInstance,
 )
+from onyx.server.features.sandbox.fair_use import (
+    is_idle_for_tenant,
+    sandbox_start_admission,
+)
 from onyx.server.features.sandbox.firecracker.harness_state import (
     last_attempt,
     mark_session_on_instance,
@@ -333,7 +337,10 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     record.name,
                 )
                 self._discard(tenant_cache, sandbox_id, record.name, record.attempt)
-            return self._create(tenant_cache, sandbox, lock)
+            with sandbox_start_admission(
+                sandbox.tenant_id, sandbox_id, running=lambda: False
+            ):
+                return self._create(tenant_cache, sandbox, lock)
         finally:
             if lock.owned():
                 lock.release()
@@ -497,6 +504,11 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
 
     # Idle stop and orphans (Celery: tasks/sandbox/tasks.py)
 
+    def _idle(self, tenant_id: str, record: ContainerRecord) -> bool:
+        return is_idle_for_tenant(
+            tenant_id, time.time() - record.last_active, self._idle_timeout
+        )
+
     def stop_if_idle(self, tenant_id: str, sandbox_id: UUID) -> IdleStopOutcome:
         """Save every session, then delete the container, while it is idle
         and not busy. A call that asks for the sandbox during the saves
@@ -505,7 +517,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         record = get_container_record(tenant_cache, sandbox_id)
         if record is None or record.runtime is not self.runtime.kind:
             return IdleStopOutcome.NOT_RUNNING
-        if time.time() - record.last_active < self._idle_timeout:
+        if not self._idle(tenant_id, record):
             return IdleStopOutcome.NOT_IDLE
         if self._file_archives is None:
             return IdleStopOutcome.NO_SAVES
@@ -516,7 +528,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             record = get_container_record(tenant_cache, sandbox_id)
             if record is None:
                 return IdleStopOutcome.NOT_RUNNING
-            if time.time() - record.last_active < self._idle_timeout:
+            if not self._idle(tenant_id, record):
                 return IdleStopOutcome.NOT_IDLE
             # A call that wanted the sandbox may still wait for this lock.
             since = time.time() - self._start_timeout
@@ -627,7 +639,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             if (
                 found.tenant_id is not None
                 and found.sandbox_id is not None
-                and now.timestamp() - record.last_active >= self._idle_timeout
+                and self._idle(found.tenant_id, record)
             ):
                 idle.append(
                     HarnessSandboxKey(
