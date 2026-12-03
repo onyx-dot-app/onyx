@@ -1978,8 +1978,10 @@ def test_tool_selection_drop_retries_while_chat_session_is_locked(
     retries: list[float] = []
 
     def end_the_reader(delay: float) -> None:
-        retries.append(delay)
-        reader.rollback()
+        # Count only the retries that the reader causes.
+        if reader.in_transaction():
+            retries.append(delay)
+            reader.rollback()
 
     monkeypatch.setattr(
         migration_lock_wait, "time", SimpleNamespace(sleep=end_the_reader)
@@ -1988,7 +1990,7 @@ def test_tool_selection_drop_retries_while_chat_session_is_locked(
     def lock_chat_session_before_the_drop(
         bind: Connection, change: Any, description: str
     ) -> None:
-        if description == "Moving chat_session.tool_selection":
+        if description == "Dropping chat_session.tool_selection":
             reader.execute(text("SELECT count(*) FROM chat_session"))
         migration_lock_wait.with_bounded_lock_wait(bind, change, description)
 

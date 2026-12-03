@@ -1288,7 +1288,8 @@ _SET_RECORD_INTEGRATIONS = """
 # The old tool selection of a chat as tool options. A built-in tool stays a
 # capability. An MCP tool becomes its action in the integration of its server,
 # and an OpenAPI tool its whole integration. A deleted tool is left out. Run
-# after the commit, in the transaction that drops tool_selection.
+# after the commit, and again in the transaction that drops tool_selection; a
+# rerun fills only the chats with no tool options.
 _FILL_TOOL_OPTIONS = """
     UPDATE chat_session c
     SET tool_options = jsonb_build_object(
@@ -1535,9 +1536,14 @@ def upgrade() -> None:
     # Each step commits on the migration connection, so env.py pins the tenant
     # search_path at the start of every transaction.
     if has_tool_selection:
+        # The fill commits first, so a retry of the DROP refills only the rows
+        # written after that commit and holds few row locks.
 
-        def move_tool_selection() -> None:
+        def fill_tool_options() -> None:
             bind.exec_driver_sql(_FILL_TOOL_OPTIONS)
+
+        def drop_tool_selection() -> None:
+            fill_tool_options()
             # A parked run saved before tool options continues with the tools
             # of its agent.
             bind.exec_driver_sql(
@@ -1550,7 +1556,11 @@ def upgrade() -> None:
             )
 
         with_bounded_lock_wait(
-            bind, move_tool_selection, "Moving chat_session.tool_selection"
+            bind, fill_tool_options, "Filling chat_session.tool_options"
+        )
+        bind.commit()
+        with_bounded_lock_wait(
+            bind, drop_tool_selection, "Dropping chat_session.tool_selection"
         )
         bind.commit()
 
