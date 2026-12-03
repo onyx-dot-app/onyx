@@ -2,7 +2,11 @@
  * @jest-environment jsdom
  */
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { rightPanelFileTab } from "@/lib/chat/rightPanel";
+import {
+  RIGHT_PANEL_FILES_TAB,
+  RIGHT_PANEL_SOURCES_TAB,
+  rightPanelFileTab,
+} from "@/lib/chat/rightPanel";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 
 const FILE_A: PublishedFile = {
@@ -25,8 +29,15 @@ function panel(sessionId: string) {
 
 function openChat(sessionId: string) {
   if (!useChatSessionStore.getState().sessions.has(sessionId))
-    useChatSessionStore.getState().createSession(sessionId);
+    useChatSessionStore.getState().createSession(sessionId, {
+      incognito: false,
+    });
   useChatSessionStore.setState({ currentSessionId: sessionId });
+}
+
+// A reload starts with an empty store
+function reload() {
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
 }
 
 beforeEach(() => {
@@ -88,12 +99,133 @@ describe("the right panel, per chat", () => {
     openChat("second");
     expect(panel("second")?.proportion).toBe(0.5);
 
-    // A reload starts with an empty store
-    useChatSessionStore.setState({
-      sessions: new Map(),
-      currentSessionId: null,
-    });
+    reload();
     openChat("first");
     expect(panel("first")?.proportion).toBe(0.7);
+  });
+
+  test("each chat keeps its open panel, tabs, active tab and history through a reload", () => {
+    const store = useChatSessionStore.getState();
+    const FILE_B: PublishedFile = {
+      ...FILE_A,
+      file_id: "b",
+      name: "b.md",
+      artifact_id: "artifact-b",
+    };
+    openChat("first");
+    store.updateCurrentRightPanel({
+      type: "openFile",
+      file: FILE_A,
+      pinned: true,
+    });
+    store.updateCurrentRightPanel({ type: "openBrowser" });
+    store.updateCurrentRightPanel({
+      type: "openFile",
+      file: FILE_B,
+      pinned: false,
+    });
+    store.updateCurrentRightPanel({
+      type: "showTab",
+      tabId: RIGHT_PANEL_SOURCES_TAB,
+    });
+    store.updateCurrentRightPanel({ type: "setMode", mode: "full" });
+    const before = panel("first");
+
+    reload();
+    openChat("first");
+    // The browser's pages come back from its stream, not from storage
+    expect(panel("first")).toMatchObject({
+      mode: "full",
+      tabs: [
+        RIGHT_PANEL_FILES_TAB,
+        { file: FILE_A, pinned: true },
+        { file: FILE_B, pinned: false },
+        RIGHT_PANEL_SOURCES_TAB,
+      ],
+      activeId: RIGHT_PANEL_SOURCES_TAB,
+      history: before?.history,
+    });
+    expect(before?.history).toEqual([
+      rightPanelFileTab(FILE_B),
+      rightPanelFileTab(FILE_A),
+    ]);
+
+    // A closed panel stays closed
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "closePanel",
+    });
+    reload();
+    openChat("first");
+    expect(panel("first")?.mode).toBe("closed");
+    expect(panel("first")?.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
+  });
+
+  test("a panel stored on the browser opens on the last shown Files tab, else closes", () => {
+    const store = useChatSessionStore.getState();
+    openChat("first");
+    store.updateCurrentRightPanel({
+      type: "openFile",
+      file: FILE_A,
+      pinned: false,
+    });
+    store.updateCurrentRightPanel({ type: "openBrowser" });
+    reload();
+    openChat("first");
+    expect(panel("first")).toMatchObject({
+      mode: "medium",
+      activeId: rightPanelFileTab(FILE_A),
+    });
+
+    openChat("second");
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "openBrowser",
+    });
+    reload();
+    openChat("second");
+    expect(panel("second")?.mode).toBe("closed");
+    expect(panel("second")?.tabs).toEqual([]);
+  });
+
+  test("a panel change made while the chat loads is stored once the load says it is not incognito", () => {
+    openChat("first");
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "showFiles",
+    });
+    reload();
+    // The reloaded chat restores its open panel before its load arrives
+    useChatSessionStore.getState().setCurrentSession("first");
+    expect(panel("first")?.mode).toBe("medium");
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "closePanel",
+    });
+    useChatSessionStore.getState().initializeSession("first");
+
+    reload();
+    useChatSessionStore.getState().setCurrentSession("first");
+    expect(panel("first")?.mode).toBe("closed");
+  });
+
+  test("an incognito chat stores nothing, and other changes do not write storage", () => {
+    const setItem = jest.spyOn(Storage.prototype, "setItem");
+    try {
+      useChatSessionStore
+        .getState()
+        .createSession("private", { incognito: true });
+      openChat("private");
+      const store = useChatSessionStore.getState();
+      store.updateCurrentRightPanel({ type: "showFiles" });
+      store.updateCurrentRightPanel({ type: "setProportion", proportion: 0.7 });
+      expect(setItem).not.toHaveBeenCalled();
+
+      openChat("first");
+      store.updateCurrentRightPanel({ type: "showFiles" });
+      expect(setItem).toHaveBeenCalledTimes(1);
+      store.updateCurrentRightPanel({ type: "setSearch", search: "q" });
+      store.updateCurrentRightPanel({ type: "markSeen", fileId: "a" });
+      store.updateSessionData("first", { submittedMessage: "hello" });
+      expect(setItem).toHaveBeenCalledTimes(1);
+    } finally {
+      setItem.mockRestore();
+    }
   });
 });

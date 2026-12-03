@@ -299,7 +299,9 @@
   panel opens on a chat whose browser is closed in the panel, a `resume`
   connect (`countRunningBrowserPages`) asks for the chat's pages without
   waking the VM or starting Chrome: if the running browser has pages, `resumeBrowser` opens
-  the browser, and shows it unless the user changed the tab meanwhile. It
+  the browser. It shows the browser when the user opened the panel and did
+  not change the tab meanwhile; a panel that was already open, such as one
+  that a reload restores, keeps its tab. It
   closes when the last page of a live browser closes. A page tab shows
   `SvgAgent` while the agent drives it (the `tabs` message's
   `controller`), else the globe. `ChatRightPanel` gets the stream
@@ -351,7 +353,10 @@
   unless it loaded the saved history. A file tab's URL bar shows the file's
   path, then the preview's actions: source toggle, copy and download. It
   opens at half the page; the user drags its edge, or uses the arrow keys on
-  the edge, to resize it, and the width is kept per chat through a reload. A
+  the edge, to resize it. A reload keeps each chat's panel: its width, size,
+  open tabs, active tab and history, but not the browser's pages, which come
+  back from the browser (`resumeBrowser`). A stored active tab that is not
+  restored, such as the browser, gives way to another tab. A
   button expands it over the whole page and back. A page too narrow for both
   the chat and the panel shows the panel over the page, without the size
   button. A panel over the page covers only the page column,
@@ -766,11 +771,18 @@ browser. The browser protocol
 api_server's browser route. In dev, `next.config.js` rewrites the
 websocket to the backend. A file that the panel shows
 counts as seen
-(`markSeen`); the first time the panel shows files, the panel marks the
-listed files seen once (`initializeSeen`). The store keeps one state per
+(`markSeen`); the first time the panel shows files after the chat loads,
+the panel marks the listed files seen once (`initializeSeen`). The store keeps one state per
 session and applies the reducer (`updateCurrentRightPanel`); the shared view
-applies it with `useReducer`. The store keeps each chat's width in session
-storage (`lib/outputPanel/preferences.ts`), and every load of a chat applies its approvals version and published
+applies it with `useReducer`. The store keeps each chat's width, mode, tabs
+without the browser, active tab and history in session storage
+(`lib/outputPanel/preferences.ts`) on each change to them, except for an
+incognito chat, which ends once left; a chat that is still loading stores
+them once its load says it is not incognito (`initializeSession`). A new
+session reads them back (`lib/chat/rightPanel.ts:parseStoredRightPanel`),
+dropping malformed values; a stored active tab
+that is not restored gives way to the last shown Files tab, else the first
+tab, else a closed panel. Every load of a chat applies its approvals version and published
 files in one place (`app/app/stores/useChatSessionStore.ts:applyLoadedSession`). The panel shows one tab at a time. A move
 (`reorderTab`) names the tab that it drops on. The automatic close
 (`hideSources`) closes the panel only when Sources is active. The panel lives

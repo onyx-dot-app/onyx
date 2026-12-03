@@ -491,11 +491,19 @@ export function useChatBrowserTabs({
     if (show) insideChange();
     dispatch({ type: "resumeBrowser", show });
   });
+  // The panel's last open state and chat, so that the check below tells an
+  // opening by the user from a panel that was already open, such as one
+  // restored by a reload or a chat that the user comes back to
+  const lastOpenRef = useRef({ open, sessionId });
   // Once per opening of the panel on a chat whose browser is closed in the
-  // panel. The browser shows unless the user changed the tab meanwhile.
+  // panel. The browser shows when the user opened the panel and did not
+  // change the tab meanwhile; else it joins in the background.
   useEffect(() => {
+    const last = lastOpenRef.current;
+    lastOpenRef.current = { open, sessionId };
     if (!open || !available || sessionId === null) return;
     if (panelTabRef.current.browserOpen) return;
+    const opened = !last.open && last.sessionId === sessionId;
     const changesAtStart = panelTabRef.current.changes;
     const controller = new AbortController();
     void countRunningBrowserPages(
@@ -503,7 +511,7 @@ export function useChatBrowserTabs({
       controller.signal
     ).then((pageCount) => {
       if (pageCount > 0 && !controller.signal.aborted)
-        resume(panelTabRef.current.changes === changesAtStart);
+        resume(opened && panelTabRef.current.changes === changesAtStart);
     });
     return () => controller.abort();
   }, [open, available, sessionId]);

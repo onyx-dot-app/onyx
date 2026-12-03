@@ -22,6 +22,8 @@ import {
 import {
   CHAT_PANEL_STORAGE_PREFIX,
   INITIAL_RIGHT_PANEL,
+  parseStoredRightPanel,
+  RIGHT_PANEL_BROWSER_TAB,
   rightPanelReducer,
   showsSources,
   type ChatRightPanelAction,
@@ -222,6 +224,20 @@ interface ChatSessionStore {
   cleanupOldSessions: (maxSessions?: number) => void;
 }
 
+// The browser's pages come from its stream, so the browser is not stored
+function saveRightPanel(
+  sessionId: string,
+  rightPanel: ChatRightPanelState
+): void {
+  savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`, {
+    proportion: rightPanel.proportion,
+    mode: rightPanel.mode,
+    tabs: rightPanel.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
+    activeId: rightPanel.activeId,
+    history: rightPanel.history,
+  });
+}
+
 const createInitialSessionData = (
   sessionId: string,
   initialData?: Partial<ChatSessionData>
@@ -239,21 +255,11 @@ const createInitialSessionData = (
   hasPerformedInitialScroll: true,
   rightPanel: {
     ...INITIAL_RIGHT_PANEL,
-    // The chat's panel width from session storage.
-    proportion:
-      readPanelPreferences(
-        `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
-        // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Parses untrusted browser storage at the I/O boundary.
-        (stored: unknown) =>
-          typeof stored === "object" &&
-          stored !== null &&
-          "proportion" in stored &&
-          typeof stored.proportion === "number" &&
-          stored.proportion > 0 &&
-          stored.proportion < 1
-            ? stored.proportion
-            : undefined
-      ) ?? INITIAL_RIGHT_PANEL.proportion,
+    // The browser's pages come from its stream, so the browser is not stored
+    ...readPanelPreferences(
+      `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
+      parseStoredRightPanel
+    ),
   },
   hasSentLocalUserMessage: false,
 
@@ -503,10 +509,17 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     const rightPanel = rightPanelReducer(session.rightPanel, action);
     if (rightPanel === session.rightPanel) return;
     get().updateSessionData(currentSessionId, { rightPanel });
-    if (rightPanel.proportion !== session.rightPanel.proportion)
-      savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${currentSessionId}`, {
-        proportion: rightPanel.proportion,
-      });
+    // An incognito chat ends once left, so nothing of it is stored. A chat
+    // still loading stores its panel once its load says it is not incognito.
+    if (
+      session.incognito === false &&
+      (rightPanel.proportion !== session.rightPanel.proportion ||
+        rightPanel.mode !== session.rightPanel.mode ||
+        rightPanel.tabs !== session.rightPanel.tabs ||
+        rightPanel.activeId !== session.rightPanel.activeId ||
+        rightPanel.history !== session.rightPanel.history)
+    )
+      saveRightPanel(currentSessionId, rightPanel);
   },
 
   updateHasSentLocalUserMessage: (
@@ -673,6 +686,12 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
 
     if (existingSession) {
       get().updateSessionData(sessionId, initialData);
+      // Panel changes made while the chat loaded
+      if (
+        existingSession.incognito === undefined &&
+        initialData.incognito === false
+      )
+        saveRightPanel(sessionId, existingSession.rightPanel);
     } else {
       get().createSession(sessionId, initialData);
     }

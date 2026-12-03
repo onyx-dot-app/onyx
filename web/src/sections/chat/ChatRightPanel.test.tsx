@@ -25,6 +25,7 @@ import {
 } from "@/app/app/stores/useChatSessionStore";
 import {
   RIGHT_PANEL_BROWSER_TAB,
+  RIGHT_PANEL_FILES_TAB,
   RIGHT_PANEL_SOURCES_TAB,
   type ChatRightPanelAction,
 } from "@/lib/chat/rightPanel";
@@ -293,7 +294,8 @@ beforeEach(() => {
     sessions: new Map(),
     currentSessionId: "session",
   });
-  useChatSessionStore.getState().createSession("session");
+  // A loaded chat that is not incognito
+  useChatSessionStore.getState().createSession("session", { incognito: false });
   jest.mocked(fetchChatFile).mockResolvedValue(markdownResponse());
   // The workspace's measured width
   jest
@@ -1084,6 +1086,22 @@ test("the Files search filters the tiles, and a file published later is marked n
     target: { value: "drafts/odd" },
   });
   expect(screen.getByRole("button", { name: "Open Odd" })).toBeVisible();
+});
+
+test("a panel open before the chat loads counts the loaded files as seen", () => {
+  // A reloaded chat restores its open panel before its load arrives
+  useChatSessionStore.setState({ sessions: new Map() });
+  useChatSessionStore.getState().createSession("session");
+  update({ type: "showFiles" });
+  const view = renderChat([]);
+
+  act(() => {
+    useChatSessionStore.getState().initializeSession("session");
+    setReplies([[REPORT]]);
+  });
+  view.rerender(<Chat replies={[[REPORT]]} />);
+  expect(screen.getByRole("button", { name: "Open Q3 report" })).toBeVisible();
+  expect(screen.queryByRole("img", { name: "New or updated" })).toBeNull();
 });
 
 test("a card opens its own file, also one that the Files list does not hold", async () => {
@@ -1898,6 +1916,18 @@ describe("the chat's browser", () => {
       await flush();
       expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false);
       expect(viewSockets()).toHaveLength(0);
+    });
+
+    test("a panel already open, as after a reload, keeps its tab while the browser joins", async () => {
+      update({ type: "showFiles" });
+      renderChat([[REPORT]]);
+      await flush();
+      act(() =>
+        resumeSocket().receive({ type: "tabs", tabs: [PAGE], selected: "t1" })
+      );
+      await flush();
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
+      expect(panel().activeId).toBe(RIGHT_PANEL_FILES_TAB);
     });
 
     test("keeps the tab that the user moved to during the check", async () => {
