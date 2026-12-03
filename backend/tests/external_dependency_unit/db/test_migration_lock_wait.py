@@ -1,5 +1,7 @@
 """with_bounded_lock_wait against a real Postgres."""
 
+import threading
+import time
 from collections.abc import Callable, Generator
 from types import SimpleNamespace
 from uuid import uuid4
@@ -41,6 +43,16 @@ def engine() -> Generator[Engine, None, None]:
 @pytest.fixture
 def table(engine: Engine) -> Generator[str, None, None]:
     name = f"lock_wait_probe_{uuid4().hex[:12]}"
+    with engine.begin() as connection:
+        connection.execute(text(f"CREATE TABLE {name} (id INT)"))
+    yield name
+    with engine.begin() as connection:
+        connection.execute(text(f"DROP TABLE IF EXISTS {name}"))
+
+
+@pytest.fixture
+def other_table(engine: Engine) -> Generator[str, None, None]:
+    name = f"lock_wait_other_{uuid4().hex[:12]}"
     with engine.begin() as connection:
         connection.execute(text(f"CREATE TABLE {name} (id INT)"))
     yield name
@@ -153,3 +165,71 @@ def test_a_failed_attempt_leaves_no_part_of_the_change(
             is None
         )
     assert writer.in_transaction()
+
+
+def test_deadlock_is_retried(
+    engine: Engine,
+    table: str,
+    other_table: str,
+    writer: Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The writer holds a row lock on table and waits for other_table, which
+    the change locked. The change then alters table, which closes the cycle."""
+    # Longer than the deadlock_timeout, so the deadlock check runs first.
+    monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "10s")
+    # Only the migration connection runs the deadlock check, so Postgres
+    # cancels its statement and not the writer's.
+    writer.execute(text("SET deadlock_timeout = '30s'"))
+    writer_pid = writer.execute(text("SELECT pg_backend_pid()")).scalar_one()
+    writer_errors: list[BaseException] = []
+
+    def lock_other_table() -> None:
+        try:
+            writer.execute(text(f"LOCK TABLE {other_table} IN ACCESS EXCLUSIVE MODE"))
+        except BaseException as error:
+            writer_errors.append(error)
+
+    writer_thread = threading.Thread(target=lock_other_table)
+
+    def end_the_writer(_delay: float) -> None:
+        writer_thread.join(timeout=10)
+        assert not writer_thread.is_alive()
+        writer.rollback()
+
+    _on_retry_delay(monkeypatch, end_the_writer)
+    calls: list[int] = []
+    with engine.connect() as observer, engine.connect() as connection:
+        connection.execute(text("SET deadlock_timeout = '100ms'"))
+
+        def lock_both_tables() -> None:
+            calls.append(len(calls) + 1)
+            connection.execute(
+                text(f"LOCK TABLE {other_table} IN ACCESS EXCLUSIVE MODE")
+            )
+            if len(calls) == 1:
+                writer_thread.start()
+                deadline = time.monotonic() + 10
+                while not observer.execute(
+                    text(
+                        "SELECT EXISTS (SELECT 1 FROM pg_locks "
+                        "WHERE pid = :pid AND NOT granted)"
+                    ),
+                    {"pid": writer_pid},
+                ).scalar_one():
+                    assert time.monotonic() < deadline, "the writer never waited"
+                    observer.rollback()
+            connection.execute(text(f"ALTER TABLE {table} ADD COLUMN c INT"))
+
+        with_bounded_lock_wait(connection, lock_both_tables, "Locking both tables")
+        connection.commit()
+        columns = connection.execute(
+            text(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = :table ORDER BY ordinal_position"
+            ),
+            {"table": table},
+        ).scalars()
+        assert list(columns) == ["id", "c"]
+    assert calls == [1, 2]
+    assert writer_errors == []

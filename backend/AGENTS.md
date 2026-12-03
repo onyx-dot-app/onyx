@@ -204,7 +204,7 @@ A deploy runs every pending revision in one transaction (`alembic/env.py`).
   `with_bounded_lock_wait(op.get_bind(), change, description)` from
   `onyx/db/engine/migration_lock_wait.py`. While a revision waits for a lock, the earlier revisions
   keep their locks, and other queries on the table queue behind the wait. The helper keeps each
-  wait short and retries a lock timeout. A failed attempt leaves no part of the change.
+  wait short and retries a lock timeout or a deadlock. A failed attempt leaves no part of the change.
 - Do not add deferrable constraints. Their checks wait until commit, so an `ALTER TABLE` on the
   table in a later revision of the same deploy fails with "pending trigger events".
   `tests/integration/tests/migrations/test_no_deferrable_constraints.py` enforces this.

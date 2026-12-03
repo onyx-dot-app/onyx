@@ -7,6 +7,11 @@ lock_timeout keeps each wait short, and a retry rides out a transaction that
 holds the table for a few seconds, such as a worker that the deploy has not
 stopped yet.
 
+A change that locks two tables, such as a column with a foreign key, can
+deadlock with a worker that locks them in the other order. Postgres usually
+cancels the migration's statement. The rollback to the savepoint releases the
+locks of that attempt, so the change also retries after a deadlock.
+
 Migration revisions import this module, so keep its path and the signature of
 with_bounded_lock_wait unchanged.
 """
@@ -25,17 +30,17 @@ logger = logging.getLogger("alembic.runtime.migration")
 LOCK_TIMEOUT = "5s"
 LOCK_ATTEMPTS = 6
 RETRY_DELAY_SECONDS = 2.0
-# SQLSTATE lock_not_available: the error that a lock_timeout raises.
-_LOCK_NOT_AVAILABLE = "55P03"
+# The SQLSTATEs that a retry can clear, with the name of each for the log.
+_RETRIED_ERRORS = {"55P03": "lock timeout", "40P01": "deadlock"}
 
 
 def with_bounded_lock_wait(
     bind: Connection, change: Callable[[], None], description: str
 ) -> None:
     """Run `change` in a savepoint with a short lock_timeout, and retry it after
-    a lock timeout. Other errors, and a lock timeout on the last attempt, are
-    raised. A failed attempt leaves no part of `change` behind. Afterwards the
-    transaction's lock_timeout is back at its default."""
+    a lock timeout or a deadlock. Other errors, and the error of the last
+    attempt, are raised. A failed attempt leaves no part of `change` behind.
+    Afterwards the transaction's lock_timeout is back at its default."""
     for attempt in range(1, LOCK_ATTEMPTS + 1):
         try:
             with bind.begin_nested():
@@ -46,11 +51,12 @@ def with_bounded_lock_wait(
             # psycopg2 and SQLAlchemy's asyncpg adapter both set `pgcode` on the
             # driver error, but the DBAPI error type does not declare it.
             pgcode = getattr(e.orig, "pgcode", None)  # ods: ignore[getattr]
-            if attempt == LOCK_ATTEMPTS or pgcode != _LOCK_NOT_AVAILABLE:
+            if attempt == LOCK_ATTEMPTS or pgcode not in _RETRIED_ERRORS:
                 raise
             logger.warning(
-                "%s timed out waiting for a lock (attempt %s/%s). Retrying in %ss.",
+                "%s failed on a %s (attempt %s/%s). Retrying in %ss.",
                 description,
+                _RETRIED_ERRORS[pgcode],
                 attempt,
                 LOCK_ATTEMPTS,
                 RETRY_DELAY_SECONDS,

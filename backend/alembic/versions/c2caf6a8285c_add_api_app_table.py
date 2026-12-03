@@ -258,7 +258,7 @@ def _refuse_graphql_apps() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     # The count also waits for locks on integration, so it gets the same
-    # bound. The refusal is not a lock timeout, so it is not retried.
+    # bound. The refusal is not a lock error, so it is not retried.
     with_bounded_lock_wait(bind, _refuse_graphql_apps, "Counting GraphQL apps")
     # The old checks come back NOT VALID, so the downgrade does not scan the
     # tables while it holds the lock.
