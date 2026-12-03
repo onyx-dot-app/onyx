@@ -321,13 +321,16 @@ jobs:
           fi
           exit "$STATUS"
 
-      # Merge these files to refresh the committed .test_durations.
+      # Merge these files to refresh the committed .test_durations. A failed
+      # job still uploads the tests it ran.
       - name: Upload test durations
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: test-durations-${{ matrix.test-dir.name }}
           path: backend/tests/external_dependency_unit/.test_durations
           include-hidden-files: true
+          if-no-files-found: ignore
           retention-days: 7
 
       - name: Collect Docker logs on failure
