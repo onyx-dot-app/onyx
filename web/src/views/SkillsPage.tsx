@@ -30,6 +30,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import { usePluginEnablement } from "@/lib/skills/hooks";
 import {
   adminSkillHref,
+  pluginSkillHref,
   newSkillHref,
   uploadSkillHref,
 } from "@/lib/customize/paths";
@@ -60,19 +61,35 @@ export default function AdminSkillsPage() {
     searchInputRef.current?.focus();
   });
 
-  const items = useMemo<CustomSkill[]>(
-    () =>
-      (data?.customs ?? [])
-        // Plugins have their own admin page.
-        .filter(
-          (skill): skill is CustomSkill =>
-            skill.source === "custom" && skill.kind !== "plugin"
-        )
-        .sort((a, b) =>
-          a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
-        ),
-    [data]
-  );
+  // Each skill, and each skill of a plugin as its own row: the row takes
+  // the plugin's access, and opens the skill on the plugin's page.
+  const [items, pluginRows] = useMemo(() => {
+    const rows = new Map<string, { plugin: CustomSkill; path: string }>();
+    const list: CustomSkill[] = [];
+    const customs = (data?.customs ?? []).filter(
+      (skill): skill is CustomSkill => skill.source === "custom"
+    );
+    for (const skill of customs) {
+      if (skill.kind !== "plugin") {
+        list.push(skill);
+        continue;
+      }
+      for (const entry of skill.plugin?.skills ?? []) {
+        const id = `${skill.id}/${entry.path}`;
+        rows.set(id, { plugin: skill, path: entry.path });
+        list.push({
+          ...skill,
+          id,
+          name: entry.name,
+          description: entry.description,
+        });
+      }
+    }
+    list.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+    );
+    return [list, rows] as const;
+  }, [data]);
   const hasAny = items.length > 0;
   const enablement = usePluginEnablement(refresh);
 
@@ -99,18 +116,21 @@ export default function AdminSkillsPage() {
             item.owner?.email ?? "",
             item.published_version_number !== null ? organizationLibrary : "",
             ...item.group_summaries.map((summary) => summary.group_name),
+            pluginRows.get(item.id)?.plugin.name ?? "",
           ].some((field) => field.toLowerCase().includes(q)))
     );
   }, [
     groupFilter.matches,
     libraryOnly,
     items,
+    pluginRows,
     searchQuery,
     organizationLibrary,
   ]);
 
   const bulk = usePluginBulkActions({
-    items: visibleItems,
+    // A plugin's skills change with their plugin, on the Plugins page.
+    items: visibleItems.filter((item) => !pluginRows.has(item.id)),
     enablement,
     noun: "skill",
   });
@@ -188,7 +208,15 @@ export default function AdminSkillsPage() {
           <AdminSkillsTable
             skills={visibleItems}
             bulk={bulk}
-            onOpen={(skill) => navigation.go(adminSkillHref(skill.id))}
+            onOpen={(skill) => {
+              const row = pluginRows.get(skill.id);
+              navigation.go(
+                row
+                  ? pluginSkillHref(row.plugin.id, row.path, "admin")
+                  : adminSkillHref(skill.id)
+              );
+            }}
+            pluginOf={(skill) => pluginRows.get(skill.id)?.plugin.name ?? null}
             onShare={setShareTarget}
             onDelete={(skill) => bulk.confirmDelete([skill])}
             search={{

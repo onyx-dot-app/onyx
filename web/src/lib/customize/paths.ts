@@ -22,11 +22,19 @@ export function skillHref(skillId: string): `/app/customize/skills/${string}` {
 }
 
 /** One skill of an installed plugin, opened on the plugin's page. */
+/** A skill of a plugin: under Skills in Customize, and on the plugin's
+ * page in the admin panel. */
 export function pluginSkillHref(
   pluginId: string,
-  path: string
-): `/app/customize/skills/${string}?skill=${string}` {
-  return `${skillHref(pluginId)}?skill=${encodeURIComponent(path)}`;
+  path: string,
+  panel: CustomizePanel = "customize"
+):
+  | `/app/customize/skills/${string}?skill=${string}`
+  | `/admin/plugins/${string}?skill=${string}` {
+  const skill = encodeURIComponent(path);
+  return panel === "admin"
+    ? `/admin/plugins/${pluginId}?skill=${skill}`
+    : `${skillHref(pluginId)}?skill=${skill}`;
 }
 
 export function adminSkillHref(skillId: string): `/admin/skills/${string}` {

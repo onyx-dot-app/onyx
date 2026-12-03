@@ -29,6 +29,9 @@ interface AdminSkillsTableProps {
   label?: string;
   /** Whether a row can be selected. @default every row */
   canSelect?: (skill: CustomSkill) => boolean;
+  /** The plugin of a row that is one skill of a plugin; that row only
+   * opens, and its plugin page shares and uninstalls it. */
+  pluginOf?: (skill: CustomSkill) => string | null;
   /** The search bar above the rows, with its filters and bulk actions. */
   search: SearchableTableSearch;
   filters?: ReactNode;
@@ -44,6 +47,7 @@ export default function AdminSkillsTable({
   onDelete,
   label,
   canSelect,
+  pluginOf = () => null,
   search,
   filters,
   actions,
@@ -54,13 +58,15 @@ export default function AdminSkillsTable({
   const cardCopy = useTranslations("cards");
   const audience = useSkillAudience();
   const menuCopy = useTranslations("customize.skills.menu");
+  const sourceCopy = useTranslations("customize.skills");
   const { isMobile } = useScreenSize();
 
   const columns: TableColumn<CustomSkill>[] = [
     {
       kind: "qualifier",
       selectLabel: (skill) => t("select", { name: skill.name }),
-      canSelect,
+      canSelect: (skill) =>
+        pluginOf(skill) === null && (canSelect?.(skill) ?? true),
     },
     {
       kind: "data",
@@ -72,7 +78,7 @@ export default function AdminSkillsTable({
         <AdminNameCell
           icon={skillIcon(skill)}
           title={name}
-          description={skill.description}
+          description={withPlugin(skill)}
           badge={
             skill.is_valid === false
               ? { title: tagCopy("invalid"), color: "error" }
@@ -131,7 +137,7 @@ export default function AdminSkillsTable({
               title: t("viewDetails"),
               onSelect: () => onOpen(skill),
             },
-            ...(canShareSkill(skill)
+            ...(pluginOf(skill) === null && canShareSkill(skill)
               ? [
                   {
                     kind: "action" as const,
@@ -142,25 +148,39 @@ export default function AdminSkillsTable({
                   },
                 ]
               : []),
-            {
-              kind: "group",
-              items: [
-                {
-                  kind: "action",
-                  id: "delete",
-                  icon: SvgXCircle,
-                  title: menuCopy("uninstall"),
-                  danger: true,
-                  disabled: !skill.can_delete,
-                  onSelect: () => onDelete(skill),
-                },
-              ],
-            },
+            ...(pluginOf(skill) !== null
+              ? []
+              : [
+                  {
+                    kind: "group" as const,
+                    items: [
+                      {
+                        kind: "action" as const,
+                        id: "delete",
+                        icon: SvgXCircle,
+                        title: menuCopy("uninstall"),
+                        danger: true,
+                        disabled: !skill.can_delete,
+                        onSelect: () => onDelete(skill),
+                      },
+                    ],
+                  },
+                ]),
           ]}
         />
       ),
     },
   ];
+  function withPlugin(skill: CustomSkill): string {
+    const plugin = pluginOf(skill);
+    return plugin === null
+      ? skill.description
+      : sourceCopy("subtitle", {
+          source: sourceCopy("source.plugin", { name: plugin }),
+          description: skill.description,
+        });
+  }
+
   // A phone has no room for the detail columns: the name and menu.
   const phoneColumns = columns
     .filter((column) => column.kind !== "display")

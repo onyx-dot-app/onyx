@@ -179,6 +179,43 @@ describe("admin SkillsPage", () => {
     );
   });
 
+  it("lists each skill of a plugin from its plugin, and opens it on the plugin's page", async () => {
+    skillsData.customs = [
+      {
+        ...customSkill("kit-id", "agent-teams"),
+        kind: "plugin",
+        plugin: {
+          manifest: null,
+          needs: [],
+          skills: [
+            {
+              path: "skills/review",
+              name: "review-patterns",
+              description: "Review code.",
+            },
+          ],
+        },
+      },
+    ];
+    render(<SkillsPage />);
+    const row = screen.getByRole("row", { name: "Open review-patterns" });
+    expect(
+      within(row).getByText("from agent-teams · Review code.")
+    ).toBeInTheDocument();
+    // Its plugin's page shares and uninstalls it, so it cannot be selected.
+    expect(within(row).getByRole("checkbox")).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+
+    await setupUser().click(row);
+    await waitFor(() =>
+      expect(window.location.pathname + window.location.search).toBe(
+        "/admin/plugins/kit-id?skill=skills%2Freview"
+      )
+    );
+  });
+
   it("drops the library filter when no published skill is left", async () => {
     skillsData.customs = [
       {
