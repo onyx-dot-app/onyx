@@ -344,8 +344,7 @@ def _approval_lists(
         # The skills of a run, as its chat turn reads them.
         skills = [
             ApprovalSkill(
-                # A built-in's version is its Skill row; a custom skill is its
-                # plugin.
+                # A built-in's version is its id; a custom skill is its plugin.
                 id=skill.version_id if skill.plugin_id is None else skill.plugin_id,
                 source="builtin" if skill.plugin_id is None else "custom",
                 name=skill.name,

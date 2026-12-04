@@ -5856,8 +5856,9 @@ class ChatArtifactVersion(Base):
 
 
 class Skill(Base):
-    """A built-in skill. Old custom rows stay in the table for a rollback, with
-    columns this model does not map (``alembic/env.py``)."""
+    """Rows of earlier releases, built-in and custom, kept for a rollback. No
+    code reads them: a built-in comes from ``onyx.skills.built_in`` and a
+    custom skill is a plugin. Some columns are not mapped (``alembic/env.py``)."""
 
     __tablename__ = "skill"
 
@@ -5869,9 +5870,8 @@ class Skill(Base):
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
 
-    # The definition (source files, has_template, etc.) comes from
-    # BUILT_IN_SKILLS in `onyx.skills.built_in`. NULL only on an old custom
-    # row, which no code reads: a custom skill is a plugin.
+    # The id in BUILT_IN_SKILLS of an old built-in row. NULL on an old custom
+    # row.
     built_in_skill_id: Mapped[str | None] = mapped_column(String, nullable=True)
 
     created_at: Mapped[datetime.datetime] = mapped_column(

@@ -293,8 +293,8 @@
   one skill with SKILL.md at its root, or one skill per
   `skills/<name>/SKILL.md`, as in an uploaded plugin version. Each skill of a
   built-in plugin is one chat skill, and a chat loads each skill into its own
-  folder. Built-ins have no plugin rows; their `ChatSkill.version_id` is the
-  `skill` row id, with `built_in_skill_id` set.
+  folder. Built-ins have no rows; their `ChatSkill.version_id` is the
+  built-in's id (`BuiltInSkillDefinition.id`), with `built_in_skill_id` set.
   In the chat input, `@` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
   filtered without case by a prefix of the full name or of its last `:`
@@ -358,7 +358,7 @@ When it fails:
 
 ## Scope
 
-This component owns the built-in skill rows; the plugin tables ([[#plugin-tables]]); bundle parsing and validation; built-in skill definitions;
+This component owns the built-in skill registry; the plugin tables ([[#plugin-tables]]); bundle parsing and validation; built-in skill definitions;
 the rendering of built-in app skills; GitHub marketplaces and their sync; the files
 that a chat VM loads for a skill; and the skills library UI.
 
@@ -398,9 +398,12 @@ skill id is the plugin id. An uploaded plugin's version holds its skills in
 `skills/<name>/` and in the folders that plugin.json names, one
 `plugin_skill` row each, or no skill
 ([[#plugin-upload]]). `db/skill.py` passes the `Plugin` row for a custom
-skill and the `Skill` row for a built-in (`StoredSkill`). Every read and write
+skill and the registry definition for a built-in (`StoredSkill`). A built-in
+has no row: `skills/built_in.py:BuiltInSkillDefinition` gives its id (derived
+from its skill id, the same on every tenant), name and description, and
+`db/skill.py:_built_in_skills` lists the available ones. Every read and write
 of a custom skill uses the plugin rows: access, names, validity, bundles and
-content. Built-in skills have no plugin. Old custom `skill` rows and the
+content. Built-in skills have no plugin. Old `skill` rows, built-in and custom, and the
 tables `skill__user`, `skill__user_group` and `user_skill_preference` stay in
 the database for a rollback, with no model; `alembic/env.py` keeps
 autogenerate from dropping them. No code reads or writes them, except that a
@@ -705,8 +708,8 @@ the app from the same rule
     `external_app__skill` table has no model and stays only for rollback.
     A custom skill written for an app is an ordinary plugin: it
     keeps its owner and shares, loads, counts for the limits and reaches chat.
-    `db/external_app.py:associate_built_in_skill__no_commit` makes or reuses
-    the built-in `Skill` row and refuses a second app of one built-in type.
+    `db/external_app.py:require_only_built_in_app_of_its_type` refuses a
+    second app of one built-in type. The app's built-in skill has no row.
 9. `sharing-single-entry` **Every share, publish and install setting change
     goes through `db/plugin.py:apply_plugin_access_change__no_commit`.** It
     takes a set of plugin ids, a `PluginAccessChange` (user and group grants,
@@ -782,12 +785,12 @@ the app from the same rule
     `db/skill.py:create_skill_from_bundle__no_commit`, one savepoint per skill,
     so a bad bundle or a taken plugin name lands in `not_imported` and the
     other skills still import.
-10. `built-in-removal-needs-migration` **Removing a built-in needs a
-    migration that deletes its rows.** `_assemble_skills` skips every
-    built-in row without a `skills/built_in.py:_REGISTRY` check. The skill
-    listing (`server/features/skill/response_helpers.py`) hides, with a
-    warning, a `skill` row whose `built_in_skill_id` is not in `_REGISTRY`,
-    so the rows otherwise stay.
+10. `built-ins-have-no-rows` **A built-in exists while its
+    `skills/built_in.py:_REGISTRY` entry does.** Adding or removing one needs
+    no migration. Its id never changes (`_BUILT_IN_ID_NAMESPACE`,
+    `_FIXED_BUILT_IN_IDS`): saved chats hold it. The `skill` rows that
+    releases before this one seeded stay for a rollback and are not read, so
+    the id of such a row finds no skill.
 11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
     `skills/skill_files.py:_prepare_skill_files` sets the frontmatter `name`
     of a skill's root SKILL.md to its name and replaces each
@@ -1324,8 +1327,7 @@ the app from the same rule
   the user's connection
   (`backend/onyx/server/features/integrations/api.py:delete_member_connection`).
   Deleting an app keeps the skills of its plugins with their settings and
-  choices (`db/external_app.py:delete_external_app__no_commit`). It deletes
-  the built-in skill row of the app's preset.
+  choices (`db/external_app.py:delete_external_app__no_commit`).
 
 ---
 
@@ -1372,8 +1374,8 @@ the app from the same rule
   `is_available`. List the current set with `ls backend/onyx/skills/builtin/`
   and the providers in `skills/built_in.py:_REGISTRY`. Import-time checks fail
   on a duplicate id, a duplicate app type, a missing source file, or
-  frontmatter whose `name` does not match the directory. A seeded
-  built-in needs a migration that creates its row. Chat lists it only when
+  frontmatter whose `name` does not match the directory. A built-in needs
+  no row and no migration. Chat lists it only when
   its id is in `CHAT_BUILT_IN_SKILL_IDS`; copy `deep-research` for a
   skill of instructions alone that needs no sandbox. An app built-in gets its
   row when an admin connects the app ([[craft-external-apps]]).

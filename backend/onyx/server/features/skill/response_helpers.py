@@ -11,7 +11,7 @@ from onyx.db.enums import (
     SkillAccessLevel,
     SkillSharePermission,
 )
-from onyx.db.models import Plugin, Skill, User
+from onyx.db.models import Plugin, User
 from onyx.db.persona_sharing import (
     get_user_group_ids_for_user,
 )
@@ -45,8 +45,8 @@ from onyx.server.features.skill.models import (
     SkillsList,
 )
 from onyx.skills.built_in import (
-    BUILT_IN_SKILLS,
     EXTERNAL_APP_SKILL_ID_TO_APP_TYPE,
+    BuiltInSkillDefinition,
 )
 from onyx.skills.bundle import SKILL_MD_NAME, strip_skill_md_frontmatter
 from onyx.skills.content import (
@@ -54,9 +54,6 @@ from onyx.skills.content import (
     read_version_contents,
 )
 from onyx.skills.rendering import render_external_app_files
-from onyx.utils.logger import setup_logger
-
-logger = setup_logger()
 
 
 def user_permission_for_skill(
@@ -161,13 +158,9 @@ def skill_response_for_user(
     (``plugin_version_details``), read when not given."""
     if state is None:
         state = skill_user_states(user, [skill.id], db_session)[skill.id]
-    if isinstance(skill, Skill):
-        definition = BUILT_IN_SKILLS.get(skill.built_in_skill_id or "")
-        if definition is None:
-            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    if isinstance(skill, BuiltInSkillDefinition):
         return SkillResponse.from_builtin(
             skill,
-            definition,
             db_session,
             enabled=state.enabled,
             can_toggle=state.can_toggle,
@@ -293,17 +286,9 @@ def skills_list_response_for_user(
         else None
     )
     for skill in rows:
-        if isinstance(skill, Skill):
-            if skill.built_in_skill_id not in BUILT_IN_SKILLS:
-                logger.warning(
-                    "Skill row %s references unknown built-in %s; hiding from listing",
-                    skill.name,
-                    skill.built_in_skill_id,
-                )
-                continue
-            # An app built-in the user does not get.
-            if not states[skill.id].enabled:
-                continue
+        # An app built-in the user does not get.
+        if isinstance(skill, BuiltInSkillDefinition) and not states[skill.id].enabled:
+            continue
 
         response = skill_response_for_user(
             skill,
@@ -333,24 +318,19 @@ def skill_preview_response(
     user: User,
     db_session: Session,
 ) -> SkillPreviewResponse:
-    if isinstance(skill, Skill):
-        definition = BUILT_IN_SKILLS.get(skill.built_in_skill_id or "")
-        if definition is None:
-            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
-        app_type = EXTERNAL_APP_SKILL_ID_TO_APP_TYPE.get(definition.built_in_skill_id)
-        if app_type is not None and definition.has_template:
+    if isinstance(skill, BuiltInSkillDefinition):
+        app_type = EXTERNAL_APP_SKILL_ID_TO_APP_TYPE.get(skill.built_in_skill_id)
+        if app_type is not None and skill.has_template:
             external_app_id = built_in_app_skills(user.id, db_session).get(
-                definition.built_in_skill_id
+                skill.built_in_skill_id
             )
             rendered = render_external_app_files(
-                db_session, external_app_id, app_type, definition.source_dir
+                db_session, external_app_id, app_type, skill.source_dir
             )
             instructions = strip_skill_md_frontmatter(rendered[SKILL_MD_NAME])
         else:
             # A built-in plugin previews its first skill.
-            instructions = read_builtin_skill_instructions(
-                definition, definition.skills[0].path
-            )
+            instructions = read_builtin_skill_instructions(skill, skill.skills[0].path)
         return SkillPreviewResponse.from_builtin(
             skill,
             instructions_markdown=instructions,

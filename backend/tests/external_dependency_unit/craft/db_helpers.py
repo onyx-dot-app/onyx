@@ -23,7 +23,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi_users.password import PasswordHelper
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -279,52 +279,6 @@ def set_plugin_created_at(
         update(Plugin).where(Plugin.id == plugin_id).values(created_at=created_at)
     )
     db_session.flush()
-
-
-def make_built_in_skill_row(
-    db_session: Session,
-    *,
-    built_in_skill_id: str,
-    name: str | None = None,
-    description: str = "test built-in",
-) -> Skill:
-    """Insert a built-in-style ``Skill`` row pointing at a
-    ``built_in_skill_id``. Name defaults to ``built_in_skill_id`` (the
-    default seeder convention), but can be overridden to test the
-    multi-row case where several skills share the same built-in id."""
-    skill = Skill(
-        id=uuid4(),
-        name=name or built_in_skill_id,
-        description=description,
-        built_in_skill_id=built_in_skill_id,
-    )
-    db_session.add(skill)
-    db_session.flush()
-    return skill
-
-
-def reset_built_in_skill_row(
-    db_session: Session,
-    *,
-    built_in_skill_id: str,
-    name: str | None = None,
-    description: str = "test built-in",
-) -> Skill:
-    """Idempotently (re)create a built-in row for ``built_in_skill_id``.
-
-    Deletes any existing row with the same name first, so tests stay
-    robust whether or not the migration-seeded canonical row is present
-    (it always is on a migrated DB, but another test's teardown may have
-    removed it). Returns the freshly inserted row.
-    """
-    target_name = name or built_in_skill_id
-    db_session.execute(delete(Skill).where(Skill.name == target_name))
-    return make_built_in_skill_row(
-        db_session,
-        built_in_skill_id=built_in_skill_id,
-        name=name,
-        description=description,
-    )
 
 
 def make_external_app(
