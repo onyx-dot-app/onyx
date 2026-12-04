@@ -88,9 +88,9 @@ export function useAdminIntegrationActions(id: number) {
   );
 }
 
-export function useMemberIntegrations() {
+export function useMemberIntegrations(enabled = true) {
   return useSWR<MemberIntegration[], Error>(
-    SWR_KEYS.integrations,
+    enabled ? SWR_KEYS.integrations : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
@@ -170,12 +170,14 @@ export function useAgentIntegrationIds(agentId: number | undefined) {
   return { integrationIds, error, isLoading, mutate };
 }
 
-/** The integrations of an agent that a chat uses for the user. */
+/** The integrations of an agent that a chat uses for the user. Nothing is
+ * fetched until ``enabled``. */
 export function useAgentChatIntegrations(
-  agentId: number | undefined
+  agentId: number | undefined,
+  enabled = true
 ): AgentChatIntegrations {
-  const members = useMemberIntegrations();
-  const ids = useAgentIntegrationIds(agentId);
+  const members = useMemberIntegrations(enabled);
+  const ids = useAgentIntegrationIds(enabled ? agentId : undefined);
   const data = members.data;
   const { integrationIds } = ids;
 
@@ -338,6 +340,8 @@ export function useMcpCompletion(
 
 export interface McpContextActionsProps {
   agentId: number | undefined;
+  /** Whether the attach menu is open: the server list loads only then. */
+  enabled: boolean;
   /** Attach files to the message, as an upload does. */
   onAttachFiles: (files: File[]) => void;
   /** Put a prompt's text in the composer. */
@@ -355,12 +359,13 @@ function errorText(error: unknown): string {
  * resources and prompts to the composer. */
 export function useMcpContextActions({
   agentId,
+  enabled,
   onAttachFiles,
   onInsertPrompt,
   currentScope,
 }: McpContextActionsProps) {
   const t = useTranslations("chat.input.mcpContext");
-  const { integrations } = useAgentChatIntegrations(agentId);
+  const { integrations } = useAgentChatIntegrations(agentId, enabled);
   const servers = integrations.filter(
     (integration) =>
       integration.kind === "mcp" && integration.status.state === "connected"

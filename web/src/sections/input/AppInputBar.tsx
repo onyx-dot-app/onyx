@@ -1008,8 +1008,11 @@ const AppInputBar = React.memo(
       setTabbingIconIndex(0);
     }, []);
 
+    // The MCP rows of the attach menu load when it opens.
+    const [attachMenuOpen, setAttachMenuOpen] = useState(false);
     const mcpContextMenu = useMcpContextMenu({
       agentId: activeAgent?.id,
+      enabled: attachMenuOpen,
       currentScope: () => previousScopeRef.current,
       onAttachFiles: handleFileUpload,
       // The prompt arrives after an await: read the input as it is now.
@@ -1180,6 +1183,7 @@ const AppInputBar = React.memo(
             selectedFileIds={currentMessageFiles.map((f) => f.id)}
             extraItems={mcpContextMenu.items}
             views={mcpContextMenu.views}
+            onOpenChange={setAttachMenuOpen}
           />
           {mcpContextMenu.modal}
 

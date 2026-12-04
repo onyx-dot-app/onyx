@@ -203,6 +203,7 @@ export interface FilePickerPopoverProps {
   extraItems?: DropdownMenuItem[];
   /** The views those rows push. */
   views?: Record<string, DropdownView>;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export default function FilePickerPopover({
@@ -214,6 +215,7 @@ export default function FilePickerPopover({
   selectedFileIds,
   extraItems,
   views,
+  onOpenChange,
 }: FilePickerPopoverProps) {
   const t = useTranslations("common.filePicker");
   const { allRecentFiles } = useProjectsContext();
@@ -227,6 +229,10 @@ export default function FilePickerPopover({
   const { deleteUserFile, setCurrentMessageFiles } = useProjectsContext();
   const [deletedFileIds, setDeletedFileIds] = useState<string[]>([]);
 
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    onOpenChange?.(next);
+  }
   const triggerUploadPicker = () => fileInputRef.current?.click();
   // Every pick closes the list; the view control closes it too.
   const items = useFilePickerItems({
@@ -234,7 +240,7 @@ export default function FilePickerPopover({
     onPickRecent: (file) => onPickRecent?.(file),
     onFileClick: (file) => {
       onFileClick?.(file);
-      setOpen(false);
+      changeOpen(false);
     },
     triggerUploadPicker,
     openRecentFilesModal: () => recentFilesModal.toggle(true),
@@ -320,7 +326,7 @@ export default function FilePickerPopover({
         />
       </recentFilesModal.Provider>
 
-      <Dropdown width={60} open={open} onOpenChange={setOpen}>
+      <Dropdown width={60} open={open} onOpenChange={changeOpen}>
         <Dropdown.Trigger asChild>
           {typeof trigger === "function" ? trigger(open) : trigger}
         </Dropdown.Trigger>
