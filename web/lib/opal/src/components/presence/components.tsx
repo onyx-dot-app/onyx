@@ -3,12 +3,14 @@
 import "@opal/components/presence/styles.css";
 import React, {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { cn, mergeRefs, prefersReducedMotion } from "@opal/utils";
+import { useTimeout } from "@opal/hooks/useTimer";
 import type { ExtremaSizeVariants, WithoutStyles } from "@opal/types";
 import { heightVariants, widthVariants } from "@opal/shared";
 
@@ -166,6 +168,7 @@ function PresenceRoot({
     onExited?.();
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports a skipped exit to onExited after commit, since render detects the skip and cannot call the parent
   useEffect(() => {
     if (!skippedExit) return;
     setSkippedExit(false);
@@ -173,18 +176,10 @@ function PresenceRoot({
   }, [skippedExit, onExited]);
 
   // The collapse never stalls when `transitionend` does not arrive.
-  const finishExitRef = useRef(finishExit);
-  useLayoutEffect(() => {
-    finishExitRef.current = finishExit;
-  });
-  useEffect(() => {
-    if (phase !== "collapsing") return;
-    const fallback = window.setTimeout(
-      () => finishExitRef.current(),
-      TRANSITION_FALLBACK_MS
-    );
-    return () => window.clearTimeout(fallback);
-  }, [phase]);
+  useTimeout(
+    finishExit,
+    phase === "collapsing" ? TRANSITION_FALLBACK_MS : null
+  );
 
   function advance(event: Pick<Event, "target" | "currentTarget">) {
     // Only this layer's own animation, not one inside the content.
@@ -199,15 +194,13 @@ function PresenceRoot({
   // Reduced motion turned on mid-animation removes it without an end event.
   // React has no `onAnimationCancel` prop, so listen for the native event.
   const motionRef = useRef<HTMLDivElement>(null);
-  const advanceRef = useRef(advance);
-  useLayoutEffect(() => {
-    advanceRef.current = advance;
-  });
+  const onAnimationCancel = useEffectEvent(advance);
   const mounted = phase !== "hidden";
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for native animation cancellation when reduced motion changes
   useEffect(() => {
     const node = motionRef.current;
     if (!node) return;
-    const onCancel = (event: AnimationEvent) => advanceRef.current(event);
+    const onCancel = (event: AnimationEvent) => onAnimationCancel(event);
     node.addEventListener("animationcancel", onCancel);
     return () => node.removeEventListener("animationcancel", onCancel);
   }, [mounted, grow]);
@@ -322,10 +315,9 @@ function PresenceSwap({
     setShownChildren(children);
   }
 
-  // The observers below only act while idle; the phase is read through a ref.
-  const phaseRef = useRef(phase);
-  useLayoutEffect(() => {
-    phaseRef.current = phase;
+  // New text measures only while idle: mid-swap the resize phase measures.
+  const measureIfIdle = useEffectEvent((content: HTMLElement) => {
+    if (phase === "idle") setSize(contentSize(content, axis));
   });
 
   // Track the content's size on `axis`, so the box animates to every new size.
@@ -333,6 +325,7 @@ function PresenceSwap({
   // box may not change, so the resize observer would not report a longer
   // title. New text under the same key is capped the same way, so a mutation
   // observer measures it when the DOM changes.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resize and mutation observers that track the content size so the box animates to it
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!content) return;
@@ -340,9 +333,7 @@ function PresenceSwap({
     measure();
     const resizeObserver = new ResizeObserver(measure);
     resizeObserver.observe(content);
-    const mutationObserver = new MutationObserver(() => {
-      if (phaseRef.current === "idle") measure();
-    });
+    const mutationObserver = new MutationObserver(() => measureIfIdle(content));
     mutationObserver.observe(content, {
       characterData: true,
       childList: true,
@@ -357,15 +348,13 @@ function PresenceSwap({
   // Resizing: go straight on when the new content is the same size as the old,
   // and never stall if `transitionend` does not arrive. Runs once per phase
   // change, against the size the box had when the resize began.
-  const sizeRef = useRef(size);
-  useLayoutEffect(() => {
-    sizeRef.current = size;
-  }, [size]);
+  const currentSize = useEffectEvent(() => size);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the content and starts a fallback timer so the resize never stalls without transitionend
   useLayoutEffect(() => {
     if (phase !== "resizing") return;
     const content = contentRef.current;
     const next = content ? contentSize(content, axis) : null;
-    if (next === null || next === sizeRef.current) {
+    if (next === null || next === currentSize()) {
       setPhase("idle");
       return;
     }

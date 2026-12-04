@@ -2,6 +2,7 @@
 
 import { IconLoader } from "@opal/loaders";
 import React, { useEffect, useRef, useState } from "react";
+import { useTimeout } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import { Formik, Form, getIn, useFormikContext } from "formik";
 import type { FormikConfig } from "formik";
@@ -46,6 +47,7 @@ import { getProvider } from "@/lib/languageModels/utils";
 import {
   useAdminLanguageModels,
   useModelDisplayName,
+  useWellKnownLLMProvider,
 } from "@/lib/languageModels/hooks";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { useSWRConfig } from "swr";
@@ -455,6 +457,7 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
   const abortRef = useRef<AbortController | null>(null);
   const [isFetching, setIsFetching] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- aborts the in-flight model fetch on unmount
   useEffect(() => {
     return () => abortRef.current?.abort();
   }, []);
@@ -775,17 +778,17 @@ export function ModelSelectionField({
   const [layout, setLayout] = useState<ModelListLayout | null>(null);
   // Models the admin types in stay where they appear; a refetch re-sorts.
   const [typedNames, setTypedNames] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    if (models.length === 0) return;
-    const known = new Set(layout?.order);
-    if (
-      layout === null ||
+  const knownModelNames = new Set(layout?.order);
+  if (
+    models.length > 0 &&
+    (layout === null ||
       layout.sortedByName !== models.some((m) => hasModelMetadata(m)) ||
-      models.some((m) => !known.has(m.name) && !typedNames.has(m.name))
-    ) {
-      setLayout(foldedLayout(models));
-    }
-  }, [models, layout, typedNames]);
+      models.some(
+        (m) => !knownModelNames.has(m.name) && !typedNames.has(m.name)
+      ))
+  ) {
+    setLayout(foldedLayout(models));
+  }
 
   const addModel =
     onAddModel &&
@@ -816,13 +819,6 @@ export function ModelSelectionField({
     }
     setIsExpanded(!isExpanded);
   }
-
-  useEffect(() => {
-    const testModel = models.find((model) => model.is_visible)?.name;
-    if (testModel !== formikProps.values.test_model_name) {
-      formikProps.setFieldValue("test_model_name", testModel);
-    }
-  }, [models, formikProps.setFieldValue, formikProps.values.test_model_name]);
 
   function setVisibility(modelName: string, visible: boolean) {
     const updated = models.map((m) =>
@@ -1054,8 +1050,14 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   children,
   description,
 }: ModalWrapperProps<T>) {
+  // A saved model list is ready to edit before the catalog loads.
+  const { isLoading: knownModelsLoading } =
+    useWellKnownLLMProvider(providerName);
+  const waitingForModels =
+    knownModelsLoading && initialValues.model_configurations.length === 0;
   return (
     <Formik
+      key={waitingForModels ? "loading" : "ready"}
       initialValues={initialValues}
       validationSchema={validationSchema}
       validateOnMount
@@ -1066,10 +1068,15 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
           providerName={providerName}
           llmProvider={llmProvider}
           onClose={onClose}
-          modelConfigurations={initialValues.model_configurations}
           description={description}
         >
-          {children}
+          {waitingForModels ? (
+            <Section padding={2}>
+              <IconLoader />
+            </Section>
+          ) : (
+            children
+          )}
         </ModalWrapperInner>
       )}
     </Formik>
@@ -1080,7 +1087,6 @@ interface ModalWrapperInnerProps {
   providerName: string;
   llmProvider?: LLMProviderView;
   onClose: () => void;
-  modelConfigurations?: ModelConfiguration[];
   children: React.ReactNode;
   description?: string;
 }
@@ -1088,26 +1094,12 @@ function ModalWrapperInner({
   providerName,
   llmProvider,
   onClose,
-  modelConfigurations,
   children,
   description: descriptionOverride,
 }: ModalWrapperInnerProps) {
   const t = useTranslations("admin.languageModels.modals");
-  const { isValid, dirty, isSubmitting, status, setFieldValue, values } =
+  const { isValid, dirty, isSubmitting, status } =
     useFormikContext<BaseLLMFormValues>();
-
-  // When SWR resolves after mount, populate model_configurations if still
-  // empty. test_model_name is then derived automatically by
-  // ModelSelectionField's useEffect.
-  useEffect(() => {
-    if (
-      modelConfigurations &&
-      modelConfigurations.length > 0 &&
-      values.model_configurations.length === 0
-    ) {
-      setFieldValue("model_configurations", modelConfigurations);
-    }
-  }, [modelConfigurations, setFieldValue, values.model_configurations]);
 
   const isTesting = status?.isTesting === true;
   const busy = isTesting || isSubmitting;
@@ -1115,14 +1107,11 @@ function ModalWrapperInner({
   // A provider with thousands of models saves in seconds, not instantly, so
   // a long-running submit says so instead of looking stuck.
   const [saveIsSlow, setSaveIsSlow] = useState(false);
-  useEffect(() => {
-    if (!isSubmitting) {
-      setSaveIsSlow(false);
-      return;
-    }
-    const handle = setTimeout(() => setSaveIsSlow(true), SLOW_SAVE_NOTICE_MS);
-    return () => clearTimeout(handle);
-  }, [isSubmitting]);
+  if (!isSubmitting && saveIsSlow) setSaveIsSlow(false);
+  useTimeout(
+    () => setSaveIsSlow(true),
+    isSubmitting ? SLOW_SAVE_NOTICE_MS : null
+  );
 
   const disabledTooltip = busy
     ? undefined

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import { useDropzone } from "react-dropzone";
+import useEventListener from "@opal/hooks/useEventListener";
 import useWindowFileDrag from "@opal/hooks/useWindowFileDrag";
 
 /** Whether `file` matches an HTML `accept` list: extensions, MIME types or `type/*`. */
@@ -63,11 +64,6 @@ export default function useUploadTarget({
 }: UseUploadTargetOptions) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pickerOpenRef = useRef<boolean>(false);
-  // The latest focus target, kept current after each commit.
-  const focusTargetRef = useRef(focusTarget);
-  useEffect(() => {
-    focusTargetRef.current = focusTarget;
-  });
 
   function takeFiles(files: File[]) {
     const allowed = files.filter((file) => {
@@ -100,11 +96,10 @@ export default function useUploadTarget({
   // A paste goes to the focused control. Browsers send `paste` to the text
   // selection, not to a focused button or read-only field, so the event's
   // target can be any element; the control takes it while focus is inside.
-  const pasteRef = useRef<(event: ClipboardEvent) => void>(() => {});
-  // Kept current in a layout effect, so a paste right after a commit never
-  // sees the previous files.
-  useLayoutEffect(() => {
-    pasteRef.current = (event) => {
+  useEventListener(
+    typeof document === "undefined" ? null : document,
+    "paste",
+    (event) => {
       const root = rootRef.current;
       if (disabled || !root || !root.contains(document.activeElement)) return;
       const data = event.clipboardData;
@@ -119,13 +114,8 @@ export default function useUploadTarget({
       if (!text || !onPasteText) return;
       event.preventDefault();
       onPasteText(text);
-    };
-  });
-  useEffect(() => {
-    const onPaste = (event: ClipboardEvent) => pasteRef.current(event);
-    document.addEventListener("paste", onPaste);
-    return () => document.removeEventListener("paste", onPaste);
-  }, []);
+    }
+  );
   const filesDragged = useWindowFileDrag(!disabled);
   const drag: "page" | "over" | null = isDragActive
     ? "over"
@@ -136,14 +126,10 @@ export default function useUploadTarget({
   function closePicker() {
     if (!pickerOpenRef.current) return;
     pickerOpenRef.current = false;
-    focusTargetRef.current();
+    focusTarget();
   }
-  useEffect(() => {
-    const input = fileInputRef.current;
-    if (!input) return;
-    input.addEventListener("cancel", closePicker);
-    return () => input.removeEventListener("cancel", closePicker);
-  }, []);
+  // The native file picker's cancel event.
+  useEventListener(fileInputRef, "cancel", closePicker);
 
   // Runs on every click of the file input, including one from a field
   // label, so each way of opening the picker is tracked.

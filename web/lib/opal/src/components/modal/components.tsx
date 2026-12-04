@@ -16,6 +16,7 @@ import { Content, Section, type SectionProps } from "@opal/layouts";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { SvgX } from "@opal/icons";
 import useContainerCenter from "@opal/hooks/useContainerCenter";
+import useEventListener from "@opal/hooks/useEventListener";
 import {
   ModalPortalContext,
   useModalOwner,
@@ -46,6 +47,7 @@ function ModalRoot({ open, ...props }: ModalRootProps) {
 function ModalExitSignal() {
   // A stable store method, so this runs only on mount and unmount.
   const registerCard = useModalOwner()?.registerCard;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers the card with the modal owner store until unmount
   React.useEffect(() => registerCard?.(), [registerCard]);
   return null;
 }
@@ -192,14 +194,7 @@ function ModalContent({
     null
   );
 
-  React.useEffect(() => {
-    if (!contentNode) return;
-
-    contentNode.addEventListener("input", handleInput, true);
-    return () => {
-      contentNode.removeEventListener("input", handleInput, true);
-    };
-  }, [contentNode, handleInput]);
+  useEventListener(contentNode, "input", handleInput, { capture: true });
 
   const handleInteractOutside = React.useCallback(
     (e: Event) => {
@@ -391,6 +386,7 @@ function ModalHeader({
   const { closeButtonRef, setHasDescription } = useModalContext();
   const strings = useOpalStrings();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes whether a description exists to Modal.Content, which renders above the header and passes aria-describedby to Radix
   React.useLayoutEffect(() => {
     setHasDescription(!!description);
   }, [description, setHasDescription]);

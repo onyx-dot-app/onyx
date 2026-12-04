@@ -20,6 +20,7 @@ import {
 import {
   NEW_ACCOUNT_FIELD,
   SAVED_ACCOUNT_FIELD,
+  SAVED_ACCOUNT_KEY_FIELD,
 } from "@/views/admin/connectors/AddConnectorPage/newAccount";
 import type { AccessType } from "@/lib/types";
 import type { ConnectorEditProposal } from "@/lib/connectors/edit/types";
@@ -257,6 +258,7 @@ function formConfig(
     connectorFormControlFieldNames(configuration, [
       NEW_ACCOUNT_FIELD,
       SAVED_ACCOUNT_FIELD,
+      SAVED_ACCOUNT_KEY_FIELD,
     ])
   );
 }

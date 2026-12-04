@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
 import { markdown } from "@opal/utils";
 import { useSWRConfig } from "swr";
 import { useFormikContext } from "formik";
@@ -17,6 +16,7 @@ import {
   buildValidationSchema,
   BaseLLMFormValues,
   withFetchedModels,
+  useRefetchSavedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -64,27 +64,11 @@ function NebiusTokenfactoryModalInternals({
     formikProps.setValues(withFetchedModels(models));
   };
 
-  // When editing a saved provider, the models load from the DB without the
-  // per-model metadata (context/flag/quantization/features) — so refetch once
-  // on open to make the picker match the "add" view. Best-effort: ignore
-  // errors so the modal still works if the provider is unreachable.
-  const autoRefetched = useRef(false);
-  useEffect(() => {
-    if (autoRefetched.current || !existingLlmProvider?.id) return;
-    if (!formikProps.values.api_base) return;
-    autoRefetched.current = true;
-    fetchNebiusTokenfactoryModels({
-      api_base: formikProps.values.api_base,
-      api_key: formikProps.values.api_key || undefined,
-      provider_id: existingLlmProvider.id,
-    })
-      .then(({ models }) => {
-        if (models.length > 0) {
-          formikProps.setValues(withFetchedModels(models));
-        }
-      })
-      .catch(() => undefined);
-  }, []);
+  useRefetchSavedModels(
+    "nebius-tokenfactory-saved-models",
+    existingLlmProvider?.id,
+    fetchNebiusTokenfactoryModels
+  );
 
   return (
     <>

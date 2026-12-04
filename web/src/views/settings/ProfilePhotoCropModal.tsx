@@ -35,6 +35,7 @@ export default function ProfilePhotoCropModal({
   const [cropPixels, setCropPixels] = useState<Area | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- creates the browser object URL for the file and revokes it on cleanup
   useEffect(() => {
     const url = URL.createObjectURL(file);
     setImageUrl(url);

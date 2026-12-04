@@ -1,7 +1,7 @@
 "use client";
 
 import { getUserInitials } from "@/lib/users/svc";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { RichStr } from "@opal/types";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
@@ -187,9 +187,10 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   const [transferName, setTransferName] = useState("");
   // The selected recipient, read after an await to drop a stale refusal.
   const selectedTransferTarget = useRef<TransferOwnershipTarget>(null);
-  useEffect(() => {
-    selectedTransferTarget.current = transferTarget;
-  }, [transferTarget]);
+  function selectTransferTarget(target: TransferOwnershipTarget) {
+    selectedTransferTarget.current = target;
+    setTransferTarget(target);
+  }
   const [view, setView] = useState<ShareModalView>("share");
   const [installationPolicy, setInstallationPolicy] =
     useState<SkillInstallationPolicy | null>(null);
@@ -214,13 +215,12 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
 
   // Hydrate once per open session: a background SWR refresh of `skill` must
   // not wipe in-progress staged edits.
-  useEffect(() => {
-    if (!open) {
+  if (!open) {
+    if (hydrated || draftState !== null) {
       setHydrated(false);
       setDraftState(null);
-      return;
     }
-    if (!skill || hydrated || (skillId && isValidating)) return;
+  } else if (skill && !hydrated && !(skillId && isValidating)) {
     const nextState: SkillShareDraftState = {
       groupShares: skill.group_shares,
       isPublic: skill.public_permission !== null,
@@ -252,7 +252,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     setTransferTarget(null);
     setView("share");
     setHydrated(true);
-  }, [open, skill, loadedSkill, hydrated, skillId, isValidating]);
+  }
 
   const effectiveState = useMemo(() => {
     if (!draftState) return null;
@@ -882,7 +882,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                 agent={{ owner: skill.owner, owner_group: null }}
                 groups={[]}
                 onSelectedTargetChange={(target) => {
-                  setTransferTarget(target);
+                  selectTransferTarget(target);
                   setTransferTakenNames([]);
                 }}
                 selectedTarget={transferTarget}
@@ -907,7 +907,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               disabled={saving}
               icon={SvgArrowLeft}
               onClick={() => {
-                setTransferTarget(null);
+                selectTransferTarget(null);
                 setTransferTakenNames([]);
                 setView("share");
               }}

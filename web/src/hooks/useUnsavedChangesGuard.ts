@@ -1,7 +1,8 @@
 "use client";
 
 import { useNavigation } from "@opal/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useEventListener, useIsClient } from "@opal/hooks";
 import type { Route } from "next";
 import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
 
@@ -16,13 +17,9 @@ export default function useUnsavedChangesGuard({
 }: UnsavedChangesGuardOptions) {
   const navigation = useNavigation();
   const { registerGuard } = useUnsavedChangesNavigation();
-  const [confirmationOpen, setConfirmationOpen] = useState(false);
-  const pendingNavigation = useRef<(() => void) | null>(null);
-  const onDiscardRef = useRef(onDiscard);
-
-  useEffect(() => {
-    onDiscardRef.current = onDiscard;
-  }, [onDiscard]);
+  const [pendingLeave, setPendingLeave] = useState<{
+    navigate: () => void;
+  } | null>(null);
 
   const requestLeave = useCallback(
     (navigate: () => void) => {
@@ -30,44 +27,40 @@ export default function useUnsavedChangesGuard({
         navigate();
         return;
       }
-      pendingNavigation.current = navigate;
-      setConfirmationOpen(true);
+      setPendingLeave({ navigate });
     },
     [isDirty]
   );
 
   const cancelLeave = useCallback(() => {
-    pendingNavigation.current = null;
-    setConfirmationOpen(false);
+    setPendingLeave(null);
   }, []);
 
   const discardAndLeave = useCallback(() => {
-    const navigate = pendingNavigation.current;
-    pendingNavigation.current = null;
-    setConfirmationOpen(false);
-    onDiscardRef.current?.();
-    navigate?.();
-  }, []);
+    setPendingLeave(null);
+    onDiscard?.();
+    pendingLeave?.navigate();
+  }, [pendingLeave, onDiscard]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers the leave guard with the navigation provider while dirty
   useEffect(() => {
     if (!isDirty) return;
     return registerGuard(requestLeave);
   }, [isDirty, registerGuard, requestLeave]);
 
-  useEffect(() => {
-    if (isDirty) return;
-    pendingNavigation.current = null;
-    setConfirmationOpen(false);
-  }, [isDirty]);
+  // Saving or reverting the changes drops a pending leave.
+  if (!isDirty && pendingLeave !== null) setPendingLeave(null);
 
-  useEffect(() => {
-    if (!isDirty) return;
-
-    function warnBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-    }
-
-    function guardInternalLink(event: MouseEvent) {
+  const isClient = useIsClient();
+  useEventListener(
+    isClient && isDirty ? window : null,
+    "beforeunload",
+    (event) => event.preventDefault()
+  );
+  useEventListener(
+    isClient && isDirty ? document : null,
+    "click",
+    (event) => {
       if (
         event.defaultPrevented ||
         event.button !== 0 ||
@@ -99,18 +92,12 @@ export default function useUnsavedChangesGuard({
           `${destination.pathname}${destination.search}${destination.hash}` as Route
         )
       );
-    }
-
-    window.addEventListener("beforeunload", warnBeforeUnload);
-    document.addEventListener("click", guardInternalLink, true);
-    return () => {
-      window.removeEventListener("beforeunload", warnBeforeUnload);
-      document.removeEventListener("click", guardInternalLink, true);
-    };
-  }, [isDirty, requestLeave, navigation]);
+    },
+    { capture: true }
+  );
 
   return {
-    confirmationOpen,
+    confirmationOpen: pendingLeave !== null,
     requestLeave,
     cancelLeave,
     discardAndLeave,

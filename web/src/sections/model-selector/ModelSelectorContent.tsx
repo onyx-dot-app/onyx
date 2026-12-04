@@ -520,12 +520,11 @@ export default function ModelSelectorContent({
 
   // Applied once the options first resolve, so a pick that moves the first
   // selected group does not swap the expanded group while the menu fades out.
-  const defaultGroupAppliedRef = useRef(false);
-  useEffect(() => {
-    if (defaultGroupAppliedRef.current || groupedOptions.length === 0) return;
-    defaultGroupAppliedRef.current = true;
+  const [defaultGroupApplied, setDefaultGroupApplied] = useState(false);
+  if (!defaultGroupApplied && groupedOptions.length > 0) {
+    setDefaultGroupApplied(true);
     setExpandedGroups(new Set([defaultGroupKey]));
-  }, [defaultGroupKey, groupedOptions.length]);
+  }
 
   const isSearching = searchQuery.trim().length > 0;
 
@@ -569,6 +568,7 @@ export default function ModelSelectorContent({
   // search stays unremembered and retries once the page load settles.
   const lastServerSearchRef = useRef("");
   const trimmedQuery = searchQuery.trim();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- debounce timer that searches the server when the loaded models have no match
   useEffect(() => {
     if (!trimmedQuery || !modelPaging?.hasMore || filteredOptions.length > 0) {
       return;
@@ -604,6 +604,7 @@ export default function ModelSelectorContent({
     }
   }, [modelPaging, isSearching, trimmedQuery, pageableProviderIds]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scroll listener on the list that loads the next window near the end
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -619,20 +620,28 @@ export default function ModelSelectorContent({
   // A page whose visible rows fit the box never scrolls (hidden or filtered
   // rows, a short tail), so it keeps loading until the list overflows, up to
   // a few windows per expansion.
-  const autofillCountRef = useRef(0);
-  const pageableKey = pageableProviderIds.join(",");
+  // The budget is per set of providers and query.
+  const autofillRef = useRef({ key: "", count: 0 });
+  const autofillKey = JSON.stringify([pageableProviderIds, trimmedQuery]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures whether the list overflows its scroll container and loads more until it does
   useEffect(() => {
-    autofillCountRef.current = 0;
-  }, [pageableKey, trimmedQuery]);
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container || isLoading || autofillCountRef.current >= AUTOFILL_CAP) {
-      return;
+    const autofill = autofillRef.current;
+    if (autofill.key !== autofillKey) {
+      autofill.key = autofillKey;
+      autofill.count = 0;
     }
+    const container = scrollContainerRef.current;
+    if (!container || isLoading || autofill.count >= AUTOFILL_CAP) return;
     if (container.scrollHeight > container.clientHeight + 1) return;
-    autofillCountRef.current += 1;
+    autofill.count += 1;
     loadNextWindow();
-  }, [scrollContainerRef, isLoading, loadNextWindow, groupedOptions]);
+  }, [
+    scrollContainerRef,
+    isLoading,
+    loadNextWindow,
+    groupedOptions,
+    autofillKey,
+  ]);
 
   const renderModelItem = (option: LLMOption) => {
     const selected = isSelected(option);

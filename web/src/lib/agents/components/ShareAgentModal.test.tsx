@@ -6,10 +6,7 @@ import {
 } from "@/lib/agents/components/ShareAgentModal";
 import { useCreateModal } from "@opal/components";
 import type { FullAgent } from "@/lib/agents/types";
-
-// The refetch on open re-renders with whatever the mocked hook returns next.
-let mockAgentOverride: Partial<FullAgent> = {};
-let mockRefresh: () => Promise<void> = async () => {};
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 
 jest.mock("@/hooks/useShareableUsers", () => ({
   __esModule: true,
@@ -36,49 +33,50 @@ jest.mock("@/providers/UserProvider", () => ({
   })),
 }));
 
+const mockAgent = {
+  admin_count: 1,
+  attached_document_count: 0,
+  builtin_persona: false,
+  datetime_aware: false,
+  default_model_configuration_id: null,
+  description: "Test agent",
+  display_priority: null,
+  document_sets: [],
+  group_shares: [],
+  groups: [],
+  hierarchy_node_count: 0,
+  id: 101,
+  is_featured: false,
+  is_listed: true,
+  is_public: false,
+  labels: [],
+  name: "Demo Agent",
+  owner: {
+    email: "owner@example.com",
+    id: "owner-id",
+  },
+  owner_group: null,
+  ownership_vacant: false,
+  public_permission: "VIEWER",
+  replace_base_system_prompt: false,
+  search_start_date: null,
+  sharing_status: "PRIVATE",
+  starter_messages: null,
+  system_prompt: null,
+  task_prompt: null,
+  tool_ids: [],
+  tools: [],
+  uploaded_image_id: undefined,
+  user_file_ids: [],
+  user_permission: "OWNER",
+  user_shares: [],
+  users: [],
+} satisfies Partial<FullAgent> & Record<string, unknown>;
+
 jest.mock("@/lib/agents/hooks", () => ({
   useAgent: jest.fn(() => ({
-    agent: {
-      admin_count: 1,
-      attached_document_count: 0,
-      builtin_persona: false,
-      datetime_aware: false,
-      default_model_configuration_id: null,
-      description: "Test agent",
-      display_priority: null,
-      document_sets: [],
-      group_shares: [],
-      groups: [],
-      hierarchy_node_count: 0,
-      id: 101,
-      is_featured: false,
-      is_listed: true,
-      is_public: false,
-      labels: [],
-      name: "Demo Agent",
-      owner: {
-        email: "owner@example.com",
-        id: "owner-id",
-      },
-      owner_group: null,
-      ownership_vacant: false,
-      public_permission: "VIEWER",
-      replace_base_system_prompt: false,
-      search_start_date: null,
-      sharing_status: "PRIVATE",
-      starter_messages: null,
-      system_prompt: null,
-      task_prompt: null,
-      tool_ids: [],
-      tools: [],
-      uploaded_image_id: undefined,
-      user_file_ids: [],
-      user_permission: "OWNER",
-      user_shares: [],
-      users: [],
-      ...mockAgentOverride,
-    },
-    refresh: jest.fn(() => mockRefresh()),
+    agent: mockAgent,
+    refresh: jest.fn(),
   })),
   useLabels: jest.fn(() => ({
     createLabel: jest.fn(),
@@ -89,6 +87,7 @@ jest.mock("@/lib/agents/hooks", () => ({
 function ModalHarness(props: ShareAgentModalProps) {
   const modal = useCreateModal();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- test harness that opens the modal store on mount
   useEffect(() => {
     modal.toggle(true);
   }, [modal]);
@@ -115,15 +114,18 @@ function renderShareAgentModal(overrides: Partial<ShareAgentModalProps> = {}) {
 }
 
 describe("ShareAgentModal", () => {
-  beforeEach(() => {
-    mockAgentOverride = {};
-    mockRefresh = async () => {};
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it("hydrates from the refetched agent, not the cached one", async () => {
-    mockRefresh = async () => {
-      mockAgentOverride = { is_public: true, sharing_status: "PUBLIC" };
-    };
+    mockFetch({
+      "/api/persona/101": {
+        ...mockAgent,
+        is_public: true,
+        sharing_status: "PUBLIC",
+      },
+    });
 
     renderShareAgentModal();
 
@@ -134,6 +136,7 @@ describe("ShareAgentModal", () => {
   });
 
   it("renders the new share view", async () => {
+    mockFetch({ "/api/persona/101": mockAgent });
     renderShareAgentModal();
 
     expect(await screen.findByText(/Share/)).toBeInTheDocument();

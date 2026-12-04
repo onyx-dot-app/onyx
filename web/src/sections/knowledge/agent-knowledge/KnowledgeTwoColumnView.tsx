@@ -45,16 +45,15 @@ interface KnowledgeTwoColumnViewProps {
   onNavigateToSource: (source: ValidSources) => void;
   onDocumentSetToggle: (id: number) => void;
   onFileToggle: (fileId: string) => void;
-  onToggleDocument: (documentId: string) => void;
-  onToggleFolder: (folderId: number) => void;
-  onSetDocumentIds: (ids: string[]) => void;
-  onSetFolderIds: (ids: number[]) => void;
+  onToggleDocument: (documentId: string, source: ValidSources) => void;
+  onToggleFolder: (folderId: number, source: ValidSources) => void;
+  onSetDocumentIds: (ids: string[], source: ValidSources) => void;
+  onSetFolderIds: (ids: number[], source: ValidSources) => void;
   onDeselectAllDocuments: () => void;
   onDeselectAllFolders: () => void;
   onUploadChange: (e: ChangeEvent<HTMLInputElement>) => void;
   hasProcessingFiles: boolean;
   initialAttachedDocuments?: AgentAttachedDocument[];
-  onSelectionCountChange: (source: ValidSources, count: number) => void;
   vectorDbEnabled: boolean;
   isSearchMode: boolean;
   searchQuery: string;
@@ -100,7 +99,6 @@ export const KnowledgeTwoColumnView = memo(function KnowledgeTwoColumnView({
   onUploadChange,
   hasProcessingFiles,
   initialAttachedDocuments,
-  onSelectionCountChange,
   vectorDbEnabled,
   isSearchMode,
   searchQuery,
@@ -194,7 +192,6 @@ export const KnowledgeTwoColumnView = memo(function KnowledgeTwoColumnView({
                 onDeselectAllDocuments={onDeselectAllDocuments}
                 onDeselectAllFolders={onDeselectAllFolders}
                 initialAttachedDocuments={initialAttachedDocuments}
-                onSelectionCountChange={onSelectionCountChange}
                 initialNodeId={searchNavigateNodeId}
               />
             )}

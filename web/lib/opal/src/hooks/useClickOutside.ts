@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, RefObject } from "react";
+import type { RefObject } from "react";
+import useEventListener from "@opal/hooks/useEventListener";
 
 /**
  * A generic hook that detects clicks outside of referenced element(s).
@@ -73,13 +74,12 @@ export function useClickOutside<T extends HTMLElement>(
   callback: () => void,
   enabled: boolean = true
 ): void {
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    const handleClickOutside = (event: Event) => {
-      const target = event.target as Node;
+  useEventListener(
+    enabled && typeof document !== "undefined" && document,
+    "mousedown",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
 
       // Normalize to array for consistent handling
       const refs = Array.isArray(ref) ? ref : [ref];
@@ -92,12 +92,6 @@ export function useClickOutside<T extends HTMLElement>(
       if (isOutside) {
         callback();
       }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [ref, callback, enabled]);
+    }
+  );
 }

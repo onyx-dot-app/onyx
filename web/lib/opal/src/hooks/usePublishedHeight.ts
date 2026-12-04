@@ -9,6 +9,7 @@ export default function usePublishedHeight(
   element: HTMLElement | null,
   variable: string
 ) {
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver that publishes the element height as a CSS variable on its parent
   useLayoutEffect(() => {
     const host = element?.parentElement;
     if (!element || !host) return;

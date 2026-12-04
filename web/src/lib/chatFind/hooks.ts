@@ -1,13 +1,7 @@
 "use client";
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import {
   collectChatFindRanges,
   createChatFindPainter,
@@ -46,10 +40,6 @@ export function useChatFindHighlights({
   match,
   matchKey,
 }: ChatFindHighlightsInput): void {
-  const latestRef = useRef({ match, matchKey, releaseFollowing });
-  useLayoutEffect(() => {
-    latestRef.current = { match, matchKey, releaseFollowing };
-  });
   const stateRef = useRef<RevealState>({
     painter: null,
     ranges: new Map(),
@@ -57,9 +47,8 @@ export function useChatFindHighlights({
     rowRequested: null,
   });
 
-  const selectAndReveal = useCallback(() => {
+  const selectAndReveal = useEffectEvent(() => {
     const state = stateRef.current;
-    const { match, matchKey, releaseFollowing } = latestRef.current;
     const range = match
       ? (state.ranges.get(match.scopeKey)?.[match.occurrence] ?? null)
       : null;
@@ -80,8 +69,9 @@ export function useChatFindHighlights({
     if (!row || !container.contains(row)) return;
     state.rowRequested = matchKey;
     scrollRowIntoView(container, row, releaseFollowing);
-  }, [scrollContainerRef]);
+  });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- MutationObserver that repaints the find highlights in the chat container DOM
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container || !query) return;
@@ -115,9 +105,10 @@ export function useChatFindHighlights({
       state.painter = null;
       state.ranges = new Map();
     };
-  }, [scrollContainerRef, query, selectAndReveal]);
+  }, [scrollContainerRef, query]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- selects the active match and scrolls the chat container DOM node to it
   useEffect(() => {
     selectAndReveal();
-  }, [matchKey, selectAndReveal]);
+  }, [matchKey]);
 }

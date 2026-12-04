@@ -59,9 +59,6 @@ function AzureModelSelection() {
           },
         ];
         formikProps.setFieldValue("model_configurations", updated);
-        if (!formikProps.values.test_model_name) {
-          formikProps.setFieldValue("test_model_name", modelName);
-        }
       }}
     />
   );

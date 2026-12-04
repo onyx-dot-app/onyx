@@ -2,6 +2,7 @@
 
 import { useSearchParams, useNavigation } from "@opal/navigation";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useEventListener, useIsClient } from "@opal/hooks";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useUser } from "@/providers/UserProvider";
 import { toast, Section } from "@opal/layouts";
@@ -101,6 +102,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   } = useProjectsContext();
 
   // Show toast if any files failed
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- raises a toast for failed uploads and clears them from the projects context
   useEffect(() => {
     if (lastFailedFiles && lastFailedFiles.length > 0) {
       const names = lastFailedFiles.map((f) => f.name).join(", ");
@@ -127,31 +129,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const llmManager = useLlmManager(undefined, activeAgent ?? undefined);
   const multiModel = useMultiModelChat(llmManager);
 
-  // Sync single-model selection to llmManager so the submission path
-  // uses the correct provider/version (mirrors AppPage behaviour).
-  // Skip when unchanged — otherwise the initial [] -> [currentLlmModel]
-  // sync would flag a manual override before the agent's default loads.
-  useEffect(() => {
-    if (multiModel.selectedModels.length === 1) {
-      const model = multiModel.selectedModels[0]!;
-      const current = llmManager.currentLlm;
-      if (
-        model.provider !== current.provider ||
-        model.modelName !== current.modelName ||
-        model.name !== current.name ||
-        (model.modelConfigurationId ?? null) !==
-          (current.modelConfigurationId ?? null)
-      ) {
-        llmManager.updateCurrentLlm({
-          name: model.name,
-          provider: model.provider,
-          modelName: model.modelName,
-          modelConfigurationId: model.modelConfigurationId,
-        });
-      }
-    }
-  }, [multiModel.selectedModels]);
-
   const toolConfiguration = useToolConfiguration();
 
   // Deep research toggle
@@ -162,7 +139,10 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   });
 
   // State
-  const [message, setMessage] = useState("");
+  // The Chrome extension can open the page with a prompt in the URL.
+  const [message, setMessage] = useState(
+    () => searchParams.get("user-prompt") ?? ""
+  );
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [tabReadingEnabled, setTabReadingEnabled] = useState<boolean>(false);
   const [currentTabUrl, setCurrentTabUrl] = useState<string | null>(null);
@@ -205,18 +185,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const handleDocumentSidebarClose = useCallback(() => {
     updateCurrentRightPanel({ type: "closePanel" });
   }, [updateCurrentRightPanel]);
-
-  // Initialize message from URL input parameter (for Chrome extension)
-  const initializedRef = useRef(false);
-  useEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-    const urlParams = new URLSearchParams(window.location.search);
-    const userPrompt = urlParams.get("user-prompt");
-    if (userPrompt) {
-      setMessage(userPrompt);
-    }
-  }, []);
 
   // Chat background from context
   const { hasBackground, appBackgroundUrl } = useAppBackground();
@@ -276,26 +244,22 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   // Sign-in from this embedded page happens in another tab, so re-check the
   // session whenever the user comes back to this one.
-  useEffect(() => {
-    if (user) return;
-
-    function handleVisible() {
-      if (document.visibilityState === "visible") void refreshUser();
-    }
-
-    document.addEventListener("visibilitychange", handleVisible);
-    window.addEventListener("focus", handleVisible);
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisible);
-      window.removeEventListener("focus", handleVisible);
-    };
-  }, [user, refreshUser]);
+  const isClient = useIsClient();
+  function handleVisible() {
+    if (document.visibilityState === "visible") void refreshUser();
+  }
+  useEventListener(
+    isClient && !user ? document : null,
+    "visibilitychange",
+    handleVisible
+  );
+  useEventListener(isClient && !user ? window : null, "focus", handleVisible);
 
   // Listen for tab URL updates from the Chrome extension
-  useEffect(() => {
-    if (!isSidePanel) return;
-
-    function handleExtensionMessage(event: MessageEvent) {
+  useEventListener(
+    isClient && isSidePanel ? window : null,
+    "message",
+    (event) => {
       // Only trust messages from the Chrome extension parent.
       // Checking the origin (chrome-extension://) prevents a non-extension
       // page that embeds NRFPage as an iframe from injecting arbitrary URLs
@@ -306,10 +270,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
         setCurrentTabUrl(event.data.url as string);
       }
     }
-
-    window.addEventListener("message", handleExtensionMessage);
-    return () => window.removeEventListener("message", handleExtensionMessage);
-  }, [isSidePanel]);
+  );
 
   const toggleSettings = () => {
     setSettingsOpen((prev) => !prev);

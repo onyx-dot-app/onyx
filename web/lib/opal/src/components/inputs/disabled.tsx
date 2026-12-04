@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Tooltip } from "@opal/components/tooltip/components";
 import type { RichStr } from "@opal/types";
+import { useTimeout } from "@opal/hooks/useTimer";
 
 // ---------------------------------------------------------------------------
 // Row context
@@ -69,26 +70,18 @@ interface RowHover {
  * as a hover tooltip, and off at once when the pointer leaves.
  */
 function useRowHover(): RowHover {
+  const [inside, setInside] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  function clearTimer() {
-    if (timer.current !== null) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-  }
-
-  useEffect(() => clearTimer, []);
+  useTimeout(
+    () => setHovered(true),
+    inside && !hovered ? ROW_HOVER_DELAY_MS : null
+  );
 
   return {
     hovered,
-    onPointerEnter: () => {
-      clearTimer();
-      timer.current = setTimeout(() => setHovered(true), ROW_HOVER_DELAY_MS);
-    },
+    onPointerEnter: () => setInside(true),
     onPointerLeave: () => {
-      clearTimer();
+      setInside(false);
       setHovered(false);
     },
   };

@@ -61,13 +61,6 @@ export async function upsertVoiceProvider(
   });
 }
 
-/** Fetches the list of available voices for a given provider type. */
-export async function fetchVoicesByType(
-  providerType: string
-): Promise<Response> {
-  return fetch(`/api/admin/voice/voices?provider_type=${providerType}`);
-}
-
 /** Permanently removes a voice provider and its stored credentials. */
 export async function deleteVoiceProvider(
   providerId: number

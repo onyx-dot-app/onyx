@@ -114,7 +114,9 @@ import { useChatSessionSupportsRetrieval } from "@/lib/app/hooks";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useSidebarState } from "@opal/layouts";
-import { usePublishedHeight } from "@opal/hooks";
+import { useEventListener, useIsClient, usePublishedHeight } from "@opal/hooks";
+import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import WelcomeMessage from "@/app/app/components/WelcomeMessage";
 import ChatUI from "@/sections/chat/ChatUI";
@@ -238,6 +240,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // An explicit agent pick supersedes project context — the two cannot both
   // scope a new chat. This used to ride on the agent-selection callback, but
   // it is a URL concern, so it is stated against the URL.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- router replace that drops the project param when the URL also picks an agent
   useEffect(() => {
     const params = new URLSearchParams(searchParams?.toString() || "");
     if (
@@ -304,6 +307,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   });
 
   // Show toast if any files failed in ProjectsContext reconciliation
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- shows a toast for files the projects context failed to upload, then clears them
   useEffect(() => {
     if (lastFailedFiles && lastFailedFiles.length > 0) {
       const names = lastFailedFiles.map((f) => f.name).join(", ");
@@ -330,10 +334,12 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const [showScrollButton, setShowScrollButton] = useState(false);
   const jumpToLatestReason = useJumpToLatestReason(showScrollButton);
 
-  // Reset scroll button when session changes
-  useEffect(() => {
+  const [scrollButtonSessionId, setScrollButtonSessionId] =
+    useState(currentChatSessionId);
+  if (scrollButtonSessionId !== currentChatSessionId) {
+    setScrollButtonSessionId(currentChatSessionId);
     setShowScrollButton(false);
-  }, [currentChatSessionId]);
+  }
 
   const handleScrollToBottom = useCallback(() => {
     scrollContainerRef.current?.scrollToBottom();
@@ -379,6 +385,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   // The mode pins on creation, so lock the toggle whenever a session exists,
   // even an empty one: submitting would reuse it with its pinned mode.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the derived lock to the incognito provider that the top-bar toggle reads
   useEffect(() => {
     setIncognitoLocked(
       messageHistory.length > 0 || currentChatSessionId !== null
@@ -389,6 +396,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // fresh chat or straight into another one. Only the id changing tells us
   // this happened, since incognito sessions never enter the sessions list.
   const prevSessionIdForIncognito = useRef(currentChatSessionId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ends the server incognito session when the chat session id changes
   useEffect(() => {
     const previous = prevSessionIdForIncognito.current;
     prevSessionIdForIncognito.current = currentChatSessionId;
@@ -409,38 +417,29 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   // Best-effort teardown when the tab closes over a live incognito session.
   // sendBeacon survives unload where fetch would be cancelled.
-  useEffect(() => {
-    const sessionId = currentChatSessionId ?? incognitoSessionId;
-    if (!incognitoEnabled || !sessionId) return;
-    const handlePageHide = () => {
-      navigator.sendBeacon(`/api/chat/end-incognito-session/${sessionId}`);
-    };
-    const handlePageShow = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      prevSessionIdForIncognito.current = null;
-      const store = useChatSessionStore.getState();
-      store.sessions.get(sessionId)?.abortController?.abort();
-      store.setCurrentSession(null);
-      resetInputBar();
-      setIncognitoSessionId(crypto.randomUUID());
-      if (currentChatSessionId) {
-        navigation.go("/app", { replace: true });
-      }
-    };
-    window.addEventListener("pagehide", handlePageHide);
-    window.addEventListener("pageshow", handlePageShow);
-    return () => {
-      window.removeEventListener("pagehide", handlePageHide);
-      window.removeEventListener("pageshow", handlePageShow);
-    };
-  }, [
-    incognitoEnabled,
-    currentChatSessionId,
-    incognitoSessionId,
-    navigation,
-    resetInputBar,
-    setIncognitoSessionId,
-  ]);
+  const isClient = useIsClient();
+  const incognitoTeardownId = incognitoEnabled
+    ? (currentChatSessionId ?? incognitoSessionId)
+    : null;
+  const incognitoPageTarget = isClient && incognitoTeardownId ? window : null;
+  useEventListener(incognitoPageTarget, "pagehide", () => {
+    if (!incognitoTeardownId) return;
+    navigator.sendBeacon(
+      `/api/chat/end-incognito-session/${incognitoTeardownId}`
+    );
+  });
+  useEventListener(incognitoPageTarget, "pageshow", (event) => {
+    if (!event.persisted || !incognitoTeardownId) return;
+    prevSessionIdForIncognito.current = null;
+    const store = useChatSessionStore.getState();
+    store.sessions.get(incognitoTeardownId)?.abortController?.abort();
+    store.setCurrentSession(null);
+    resetInputBar();
+    setIncognitoSessionId(crypto.randomUUID());
+    if (currentChatSessionId) {
+      navigation.go("/app", { replace: true });
+    }
+  });
 
   // Determine anchor: second-to-last message (last user message before current response)
   const anchorMessage = messageHistory.at(-2) ?? messageHistory[0];
@@ -491,43 +490,20 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     }
   }, [sidebarFolded, setFolded]);
 
-  // Restore sidebar when user exits multi-model mode
-  useEffect(() => {
-    if (
-      !multiModel.isMultiModelActive &&
-      preMultiModelFoldedRef.current !== null
-    ) {
-      setFolded(preMultiModelFoldedRef.current);
-      preMultiModelFoldedRef.current = null;
-    }
-  }, [multiModel.isMultiModelActive]);
-
-  // Sync single-model selection to llmManager so the submission path uses
-  // the correct provider/version. Guard against echoing derived state back
-  // — only call updateCurrentLlm when the selection actually differs from
-  // currentLlm, otherwise the initial [] → [currentLlmModel] sync would
-  // pin `userHasManuallyOverriddenLLM=true` with whatever was resolved
-  // first (often the default model before the session's alt_model loads).
-  useEffect(() => {
-    if (multiModel.selectedModels.length === 1) {
-      const model = multiModel.selectedModels[0]!;
-      const current = llmManager.currentLlm;
-      if (
-        model.provider !== current.provider ||
-        model.modelName !== current.modelName ||
-        model.name !== current.name ||
-        (model.modelConfigurationId ?? null) !==
-          (current.modelConfigurationId ?? null)
-      ) {
-        llmManager.updateCurrentLlm({
-          name: model.name,
-          provider: model.provider,
-          modelName: model.modelName,
-          modelConfigurationId: model.modelConfigurationId,
-        });
+  // Removing a model is the only way out of multi-model mode, so the
+  // sidebar fold from the multi-model submit is restored here.
+  const { removeModel } = multiModel;
+  const multiModelCount = multiModel.selectedModels.length;
+  const handleRemoveModel = useCallback(
+    (index: number) => {
+      removeModel(index);
+      if (multiModelCount <= 2 && preMultiModelFoldedRef.current !== null) {
+        setFolded(preMultiModelFoldedRef.current);
+        preMultiModelFoldedRef.current = null;
       }
-    }
-  }, [multiModel.selectedModels]);
+    },
+    [removeModel, multiModelCount, setFolded]
+  );
 
   const { onSubmit, stopGenerating, handleMessageSpecificFileUpload } =
     useChatController({
@@ -582,6 +558,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // Close the sources panel once it has nothing left to show. The panel is not
   // rendered for an agent that cannot retrieve, so this clears a visible flag
   // left behind by the previous agent.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the sources flag in the chat session store once the panel has nothing to show
   useEffect(() => {
     // Already closed.
     if (!sourcesPanelVisible) return;
@@ -691,12 +668,14 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the query controller mode to the user default on each new session
   useEffect(() => {
     if (isNewSession) setAppMode(defaultAppMode);
   }, [isNewSession, defaultAppMode, setAppMode]);
 
   // Declared after the default-mode reset so incognito wins the same commit:
   // search mode has its own persistence and no incognito safeguards.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- forces the query controller to chat mode while the incognito provider is on
   useEffect(() => {
     if (incognitoEnabled) setAppMode("chat");
   }, [incognitoEnabled, setAppMode]);
@@ -796,32 +775,27 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   // When no chat session exists but a project is selected, fetch the
   // total tokens for the project's files so upload UX can compare
-  // against available context similar to session-based flows.
-  const [projectContextTokenCount, setProjectContextTokenCount] = useState(0);
-  // Fetch project-level token count when no chat session exists.
-  // Note: useEffect cannot be async, so we define an inner async function (run)
-  // and invoke it. The `cancelled` guard prevents setting state after the
-  // component unmounts or when the dependencies change and a newer effect run
-  // supersedes an older in-flight request.
-  useEffect(() => {
-    let cancelled = false;
-    async function run() {
-      if (!currentChatSessionId && currentProjectId !== null) {
-        try {
-          const total = await getProjectTokenCount(currentProjectId);
-          if (!cancelled) setProjectContextTokenCount(total || 0);
-        } catch {
-          if (!cancelled) setProjectContextTokenCount(0);
-        }
-      } else {
-        setProjectContextTokenCount(0);
-      }
-    }
-    run();
-    return () => {
-      cancelled = true;
-    };
-  }, [currentChatSessionId, currentProjectId, currentProjectDetails?.files]);
+  // against available context similar to session-based flows. The file
+  // states join the key so a finished upload fetches the count again.
+  const projectFilesSignature = (currentProjectDetails?.files ?? [])
+    .map((file) => `${file.id}:${file.status}`)
+    .join(",");
+  const projectTokenCountKey: [string, number, string] | null =
+    !currentChatSessionId && currentProjectId !== null
+      ? SWR_KEYS.projectTokenCountForFiles(
+          currentProjectId,
+          projectFilesSignature
+        )
+      : null;
+  const { data: projectTokenCountData } = useSWR(
+    projectTokenCountKey,
+    ([, projectId]: [string, number, string]) =>
+      getProjectTokenCount(projectId),
+    { keepPreviousData: true }
+  );
+  const projectContextTokenCount = projectTokenCountKey
+    ? (projectTokenCountData ?? 0)
+    : 0;
 
   const isWelcomeFocus =
     (appPosition.isNewSession() || appPosition.isAgent()) &&
@@ -1149,7 +1123,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           <MultiModelSelector
                             selectedModels={multiModel.selectedModels}
                             onAdd={multiModel.addModel}
-                            onRemove={multiModel.removeModel}
+                            onRemove={handleRemoveModel}
                             onReplace={multiModel.replaceModel}
                             temperatureManager={llmManager}
                             reasoningManager={llmManager}
@@ -1271,7 +1245,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                               <MultiModelSelector
                                 selectedModels={multiModel.selectedModels}
                                 onAdd={multiModel.addModel}
-                                onRemove={multiModel.removeModel}
+                                onRemove={handleRemoveModel}
                                 onReplace={multiModel.replaceModel}
                                 temperatureManager={llmManager}
                                 reasoningManager={llmManager}

@@ -47,7 +47,7 @@ export default function NewTeamModal() {
   const settingsLoaded = is_playground !== undefined;
   const isPlayground = is_playground === true;
 
-  const fetchTenantInfo = async () => {
+  async function fetchTenantInfo() {
     setIsLoading(true);
     setError(null);
 
@@ -71,8 +71,9 @@ export default function NewTeamModal() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the new_team query param once settings load, then strips it from the URL
   useEffect(() => {
     const hasNewTeamParam = searchParams?.has("new_team");
     if (hasNewTeamParam && settingsLoaded) {

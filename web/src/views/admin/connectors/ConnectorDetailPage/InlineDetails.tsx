@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode, type Ref } from "react";
+import { type ReactNode, type Ref } from "react";
+import { useFocusOnMount } from "@opal/hooks";
 import { Button, Card, Popover, SelectButton } from "@opal/components";
 import { SvgX } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
@@ -46,12 +47,8 @@ export function DetailsCloseButton({
   label,
   onClose,
 }: DetailsCloseButtonProps) {
-  const ref = useRef<HTMLElement>(null);
-  const inline = onClose !== undefined;
   // Opening a card moves focus into it, as opening a popover did.
-  useEffect(() => {
-    if (inline) ref.current?.focus();
-  }, [inline]);
+  const focusOnMount = useFocusOnMount<HTMLElement>();
   if (onClose === undefined) {
     return (
       <Popover.Close asChild>
@@ -71,7 +68,7 @@ export function DetailsCloseButton({
       size="md"
       aria-label={label}
       onClick={onClose}
-      ref={ref}
+      ref={focusOnMount}
     />
   );
 }

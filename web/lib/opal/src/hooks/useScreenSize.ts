@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import useOnMount from "@opal/hooks/useOnMount";
+import { useSyncExternalStore } from "react";
 import {
   SMALL_BREAKPOINT_PX,
   MEDIUM_BREAKPOINT_PX,
@@ -22,27 +21,50 @@ export interface ScreenSize {
   isMounted: boolean;
 }
 
-export default function useScreenSize(): ScreenSize {
-  const [sizes, setSizes] = useState(() => ({
-    width: typeof window !== "undefined" ? window.innerWidth : 0,
-    height: typeof window !== "undefined" ? window.innerHeight : 0,
-  }));
+const serverSize: ScreenSize = {
+  width: 0,
+  height: 0,
+  isMobile: false,
+  isSmallScreen: false,
+  isMediumScreen: false,
+  isMounted: false,
+};
+let lastSize: ScreenSize = serverSize;
+const listeners = new Set<() => void>();
 
-  const handleResize = useCallback(() => {
-    setSizes({ width: window.innerWidth, height: window.innerHeight });
-  }, []);
+function readSize(): ScreenSize {
+  const { innerWidth: width, innerHeight: height } = window;
+  if (
+    !lastSize.isMounted ||
+    width !== lastSize.width ||
+    height !== lastSize.height
+  ) {
+    lastSize = {
+      width,
+      height,
+      isMobile: width < SMALL_BREAKPOINT_PX,
+      isSmallScreen: width < MEDIUM_BREAKPOINT_PX,
+      isMediumScreen: width < LARGE_BREAKPOINT_PX,
+      isMounted: true,
+    };
+  }
+  return lastSize;
+}
 
-  const isMounted = useOnMount(() => {
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  });
+function notifyResize() {
+  listeners.forEach((notify) => notify());
+}
 
-  return {
-    width: sizes.width,
-    height: sizes.height,
-    isMobile: isMounted && sizes.width < SMALL_BREAKPOINT_PX,
-    isSmallScreen: isMounted && sizes.width < MEDIUM_BREAKPOINT_PX,
-    isMediumScreen: isMounted && sizes.width < LARGE_BREAKPOINT_PX,
-    isMounted,
+function subscribe(notify: () => void) {
+  if (listeners.size === 0) window.addEventListener("resize", notifyResize);
+  listeners.add(notify);
+  return () => {
+    listeners.delete(notify);
+    if (listeners.size === 0)
+      window.removeEventListener("resize", notifyResize);
   };
+}
+
+export default function useScreenSize(): ScreenSize {
+  return useSyncExternalStore(subscribe, readSize, () => serverSize);
 }

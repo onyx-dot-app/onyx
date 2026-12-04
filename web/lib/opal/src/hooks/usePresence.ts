@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useTimeout } from "@opal/hooks/useTimer";
 
 type PresenceState = "open" | "closed";
 
@@ -28,11 +29,8 @@ export default function usePresence(open: boolean, exitFallbackMs = 160) {
     setExiting(!open);
   }
 
-  useEffect(() => {
-    if (open) return;
-    const id = window.setTimeout(() => setExiting(false), exitFallbackMs);
-    return () => window.clearTimeout(id);
-  }, [open, exitFallbackMs]);
+  // Unmounts after exitFallbackMs when no exit animation runs.
+  useTimeout(() => setExiting(false), open ? null : exitFallbackMs);
 
   const onAnimationEnd = useCallback(
     (event: React.AnimationEvent<HTMLElement>) => {

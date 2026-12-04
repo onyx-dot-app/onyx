@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect } from "react";
 import { useSWRConfig } from "swr";
 import { useFormikContext } from "formik";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
@@ -55,6 +54,19 @@ interface VertexAIModalValues extends BaseLLMFormValues {
   };
 }
 
+/** Blanks the field the auth method does not use. */
+function withAuthMethodFields(
+  config: VertexAIModalValues["custom_config"]
+): VertexAIModalValues["custom_config"] {
+  if (config.vertex_auth_method === AUTH_METHOD_WORKLOAD_IDENTITY) {
+    return { ...config, vertex_credentials: "" };
+  }
+  if (config.vertex_auth_method === AUTH_METHOD_SERVICE_ACCOUNT) {
+    return { ...config, vertex_project: "" };
+  }
+  return config;
+}
+
 interface VertexAIModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
   isOnboarding: boolean;
@@ -71,14 +83,6 @@ function VertexAIModalInternals({
   const authMethod = formikProps.values.custom_config?.vertex_auth_method;
   const settings = useSettings();
   const isMultiTenant = !settings.hooks_enabled;
-
-  useEffect(() => {
-    if (authMethod === AUTH_METHOD_WORKLOAD_IDENTITY) {
-      formikProps.setFieldValue(FIELD_VERTEX_CREDENTIALS, "");
-    } else if (authMethod === AUTH_METHOD_SERVICE_ACCOUNT) {
-      formikProps.setFieldValue(FIELD_VERTEX_PROJECT, "");
-    }
-  }, [authMethod]);
 
   const showAuthMethodSelector = !isMultiTenant;
 
@@ -97,6 +101,15 @@ function VertexAIModalInternals({
               <InputSingleSelectField
                 name={FIELD_VERTEX_AUTH_METHOD}
                 defaultOption={AUTH_METHOD_SERVICE_ACCOUNT}
+                onValueChange={(value) =>
+                  void formikProps.setFieldValue(
+                    "custom_config",
+                    withAuthMethodFields({
+                      ...formikProps.values.custom_config,
+                      vertex_auth_method: value,
+                    })
+                  )
+                }
                 placeholder={tInputSelect("placeholder.fallback")}
                 options={[
                   {
@@ -260,7 +273,7 @@ export default function VertexAIModal({
       validationSchema={validationSchema}
       onSubmit={async (values, { setSubmitting, setStatus }) => {
         const filteredCustomConfig = Object.fromEntries(
-          Object.entries(values.custom_config || {}).filter(
+          Object.entries(withAuthMethodFields(values.custom_config)).filter(
             ([key, v]) => key === "vertex_auth_method" || v !== ""
           )
         );

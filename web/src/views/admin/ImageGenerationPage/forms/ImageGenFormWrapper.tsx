@@ -1,6 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useTimeout } from "@opal/hooks";
+import useSWR from "swr";
+import { errorHandlingFetcher } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { useTranslations } from "next-intl";
 import { Form, Formik, FormikProps } from "formik";
 import ProviderModal from "@/sections/modals/ProviderModal";
@@ -9,7 +13,7 @@ import ConnectionProviderIcon from "@/refresh-components/ConnectionProviderIcon"
 import {
   testImageGenerationApiKey,
   updateImageGenerationConfig,
-  fetchImageGenerationCredentials,
+  type ImageGenerationCredentials,
 } from "@/views/admin/ImageGenerationPage/svc";
 import { APIFormFieldState } from "@/refresh-components/form/types";
 import {
@@ -39,59 +43,45 @@ export function ImageGenFormWrapper<T extends FormValues>({
   const [apiStatus, setApiStatus] = useState<APIFormFieldState>("idle");
   const [showApiMessage, setShowApiMessage] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [isLoadingCredentials, setIsLoadingCredentials] = useState(false);
-
-  // Track merged initial values with fetched credentials
-  const [mergedInitialValues, setMergedInitialValues] =
-    useState<T>(initialValues);
 
   const isEditMode = !!existingConfig;
 
-  // Fetch credentials when modal opens in edit mode
-  useEffect(() => {
-    if (existingConfig && modal.isOpen) {
-      setIsLoadingCredentials(true);
-      fetchImageGenerationCredentials(existingConfig.image_provider_id)
-        .then((creds) => {
-          if (getInitialValuesFromCredentials) {
-            const credValues = getInitialValuesFromCredentials(
-              creds,
-              imageProvider
-            );
-            setMergedInitialValues((prev) => ({ ...prev, ...credValues }));
-          }
-        })
-        .catch((err) => {
-          console.error("Failed to fetch credentials:", err);
-        })
-        .finally(() => {
-          setIsLoadingCredentials(false);
-        });
-    } else if (!modal.isOpen) {
-      // Reset when modal closes
-      setMergedInitialValues(initialValues);
+  // Edit mode loads the saved credentials into the form while the modal is open.
+  const { data: credentials, isLoading: isLoadingCredentials } =
+    useSWR<ImageGenerationCredentials>(
+      existingConfig && modal.isOpen
+        ? SWR_KEYS.imageGenCredentials(existingConfig.image_provider_id)
+        : null,
+      errorHandlingFetcher,
+      { revalidateOnFocus: false, revalidateOnReconnect: false }
+    );
+  const mergedInitialValues: T =
+    credentials && getInitialValuesFromCredentials
+      ? {
+          ...initialValues,
+          ...getInitialValuesFromCredentials(credentials, imageProvider),
+        }
+      : initialValues;
+
+  // A closed modal drops its connection message.
+  const [wasOpen, setWasOpen] = useState(modal.isOpen);
+  if (wasOpen !== modal.isOpen) {
+    setWasOpen(modal.isOpen);
+    if (!modal.isOpen) {
       setApiStatus("idle");
       setShowApiMessage(false);
       setErrorMessage("");
     }
-  }, [
-    existingConfig,
-    modal.isOpen,
-    getInitialValuesFromCredentials,
-    imageProvider,
-    initialValues,
-  ]);
+  }
 
   // Close modal after successful connection (1 second delay)
-  useEffect(() => {
-    if (apiStatus === "success" && !isSubmitting) {
-      const timer = setTimeout(() => {
-        onSuccess();
-        modal.toggle(false);
-      }, 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [apiStatus, isSubmitting, modal, onSuccess]);
+  useTimeout(
+    () => {
+      onSuccess();
+      modal.toggle(false);
+    },
+    apiStatus === "success" && !isSubmitting ? 1000 : null
+  );
 
   const resetApiState = () => {
     if (showApiMessage) {

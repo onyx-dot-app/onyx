@@ -1,12 +1,6 @@
 "use client";
 
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import * as TableLayouts from "@/layouts/table-layouts";
 import useCCPairs from "@/hooks/useCCPairs";
@@ -40,6 +34,24 @@ import type {
   KnowledgeSearchResults,
   KnowledgeView,
 } from "@/sections/knowledge/agent-knowledge/types";
+
+interface ItemSources {
+  folders: Map<number, ValidSources>;
+  documents: Map<string, ValidSources>;
+}
+
+/** Records `source` for the ids that have none yet. */
+function withSource<Id>(
+  known: Map<Id, ValidSources>,
+  ids: Id[],
+  source: ValidSources
+): Map<Id, ValidSources> {
+  const unknown = ids.filter((id) => !known.has(id));
+  if (unknown.length === 0) return known;
+  const next = new Map(known);
+  unknown.forEach((id) => next.set(id, source));
+  return next;
+}
 
 interface AgentKnowledgePaneProps {
   enableKnowledge: boolean;
@@ -106,18 +118,16 @@ export default function AgentKnowledgePane({
     activeSource: undefined,
   });
 
-  useEffect(() => {
-    if (!enableKnowledge) {
-      setView("main");
-      if (isSearchMode) {
-        setIsSearchMode(false);
-        setSearchQuery("");
-        setCommittedQuery("");
-        setSearchResults(null);
-        setActiveSourceFilter(null);
-      }
+  if (!enableKnowledge && (view !== "main" || isSearchMode)) {
+    setView("main");
+    if (isSearchMode) {
+      setIsSearchMode(false);
+      setSearchQuery("");
+      setCommittedQuery("");
+      setSearchResults(null);
+      setActiveSourceFilter(null);
     }
-  }, [enableKnowledge, isSearchMode]);
+  }
 
   const { ccPairs } = useCCPairs(vectorDbEnabled);
   const connectedSources: ConnectedSource[] = useMemo(() => {
@@ -130,44 +140,43 @@ export default function AgentKnowledgePane({
     }));
   }, [ccPairs]);
 
-  const [sourceSelectionCounts, setSourceSelectionCounts] = useState<
-    Map<ValidSources, number>
-  >(() => {
-    const counts = new Map<ValidSources, number>();
-
-    if (initialHierarchyNodes) {
-      for (const node of initialHierarchyNodes) {
-        const current = counts.get(node.source) ?? 0;
-        counts.set(node.source, current + 1);
-      }
-    }
-
-    if (initialAttachedDocuments) {
-      for (const doc of initialAttachedDocuments) {
-        if (doc.source) {
-          const current = counts.get(doc.source) ?? 0;
-          counts.set(doc.source, current + 1);
-        }
-      }
-    }
-
-    return counts;
-  });
-
-  const handleSelectionCountChange = useCallback(
-    (source: ValidSources, count: number) => {
-      setSourceSelectionCounts((prev) => {
-        const newCounts = new Map(prev);
-        if (count === 0) {
-          newCounts.delete(source);
-        } else {
-          newCounts.set(source, count);
-        }
-        return newCounts;
-      });
-    },
+  // The source of each selected folder and document, learned at selection.
+  const [itemSources, setItemSources] = useState<ItemSources>(() => ({
+    folders: new Map(
+      (initialHierarchyNodes ?? []).map((node) => [node.id, node.source])
+    ),
+    documents: new Map(
+      (initialAttachedDocuments ?? []).flatMap((doc) =>
+        doc.source ? [[doc.id, doc.source] as const] : []
+      )
+    ),
+  }));
+  const rememberFolderSources = useCallback(
+    (ids: number[], source: ValidSources) =>
+      setItemSources((prev) => {
+        const folders = withSource(prev.folders, ids, source);
+        return folders === prev.folders ? prev : { ...prev, folders };
+      }),
     []
   );
+  const rememberDocumentSources = useCallback(
+    (ids: string[], source: ValidSources) =>
+      setItemSources((prev) => {
+        const documents = withSource(prev.documents, ids, source);
+        return documents === prev.documents ? prev : { ...prev, documents };
+      }),
+    []
+  );
+
+  const sourceSelectionCounts = useMemo(() => {
+    const counts = new Map<ValidSources, number>();
+    const count = (source: ValidSources | undefined) => {
+      if (source) counts.set(source, (counts.get(source) ?? 0) + 1);
+    };
+    selectedFolderIds.forEach((id) => count(itemSources.folders.get(id)));
+    selectedDocumentIds.forEach((id) => count(itemSources.documents.get(id)));
+    return counts;
+  }, [itemSources, selectedFolderIds, selectedDocumentIds]);
 
   const resultCountBySource = useMemo(() => {
     const counts = new Map<ValidSources, number>();
@@ -317,23 +326,41 @@ export default function AgentKnowledgePane({
   );
 
   const handleDocumentToggle = useCallback(
-    (documentId: string) => {
+    (documentId: string, source: ValidSources) => {
+      rememberDocumentSources([documentId], source);
       const newIds = selectedDocumentIds.includes(documentId)
         ? selectedDocumentIds.filter((id) => id !== documentId)
         : [...selectedDocumentIds, documentId];
       onDocumentIdsChange(newIds);
     },
-    [selectedDocumentIds, onDocumentIdsChange]
+    [selectedDocumentIds, onDocumentIdsChange, rememberDocumentSources]
   );
 
   const handleFolderToggle = useCallback(
-    (folderId: number) => {
+    (folderId: number, source: ValidSources) => {
+      rememberFolderSources([folderId], source);
       const newIds = selectedFolderIds.includes(folderId)
         ? selectedFolderIds.filter((id) => id !== folderId)
         : [...selectedFolderIds, folderId];
       onFolderIdsChange(newIds);
     },
-    [selectedFolderIds, onFolderIdsChange]
+    [selectedFolderIds, onFolderIdsChange, rememberFolderSources]
+  );
+
+  const handleSetDocumentIds = useCallback(
+    (ids: string[], source: ValidSources) => {
+      rememberDocumentSources(ids, source);
+      onDocumentIdsChange(ids);
+    },
+    [onDocumentIdsChange, rememberDocumentSources]
+  );
+
+  const handleSetFolderIds = useCallback(
+    (ids: number[], source: ValidSources) => {
+      rememberFolderSources(ids, source);
+      onFolderIdsChange(ids);
+    },
+    [onFolderIdsChange, rememberFolderSources]
   );
 
   const handleDeselectAllDocuments = useCallback(() => {
@@ -438,14 +465,13 @@ export default function AgentKnowledgePane({
             onFileToggle={handleFileToggle}
             onToggleDocument={handleDocumentToggle}
             onToggleFolder={handleFolderToggle}
-            onSetDocumentIds={onDocumentIdsChange}
-            onSetFolderIds={onFolderIdsChange}
+            onSetDocumentIds={handleSetDocumentIds}
+            onSetFolderIds={handleSetFolderIds}
             onDeselectAllDocuments={handleDeselectAllDocuments}
             onDeselectAllFolders={handleDeselectAllFolders}
             onUploadChange={onUploadChange}
             hasProcessingFiles={hasProcessingFiles}
             initialAttachedDocuments={initialAttachedDocuments}
-            onSelectionCountChange={handleSelectionCountChange}
             vectorDbEnabled={vectorDbEnabled}
             isSearchMode={isSearchMode}
             searchQuery={searchQuery}
@@ -486,8 +512,6 @@ export default function AgentKnowledgePane({
     initialAttachedDocuments,
     vectorDbEnabled,
     onUploadChange,
-    onDocumentIdsChange,
-    onFolderIdsChange,
     isSearchMode,
     searchQuery,
     committedQuery,
@@ -507,7 +531,8 @@ export default function AgentKnowledgePane({
     handleFolderToggle,
     handleDeselectAllDocuments,
     handleDeselectAllFolders,
-    handleSelectionCountChange,
+    handleSetDocumentIds,
+    handleSetFolderIds,
     handleEnterSearchMode,
     handleExitSearchMode,
     handleSearchSubmit,

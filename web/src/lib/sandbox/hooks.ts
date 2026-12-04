@@ -35,6 +35,7 @@ export function useSandboxCallStatus(
   const isComplete = end !== null || ended || stopPacketSeen;
   const error = end?.error ?? errorMessage;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tells the timeline renderer after commit that the streamed call finished; calling it in render would update the parent mid-render
   useEffect(() => {
     if (isComplete) {
       onComplete();

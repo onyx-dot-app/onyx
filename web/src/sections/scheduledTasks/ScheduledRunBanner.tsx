@@ -31,6 +31,7 @@ export default function ScheduledRunBanner({
   const { data: run, mutate } = useScheduledRunOfChat(chatSessionId);
   const markedRevision = useRef<string | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks the run viewed on the server when this chat shows an unviewed finished run
   useEffect(() => {
     if (!run || run.status === "RUNNING" || !isRunUnviewed(run)) return;
     const key = `${run.run_id}:${run.revision}`;

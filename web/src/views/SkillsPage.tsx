@@ -3,7 +3,7 @@
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, MessageCard, Dropdown } from "@opal/components";
 import { IllustrationContent, Section } from "@opal/layouts";
@@ -12,7 +12,7 @@ import { SvgEdit, SvgPlus, SvgUploadCloud } from "@opal/icons";
 import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
-import useOnMount from "@/hooks/useOnMount";
+import useFocusOnMount from "@opal/hooks/useFocusOnMount";
 import useUserSkills from "@/hooks/useUserSkills";
 import AdminSkillsTable from "@/sections/skills/AdminSkillsTable";
 import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
@@ -48,11 +48,7 @@ export default function AdminSkillsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [libraryOnly, setLibraryOnly] = useState(false);
   const [shareTarget, setShareTarget] = useState<CustomSkill | null>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-
-  useOnMount(() => {
-    searchInputRef.current?.focus();
-  });
+  const searchInputRef = useFocusOnMount<HTMLInputElement>();
 
   // Each skill, and each skill of a plugin as its own row: the row takes
   // the plugin's access, and opens the skill on the plugin's page.

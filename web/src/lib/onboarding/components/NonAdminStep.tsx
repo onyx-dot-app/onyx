@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useTranslations } from "next-intl";
 import { IconContainer, InputTypeIn, SelectCard } from "@opal/components";
 import {
@@ -31,12 +31,10 @@ export default function NonAdminStep() {
   const addressedName = getUserAddressedName(user);
 
   // Initialize name from user if available
-  useEffect(() => {
-    if (addressedName && !savedName) {
-      setSavedName(addressedName);
-      setIsEditing(false);
-    }
-  }, [addressedName, savedName]);
+  if (addressedName && !savedName) {
+    setSavedName(addressedName);
+    setIsEditing(false);
+  }
 
   const containerClasses = cn(
     "flex items-center justify-between w-full p-3 bg-background-tint-00 rounded-16 border border-border-01"

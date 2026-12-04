@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useResizeObserver } from "@opal/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 
 const SELECTOR = "[data-main-container]";
@@ -77,6 +78,7 @@ export default function useContainerCenter(): ContainerCenter {
     return m ?? NULL_MEASURE;
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- MutationObserver that finds the app layout container as the DOM changes
   useEffect(() => {
     let frame = 0;
     const sync = () => {
@@ -103,19 +105,9 @@ export default function useContainerCenter(): ContainerCenter {
     };
   }, []);
 
-  useEffect(() => {
-    if (!container) return;
-
-    const update = () => setRect(measure(container) ?? NULL_MEASURE);
-    update();
-
-    const resizeObserver = new ResizeObserver(update);
-    resizeObserver.observe(container);
-
-    return () => {
-      resizeObserver.disconnect();
-    };
-  }, [container]);
+  useResizeObserver(container, () =>
+    setRect((container && measure(container)) ?? NULL_MEASURE)
+  );
 
   return {
     centerX: isMediumScreen ? null : rect.x,

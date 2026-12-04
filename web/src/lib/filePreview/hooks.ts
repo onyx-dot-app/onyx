@@ -29,6 +29,7 @@ export function useChatFilePreview(
 ): ChatFilePreviewState {
   const download = useRef<AbortController | null>(null);
   const pendingAbort = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- aborts the preview's download request when the preview unmounts
   useEffect(() => {
     clearTimeout(pendingAbort.current);
     // Strict Mode mounts again at once, before the timer runs

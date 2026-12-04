@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { getSourceDisplayName } from "@/lib/connectors/utils";
 import { useField } from "formik";
 import { useTranslations } from "next-intl";
@@ -34,12 +34,67 @@ function isValidAutoSyncSource(
   return validAutoSyncSources.includes(value as ValidAutoSyncSource);
 }
 
+/** A credential whose auth method cannot read permissions: Auto Sync is off. */
+export function syncDisabledByAuth(
+  connector: ConfigurableSources,
+  credential: CredentialValues | null | undefined
+): boolean {
+  const selectedAuthMethod: unknown =
+    credential?.credential_json?.["authentication_method"];
+  const authMethods = getCredentialSpec(connector)?.methods;
+  if (!authMethods || typeof selectedAuthMethod !== "string") return false;
+  const method = authMethods.find((m) => m.value === selectedAuthMethod);
+  return method?.disablePermSync === true;
+}
+
+export interface AccessTypeContext {
+  connector: ConfigurableSources;
+  businessTier: boolean;
+  isScopedManager: boolean;
+  /** The account whose auth method can turn Auto Sync off. */
+  credential: CredentialValues | null;
+  /** The user picked the access type, or the form keeps the loaded one. */
+  userChose: boolean;
+}
+
+/**
+ * The access type the form holds. Auto Sync is the default wherever it is
+ * offered and enabled, until the user picks one. An access type the user is
+ * not offered, or that is disabled, moves to the default or the first
+ * enabled one.
+ */
+export function resolveAccessType(
+  current: AccessType,
+  {
+    connector,
+    businessTier,
+    isScopedManager,
+    credential,
+    userChose,
+  }: AccessTypeContext
+): AccessType {
+  const showAutoSync = businessTier && isValidAutoSyncSource(connector);
+  const syncAvailable =
+    showAutoSync && !syncDisabledByAuth(connector, credential);
+  if (!userChose && syncAvailable) return "sync";
+  if (!businessTier) return current;
+  const enabled: AccessType[] = [
+    ...(isScopedManager ? [] : ["public" as const]),
+    ...(syncAvailable ? ["sync" as const] : []),
+    "private",
+    "personal",
+  ];
+  if (enabled.includes(current)) return current;
+  const defaultAccess: AccessType = showAutoSync ? "sync" : "private";
+  return enabled.includes(defaultAccess)
+    ? defaultAccess
+    : (enabled[0] ?? current);
+}
+
 interface DocumentAccessFieldProps {
   connector: ConfigurableSources;
   currentCredential?: CredentialValues | null;
   disabled?: boolean;
-  /** Keep the loaded access type: do not move it to the sync default. */
-  keepInitialAccess?: boolean;
 }
 
 /**
@@ -52,14 +107,12 @@ export default function DocumentAccessField({
   connector,
   currentCredential,
   disabled,
-  keepInitialAccess = false,
 }: DocumentAccessFieldProps) {
   const t = useTranslations("admin.connectorsList.settings.documentAccess");
   const tRestriction = useTranslations("admin.connector.groupRestriction");
   const { appName } = useSettings();
   const plans = usePlans();
-  const [accessType, accessTypeMeta, accessTypeHelpers] =
-    useField<AccessType>("access_type");
+  const [accessType, , accessTypeHelpers] = useField<AccessType>("access_type");
   const { isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
   );
@@ -70,24 +123,7 @@ export default function DocumentAccessField({
   const showAutoSync = businessTier && isValidAutoSyncSource(connector);
   const groupRestrictionsEnabled = useConnectorGroupRestrictionsEnabled();
 
-  const selectedAuthMethod = currentCredential?.credential_json?.[
-    "authentication_method"
-  ] as string | undefined;
-
-  const isSyncDisabledByAuth = useMemo(() => {
-    const authMethods = getCredentialSpec(connector)?.methods;
-    if (!authMethods || !selectedAuthMethod) return false;
-    const method = authMethods.find((m) => m.value === selectedAuthMethod);
-    return method?.disablePermSync === true;
-  }, [connector, selectedAuthMethod]);
-
-  // Prefer Auto Sync when available, else Private (User Groups), else
-  // Public. Mirrors the option-availability rules below.
-  const defaultAccess: AccessType = showAutoSync
-    ? "sync"
-    : businessTier || isScopedManager
-      ? "private"
-      : "public";
+  const isSyncDisabledByAuth = syncDisabledByAuth(connector, currentCredential);
 
   // Auto Sync, Specific Groups and Only Me need Business; Everyone is on every
   // tier.
@@ -153,38 +189,6 @@ export default function DocumentAccessField({
     () => lockForBusiness([...businessOptions, ...everyTierOptions]),
     [everyTierOptions, businessOptions, lockForBusiness]
   );
-
-  // Sync is the default wherever it is offered and enabled, until the user
-  // picks an option themselves. The pick is kept as the field's Formik
-  // `touched` flag, so it survives a remount of this component.
-  const userChose: boolean = keepInitialAccess || accessTypeMeta.touched;
-  const syncAvailable = showAutoSync && !isSyncDisabledByAuth;
-  useEffect(() => {
-    if (userChose || !syncAvailable) return;
-    if (accessType.value !== "sync") accessTypeHelpers.setValue("sync");
-  }, [userChose, syncAvailable, accessType.value, accessTypeHelpers]);
-
-  // Move off an access type the user is not offered, or that is disabled.
-  useEffect(() => {
-    if (!businessTier || !options.length) return;
-    if (
-      options.some(
-        (option) => option.value === accessType.value && !option.disabled
-      )
-    )
-      return;
-    const fallback =
-      options.find(
-        (option) => option.value === defaultAccess && !option.disabled
-      ) ?? options.find((option) => !option.disabled);
-    if (fallback) accessTypeHelpers.setValue(fallback.value as AccessType);
-  }, [
-    businessTier,
-    options,
-    defaultAccess,
-    accessType.value,
-    accessTypeHelpers,
-  ]);
 
   return (
     <Section gap={3} alignItems="stretch" height="fit">

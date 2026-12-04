@@ -222,6 +222,7 @@ export default function AddIntegrationForm({
   // Null after a failed check, so Continue checks again.
   const detectedFrom = useRef<DetectionInputs | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts the server detection request for a prefilled modal and aborts the request in flight on unmount
   useEffect(() => {
     if (prefill && !badPrefillUrl) {
       void probeMcp(prefill.name, prefill.serverUrl);

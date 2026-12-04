@@ -22,7 +22,7 @@ import { Button } from "@opal/components";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { IsPublicGroupSelector } from "@/components/IsPublicGroupSelector";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useUser } from "@/providers/UserProvider";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { ConnectorMultiSelect } from "@/components/ConnectorMultiSelect";
@@ -50,12 +50,6 @@ export const DocumentSetCreationForm = ({
     Permission.MANAGE_DOCUMENT_SETS
   );
   const { data: federatedConnectors } = useFederatedConnectors();
-
-  useEffect(() => {
-    if (existingDocumentSet?.is_public) {
-      return;
-    }
-  }, [existingDocumentSet?.is_public]);
 
   return (
     <div className="max-w-full mx-auto">
@@ -102,10 +96,14 @@ export const DocumentSetCreationForm = ({
           )}
         onSubmit={async (values, formikHelpers) => {
           formikHelpers.setSubmitting(true);
-          // If the document set is public, then we don't want to send any groups
+          // A scoped manager can only create non-public document sets, and a
+          // public document set has no groups.
+          const isPublic =
+            businessTier && user && !isGlobalHolder ? false : values.is_public;
           const processedValues = {
             ...values,
-            groups: values.is_public ? [] : values.groups,
+            is_public: isPublic,
+            groups: isPublic ? [] : values.groups,
           };
 
           let response;

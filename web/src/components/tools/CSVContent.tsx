@@ -1,7 +1,9 @@
 import { parseCsv } from "@/lib/csv";
 // CsvContent
 import { IconLoader } from "@opal/loaders";
-import React, { useState, useEffect } from "react";
+import React from "react";
+import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   Table,
   TableBody,
@@ -19,77 +21,24 @@ const CsvContent: React.FC<ContentComponentProps> = ({
   fileDescriptor,
   expanded = false,
 }) => {
-  const [data, setData] = useState<Record<string, string>[]>([]);
-  const [headers, setHeaders] = useState<string[]>([]);
-  const [isFetching, setIsFetching] = useState(true);
-
-  // Cache parsed CSV across mounts so closing other modals doesn't force a refetch.
-  // Keyed by file id; safe because chat file ids are unique.
-  const cacheKey = fileDescriptor.id;
-  const cached = csvCache.get(cacheKey);
-
-  const fetchCSV = async (id: string) => {
-    setIsFetching(true);
-    try {
-      const response = await fetch(`/api/chat/file/${id}`);
-      if (!response.ok) {
-        throw new Error("Failed to fetch CSV file");
-      }
-
-      const contentLength = response.headers.get("Content-Length");
-      const fileSizeInMB = contentLength
-        ? parseInt(contentLength) / (1024 * 1024)
-        : 0;
-      const MAX_FILE_SIZE_MB = 5;
-
-      if (fileSizeInMB > MAX_FILE_SIZE_MB) {
-        throw new Error("File size exceeds the maximum limit of 5MB");
-      }
-
-      const csvData = await response.text();
-      const rows = parseCsv(csvData.trim()).rows;
-      const firstRow = rows[0];
-      if (!firstRow) {
-        throw new Error("CSV file is empty");
-      }
-      const parsedHeaders = firstRow;
-      setHeaders(parsedHeaders);
-
-      const parsedData: Record<string, string>[] = rows
-        .slice(1)
-        .map((fields) => {
-          return parsedHeaders.reduce<Record<string, string>>(
-            (obj, header, index) => {
-              const val = fields[index];
-              if (val !== undefined) {
-                obj[header] = val;
-              }
-              return obj;
-            },
-            {}
-          );
-        });
-      setData(parsedData);
-      csvCache.set(id, { headers: parsedHeaders, data: parsedData });
-    } catch (error) {
-      console.error("Error fetching CSV file:", error);
-      setData([]);
-      setHeaders([]);
-    } finally {
-      setIsFetching(false);
+  // Parsed CSVs stay in a module cache across mounts, so a preview whose SWR
+  // cache is scoped (and dropped on close) does not refetch the file.
+  const fileId = fileDescriptor.id;
+  const { data: parsed, isLoading: isFetching } = useSWR(
+    SWR_KEYS.chatFileCsv(fileId),
+    () => loadCsv(fileId),
+    {
+      fallbackData: csvCache.get(fileId),
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      revalidateIfStale: false,
+      shouldRetryOnError: false,
+      onError: (error: Error) =>
+        console.error("Error fetching CSV file:", error),
     }
-  };
-
-  useEffect(() => {
-    if (cached) {
-      setHeaders(cached.headers);
-      setData(cached.data);
-      setIsFetching(false);
-      return;
-    }
-
-    fetchCSV(fileDescriptor.id);
-  }, [fileDescriptor.id]);
+  );
+  const headers = parsed?.headers ?? [];
+  const data = parsed?.data ?? [];
 
   if (isFetching) {
     return (
@@ -163,7 +112,53 @@ const CsvContent: React.FC<ContentComponentProps> = ({
 
 export default CsvContent;
 
-const csvCache = new Map<
-  string,
-  { headers: string[]; data: Record<string, string>[] }
->();
+interface ParsedCsv {
+  headers: string[];
+  data: Record<string, string>[];
+}
+
+const csvCache = new Map<string, ParsedCsv>();
+
+async function loadCsv(id: string): Promise<ParsedCsv> {
+  const cached = csvCache.get(id);
+  if (cached) return cached;
+
+  const response = await fetch(`/api/chat/file/${id}`);
+  if (!response.ok) {
+    throw new Error("Failed to fetch CSV file");
+  }
+
+  const contentLength = response.headers.get("Content-Length");
+  const fileSizeInMB = contentLength
+    ? parseInt(contentLength) / (1024 * 1024)
+    : 0;
+  const MAX_FILE_SIZE_MB = 5;
+
+  if (fileSizeInMB > MAX_FILE_SIZE_MB) {
+    throw new Error("File size exceeds the maximum limit of 5MB");
+  }
+
+  const csvData = await response.text();
+  const rows = parseCsv(csvData.trim()).rows;
+  const firstRow = rows[0];
+  if (!firstRow) {
+    throw new Error("CSV file is empty");
+  }
+  const parsedHeaders = firstRow;
+
+  const parsedData: Record<string, string>[] = rows.slice(1).map((fields) => {
+    return parsedHeaders.reduce<Record<string, string>>(
+      (obj, header, index) => {
+        const val = fields[index];
+        if (val !== undefined) {
+          obj[header] = val;
+        }
+        return obj;
+      },
+      {}
+    );
+  });
+  const parsed = { headers: parsedHeaders, data: parsedData };
+  csvCache.set(id, parsed);
+  return parsed;
+}

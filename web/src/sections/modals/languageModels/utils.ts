@@ -11,6 +11,9 @@ import {
   minReasoningStop,
 } from "@/sections/model-selector/setting-controls";
 import * as Yup from "yup";
+import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { useFormikContext } from "formik";
 import type { useTranslations } from "next-intl";
 import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
 
@@ -50,9 +53,6 @@ export function useInitialValues(
     wellKnownLLMProvider ?? undefined
   );
 
-  const testModelName =
-    modelConfigurations.find((m) => m.is_visible)?.name ??
-    wellKnownLLMProvider?.recommended_default_model?.name;
   return {
     id: existingLlmProvider?.id,
     provider: existingLlmProvider?.provider ?? providerName,
@@ -66,7 +66,6 @@ export function useInitialValues(
     groups: existingLlmProvider?.groups ?? [],
     personas: existingLlmProvider?.personas ?? [],
     model_configurations: modelConfigurations,
-    test_model_name: testModelName,
   };
 }
 
@@ -83,12 +82,29 @@ interface ValidationSchemaOptions {
  *
  * @param t — translator for the modal namespace.
  * @param isOnboarding — controls the base schema:
- *   - `true`:  minimal (only `test_model_name`).
+ *   - `true`:  minimal (only a visible model to test with).
  *   - `false`: full admin schema (display name, access, models, etc.).
  * @param options.apiKey — require `api_key`.
  * @param options.apiBase — require `api_base`.
  * @param options.extra — arbitrary Yup fields for provider-specific validation.
  */
+/** The test request runs on the first visible model, so one must be visible. */
+function hasTestModel(t: LlmModalsTranslator) {
+  return Yup.array().test(
+    "has-test-model",
+    t("validation.modelNameRequired"),
+    (models: ModelConfiguration[] | undefined) =>
+      testModelNameOf(models ?? []) !== undefined
+  );
+}
+
+/** The model the test request runs on: the first visible one. */
+export function testModelNameOf(
+  models: ModelConfiguration[]
+): string | undefined {
+  return models.find((m) => m.is_visible)?.name;
+}
+
 export function buildValidationSchema(
   t: LlmModalsTranslator,
   isOnboarding: boolean,
@@ -106,7 +122,7 @@ export function buildValidationSchema(
 
   if (isOnboarding) {
     return Yup.object().shape({
-      test_model_name: Yup.string().required(t("validation.modelNameRequired")),
+      model_configurations: hasTestModel(t),
       ...providerFields,
     });
   }
@@ -117,7 +133,7 @@ export function buildValidationSchema(
     is_auto_mode: Yup.boolean().required(),
     groups: Yup.array().of(Yup.number()),
     personas: Yup.array().of(Yup.number()),
-    test_model_name: Yup.string().required(t("validation.modelNameRequired")),
+    model_configurations: hasTestModel(t),
     ...providerFields,
   });
 }
@@ -130,8 +146,6 @@ export interface BaseLLMFormValues {
   name?: string;
   api_key?: string;
   api_base?: string;
-  /** Model name used for the test request — automatically derived. */
-  test_model_name?: string;
   is_public: boolean;
   is_auto_mode: boolean;
   groups: number[];
@@ -213,6 +227,50 @@ export function withFetchedModels<
       prev.model_configurations
     ),
   });
+}
+
+interface SavedModelsFetchParams {
+  api_base: string;
+  api_key?: string;
+  provider_id: number;
+}
+
+/**
+ * A saved provider's models load from the DB without their per-model
+ * metadata, so its modal refetches them once on open to match the "add"
+ * view. Best-effort: a failure keeps the saved models.
+ */
+export function useRefetchSavedModels(
+  name: string,
+  providerId: number | undefined,
+  fetchModels: (
+    params: SavedModelsFetchParams
+  ) => Promise<{ models: ModelConfiguration[] }>
+) {
+  const { initialValues, setValues } = useFormikContext<BaseLLMFormValues>();
+  const apiBase = initialValues.api_base;
+  useSWR(
+    providerId && apiBase
+      ? SWR_KEYS.savedProviderModels(name, providerId, apiBase)
+      : null,
+    ([, id, base]: readonly [string, number, string]) =>
+      fetchModels({
+        api_base: base,
+        api_key: initialValues.api_key || undefined,
+        provider_id: id,
+      }),
+    {
+      revalidateOnMount: true,
+      revalidateIfStale: false,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      dedupingInterval: 0,
+      shouldRetryOnError: false,
+      onSuccess: ({ models }) => {
+        if (models.length > 0) void setValues(withFetchedModels(models));
+      },
+    }
+  );
 }
 
 // ─── Misc ─────────────────────────────────────────────────────────────────

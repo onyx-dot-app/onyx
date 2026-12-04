@@ -13,23 +13,23 @@ packages:
   .: 100
   src: 99.5
   src/app: 99.6
-  src/app/admin: 97.2
+  src/app/admin: 97.4
   src/app/anonymous: 100
   src/app/api: 100
-  src/app/app: 99.3
+  src/app/app: 99.4
   src/app/auth: 99.1
   src/app/components: 100
   src/app/config: 100
   src/app/connector: 100
-  src/app/ee: 95.6
+  src/app/ee: 95.9
   src/app/federated: 97
   src/app/mcp: 100
   src/app/nrf: 99.3
   src/app/oauth: 100
   src/app/oauth-config: 100
   src/app/oauth-provider: 100
-  src/components: 98.4
-  src/components/admin: 95.9
+  src/components: 98.6
+  src/components/admin: 96
   src/components/auth: 89.3
   src/components/chat: 95.8
   src/components/context: 100
@@ -39,7 +39,7 @@ packages:
   src/components/filters: 99.5
   src/components/header: 100
   src/components/icons: 100
-  src/components/oauth: 90.3
+  src/components/oauth: 90
   src/components/search: 99.5
   src/components/standardAnswers: 100
   src/components/tools: 100
@@ -48,7 +48,7 @@ packages:
   src/components/voice: 100
   src/ee/hooks: 93.5
   src/ee/lib: 100
-  src/ee/providers: 99.3
+  src/ee/providers: 99.4
   src/ee/sections: 100
   src/ee/views: 99.7
   src/hooks: 98.7
@@ -63,7 +63,7 @@ packages:
   src/lib/app: 100
   src/lib/appearance: 98.4
   src/lib/approvals: 100
-  src/lib/auth: 98.5
+  src/lib/auth: 98.4
   src/lib/badges: 100
   src/lib/banner: 99.3
   src/lib/billing: 100
@@ -87,7 +87,7 @@ packages:
   src/lib/mcp: 100
   src/lib/multiModel: 100
   src/lib/navigation: 100
-  src/lib/notifications: 99.3
+  src/lib/notifications: 100
   src/lib/oauth: 99.4
   src/lib/oauth-provider: 100
   src/lib/onboarding: 99.8
@@ -103,10 +103,10 @@ packages:
   src/lib/searchFilters: 98.4
   src/lib/searchSettings: 99.6
   src/lib/service-status: 100
-  src/lib/settings: 96.9
+  src/lib/settings: 100
   src/lib/shortcuts: 100
   src/lib/sidebar: 100
-  src/lib/skills: 98.8
+  src/lib/skills: 99.4
   src/lib/spendingLimits: 100
   src/lib/sso: 99.2
   src/lib/suggestedQuestions: 100
@@ -119,9 +119,9 @@ packages:
   src/lib/voice: 99.3
   src/lib/webSearch: 97.4
   src/providers: 99.5
-  src/refresh-components: 99.2
+  src/refresh-components: 99.3
   src/refresh-components/avatars: 99.6
-  src/refresh-components/buttons: 99.6
+  src/refresh-components/buttons: 99.7
   src/refresh-components/cards: 93.3
   src/refresh-components/commandmenu: 100
   src/refresh-components/form: 98.5
@@ -135,12 +135,11 @@ packages:
   src/sections/actions: 100
   src/sections/admin: 100
   src/sections/agents: 99.9
-  src/sections/approvals: 99.2
+  src/sections/approvals: 99.3
   src/sections/banners: 98.5
   src/sections/cards: 100
   src/sections/chat: 100
   src/sections/customize: 99.9
-  src/sections/document-sidebar: 99.5
   src/sections/file-preview: 100
   src/sections/input: 99.9
   src/sections/integrations: 100
@@ -152,14 +151,14 @@ packages:
   src/sections/oauth-provider: 100
   src/sections/output-panel: 100
   src/sections/plugins: 100
-  src/sections/scheduledTasks: 99.6
+  src/sections/scheduledTasks: 99.8
   src/sections/settings: 100
   src/sections/sidebar: 99.3
   src/sections/skills: 99.8
   src/sections/usage: 99.6
-  src/views: 99.8
+  src/views: 99.9
   src/views/AgentEditorPage: 99.4
   src/views/AgentsCatalogPage: 99.2
   src/views/admin: 98.8
-  src/views/settings: 99.3
+  src/views/settings: 99.5
   types: 100

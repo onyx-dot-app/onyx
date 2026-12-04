@@ -110,6 +110,12 @@ export const SWR_KEYS = {
   chatFilePreview: (fileId: string) => `chat-file-preview:${fileId}`,
   // The start of a text file, for its tile in the chat's Files list
   chatFileTileText: (fileId: string) => `chat-file-tile-text:${fileId}`,
+  // A chat CSV file's parsed rows, not a URL: see `CsvContent`
+  chatFileCsv: (fileId: string) => `chat-file-csv:${fileId}`,
+  // A chat spreadsheet's parsed sheets, not a URL: see `SpreadsheetContent`
+  chatFileSpreadsheet: (fileId: string) => `chat-file-spreadsheet:${fileId}`,
+  // The Shiki highlighter for a language, not a URL: see `useCodeHighlighter`
+  codeHighlighter: (language: string) => `code-highlighter:${language}`,
   // A published file's version, the newest when `version` is null
   chatArtifact: (artifactId: string, version: number | null) =>
     `/api/chat/artifacts/${artifactId}${
@@ -138,6 +144,14 @@ export const SWR_KEYS = {
 
   // ── Agents ────────────────────────────────────────────────────────────────
   agents: "/api/persona",
+  agentStats: (id: number, start?: Date, end?: Date) =>
+    `/api/analytics/assistant/${id}/stats?start=${start?.toISOString() ?? ""}&end=${end?.toISOString() ?? ""}`,
+  chatSessionHistory: (params: URLSearchParams) =>
+    `/api/admin/chat-session-history?${params.toString()}`,
+  agentForSharing: (id: number): [string, string] => [
+    SWR_KEYS.agent(id),
+    "share-modal",
+  ],
   agent: (agentId: number) => `/api/persona/${agentId}`,
   defaultAssistantConfig: "/api/admin/default-assistant/configuration",
   agentLabels: "/api/persona/labels",
@@ -149,6 +163,8 @@ export const SWR_KEYS = {
   llmProviders: "/api/llm/provider",
   llmProvidersForAgent: (agentId: number) =>
     `/api/llm/persona/${agentId}/providers`,
+  savedProviderModels: (name: string, id: number, base: string) =>
+    [name, id, base] as const,
   llmProviderModels: (providerId: number) =>
     `/api/llm/provider/${providerId}/models`,
   adminLlmProviders: "/api/admin/llm/provider",
@@ -170,6 +186,8 @@ export const SWR_KEYS = {
 
   // ── Image Generation ──────────────────────────────────────────────────────
   imageGenConfig: "/api/admin/image-generation/config",
+  imageGenCredentials: (imageProviderId: string) =>
+    `/api/admin/image-generation/config/${encodeURIComponent(imageProviderId)}/credentials`,
   imageGenLlmProviders: "/api/admin/image-generation/llm-providers",
 
   // ── Documents ─────────────────────────────────────────────────────────────
@@ -183,6 +201,17 @@ export const SWR_KEYS = {
   adminCredentials: "/api/manage/admin/credential",
   indexingStatus: "/api/manage/admin/connector/indexing-status",
   adminConnectorStatus: "/api/manage/admin/connector/status",
+  federatedConnector: (id: string) => `/api/federated/${id}`,
+  federatedCredentialSchema: (source: string) =>
+    `/api/federated/sources/federated_${source}/credentials/schema`,
+  federatedCredentialSchemaResponse: (
+    source: string
+  ): readonly [string, string] => [
+    "federated-credential-schema",
+    SWR_KEYS.federatedCredentialSchema(source),
+  ],
+  federatedConfigurationSchema: (source: string) =>
+    `/api/federated/sources/federated_${source}/configuration/schema`,
   federatedConnectors: "/api/federated",
   connectorGroupRestrictions: "/api/manage/connector-group-restrictions",
   // The add-connector form's check session, client state shared by the
@@ -232,6 +261,12 @@ export const SWR_KEYS = {
 
   // ── Projects & Files ──────────────────────────────────────────────────────
   userProjects: "/api/user/projects",
+  projectTokenCountForFiles: (
+    id: number,
+    files: string
+  ): [string, number, string] => [SWR_KEYS.projectTokenCount(id), id, files],
+  projectTokenCount: (projectId: number) =>
+    `/api/user/projects/${encodeURIComponent(projectId)}/token-count`,
   recentFiles: "/api/user/files/recent",
   userPats: "/api/user/pats",
   oauthProviderGrants: "/api/oauth-provider/grants",
@@ -336,6 +371,8 @@ export const SWR_KEYS = {
   // ── Voice ─────────────────────────────────────────────────────────────────
   voiceProviders: "/api/admin/voice/providers",
   voiceStatus: "/api/voice/status",
+  voicesByType: (providerType: string) =>
+    `/api/admin/voice/voices?provider_type=${encodeURIComponent(providerType)}`,
 
   // ── Spending Limits ───────────────────────────────────────────────────────
   spendingLimits: "/api/admin/spending-limits",
@@ -486,6 +523,9 @@ export const SWR_KEYS = {
 
   ccPairHierarchyBreakdown: (ccPairId: number) =>
     `/api/manage/admin/cc-pair/${ccPairId}/hierarchy-breakdown`,
+  hierarchyNodes: (source: string) =>
+    `/api/hierarchy-nodes?source=${encodeURIComponent(source)}`,
+  hierarchyNodeDocuments: "/api/hierarchy-nodes/documents",
   ccPairDataAccess: (ccPairId: number) =>
     `/api/manage/admin/cc-pair/${ccPairId}/data-access`,
   ccPairManageAccess: (ccPairId: number) =>

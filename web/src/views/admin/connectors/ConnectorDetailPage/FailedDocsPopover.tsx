@@ -12,7 +12,7 @@ import {
   ShadowDiv,
   Text,
 } from "@opal/components";
-import { useDebouncedValue, useOverflow } from "@opal/hooks";
+import { useOverflow } from "@opal/hooks";
 import { Section } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { LineLoader } from "@opal/loaders";
@@ -439,8 +439,12 @@ interface FailedDocsSearchProps {
 /** The search box. It holds the typed text, so a keystroke re-renders the box and not the rows. */
 function FailedDocsSearch({ placeholder, onSearch }: FailedDocsSearchProps) {
   const [searchInput, setSearchInput] = useState("");
-  const q = useDebouncedValue(searchInput.trim(), SEARCH_DELAY_MS);
-  useEffect(() => onSearch(q), [q, onSearch]);
+  const query = searchInput.trim();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- Delay the search request until typing stops and cancel the pending timer on unmount.
+  useEffect(() => {
+    const timer = setTimeout(() => onSearch(query), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [query, onSearch]);
   return (
     <InputTypeIn
       icon="search"

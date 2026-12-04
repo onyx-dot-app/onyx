@@ -1,7 +1,7 @@
 "use client";
 
 import "@opal/layouts/content/styles.css";
-import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useImperativeHandle, useState } from "react";
 import {
   Badge,
   Button,
@@ -27,6 +27,7 @@ import type {
   RichStr,
 } from "@opal/types";
 import { cn, isRichNodes } from "@opal/utils";
+import useFocusOnMount from "@opal/hooks/useFocusOnMount";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -406,13 +407,9 @@ function Content({
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(toPlainString(title));
   const strings = useOpalStrings();
-  const inputRef = useRef<HTMLInputElement>(null);
+  // The edit input mounts when editing starts, and takes focus then.
+  const focusInputRef = useFocusOnMount<HTMLInputElement>();
   const lineHeight = FONT_LINE_HEIGHT[font];
-
-  // Move focus to the edit input as soon as editing starts.
-  useEffect(() => {
-    if (editing) inputRef.current?.focus();
-  }, [editing]);
 
   function startEditing() {
     setEditValue(toPlainString(title));
@@ -483,7 +480,7 @@ function Content({
                   {editValue || " "}
                 </span>
                 <input
-                  ref={inputRef}
+                  ref={focusInputRef}
                   className={cn(
                     "opal-content-input",
                     `font-${font}`,

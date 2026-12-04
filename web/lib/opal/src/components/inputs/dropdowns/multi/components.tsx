@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { useCallback, useId, useMemo } from "react";
 import { useOpalStrings } from "@opal/strings";
 import {
   TagField,
@@ -45,9 +45,21 @@ function MultiSelectField(props: MultiSelectFieldProps) {
   const autoId = useId();
   const fieldId = `multi-select-${autoId}`;
   const disabled = useInputDisabled(props.disabled);
+  const typeIn = props.trigger !== "button";
+  const { value, onChange } = props;
   return (
     // Tab walks the rows from either trigger: the field keeps focus.
-    <Dropdown id={fieldId} disabled={disabled} tabKey="walk">
+    <Dropdown
+      id={fieldId}
+      disabled={disabled}
+      tabKey="walk"
+      // The filter is transient UI state, like the single's: closing the
+      // dropdown drops whatever was typed (the caller owns the text, so the
+      // component clears it through onChange).
+      onOpenChange={(open) => {
+        if (!open && typeIn && value) onChange?.("");
+      }}
+    >
       <MultiSelectFieldInner {...props} disabled={disabled} />
     </Dropdown>
   );
@@ -92,12 +104,11 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
   } = useDropdownContext();
 
   // A button trigger has no input: its combobox element takes the focus
-  // and the keyboard.
-  const inputRef = useRef<HTMLInputElement>(null);
-  const triggerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    setTriggerRef(typeIn ? inputRef.current : triggerRef.current);
-  }, [typeIn, setTriggerRef]);
+  // and the keyboard. Only one of the two mounts, and it registers itself.
+  const registerTrigger = useCallback(
+    (node: HTMLElement | null) => setTriggerRef(node),
+    [setTriggerRef]
+  );
 
   const flatOptions = useMemo(() => flattenOptions(optionsProp), [optionsProp]);
   const freeEntry = typeIn && mode === "open";
@@ -146,16 +157,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     const optionValues = new Set(flatOptions.map((option) => option.value));
     return tags.some((tag) => !tag.locked && !optionValues.has(tag.id));
   }, [freeEntry, flatOptions, tags]);
-
-  // The filter is transient UI state, like the single's: closing the
-  // dropdown drops whatever was typed (the caller owns the text, so the
-  // component clears it through onChange).
-  // Only the open→closed transition acts; other dep changes just no-op.
-  const wasOpenRef = useRef(false);
-  useEffect(() => {
-    if (typeIn && wasOpenRef.current && !isOpen && value !== "") onChange?.("");
-    wasOpenRef.current = isOpen;
-  }, [typeIn, isOpen, value, onChange]);
 
   const filterText = typeIn ? value : "";
   const hasSearchTerm = filterText.trim() !== "";
@@ -223,7 +224,7 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
       tags={showTags ? iconTags : []}
       onRemoveTag={onRemoveTag}
       readOnly={!typeIn}
-      triggerRef={triggerRef}
+      triggerRef={registerTrigger}
       value={value}
       onChange={(next) => {
         onChange?.(next);
@@ -244,7 +245,7 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
       focusOnMount={focusOnMount}
       rootRef={setAnchorRef}
       open={isOpen}
-      inputRef={inputRef}
+      inputRef={registerTrigger}
       onInputKeyDown={onKeyDown}
       // A click opens either trigger; a second click closes a button
       // trigger, and a type-in also opens on typing. Focus alone never

@@ -90,15 +90,14 @@ export function DocumentSetsTableContent({
 interface SourcesTableContentProps {
   source: ValidSources;
   selectedDocumentIds: string[];
-  onToggleDocument: (documentId: string) => void;
-  onSetDocumentIds: (ids: string[]) => void;
+  onToggleDocument: (documentId: string, source: ValidSources) => void;
+  onSetDocumentIds: (ids: string[], source: ValidSources) => void;
   selectedFolderIds: number[];
-  onToggleFolder: (folderId: number) => void;
-  onSetFolderIds: (ids: number[]) => void;
+  onToggleFolder: (folderId: number, source: ValidSources) => void;
+  onSetFolderIds: (ids: number[], source: ValidSources) => void;
   onDeselectAllDocuments: () => void;
   onDeselectAllFolders: () => void;
   initialAttachedDocuments?: AgentAttachedDocument[];
-  onSelectionCountChange?: (source: ValidSources, count: number) => void;
   initialNodeId?: number;
 }
 
@@ -113,7 +112,6 @@ export function SourcesTableContent({
   onDeselectAllDocuments,
   onDeselectAllFolders,
   initialAttachedDocuments,
-  onSelectionCountChange,
   initialNodeId,
 }: SourcesTableContentProps) {
   return (
@@ -129,7 +127,6 @@ export function SourcesTableContent({
         initialAttachedDocuments={initialAttachedDocuments}
         onDeselectAllDocuments={onDeselectAllDocuments}
         onDeselectAllFolders={onDeselectAllFolders}
-        onSelectionCountChange={onSelectionCountChange}
         initialNodeId={initialNodeId}
       />
     </Section>

@@ -2,6 +2,8 @@
 
 import "@opal/layouts/sidebar/styles.css";
 import useHotkey from "@opal/hooks/useHotkey";
+import useEventListener from "@opal/hooks/useEventListener";
+import { useTimeout } from "@opal/hooks/useTimer";
 import {
   createContext,
   useCallback,
@@ -155,11 +157,10 @@ function useRailPeek({
     cancelFade();
   }, [cancelFade]);
 
-  // Set below; the fade's end hands back to it while something holds the
-  // peek open.
-  const closePeekLaterRef = useRef<() => void>(() => {});
-  const fadeOut = useCallback(
-    (dismissed = false) => {
+  // The fade and the delayed close call each other: the fade's end hands
+  // back to a delayed close while something holds the peek open.
+  const { fadeOut, closePeekLater } = useMemo(() => {
+    function fadeOut(dismissed = false) {
       window.clearTimeout(openTimer.current);
       if (dismissed) dismissedRef.current = true;
       if (fadeTimer.current !== undefined) return;
@@ -170,39 +171,36 @@ function useRailPeek({
         // Something opened during the fade (a search dialog): keep the
         // peek and close it once that is gone.
         if (!dismissedRef.current && holdsOpen()) {
-          closePeekLaterRef.current();
+          closePeekLater();
           return;
         }
         dismissedRef.current = false;
         onPeekChange?.(null);
       }, PEEK_FADE_MS);
-    },
-    [onPeekChange, holdsOpen]
-  );
-
-  const closePeekLater = useCallback(() => {
-    window.clearTimeout(closeTimer.current);
-    const tryClose = () => {
-      if (holdsOpen()) {
-        closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
-        return;
-      }
-      closeTimer.current = undefined;
-      fadeOut();
-    };
-    closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
-  }, [fadeOut, holdsOpen]);
-  useLayoutEffect(() => {
-    closePeekLaterRef.current = closePeekLater;
-  }, [closePeekLater]);
+    }
+    function closePeekLater() {
+      window.clearTimeout(closeTimer.current);
+      const tryClose = () => {
+        if (holdsOpen()) {
+          closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
+          return;
+        }
+        closeTimer.current = undefined;
+        fadeOut();
+      };
+      closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
+    }
+    return { fadeOut, closePeekLater };
+  }, [onPeekChange, holdsOpen]);
 
   // While peeking, the document's pointer moves decide when the peek closes:
   // it stays over a peeking tab or the card, and the rest of the rail and the
   // page close it. React counts a portaled menu or dialog as inside the
   // column, so the column's own events cannot decide this.
-  useEffect(() => {
-    if (!peeking) return;
-    const onPointerMove = (event: PointerEvent) => {
+  useEventListener(
+    peeking && typeof document !== "undefined" && document,
+    "pointermove",
+    (event) => {
       if (event.pointerType === "touch") return;
       const target = event.target;
       // A fading card takes no pointer events, so its bounds tell a return.
@@ -226,10 +224,8 @@ function useRailPeek({
       ) {
         closePeekLater();
       }
-    };
-    document.addEventListener("pointermove", onPointerMove);
-    return () => document.removeEventListener("pointermove", onPointerMove);
-  }, [peeking, keepPeek, closePeekLater, panelRef]);
+    }
+  );
 
   const handlersFor = useCallback(
     (key: string): RailPeekHandlers =>
@@ -299,6 +295,7 @@ function useRailPeek({
   const [docking, setDocking] = useState(0);
   const dockingRef = useRef(false);
   const wasPeekingRef = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- watches the shared fold state to dock a peek on unfold, clearing the peek's pending close and fade timers
   useLayoutEffect(() => {
     if (wasPeekingRef.current && !folded) {
       // A close scheduled or fading just before the unfold would end the
@@ -315,16 +312,17 @@ function useRailPeek({
     }
     wasPeekingRef.current = peeking;
   }, [peeking, folded, cancelFade]);
-  useEffect(() => {
-    if (!docking) return;
-    const timer = window.setTimeout(() => {
+  useTimeout(
+    () => {
       dockingRef.current = false;
       setDocking(0);
-    }, PEEK_DOCK_MS);
-    return () => window.clearTimeout(timer);
-  }, [docking]);
+    },
+    docking ? PEEK_DOCK_MS : null,
+    docking
+  );
 
   // Unfolding (once docked), or leaving the desktop layout, ends a peek.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the peek's pending timers and ends the caller's peek once fold or screen size rules peeking out
   useEffect(() => {
     if (enabled) return;
     // A pending open, switch or close would act on a later peek without a
@@ -338,6 +336,7 @@ function useRailPeek({
     }
   }, [enabled, peek, docking, onPeekChange, cancelFade]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the peek's open, close and fade timers on unmount
   useEffect(
     () => () => {
       window.clearTimeout(openTimer.current);
@@ -450,28 +449,22 @@ function SidebarRoot({
   // On the overlays, picking a page in the panel closes the sidebar, so the
   // page is not left under the backdrop. A rail tab only switches the panel.
   const overlaid = isMobile || isSmallScreen;
-  useEffect(() => {
-    const panelElement = panelRef.current;
-    if (!overlaid || !panelElement) return;
-    const onClick = (event: MouseEvent) => {
-      if (
-        !(event.target instanceof Element) ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return;
-      const link = event.target.closest("a[href]");
-      if (!link || !panelElement.contains(link)) return;
-      if (link.getAttribute("target") === "_blank") return;
-      setFolded(true);
-    };
-    panelElement.addEventListener("click", onClick);
-    return () => panelElement.removeEventListener("click", onClick);
-    // The phone and small-screen overlays mount their own panel element.
-  }, [overlaid, isMobile, isSmallScreen, setFolded]);
+  // Capture, so a link's own handler cannot stop it.
+  function handlePanelClickCapture(event: React.MouseEvent<HTMLDivElement>) {
+    if (
+      !(event.target instanceof Element) ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    const link = event.target.closest("a[href]");
+    if (!link || !event.currentTarget.contains(link)) return;
+    if (link.getAttribute("target") === "_blank") return;
+    setFolded(true);
+  }
 
   // ⌘⇧S / Ctrl+Shift+S folds the sidebar wherever it can fold: a foldable column,
   // or the overlay that small screens force on every sidebar. Only a
@@ -483,6 +476,7 @@ function SidebarRoot({
     whileTyping: true,
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- folds the sidebar when the viewport becomes mobile or small, once mount reports the real screen size
   useEffect(() => {
     // Before mount the screen size reports desktop. Act on the real size only,
     // or every mount unfolds the overlay on mobile and small screens.
@@ -513,6 +507,7 @@ function SidebarRoot({
     <SidebarFoldedContext.Provider value={panelFolded}>
       <div
         ref={panelRef}
+        onClickCapture={overlaid ? handlePanelClickCapture : undefined}
         className="opal-sidebar-root__inner"
         data-folded={String(panelFolded)}
       >
@@ -954,19 +949,20 @@ function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
 
-  useEffect(() => {
-    const scrollElement = scrollRef.current;
-    if (!scrollElement) return;
+  useEventListener(
+    scrollRef,
+    "scroll",
+    (event) => {
+      if (!(event.currentTarget instanceof HTMLElement)) return;
+      sessionStorage.setItem(
+        `${SCROLL_POSITION_PREFIX}${scrollKey}`,
+        event.currentTarget.scrollTop.toString()
+      );
+    },
+    { passive: true }
+  );
 
-    const storageKey = `${SCROLL_POSITION_PREFIX}${scrollKey}`;
-    const handleScroll = () => {
-      sessionStorage.setItem(storageKey, scrollElement.scrollTop.toString());
-    };
-
-    scrollElement.addEventListener("scroll", handleScroll, { passive: true });
-    return () => scrollElement.removeEventListener("scroll", handleScroll);
-  }, [scrollKey]);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- restores the sidebar scroll position from sessionStorage before paint on each route
   useLayoutEffect(() => {
     const scrollElement = scrollRef.current;
     if (!scrollElement) return;

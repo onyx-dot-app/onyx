@@ -1,7 +1,7 @@
 "use client";
 
 import { IconLoader } from "@opal/loaders";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { SvgMicrophone } from "@opal/icons";
@@ -74,17 +74,11 @@ function MicrophoneButton({
   const wasTTSActuallyPlayingRef = useRef(false);
   const manualStopRequestedRef = useRef(false);
   const lastHandledManualStopCountRef = useRef(manualStopCount);
-  const autoListenCooldownTimerRef = useRef<NodeJS.Timeout | null>(null);
   const hasManualRecordStartRef = useRef(false);
   // Prevent late transcript events from repopulating input after auto-send.
   const suppressTranscriptUpdatesRef = useRef(false);
   // Snapshot of existing message text when recording starts (for append mode)
   const messagePrefixRef = useRef("");
-  const currentMessageRef = useRef(currentMessage);
-
-  useEffect(() => {
-    currentMessageRef.current = currentMessage;
-  }, [currentMessage]);
 
   // Helper to combine prefix with new transcript
   const withPrefix = useCallback((text: string) => {
@@ -130,6 +124,7 @@ function MicrophoneButton({
   });
 
   // Expose stopRecording to parent
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes stopRecording on the parent's imperative ref
   useEffect(() => {
     if (stopRecordingRef) {
       stopRecordingRef.current = stopRecording;
@@ -137,6 +132,7 @@ function MicrophoneButton({
   }, [stopRecording, stopRecordingRef]);
 
   // Expose setMuted to parent
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes setMuted on the parent's imperative ref
   useEffect(() => {
     if (setMutedRef) {
       setMutedRef.current = setMuted;
@@ -144,21 +140,25 @@ function MicrophoneButton({
   }, [setMuted, setMutedRef]);
 
   // Notify parent when mute state changes
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the voice recorder's mute state to the parent
   useEffect(() => {
     onMuteChange?.(isMuted);
   }, [isMuted, onMuteChange]);
 
   // Forward audio level to parent for waveform visualization
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- forwards the voice recorder's audio level to the parent waveform
   useEffect(() => {
     onAudioLevel?.(audioLevel);
   }, [audioLevel, onAudioLevel]);
 
   // Notify parent when recording state changes
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the voice recorder's recording state to the parent
   useEffect(() => {
     onRecordingChange?.(isRecording);
   }, [isRecording, onRecordingChange]);
 
   // Update input with live transcript as user speaks (appending to existing text)
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- pushes the speech recognizer's live transcript into the message input
   useEffect(() => {
     if (
       isRecording &&
@@ -223,12 +223,16 @@ function MicrophoneButton({
   // Small cooldown reduces playback bleed being re-captured by the microphone.
   // IMPORTANT: Only trigger auto-listen if TTS was actually playing audio,
   // not just loading. This prevents auto-listen from triggering when TTS fails.
+  const autoStartRecording = useEffectEvent(() => {
+    messagePrefixRef.current = currentMessage;
+    startRecording().catch((err) => {
+      console.error("Auto-start microphone failed:", err);
+      toast.error(t("microphoneButton.autoStartError.toast"));
+    });
+  });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cooldown timer that restarts the microphone after TTS playback ends
   useEffect(() => {
-    if (autoListenCooldownTimerRef.current) {
-      clearTimeout(autoListenCooldownTimerRef.current);
-      autoListenCooldownTimerRef.current = null;
-    }
-
+    let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
     const stoppedManually =
       manualStopCount !== lastHandledManualStopCountRef.current;
 
@@ -244,24 +248,7 @@ function MicrophoneButton({
       !isRecording &&
       !stoppedManually
     ) {
-      autoListenCooldownTimerRef.current = setTimeout(() => {
-        autoListenCooldownTimerRef.current = null;
-        if (
-          !autoListen ||
-          disabled ||
-          isRecording ||
-          isTTSPlaying ||
-          isTTSLoading ||
-          isAwaitingAutoPlaybackStart
-        ) {
-          return;
-        }
-        messagePrefixRef.current = currentMessageRef.current;
-        startRecording().catch((err) => {
-          console.error("Auto-start microphone failed:", err);
-          toast.error(t("microphoneButton.autoStartError.toast"));
-        });
-      }, 400);
+      cooldownTimer = setTimeout(autoStartRecording, 400);
     }
 
     if (stoppedManually) {
@@ -276,6 +263,9 @@ function MicrophoneButton({
       // Reset when TTS is completely done
       wasTTSActuallyPlayingRef.current = false;
     }
+    return () => {
+      if (cooldownTimer) clearTimeout(cooldownTimer);
+    };
   }, [
     isTTSPlaying,
     isTTSLoading,
@@ -283,12 +273,11 @@ function MicrophoneButton({
     autoListen,
     disabled,
     isRecording,
-    startRecording,
     manualStopCount,
-    t,
   ]);
 
   // New sessions must start with an explicit manual mic press.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the auto-listen and transcript flags that the recorder callbacks read when a new session starts
   useEffect(() => {
     if (isNewSession) {
       hasManualRecordStartRef.current = false;
@@ -296,21 +285,14 @@ function MicrophoneButton({
     }
   }, [isNewSession]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- re-enables transcript updates once the voice recorder stops
   useEffect(() => {
     if (!isRecording) {
       suppressTranscriptUpdatesRef.current = false;
     }
   }, [isRecording]);
 
-  useEffect(() => {
-    return () => {
-      if (autoListenCooldownTimerRef.current) {
-        clearTimeout(autoListenCooldownTimerRef.current);
-        autoListenCooldownTimerRef.current = null;
-      }
-    };
-  }, []);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- shows a toast for each voice recorder error
   useEffect(() => {
     if (error) {
       console.error("Voice recorder error:", error);

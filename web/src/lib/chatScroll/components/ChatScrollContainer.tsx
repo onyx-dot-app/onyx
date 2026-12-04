@@ -241,6 +241,7 @@ const ChatScrollContainer = React.memo(
 
       // Layout effect: queued rAF/observer callbacks fire after commit, so a
       // passive sync could let them scroll with a stale autoScroll flag.
+      // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- copies the latest props into refs before paint for the observer, animation frame and imperative handle callbacks that read them
       useLayoutEffect(() => {
         onScrollButtonVisibilityChangeRef.current =
           onScrollButtonVisibilityChange;
@@ -569,6 +570,7 @@ const ChatScrollContainer = React.memo(
         modeRef.current = "reading";
       }, [cancelGlide]);
 
+      // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the glide and catch-up timers and the save animation frame on unmount
       useEffect(
         () => () => {
           cancelGlide();
@@ -584,6 +586,7 @@ const ChatScrollContainer = React.memo(
       // typewriter's drain) or off.
       const followingActive = autoScroll && !pauseFollowing;
       const wasFollowingActiveRef = useRef(followingActive);
+      // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the container DOM node to the end when following resumes
       useEffect(() => {
         const resumed = followingActive && !wasFollowingActiveRef.current;
         wasFollowingActiveRef.current = followingActive;
@@ -607,11 +610,6 @@ const ChatScrollContainer = React.memo(
         scrollToBottom,
         scrollToNewTurn,
       ]);
-
-      // Re-evaluate button visibility when at-bottom state changes
-      useEffect(() => {
-        onScrollButtonVisibilityChangeRef.current?.(!isAtBottom);
-      }, [isAtBottom]);
 
       // A scroll event. A move is the user's only right after their scroll
       // input: then the position sets the mode. Any other move is layout
@@ -660,6 +658,7 @@ const ChatScrollContainer = React.memo(
       // Scroll input marks the next moves as the user's. A focus move counts:
       // the browser scrolls the focused element into view. Re-attached per
       // session: the scroll element remounts (it is keyed by sessionId).
+      // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scroll input listeners on the scroll container DOM node and window, re-added when the keyed container remounts
       useEffect(() => {
         const container = scrollContainerRef.current;
         if (!container) return;
@@ -716,7 +715,8 @@ const ChatScrollContainer = React.memo(
       // NOT characterData: firing per character thrashed auto-scroll. Text
       // that grows inside the latest turn's min-height changes no scroll
       // height, so the ResizeObserver also watches that turn's rows.
-      // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- the cleanup disconnects rowObserver, which owns every row observe.
+      // The cleanup disconnects rowObserver, which owns every row observe.
+      // oxlint-disable-next-line react-doctor/effect-needs-cleanup, anti-slop/no-unreasoned-state-sync -- mutation and resize observers on the scroll container that keep a following view at the end
       useEffect(() => {
         const container = scrollContainerRef.current;
         const contentWrapper = contentWrapperRef.current;
@@ -803,6 +803,7 @@ const ChatScrollContainer = React.memo(
       // or at the end, before paint, then show it. A layout effect: a cached
       // chat is never painted hidden or out of place. Only rows already
       // loaded count, so opening never waits on the network.
+      // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- places the scroll container DOM node at the chat's saved row or end before paint
       useLayoutEffect(() => {
         const container = scrollContainerRef.current;
         if (!container) return;
@@ -820,8 +821,10 @@ const ChatScrollContainer = React.memo(
           // previous chat must not match its record.
           placedForRef.current = null;
         }
-        // No messages yet: nothing to place, so show the view.
+        // No messages yet: nothing to place, so show the view, with no
+        // scroll button.
         if (!anchorSelector) {
+          onScrollButtonVisibilityChangeRef.current?.(false);
           setIsScrollReady(true);
           return;
         }

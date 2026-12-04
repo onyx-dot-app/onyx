@@ -1,6 +1,6 @@
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 
-import { type ComponentProps, useEffect } from "react";
+import { type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import {
   readCustomToolCall,
@@ -47,7 +47,6 @@ export function isSkillToolPacket(packet: Packet): boolean {
  *  the skill, as T3 Code titles a Claude skill call. */
 export function SkillToolRenderer({
   packets,
-  onComplete,
   children,
 }: ComponentProps<MessageRenderer<CustomToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline.skill");
@@ -56,10 +55,6 @@ export function SkillToolRenderer({
   const nameValue: unknown =
     tool?.nameArg && args ? args[tool.nameArg] : undefined;
   const name = typeof nameValue === "string" ? nameValue.trim() : "";
-
-  useEffect(() => {
-    if (isComplete) onComplete();
-  }, [isComplete, onComplete]);
 
   const kind = tool?.kind ?? "read";
   const title = (state: "running" | "done" | "failed") => {

@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useEventListener } from "@opal/hooks";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { LineItemButton, Popover, Text } from "@opal/components";
@@ -58,9 +59,12 @@ function EntryPickerPopover({
 
   const flatEntries = useMemo(() => flattenSections(sections), [sections]);
 
-  useEffect(() => {
+  // Opening or a new query highlights the first row again.
+  const [selectionFor, setSelectionFor] = useState({ open, query });
+  if (selectionFor.open !== open || selectionFor.query !== query) {
+    setSelectionFor({ open, query });
     setSelectedIndex(0);
-  }, [open, query]);
+  }
 
   // SWR may revalidate while open and shrink the row count; clamp so Enter
   // doesn't silently fall back to a different row than the one highlighted.
@@ -68,10 +72,13 @@ function EntryPickerPopover({
   const rowCount = flatEntries.length + (onManageSkills ? 1 : 0);
   const footerIndex = onManageSkills ? flatEntries.length : null;
 
-  useEffect(() => {
+  const [clampedFor, setClampedFor] = useState(rowCount);
+  if (clampedFor !== rowCount) {
+    setClampedFor(rowCount);
     setSelectedIndex((i) => (rowCount === 0 ? 0 : Math.min(i, rowCount - 1)));
-  }, [rowCount]);
+  }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the highlighted row DOM node into view
   useEffect(() => {
     if (!open) return;
     const container = scrollContainerRef.current;
@@ -82,10 +89,10 @@ function EntryPickerPopover({
     row?.scrollIntoView({ block: "nearest" });
   }, [open, selectedIndex]);
 
-  useEffect(() => {
-    if (!open) return;
-
-    function handleKeyDown(e: KeyboardEvent) {
+  useEventListener(
+    open && typeof document !== "undefined" && document,
+    "keydown",
+    (e) => {
       // An IME uses these keys to compose text.
       if (e.isComposing) return;
       if (e.key === "ArrowDown") {
@@ -111,21 +118,9 @@ function EntryPickerPopover({
         e.stopPropagation();
         onEscape();
       }
-    }
-
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [
-    open,
-    flatEntries,
-    rowCount,
-    footerIndex,
-    selectedIndex,
-    onSelect,
-    onEscape,
-    onDismiss,
-    onManageSkills,
-  ]);
+    },
+    { capture: true }
+  );
 
   if (!anchorRect) return null;
 

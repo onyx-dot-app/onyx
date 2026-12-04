@@ -110,21 +110,6 @@ export async function fetchImageGenerationConfigs(): Promise<
 }
 
 /**
- * Fetch credentials for an image generation config (for edit mode)
- */
-export async function fetchImageGenerationCredentials(
-  imageProviderId: string
-): Promise<ImageGenerationCredentials> {
-  const response = await fetch(
-    `${IMAGE_GEN_CONFIG_URL}/${imageProviderId}/credentials`
-  );
-  if (!response.ok) {
-    throw new Error("Failed to fetch credentials");
-  }
-  return response.json();
-}
-
-/**
  * Use a model on a connected LLM provider. The config reuses that provider's credentials.
  */
 export async function linkImageGenerationModel(

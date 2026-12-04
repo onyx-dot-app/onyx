@@ -5,7 +5,8 @@ import { FoldableLogo } from "@/lib/app/components";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { Text } from "@opal/components";
 import { MinimalAgent } from "@/lib/agents/types";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useIsClient } from "@opal/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
 import { SvgEyeClosed } from "@opal/icons";
@@ -24,18 +25,14 @@ export default function WelcomeMessage({
   const t = useTranslations("chat.welcome");
   const settings = useSettings();
 
-  // Use a stable default for SSR, then randomize on client after hydration
-  const [greeting, setGreeting] = useState(t("greeting.helpText"));
-
-  useEffect(() => {
-    if (settings.enterprise?.custom_greeting_message) {
-      setGreeting(settings.enterprise.custom_greeting_message);
-    } else {
-      setGreeting(
-        Math.random() < 0.5 ? t("greeting.helpText") : t("greeting.startText")
-      );
-    }
-  }, [settings.enterprise?.custom_greeting_message, t]);
+  // Server and hydration render the stable greeting; the random pick shows after hydration.
+  const isClient = useIsClient();
+  const [pickStartText] = useState(() => Math.random() < 0.5);
+  const greeting =
+    settings.enterprise?.custom_greeting_message ||
+    (isClient && pickStartText
+      ? t("greeting.startText")
+      : t("greeting.helpText"));
 
   const { incognitoEnabled } = useIncognito();
 

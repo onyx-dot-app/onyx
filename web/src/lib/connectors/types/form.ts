@@ -118,6 +118,12 @@ export interface BooleanOption extends Option {
   default?: boolean;
   /** The value the credential sets; the form uses it while the field is disabled. */
   initial?: (currentCredential: CredentialValues | null) => boolean | undefined;
+  /**
+   * The list field this switch turns to typed entries (its
+   * `plainListCondition`), with the finding that labels its picks. Turning
+   * it on swaps each picked value for its label.
+   */
+  plainListFor?: { field: string; finding: CheckFindingKey };
   /** Shows the value as two tabs with these labels instead of a checkbox. */
   tabLabels?: { true: CheckboxTabLabelKey; false: CheckboxTabLabelKey };
   /** Shows a checkbox instead of the standard switch. */

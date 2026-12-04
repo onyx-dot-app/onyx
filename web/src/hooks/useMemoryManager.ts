@@ -1,4 +1,4 @@
-import { useRef, useCallback, useEffect, useState } from "react";
+import { useRef, useCallback, useState } from "react";
 import { MemoryItem } from "@/lib/types";
 
 export interface LocalMemory {
@@ -14,20 +14,32 @@ interface UseMemoryManagerArgs {
   memories: MemoryItem[];
   onSaveMemories: (memories: MemoryItem[]) => Promise<boolean>;
   onNotify: (message: string, type: "success" | "error") => void;
+  /** Id of an empty card to start with, above the saved memories. */
+  initialEmptyMemoryId?: number;
 }
 
 export function useMemoryManager({
   memories,
   onSaveMemories,
   onNotify,
+  initialEmptyMemoryId,
 }: UseMemoryManagerArgs) {
-  const [localMemories, setLocalMemories] = useState<LocalMemory[]>([]);
+  const [localMemories, setLocalMemories] = useState<LocalMemory[]>(() =>
+    initialEmptyMemoryId === undefined
+      ? []
+      : [{ id: initialEmptyMemoryId, content: "", isNew: true }]
+  );
   const [searchQuery, setSearchQuery] = useState("");
-  const initialMemoriesRef = useRef<MemoryItem[]>([]);
+  // The memories as last saved, to skip saves that change nothing.
+  const [savedMemories, setSavedMemories] = useState<MemoryItem[]>([]);
   const isSavingRef = useRef(false);
 
   // Initialize local memories from props
-  useEffect(() => {
+  const [syncedMemories, setSyncedMemories] = useState<MemoryItem[] | null>(
+    null
+  );
+  if (syncedMemories !== memories) {
+    setSyncedMemories(memories);
     const existingMemories: LocalMemory[] = memories.map((mem, index) => ({
       id: mem.id ?? -(index + 1),
       content: mem.content,
@@ -42,8 +54,8 @@ export function useMemoryManager({
         ...existingMemories,
       ];
     });
-    initialMemoriesRef.current = memories;
-  }, [memories]);
+    setSavedMemories(memories);
+  }
 
   const canAddMemory = localMemories.length < MAX_MEMORY_COUNT;
 
@@ -69,15 +81,14 @@ export function useMemoryManager({
         .map((m) => ({ id: m.isNew ? null : m.id, content: m.content }));
 
       const memoriesChanged =
-        JSON.stringify(newMemories) !==
-        JSON.stringify(initialMemoriesRef.current);
+        JSON.stringify(newMemories) !== JSON.stringify(savedMemories);
 
       if (memoriesChanged) {
         isSavingRef.current = true;
         onSaveMemories(newMemories).then((success) => {
           isSavingRef.current = false;
           if (success) {
-            initialMemoriesRef.current = newMemories;
+            setSavedMemories(newMemories);
             onNotify("Memory saved", "success");
           } else {
             onNotify("Failed to save memory", "error");
@@ -92,7 +103,7 @@ export function useMemoryManager({
       ...prev,
     ]);
     return newId;
-  }, [localMemories, onSaveMemories, onNotify]);
+  }, [localMemories, savedMemories, onSaveMemories, onNotify]);
 
   const handleUpdateMemory = useCallback((index: number, value: string) => {
     setLocalMemories((prev) =>
@@ -138,8 +149,7 @@ export function useMemoryManager({
         .map((m) => ({ id: m.isNew ? null : m.id, content: m.content }));
 
       const memoriesChanged =
-        JSON.stringify(newMemories) !==
-        JSON.stringify(initialMemoriesRef.current);
+        JSON.stringify(newMemories) !== JSON.stringify(savedMemories);
 
       if (!memoriesChanged) return;
 
@@ -147,13 +157,13 @@ export function useMemoryManager({
       const success = await onSaveMemories(newMemories);
       isSavingRef.current = false;
       if (success) {
-        initialMemoriesRef.current = newMemories;
+        setSavedMemories(newMemories);
         onNotify("Memory saved", "success");
       } else {
         onNotify("Failed to save memory", "error");
       }
     },
-    [localMemories, onSaveMemories, onNotify]
+    [localMemories, savedMemories, onSaveMemories, onNotify]
   );
 
   const filteredMemories = localMemories

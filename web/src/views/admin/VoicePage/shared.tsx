@@ -2,9 +2,9 @@
 
 import { IconLoader } from "@opal/loaders";
 import { escapeMarkdown, markdown } from "@opal/utils";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useSettings } from "@/lib/settings/hooks";
@@ -30,10 +30,9 @@ import type {
 import {
   testVoiceProvider,
   upsertVoiceProvider,
-  fetchVoicesByType,
   deleteVoiceProvider,
 } from "@/lib/voice/svc";
-import type { ErrorResponseBody } from "@/lib/fetcher";
+import { errorHandlingFetcher, type ErrorResponseBody } from "@/lib/fetcher";
 import {
   getVoiceProviderDetail,
   resolveModelId,
@@ -105,36 +104,27 @@ export function VoiceProviderSetupModal({
 
   const isEditing = !!existingProvider;
 
-  // Non-form state: dynamic voice options
-  const [voiceOptions, setVoiceOptions] = useState<VoiceOption[]>([]);
-  const [isLoadingVoices, setIsLoadingVoices] = useState(false);
-  const [initialDefaultVoice, setInitialDefaultVoice] = useState(
-    existingProvider?.default_voice ?? ""
+  const { data: voices, isLoading: isLoadingVoices } = useSWR<
+    Array<{ id: string; name: string }>
+  >(
+    mode === "tts" ? SWR_KEYS.voicesByType(providerType) : null,
+    errorHandlingFetcher,
+    // The voice list seeds the reinitializing form, so a refetch must not reset an edit.
+    { revalidateOnFocus: false, revalidateOnReconnect: false }
   );
-
-  useEffect(() => {
-    if (mode !== "tts") return;
-
-    setIsLoadingVoices(true);
-    fetchVoicesByType(providerType)
-      .then((res) => res.json())
-      .then((data: Array<{ id: string; name: string }>) => {
-        const options = data.map((v) => ({
-          value: v.id,
-          title: v.name,
-          description: v.id,
-        }));
-        setVoiceOptions(options);
-        setInitialDefaultVoice((prev) => {
-          if (!prev) return options[0]?.value ?? "";
-          return options.some((o) => o.value === prev)
-            ? prev
-            : (options[0]?.value ?? "");
-        });
-      })
-      .catch(() => setVoiceOptions([]))
-      .finally(() => setIsLoadingVoices(false));
-  }, [mode, providerType]);
+  const voiceOptions: VoiceOption[] = (voices ?? []).map((v) => ({
+    value: v.id,
+    title: v.name,
+    description: v.id,
+  }));
+  // A saved voice the provider no longer offers falls back to its first voice.
+  const savedDefaultVoice = existingProvider?.default_voice ?? "";
+  const initialDefaultVoice =
+    voices === undefined ||
+    (savedDefaultVoice !== "" &&
+      voiceOptions.some((o) => o.value === savedDefaultVoice))
+      ? savedDefaultVoice
+      : (voiceOptions[0]?.value ?? "");
 
   const validationSchema = Yup.object().shape({
     api_key: Yup.string().required(t("setupModal.apiKey.required")),

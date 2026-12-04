@@ -19,6 +19,7 @@ export function useScrollToNewTurn(
   sending: boolean
 ): void {
   const previousRef = useRef({ sessionId, anchorSelector });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the chat scroll container DOM node to a new turn once its anchor row commits
   useEffect(() => {
     const previous = previousRef.current;
     previousRef.current = { sessionId, anchorSelector };
@@ -71,6 +72,7 @@ export function useRevealOnOpen() {
     },
     [scroll, cancelPendingReveal]
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the pending reveal timer on unmount
   useEffect(() => cancelPendingReveal, [cancelPendingReveal]);
   return { rowRef, onToggle };
 }

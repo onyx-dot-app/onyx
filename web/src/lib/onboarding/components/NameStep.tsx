@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React from "react";
+import { useFocusOnMount } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import { Card, InputTypeIn } from "@opal/components";
 import { OnboardingState, OnboardingActions } from "@/lib/onboarding/types";
@@ -21,10 +22,7 @@ const NameStep = React.memo(
     const { updateName, nextStep } = onboardingActions;
 
     // The step's only control: ready to type as soon as the step appears.
-    const inputRef = useRef<HTMLInputElement>(null);
-    useEffect(() => {
-      inputRef.current?.focus();
-    }, []);
+    const inputRef = useFocusOnMount<HTMLInputElement>();
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter" && userName && userName.trim().length > 0) {

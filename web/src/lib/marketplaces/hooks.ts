@@ -47,6 +47,7 @@ export function useMarketplaces(enabled = true) {
     }
   );
   const seen = useRef<Map<string, string> | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refreshes the plugin lists in the SWR cache when a marketplace sync lands in a fetched list
   useEffect(() => {
     if (!data) return;
     const next = new Map(

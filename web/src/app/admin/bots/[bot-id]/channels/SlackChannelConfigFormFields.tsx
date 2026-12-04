@@ -1,12 +1,11 @@
 "use client";
 
 import { useNavigation, NavLink } from "@opal/navigation";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { FieldArray, useFormikContext, ErrorMessage } from "formik";
 import { DocumentSetSummary } from "@/lib/types";
-import { toast } from "@opal/layouts";
 import {
   Label,
   SelectorFormField,
@@ -164,21 +163,6 @@ export function SlackChannelConfigFormFields({
       })),
     [nonSearchAgents]
   );
-
-  useEffect(() => {
-    const invalidSelected = values.document_sets.filter((dsId: number) =>
-      unselectableSets.some((us) => us.id === dsId)
-    );
-    if (invalidSelected.length > 0) {
-      setFieldValue(
-        "document_sets",
-        values.document_sets.filter(
-          (dsId: number) => !invalidSelected.includes(dsId)
-        )
-      );
-      toast.warning(t("form.removedDocumentSets.toast"));
-    }
-  }, [unselectableSets, values.document_sets, setFieldValue, t]);
 
   const shouldShowPrivacyAlert = useMemo(
     () => searchedSets.some((ds) => documentSetContainsPrivate(ds)),

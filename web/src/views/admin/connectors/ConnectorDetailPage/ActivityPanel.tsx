@@ -573,26 +573,44 @@ export default function ActivityPanel({
       feed(isShown("canceled"))
     ),
   };
-  // The run count each section's page was last asked at for a focus, so one page loads at a time.
-  const focusPagedAt = useRef<Partial<Record<ActivitySection, number>>>({});
   // A focus request names an index run with open failures or errors, and an errors request any open error, so each shows the level, search and connectors that list both open sections, and a focus then pages to its run.
-  const revealOpenSections = useEffectEvent(() => {
-    focusPagedAt.current = {};
-    setLevel((current) => {
-      const { sections }: LevelConfig = LEVELS[current];
-      return FOCUS_SECTIONS.every((section) => sections.includes(section))
-        ? current
-        : DEFAULT_LEVEL;
-    });
-    setSearchInput("");
-    setCcPairIds([]);
-  });
-  useEffect(() => {
-    if (focusAttemptId !== null) revealOpenSections();
-  }, [focusAttemptId, focusRequest]);
-  useEffect(() => {
-    if (errorsRequest > 0) revealOpenSections();
-  }, [errorsRequest]);
+  const [revealedFor, setRevealedFor] = useState<{
+    focusAttemptId: number | null;
+    focusRequest: number;
+    errorsRequest: number;
+  } | null>(null);
+  const [revealCount, setRevealCount] = useState(0);
+  if (
+    revealedFor === null ||
+    revealedFor.focusAttemptId !== focusAttemptId ||
+    revealedFor.focusRequest !== focusRequest ||
+    revealedFor.errorsRequest !== errorsRequest
+  ) {
+    const focusChanged =
+      revealedFor === null ||
+      revealedFor.focusAttemptId !== focusAttemptId ||
+      revealedFor.focusRequest !== focusRequest;
+    const errorsChanged =
+      revealedFor === null || revealedFor.errorsRequest !== errorsRequest;
+    setRevealedFor({ focusAttemptId, focusRequest, errorsRequest });
+    if (
+      (focusChanged && focusAttemptId !== null) ||
+      (errorsChanged && errorsRequest > 0)
+    ) {
+      setRevealCount((count) => count + 1);
+      const { sections }: LevelConfig = LEVELS[level];
+      if (!FOCUS_SECTIONS.every((section) => sections.includes(section))) {
+        setLevel(DEFAULT_LEVEL);
+      }
+      setSearchInput("");
+      setCcPairIds([]);
+    }
+  }
+  // The run count each section's page was last asked at for a focus, so one page loads at a time. Each reveal starts it over.
+  const focusPagedAt = useRef<{
+    reveal: number;
+    at: Partial<Record<ActivitySection, number>>;
+  }>({ reveal: 0, at: {} });
   const focusRevealed =
     FOCUS_SECTIONS.every(isShown) &&
     searchInput === "" &&
@@ -607,6 +625,7 @@ export default function ActivityPanel({
   const reportFocusedPair = useEffectEvent((ccPairId: number | null) =>
     links.onFocusPair?.(ccPairId)
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tells the page which pair this panel focuses, and clears it on unmount
   useEffect(() => {
     if (focusedPairId === null) return;
     reportFocusedPair(focusedPairId);
@@ -614,7 +633,11 @@ export default function ActivityPanel({
   }, [focusedPairId]);
   const { failures: openFailures, errors: openErrors } = open;
   const rangeSet = range !== null;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- pages the polled failure and error feeds until the focused run loads, then drops a chart span that hides it
   useEffect(() => {
+    if (focusPagedAt.current.reveal !== revealCount) {
+      focusPagedAt.current = { reveal: revealCount, at: {} };
+    }
     if (focusAttemptId === null || focusListed) return;
     // Pages only once the reset above shows the unnarrowed sections, or the page lands on a feed about to start over.
     if (!focusRevealed) return;
@@ -625,23 +648,26 @@ export default function ActivityPanel({
         (focusFeed) => focusFeed.loaded && !focusFeed.isLoading
       );
       if (rangeSet && settled) {
-        focusPagedAt.current = {};
+        focusPagedAt.current.at = {};
         onClearRange?.();
       }
       return;
     }
     for (const focusFeed of focusFeeds) {
       if (!focusFeed.hasMore) continue;
-      if (focusPagedAt.current[focusFeed.section] === focusFeed.runs.length) {
+      if (
+        focusPagedAt.current.at[focusFeed.section] === focusFeed.runs.length
+      ) {
         continue;
       }
-      focusPagedAt.current[focusFeed.section] = focusFeed.runs.length;
+      focusPagedAt.current.at[focusFeed.section] = focusFeed.runs.length;
       focusFeed.more();
     }
   }, [
     focusAttemptId,
     focusListed,
     focusRevealed,
+    revealCount,
     openFailures,
     openErrors,
     rangeSet,

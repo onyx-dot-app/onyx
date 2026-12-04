@@ -26,6 +26,7 @@ import usePaginatedFetch from "@/hooks/usePaginatedFetch";
 import { ErrorCallout } from "@/components/ErrorCallout";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { TaskQueueState } from "@/app/ee/admin/performance/query-history/types";
 import { withRequestId } from "@/app/ee/admin/performance/query-history/utils";
 import {
@@ -288,7 +289,7 @@ export function QueryHistoryTable({
   } = usePaginatedFetch<ChatSessionMinimal>({
     itemsPerPage: ITEMS_PER_PAGE,
     pagesPerBatch: PAGES_PER_BATCH,
-    endpoint: "/api/admin/chat-session-history",
+    batchKey: SWR_KEYS.chatSessionHistory,
     filter: filters,
   });
 

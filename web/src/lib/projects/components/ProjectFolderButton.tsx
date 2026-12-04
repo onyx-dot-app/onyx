@@ -4,9 +4,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { useTranslations } from "next-intl";
@@ -157,9 +155,14 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   const urlProjectId = appPosition.project();
   const isOpenProject =
     urlProjectId !== null ? urlProjectId === project.id : isActiveProject;
-  const [open, setOpenState] = useState(
-    () => expandedProjects.get(project.id) ?? isActiveProject
-  );
+  // A remounted row keeps its saved expansion, even when it is the active
+  // project. A new row opens when it is the active project, and saves that.
+  const [open, setOpenState] = useState(() => {
+    const saved = expandedProjects.get(project.id);
+    if (saved !== undefined) return saved;
+    if (isActiveProject) expandedProjects.set(project.id, true);
+    return isActiveProject;
+  });
   const setOpen = useCallback(
     (next: boolean | ((prev: boolean) => boolean)) =>
       setOpenState((prev) => {
@@ -175,18 +178,13 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Unfold whichever project the user moves into, so its chats are visible on
-  // arrival. Only ever opens — folding it again while still inside the project
-  // sticks, because the effect does not re-run until the active project changes.
-  // A remounted row keeps its saved expansion, even when it is the active
-  // project; only becoming active opens it.
-  const restoredRef = useRef(expandedProjects.has(project.id));
-  useEffect(() => {
-    if (restoredRef.current) {
-      restoredRef.current = false;
-      return;
-    }
+  // arrival. Only ever opens: folding it again while still inside the project
+  // sticks, because this runs only when the active project changes.
+  const [wasActiveProject, setWasActiveProject] = useState(isActiveProject);
+  if (wasActiveProject !== isActiveProject) {
+    setWasActiveProject(isActiveProject);
     if (isActiveProject) setOpen(true);
-  }, [isActiveProject, setOpen]);
+  }
 
   // Make project droppable
   const dropId = `project-${project.id}`;

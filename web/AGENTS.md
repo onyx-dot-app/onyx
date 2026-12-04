@@ -92,8 +92,6 @@ syncs with on the line above the call:
 // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- debounce timer that publishes the value after delayMs
 ```
 
-The effect baseline in `.oxlintrc.json` only warns. Remove a file once it is clean. Never add one.
-
 ## React Compiler lint
 
 Production builds run the React Compiler. `next dev` does not, so set `ENABLE_REACT_COMPILER=1`
