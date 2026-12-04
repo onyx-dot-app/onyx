@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
-from mcp.types import CallToolResult
+from mcp.types import CallToolResult, Prompt, Resource, ResourceTemplate
 from mcp.types import Tool as MCPLibTool
 from pydantic import (
     AfterValidator,
@@ -309,3 +309,13 @@ class MCPCallResult(CallToolResult):
     @property
     def has_structured_content(self) -> bool:
         return "structured_content" in self.model_fields_set
+
+
+class MCPContextListing(BaseModel):
+    """What a user can add to a chat from an MCP server."""
+
+    resources: list[Resource]
+    resource_templates: list[ResourceTemplate]
+    prompts: list[Prompt]
+    # Whether the server suggests values for prompt and template arguments.
+    completions: bool

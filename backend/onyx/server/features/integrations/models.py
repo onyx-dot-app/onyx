@@ -429,3 +429,145 @@ class IntegrationOAuthStartResponse(BaseModel):
 class IntegrationOAuthCallbackRequest(BaseModel):
     code: str
     state: str
+
+
+class MCPResourceView(BaseModel):
+    uri: str
+    name: str
+    title: str | None
+    description: str | None
+    mime_type: str | None
+    size: int | None
+
+
+class MCPTemplateVariableView(BaseModel):
+    name: str
+    # A query variable ({?page}) can be left out; a path variable cannot.
+    required: bool
+
+
+class MCPResourceTemplateView(BaseModel):
+    uri_template: str
+    name: str
+    title: str | None
+    description: str | None
+    mime_type: str | None
+    # The template's variables, in order: what the user fills in.
+    variables: list[MCPTemplateVariableView]
+
+
+class MCPPromptArgumentView(BaseModel):
+    name: str
+    title: str | None
+    description: str | None
+    required: bool
+
+
+class MCPPromptView(BaseModel):
+    name: str
+    title: str | None
+    description: str | None
+    arguments: list[MCPPromptArgumentView]
+
+
+class MCPContextView(BaseModel):
+    """What the user can add to a chat from one MCP server."""
+
+    integration_id: int
+    integration_name: str
+    resources: list[MCPResourceView]
+    resource_templates: list[MCPResourceTemplateView]
+    prompts: list[MCPPromptView]
+    # Whether the server suggests argument values.
+    completions: bool
+
+
+class MCPContextRequest(BaseModel):
+    # The agent of the chat: the user reaches the server only when a chat of
+    # this agent can use the integration.
+    persona_id: int
+
+
+class MCPResourceReadRequest(MCPContextRequest):
+    """A resource by its URI, or a template and the values of its variables."""
+
+    uri: str | None = Field(default=None, max_length=8192)
+    uri_template: str | None = Field(default=None, max_length=8192)
+    arguments: dict[str, str] = {}
+
+    @model_validator(mode="after")
+    def _one_target(self) -> "MCPResourceReadRequest":
+        if (self.uri is None) == (self.uri_template is None):
+            raise ValueError("Give either uri or uri_template.")
+        return self
+
+
+class MCPResourceContentView(BaseModel):
+    """One part of a resource: ``text``, or ``blob`` as base64."""
+
+    uri: str
+    mime_type: str | None
+    # The name the chat gives the attached file, with an extension for its
+    # type.
+    file_name: str
+    text: str | None = None
+    blob: str | None = None
+
+
+class MCPResourceReadView(BaseModel):
+    integration_id: int
+    integration_name: str
+    # The URI that was read, after template expansion.
+    uri: str
+    contents: list[MCPResourceContentView]
+
+
+class MCPPromptRequest(MCPContextRequest):
+    name: str
+    arguments: dict[str, str] = {}
+
+
+class MCPPromptMessageView(BaseModel):
+    """One content block of a prompt message. ``text`` is message text.
+    ``file`` is context to attach: ``text`` or base64 ``data``. A
+    ``resource_link`` names a resource to read by its ``uri``."""
+
+    role: Literal["user", "assistant"]
+    type: Literal["text", "file", "resource_link"]
+    text: str | None = None
+    data: str | None = None
+    uri: str | None = None
+    name: str | None = None
+    mime_type: str | None = None
+    # For a ``file``: the name of the attached file.
+    file_name: str | None = None
+
+
+class MCPPromptResultView(BaseModel):
+    integration_id: int
+    integration_name: str
+    description: str | None
+    messages: list[MCPPromptMessageView]
+
+
+class MCPCompletionRequest(MCPContextRequest):
+    """The argument of a prompt (``prompt_name``) or of a resource template
+    (``uri_template``) that the user is typing."""
+
+    prompt_name: str | None = None
+    uri_template: str | None = None
+    argument_name: str
+    value: str = Field(default="", max_length=2048)
+    # The values of the other arguments, which can narrow the suggestions.
+    context_arguments: dict[str, str] = {}
+
+    @model_validator(mode="after")
+    def _one_ref(self) -> "MCPCompletionRequest":
+        if (self.prompt_name is None) == (self.uri_template is None):
+            raise ValueError("Give either prompt_name or uri_template.")
+        return self
+
+
+class MCPCompletionView(BaseModel):
+    values: list[str]
+    has_more: bool

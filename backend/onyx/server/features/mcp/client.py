@@ -5,7 +5,7 @@ This module provides a proper MCP client that follows the JSON-RPC 2.0 specifica
 and handles connection initialization, session management, and protocol communication.
 """
 
-from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager
 from enum import Enum
 from types import TracebackType
@@ -29,13 +29,24 @@ from mcp.shared.exceptions import MCPError
 from mcp.shared.message import SessionMessage
 from mcp.types import (
     HEADER_MISMATCH,
+    METHOD_NOT_FOUND,
     REQUEST_TIMEOUT,
     CallToolRequest,
     CallToolRequestParams,
+    Completion,
+    GetPromptResult,
     Implementation,
     JSONRPCResponse,
     ListToolsResult,
     PaginatedRequestParams,
+    PaginatedResult,
+    Prompt,
+    PromptReference,
+    ReadResourceResult,
+    Resource,
+    ResourceTemplate,
+    ResourceTemplateReference,
+    ServerCapabilities,
 )
 from pydantic import BaseModel
 
@@ -50,6 +61,7 @@ from onyx.server.features.mcp.models import (
     STASHED_STRUCTURED_CONTENT_KEY,
     UNSUPPORTED_TRANSPORT_MESSAGE,
     MCPCallResult,
+    MCPContextListing,
     MCPToolListing,
 )
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
@@ -455,23 +467,25 @@ async def connect_mcp_client(
 MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
 
 
-# A server that pages its tool list longer than this is broken or hostile.
-MAX_TOOL_LIST_PAGES = 100
+# A server that pages a list longer than this is broken or hostile.
+MAX_LIST_PAGES = 100
 
 
-class MCPToolListIncomplete(Exception):
-    """The server's tool list could not be read to its end."""
+class MCPListIncomplete(Exception):
+    """The server's list could not be read to its end."""
 
 
-async def _list_all_tools(session: ClientSession) -> list[ListToolsResult]:
-    """Every page of ``tools/list``. Raises instead of returning a partial
+async def _all_pages[P: PaginatedResult](
+    fetch: Callable[[PaginatedRequestParams | None], Awaitable[P]], kind: str
+) -> list[P]:
+    """Every page of a paginated list. Raises instead of returning a partial
     list, because a sync deletes the saved tools that the list leaves out."""
-    pages: list[ListToolsResult] = []
+    pages: list[P] = []
     cursor: str | None = None
     seen_cursors: set[str] = set()
-    for _ in range(MAX_TOOL_LIST_PAGES):
-        page = await session.list_tools(
-            params=PaginatedRequestParams(cursor=cursor) if cursor is not None else None
+    for _ in range(MAX_LIST_PAGES):
+        page = await fetch(
+            PaginatedRequestParams(cursor=cursor) if cursor is not None else None
         )
         pages.append(page)
         # Only an absent cursor ends the list: a cursor is opaque, and "" is
@@ -480,13 +494,17 @@ async def _list_all_tools(session: ClientSession) -> list[ListToolsResult]:
         if cursor is None:
             return pages
         if cursor in seen_cursors:
-            raise MCPToolListIncomplete(
-                f"The server repeated the tool list cursor {cursor!r}."
+            raise MCPListIncomplete(
+                f"The server repeated the {kind} list cursor {cursor!r}."
             )
         seen_cursors.add(cursor)
-    raise MCPToolListIncomplete(
-        f"The server's tool list has more than {MAX_TOOL_LIST_PAGES} pages."
+    raise MCPListIncomplete(
+        f"The server's {kind} list has more than {MAX_LIST_PAGES} pages."
     )
+
+
+async def _list_all_tools(session: ClientSession) -> list[ListToolsResult]:
+    return await _all_pages(lambda params: session.list_tools(params=params), "tool")
 
 
 async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
@@ -546,3 +564,111 @@ def discover_mcp_tools(
                 "MCP authentication failed (401 Unauthorized). Check your authentication settings and try again.",
             ) from error
         raise
+
+
+async def _optional_pages[P: PaginatedResult](
+    fetch: Callable[[PaginatedRequestParams | None], Awaitable[P]], kind: str
+) -> list[P]:
+    """``_all_pages``, or none when the server does not have the method."""
+    try:
+        return await _all_pages(fetch, kind)
+    except MCPError as error:
+        if error.code != METHOD_NOT_FOUND:
+            raise
+        return []
+
+
+async def _list_mcp_context(session: ClientSession) -> MCPContextListing:
+    """The resources, resource templates and prompts that the server
+    advertises, each list read to its last page."""
+    capabilities = session.server_capabilities or ServerCapabilities()
+    resources: list[Resource] = []
+    templates: list[ResourceTemplate] = []
+    prompts: list[Prompt] = []
+    if capabilities.resources is not None:
+        for page in await _optional_pages(
+            lambda params: session.list_resources(params=params), "resource"
+        ):
+            resources += page.resources
+        for template_page in await _optional_pages(
+            lambda params: session.list_resource_templates(params=params),
+            "resource template",
+        ):
+            templates += template_page.resource_templates
+    if capabilities.prompts is not None:
+        for prompt_page in await _optional_pages(
+            lambda params: session.list_prompts(params=params), "prompt"
+        ):
+            prompts += prompt_page.prompts
+    return MCPContextListing(
+        resources=resources,
+        resource_templates=templates,
+        prompts=prompts,
+        completions=capabilities.completions is not None,
+    )
+
+
+def list_mcp_context(
+    server_url: str,
+    connection_headers: dict[str, str] | None = None,
+    transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
+    auth: OAuthClientProvider | None = None,
+) -> MCPContextListing:
+    return _call_mcp_client_function_sync(
+        _list_mcp_context, server_url, connection_headers, transport, auth
+    )
+
+
+def read_mcp_resource(
+    uri: str,
+    server_url: str,
+    connection_headers: dict[str, str] | None = None,
+    transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
+    auth: OAuthClientProvider | None = None,
+) -> ReadResourceResult:
+    """Read a resource by URI. The URI need not be in ``resources/list``: a
+    tool can link to a resource that the server does not list."""
+
+    async def read(session: ClientSession) -> ReadResourceResult:
+        return await session.read_resource(uri)
+
+    return _call_mcp_client_function_sync(
+        read, server_url, connection_headers, transport, auth
+    )
+
+
+def get_mcp_prompt(
+    name: str,
+    arguments: dict[str, str],
+    server_url: str,
+    connection_headers: dict[str, str] | None = None,
+    transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
+    auth: OAuthClientProvider | None = None,
+) -> GetPromptResult:
+    async def get(session: ClientSession) -> GetPromptResult:
+        return await session.get_prompt(name, arguments)
+
+    return _call_mcp_client_function_sync(
+        get, server_url, connection_headers, transport, auth
+    )
+
+
+def complete_mcp_argument(
+    ref: ResourceTemplateReference | PromptReference,
+    argument: dict[str, str],
+    context_arguments: dict[str, str],
+    server_url: str,
+    connection_headers: dict[str, str] | None = None,
+    transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
+    auth: OAuthClientProvider | None = None,
+) -> Completion:
+    """The server's suggestions for one argument of a prompt or a resource
+    template. ``argument`` holds its name and the text typed so far."""
+
+    async def complete(session: ClientSession) -> Completion:
+        result = await session.complete(ref, argument, context_arguments or None)
+        return result.completion
+
+    return _call_mcp_client_function_sync(
+        complete, server_url, connection_headers, transport, auth
+    )

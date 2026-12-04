@@ -40,6 +40,19 @@
   A down MCP server gives "Tool execution failed" with the reason. An OpenAPI
   tool says that it could not reach its server. Only that call fails; the turn
   continues.
+- **A user reads MCP resources and prompts for a message.** The member routes
+  `GET /integrations/{id}/mcp-context` and `POST .../mcp-context/{read,prompt,complete}`
+  (`integrations/mcp_context.py`) check access the way a tool call does: the
+  integration must be one that a chat of the agent uses for the user
+  (`agent_integration_ids_for_user`), enabled, and an MCP server. They call
+  with the user's own credential (`resolve_call_credentials`) through the
+  SSRF guard. Like the tool listing, a refusal does not mark the credential
+  rejected. A template URI is expanded on the server (RFC 6570); query
+  variables are optional. A URI need not be listed, so a tool's resource link
+  can be read. A list method that the server does not have counts as empty.
+  Each read is capped at 20 MB and 20 parts, after the transport reads it.
+  Action policies do not apply: resources and prompts are not actions. The
+  model has no tool to read a resource.
 - **A user in the web chat approves an MCP or OpenAPI call.** Chat reads the
   integration tables. Each action of an integration has a policy:
   Allow, Ask or Blocked, from `integrations/policy.py:resolve_action_policies`
@@ -545,7 +558,8 @@ older) when the server does not answer it. Client functions get the
 negotiated `ClientSession` and must not call `initialize()`. Read the server
 name and instructions from `session.server_info` and `session.instructions`;
 a 2026-07-28 server can leave out its name. Discovery reads every
-page of the tool list (`_list_all_tools`). A 2026-07-28
+page of the tool list (`_list_all_tools`, through `_all_pages`, which also
+reads resources, resource templates and prompts). A 2026-07-28
 tool can mirror an argument in an `Mcp-Param-*` header; the session learns
 that from a listing, so `_call_mcp_tool` lists the tools and retries once
 when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
@@ -752,7 +766,7 @@ default agent, is Blocked.
    the chatting user's credential. The server rejects a call of a tool that
    the caller's credential does not list. Discovery
    (`server/features/mcp/client.py:_list_all_tools`) reads every page of the
-   tool list, at most `MAX_TOOL_LIST_PAGES`. Only an absent `nextCursor` ends
+   tool list, at most `MAX_LIST_PAGES`. Only an absent `nextCursor` ends
    it: a cursor is opaque, and `""` is one. A failed page, a repeated cursor
    or too many pages raises, so no sync runs on a partial list.
    A 2026-07-28 server can send a `ttlMs`

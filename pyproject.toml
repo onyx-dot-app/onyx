@@ -125,6 +125,8 @@ backend = [
     "tiktoken==0.13.0",
     "timeago==1.0.16",
     "unstructured-client==0.42.6",
+    # MCP resource templates (RFC 6570); already installed through google-api-python-client.
+    "uritemplate==4.2.0",
     "zulip==0.8.2",
     "hubspot-api-client==12.0.0",
     "asana==5.0.8",

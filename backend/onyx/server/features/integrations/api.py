@@ -22,6 +22,13 @@ from onyx.integrations.connections import (
     IntegrationStatus,
     integration_status,
 )
+from onyx.integrations.mcp_context import (
+    complete_argument,
+    get_prompt,
+    list_context,
+    mcp_context_target,
+    read_resource,
+)
 from onyx.integrations.service import (
     action_grants,
     agent_catalog,
@@ -41,6 +48,13 @@ from onyx.server.features.integrations.models import (
     IntegrationEnableRequest,
     IntegrationSharesUpdate,
     IntegrationSharesView,
+    MCPCompletionRequest,
+    MCPCompletionView,
+    MCPContextView,
+    MCPPromptRequest,
+    MCPPromptResultView,
+    MCPResourceReadRequest,
+    MCPResourceReadView,
     MemberIntegration,
     MemberIntegrationDetail,
 )
@@ -108,6 +122,48 @@ def get_integration_for_member(
 ) -> MemberIntegrationDetail:
     integration = get_member_integration(user, integration_id, db_session)
     return member_detail(user, integration, db_session)
+
+
+@router.get("/{integration_id}/mcp-context")
+def get_mcp_context(
+    integration_id: int,
+    persona_id: int,
+    user: User = Depends(_member),
+) -> MCPContextView:
+    """The resources, resource templates and prompts of an MCP server, read
+    with the user's credentials."""
+    target = mcp_context_target(user, integration_id, persona_id)
+    return list_context(target)
+
+
+@router.post("/{integration_id}/mcp-context/read")
+def read_mcp_context_resource(
+    integration_id: int,
+    request: MCPResourceReadRequest,
+    user: User = Depends(_member),
+) -> MCPResourceReadView:
+    target = mcp_context_target(user, integration_id, request.persona_id)
+    return read_resource(target, request)
+
+
+@router.post("/{integration_id}/mcp-context/prompt")
+def get_mcp_context_prompt(
+    integration_id: int,
+    request: MCPPromptRequest,
+    user: User = Depends(_member),
+) -> MCPPromptResultView:
+    target = mcp_context_target(user, integration_id, request.persona_id)
+    return get_prompt(target, request)
+
+
+@router.post("/{integration_id}/mcp-context/complete")
+def complete_mcp_context_argument(
+    integration_id: int,
+    request: MCPCompletionRequest,
+    user: User = Depends(_member),
+) -> MCPCompletionView:
+    target = mcp_context_target(user, integration_id, request.persona_id)
+    return complete_argument(target, request)
 
 
 @router.put("/{integration_id}/enabled")
