@@ -84,7 +84,7 @@ test.describe("Voice Provider Disconnect", () => {
     await loginAs(page, "admin");
   });
 
-  test("should disconnect a non-active provider and return it to the Voice group", async ({
+  test("should disconnect a non-active provider and remove it from Available Providers", async ({
     page,
   }) => {
     const providers = [
@@ -94,7 +94,7 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, providers);
 
     await page.goto(VOICE_URL);
-    const openaiCard = findProviderCard(page, "Whisper & TTS");
+    const openaiCard = findProviderCard(page, "openai");
     await openaiCard.waitFor({ state: "visible", timeout: 20000 });
 
     await expectElementScreenshot(mainContainer(page), {
@@ -102,7 +102,7 @@ test.describe("Voice Provider Disconnect", () => {
     });
 
     const disconnectButton = openaiCard.getByRole("button", {
-      name: "Delete Whisper & TTS",
+      name: "Delete openai",
     });
     await openaiCard.hover();
     await expect(disconnectButton).toBeVisible();
@@ -133,7 +133,7 @@ test.describe("Voice Provider Disconnect", () => {
     // Modal shows provider name, not model name
     const confirmDialog = page.getByRole("dialog");
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
-    await expect(confirmDialog).toContainText("Disconnect Whisper & TTS");
+    await expect(confirmDialog).toContainText("Disconnect openai");
 
     await expectElementScreenshot(confirmDialog, {
       name: "voice-disconnect-non-active-modal",
@@ -144,10 +144,13 @@ test.describe("Voice Provider Disconnect", () => {
     });
     await confirmButton.click();
 
-    // OpenAI leaves Available Providers and returns to the Voice group
+    // OpenAI leaves Available Providers; its "Add Provider" card stays
+    await expect(openaiCard).toHaveCount(0, { timeout: 10000 });
     await expect(
-      openaiCard.getByRole("button", { name: "Connect" })
-    ).toBeVisible({ timeout: 10000 });
+      page
+        .getByLabel("Add OpenAI Whisper & TTS", { exact: true })
+        .getByRole("button", { name: "Connect" })
+    ).toBeVisible();
 
     await expectElementScreenshot(mainContainer(page), {
       name: "voice-disconnect-non-active-after",
@@ -165,7 +168,7 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, providers);
 
     await page.goto(VOICE_URL);
-    const openaiCard = findProviderCard(page, "Whisper & TTS");
+    const openaiCard = findProviderCard(page, "openai");
     await openaiCard.waitFor({ state: "visible", timeout: 20000 });
 
     await expectElementScreenshot(mainContainer(page), {
@@ -173,14 +176,14 @@ test.describe("Voice Provider Disconnect", () => {
     });
 
     const disconnectButton = openaiCard.getByRole("button", {
-      name: "Delete Whisper & TTS",
+      name: "Delete openai",
     });
     await openaiCard.hover();
     await disconnectButton.click();
 
     const confirmDialog = page.getByRole("dialog");
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
-    await expect(confirmDialog).toContainText("Disconnect Whisper & TTS");
+    await expect(confirmDialog).toContainText("Disconnect openai");
 
     // Should show replacement text and dropdown
     await expect(
@@ -209,7 +212,7 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, providers);
 
     await page.goto(VOICE_URL);
-    const openaiCard = findProviderCard(page, "Whisper & TTS");
+    const openaiCard = findProviderCard(page, "openai");
     await openaiCard.waitFor({ state: "visible", timeout: 20000 });
 
     await expectElementScreenshot(mainContainer(page), {
@@ -217,14 +220,14 @@ test.describe("Voice Provider Disconnect", () => {
     });
 
     const disconnectButton = openaiCard.getByRole("button", {
-      name: "Delete Whisper & TTS",
+      name: "Delete openai",
     });
     await openaiCard.hover();
     await disconnectButton.click();
 
     const confirmDialog = page.getByRole("dialog");
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
-    await expect(confirmDialog).toContainText("Disconnect Whisper & TTS");
+    await expect(confirmDialog).toContainText("Disconnect openai");
 
     // Should mention both modes
     await expect(
@@ -254,7 +257,7 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, providers);
 
     await page.goto(VOICE_URL);
-    const openaiCard = findProviderCard(page, "Whisper & TTS");
+    const openaiCard = findProviderCard(page, "openai");
     await openaiCard.waitFor({ state: "visible", timeout: 20000 });
 
     await expectElementScreenshot(mainContainer(page), {
@@ -262,14 +265,14 @@ test.describe("Voice Provider Disconnect", () => {
     });
 
     const disconnectButton = openaiCard.getByRole("button", {
-      name: "Delete Whisper & TTS",
+      name: "Delete openai",
     });
     await openaiCard.hover();
     await disconnectButton.click();
 
     const confirmDialog = page.getByRole("dialog");
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
-    await expect(confirmDialog).toContainText("Disconnect Whisper & TTS");
+    await expect(confirmDialog).toContainText("Disconnect openai");
 
     // Should show message about connecting another provider
     await expect(
@@ -293,13 +296,15 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, []);
 
     await page.goto(VOICE_URL);
-    const openaiCard = findProviderCard(page, "Whisper & TTS");
-    await openaiCard.waitFor({ state: "visible", timeout: 20000 });
-
-    const disconnectButton = openaiCard.getByRole("button", {
-      name: "Delete Whisper & TTS",
+    // Only the "Add Provider" card shows; it has no Delete button.
+    const addOpenaiCard = page.getByLabel("Add OpenAI Whisper & TTS", {
+      exact: true,
     });
-    await expect(disconnectButton).not.toBeVisible();
+    await addOpenaiCard.waitFor({ state: "visible", timeout: 20000 });
+    await expect(findProviderCard(page, "openai")).toHaveCount(0);
+    await expect(
+      addOpenaiCard.getByRole("button", { name: /^Delete/ })
+    ).toHaveCount(0);
 
     await expectElementScreenshot(mainContainer(page), {
       name: "voice-disconnect-unconfigured",

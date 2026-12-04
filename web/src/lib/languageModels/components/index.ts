@@ -7,3 +7,9 @@ export type {
   GlobalDefaultRow,
   SimpleModelSelectorProps,
 } from "@/lib/languageModels/components/SimpleModelSelector";
+export {
+  ModelsCard,
+  SelectableModelRow,
+  type ModelsCardProps,
+  type SelectableModelRowProps,
+} from "@/lib/languageModels/components/ModelsCard";

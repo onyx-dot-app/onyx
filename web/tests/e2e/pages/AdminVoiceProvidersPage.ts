@@ -25,7 +25,13 @@ export class AdminVoiceProvidersPage {
     return this.page.getByLabel(`${label} voice provider`, { exact: true });
   }
 
-  get zoomCard(): Locator {
+  /** Zoom's "Add Provider" card in the Voice group. */
+  get zoomAddCard(): Locator {
+    return this.page.getByLabel("Add Zoom Zoom Scribe", { exact: true });
+  }
+
+  /** A connected Zoom provider saved as "Zoom Scribe". */
+  get zoomConnectedCard(): Locator {
     return this.providerCard("Zoom Scribe");
   }
 
@@ -54,12 +60,12 @@ export class AdminVoiceProvidersPage {
   }
 
   async expectZoomCard(): Promise<void> {
-    await expect(this.zoomCard).toBeVisible();
-    await expect(this.zoomCard).toContainText("Zoom Scribe");
+    await expect(this.zoomAddCard).toBeVisible();
+    await expect(this.zoomAddCard).toContainText("Zoom Scribe");
   }
 
   async openZoomSetupModal(): Promise<void> {
-    await this.zoomCard.getByRole("button", { name: "Connect" }).click();
+    await this.zoomAddCard.getByRole("button", { name: "Connect" }).click();
     await expect(this.modal).toBeVisible();
     await expect(this.modal).toContainText("Connect Zoom AI Services");
     await expect(
@@ -68,8 +74,8 @@ export class AdminVoiceProvidersPage {
   }
 
   async openZoomEditModal(): Promise<void> {
-    await this.zoomCard.hover();
-    await this.zoomCard
+    await this.zoomConnectedCard.hover();
+    await this.zoomConnectedCard
       .getByRole("button", { name: "Edit Zoom Scribe" })
       .click();
     await expect(this.modal).toBeVisible();
