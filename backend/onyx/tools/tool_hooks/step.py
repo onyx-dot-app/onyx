@@ -41,7 +41,13 @@ def run_tool_hook(
     """
     event: dict[str, JsonValue] = {
         "tool": {"integration": hook.integration, "action": hook.action},
-        "arguments": arguments,
+        # The model does not choose an argument that the hook sets, so a
+        # script that keeps a value it got cannot keep the model's.
+        "arguments": {
+            name: value
+            for name, value in arguments.items()
+            if name not in hook.sets_arguments
+        },
         "headers": dict(hook.headers),
     }
     try:

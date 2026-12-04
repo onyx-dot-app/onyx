@@ -60,6 +60,12 @@ DENIED_CALL_MESSAGE = "The tool call was not approved, so it did not run."
 # What the model sees for an approved call whose tool was removed, or whose
 # parameters changed, while the call waited.
 UNAVAILABLE_CALL_MESSAGE = "This tool is no longer available, so this call did not run."
+# What the model sees for an approved call whose tool now prepares its
+# arguments, so the approved arguments are not the arguments of a run.
+CHANGED_CALL_MESSAGE = (
+    "The settings of this tool changed while the call waited for approval, so "
+    "this call did not run. Make the call again."
+)
 # What the model sees for a call that started, then waited for input or lost
 # its owner, and whose tool was removed: its effects so far are not known.
 STOPPED_CALL_MESSAGE = (
@@ -443,18 +449,37 @@ class ToolBatch:
         """The arguments that the call runs with, from the tool's
         `prepare_arguments`, or the result that replaces the call. None: the
         call runs with its own arguments."""
+        if approved:
+            # The arguments that the user saw, also when the tool lost its
+            # step while the call waited.
+            saved = self.run.executed_arguments(call)
+            if saved is not None or tool.prepare_arguments is None:
+                return saved
+            # The tool got its step while the call waited. Its arguments
+            # would not be the arguments that the user approved.
+            return ToolResult(content=CHANGED_CALL_MESSAGE, is_error=True)
         if tool.prepare_arguments is None:
             return None
-        if approved:
-            # None when the tool got its step while the call waited; the tool
-            # then prepares the arguments itself.
-            return self.run.executed_arguments(call)
         outcome = tool.prepare_arguments(
             deepcopy(call.arguments), self.run.cancellation_signal
         )
         if not isinstance(outcome, ToolResult):
             self.run.record_executed_arguments(call, outcome)
         return outcome
+
+    def _decide_prepared(
+        self, call: ToolCall, prepared: dict[str, JsonValue] | None
+    ) -> ToolOutcome | None:
+        """`decide_call` for a direct call, with its prepared arguments."""
+        if prepared is None:
+            return self.decide_call(call, None)
+        decision = self.decide_call(
+            call.model_copy(update={"arguments": deepcopy(prepared)}), None
+        )
+        if isinstance(decision, ToolResult):
+            # The call does not run, so it has no arguments of a run.
+            self.run.clear_executed_arguments(call)
+        return decision
 
     def _execute_tool(
         self,
@@ -518,12 +543,7 @@ class ToolBatch:
                 return outcome
             prepared = outcome
         if not approved and children is None and nested_answers is None:
-            decision = self.decide_call(
-                call
-                if prepared is None
-                else call.model_copy(update={"arguments": deepcopy(prepared)}),
-                None,
-            )
+            decision = self._decide_prepared(call, prepared)
             if decision is not None:
                 return decision
         cancellation_signal.check()

@@ -32,56 +32,63 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "tool_hook",
-        sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("persona_id", sa.Integer(), nullable=False),
-        sa.Column("integration_id", sa.Integer(), nullable=False),
-        sa.Column("action_key", sa.String(), nullable=False),
-        sa.Column("script", sa.Text(), nullable=False),
-        sa.Column(
-            "sets_arguments",
-            postgresql.JSONB(),
-            nullable=False,
-            server_default=sa.text("'[]'::jsonb"),
-        ),
-        sa.Column(
-            "reads_headers",
-            postgresql.JSONB(),
-            nullable=False,
-            server_default=sa.text("'[]'::jsonb"),
-        ),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=False,
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=False,
-        ),
-        sa.Column(
-            "updated_by",
-            sa.UUID(),
-            sa.ForeignKey("user.id", ondelete="SET NULL"),
-            nullable=True,
-        ),
-        sa.ForeignKeyConstraint(
-            ["persona_id", "integration_id"],
-            ["persona__integration.persona_id", "persona__integration.integration_id"],
-            ondelete="CASCADE",
-            name="fk_tool_hook_persona_integration",
-        ),
-        sa.UniqueConstraint(
-            "persona_id",
-            "integration_id",
-            "action_key",
-            name="uq_tool_hook_persona_integration_action",
-        ),
-    )
+    def create_tool_hook() -> None:
+        op.create_table(
+            "tool_hook",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column("persona_id", sa.Integer(), nullable=False),
+            sa.Column("integration_id", sa.Integer(), nullable=False),
+            sa.Column("action_key", sa.String(), nullable=False),
+            sa.Column("script", sa.Text(), nullable=False),
+            sa.Column(
+                "sets_arguments",
+                postgresql.JSONB(),
+                nullable=False,
+                server_default=sa.text("'[]'::jsonb"),
+            ),
+            sa.Column(
+                "reads_headers",
+                postgresql.JSONB(),
+                nullable=False,
+                server_default=sa.text("'[]'::jsonb"),
+            ),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.func.now(),
+                nullable=False,
+            ),
+            sa.Column(
+                "updated_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.func.now(),
+                nullable=False,
+            ),
+            sa.Column(
+                "updated_by",
+                sa.UUID(),
+                sa.ForeignKey("user.id", ondelete="SET NULL"),
+                nullable=True,
+            ),
+            sa.ForeignKeyConstraint(
+                ["persona_id", "integration_id"],
+                [
+                    "persona__integration.persona_id",
+                    "persona__integration.integration_id",
+                ],
+                ondelete="CASCADE",
+                name="fk_tool_hook_persona_integration",
+            ),
+            sa.UniqueConstraint(
+                "persona_id",
+                "integration_id",
+                "action_key",
+                name="uq_tool_hook_persona_integration_action",
+            ),
+        )
+
+    # The foreign keys lock `user` and `persona__integration`.
+    with_bounded_lock_wait(op.get_bind(), create_tool_hook, "create tool_hook")
     with_bounded_lock_wait(
         op.get_bind(),
         lambda: op.add_column(
@@ -98,4 +105,6 @@ def downgrade() -> None:
         lambda: op.drop_column("tool_call", "executed_arguments"),
         "drop tool_call.executed_arguments",
     )
-    op.drop_table("tool_hook")
+    with_bounded_lock_wait(
+        op.get_bind(), lambda: op.drop_table("tool_hook"), "drop tool_hook"
+    )

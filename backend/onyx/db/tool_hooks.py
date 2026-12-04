@@ -2,7 +2,8 @@
 
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from onyx.db.models import ChatSession, Persona__Integration, ToolHook
@@ -61,23 +62,30 @@ def upsert_tool_hook__no_commit(
 ) -> ToolHook:
     """Store the hook of the action. The agent must have a link to the
     integration."""
-    hook = db_session.scalar(
-        select(ToolHook).where(
-            ToolHook.persona_id == persona_id,
-            ToolHook.integration_id == integration_id,
-            ToolHook.action_key == action_key,
+    values = {
+        "script": definition.script,
+        "sets_arguments": definition.sets_arguments,
+        "reads_headers": definition.reads_headers,
+        "updated_by": user_id,
+    }
+    # One statement, so two saves of a new hook at the same time both succeed.
+    hook_id = db_session.scalar(
+        pg_insert(ToolHook)
+        .values(
+            persona_id=persona_id,
+            integration_id=integration_id,
+            action_key=action_key,
+            **values,
         )
+        .on_conflict_do_update(
+            constraint="uq_tool_hook_persona_integration_action",
+            set_={**values, "updated_at": func.now()},
+        )
+        .returning(ToolHook.id)
     )
+    hook = db_session.get(ToolHook, hook_id, populate_existing=True)
     if hook is None:
-        hook = ToolHook(
-            persona_id=persona_id, integration_id=integration_id, action_key=action_key
-        )
-        db_session.add(hook)
-    hook.script = definition.script
-    hook.sets_arguments = definition.sets_arguments
-    hook.reads_headers = definition.reads_headers
-    hook.updated_by = user_id
-    db_session.flush()
+        raise RuntimeError("Bug: the saved tool hook has no row")
     return hook
 
 

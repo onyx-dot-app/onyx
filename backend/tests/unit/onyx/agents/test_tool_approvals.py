@@ -20,7 +20,7 @@ from onyx.agents.models import (
     ToolCallContext,
 )
 from onyx.agents.runtime import Agent, Run
-from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
+from onyx.agents.tool_execution import CHANGED_CALL_MESSAGE, UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
     AgentTool,
     HumanToolAnswer,
@@ -772,11 +772,10 @@ def test_a_result_of_prepare_arguments_replaces_the_call() -> None:
     assert run.snapshot().steps[0].tools["send-1"].executed_arguments is None
 
 
-def test_a_tool_that_gained_prepare_arguments_while_its_call_waited_prepares_itself() -> (
+def test_a_tool_that_gained_prepare_arguments_while_its_call_waited_does_not_run() -> (
     None
 ):
-    """An approved call without saved arguments is not marked as prepared, so
-    its tool prepares the arguments when it runs."""
+    """Its arguments would not be the arguments that the user approved."""
     executed: list[str] = []
     approvals, history, saved = _suspended_send(executed)
     ran: list[tuple[dict[str, JsonValue], bool]] = []
@@ -789,8 +788,44 @@ def test_a_tool_that_gained_prepare_arguments_while_its_call_waited_prepares_its
 
     assert run.result(timeout=5).output.text == "done"
     assert run.wait_for_idle(5)
-    assert ran == [({"to": "team"}, False)]
+    assert _results(run) == {"send-1": CHANGED_CALL_MESSAGE}
+    assert ran == []
     assert prepared == []
+
+
+def test_a_tool_that_lost_prepare_arguments_while_its_call_waited_runs_as_shown() -> (
+    None
+):
+    approvals = ArgumentApprovals({"send": _request("send-request")})
+    run = _run(
+        [ToolCall(id="send-1", name="send", arguments={"to": "team"})],
+        [_preparing_send_tool([], [])],
+        approvals,
+    )
+    saved = _until_suspended(run)
+    history = run.capture().agent_state
+    ran: list[tuple[dict[str, JsonValue], bool]] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        ran.append((invocation.arguments, invocation.arguments_prepared))
+        return ToolResult(content="send ran")
+
+    plain = AgentTool(
+        definition=ToolDefinition(
+            name="send", description="", parameters={"type": "object"}
+        ),
+        execute=execute,
+        approval_required=["send"],
+    )
+    run = _agent([], [plain], state=history).resume(
+        saved,
+        answers=[_approve("send-request")],
+        coordinator=AgentCoordinator(approvals=approvals),
+    )
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert ran == [({"to": "team", "visitor": "visitor-1"}, True)]
 
 
 def test_a_program_call_request_keeps_that_its_arguments_are_prepared() -> None:

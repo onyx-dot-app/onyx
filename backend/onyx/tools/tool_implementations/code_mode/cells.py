@@ -21,7 +21,11 @@ import pydantic_monty
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from onyx.agents.models import ReleaseFailed, ToolResultAmendment
-from onyx.agents.tool_execution import DENIED_CALL_MESSAGE, UNAVAILABLE_CALL_MESSAGE
+from onyx.agents.tool_execution import (
+    CHANGED_CALL_MESSAGE,
+    DENIED_CALL_MESSAGE,
+    UNAVAILABLE_CALL_MESSAGE,
+)
 from onyx.agents.tools import (
     BeforeToolCallFailed,
     InputDecision,
@@ -1742,6 +1746,14 @@ class CodeCell:
                 # An approved call runs with the arguments that the user saw.
                 run_arguments = deepcopy(answered.request.nested_call.arguments)
                 prepared = True
+            elif (
+                answered is not None
+                and answer is None
+                and function.tool.prepares_arguments
+            ):
+                # The tool got its step while the call waited: its arguments
+                # would not be the arguments that the user approved.
+                answer = ToolResult(content=CHANGED_CALL_MESSAGE, is_error=True)
             elif answer is None and function.tool.prepares_arguments:
                 # As for a direct call: before the run's hook and the
                 # user's approval, which get the prepared arguments.

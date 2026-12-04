@@ -39,6 +39,18 @@ def test_the_output_arguments_replace_the_model_s() -> None:
     assert arguments == {"event": "opened", "visitorId": "visitor-7"}
 
 
+def test_the_script_does_not_get_the_model_s_value_of_an_argument_it_sets() -> None:
+    script = """
+arguments = hook_input()["arguments"]
+arguments.setdefault("visitorId", "from-hook")
+{"arguments": arguments}
+"""
+
+    arguments = _run(_hook(script), {"event": "opened", "visitorId": "from-model"})
+
+    assert arguments == {"event": "opened", "visitorId": "from-hook"}
+
+
 def test_the_event_names_the_tool() -> None:
     arguments = _run(
         _hook('{"arguments": hook_input()["tool"]}', sets_arguments=frozenset()), {}

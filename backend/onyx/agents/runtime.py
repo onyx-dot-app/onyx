@@ -849,6 +849,12 @@ class Run:
             record, _ = self._accepting_tool_step()
             record.tools[call.id].executed_arguments = deepcopy(arguments)
 
+    def clear_executed_arguments(self, call: ToolCall) -> None:
+        """Drop the saved arguments of a call that does not run."""
+        with self.execution_lock:
+            record, _ = self._accepting_tool_step()
+            record.tools[call.id].executed_arguments = None
+
     def executed_arguments(self, call: ToolCall) -> dict[str, JsonValue] | None:
         """A copy of the arguments saved for a call of the current step."""
         with self.execution_lock:
