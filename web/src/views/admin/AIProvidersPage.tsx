@@ -292,6 +292,9 @@ function ExistingProviderCard({
                   <Button
                     icon={SvgSettings}
                     prominence="tertiary"
+                    // Does what clicking the card does, so the card is the
+                    // tab stop.
+                    tabIndex={-1}
                     aria-label={t("providerCard.editButton.ariaLabel", {
                       provider: displayName,
                     })}
