@@ -10,10 +10,27 @@ import {
 } from "@/lib/analytics/utils";
 import {
   BaseLLMFormValues,
+  ImageModelChange,
   LlmModalsTranslator,
   TestApiKeyResult,
 } from "@/sections/modals/languageModels/utils";
-import type { ErrorResponseBody } from "@/lib/fetcher";
+
+/** The staged image model changes, as the provider save's `image_models`. */
+function imageModelsRequest(
+  changes: Record<string, ImageModelChange> | undefined
+): {
+  name: string;
+  connected: boolean;
+  custom_display_name?: string | null;
+}[] {
+  return Object.entries(changes ?? {}).map(([name, change]) => ({
+    name,
+    connected: change.connect,
+    ...(change.customDisplayName !== undefined && {
+      custom_display_name: change.customDisplayName,
+    }),
+  }));
+}
 
 // ─── Test helpers ─────────────────────────────────────────────────────────
 
@@ -133,7 +150,14 @@ export async function submitProvider<T extends BaseLLMFormValues>({
 }: SubmitProviderParams<T>): Promise<void> {
   setSubmitting(true);
 
-  const { test_model_name, api_key, name: rawName, ...rest } = values;
+  const {
+    test_model_name,
+    api_key,
+    name: rawName,
+    image_model_changes: imageModelChanges,
+    default_changes: defaultChanges,
+    ...rest
+  } = values;
   const testModelName =
     test_model_name ||
     values.model_configurations.find((m) => m.is_visible)?.name ||
@@ -177,7 +201,9 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   };
 
   // Skip test on updates where api_key is absent (credentials not changing)
+  // A provider kept only for image models has no chat model to test with.
   if (
+    testModelName !== "" &&
     (!existingLlmProvider || apiKeyForRequest !== undefined) &&
     !isEqual(finalValues, initialValues)
   ) {
@@ -202,6 +228,11 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   }
 
   // ── Create/update provider ──────────────────────────────────────────
+  // One request: the provider, its image models and the defaults it moves
+  // save in one transaction, or not at all.
+  // The backend makes it the chat default only if it can serve chat.
+  const chatDefaultCandidate =
+    shouldMarkAsDefault && testModelName !== "" ? testModelName : undefined;
   const response = await fetch(
     `${SWR_KEYS.adminLlmProviders}${
       existingLlmProvider ? "" : "?is_creation=true"
@@ -213,6 +244,9 @@ export async function submitProvider<T extends BaseLLMFormValues>({
         provider: providerName,
         ...finalValues,
         id: existingLlmProvider?.id,
+        default_changes: defaultChanges ?? {},
+        chat_default_candidate: chatDefaultCandidate,
+        image_models: imageModelsRequest(imageModelChanges),
       }),
     }
   );
@@ -225,39 +259,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     toast.error(fullErrorMsg);
     setSubmitting(false);
     return;
-  }
-
-  // ── Set as default ──────────────────────────────────────────────────
-  if (shouldMarkAsDefault && testModelName) {
-    try {
-      const newLlmProvider: LLMProviderView = await response.json();
-      if (
-        newLlmProvider?.id != null &&
-        !newLlmProvider.model_configurations.some(
-          (model) =>
-            model.name === testModelName && model.supports_chat === false
-        )
-      ) {
-        const setDefaultResponse = await fetch("/api/admin/llm/default", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            provider_id: newLlmProvider.id,
-            model_name: testModelName,
-          }),
-        });
-        if (!setDefaultResponse.ok) {
-          const err: ErrorResponseBody = await setDefaultResponse
-            .json()
-            .catch(() => ({}));
-          toast.error(err?.detail ?? t("toasts.setDefaultFailed"));
-          setSubmitting(false);
-          return;
-        }
-      }
-    } catch {
-      toast.error(t("toasts.setNewDefaultFailed"));
-    }
   }
 
   // ── Post-success ────────────────────────────────────────────────────
