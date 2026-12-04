@@ -9,7 +9,7 @@ from onyx.chat.restoration import restore_subagent
 from onyx.skills.built_in import (
     BuiltInSkillDefinition,
     BuiltInSkillRegistry,
-    SeededBuiltInProvider,
+    PlainBuiltInProvider,
 )
 from onyx.tools.constants import INTERNAL_SEARCH_TOOL_NAME, OPEN_URL_TOOL_NAME
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
@@ -49,7 +49,7 @@ def test_a_definition_holds_the_fields_onyx_honors(plugin: Path) -> None:
     (plugin / "hooks").mkdir()
     (plugin / "hooks" / "hooks.json").write_text('{"hooks": {}}')
 
-    registry = BuiltInSkillRegistry([SeededBuiltInProvider(skill_id="research")])
+    registry = BuiltInSkillRegistry([PlainBuiltInProvider(skill_id="research")])
 
     (agent,) = registry.definitions_by_skill_id["research"].agents
     assert agent.address == "onyx:research:researcher"
@@ -81,7 +81,7 @@ def test_the_registry_refuses_a_definition_it_cannot_run(
     (plugin / "agents" / "researcher.md").write_text(content)
 
     with pytest.raises(ValueError, match=error):
-        BuiltInSkillRegistry([SeededBuiltInProvider(skill_id="research")])
+        BuiltInSkillRegistry([PlainBuiltInProvider(skill_id="research")])
 
 
 def test_a_saved_agent_whose_type_is_gone_is_not_restored() -> None:
