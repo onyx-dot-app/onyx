@@ -347,7 +347,10 @@ def skill_preview_response(
             )
             instructions = strip_skill_md_frontmatter(rendered[SKILL_MD_NAME])
         else:
-            instructions = read_builtin_skill_instructions(definition)
+            # A built-in plugin previews its first skill.
+            instructions = read_builtin_skill_instructions(
+                definition, definition.skills[0].path
+            )
         return SkillPreviewResponse.from_builtin(
             skill,
             instructions_markdown=instructions,

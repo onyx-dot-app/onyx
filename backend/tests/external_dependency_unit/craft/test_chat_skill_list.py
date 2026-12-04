@@ -290,7 +290,9 @@ def test_chat_skills_follow_install_settings_and_their_names(
     assert chat[own_name].folder == f"uploads--{name}"
     shared_name = f"{other.email.split('@')[0].replace('_', '-')}:{name}"
     assert chat[shared_name].source == other.email
-    assert {skill.version_id for skill in chat.values()} == runtime
+    assert {
+        skill.version_id for skill in chat.values() if skill.built_in_skill_id is None
+    } == runtime
     published_plugin = db_session.get(Plugin, published.id)
     hidden_plugin = db_session.get(Plugin, hidden.id)
     assert published_plugin is not None and hidden_plugin is not None

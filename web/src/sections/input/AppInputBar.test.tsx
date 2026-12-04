@@ -545,7 +545,7 @@ describe("edit a sent message in the composer", () => {
       inputBarRef.current?.editMessage({
         ...edit,
         files: [],
-        mentions: [{ type: "skill", name: "onyx:deep-research" }],
+        mentions: [{ type: "skill", name: "onyx:deep-research:run" }],
       })
     );
     expect(toggleDeepResearch).toHaveBeenCalledTimes(1);
@@ -564,7 +564,7 @@ describe("edit a sent message in the composer", () => {
     act(() =>
       inputBarRef.current?.restore({
         message: "sent question",
-        mentions: [{ type: "skill", name: "onyx:deep-research" }],
+        mentions: [{ type: "skill", name: "onyx:deep-research:run" }],
         files: [],
         messageIdToResend: 5,
       })

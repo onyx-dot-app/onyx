@@ -1511,7 +1511,7 @@ test("Deep Research goes with a regeneration and stays with a rejected edit", as
   );
   expect(restoreInputBar).toHaveBeenCalledWith({
     message: "Edited question",
-    mentions: [{ type: "skill", name: "onyx:deep-research" }],
+    mentions: [{ type: "skill", name: "onyx:deep-research:run" }],
     files: [],
     messageIdToResend: 11,
   });

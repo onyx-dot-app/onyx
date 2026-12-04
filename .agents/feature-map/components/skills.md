@@ -232,7 +232,8 @@
   pptx; chats browse with the browser tools, not the browser skill).
   A chat built-in whose provider sets `needs_sandbox=False` is in every
   signed-in user's chat, with or without the sandbox tools: deep-research
-  (`onyx:deep-research`), instructions alone, available while the
+  (`onyx:deep-research:run`, a built-in in the plugin layout
+  `backend/onyx/skills/builtin/deep-research/skills/run/`), instructions alone, available while the
   `deep_research_enabled` setting is not off. So every signed-in chat has a
   catalog and the skill read tools, and the model can load deep-research
   itself when its description matches. The `@` menu hides it in multi-model
@@ -291,7 +292,7 @@
   filtered without case by a prefix of the full name or of its last `:`
   segment. A row with a source prefix also shows the source. In an incognito or multi-model
   chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
-  The input bar's Deep Research button sends the same pick as `@onyx:deep-research`:
+  The input bar's Deep Research button sends the same pick as `@onyx:deep-research:run`:
   `lib/chat/mentions.ts:requestMentions` puts it first in the request's
   `mentions`, with no tile in the text, for a send and for a queued or
   interrupting message. The web sends no `deep_research` flag. The button is

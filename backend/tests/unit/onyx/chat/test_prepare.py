@@ -738,8 +738,9 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
 
 
 _DEEP_RESEARCH_SKILL = ChatSkill(
-    name="onyx:deep-research",
-    folder="onyx--deep-research",
+    name="onyx:deep-research:run",
+    folder="onyx--deep-research--run",
+    path="skills/run",
     description="Research.",
     version_id=uuid4(),
     built_in_skill_id="deep-research",
@@ -807,7 +808,7 @@ def test_a_deep_research_pick_is_accepted_from_the_chat_skills(
     setup.admission.release()
 
     assert accept.call_args.args[1] == [_DEEP_RESEARCH_SKILL]
-    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research"]
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
     assert setup.has_chat_skills
 
 
@@ -845,8 +846,8 @@ def test_the_deep_research_option_picks_the_skill_once(
     # The question records the pick, as a send with the mention does.
     assert [
         mention.name for mention in create_message.call_args.kwargs["mentions"]
-    ] == ["onyx:deep-research"]
-    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research"]
+    ] == ["onyx:deep-research:run"]
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
     assert not setup.new_msg_req.deep_research
     # Usage records still say that the user asked for deep research.
     assert telemetry.call_args.kwargs["properties"]["deep_research"] is True
@@ -927,7 +928,7 @@ def test_a_typed_deep_research_pick_has_no_chat_mode_rule(
     )
     setup.admission.release()
 
-    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research"]
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
 
 
 def test_the_deep_research_option_runs_on_a_small_model(
@@ -945,7 +946,7 @@ def test_the_deep_research_option_runs_on_a_small_model(
     )
     setup.admission.release()
 
-    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research"]
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
     assert not setup.new_msg_req.deep_research
 
 
