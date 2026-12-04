@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { AdminLanguageModelsPage } from "@tests/e2e/pages/AdminLanguageModelsPage";
 import { AdminVoiceProvidersPage } from "@tests/e2e/pages/AdminVoiceProvidersPage";
 import { loginAs } from "@tests/e2e/utils/auth";
 import {
@@ -172,13 +172,15 @@ test.describe("Voice providers", () => {
       await route.fulfill({ status: 200, json: null });
     });
 
-    await page.goto(ADMIN_ROUTES.LLM_MODELS.path);
-    const ttsSelect = page.getByRole("combobox", {
-      name: "Text to Speech Model",
-    });
-    await expect(ttsSelect).toHaveValue("TTS-1");
-    await ttsSelect.click();
-    await page.getByRole("option", { name: /Multilingual v2/ }).click();
+    const defaultModels = new AdminLanguageModelsPage(page);
+    await defaultModels.gotoDefaultModels();
+    await expect(
+      defaultModels.defaultModelSelect("Text to Speech Model")
+    ).toHaveValue("TTS-1");
+    await defaultModels.pickDefaultModel(
+      "Text to Speech Model",
+      /Multilingual v2/
+    );
 
     await expect.poll(() => defaultChanges.length).toBe(1);
     expect(defaultChanges[0]).toEqual({

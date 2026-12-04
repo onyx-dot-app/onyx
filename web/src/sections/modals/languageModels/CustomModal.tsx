@@ -78,6 +78,8 @@ interface ModelConfigurationItemProps {
   onChange: (next: CustomModelConfiguration) => void;
   onRemove: () => void;
   canRemove: boolean;
+  /** The name or display name field gains or loses focus. */
+  onEditingChange: (editing: boolean) => void;
 }
 
 function ModelConfigurationItem({
@@ -85,6 +87,7 @@ function ModelConfigurationItem({
   onChange,
   onRemove,
   canRemove,
+  onEditingChange,
 }: ModelConfigurationItemProps) {
   const t = useTranslations("admin.languageModels.modals");
   // Keeps the hover-revealed settings visible while their popover, which is
@@ -100,11 +103,15 @@ function ModelConfigurationItem({
           placeholder={t("custom.modelRow.namePlaceholder")}
           value={model.name}
           onChange={(e) => onChange({ ...model, name: e.target.value })}
+          onFocus={() => onEditingChange(true)}
+          onBlur={() => onEditingChange(false)}
         />
         <InputTypeIn
           placeholder={t("custom.modelRow.displayNamePlaceholder")}
           value={model.display_name}
           onChange={(e) => onChange({ ...model, display_name: e.target.value })}
+          onFocus={() => onEditingChange(true)}
+          onBlur={() => onEditingChange(false)}
         />
         <InputSingleSelect
           value={model.supports_image_input ? "text-image" : "text-only"}
@@ -155,6 +162,8 @@ function ModelConfigurationItem({
 function ModelConfigurationList() {
   const t = useTranslations("admin.languageModels.modals");
   const [query, setQuery] = useState("");
+  // The row being typed in stays listed, even once its text stops matching.
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const formikProps = useFormikContext<{
     model_configurations: CustomModelConfiguration[];
   }>();
@@ -162,8 +171,10 @@ function ModelConfigurationList() {
   // Keeps each row's index, which its edits address.
   const shown = models
     .map((model, index) => ({ model, index }))
-    .filter(({ model }) =>
-      matchesModelQuery(query, model.name, model.display_name)
+    .filter(
+      ({ model, index }) =>
+        index === editingIndex ||
+        matchesModelQuery(query, model.name, model.display_name)
     );
 
   function handleChange(index: number, next: CustomModelConfiguration) {
@@ -230,6 +241,11 @@ function ModelConfigurationList() {
           onChange={(next) => handleChange(index, next)}
           onRemove={() => handleRemove(index)}
           canRemove={models.length > 1}
+          onEditingChange={(editing) =>
+            setEditingIndex((current) =>
+              editing ? index : current === index ? null : current
+            )
+          }
         />
       ))}
     </ModelsCard>

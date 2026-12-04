@@ -11,10 +11,10 @@ any chat model in Onyx can invoke the action.
 
 ## Supported Models
 
-Image models come from the LLM providers that you connected on the [AI Models](/admins/ai_models/overview)
-page (**Admin Panel → AI Models**). Onyx does not ask for an API key again.
-The settings of each provider list its recommended image models, for example GPT Image, Gemini image (Nano Banana),
-Imagen, and the Bedrock image models.
+Image models come from the LLM providers that you connected on the [AI
+Providers](/admins/ai_models/overview#ai-providers) page (**Admin Panel → AI Providers**).
+Onyx does not ask for an API key again. The settings of each provider list its recommended image models,
+for example GPT Image, Gemini image (Nano Banana), Imagen, and the Bedrock image models.
 
 <Note>
   The default image model follows the access of its LLM provider.
@@ -26,13 +26,13 @@ Imagen, and the Bedrock image models.
 
 <Steps>
   <Step title="Connect an LLM Provider">
-    Connect the provider on the **AI Models** page if it is not connected yet.
+    Connect the provider on the **AI Providers** page if it is not connected yet.
     Image generation uses the credentials of that provider. When you rotate the provider key,
     image generation uses the new key.
   </Step>
 
   <Step title="Select an Image Model">
-    On the **AI Models** page, open the settings of the provider. Under **Models**, select an image model,
+    On the **AI Providers** page, open the settings of the provider. Under **Models**, select an image model,
     then click **Update**. Image models have the **Image** tag.
     You can also select image models when you connect a new provider. If no default image model is set,
     the first model you connect becomes the default. Clear the model and click **Update** to disconnect it.
@@ -40,11 +40,12 @@ Imagen, and the Bedrock image models.
   </Step>
 
   <Step title="Set the Default Model">
-    Select the model in **Image Model** on the **AI Models** page. Only one model can be the default.
-    The provider card of the default model shows the **Default Image** tag.
+    Select the model in **Image Model** on the **Default Models** page. Only one model can be the default.
+    The card of the default model's provider shows **Image** under **Default provider for:**.
 
-    To turn image generation off, select **No Default**. Image generation stays off until you set another default,
-    or until you connect an image model. That model becomes the default.
+    To turn image generation off, select **Disable Image Generation**.
+    Image generation stays off until you set another default, or until you connect an image model.
+    That model becomes the default.
   </Step>
 </Steps>
 
