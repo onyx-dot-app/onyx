@@ -53,7 +53,7 @@ from tests.integration.mock_services.mock_llm_server.models import (
 from tests.integration.tests.mcp.conftest import ConnectedMCPServer
 
 CALL_ID = "call_interactive"
-TOOLS = ["book_table", "confirm_billing", "plan_trip", "count_slowly"]
+TOOLS = ["book_table", "confirm_billing", "plan_trip", "count_slowly", "insist"]
 NewChat = Callable[[], UUID]
 
 
@@ -320,6 +320,29 @@ def test_a_typed_message_cancels_the_form_and_reaches_the_model(
     assert result is not None
     assert "The user chose cancel; nothing was booked." in result
     assert result.endswith("wrote in the chat instead: Book Zuni instead.")
+
+
+def test_a_typed_message_ends_a_call_that_would_ask_again(
+    connected_mcp_server: ConnectedMCPServer,
+    new_chat: NewChat,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+    streaming_api: str,
+) -> None:
+    """After the user answers in the chat, a server that asks again gets no
+    new card: the call ends, and the model reads the user's message."""
+    nonce = uuid4().hex
+    _script(mock_llm, connected_mcp_server, nonce, "insist", {})
+    chat_session_id = new_chat()
+    with _http(streaming_api, admin_user) as http:
+        asked = _asked(_send(http, chat_session_id, f"Get the code. {nonce}"))
+        answered = _answer(http, asked, {"message": "I do not have one."})
+        answered.raise_for_status()
+        continued = _follow(http, chat_session_id, answered.json()["continuation"])
+        assert _stops(continued)[-1] == "finished"
+    result = _result(mock_llm, nonce)
+    assert "asked for the user's input again" in result
+    assert result.endswith("wrote in the chat instead: I do not have one.")
 
 
 def test_a_call_that_asks_again_waits_again(

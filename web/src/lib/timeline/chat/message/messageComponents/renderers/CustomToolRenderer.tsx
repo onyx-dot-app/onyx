@@ -9,6 +9,7 @@ import {
   CustomToolErrorInfo,
   CustomToolProgress,
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+  Packet,
   SectionEnd,
   ToolResultFile,
 } from "@/app/app/services/streamingModels";
@@ -63,10 +64,19 @@ function constructCustomToolState(
       p.obj.type === PacketType.SECTION_END || p.obj.type === PacketType.ERROR
   )?.obj as SectionEnd | null;
 
-  // The server's latest progress notification of a running MCP call.
+  // The server's latest progress notification of a running MCP call. A
+  // request for the user's input starts a new round of the call, so progress
+  // from before the latest request is old.
+  const progressIndex = packets.findLastIndex(
+    (p) => p.obj.type === PacketType.CUSTOM_TOOL_PROGRESS
+  );
+  // The call's question packets come in the same group as its own.
+  const callPackets: readonly Packet[] = packets;
+  const requestIndex = callPackets.findLastIndex(
+    (p) => p.obj.type === PacketType.TOOL_QUESTION_REQUEST
+  );
   const progress =
-    packets.findLast((p) => p.obj.type === PacketType.CUSTOM_TOOL_PROGRESS)
-      ?.obj ?? null;
+    progressIndex > requestIndex ? (packets[progressIndex]?.obj ?? null) : null;
 
   const toolName = toolStart?.display_name || fallbackToolName;
   const toolArgsPacket = packets.find(

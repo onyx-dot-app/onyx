@@ -96,8 +96,8 @@ _AUTH_ERROR_INDICATORS = (
 
 # How many times one call can ask the user for input before it fails.
 MAX_ELICITATION_ROUNDS = 10
-# Progress notifications closer together than this are dropped, except the
-# last one of a call.
+# Progress notifications closer together than this are dropped, except one
+# that reaches the total.
 _PROGRESS_INTERVAL_SECONDS = 0.25
 
 
@@ -306,19 +306,22 @@ class MCPTool(Tool):
                 questions, None if typed else details.answers
             ),
             request_state=continuation.request_state,
-            rounds=continuation.rounds,
+            # The user answered in the chat, so the call does not ask again:
+            # the model reads the message now.
+            rounds=MAX_ELICITATION_ROUNDS if typed else continuation.rounds,
         )
-        if typed and isinstance(outcome, ToolResult):
-            # The model reads what the user typed after the server's result.
-            note = (
-                "The user did not answer the request of "
-                f"{self._integration_name} and wrote in the chat instead: "
-                f"{details.message or ''}"
-            )
-            return outcome.model_copy(
-                update={"content": f"{outcome.content}\n\n{note}"}
-            )
-        return outcome
+        if not typed:
+            return outcome
+        if not isinstance(outcome, ToolResult):
+            # A sign-in that the server rejected waits for a reconnect.
+            return outcome
+        # The model reads what the user typed after the server's result.
+        note = (
+            "The user did not answer the request of "
+            f"{self._integration_name} and wrote in the chat instead: "
+            f"{details.message or ''}"
+        )
+        return outcome.model_copy(update={"content": f"{outcome.content}\n\n{note}"})
 
     def _ask_user(
         self,
@@ -329,13 +332,12 @@ class MCPTool(Tool):
     ) -> ToolResult | PendingToolInput:
         """Make the call wait for the user to answer the server's
         elicitations on the card."""
-        if context.ask_user is None or rounds >= MAX_ELICITATION_ROUNDS:
+        if context.ask_user is None:
+            raise ValueError("Bug: elicitation is offered only where a user can answer")
+        if rounds >= MAX_ELICITATION_ROUNDS:
             return self._error_result(
-                f"{self._integration_name} asked for the user's input more "
-                "times than Onyx allows for one call"
-                if context.ask_user is not None
-                else f"{self._integration_name} asked for the user's input, "
-                "and no user can answer"
+                f"{self._integration_name} asked for the user's input again, "
+                "and Onyx does not ask the user more times in one call"
             )
         try:
             questions = elicitation_questions(
@@ -476,8 +478,10 @@ class MCPTool(Tool):
             finally:
                 close()
             if isinstance(tool_result, MCPInputRequired):
-                outcome = MCPToolCallStatus.INPUT_REQUIRED
-                return self._ask_user(invocation, context, tool_result, rounds)
+                asked = self._ask_user(invocation, context, tool_result, rounds)
+                if isinstance(asked, PendingToolInput):
+                    outcome = MCPToolCallStatus.INPUT_REQUIRED
+                return asked
 
             call_result = program_call_result(tool_result)
             view = result_view(

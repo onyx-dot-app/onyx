@@ -102,11 +102,7 @@ export default function ToolElicitationCard({
 
   async function answer(label: string) {
     if (sending.current) return;
-    const accept = label === ELICITATION_ACCEPT_LABEL;
-    if (accept && !isLinkRequest && !valid) {
-      setTried(true);
-      return;
-    }
+    const accepted = label === ELICITATION_ACCEPT_LABEL;
     sending.current = true;
     setSubmitting(true);
     setError(null);
@@ -117,7 +113,7 @@ export default function ToolElicitationCard({
           option_labels: [label],
           user_note: null,
           content:
-            accept && item.elicitation?.request.mode === "form"
+            accepted && item.elicitation?.request.mode === "form"
               ? withoutEmpty(values.get(item.id) ?? {})
               : null,
         }))
@@ -131,7 +127,12 @@ export default function ToolElicitationCard({
     }
   }
 
-  function openLinks() {
+  /** Accepts every request: opens each link, then sends the answers. */
+  function accept() {
+    if (!isLinkRequest && !valid) {
+      setTried(true);
+      return;
+    }
     // Open inside the click, before any await, so no popup blocker stops it.
     for (const item of links) {
       const url = item.elicitation?.request.url;
@@ -224,7 +225,7 @@ export default function ToolElicitationCard({
                   prominence="primary"
                   size="sm"
                   disabled={submitting || hosts.length !== links.length}
-                  onClick={openLinks}
+                  onClick={accept}
                 >
                   {t("actions.open", { host: hosts.join(", ") })}
                 </Button>
@@ -233,7 +234,7 @@ export default function ToolElicitationCard({
                   prominence="primary"
                   size="sm"
                   disabled={submitting}
-                  onClick={() => void answer(ELICITATION_ACCEPT_LABEL)}
+                  onClick={accept}
                 >
                   {t("actions.submit")}
                 </Button>
@@ -292,7 +293,7 @@ function ElicitationRequest({
         color="text-05"
         wordWrap="wrap-anywhere"
       >
-        {question.question}
+        {request.message || question.question}
       </Text>
       {request.mode === "url" ? (
         <Section gap={1} alignItems="stretch" height="auto">

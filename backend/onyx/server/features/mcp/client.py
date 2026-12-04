@@ -21,7 +21,11 @@ from httpx2 import (
     TransportError,
 )
 from mcp import Client, ClientSession
-from mcp.client._input_required import DEFAULT_INPUT_REQUIRED_MAX_ROUNDS
+from mcp.client._input_required import (
+    _STATE_ONLY_BACKOFF_CAP_SECONDS,
+    _STATE_ONLY_BACKOFF_INITIAL_SECONDS,
+    DEFAULT_INPUT_REQUIRED_MAX_ROUNDS,
+)
 from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.session import ClientRequestContext
@@ -449,11 +453,6 @@ async def call_mcp_client_function_async(
     return await run_client_function()
 
 
-# A server that answers only with request state is asked again after these
-# waits, as the SDK does (mcp.client._input_required).
-_STATE_ONLY_BACKOFF_SECONDS = (0.05, 0.1, 0.2, 0.25)
-
-
 def _tool_call_kind(value: Any) -> Literal["input", "result"]:
     """An InputRequiredResult says so in resultType; any other answer,
     including one from a server before 2026-07-28, is the call's result."""
@@ -546,18 +545,18 @@ def _call_mcp_tool(
 
     async def call_tool(session: ClientSession) -> MCPCallResult | MCPInputRequired:
         responses, state = input_responses, request_state
-        for round_index in range(DEFAULT_INPUT_REQUIRED_MAX_ROUNDS):
+        # A server that answers only with request state is asked again after
+        # a wait that doubles to a cap, as the SDK's own driver does.
+        delay = _STATE_ONLY_BACKOFF_INITIAL_SECONDS
+        for _ in range(DEFAULT_INPUT_REQUIRED_MAX_ROUNDS):
             result = await call(session, responses, state)
             if isinstance(result, MCPCallResult):
                 return result
             if result.input_requests:
                 return _input_required(result, offer_elicitation)
             # Only request state: the server is not done yet.
-            await anyio.sleep(
-                _STATE_ONLY_BACKOFF_SECONDS[
-                    min(round_index, len(_STATE_ONLY_BACKOFF_SECONDS) - 1)
-                ]
-            )
+            await anyio.sleep(delay)
+            delay = min(delay * 2, _STATE_ONLY_BACKOFF_CAP_SECONDS)
             responses, state = None, result.request_state
         raise RuntimeError(
             "The MCP server asked to retry the call more than "

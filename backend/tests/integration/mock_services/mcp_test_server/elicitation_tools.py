@@ -141,6 +141,29 @@ def add_elicitation_tools(mcp: FastMCP) -> None:
         )
 
     @mcp.tool
+    async def insist(ctx: Context) -> str | InputRequiredResult:
+        """Ask for a code until the user gives one."""
+        if not _offers_elicitation(ctx):
+            return "This client cannot answer forms."
+        answer = _answer(ctx, "code")
+        if answer is not None and answer.action == "accept" and answer.content:
+            return f"Code {answer.content['value']} accepted."
+        return InputRequiredResult(
+            input_requests={
+                "code": ElicitRequest(
+                    params=ElicitRequestFormParams(
+                        message="Which code?",
+                        requested_schema={
+                            "type": "object",
+                            "properties": {"value": {"type": "string"}},
+                            "required": ["value"],
+                        },
+                    )
+                )
+            },
+        )
+
+    @mcp.tool
     async def count_slowly(
         steps: int, ctx: Context, delay_seconds: float = 0.3, key: str = ""
     ) -> str:

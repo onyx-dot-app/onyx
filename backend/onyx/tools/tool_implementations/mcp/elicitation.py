@@ -95,7 +95,11 @@ def elicitation_questions(
             ToolQuestion(
                 id=key,
                 header="Form" if request.mode == "form" else "Link",
-                question=request.message or f"{server_name} asks for input.",
+                # A client that does not know elicitation shows only this
+                # text, so a link request names its destination here.
+                question=(request.message or f"{server_name} asks for input.")
+                if request.mode == "form"
+                else f"{request.message}\n\n{request.url}",
                 options=[
                     ToolQuestionOption(
                         label=ACCEPT_LABEL,
