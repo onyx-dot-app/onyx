@@ -28,7 +28,7 @@ See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the 
 | Type         | Where it comes from            | What an admin can do                                                                    |
 | ------------ | ------------------------------ | --------------------------------------------------------------------------------------- |
 | **Built-in** | Shipped and maintained by Onyx | Preview its instructions and identify missing dependencies. Built-ins are not editable. |
-| **Custom**   | Created by an admin or user    | Edit, share, set installation policy, manage files, enable or disable, transfer ownership, or delete. |
+| **Custom**   | Created by an admin or user    | Edit, share, set installation policy, manage files, transfer ownership, or uninstall. |
 
 New custom Skills start private unless you configure access during creation or import. Share Skills with people, groups,
 or the organization when others should use them.
@@ -339,8 +339,8 @@ A Skill has at most one pending request. A newer request replaces the older one.
 | **Groups**          | Members of selected groups can use and preview the Skill. | Members can also modify and manage the Skill.                                            |
 | **Organization**    | Everyone can use and preview the Skill.                   | Not available. Give **Can edit** to specific people or groups.                           |
 
-Users with **Can edit** can change instructions and files, update sharing within their permissions,
-and enable or disable the Skill. They can delete a private Skill.
+Users with **Can edit** can change instructions and files and update sharing within their permissions.
+They can uninstall a private Skill, which deletes it.
 Only a user with the organization-wide `manage:plugins` permission can delete a published Skill.
 
 A save on a published Skill does not reach the organization at once.
@@ -465,14 +465,13 @@ Open a custom Skill to manage its lifecycle:
 
 | Action                 | Effect                                                                                                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| **Edit details**       | Updates the name, description, or Markdown instructions and rewrites `SKILL.md` in the stored bundle.                              |
+| **Edit**               | Updates the name, description, or Markdown instructions and rewrites `SKILL.md` in the stored bundle.                              |
 | **Add files**          | Adds files, folders, or unpacked ZIP contents. A file at an existing path replaces the stored file.                              |
 | **Remove files**       | Removes a supporting file from the bundle. `SKILL.md` cannot be removed.                                                          |
 | **Replace content**    | Uploading content with `SKILL.md` replaces the name, description, instructions, and complete bundle after confirmation.           |
-| **Disable**            | Prevents agents from using the Skill without deleting its configuration or sharing.                                                |
-| **Edit sharing**       | Changes who can use or edit the Skill and how it is installed.                                                                     |
+| **Share**              | Changes who can use or edit the Skill and how it is installed.                                                                     |
 | **Transfer ownership** | Assigns responsibility to another active standard user.                                                                            |
-| **Delete**             | Permanently removes the Skill and its stored bundle.                                                                               |
+| **Uninstall**          | Permanently removes the Skill and its stored bundle.                                                                               |
 
 A chat loads a Skill when it uses it. A turn already in progress may have loaded the previous instructions,
 so validate important changes in a new chat before announcing them.
@@ -539,7 +538,8 @@ Onyx reports invalid bundles separately.
 </Accordion>
 
 <Accordion title="Users cannot find a shared Skill">
-  Confirm that the Skill is enabled and that the user or one of their groups has **Can use** or **Can edit** access.
+  Confirm that the Skill is installed for the user.
+  Confirm that the user or one of their groups has **Can use** or **Can edit** access.
   If it was shared during an active chat, start a new chat and check the **@** menu again.
   For a published Skill with no installation policy of its own, check **Default Access** on **Admin Panel → Skills**.
   With **Not available**, only the author and the people and groups it is shared with see it.
