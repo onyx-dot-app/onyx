@@ -41,6 +41,8 @@ export interface VoiceOption {
 
 /** Formik form values for the voice provider setup modal. */
 export interface VoiceFormValues {
+  /** The display name; empty takes the provider type's next free name. */
+  name: string;
   api_key: string;
   api_secret: string;
   target_uri: string;

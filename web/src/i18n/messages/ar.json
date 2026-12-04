@@ -9224,17 +9224,10 @@
           "label": "اللغة المنطوقة",
           "required": "اللغة المنطوقة مطلوبة"
         },
-        "sttModel": {
-          "label": "نموذج تحويل الكلام إلى نص"
-        },
         "targetUri": {
           "description": "الصق نقطة النهاية الظاهرة في [بوابة Azure (المفاتيح ونقطة النهاية)]({portalUrl}). يستخرج {appName} منطقة الكلام من هذا العنوان. أمثلة: `https://westus.api.cognitive.microsoft.com/` أو `https://westus.tts.speech.microsoft.com/`.",
           "label": "عنوان URI الهدف",
           "required": "عنوان URI الهدف مطلوب"
-        },
-        "ttsModel": {
-          "description": "سيستخدم {appName} هذا النموذج افتراضيًا لتحويل النص إلى كلام.",
-          "label": "النموذج الافتراضي"
         },
         "updateButton": {
           "label": "تحديث"
@@ -9246,7 +9239,14 @@
           "placeholder": "اختر صوتًا أو أدخل معرّف صوت"
         },
         "models": {
-          "label": "النماذج"
+          "label": "النماذج",
+          "description": "اختر النموذج الذي يستخدمه هذا المزوّد لكل اتجاه."
+        },
+        "name": {
+          "taken": "يوجد بالفعل مزود صوت بهذا الاسم."
+        },
+        "submitButton": {
+          "noModelsTooltip": "اختر نموذجًا واحدًا على الأقل."
         }
       },
       "unexpectedError": {

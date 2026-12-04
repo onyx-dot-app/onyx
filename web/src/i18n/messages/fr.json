@@ -9224,17 +9224,10 @@
           "label": "Langue parlée",
           "required": "La langue parlée est obligatoire"
         },
-        "sttModel": {
-          "label": "Modèle de reconnaissance vocale"
-        },
         "targetUri": {
           "description": "Collez le point de terminaison affiché dans le [portail Azure (Keys and Endpoint)]({portalUrl}). {appName} en extrait la région de service vocal. Exemples : `https://westus.api.cognitive.microsoft.com/` ou `https://westus.tts.speech.microsoft.com/`.",
           "label": "URI cible",
           "required": "L'URI cible est obligatoire"
-        },
-        "ttsModel": {
-          "description": "Ce modèle sera utilisé par défaut par {appName} pour la synthèse vocale.",
-          "label": "Modèle par défaut"
         },
         "updateButton": {
           "label": "Mettre à jour"
@@ -9246,7 +9239,14 @@
           "placeholder": "Sélectionnez une voix ou saisissez un ID de voix"
         },
         "models": {
-          "label": "Modèles"
+          "label": "Modèles",
+          "description": "Choisissez le modèle que ce fournisseur utilise dans chaque sens."
+        },
+        "name": {
+          "taken": "Un fournisseur vocal portant ce nom existe déjà."
+        },
+        "submitButton": {
+          "noModelsTooltip": "Sélectionnez au moins un modèle."
         }
       },
       "unexpectedError": {

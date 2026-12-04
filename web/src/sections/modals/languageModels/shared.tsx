@@ -24,7 +24,7 @@ import {
 } from "@/sections/modals/languageModels/defaults";
 import { cn, countryCodeToFlag } from "@opal/utils";
 import { markdown } from "@opal/utils";
-import { Hoverable, Interactive } from "@opal/core";
+import { Hoverable } from "@opal/core";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useAgents } from "@/lib/agents/hooks";
@@ -33,7 +33,6 @@ import type {
   LLMProviderView,
   ModelConfiguration,
 } from "@/lib/languageModels/types";
-import { InputCheckbox } from "@opal/components";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import { InputTypeIn } from "@opal/components";
 import { InputSingleComboBox } from "@opal/components";
@@ -85,10 +84,11 @@ import {
   useDefaultRoleBadges,
   type ModelRoleName,
 } from "@/lib/badges/components";
+import { useCapabilityBadge } from "@/lib/languageModels/capabilities";
 import {
-  CapabilityTags,
-  useCapabilityBadge,
-} from "@/lib/languageModels/capabilities";
+  ModelsCard,
+  SelectableModelRow,
+} from "@/lib/languageModels/components";
 import { ContentAction } from "@opal/layouts";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import useUsers from "@/hooks/useUsers";
@@ -611,16 +611,8 @@ interface ModelRowProps {
 }
 
 /**
- * A single selectable model row.
- *
- * The row is a clickable `<div role="button">` rather than a real `<button>`,
- * because it hosts real action buttons (rename, settings, set as default) and
- * a `<button>` inside a `<button>` is invalid HTML that triggers a React
- * hydration error.
- *
- * This mirrors `LineItemButton`'s internals (Stateful → Container →
- * ContentAction) but with a typeless `Interactive.Container`, which renders a
- * `<div>` instead of a `<button>`.
+ * One chat model: its capabilities, default roles, rename and settings, on
+ * the shared `SelectableModelRow`.
  */
 function ModelRow({
   model,
@@ -655,108 +647,41 @@ function ModelRow({
       : []),
   ];
   const roleBadges = useDefaultRoleBadges(defaultRoles);
-  const isSelected = model.is_visible;
-  const toggleVisibility = () => onToggleVisibility(!model.is_visible);
-  // A click that blurs and commits an inline rename reaches the row after the
-  // edit input unmounts, so the input's presence is sampled at pointerdown.
-  const renamingAtPointerDown = useRef(false);
-  // The row is clickable, but it also hosts real buttons (rename, settings).
-  // Their clicks, including ones the browser synthesizes from Enter, must not
-  // toggle the model.
-  const toggleFromRow = (e: React.MouseEvent) => {
-    if (renamingAtPointerDown.current) return;
-    const interactive = (e.target as HTMLElement).closest(
-      // The checkbox toggles through its own onCheckedChange.
-      'button, input, textarea, [contenteditable="true"], [role="checkbox"]'
-    );
-    if (interactive) return;
-    toggleVisibility();
-  };
-
   return (
-    <Hoverable.Root
-      group="model-row"
+    <SelectableModelRow
+      checked={model.is_visible}
+      onCheckedChange={onToggleVisibility}
+      title={displayName}
+      description={description}
+      badge={roleBadges}
+      tags={modelTypeBadges}
+      hoverGroup="model-row"
       interaction={settingsOpen ? "hover" : "rest"}
-      data-model-name={model.name}
-    >
-      <Interactive.Stateful
-        variant="select-heavy"
-        state={isSelected ? "selected" : "empty"}
-        onPointerDownCapture={(e: React.PointerEvent) => {
-          // Scoped to the title row: the checkbox also owns a hidden input.
-          renamingAtPointerDown.current =
-            e.currentTarget.querySelector(".opal-content-title-row input") !=
-            null;
-        }}
-        onClick={toggleFromRow}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e: React.KeyboardEvent) => {
-          // Only the row itself. React bubbles events from portaled
-          // children too, so a key inside the settings popover would
-          // otherwise toggle the model.
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            toggleVisibility();
-          }
-        }}
-      >
-        <Interactive.Container width="full" size="fit" rounding={3}>
-          <OpalSection
-            alignItems="stretch"
-            height="auto"
-            padding={1.5}
-            gap={0.5}
-          >
-            <ContentAction
-              font="main-ui-action"
-              color="interactive"
-              icon={() => (
-                <InputCheckbox
-                  checked={isSelected}
-                  onCheckedChange={toggleVisibility}
+      rightChildren={
+        <OpalSection
+          flexDirection="row"
+          width="fit"
+          height="auto"
+          alignItems="start"
+          gap={1}
+        >
+          <Hoverable.Item group="model-row" variant="appear-on-hover">
+            <OpalSection flexDirection="row" width="fit" height="auto" gap={1}>
+              {model.supports_chat !== false && (
+                <ModelSettingsPopover
+                  model={model}
+                  onChange={onSettingsChange}
+                  onOpenChange={setSettingsOpen}
                 />
               )}
-              title={displayName}
-              description={description}
-              badge={roleBadges}
-              rightChildren={
-                <OpalSection
-                  flexDirection="row"
-                  width="fit"
-                  height="auto"
-                  alignItems="start"
-                  gap={1}
-                >
-                  <Hoverable.Item group="model-row" variant="appear-on-hover">
-                    <OpalSection
-                      flexDirection="row"
-                      width="fit"
-                      height="auto"
-                      gap={1}
-                    >
-                      {model.supports_chat !== false && (
-                        <ModelSettingsPopover
-                          model={model}
-                          onChange={onSettingsChange}
-                          onOpenChange={setSettingsOpen}
-                        />
-                      )}
-                    </OpalSection>
-                  </Hoverable.Item>
-                </OpalSection>
-              }
-              editable
-              editTooltip={t("models.row.renameButton.tooltip")}
-              onTitleChange={(newTitle) => onRename(newTitle || null)}
-              padding={0}
-            />
-            <CapabilityTags badges={modelTypeBadges} />
-          </OpalSection>
-        </Interactive.Container>
-      </Interactive.Stateful>
-    </Hoverable.Root>
+            </OpalSection>
+          </Hoverable.Item>
+        </OpalSection>
+      }
+      onRename={onRename}
+      renameTooltip={t("models.row.renameButton.tooltip")}
+      modelName={model.name}
+    />
   );
 }
 
@@ -783,77 +708,20 @@ function ImageModelRow({
   const t = useTranslations("admin.languageModels.modals");
   const imageBadge = useCapabilityBadge("image");
   const roleBadges = useDefaultRoleBadges(defaultRoles);
-  const toggle = () => onToggle(!checked);
-  // A click that blurs and commits an inline rename reaches the row after the
-  // edit input unmounts, so the input's presence is sampled at pointerdown.
-  const renamingAtPointerDown = useRef(false);
-  // The rename button's clicks must not toggle the model.
-  const toggleFromRow = (e: React.MouseEvent) => {
-    if (renamingAtPointerDown.current) return;
-    const interactive = (e.target as HTMLElement).closest(
-      // The checkbox toggles through its own onCheckedChange.
-      'button, input, textarea, [contenteditable="true"], [role="checkbox"]'
-    );
-    if (interactive) return;
-    toggle();
-  };
 
   return (
-    <Hoverable.Root group="image-model-row" data-model-name={model.name}>
-      <Interactive.Stateful
-        variant="select-heavy"
-        state={checked ? "selected" : "empty"}
-        onPointerDownCapture={(e: React.PointerEvent) => {
-          renamingAtPointerDown.current =
-            e.currentTarget.querySelector(".opal-content-title-row input") !=
-            null;
-        }}
-        onClick={toggleFromRow}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e: React.KeyboardEvent) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            toggle();
-          }
-        }}
-      >
-        <Interactive.Container width="full" size="fit" rounding={3}>
-          <OpalSection
-            alignItems="stretch"
-            height="auto"
-            padding={1.5}
-            gap={0.5}
-          >
-            <ContentAction
-              font="main-ui-action"
-              color="interactive"
-              icon={() => (
-                <InputCheckbox checked={checked} onCheckedChange={toggle} />
-              )}
-              title={title}
-              description={title === model.name ? undefined : model.name}
-              badge={roleBadges}
-              rightChildren={
-                <OpalSection
-                  flexDirection="row"
-                  width="fit"
-                  height="auto"
-                  alignItems="start"
-                  gap={1}
-                ></OpalSection>
-              }
-              editable
-              editTooltip={t("models.row.renameButton.tooltip")}
-              onTitleChange={(newTitle) => onRename(newTitle || null)}
-              padding={0}
-            />
-            <CapabilityTags badges={[imageBadge]} />
-          </OpalSection>
-        </Interactive.Container>
-      </Interactive.Stateful>
-    </Hoverable.Root>
+    <SelectableModelRow
+      checked={checked}
+      onCheckedChange={onToggle}
+      title={title}
+      description={title === model.name ? undefined : model.name}
+      badge={roleBadges}
+      tags={[imageBadge]}
+      hoverGroup="image-model-row"
+      onRename={onRename}
+      renameTooltip={t("models.row.renameButton.tooltip")}
+      modelName={model.name}
+    />
   );
 }
 
@@ -1077,156 +945,150 @@ export function ModelSelectionField({
 
   return (
     <>
-      <Card color="background-tint-00" border="none" padding={2}>
-        <Section gap={2} alignItems="stretch">
-          <InputHorizontal
-            title={t("models.field.title")}
-            description={t("models.field.description")}
-            center
-          >
-            <Section flexDirection="row" gap={0}>
-              <Button
-                disabled={!hasAnyModel}
-                prominence="tertiary"
-                size="md"
-                onClick={handleToggleSelectAll}
-              >
-                {allSelected
-                  ? t("models.deselectAllButton.label")
-                  : t("models.selectAllButton.label")}
-              </Button>
-              {onRefetch && <RefetchButton onRefetch={onRefetch} />}
-            </Section>
-          </InputHorizontal>
-
-          {hasAnyModel && (
-            <InputTypeIn
-              icon="search"
-              clearButton
-              placeholder={t("models.search.placeholder")}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          )}
-
-          {!hasAnyModel ? (
-            <EmptyMessageCard
-              title={emptyMessage ?? t("models.empty.title")}
-              padding={2}
-            />
-          ) : (
-            // The shadows span the card's full width; the rows keep the
-            // card's inset inside the scroll area.
-            <ShadowDiv
-              containerClassName="-mx-2"
-              className="max-h-[32rem] px-2"
-              variant={{ top: "shadow", bottom: "mask" }}
+      <ModelsCard
+        title={t("models.field.title")}
+        description={t("models.field.description")}
+        actions={
+          <Section flexDirection="row" gap={0}>
+            <Button
+              disabled={!hasAnyModel}
+              prominence="tertiary"
+              size="md"
+              onClick={handleToggleSelectAll}
             >
-              <Section gap={1} alignItems="stretch" height="auto">
-                {(() => {
-                  const { order } = layout ?? sortedLayout(models);
-                  const byName = new Map(models.map((m) => [m.name, m]));
-                  const ordered = order.flatMap(
-                    (name) => byName.get(name) ?? []
-                  );
-                  // Models added since the last re-sort, e.g. a custom model.
-                  const known = new Set(order);
-                  const added = models.filter((m) => !known.has(m.name));
-                  const shownModels = [...ordered, ...added].filter((m) =>
-                    matchesModelQuery(query, m.name, resolveDisplayName(m))
-                  );
-                  const shownImageModels = imageModels.filter((m) =>
-                    matchesModelQuery(query, m.name, m.display_name)
-                  );
-                  return (
-                    <>
-                      {shownModels.map((model) => (
-                        <ModelRow
-                          key={model.name}
-                          model={model}
-                          onToggleVisibility={(visible) =>
-                            setVisibility(model.name, visible)
-                          }
-                          onRename={(value) =>
-                            setCustomDisplayName(model.name, value)
-                          }
-                          onSettingsChange={(patch) =>
-                            setModelSettings(model.name, patch)
-                          }
-                          defaultRoles={rolesOf(model.name, false)}
-                        />
-                      ))}
-                      <ImageModelRows models={shownImageModels} />
-                      {shownModels.length === 0 &&
-                        shownImageModels.length === 0 && (
-                          <EmptyMessageCard
-                            title={t("models.search.empty")}
-                            padding={2}
-                          />
-                        )}
-                    </>
-                  );
-                })()}
-              </Section>
-            </ShadowDiv>
-          )}
+              {allSelected
+                ? t("models.deselectAllButton.label")
+                : t("models.selectAllButton.label")}
+            </Button>
+            {onRefetch && <RefetchButton onRefetch={onRefetch} />}
+          </Section>
+        }
+      >
+        {hasAnyModel && (
+          <InputTypeIn
+            icon="search"
+            clearButton
+            placeholder={t("models.search.placeholder")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
 
-          {onAddModel && (
-            <Section flexDirection="row" gap={2}>
-              <div className="flex-1">
-                <InputTypeIn
-                  placeholder={t("models.addModelInput.placeholder")}
-                  value={newModelName}
-                  onChange={(e) => setNewModelName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && newModelName.trim()) {
-                      e.preventDefault();
-                      const trimmed = newModelName.trim();
-                      if (!models.some((m) => m.name === trimmed)) {
-                        addModel?.(trimmed);
-                        setNewModelName("");
-                      }
+        {!hasAnyModel ? (
+          <EmptyMessageCard
+            title={emptyMessage ?? t("models.empty.title")}
+            padding={2}
+          />
+        ) : (
+          // The shadows span the card's full width; the rows keep the
+          // card's inset inside the scroll area.
+          <ShadowDiv
+            containerClassName="-mx-2"
+            className="max-h-[32rem] px-2"
+            variant={{ top: "shadow", bottom: "mask" }}
+          >
+            <Section gap={1} alignItems="stretch" height="auto">
+              {(() => {
+                const { order } = layout ?? sortedLayout(models);
+                const byName = new Map(models.map((m) => [m.name, m]));
+                const ordered = order.flatMap((name) => byName.get(name) ?? []);
+                // Models added since the last re-sort, e.g. a custom model.
+                const known = new Set(order);
+                const added = models.filter((m) => !known.has(m.name));
+                const shownModels = [...ordered, ...added].filter((m) =>
+                  matchesModelQuery(query, m.name, resolveDisplayName(m))
+                );
+                const shownImageModels = imageModels.filter((m) =>
+                  matchesModelQuery(query, m.name, m.display_name)
+                );
+                return (
+                  <>
+                    {shownModels.map((model) => (
+                      <ModelRow
+                        key={model.name}
+                        model={model}
+                        onToggleVisibility={(visible) =>
+                          setVisibility(model.name, visible)
+                        }
+                        onRename={(value) =>
+                          setCustomDisplayName(model.name, value)
+                        }
+                        onSettingsChange={(patch) =>
+                          setModelSettings(model.name, patch)
+                        }
+                        defaultRoles={rolesOf(model.name, false)}
+                      />
+                    ))}
+                    <ImageModelRows models={shownImageModels} />
+                    {shownModels.length === 0 &&
+                      shownImageModels.length === 0 && (
+                        <EmptyMessageCard
+                          title={t("models.search.empty")}
+                          padding={2}
+                        />
+                      )}
+                  </>
+                );
+              })()}
+            </Section>
+          </ShadowDiv>
+        )}
+
+        {onAddModel && (
+          <Section flexDirection="row" gap={2}>
+            <div className="flex-1">
+              <InputTypeIn
+                placeholder={t("models.addModelInput.placeholder")}
+                value={newModelName}
+                onChange={(e) => setNewModelName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newModelName.trim()) {
+                    e.preventDefault();
+                    const trimmed = newModelName.trim();
+                    if (!models.some((m) => m.name === trimmed)) {
+                      addModel?.(trimmed);
+                      setNewModelName("");
                     }
-                  }}
-                />
-              </div>
-              <Button
-                prominence="secondary"
-                icon={SvgPlusCircle}
-                type="button"
-                disabled={
-                  !newModelName.trim() ||
-                  models.some((m) => m.name === newModelName.trim())
-                }
-                onClick={() => {
-                  const trimmed = newModelName.trim();
-                  if (trimmed && !models.some((m) => m.name === trimmed)) {
-                    addModel?.(trimmed);
-                    setNewModelName("");
                   }
                 }}
-              >
-                {t("models.addModelButton.label")}
-              </Button>
-            </Section>
-          )}
-
-          {shouldShowAutoUpdateToggle && (
-            <InputHorizontal
-              title={t("models.autoUpdate.title")}
-              description={t("models.autoUpdate.description")}
-              withLabel
-            >
-              <InputSwitch
-                checked={formikProps.values.is_auto_mode}
-                onCheckedChange={(checked) =>
-                  formikProps.setFieldValue("is_auto_mode", checked)
-                }
               />
-            </InputHorizontal>
-          )}
-        </Section>
-      </Card>
+            </div>
+            <Button
+              prominence="secondary"
+              icon={SvgPlusCircle}
+              type="button"
+              disabled={
+                !newModelName.trim() ||
+                models.some((m) => m.name === newModelName.trim())
+              }
+              onClick={() => {
+                const trimmed = newModelName.trim();
+                if (trimmed && !models.some((m) => m.name === trimmed)) {
+                  addModel?.(trimmed);
+                  setNewModelName("");
+                }
+              }}
+            >
+              {t("models.addModelButton.label")}
+            </Button>
+          </Section>
+        )}
+
+        {shouldShowAutoUpdateToggle && (
+          <InputHorizontal
+            title={t("models.autoUpdate.title")}
+            description={t("models.autoUpdate.description")}
+            withLabel
+          >
+            <InputSwitch
+              checked={formikProps.values.is_auto_mode}
+              onCheckedChange={(checked) =>
+                formikProps.setFieldValue("is_auto_mode", checked)
+              }
+            />
+          </InputHorizontal>
+        )}
+      </ModelsCard>
     </>
   );
 }

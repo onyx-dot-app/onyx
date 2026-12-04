@@ -317,6 +317,8 @@ function ExistingVoiceProviderCard({
   const setupModal = useCreateModal();
   const disconnectModal = useCreateModal();
   const detail = getVoiceProvider(provider.provider_type);
+  // Several providers of one type can be connected, so each shows its name.
+  const displayName = provider.name || detail.productName;
 
   return (
     <>
@@ -333,7 +335,7 @@ function ExistingVoiceProviderCard({
         <VoiceDisconnectModal
           disconnectTarget={{
             providerId: provider.id,
-            providerLabel: detail.productName,
+            providerLabel: displayName,
             providerType: provider.provider_type,
           }}
           hasAlternatives={hasAlternatives}
@@ -350,7 +352,7 @@ function ExistingVoiceProviderCard({
           padding={2}
           rounding={4}
           aria-label={tVoice("providerCard.ariaLabel", {
-            provider: detail.productName,
+            provider: displayName,
           })}
           data-provider-card=""
           onClick={() => setupModal.toggle(true)}
@@ -358,7 +360,7 @@ function ExistingVoiceProviderCard({
           <ContentAction
             font="main-ui-action"
             icon={detail.icon}
-            title={detail.productName}
+            title={displayName}
             description={detail.companyName}
             descriptionMaxLines={1}
             titleMaxLines={1}
@@ -374,7 +376,7 @@ function ExistingVoiceProviderCard({
                     icon={SvgTrash}
                     prominence="tertiary"
                     aria-label={t("providerCard.deleteButton.ariaLabel", {
-                      provider: detail.productName,
+                      provider: displayName,
                     })}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -386,7 +388,7 @@ function ExistingVoiceProviderCard({
                   icon={SvgSettings}
                   prominence="tertiary"
                   aria-label={t("providerCard.editButton.ariaLabel", {
-                    provider: detail.productName,
+                    provider: displayName,
                   })}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -408,7 +410,6 @@ interface NewVoiceProviderCardProps {
 
 function NewVoiceProviderCard({ providerType }: NewVoiceProviderCardProps) {
   const t = useTranslations("admin.languageModels");
-  const tVoice = useTranslations("admin.voice");
   const setupModal = useCreateModal();
   const detail = getVoiceProvider(providerType);
 
@@ -417,8 +418,10 @@ function NewVoiceProviderCard({ providerType }: NewVoiceProviderCardProps) {
       state="empty"
       padding={2}
       rounding={4}
-      aria-label={tVoice("providerCard.ariaLabel", {
-        provider: detail.productName,
+      // As the other "Add Provider" cards: company and product.
+      aria-label={t("newProviderCard.ariaLabel", {
+        company: detail.companyName,
+        product: detail.productName,
       })}
       data-provider-card=""
       onClick={() => setupModal.toggle(true)}
@@ -720,24 +723,23 @@ export default function AIProvidersPage() {
     }))
     .filter((group) => group.providerNames.length > 0 || group.includeCustom);
   // A voice provider matches on its label.
-  function matchesVoiceQuery(providerType: string): boolean {
+  // A voice provider matches on its product, its company, or its saved name.
+  function matchesVoiceQuery(providerType: string, savedName = ""): boolean {
+    const { productName, companyName } = getVoiceProvider(providerType);
     return (
       query === "" ||
-      [
-        getVoiceProvider(providerType).productName,
-        getVoiceProvider(providerType).companyName,
-      ].some((name) => name.toLowerCase().includes(query))
+      [productName, companyName, savedName].some((name) =>
+        name.toLowerCase().includes(query)
+      )
     );
   }
   const connectedVoiceProviders = voiceProviders.filter((p) => !!p.api_key);
   const visibleVoiceProviders = connectedVoiceProviders.filter((p) =>
-    matchesVoiceQuery(p.provider_type)
+    matchesVoiceQuery(p.provider_type, p.name)
   );
-  // One provider per type: a connected type leaves the Voice group.
-  const visibleNewVoiceTypes = VOICE_PROVIDER_TYPES.filter(
-    (type) =>
-      !connectedVoiceProviders.some((p) => p.provider_type === type) &&
-      matchesVoiceQuery(type)
+  // As with LLM providers, a type stays addable after one is connected.
+  const visibleNewVoiceTypes = VOICE_PROVIDER_TYPES.filter((type) =>
+    matchesVoiceQuery(type)
   );
   const hasNoProviders =
     sortedProviders.length === 0 && connectedVoiceProviders.length === 0;
