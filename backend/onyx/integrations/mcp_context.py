@@ -147,8 +147,7 @@ def call_mcp_server[R](
     call: Callable[[str, dict[str, str], MCPTransport, OAuthClientProvider | None], R],
 ) -> R:
     """Run one client function against the target; each failure becomes an
-    OnyxError. A sign-in that the server refuses gets Needs reconnect, as in
-    a tool call."""
+    OnyxError. It writes nothing, so a GET route can use it."""
     try:
         return call(
             target.server_url,
@@ -164,19 +163,6 @@ def call_mcp_server[R](
             target.integration_id,
             error,
         )
-        rejected_token_fingerprint = (
-            error.rejected_token_fingerprint
-            if isinstance(error, MCPReauthenticationRequired)
-            else None
-        )
-        if has_unauthorized_response(error) or rejected_token_fingerprint is not None:
-            try:
-                mark_credential_rejected(
-                    target.credentials,
-                    rejected_token_fingerprint=rejected_token_fingerprint,
-                )
-            except Exception:
-                logger.exception("Could not record rejected MCP credentials")
         if has_auth_rejection_response(error) or isinstance(
             error, MCPReauthenticationRequired
         ):
@@ -206,6 +192,34 @@ def call_mcp_server[R](
             code or OnyxErrorCode.BAD_GATEWAY,
             f"{target.integration_name} returned an error: {error}",
         ) from error
+
+
+def call_mcp_server_for_user[R](
+    target: MCPContextTarget,
+    call: Callable[[str, dict[str, str], MCPTransport, OAuthClientProvider | None], R],
+) -> R:
+    """``call_mcp_server`` for a read that the user asked for: a sign-in that
+    the server refuses gets Needs reconnect, as in a tool call."""
+    try:
+        return call_mcp_server(target, call)
+    except OnyxError as error:
+        cause = error.__cause__
+        rejected_token_fingerprint = (
+            cause.rejected_token_fingerprint
+            if isinstance(cause, MCPReauthenticationRequired)
+            else None
+        )
+        if cause is not None and (
+            has_unauthorized_response(cause) or rejected_token_fingerprint is not None
+        ):
+            try:
+                mark_credential_rejected(
+                    target.credentials,
+                    rejected_token_fingerprint=rejected_token_fingerprint,
+                )
+            except Exception:
+                logger.exception("Could not record rejected MCP credentials")
+        raise
 
 
 def list_context(target: MCPContextTarget) -> MCPContextView:
@@ -332,7 +346,7 @@ def read_resource(
         uri = request.uri
     else:
         raise RuntimeError("Bug: the request validator requires a target")
-    result = call_mcp_server(
+    result = call_mcp_server_for_user(
         target,
         lambda url, headers, transport, auth: read_mcp_resource(
             uri, url, headers, transport, auth
@@ -377,7 +391,7 @@ def read_resource(
 def get_prompt(
     target: MCPContextTarget, request: MCPPromptRequest
 ) -> MCPPromptResultView:
-    result = call_mcp_server(
+    result = call_mcp_server_for_user(
         target,
         lambda url, headers, transport, auth: get_mcp_prompt(
             request.name, request.arguments, url, headers, transport, auth
@@ -460,7 +474,7 @@ def complete_argument(
         if request.prompt_name is not None
         else ResourceTemplateReference(uri=request.uri_template or "")
     )
-    completion = call_mcp_server(
+    completion = call_mcp_server_for_user(
         target,
         lambda url, headers, transport, auth: complete_mcp_argument(
             ref,
