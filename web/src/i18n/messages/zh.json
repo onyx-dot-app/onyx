@@ -12150,6 +12150,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} 失败"
+        },
+        "progress": {
+          "ofTotal": "{progress} / {total}",
+          "count": "已完成 {progress}"
         }
       },
       "customToolAuth": {
@@ -12935,6 +12939,34 @@
         },
         "stopButton": {
           "tooltip": "停止播放"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server} 请求输入信息",
+          "link": "{server} 请求您打开一个链接"
+        },
+        "form": {
+          "noSecrets": "请勿在此表单中输入密码、API 密钥或其他机密信息。"
+        },
+        "link": {
+          "destination": "该链接将打开此页面："
+        },
+        "actions": {
+          "cancel": "取消",
+          "decline": "拒绝",
+          "submit": "提交",
+          "open": "打开 {host}"
+        },
+        "field": {
+          "required": "请填写此字段。",
+          "min": "请输入 {limit} 或更大的值。",
+          "max": "请输入 {limit} 或更小的值。",
+          "minLength": "请至少输入 {limit} 个字符。",
+          "maxLength": "最多输入 {limit} 个字符。",
+          "choose": "选择一个选项",
+          "datePlaceholder": "YYYY-MM-DD",
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
         }
       }
     },

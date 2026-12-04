@@ -4,8 +4,13 @@
  */
 import {
   ConnectTarget,
+  ElicitationField,
+  ElicitationFormValues,
+  ElicitationSchema,
+  ElicitationValue,
   Packet,
   PacketType,
+  ToolQuestion,
   ToolQuestionAnswer,
   ToolQuestionRequest,
   ToolQuestionResolved,
@@ -78,6 +83,113 @@ export function connectTarget(
   return request.questions.length === 1
     ? (request.questions[0]?.connect ?? null)
     : null;
+}
+
+// The labels of an MCP elicitation's three actions. Mirrors
+// `backend/onyx/tools/tool_implementations/mcp/elicitation.py`.
+export const ELICITATION_ACCEPT_LABEL = "Accept";
+export const ELICITATION_DECLINE_LABEL = "Decline";
+export const ELICITATION_CANCEL_LABEL = "Cancel";
+
+/** The questions of an MCP server's elicitation request, or null for any
+ * other request. */
+export function elicitationQuestions(
+  request: ToolQuestionRequest
+): ToolQuestion[] | null {
+  return request.questions.length > 0 &&
+    request.questions.every((question) => question.elicitation)
+    ? request.questions
+    : null;
+}
+
+/** The values a form starts with: each field's default, when the server
+ * gives one of the field's type. */
+export function initialFormValues(
+  schema: ElicitationSchema
+): ElicitationFormValues {
+  const values: ElicitationFormValues = {};
+  for (const [name, field] of Object.entries(schema.properties)) {
+    const value = field.default;
+    if (
+      (field.type === "string" && typeof value === "string") ||
+      ((field.type === "number" || field.type === "integer") &&
+        typeof value === "number") ||
+      (field.type === "boolean" && typeof value === "boolean") ||
+      (field.type === "array" &&
+        Array.isArray(value) &&
+        value.every((item) => typeof item === "string"))
+    ) {
+      values[name] = value;
+    } else if (field.type === "boolean") {
+      values[name] = false;
+    }
+  }
+  return values;
+}
+
+/** The choices of an enum field or a multi-select field, as value and title. */
+export function fieldChoices(
+  field: ElicitationField
+): { value: string; title: string }[] {
+  const source = field.type === "array" ? field.items : field;
+  if (!source) return [];
+  const titled = "oneOf" in source ? source.oneOf : undefined;
+  const anyOf = "anyOf" in source ? source.anyOf : undefined;
+  const options = titled ?? anyOf;
+  if (options)
+    return options.map((option) => ({
+      value: option.const,
+      title: option.title ?? option.const,
+    }));
+  const names = "enumNames" in source ? source.enumNames : undefined;
+  return (source.enum ?? []).map((value, index) => ({
+    value,
+    title: names?.[index] ?? value,
+  }));
+}
+
+/** Why a field's value is not valid, as a message key and its arguments, or
+ * null. The server checks the whole schema again. */
+export function fieldProblem(
+  field: ElicitationField,
+  value: ElicitationValue | undefined,
+  required: boolean
+):
+  | { key: "required" }
+  | { key: "min" | "max" | "minLength" | "maxLength"; limit: number }
+  | null {
+  const empty =
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0);
+  if (empty) return required ? { key: "required" } : null;
+  if (typeof value === "number") {
+    if (field.minimum !== undefined && value < field.minimum)
+      return { key: "min", limit: field.minimum };
+    if (field.maximum !== undefined && value > field.maximum)
+      return { key: "max", limit: field.maximum };
+  }
+  if (typeof value === "string") {
+    if (field.minLength !== undefined && value.length < field.minLength)
+      return { key: "minLength", limit: field.minLength };
+    if (field.maxLength !== undefined && value.length > field.maxLength)
+      return { key: "maxLength", limit: field.maxLength };
+  }
+  return null;
+}
+
+/** The host of a link that a server asks the user to open, or null for a
+ * link that is not web. */
+export function linkHost(url: string | null | undefined): string | null {
+  try {
+    const parsed = new URL(url ?? "");
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+      ? parsed.host
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Whether a connect request's answers say that the user connected. */

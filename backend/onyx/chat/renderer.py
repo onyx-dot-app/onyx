@@ -45,6 +45,7 @@ from onyx.llm.models import (
     ToolCallStartEvent,
     ToolResultFields,
 )
+from onyx.server.features.mcp.models import MCPCallProgress
 from onyx.server.features.sandbox.models import (
     ExecOutputDelta as SandboxOutputDelta,
 )
@@ -1027,6 +1028,18 @@ class ToolRenderer:
     ) -> list[packets.Packet]:
         """Render result details; content already rendered is skipped."""
         objects: list[packets.PacketObj] = []
+        if isinstance(details, MCPCallProgress):
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.CustomToolProgress(
+                        tool_name=self.call.name,
+                        progress=details.progress,
+                        total=details.total,
+                        message=details.message,
+                    ),
+                )
+            ]
         if isinstance(details, CommandApprovalRequest):
             self._open_command_approvals[details.approval_id] = None
             return [

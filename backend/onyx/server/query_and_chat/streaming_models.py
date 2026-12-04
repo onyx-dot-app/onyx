@@ -68,6 +68,7 @@ class StreamingType(Enum):
     CUSTOM_TOOL_START = "custom_tool_start"
     CUSTOM_TOOL_ARGS = "custom_tool_args"
     CUSTOM_TOOL_DELTA = "custom_tool_delta"
+    CUSTOM_TOOL_PROGRESS = "custom_tool_progress"
     TOOL_APPROVAL_REQUEST = "tool_approval_request"
     TOOL_APPROVAL_RESOLVED = "tool_approval_resolved"
     TOOL_QUESTION_REQUEST = "tool_question_request"
@@ -350,6 +351,17 @@ class CustomToolDelta(BaseObj):
     # For file-based responses like image/csv
     file_ids: list[str] | None = None
     error: CustomToolErrorInfo | None = None
+
+
+# A progress notification of a running MCP tool call. `total` is None when the
+# server does not know the end; each packet replaces the last.
+class CustomToolProgress(BaseObj):
+    type: Literal["custom_tool_progress"] = StreamingType.CUSTOM_TOOL_PROGRESS.value
+
+    tool_name: str
+    progress: float
+    total: float | None = None
+    message: str | None = None
 
 
 class ToolCallArgumentDelta(BaseObj):
@@ -690,6 +702,7 @@ PacketObj = Union[
     CustomToolStart,
     CustomToolArgs,
     CustomToolDelta,
+    CustomToolProgress,
     ToolApprovalRequest,
     ToolApprovalResolved,
     ToolQuestionRequest,

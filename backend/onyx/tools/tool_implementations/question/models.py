@@ -4,9 +4,10 @@ the same questions, which the card shows and the row saves."""
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
+from onyx.server.features.mcp.models import MCPElicitation
 
 MAX_QUESTIONS_BYTES = 8 * 1024
 MAX_QUESTION_HEADER_CHARS = 12
@@ -30,6 +31,19 @@ class ConnectTarget(BaseModel):
     name: str
 
 
+class ElicitationTarget(BaseModel):
+    """The MCP server that asks the user for input during a tool call, and
+    what it asks (tool_questions.py:elicitation_questions)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    integration_id: int
+    server_name: str
+    # The server's key for the request in its input-required result.
+    key: str
+    request: MCPElicitation
+
+
 class ToolQuestion(BaseModel):
     """One question as the card shows it and the row saves it, whatever
     shape asked it. Each shape limits its questions within these bounds. `id`
@@ -46,6 +60,9 @@ class ToolQuestion(BaseModel):
     # Set on the one question of a connect request (tool_questions.py): its
     # card connects this integration, and the options are the two outcomes.
     connect: ConnectTarget | None = None
+    # Set on each question of an MCP server's elicitation request: its card
+    # shows the server's form or URL, and the options are the three actions.
+    elicitation: ElicitationTarget | None = None
 
 
 class ToolQuestionAnswer(BaseModel):
@@ -57,6 +74,8 @@ class ToolQuestionAnswer(BaseModel):
     question_id: str
     option_labels: list[str] = Field(default_factory=list)
     user_note: str | None = None
+    # The form values of an accepted MCP form elicitation.
+    content: dict[str, JsonValue] | None = None
 
 
 class QuestionToolDetails(BaseModel):

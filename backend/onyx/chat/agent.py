@@ -38,7 +38,7 @@ from onyx.chat.prompt_utils import (
     callable_tools,
     prepare_prompt,
 )
-from onyx.chat.tool_questions import open_connect_request
+from onyx.chat.tool_questions import ask_user, open_connect_request
 from onyx.chat.tool_results import (
     merged_chat_files,
     tool_result_parts,
@@ -100,6 +100,7 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_TOOL_NAMES,
 )
+from onyx.tools.tool_implementations.question.models import ToolQuestion
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_SHAPES,
@@ -330,11 +331,20 @@ class ChatFeature(AgentFeature):
         # A call can wait for the user to connect an integration where the
         # agent can ask the user a question (ToolContext.ask_to_connect).
         self._ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = None
+        self._ask_user: (
+            Callable[[str, str, list[ToolQuestion]], PendingToolInput] | None
+        ) = None
         if question_tool is not None and not is_subagent:
             asks = question_tool(QUESTION_SHAPES[tool_family])
             self.application_tools = [*self.application_tools, asks]
             self._ask_to_connect = partial(
                 open_connect_request,
+                tenant_id=asks.tenant_id,
+                chat_session_id=asks.chat_session_id,
+                response_id=asks.response_id,
+            )
+            self._ask_user = partial(
+                ask_user,
                 tenant_id=asks.tenant_id,
                 chat_session_id=asks.chat_session_id,
                 response_id=asks.response_id,
@@ -579,6 +589,7 @@ class ChatFeature(AgentFeature):
             else None,
             shows_command_approvals=self.shows_command_approvals,
             ask_to_connect=self._ask_to_connect,
+            ask_user=self._ask_user,
         )
 
     def _prepare_step(self, state: StepInput) -> PreparedStep:

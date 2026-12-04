@@ -384,9 +384,14 @@ def _waits_on_user(request: PendingToolInput) -> bool:
 
 def _is_connect_request(request: PendingToolInput) -> bool:
     """A question that the server wrote to ask the user to connect an
-    integration (tool_questions.py:open_connect_request). Only such a
-    question carries what it shows."""
-    return _is_question(request) and request.display_arguments is not None
+    integration (tool_questions.py:open_connect_request). Such a question
+    carries what it shows; so does an MCP elicitation, whose answer
+    continues its call."""
+    return (
+        _is_question(request)
+        and request.display_arguments is not None
+        and request.continuation is None
+    )
 
 
 def _saved_answers(

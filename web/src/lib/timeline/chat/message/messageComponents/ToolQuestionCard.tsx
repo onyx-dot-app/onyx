@@ -19,10 +19,12 @@ import { fetchErrorDetail } from "@/lib/fetcher";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
 import {
   connectTarget,
+  elicitationQuestions,
   type ToolQuestionCall,
   type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
 import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
+import ToolElicitationCard from "@/lib/timeline/chat/message/messageComponents/ToolElicitationCard";
 
 interface ToolQuestionCardProps {
   question: ToolQuestionCall;
@@ -503,10 +505,15 @@ function QuestionRecord({ questions, status }: QuestionRecordProps) {
   );
 }
 
-/** A question call's card: the connect card for a connect request, else the
- * agent's questions. */
+/** A question call's card: the connect card for a connect request, the
+ * server's form or link for an MCP elicitation while it waits, else the
+ * agent's questions. An ended elicitation shows its record like questions. */
 function ToolRequestCard({ question }: ToolQuestionCardProps) {
   const target = connectTarget(question.request);
+  const elicitation = elicitationQuestions(question.request);
+  if (elicitation && question.status.kind === "pending") {
+    return <ToolElicitationCard question={question} questions={elicitation} />;
+  }
   return target ? (
     <ToolConnectCard question={question} target={target} />
   ) : (

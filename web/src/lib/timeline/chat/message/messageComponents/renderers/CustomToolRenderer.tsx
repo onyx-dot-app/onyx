@@ -7,6 +7,7 @@ import {
   CustomToolArgs,
   CustomToolDelta,
   CustomToolErrorInfo,
+  CustomToolProgress,
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   SectionEnd,
 } from "@/app/app/services/streamingModels";
@@ -15,7 +16,13 @@ import {
   RenderType,
 } from "@/lib/timeline/chat/message/messageComponents/types";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
-import { Button, CodePanel, ShadowDiv, Text } from "@opal/components";
+import {
+  Button,
+  CodePanel,
+  ProgressBar,
+  ShadowDiv,
+  Text,
+} from "@opal/components";
 import { Section } from "@opal/layouts";
 import { downloadFile } from "@/lib/download";
 import { openExternalLink } from "@/lib/search/utils";
@@ -54,6 +61,11 @@ function constructCustomToolState(
     (p) =>
       p.obj.type === PacketType.SECTION_END || p.obj.type === PacketType.ERROR
   )?.obj as SectionEnd | null;
+
+  // The server's latest progress notification of a running MCP call.
+  const progress =
+    packets.findLast((p) => p.obj.type === PacketType.CUSTOM_TOOL_PROGRESS)
+      ?.obj ?? null;
 
   const toolName = toolStart?.display_name || fallbackToolName;
   const toolArgsPacket = packets.find(
@@ -103,7 +115,39 @@ function constructCustomToolState(
     isRunning,
     isComplete,
     notRun,
+    progress:
+      progress?.type === PacketType.CUSTOM_TOOL_PROGRESS ? progress : null,
   };
+}
+
+interface ToolProgressProps {
+  progress: CustomToolProgress;
+}
+
+/** The server's progress of a running call: a bar when it knows the total,
+ * and its message, or the count. */
+function ToolProgress({ progress }: ToolProgressProps) {
+  const t = useTranslations("chat.messages.customTool");
+  const total = progress.total ?? null;
+  const label =
+    progress.message ||
+    (total !== null
+      ? t("progress.ofTotal", { progress: progress.progress, total })
+      : t("progress.count", { progress: progress.progress }));
+  return (
+    <Section alignItems="stretch" gap={1} height="fit">
+      {total !== null && <ProgressBar value={progress.progress} max={total} />}
+      <Text
+        as="p"
+        font="secondary-body"
+        color="text-03"
+        wordWrap="wrap-anywhere"
+        aria-live="polite"
+      >
+        {label}
+      </Text>
+    </Section>
+  );
 }
 
 interface ToolFieldsProps {
@@ -162,6 +206,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     isRunning,
     isComplete,
     notRun,
+    progress,
   } = constructCustomToolState(packets, t("customTool.fallbackName.label"));
   const toolFailed = responseType === CUSTOM_TOOL_ERROR_RESPONSE_TYPE;
   const fromMcp = qualifiedName !== undefined && isMcpToolName(qualifiedName);
@@ -284,7 +329,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       // One panel: the request, then the response (waiting, files, JSON,
       // text or the tool's error), each under its own title row. Nothing to
       // open until the request or a response arrives.
-      showArgs || error || hasFiles || showData ? (
+      showArgs || error || hasFiles || showData || (isRunning && progress) ? (
         <CodePanel>
           {showArgs && (
             <>
@@ -373,6 +418,10 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
                 ) : (
                   <CodePanel.Output>{String(data)}</CodePanel.Output>
                 )
+              ) : isRunning && progress ? (
+                <CodePanel.Content>
+                  <ToolProgress progress={progress} />
+                </CodePanel.Content>
               ) : (
                 // The response is still awaited.
                 <CodePanel.Output loading />
@@ -397,6 +446,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       error,
       toolFailed,
       isRunning,
+      progress,
       t,
     ]
   );

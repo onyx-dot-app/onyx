@@ -12150,6 +12150,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} が失敗しました"
+        },
+        "progress": {
+          "ofTotal": "{progress} / {total}",
+          "count": "{progress} 完了"
         }
       },
       "customToolAuth": {
@@ -12935,6 +12939,34 @@
         },
         "stopButton": {
           "tooltip": "再生を停止"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server} が入力を求めています",
+          "link": "{server} がリンクを開くよう求めています"
+        },
+        "form": {
+          "noSecrets": "このフォームにパスワード、API キー、その他の秘密情報を入力しないでください。"
+        },
+        "link": {
+          "destination": "リンク先のページ:"
+        },
+        "actions": {
+          "cancel": "キャンセル",
+          "decline": "拒否",
+          "submit": "送信",
+          "open": "{host} を開く"
+        },
+        "field": {
+          "required": "この項目を入力してください。",
+          "min": "{limit} 以上を入力してください。",
+          "max": "{limit} 以下を入力してください。",
+          "minLength": "{limit} 文字以上を入力してください。",
+          "maxLength": "{limit} 文字以内で入力してください。",
+          "choose": "オプションを選択",
+          "datePlaceholder": "YYYY-MM-DD",
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
         }
       }
     },

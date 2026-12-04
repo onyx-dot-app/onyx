@@ -4,8 +4,9 @@ from enum import Enum
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
+from mcp.types import ElicitRequestFormParams, ElicitRequestParams
 from mcp.types import Tool as MCPLibTool
-from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, Field, JsonValue
 
 from onyx.db.enums import (
     MCPAuthenticationPerformer,
@@ -275,3 +276,49 @@ class MCPToolListing(BaseModel):
     instructions: str | None
     # The public `ttlMs` cache hint of `tools/list`, in seconds.
     refresh_ttl_seconds: int | None = None
+
+
+class MCPElicitation(BaseModel):
+    """What a server asks the user during a tool call (2026-07-28
+    elicitation): a form to fill in, or a URL to open."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["form", "url"]
+    message: str
+    # The form's restricted JSON Schema: an object of primitive properties.
+    requested_schema: dict[str, JsonValue] | None = None
+    url: str | None = None
+    elicitation_id: str | None = None
+
+    @classmethod
+    def from_params(cls, params: ElicitRequestParams) -> "MCPElicitation":
+        if isinstance(params, ElicitRequestFormParams):
+            return cls(
+                mode="form",
+                message=params.message,
+                requested_schema=params.requested_schema,
+            )
+        return cls(
+            mode="url",
+            message=params.message,
+            url=params.url,
+            elicitation_id=params.elicitation_id,
+        )
+
+
+class MCPInputRequired(BaseModel):
+    """A tool call that waits for the user: the server's elicitations by
+    their keys, and the state that continues the call."""
+
+    elicitations: dict[str, MCPElicitation]
+    request_state: str | None = None
+
+
+class MCPCallProgress(BaseModel):
+    """A progress notification of a running tool call."""
+
+    type: Literal["mcp_call_progress"] = "mcp_call_progress"
+    progress: float
+    total: float | None = None
+    message: str | None = None

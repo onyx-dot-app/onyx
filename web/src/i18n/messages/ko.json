@@ -12150,6 +12150,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} 실패"
+        },
+        "progress": {
+          "ofTotal": "{progress} / {total}",
+          "count": "{progress} 완료"
         }
       },
       "customToolAuth": {
@@ -12935,6 +12939,34 @@
         },
         "stopButton": {
           "tooltip": "재생 중지"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server}에서 입력을 요청합니다",
+          "link": "{server}에서 링크를 열도록 요청합니다"
+        },
+        "form": {
+          "noSecrets": "이 양식에 비밀번호, API 키 또는 기타 비밀 정보를 입력하지 마세요."
+        },
+        "link": {
+          "destination": "링크가 여는 페이지:"
+        },
+        "actions": {
+          "cancel": "취소",
+          "decline": "거절",
+          "submit": "제출",
+          "open": "{host} 열기"
+        },
+        "field": {
+          "required": "이 필드를 입력하세요.",
+          "min": "{limit} 이상을 입력하세요.",
+          "max": "{limit} 이하를 입력하세요.",
+          "minLength": "{limit}자 이상 입력하세요.",
+          "maxLength": "{limit}자 이하로 입력하세요.",
+          "choose": "옵션 선택",
+          "datePlaceholder": "YYYY-MM-DD",
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
         }
       }
     },

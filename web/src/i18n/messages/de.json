@@ -12150,6 +12150,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} fehlgeschlagen"
+        },
+        "progress": {
+          "ofTotal": "{progress} von {total}",
+          "count": "{progress} erledigt"
         }
       },
       "customToolAuth": {
@@ -12935,6 +12939,34 @@
         },
         "stopButton": {
           "tooltip": "Wiedergabe stoppen"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server} bittet um Eingaben",
+          "link": "{server} bittet Sie, einen Link zu öffnen"
+        },
+        "form": {
+          "noSecrets": "Geben Sie in diesem Formular keine Passwörter, API-Schlüssel oder anderen Geheimnisse ein."
+        },
+        "link": {
+          "destination": "Der Link öffnet diese Seite:"
+        },
+        "actions": {
+          "cancel": "Abbrechen",
+          "decline": "Ablehnen",
+          "submit": "Senden",
+          "open": "{host} öffnen"
+        },
+        "field": {
+          "required": "Füllen Sie dieses Feld aus.",
+          "min": "Geben Sie {limit} oder mehr ein.",
+          "max": "Geben Sie {limit} oder weniger ein.",
+          "minLength": "Geben Sie mindestens {limit} Zeichen ein.",
+          "maxLength": "Geben Sie höchstens {limit} Zeichen ein.",
+          "choose": "Option auswählen",
+          "datePlaceholder": "JJJJ-MM-TT",
+          "dateTimePlaceholder": "JJJJ-MM-TTTHH:MM:SSZ"
         }
       }
     },

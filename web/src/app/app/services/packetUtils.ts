@@ -21,6 +21,7 @@ export function isToolPacket(
     PacketType.CUSTOM_TOOL_START,
     PacketType.CUSTOM_TOOL_ARGS,
     PacketType.CUSTOM_TOOL_DELTA,
+    PacketType.CUSTOM_TOOL_PROGRESS,
     PacketType.FILE_READER_START,
     PacketType.FILE_READER_RESULT,
     PacketType.REASONING_START,

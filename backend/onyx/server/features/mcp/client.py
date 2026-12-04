@@ -7,10 +7,11 @@ and handles connection initialization, session management, and protocol communic
 
 import json
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from enum import Enum
 from typing import Any, Dict, TypeVar
 
+import anyio
 from httpx2 import (
     AsyncClient,
     Auth,
@@ -20,24 +21,35 @@ from httpx2 import (
     TransportError,
 )
 from mcp import Client, ClientSession
+from mcp.client._input_required import DEFAULT_INPUT_REQUIRED_MAX_ROUNDS
 from mcp.client._transport import TransportStreams
 from mcp.client.auth import OAuthClientProvider
+from mcp.client.session import ClientRequestContext
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import McpHttpClientFactory
 from mcp.shared.exceptions import MCPError
 from mcp.types import (
     HEADER_MISMATCH,
+    INVALID_REQUEST,
     REQUEST_TIMEOUT,
     AudioContent,
     CallToolResult,
+    ClientCapabilities,
+    ElicitRequest,
+    ElicitRequestParams,
+    ElicitResult,
+    ErrorData,
     ImageContent,
     Implementation,
+    InputRequiredResult,
+    InputResponses,
     ListResourcesResult,
     ListToolsResult,
     PaginatedRequestParams,
     TextResourceContents,
 )
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from pydantic import BaseModel
 
 from onyx import __version__
@@ -49,6 +61,9 @@ from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.server.features.mcp.models import (
     REMOTE_MCP_TRANSPORTS,
     UNSUPPORTED_TRANSPORT_MESSAGE,
+    MCPCallProgress,
+    MCPElicitation,
+    MCPInputRequired,
     MCPToolListing,
 )
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
@@ -121,6 +136,42 @@ class MCPMessage(BaseModel):
         return msg
 
 
+async def _no_pushed_elicitation(
+    context: ClientRequestContext,  # noqa: ARG001
+    params: ElicitRequestParams,  # noqa: ARG001
+) -> ElicitResult | ErrorData:
+    # Only a handshake-era server pushes elicitation/create, and the session
+    # does not offer elicitation to one.
+    return ErrorData(code=INVALID_REQUEST, message="Elicitation not supported")
+
+
+class _ElicitingSession(ClientSession):
+    """Offers form and URL elicitation only on 2026-07-28, where a server asks
+    for input in a tools/call result and the call continues in a later
+    request. A handshake-era server asks over the open connection, which a
+    chat that waits for the user does not keep."""
+
+    def _build_capabilities(self, version: str) -> ClientCapabilities:
+        capabilities = super()._build_capabilities(version)
+        if version in MODERN_PROTOCOL_VERSIONS:
+            return capabilities
+        return capabilities.model_copy(update={"elicitation": None})
+
+
+class _OnyxClient(Client):
+    """The SDK client, with a session that offers elicitation only where Onyx
+    can answer it (`_ElicitingSession`)."""
+
+    async def _build_session(self, exit_stack: AsyncExitStack) -> ClientSession:
+        session = await super()._build_session(exit_stack)
+        if self.elicitation_callback is None:
+            return session
+        # The SDK builds a plain ClientSession; this one has its state and
+        # changes only the capabilities that it advertises.
+        session.__class__ = _ElicitingSession
+        return session
+
+
 def _create_mcp_client_function_runner(
     function: Callable[[ClientSession], Coroutine[Any, Any, T]],
     server_url: str,
@@ -128,6 +179,7 @@ def _create_mcp_client_function_runner(
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
     httpx_client_factory: McpHttpClientFactory | None = None,
+    offer_elicitation: bool = False,
     **kwargs: Any,
 ) -> Callable[[], Coroutine[Any, Any, T]]:
     if transport not in REMOTE_MCP_TRANSPORTS:
@@ -179,12 +231,15 @@ def _create_mcp_client_function_runner(
             # mode="auto" sends server/discover (2026-07-28) and falls back to
             # the initialize handshake on older servers. Onyx caches tool
             # listings in its database, so the SDK response cache is off.
-            async with Client(
+            async with _OnyxClient(
                 open_transport(),
                 mode="auto",
                 read_timeout_seconds=MCP_TOOL_CALL_TIMEOUT_SECONDS,
                 client_info=ONYX_MCP_CLIENT_INFO,
                 cache=None,
+                elicitation_callback=_no_pushed_elicitation
+                if offer_elicitation
+                else None,
             ) as mcp_client:
                 return await function(mcp_client.session, **kwargs)
         except Exception as error:
@@ -303,10 +358,17 @@ def _call_mcp_client_function_sync(
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
+    offer_elicitation: bool = False,
     **kwargs: Any,
 ) -> T:
     run_client_function = _create_mcp_client_function_runner(
-        function, server_url, connection_headers, transport, auth, **kwargs
+        function,
+        server_url,
+        connection_headers,
+        transport,
+        auth,
+        offer_elicitation=offer_elicitation,
+        **kwargs,
     )
     try:
         if cancellation is None:
@@ -396,26 +458,97 @@ async def _list_tool_pages(session: ClientSession) -> list[ListToolsResult]:
     raise RuntimeError(f"The MCP server listed more than {_MAX_TOOL_PAGES} tool pages")
 
 
+# A server that answers only with request state is asked again after these
+# waits, as the SDK does (mcp.client._input_required).
+_STATE_ONLY_BACKOFF_SECONDS = (0.05, 0.1, 0.2, 0.25)
+
+
+def _input_required(
+    result: InputRequiredResult, offer_elicitation: bool
+) -> MCPInputRequired:
+    """The elicitations that a call waits for. Onyx offers no sampling and no
+    roots, so a server that asks for them, or for an elicitation it was not
+    offered, fails the call."""
+    elicitations: dict[str, MCPElicitation] = {}
+    for key, request in (result.input_requests or {}).items():
+        if not offer_elicitation or not isinstance(request, ElicitRequest):
+            raise RuntimeError(
+                f"The MCP server asked for {request.method}, which Onyx did not offer"
+            )
+        elicitations[key] = MCPElicitation.from_params(request.params)
+    return MCPInputRequired(
+        elicitations=elicitations, request_state=result.request_state
+    )
+
+
 def _call_mcp_tool(
-    tool_name: str, arguments: dict[str, Any]
-) -> MCPClientFunction[CallToolResult]:
-    async def call_tool(session: ClientSession) -> CallToolResult:
+    tool_name: str,
+    arguments: dict[str, Any],
+    *,
+    offer_elicitation: bool,
+    input_responses: dict[str, ElicitResult] | None,
+    request_state: str | None,
+    on_progress: Callable[[MCPCallProgress], None] | None,
+) -> MCPClientFunction[CallToolResult | MCPInputRequired]:
+    async def progress(
+        progress: float, total: float | None, message: str | None
+    ) -> None:
+        if on_progress is not None:
+            on_progress(
+                MCPCallProgress(progress=progress, total=total, message=message)
+            )
+
+    async def call(
+        session: ClientSession,
+        responses: InputResponses | None,
+        state: str | None,
+    ) -> CallToolResult | InputRequiredResult:
+        result = await session.call_tool(
+            tool_name,
+            arguments,
+            progress_callback=progress if on_progress is not None else None,
+            input_responses=responses,
+            request_state=state,
+            allow_input_required=True,
+        )
+        if not isinstance(result, CallToolResult | InputRequiredResult):
+            raise RuntimeError(f"Bug: tools/call returned {type(result).__name__}")
+        return result
+
+    async def call_tool(session: ClientSession) -> CallToolResult | MCPInputRequired:
         # python-sdk#3513: an unknown tool makes call_tool fetch tools/list to
         # validate output. Onyx does not rely on that validation, so skip it.
         session._tool_output_schemas[tool_name] = None
-        try:
-            result = await session.call_tool(tool_name, arguments)
-        except MCPError as error:
-            if error.code != HEADER_MISMATCH:
-                raise
-            # A 2026-07-28 tool can mirror arguments in Mcp-Param-* headers.
-            # The session learns them from tools/list, as the SDK Client does.
-            await _list_tool_pages(session)
-            session._tool_output_schemas[tool_name] = None
-            result = await session.call_tool(tool_name, arguments)
-        if not isinstance(result, CallToolResult):
-            raise RuntimeError(f"Bug: tools/call returned {type(result).__name__}")
-        return result
+        responses: InputResponses | None = (
+            dict(input_responses) if input_responses is not None else None
+        )
+        state = request_state
+        for round_index in range(DEFAULT_INPUT_REQUIRED_MAX_ROUNDS):
+            try:
+                result = await call(session, responses, state)
+            except MCPError as error:
+                if error.code != HEADER_MISMATCH:
+                    raise
+                # A 2026-07-28 tool can mirror arguments in Mcp-Param-* headers.
+                # The session learns them from tools/list, as the SDK Client does.
+                await _list_tool_pages(session)
+                session._tool_output_schemas[tool_name] = None
+                result = await call(session, responses, state)
+            if isinstance(result, CallToolResult):
+                return result
+            if result.input_requests:
+                return _input_required(result, offer_elicitation)
+            # Only request state: the server is not done yet.
+            await anyio.sleep(
+                _STATE_ONLY_BACKOFF_SECONDS[
+                    min(round_index, len(_STATE_ONLY_BACKOFF_SECONDS) - 1)
+                ]
+            )
+            responses, state = None, result.request_state
+        raise RuntimeError(
+            "The MCP server asked to retry the call more than "
+            f"{DEFAULT_INPUT_REQUIRED_MAX_ROUNDS} times"
+        )
 
     return call_tool
 
@@ -428,15 +561,33 @@ def call_mcp_tool(
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
-) -> CallToolResult:
-    """Call a tool until it completes or the caller cancels the request."""
+    *,
+    offer_elicitation: bool = False,
+    input_responses: dict[str, ElicitResult] | None = None,
+    request_state: str | None = None,
+    on_progress: Callable[[MCPCallProgress], None] | None = None,
+) -> CallToolResult | MCPInputRequired:
+    """Call a tool until it completes, the server asks the user for input,
+    or the caller cancels the request. `offer_elicitation` offers elicitation
+    to a 2026-07-28 server; the call then can return the input that the
+    server needs. `input_responses` and `request_state` continue such a call.
+    `on_progress` gets the server's progress notifications while the call
+    runs."""
     return _call_mcp_client_function_sync(
-        _call_mcp_tool(tool_name, arguments),
+        _call_mcp_tool(
+            tool_name,
+            arguments,
+            offer_elicitation=offer_elicitation,
+            input_responses=input_responses,
+            request_state=request_state,
+            on_progress=on_progress,
+        ),
         server_url,
         connection_headers,
         transport,
         auth,
         cancellation=cancellation,
+        offer_elicitation=offer_elicitation,
     )
 
 

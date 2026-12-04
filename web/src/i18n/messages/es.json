@@ -12150,6 +12150,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} falló"
+        },
+        "progress": {
+          "ofTotal": "{progress} de {total}",
+          "count": "{progress} completados"
         }
       },
       "customToolAuth": {
@@ -12935,6 +12939,34 @@
         },
         "stopButton": {
           "tooltip": "Detener reproducción"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server} solicita información",
+          "link": "{server} le pide que abra un enlace"
+        },
+        "form": {
+          "noSecrets": "No introduzca contraseñas, claves de API ni otros secretos en este formulario."
+        },
+        "link": {
+          "destination": "El enlace abre esta página:"
+        },
+        "actions": {
+          "cancel": "Cancelar",
+          "decline": "Rechazar",
+          "submit": "Enviar",
+          "open": "Abrir {host}"
+        },
+        "field": {
+          "required": "Rellene este campo.",
+          "min": "Introduzca {limit} o más.",
+          "max": "Introduzca {limit} o menos.",
+          "minLength": "Introduzca al menos {limit} caracteres.",
+          "maxLength": "Introduzca como máximo {limit} caracteres.",
+          "choose": "Elija una opción",
+          "datePlaceholder": "AAAA-MM-DD",
+          "dateTimePlaceholder": "AAAA-MM-DDTHH:MM:SSZ"
         }
       }
     },

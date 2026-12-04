@@ -33,6 +33,7 @@ from onyx.db.question_request import create_question_request__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import ToolResult
+from onyx.tools.tool_implementations.mcp.elicitation import elicitation_card_answer
 from onyx.tools.tool_implementations.question.models import (
     ConnectTarget,
     QuestionToolDetails,
@@ -83,6 +84,28 @@ def open_tool_question(
         }
         if shown
         else None,
+    )
+
+
+def ask_user(
+    tool_call_id: str,
+    display_name: str,
+    questions: list[ToolQuestion],
+    *,
+    tenant_id: str,
+    chat_session_id: UUID,
+    response_id: int,
+) -> PendingToolInput:
+    """Ask the user questions that the server wrote for the call, such as an
+    MCP server's elicitation. The card shows them; the call waits."""
+    return open_tool_question(
+        tenant_id=tenant_id,
+        chat_session_id=chat_session_id,
+        response_id=response_id,
+        tool_call_id=tool_call_id,
+        display_name=display_name,
+        questions=questions,
+        shown=True,
     )
 
 
@@ -156,7 +179,9 @@ def card_answers(
 ) -> list[ToolQuestionAnswer]:
     """The card's answers in question order: each question answered once,
     with its options, a note, or both. A single-select question takes at
-    most one option; chosen options are kept in the question's order."""
+    most one option; chosen options are kept in the question's order. An MCP
+    elicitation takes one action, and form values that its schema accepts
+    when the action accepts a form."""
     given = {answer.question_id: answer for answer in answers}
     if len(given) != len(answers) or set(given) != {
         question.id for question in questions
@@ -167,6 +192,14 @@ def card_answers(
     ordered: list[ToolQuestionAnswer] = []
     for question in questions:
         answer = given[question.id]
+        if question.elicitation is not None:
+            ordered.append(elicitation_card_answer(question, answer))
+            continue
+        if answer.content is not None:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"Answer {question.id!r} without form values",
+            )
         # A saved question can repeat a label; each label counts once.
         labels = list(dict.fromkeys(option.label for option in question.options))
         chosen = set(answer.option_labels)
