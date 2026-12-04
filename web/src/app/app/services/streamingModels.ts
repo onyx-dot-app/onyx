@@ -37,6 +37,7 @@ export enum PacketType {
   CUSTOM_TOOL_START = "custom_tool_start",
   CUSTOM_TOOL_ARGS = "custom_tool_args",
   CUSTOM_TOOL_DELTA = "custom_tool_delta",
+  CUSTOM_TOOL_PROGRESS = "custom_tool_progress",
 
   // File reader tool packets
   FILE_READER_START = "file_reader_start",
@@ -280,6 +281,16 @@ export interface CustomToolDelta extends BaseObj {
   /** The names and types of `file_ids`, when the tool knows them. */
   files?: ToolResultFile[] | null;
   error?: CustomToolErrorInfo | null;
+}
+
+/** A progress notification of a running MCP tool call; each replaces the
+ * last. `total` is null when the server does not know the end. */
+export interface CustomToolProgress extends BaseObj {
+  type: "custom_tool_progress";
+  tool_name: string;
+  progress: number;
+  total?: number | null;
+  message?: string | null;
 }
 
 /** A file that a tool result saved, such as an image of an MCP result. */
@@ -685,6 +696,7 @@ export type CustomToolObj =
   | CustomToolStart
   | CustomToolArgs
   | CustomToolDelta
+  | CustomToolProgress
   | SectionEnd
   | PacketError;
 export type FileReaderToolObj =
@@ -827,6 +839,55 @@ export interface ConnectTarget {
   name: string;
 }
 
+/** What an MCP server asks the user during a tool call: a form, or a link
+ * to open. */
+export interface MCPElicitation {
+  mode: "form" | "url";
+  message: string;
+  /** The form's restricted JSON Schema: an object of primitive fields. */
+  requested_schema?: ElicitationSchema | null;
+  /** The form's fields in the server's order. */
+  field_order?: string[] | null;
+  url?: string | null;
+  elicitation_id?: string | null;
+}
+
+/** One field of an elicitation form. */
+export interface ElicitationField {
+  type: "string" | "number" | "integer" | "boolean" | "array";
+  title?: string;
+  description?: string;
+  default?: unknown;
+  enum?: string[];
+  enumNames?: string[];
+  oneOf?: { const: string; title?: string }[];
+  format?: string;
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  items?: {
+    enum?: string[];
+    anyOf?: { const: string; title?: string }[];
+  };
+}
+
+export interface ElicitationSchema {
+  type: "object";
+  properties: Record<string, ElicitationField>;
+  required?: string[];
+}
+
+/** The MCP server that asks, and what it asks. */
+export interface ElicitationTarget {
+  integration_id: number;
+  server_name: string;
+  key: string;
+  request: MCPElicitation;
+}
+
 export interface ToolQuestion {
   id: string;
   /** A short label, at most 12 characters. */
@@ -839,6 +900,9 @@ export interface ToolQuestion {
   /** Set on the one question of a connect request: its card connects this
    * integration, and its two options are the outcomes. */
   connect?: ConnectTarget | null;
+  /** Set on each question of an MCP server's elicitation request: its card
+   * shows the server's form or link, and its options are the three actions. */
+  elicitation?: ElicitationTarget | null;
 }
 
 /**
@@ -849,7 +913,13 @@ export interface ToolQuestionAnswer {
   question_id: string;
   option_labels: string[];
   user_note?: string | null;
+  /** The form values of an accepted MCP form elicitation. */
+  content?: ElicitationFormValues | null;
 }
+
+export type ElicitationValue = string | number | boolean | string[] | null;
+/** The values of an elicitation form, by field name. */
+export type ElicitationFormValues = Record<string, ElicitationValue>;
 
 /** A question call waits for the user's answers; placed at the call. */
 export interface ToolQuestionRequest extends BaseObj {

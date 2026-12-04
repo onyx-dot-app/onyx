@@ -69,6 +69,10 @@ class PendingToolInput(BaseModel):
     app_name: str | None = None
     # Whether the user can approve the action for the rest of the chat.
     can_approve_for_chat: bool = True
+    # Set by a tool whose call continues with the answer: the answer goes to
+    # the tool's resume_with_input with this request, which carries the state
+    # that the tool saved, instead of becoming the call's result.
+    continuation: dict[str, JsonValue] | None = None
 
 
 class HumanToolAnswer(BaseModel):

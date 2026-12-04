@@ -570,3 +570,37 @@ def test_text_with_other_data_than_the_structured_content_stays() -> None:
         "structured_content": {"count": True},
         "text": '{"count": 1}',
     }
+
+
+@pytest.mark.parametrize("name", ["pattern", "if", "not"])
+def test_a_property_named_like_a_keyword_is_still_checked(name: str) -> None:
+    """A property name is not a keyword: the schema is checked. (A property
+    named ``patternProperties`` skips the check, a rare false positive of
+    the whole-document regex scan.)"""
+    result = MCPCallResult(content=[], structured_content={name: "seven"})
+    schema: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": {name: {"type": "integer"}},
+    }
+
+    error = output_schema_error(result, schema)
+
+    assert error is not None
+    assert "is not of type 'integer'" in error
+
+
+def test_a_regex_behind_a_local_ref_is_not_run() -> None:
+    """A regex at a place that is not a keyword position still counts: a
+    local $ref can reach it."""
+    evil = "a" * 40 + "!"
+    result = MCPCallResult(content=[], structured_content=evil)
+    schema: dict[str, JsonValue] = {
+        "custom": {"pattern": "^(a+)+$"},
+        "$ref": "#/custom",
+    }
+
+    started = time.monotonic()
+    error = output_schema_error(result, schema)
+
+    assert time.monotonic() - started < 1
+    assert error is None

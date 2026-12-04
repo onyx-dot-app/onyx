@@ -4,8 +4,14 @@
  */
 import {
   ConnectTarget,
+  ElicitationField,
+  ElicitationFormValues,
+  ElicitationSchema,
+  ElicitationValue,
+  MCPElicitation,
   Packet,
   PacketType,
+  ToolQuestion,
   ToolQuestionAnswer,
   ToolQuestionRequest,
   ToolQuestionResolved,
@@ -78,6 +84,188 @@ export function connectTarget(
   return request.questions.length === 1
     ? (request.questions[0]?.connect ?? null)
     : null;
+}
+
+// The labels of an MCP elicitation's three actions. Mirrors
+// `backend/onyx/tools/tool_implementations/mcp/elicitation.py`.
+export const ELICITATION_ACCEPT_LABEL = "Accept";
+export const ELICITATION_DECLINE_LABEL = "Decline";
+export const ELICITATION_CANCEL_LABEL = "Cancel";
+
+/** The questions of an MCP server's elicitation request, or null for any
+ * other request. */
+export function elicitationQuestions(
+  request: ToolQuestionRequest
+): ToolQuestion[] | null {
+  return request.questions.length > 0 &&
+    request.questions.every((question) => question.elicitation)
+    ? request.questions
+    : null;
+}
+
+/** A form's fields in the server's order: the saved order, then any field
+ * that it does not name. */
+export function orderedFields(
+  request: MCPElicitation
+): [string, ElicitationField][] {
+  const properties = request.requested_schema?.properties ?? {};
+  const order = request.field_order ?? [];
+  const names = [
+    ...order.filter((name) => name in properties),
+    ...Object.keys(properties).filter((name) => !order.includes(name)),
+  ];
+  return names.flatMap((name) => {
+    const field = properties[name];
+    if (!field) return [];
+    const entry: [string, ElicitationField] = [name, field];
+    return [entry];
+  });
+}
+
+/** The values a form starts with: each field's default, when the server
+ * gives one of the field's type. A number field holds the text that the user
+ * types; `formContent` reads it as a number. A required switch starts as
+ * false. Any other field stays unset. */
+export function initialFormValues(
+  schema: ElicitationSchema
+): ElicitationFormValues {
+  const values: ElicitationFormValues = {};
+  const required = new Set(schema.required ?? []);
+  for (const [name, field] of Object.entries(schema.properties)) {
+    const value = field.default;
+    if (
+      (field.type === "string" && typeof value === "string") ||
+      (field.type === "boolean" && typeof value === "boolean") ||
+      (field.type === "array" &&
+        Array.isArray(value) &&
+        value.every((item) => typeof item === "string"))
+    ) {
+      values[name] = value;
+    } else if (
+      (field.type === "number" || field.type === "integer") &&
+      typeof value === "number"
+    ) {
+      values[name] = String(value);
+    } else if (field.type === "boolean" && required.has(name)) {
+      // A switch shows off, so a required one starts as false.
+      values[name] = false;
+    }
+  }
+  return values;
+}
+
+/** The number that a number field's text holds, or null for no number. */
+function parsedNumber(text: string): number | null {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  const number = Number(trimmed);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** Whether the user set the field. An empty number field is not set, since
+ * no number is empty; an empty text or list is a value. */
+function isSet(
+  field: ElicitationField,
+  value: ElicitationValue | undefined
+): boolean {
+  if (value === undefined || value === null) return false;
+  if (field.type === "number" || field.type === "integer")
+    return typeof value !== "string" || value.trim() !== "";
+  return true;
+}
+
+/** The values to send: the fields that the user set, with each number field
+ * read as a number. */
+export function formContent(
+  fields: [string, ElicitationField][],
+  values: ElicitationFormValues
+): ElicitationFormValues {
+  const content: ElicitationFormValues = {};
+  for (const [name, field] of fields) {
+    const value = values[name];
+    if (!isSet(field, value)) continue;
+    content[name] =
+      (field.type === "number" || field.type === "integer") &&
+      typeof value === "string"
+        ? parsedNumber(value)
+        : (value ?? null);
+  }
+  return content;
+}
+
+/** The choices of an enum field or a multi-select field, as value and title. */
+export function fieldChoices(
+  field: ElicitationField
+): { value: string; title: string }[] {
+  const source = field.type === "array" ? field.items : field;
+  if (!source) return [];
+  const titled = "oneOf" in source ? source.oneOf : undefined;
+  const anyOf = "anyOf" in source ? source.anyOf : undefined;
+  const options = titled ?? anyOf;
+  if (options)
+    return options.map((option) => ({
+      value: option.const,
+      title: option.title ?? option.const,
+    }));
+  const names = "enumNames" in source ? source.enumNames : undefined;
+  return (source.enum ?? []).map((value, index) => ({
+    value,
+    title: names?.[index] ?? value,
+  }));
+}
+
+/** Why a field's value is not valid, as a message key and its arguments, or
+ * null. Lengths count code points, as JSON Schema does. The server checks the
+ * whole schema again. */
+export function fieldProblem(
+  field: ElicitationField,
+  value: ElicitationValue | undefined,
+  required: boolean
+):
+  | { key: "required" | "number" | "integer" }
+  | {
+      key: "min" | "max" | "minLength" | "maxLength" | "minItems" | "maxItems";
+      limit: number;
+    }
+  | null {
+  if (!isSet(field, value)) return required ? { key: "required" } : null;
+  if (field.type === "number" || field.type === "integer") {
+    const number = typeof value === "string" ? parsedNumber(value) : null;
+    if (number === null) return { key: "number" };
+    if (field.type === "integer" && !Number.isInteger(number))
+      return { key: "integer" };
+    if (field.minimum !== undefined && number < field.minimum)
+      return { key: "min", limit: field.minimum };
+    if (field.maximum !== undefined && number > field.maximum)
+      return { key: "max", limit: field.maximum };
+  }
+  if (typeof value === "string" && field.type === "string") {
+    const length = [...value].length;
+    if (field.minLength !== undefined && length < field.minLength)
+      return { key: "minLength", limit: field.minLength };
+    if (field.maxLength !== undefined && length > field.maxLength)
+      return { key: "maxLength", limit: field.maxLength };
+  }
+  if (Array.isArray(value)) {
+    if (field.minItems !== undefined && value.length < field.minItems)
+      return { key: "minItems", limit: field.minItems };
+    if (field.maxItems !== undefined && value.length > field.maxItems)
+      return { key: "maxItems", limit: field.maxItems };
+  }
+  return null;
+}
+
+/** The host of a link that a server asks the user to open, or null for a
+ * link that is not web. */
+export function linkHost(url: string | null | undefined): string | null {
+  try {
+    const parsed = new URL(url ?? "");
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+      ? parsed.host
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Whether a connect request's answers say that the user connected. */

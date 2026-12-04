@@ -1,12 +1,20 @@
 import json
 import time
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
-from pydantic import JsonValue
+from mcp.types import ElicitResult
+from pydantic import JsonValue, TypeAdapter
 
-from onyx.agents.tools import PendingToolInput, ToolInvocation
-from onyx.db.enums import MCPTransport
+from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
+from onyx.agents.tools import (
+    NestedInputAnswer,
+    PendingToolInput,
+    ToolInvocation,
+    ToolProgress,
+)
+from onyx.db.enums import MCPTransport, QuestionAnsweredVia, QuestionOutcome
 from onyx.integrations.call_credentials import (
     credentials_near_expiry,
     mark_credential_rejected,
@@ -27,6 +35,8 @@ from onyx.server.features.mcp.client import (
 )
 from onyx.server.features.mcp.models import (
     DENYLISTED_MCP_HEADERS,
+    MCPCallProgress,
+    MCPInputRequired,
     MCPServerConnection,
     merge_mcp_headers,
 )
@@ -52,10 +62,21 @@ from onyx.tools.tool_implementations.api_app.connect_tool import (
     card_can_connect,
 )
 from onyx.tools.tool_implementations.http_request import failed_tool_result
+from onyx.tools.tool_implementations.mcp.elicitation import (
+    ElicitationUnsupported,
+    elicit_results,
+    elicitation_questions,
+)
+from onyx.tools.tool_implementations.mcp.models import MCPCallContinuation
 from onyx.tools.tool_implementations.mcp.results import (
     output_schema_error,
     program_call_result,
     result_view,
+)
+from onyx.tools.tool_implementations.question.models import (
+    QuestionToolDetails,
+    ToolQuestion,
+    connected,
 )
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
@@ -74,6 +95,12 @@ _AUTH_ERROR_INDICATORS = (
     "invalid credentials",
     "please reconnect to the server",
 )
+
+# How many times one call can ask the user for input before it fails.
+MAX_ELICITATION_ROUNDS = 10
+# Progress notifications closer together than this are dropped, except one
+# that reaches the total.
+_PROGRESS_INTERVAL_SECONDS = 0.25
 
 
 def _normalize_parameters_schema(schema: dict[str, Any] | None) -> dict[str, Any]:
@@ -141,6 +168,7 @@ class MCPTool(Tool):
         self._output_schema = output_schema
         self._description = tool_description
         self._display_name = display_name or tool_name
+        self.resume_with_input = self._resume_with_input
 
     @property
     def id(self) -> int | None:
@@ -231,6 +259,189 @@ class MCPTool(Tool):
     def _run(
         self, invocation: ToolInvocation, context: ToolContext
     ) -> ToolResult | PendingToolInput:
+        return self._call(
+            invocation, context, input_responses=None, request_state=None, rounds=0
+        )
+
+    def _resume_with_input(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        answers: list[NestedInputAnswer],
+    ) -> ToolResult | PendingToolInput:
+        """Continue a call that waited for the user: send the user's answers
+        to the server's elicitation with the server's state. A wait for a
+        reconnect after the user answered sends the saved answers once the
+        user connected. A request that a Stop cancelled, whose row is gone, or
+        that the user did not connect for, ends the call with that answer's
+        result."""
+        if len(answers) != 1:
+            raise ValueError("Bug: an MCP call waits on one request")
+        pending = answers[0].request.request
+        answer = answers[0].answer
+        details = answer.result.details if answer.result is not None else None
+        if (
+            pending.continuation is None
+            or pending.display_arguments is None
+            or not isinstance(details, QuestionToolDetails)
+            or details.outcome != QuestionOutcome.ANSWERED
+        ):
+            return answer.result or ToolResult(
+                content=UNAVAILABLE_CALL_MESSAGE, is_error=True
+            )
+        continuation = MCPCallContinuation.model_validate(pending.continuation)
+        if continuation.responses is not None:
+            # The answers waited for the user to connect again.
+            if details.answered_via != QuestionAnsweredVia.CARD or not connected(
+                details.answers
+            ):
+                return answer.result or ToolResult(
+                    content=UNAVAILABLE_CALL_MESSAGE, is_error=True
+                )
+            responses = {
+                key: ElicitResult.model_validate(value)
+                for key, value in continuation.responses.items()
+            }
+            typed_message = continuation.typed_message
+        else:
+            questions = TypeAdapter(list[ToolQuestion]).validate_python(
+                pending.display_arguments["questions"]
+            )
+            typed = details.answered_via == QuestionAnsweredVia.MESSAGE
+            # A message typed in the chat answers no form: each is cancelled.
+            responses = elicit_results(questions, None if typed else details.answers)
+            typed_message = (details.message or "") if typed else None
+        outcome = self._call(
+            invocation,
+            context,
+            input_responses=responses,
+            request_state=continuation.request_state,
+            # The user answered in the chat, so the call does not ask again:
+            # the model reads the message now.
+            rounds=MAX_ELICITATION_ROUNDS
+            if typed_message is not None
+            else continuation.rounds,
+        )
+        if isinstance(outcome, PendingToolInput):
+            if outcome.continuation is not None:
+                return outcome
+            # The server rejected the sign-in, and the call waits for the user
+            # to connect again: the answers wait with it.
+            return outcome.model_copy(
+                update={
+                    "continuation": continuation.model_copy(
+                        update={
+                            "responses": {
+                                key: result.model_dump(
+                                    mode="json", by_alias=True, exclude_none=True
+                                )
+                                for key, result in responses.items()
+                            },
+                            "typed_message": typed_message,
+                        }
+                    ).model_dump(mode="json")
+                }
+            )
+        if typed_message is None:
+            return outcome
+        # The model reads what the user typed after the server's result.
+        note = (
+            "The user did not answer the request of "
+            f"{self._integration_name} and wrote in the chat instead: "
+            f"{typed_message}"
+        )
+        return outcome.model_copy(update={"content": f"{outcome.content}\n\n{note}"})
+
+    def _ask_user(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        required: MCPInputRequired,
+        rounds: int,
+    ) -> ToolResult | PendingToolInput:
+        """Make the call wait for the user to answer the server's
+        elicitations on the card. A request that the card cannot show is
+        declined, and the model reads why."""
+        if context.ask_user is None:
+            raise ValueError("Bug: elicitation is offered only where a user can answer")
+        if rounds >= MAX_ELICITATION_ROUNDS:
+            return self._error_result(
+                f"{self._integration_name} asked for the user's input again, "
+                "and Onyx does not ask the user more times in one call"
+            )
+        try:
+            questions = elicitation_questions(
+                self._integration_id, self._integration_name, required
+            )
+        except ElicitationUnsupported as error:
+            outcome = self._call(
+                invocation,
+                context,
+                input_responses={
+                    key: ElicitResult(action="decline") for key in required.elicitations
+                },
+                request_state=required.request_state,
+                rounds=MAX_ELICITATION_ROUNDS,
+            )
+            if not isinstance(outcome, ToolResult):
+                return outcome
+            note = (
+                f"{self._integration_name} asked the user for input that Onyx "
+                f"cannot show ({error}), so Onyx declined the request."
+            )
+            return outcome.model_copy(
+                update={"content": f"{outcome.content}\n\n{note}"}
+            )
+        pending = context.ask_user(
+            invocation.call_id, self._integration_name, questions
+        )
+        return pending.model_copy(
+            update={
+                "app_name": self._integration_name,
+                "continuation": MCPCallContinuation(
+                    request_state=required.request_state, rounds=rounds + 1
+                ).model_dump(mode="json"),
+            }
+        )
+
+    @staticmethod
+    def _progress_forwarder(
+        invocation: ToolInvocation,
+    ) -> tuple[Callable[[MCPCallProgress], None], Callable[[], None]]:
+        """A progress callback that shows the server's notifications on the
+        call's step, at most one per interval, and a function that stops it
+        once the call ends."""
+        last_sent = [0.0]
+        closed = [False]
+
+        def forward(progress: MCPCallProgress) -> None:
+            now = time.monotonic()
+            done = progress.total is not None and progress.progress >= progress.total
+            if closed[0] or (
+                not done and now - last_sent[0] < _PROGRESS_INTERVAL_SECONDS
+            ):
+                return
+            last_sent[0] = now
+            try:
+                invocation.update(ToolProgress(details=progress))
+            except AgentCancelled:
+                # The call stops at its next cancellation check.
+                closed[0] = True
+
+        def close() -> None:
+            closed[0] = True
+
+        return forward, close
+
+    def _call(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        *,
+        input_responses: dict[str, ElicitResult] | None,
+        request_state: str | None,
+        rounds: int,
+    ) -> ToolResult | PendingToolInput:
         """Check credentials, call the server, and report tool or authentication errors."""
         _start = time.monotonic()
         _server = self._integration_name
@@ -288,15 +499,33 @@ class MCPTool(Tool):
                 else None
             )
 
-            tool_result = call_mcp_tool(
-                self._server_url,
-                self._mcp_tool_name,
-                invocation.arguments,
-                connection_headers=headers,
-                transport=self._transport or MCPTransport.STREAMABLE_HTTP,
-                auth=auth,
-                cancellation=invocation.cancellation,
+            # Only a user who can answer on the card is offered elicitation;
+            # a program's call cannot wait on one.
+            offer_elicitation = (
+                context.ask_user is not None and not context.program_call
             )
+            forward, close = self._progress_forwarder(invocation)
+            try:
+                tool_result = call_mcp_tool(
+                    self._server_url,
+                    self._mcp_tool_name,
+                    invocation.arguments,
+                    connection_headers=headers,
+                    transport=self._transport or MCPTransport.STREAMABLE_HTTP,
+                    auth=auth,
+                    cancellation=invocation.cancellation,
+                    offer_elicitation=offer_elicitation,
+                    input_responses=input_responses,
+                    request_state=request_state,
+                    on_progress=None if context.program_call else forward,
+                )
+            finally:
+                close()
+            if isinstance(tool_result, MCPInputRequired):
+                asked = self._ask_user(invocation, context, tool_result, rounds)
+                if isinstance(asked, PendingToolInput):
+                    outcome = MCPToolCallStatus.INPUT_REQUIRED
+                return asked
 
             call_result = program_call_result(tool_result)
             view = result_view(

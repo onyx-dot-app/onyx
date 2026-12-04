@@ -21,6 +21,7 @@ from onyx.integrations.models import (
     ApprovalMode,
 )
 from onyx.tools.constants import FILE_READER_MAX_CHARS
+from onyx.tools.tool_implementations.question.models import ToolQuestion
 from onyx.tools.tool_implementations.sandbox.models import (
     PublishedFile,
     SearchFileOffer,
@@ -482,6 +483,13 @@ class ToolContext(BaseModel):
     # (chat/tool_questions.py:open_connect_request), given the call's ID and
     # the integration's ID and name. None where no user can answer.
     ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = Field(
+        default=None, exclude=True
+    )
+    # Asks the user questions that the server wrote and makes the call wait
+    # (chat/tool_questions.py:open_tool_question), given the call's ID, the
+    # name that the card shows and the questions. None where no user can
+    # answer.
+    ask_user: Callable[[str, str, list[ToolQuestion]], PendingToolInput] | None = Field(
         default=None, exclude=True
     )
 

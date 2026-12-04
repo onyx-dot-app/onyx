@@ -174,7 +174,16 @@ def test_call_tool_does_not_fetch_tools_list() -> None:
     session.initialize = AsyncMock()
     session.send_request = AsyncMock(return_value=result)
 
-    received = asyncio.run(client._call_mcp_tool("lookup", {"id": 1})(session))
+    received = asyncio.run(
+        client._call_mcp_tool(
+            "lookup",
+            {"id": 1},
+            offer_elicitation=False,
+            input_responses=None,
+            request_state=None,
+            on_progress=None,
+        )(session)
+    )
 
     assert received is result
     session.send_request.assert_awaited_once()
@@ -183,7 +192,8 @@ def test_call_tool_does_not_fetch_tools_list() -> None:
     request, result_type = session.send_request.await_args_list[0].args
     assert isinstance(request, CallToolRequest)
     assert request.params.name == "lookup"
-    assert result_type is client.MCPCallResult
+    parsed = result_type.validate_python({"content": [{"type": "text", "text": "ok"}]})
+    assert isinstance(parsed, client.MCPCallResult)
 
 
 def _mock_server_factory(

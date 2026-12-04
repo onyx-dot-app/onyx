@@ -7,7 +7,7 @@ Usage: python legacy_mcp_server.py PORT http|sse
 
 import sys
 
-from fastmcp import FastMCP
+from fastmcp import Context, FastMCP
 
 mcp = FastMCP("Legacy server")
 
@@ -16,6 +16,14 @@ mcp = FastMCP("Legacy server")
 def hello(name: str) -> str:
     """Say hi."""
     return f"Hello, {name}!"
+
+
+@mcp.tool
+def elicitation_offered(ctx: Context) -> str:
+    """Whether the client offered elicitation in its handshake."""
+    params = ctx.session.client_params
+    offered = params is not None and params.capabilities.elicitation is not None
+    return "offered" if offered else "not offered"
 
 
 if __name__ == "__main__":
