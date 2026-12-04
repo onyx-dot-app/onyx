@@ -14,7 +14,7 @@ import { fetchWebSocketToken } from "@/lib/websocketToken";
  */
 export class HTTPStreamingTTSPlayer {
   private mediaSource: MediaSource | null = null;
-  private mediaSourceUrl: string | null = null;
+  private audioUrl: string | null = null;
   private sourceBuffer: SourceBuffer | null = null;
   private audioElement: HTMLAudioElement | null = null;
   private pendingChunks: Uint8Array[] = [];
@@ -71,8 +71,8 @@ export class HTTPStreamingTTSPlayer {
     // Create MediaSource and audio element
     this.mediaSource = new MediaSource();
     this.audioElement = new Audio();
-    this.mediaSourceUrl = URL.createObjectURL(this.mediaSource);
-    this.audioElement.src = this.mediaSourceUrl;
+    this.audioUrl = URL.createObjectURL(this.mediaSource);
+    this.audioElement.src = this.audioUrl;
     this.audioElement.muted = this.isMuted;
 
     // Set up audio element event handlers
@@ -273,6 +273,7 @@ export class HTTPStreamingTTSPlayer {
 
     const blob = new Blob([audioData], { type: "audio/mpeg" });
     const audioUrl = URL.createObjectURL(blob);
+    this.audioUrl = audioUrl;
 
     this.audioElement = new Audio(audioUrl);
     this.audioElement.muted = this.isMuted;
@@ -286,6 +287,7 @@ export class HTTPStreamingTTSPlayer {
       this.isPlaying = false;
       this.onPlayingChange?.(false);
       URL.revokeObjectURL(audioUrl);
+      if (this.audioUrl === audioUrl) this.audioUrl = null;
     };
 
     this.audioElement.onerror = () => {
@@ -320,13 +322,17 @@ export class HTTPStreamingTTSPlayer {
    */
   private cleanup(): void {
     // Revoke Object URL to prevent memory leak
-    if (this.mediaSourceUrl) {
-      URL.revokeObjectURL(this.mediaSourceUrl);
-      this.mediaSourceUrl = null;
+    if (this.audioUrl) {
+      URL.revokeObjectURL(this.audioUrl);
+      this.audioUrl = null;
     }
 
     // Stop and cleanup audio element
     if (this.audioElement) {
+      // Clearing src can queue an error after a new player has started.
+      this.audioElement.onerror = null;
+      this.audioElement.onplay = null;
+      this.audioElement.onended = null;
       this.audioElement.pause();
       this.audioElement.src = "";
       this.audioElement = null;

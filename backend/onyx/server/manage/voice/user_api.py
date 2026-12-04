@@ -33,7 +33,7 @@ from onyx.server.manage.models import VoiceSettingsUpdateRequest
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.utils.logger import setup_logger
 from onyx.voice.factory import get_voice_provider
-from onyx.voice.interface import VoiceProviderInterface
+from onyx.voice.interface import DEFAULT_TTS_MAX_SPEED, VoiceProviderInterface
 
 logger = setup_logger()
 
@@ -48,6 +48,7 @@ UPLOAD_READ_CHUNK_SIZE = 8192
 class VoiceStatusResponse(BaseModel):
     stt_enabled: bool
     tts_enabled: bool
+    tts_max_speed: float
 
 
 @router.get("/status")
@@ -61,6 +62,11 @@ def get_voice_status(
     return VoiceStatusResponse(
         stt_enabled=stt_provider is not None and stt_provider.api_key is not None,
         tts_enabled=tts_provider is not None and tts_provider.api_key is not None,
+        tts_max_speed=(
+            get_voice_provider(tts_provider).get_tts_max_speed()
+            if tts_provider is not None
+            else DEFAULT_TTS_MAX_SPEED
+        ),
     )
 
 
@@ -259,6 +265,8 @@ async def synthesize_speech(
         first_chunk = await stream_iter.__anext__()
     except StopAsyncIteration:
         raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "TTS provider returned no audio")
+    except OnyxError:
+        raise
     except Exception as exc:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY, _extract_provider_error(exc)

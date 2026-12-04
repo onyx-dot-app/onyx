@@ -376,9 +376,13 @@ def activate_tts_provider_endpoint(
         )
 
     try:
-        voice_provider = get_voice_provider(provider_db)
+        voice_provider = get_voice_provider(provider_db, tts_model_override=tts_model)
         _validate_tts_activation_supported(voice_provider)
+    except OnyxError:
+        db_session.rollback()
+        raise
     except ValueError as exc:
+        db_session.rollback()
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(exc)) from exc
 
     provider = set_default_tts_provider(

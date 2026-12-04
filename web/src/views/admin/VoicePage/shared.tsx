@@ -127,6 +127,8 @@ export function VoiceProviderSetupModal({
         setVoiceOptions(options);
         setInitialDefaultVoice((prev) => {
           if (!prev) return options[0]?.value ?? "";
+          // Inworld's static list is only a suggestion; workspace voice IDs are valid.
+          if (providerType === "inworld") return prev;
           return options.some((o) => o.value === prev)
             ? prev
             : (options[0]?.value ?? "");

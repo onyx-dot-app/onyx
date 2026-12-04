@@ -9357,6 +9357,12 @@
         },
         "whisper": {
           "subtitle": "OpenAI's general purpose speech recognition model."
+        },
+        "inworldStt": {
+          "subtitle": "Inworld speech-to-text API."
+        },
+        "inworldTts": {
+          "subtitle": "Inworld TTS-2 and TTS-2 Flash."
         }
       },
       "setupModal": {
@@ -15532,7 +15538,7 @@
         "title": "Auto-Send on Pause"
       },
       "playbackSpeed": {
-        "description": "Adjust the speed of voice playback.",
+        "description": "Adjust voice playback speed (0.5–{max}x). Choose a supported speed if your saved setting exceeds this range.",
         "title": "Playback Speed",
         "value": "{speed}x"
       },

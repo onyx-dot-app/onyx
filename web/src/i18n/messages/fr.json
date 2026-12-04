@@ -9357,6 +9357,12 @@
         },
         "whisper": {
           "subtitle": "Modèle de reconnaissance vocale polyvalent d'OpenAI."
+        },
+        "inworldStt": {
+          "subtitle": "API de reconnaissance vocale Inworld."
+        },
+        "inworldTts": {
+          "subtitle": "Inworld TTS-2 et TTS-2 Flash."
         }
       },
       "setupModal": {
@@ -15532,7 +15538,7 @@
         "title": "Envoi automatique à la pause"
       },
       "playbackSpeed": {
-        "description": "Ajustez la vitesse de lecture vocale.",
+        "description": "Réglez la vitesse de lecture vocale (0,5–{max}x). Choisissez une vitesse prise en charge si votre réglage enregistré dépasse cette plage.",
         "title": "Vitesse de lecture",
         "value": "{speed}x"
       },

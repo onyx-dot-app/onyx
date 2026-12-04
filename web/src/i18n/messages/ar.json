@@ -9357,6 +9357,12 @@
         },
         "whisper": {
           "subtitle": "نموذج OpenAI للتعرف على الكلام للأغراض العامة."
+        },
+        "inworldStt": {
+          "subtitle": "واجهة Inworld لتحويل الكلام إلى نص."
+        },
+        "inworldTts": {
+          "subtitle": "Inworld TTS-2 وTTS-2 Flash."
         }
       },
       "setupModal": {
@@ -15532,7 +15538,7 @@
         "title": "الإرسال التلقائي عند التوقف"
       },
       "playbackSpeed": {
-        "description": "اضبط سرعة تشغيل الصوت.",
+        "description": "اضبط سرعة تشغيل الصوت (0.5–{max} ضعف). اختر سرعة مدعومة إذا كان الإعداد المحفوظ يتجاوز هذا النطاق.",
         "title": "سرعة التشغيل",
         "value": "{speed}x"
       },

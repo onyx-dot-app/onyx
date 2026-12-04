@@ -231,7 +231,7 @@ def test_activate_tts_rejects_provider_without_tts_models(
 
     monkeypatch.setattr(
         "onyx.server.manage.voice.api.get_voice_provider",
-        lambda _: MockVoiceProvider(tts_models=[]),
+        lambda _, **_kwargs: MockVoiceProvider(tts_models=[]),
     )
 
     with pytest.raises(OnyxError, match="does not support text-to-speech"):
@@ -240,6 +240,7 @@ def test_activate_tts_rejects_provider_without_tts_models(
     assert existing_provider.is_default_tts is False
     db_session.execute.assert_not_called()
     db_session.commit.assert_not_called()
+    db_session.rollback.assert_called_once()
 
 
 def test_activate_tts_allows_provider_with_tts_models(
@@ -251,7 +252,9 @@ def test_activate_tts_allows_provider_with_tts_models(
 
     monkeypatch.setattr(
         "onyx.server.manage.voice.api.get_voice_provider",
-        lambda _: MockVoiceProvider(tts_models=[{"id": "tts-1", "name": "TTS 1"}]),
+        lambda _, **_kwargs: MockVoiceProvider(
+            tts_models=[{"id": "tts-1", "name": "TTS 1"}]
+        ),
     )
 
     view = activate_tts_provider_endpoint(1, None, MagicMock(), db_session)
@@ -289,7 +292,9 @@ def test_activate_tts_locks_provider_row(monkeypatch: pytest.MonkeyPatch) -> Non
     db_session.scalar.return_value = existing_provider
     monkeypatch.setattr(
         "onyx.server.manage.voice.api.get_voice_provider",
-        lambda _: MockVoiceProvider(tts_models=[{"id": "tts-1", "name": "TTS 1"}]),
+        lambda _, **_kwargs: MockVoiceProvider(
+            tts_models=[{"id": "tts-1", "name": "TTS 1"}]
+        ),
     )
 
     activate_tts_provider_endpoint(1, None, MagicMock(), db_session)
@@ -343,3 +348,57 @@ async def test_upsert_rejects_target_uri_for_provider_without_support(
 
     assert mock_voice_provider.validate_credentials_called is False
     db_session.rollback.assert_called_once()
+
+
+def test_activate_tts_rejects_invalid_inworld_override_before_writes() -> None:
+    provider = _make_provider("inworld")
+    provider.tts_model = "inworld-tts-2"
+    db_session = MagicMock()
+    db_session.scalar.return_value = provider
+
+    with pytest.raises(OnyxError, match="Unsupported Inworld speech model") as exc:
+        activate_tts_provider_endpoint(1, "invalid-model", MagicMock(), db_session)
+
+    assert exc.value.status_code == 400
+    assert provider.tts_model == "inworld-tts-2"
+    assert not provider.is_default_tts
+    db_session.execute.assert_not_called()
+    db_session.flush.assert_not_called()
+    db_session.commit.assert_not_called()
+    db_session.rollback.assert_called_once()
+
+
+@pytest.mark.parametrize("stored_model", ["inworld-tts-2", "invalid-old-model"])
+def test_activate_tts_validates_and_persists_the_inworld_override(
+    stored_model: str,
+) -> None:
+    provider = _make_provider("inworld")
+    provider.tts_model = stored_model
+    db_session = MagicMock()
+    db_session.scalar.return_value = provider
+
+    view = activate_tts_provider_endpoint(
+        1, "inworld-tts-2-flash", MagicMock(), db_session
+    )
+
+    assert view.tts_model == "inworld-tts-2-flash"
+    assert provider.tts_model == "inworld-tts-2-flash"
+    assert provider.is_default_tts
+    db_session.commit.assert_called_once()
+    db_session.rollback.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_connection_test_still_rejects_inworld_http_after_shared_url_validation() -> (
+    None
+):
+    from onyx.server.manage.voice.api import test_voice_provider
+
+    with pytest.raises(OnyxError, match="HTTPS API base"):
+        await test_voice_provider(
+            VoiceProviderTestRequest(
+                provider_type="inworld", api_key="test-key", target_uri="http://8.8.8.8"
+            ),
+            MagicMock(),
+            MagicMock(),
+        )

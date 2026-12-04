@@ -78,6 +78,10 @@ Neighbours own:
 
 ## Architecture
 
+`traced_llm_call(mark_as_current=False)` records a span without changing the
+current-span context variable. This allows a streaming iterator to start in one
+task and finish in another. Other callers retain current-span behavior.
+
 ```
 LLM call ──> generation span ──> DynamicTracingProcessor ──> Braintrust / Langfuse
   (inside a root trace)      │      (rebuilt from DB or env on a TTL)   (mask, drop incognito)

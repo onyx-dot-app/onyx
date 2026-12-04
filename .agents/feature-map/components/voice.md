@@ -55,6 +55,15 @@ Its neighbours own:
 
 ## Architecture
 
+Inworld implements file STT and HTTP-streamed MP3 through the existing chunked
+WebSocket fallbacks. Models and limits live in `voice/providers/inworld.py`;
+its provider methods supply the model lists and speed cap. `/voice/status`
+controls the settings slider, which is withheld until a valid limit is loaded.
+HTTP TTS uses a detached tracing span because the route prefetches the first
+chunk before handing off to another task. Inworld validates HTTPS on saved
+configuration and filters the resolved destination when creating each socket.
+The HTTP audio player releases fallback URLs on stop and normal completion.
+
 **Provider interface.** `voice/interface.py:VoiceProviderInterface` requires
 `transcribe`, `synthesize_stream`, credential validation, and the voice and
 model listings. Streaming STT, streaming TTS, a session policy and a target
@@ -133,7 +142,9 @@ rolls back everything, including the linked row, on failure.
 6. `tts-activation-needs-models` **TTS activation needs TTS models.**
    `server/manage/voice/api.py:_validate_tts_activation_supported` rejects a provider whose
    `get_available_tts_models()` is empty. Zoom is STT only. The factory does not
-   stop this. The activation check does.
+   stop this. The activation check does. A TTS model override is passed to the
+   factory before any default or model change is persisted. Failed candidate
+   validation rolls back the transaction without changing the stored row.
 7. `session-limit-fails-fast` **A session limit fails fast.**
    `redis/redis_pool.py:VoiceSessionLimitExceeded` stops the session before the provider is called.
    REST returns `RATE_LIMITED`. The WebSocket sends an error frame. It is not a

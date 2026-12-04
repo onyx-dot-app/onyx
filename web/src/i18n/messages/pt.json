@@ -9357,6 +9357,12 @@
         },
         "whisper": {
           "subtitle": "O modelo de reconhecimento de fala de uso geral da OpenAI."
+        },
+        "inworldStt": {
+          "subtitle": "API de conversão de fala em texto da Inworld."
+        },
+        "inworldTts": {
+          "subtitle": "Inworld TTS-2 e TTS-2 Flash."
         }
       },
       "setupModal": {
@@ -15532,7 +15538,7 @@
         "title": "Envio automático ao pausar"
       },
       "playbackSpeed": {
-        "description": "Ajuste a velocidade da reprodução de voz.",
+        "description": "Ajuste a velocidade de reprodução de voz (0,5–{max}x). Escolha uma velocidade compatível se a configuração salva exceder esse intervalo.",
         "title": "Velocidade de reprodução",
         "value": "{speed}x"
       },
