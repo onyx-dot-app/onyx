@@ -58,6 +58,13 @@ updates:
     open-pull-requests-limit: 3
     labels:
       - "dependabot:javascript"
+    # Expo packages move with the Expo SDK. A major bump of one package
+    # targets the next SDK, so upgrade them together in an SDK upgrade.
+    ignore:
+      - dependency-name: "expo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "expo-*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "bun"
     directory: "/backend/onyx/server/features/sandbox/image/templates/outputs/web"
     schedule:
