@@ -6360,8 +6360,9 @@
             "label": "Deselect All"
           },
           "empty": {
-            "title": "No models available."
+            "description": "Enter the provider's details to load its models."
           },
+          "item": "models",
           "field": {
             "description": "Select models to allow for usage throughout the app.",
             "title": "Models"
@@ -6370,7 +6371,6 @@
             "label": "Filter by capability"
           },
           "search": {
-            "empty": "No models match your search.",
             "placeholder": "Search models"
           },
           "refetch": {
@@ -6457,7 +6457,7 @@
           "description": "Connect to your Portkey gateway and set up compatible models.",
           "models": {
             "empty": {
-              "title": "No models available. Provide a valid base URL and key."
+              "description": "Provide a valid base URL and key to load its models."
             }
           },
           "restoreDefaultButton": {

@@ -6360,8 +6360,9 @@
             "label": "取消全选"
           },
           "empty": {
-            "title": "没有可用模型。"
+            "description": "输入提供商的信息以加载其模型。"
           },
+          "item": "模型",
           "field": {
             "description": "选择可在整个应用中使用的模型。",
             "title": "模型"
@@ -6370,7 +6371,6 @@
             "label": "按功能筛选"
           },
           "search": {
-            "empty": "没有与搜索匹配的模型。",
             "placeholder": "搜索模型"
           },
           "refetch": {
@@ -6457,7 +6457,7 @@
           "description": "连接到您的 Portkey 网关并设置兼容的模型。",
           "models": {
             "empty": {
-              "title": "没有可用模型。请提供有效的基础 URL 和密钥。"
+              "description": "提供有效的基础 URL 和密钥以加载其模型。"
             }
           },
           "restoreDefaultButton": {
