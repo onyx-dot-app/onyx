@@ -6360,7 +6360,8 @@
             "label": "Deselect All"
           },
           "empty": {
-            "description": "Enter the provider's details to load its models."
+            "description": "Enter the provider's details to load its models.",
+            "filteredDescription": "No models match the selected filters."
           },
           "item": "models",
           "field": {

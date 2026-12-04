@@ -6360,7 +6360,8 @@
             "label": "Deseleccionar todo"
           },
           "empty": {
-            "description": "Introduce los datos del proveedor para cargar sus modelos."
+            "description": "Introduce los datos del proveedor para cargar sus modelos.",
+            "filteredDescription": "Ningún modelo coincide con los filtros seleccionados."
           },
           "item": "modelos",
           "field": {
