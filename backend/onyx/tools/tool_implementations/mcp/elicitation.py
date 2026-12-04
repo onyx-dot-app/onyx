@@ -25,6 +25,8 @@ from onyx.tools.tool_implementations.mcp.results import (
     SchemaUnchecked,
     checked_validator,
     schema_errors,
+    subschemas,
+    uses_keywords,
     without_regex_keywords,
 )
 from onyx.tools.tool_implementations.question.models import (
@@ -79,7 +81,7 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
         raise ElicitationUnsupported(f"The form has more than {MAX_FORM_FIELDS} fields")
     if _depth(schema) > MAX_FORM_SCHEMA_DEPTH:
         raise ElicitationUnsupported("The form schema is nested too deeply")
-    if _uses_any(schema, _UNCHECKED_COMBINATORS):
+    if uses_keywords(schema, _UNCHECKED_COMBINATORS):
         raise ElicitationUnsupported("The form schema combines conditions")
     for name, spec in properties.items():
         if not isinstance(spec, dict) or spec.get("type") not in _FORM_PROPERTY_TYPES:
@@ -108,28 +110,16 @@ def _depth(value: JsonValue) -> int:
     return 0
 
 
-def _uses_any(value: JsonValue, keywords: frozenset[str]) -> bool:
-    if isinstance(value, dict):
-        return any(
-            key in keywords or _uses_any(item, keywords) for key, item in value.items()
-        )
-    if isinstance(value, list):
-        return any(_uses_any(item, keywords) for item in value)
-    return False
-
-
 def _refers_outside(schema: JsonValue) -> bool:
     """Whether a ``$ref`` points outside the schema. Onyx never fetches one,
-    so such a form could not be checked."""
-    if isinstance(schema, dict):
-        return any(
-            (key in ("$ref", "$dynamicRef") and not str(value).startswith("#"))
-            or _refers_outside(value)
-            for key, value in schema.items()
-        )
-    if isinstance(schema, list):
-        return any(_refers_outside(item) for item in schema)
-    return False
+    so such a form could not be checked. A property named ``$ref`` is a
+    name, not a reference."""
+    if not isinstance(schema, dict):
+        return False
+    return any(
+        keyword in schema and not str(schema[keyword]).startswith("#")
+        for keyword in ("$ref", "$dynamicRef")
+    ) or any(_refers_outside(child) for child in subschemas(schema))
 
 
 def _check_url(url: str | None) -> None:

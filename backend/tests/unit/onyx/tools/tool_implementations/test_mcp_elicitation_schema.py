@@ -163,3 +163,39 @@ def test_schema_errors_stop_at_the_limit() -> None:
     schema["$defs"]["y"] = {"allOf": [{"type": "string"}] * 2}
     errors = schema_errors(checked_validator(schema), 7, limit=3)
     assert len(errors) == 3
+
+
+@pytest.mark.parametrize("name", ["pattern", "if", "not", "allOf", "$ref"])
+def test_a_field_named_like_a_keyword_is_shown_and_checked(name: str) -> None:
+    """A field name is not a keyword: the form shows, the field is kept,
+    and its value is checked."""
+    schema = {
+        "type": "object",
+        "properties": {name: {"type": "integer"}},
+        "required": [name],
+    }
+    [question] = elicitation_questions(1, "Server", _form(schema))
+    assert question.elicitation is not None
+    answer = elicitation_card_answer(
+        _saved_question(schema),
+        ToolQuestionAnswer(
+            question_id="form", option_labels=["Accept"], content={name: 7}
+        ),
+    )
+    assert answer.content == {name: 7}
+    with pytest.raises(OnyxError):
+        elicitation_card_answer(
+            _saved_question(schema),
+            ToolQuestionAnswer(
+                question_id="form", option_labels=["Accept"], content={name: "seven"}
+            ),
+        )
+
+
+def test_a_real_combinator_still_declines_the_form() -> None:
+    schema = {
+        "type": "object",
+        "properties": {"code": {"type": "string", "not": {"const": "x"}}},
+    }
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(schema))

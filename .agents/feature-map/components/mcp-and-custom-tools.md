@@ -1192,7 +1192,10 @@ default agent, is Blocked.
     bounds. `pattern` and `patternProperties` are removed first
     (`tools/tool_implementations/mcp/results.py:without_regex_keywords`):
     Onyx runs no server regex, and the server checks them; a form may not
-    use `not`, `if` or `allOf`, which a removed pattern could flip. A request
+    use `not`, `if` or `allOf`, which a removed pattern could flip. Keywords
+    are found by position
+    (`tools/tool_implementations/mcp/results.py:uses_keywords`), so a
+    field named `pattern` or `if` is a name, not a keyword. A request
     beyond the bounds in `tools/tool_implementations/mcp/elicitation.py` (requests, bytes, fields, depth), or
     one that refers to another document, shows no card: Onyx declines it to
     the server, and the model reads why. A sign-in that fails while the call
