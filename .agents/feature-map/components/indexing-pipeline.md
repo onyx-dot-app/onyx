@@ -288,6 +288,14 @@ the error type on purpose in auth code.
    recovers a staged batch that was never processed. A change to batch numbering
    must keep its arithmetic: it moves old batches first, then reads the old
    `completed_batches` again, because old tasks can still finish during the move.
+   A moved batch still references the files its attempt staged (raw files, sheet
+   CSVs). The reissue retags the source attempts' STAGING files to the new
+   attempt (`db/file_record.py:retag_staged_files_to_attempt__no_commit`), and
+   the start-of-run sweep (`file_store/staging.py:reap_prior_attempt_staged_files`)
+   runs after it. A sweep before the reissue deletes those files, and chunking
+   the re-issued batch fails with `FileRecordNotFoundError`. A running attempt's
+   files keep their tag, and a backfill (separate batch storage) skips the
+   sweep, since normal attempts' batches outlive it.
 4. `staged-data-crosses-deploys` **Staged batches and checkpoints outlive the
    code that wrote them.** A newer docprocessing pod reads a batch that an
    older docfetching pod staged, and a reissue can read one from days before.
