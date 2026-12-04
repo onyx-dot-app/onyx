@@ -654,6 +654,21 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         return True
 
 
+def mcp_oauth_client_metadata(server_name: str) -> OAuthClientMetadata:
+    """What Onyx registers with an MCP server's authorization server."""
+    return OAuthClientMetadata(
+        client_name=f"Onyx - {server_name}",
+        redirect_uris=[AnyUrl(mcp_oauth_redirect_uri())],
+        grant_types=["authorization_code", "refresh_token"],
+        response_types=["code"],
+        scope=REQUESTED_SCOPE,  # TODO(evan): do we need to pass this in? maybe make configurable
+        token_endpoint_auth_method="none",
+        # Onyx is a web app with an https callback. The SDK default, native,
+        # makes OIDC servers that check native redirects refuse the callback.
+        application_type="web",
+    )
+
+
 def make_oauth_provider_with_storage(
     mcp_server: MCPServer | MCPServerConnection,
     storage: TokenStorage,
@@ -672,14 +687,7 @@ def make_oauth_provider_with_storage(
     provider = OnyxOAuthClientProvider(
         refresh_log_context=_refresh_log_context(mcp_server, connection_config_id),
         server_url=mcp_server.server_url,
-        client_metadata=OAuthClientMetadata(
-            client_name=f"Onyx - {mcp_server.name}",
-            redirect_uris=[AnyUrl(mcp_oauth_redirect_uri())],
-            grant_types=["authorization_code", "refresh_token"],
-            response_types=["code"],
-            scope=REQUESTED_SCOPE,  # TODO(evan): do we need to pass this in? maybe make configurable
-            token_endpoint_auth_method="none",
-        ),
+        client_metadata=mcp_oauth_client_metadata(mcp_server.name),
         storage=storage,
         client_metadata_url=client_metadata_url,
         authorization_request_handler=authorization_request_handler,

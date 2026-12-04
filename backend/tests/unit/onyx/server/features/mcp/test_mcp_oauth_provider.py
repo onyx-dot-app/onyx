@@ -1,11 +1,13 @@
 import asyncio
 import base64
 import hashlib
+import json
 from typing import Any, Literal
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx2
 import pytest
+from mcp.client.auth.utils import create_client_registration_request
 from mcp.shared.auth import (
     OAuthClientInformationFull,
     OAuthMetadata,
@@ -500,3 +502,13 @@ def test_reauthentication_says_whether_the_server_rejected_the_stored_token(
     assert error.value.rejected_token_fingerprint == (
         access_token_fingerprint("stored-token") if token_rejected else None
     )
+
+
+def test_dynamic_registration_names_onyx_a_web_application() -> None:
+    request = create_client_registration_request(
+        None, oauth.mcp_oauth_client_metadata("Docs"), "https://identity.example"
+    )
+
+    body = json.loads(request.content)
+    assert body["application_type"] == "web"
+    assert body["redirect_uris"] == [oauth.mcp_oauth_redirect_uri()]
