@@ -136,6 +136,27 @@ class SkillManager:
         return _response_model(response, SkillVersionPreviewResponse)
 
     @staticmethod
+    def version_changes_response(
+        skill_id: UUID, version_id: UUID, user_performing_action: DATestUser
+    ) -> httpx.Response:
+        return client.get(
+            f"{API_SERVER_URL}/plugins/{skill_id}/versions/{version_id}/changes",
+            headers=user_performing_action.headers,
+        )
+
+    @staticmethod
+    def download_version(
+        skill_id: UUID, version_id: UUID, user_performing_action: DATestUser
+    ) -> zipfile.ZipFile:
+        response = client.get(
+            f"{API_SERVER_URL}/plugins/{skill_id}/versions/{version_id}/bundle",
+            headers=user_performing_action.headers,
+        )
+        response.raise_for_status()
+        assert response.headers["content-type"] == "application/zip"
+        return zipfile.ZipFile(io.BytesIO(response.content))
+
+    @staticmethod
     def restore_version_response(
         skill_id: UUID,
         version_id: UUID,

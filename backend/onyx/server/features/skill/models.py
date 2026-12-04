@@ -20,6 +20,7 @@ from onyx.db.utils import UNSET
 from onyx.integrations.models import NeedCounts, PluginNeedView
 from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.built_in import BuiltInSkillDefinition
+from onyx.skills.diff import DiffLine, FileChange
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     PluginManifest,
@@ -308,6 +309,14 @@ class SkillVersionPreviewResponse(BaseModel):
     instructions_markdown: str
     files: list[SkillBundleFile] = Field(default_factory=list)
     plugin: PluginDetail | None = None
+
+
+class SkillVersionChangesResponse(BaseModel):
+    """What a version changes from the published one. `skill_md` is None
+    when either version has no root SKILL.md (a plugin version)."""
+
+    skill_md: list[DiffLine] | None
+    files: list[FileChange]
 
 
 class PluginSkillInstructions(BaseModel):

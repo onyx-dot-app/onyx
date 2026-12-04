@@ -311,6 +311,14 @@ export async function restorePluginVersion(
 
 /** Publish the current version: a first publish, or a publish update. Under
  * the Publishing setting this can make a review request instead. */
+/** The ZIP of one version; the browser downloads it from this URL. */
+export function pluginVersionBundleUrl(
+  pluginId: string,
+  versionId: string
+): string {
+  return `${SWR_KEYS.pluginVersion(pluginId, versionId)}/bundle`;
+}
+
 export async function publishPlugin(
   pluginId: string,
   baseVersionId: string

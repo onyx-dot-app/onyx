@@ -28,8 +28,16 @@ import {
   usePluginDelete,
   usePluginEnablement,
 } from "@/lib/skills/hooks";
-import { canChangeOrganizationAccess } from "@/lib/skills/sharing";
-import type { SkillEditableDetail, SkillPreview } from "@/lib/skills/types";
+import {
+  awaitsReview,
+  canChangeOrganizationAccess,
+} from "@/lib/skills/sharing";
+import type {
+  SkillEditableDetail,
+  SkillPreview,
+  SkillVersion,
+  SkillVersionPreview,
+} from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
@@ -103,6 +111,11 @@ export default function CustomizeSkillPage({
     listed && !isPlugin && !canEdit ? SWR_KEYS.userSkillPreview(skillId) : null,
     errorHandlingFetcher
   );
+  // Shared with the Versions tab, which owns the list's refreshes.
+  const versions = useSWR<SkillVersion[]>(
+    canEdit ? SWR_KEYS.pluginVersions(skillId) : null,
+    errorHandlingFetcher
+  );
   useEffect(() => {
     if (isPlugin)
       navigation.go(pluginHref(skillId, undefined, from), { replace: true });
@@ -119,6 +132,26 @@ export default function CustomizeSkillPage({
   const editing = canChangeContent && searchParams.get("edit") === "1";
   const unsaved = useUnsavedChangesGuard({ isDirty: editing && contentsDirty });
   const tab = editing ? "contents" : parseTab(searchParams.get("tab"));
+  const requestedVersionId = editing ? null : searchParams.get("version");
+  // An older version shows in the Contents tab, read-only.
+  const olderVersion = versions.data?.find(
+    (version) => version.id === requestedVersionId && !version.is_current
+  );
+  const olderPreview = useSWR<SkillVersionPreview>(
+    olderVersion ? SWR_KEYS.pluginVersion(skillId, olderVersion.id) : null,
+    errorHandlingFetcher
+  );
+  // Read-only: an older version cannot be edited in place.
+  const olderContents = olderVersion &&
+    olderPreview.data && {
+      description: olderPreview.data.description,
+      versionNumber: olderVersion.version_number,
+      instructions: olderPreview.data.instructions_markdown,
+      files: olderPreview.data.files,
+      editing: false,
+      shownVersionId: olderVersion.id,
+    };
+  const shownFiles = olderVersion ? (olderContents?.files ?? null) : files;
   const listHref =
     from === "admin" ? "/admin/skills" : customizeTabHref("skills");
   const pageHref =
@@ -136,7 +169,11 @@ export default function CustomizeSkillPage({
       const fresh = await errorHandlingFetcher<SkillEditableDetail>(
         SWR_KEYS.editablePlugin(skillId)
       );
-      await Promise.all([detail.mutate(fresh, { revalidate: false }), lists]);
+      await Promise.all([
+        detail.mutate(fresh, { revalidate: false }),
+        versions.mutate(),
+        lists,
+      ]);
       return true;
     } catch {
       await lists;
@@ -149,6 +186,16 @@ export default function CustomizeSkillPage({
       replace: true,
       scroll: false,
     });
+  }
+
+  function showVersion(versionId: string): void {
+    const current = versions.data?.find((version) => version.is_current);
+    navigation.go(
+      versionId === current?.id
+        ? `${pageHref}?tab=contents`
+        : `${pageHref}?tab=contents&version=${versionId}`,
+      { replace: true, scroll: false }
+    );
   }
 
   async function remove(): Promise<void> {
@@ -247,10 +294,18 @@ export default function CustomizeSkillPage({
         },
         {
           value: "contents",
-          label: files
-            ? t("tabs.contentsCount", { count: files.length + 1 })
+          label: shownFiles
+            ? t("tabs.contentsCount", { count: shownFiles.length + 1 })
             : t("tabs.contents"),
-          content: preview.error ? (
+          content: olderPreview.error ? (
+            <MessageCard
+              variant="error"
+              title={skillCopy("modals.versions.preview.loadError.title")}
+            />
+          ) : (requestedVersionId && versions.isLoading) ||
+            (olderVersion && !olderPreview.data) ? (
+            <IconLoader />
+          ) : !olderContents && preview.error ? (
             <Section alignItems="start" gap={2} height="auto">
               <MessageCard variant="error" title={t("contents.loadFailed")} />
               <Button
@@ -260,23 +315,27 @@ export default function CustomizeSkillPage({
                 {t("contents.retry")}
               </Button>
             </Section>
-          ) : !canEdit && preview.isLoading ? (
+          ) : !olderContents && !canEdit && preview.isLoading ? (
             <IconLoader />
           ) : (
             <SkillContentsTab
               name={skill.name}
-              description={skill.description}
-              // A viewer may run the published version, not the current one.
-              versionNumber={canEdit ? skill.current_version_number : null}
-              instructions={instructions}
-              files={files}
+              {...(olderContents ?? {
+                description: skill.description,
+                // A viewer may run the published version, not the current one.
+                versionNumber: canEdit ? skill.current_version_number : null,
+                instructions,
+                files,
+                editing,
+              })}
               detail={detail.data}
               locked={locked}
-              editing={editing}
               onEditingChange={setEditing}
               onDirtyChange={setContentsDirty}
               confirmLeave={unsaved.requestLeave}
               onSaved={refresh}
+              versions={versions.data}
+              onVersionChange={showVersion}
             />
           ),
         },
@@ -285,6 +344,9 @@ export default function CustomizeSkillPage({
               {
                 value: "versions" as const,
                 label: t("tabs.versions"),
+                marker: awaitsReview(detail.data)
+                  ? skillCopy("modals.share.pendingReview.title")
+                  : undefined,
                 content: (
                   <SkillVersionsTab
                     skill={detail.data}
@@ -293,6 +355,7 @@ export default function CustomizeSkillPage({
                       isGlobalHolder
                     )}
                     onChanged={() => void refresh()}
+                    onOpenVersion={showVersion}
                   />
                 ),
               },
