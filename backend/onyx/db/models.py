@@ -5856,9 +5856,9 @@ class ChatArtifactVersion(Base):
 
 
 class Skill(Base):
-    """Rows of earlier releases, built-in and custom, kept for a rollback. No
-    code reads them: a built-in comes from ``onyx.skills.built_in`` and a
-    custom skill is a plugin. Some columns are not mapped (``alembic/env.py``)."""
+    """Rows that earlier releases read, built-in and custom. No code reads or
+    writes them: a built-in comes from ``onyx.skills.built_in`` and a custom
+    skill is a plugin. Some columns are not mapped (``alembic/env.py``)."""
 
     __tablename__ = "skill"
 
