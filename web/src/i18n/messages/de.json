@@ -6360,7 +6360,8 @@
             "label": "Alle abwählen"
           },
           "empty": {
-            "description": "Geben Sie die Daten des Anbieters ein, um seine Modelle zu laden."
+            "description": "Geben Sie die Daten des Anbieters ein, um seine Modelle zu laden.",
+            "filteredDescription": "Keine Modelle entsprechen den ausgewählten Filtern."
           },
           "item": "Modelle",
           "field": {

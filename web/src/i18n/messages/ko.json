@@ -6360,7 +6360,8 @@
             "label": "전체 선택 해제"
           },
           "empty": {
-            "description": "제공자 정보를 입력하면 해당 모델을 불러옵니다."
+            "description": "제공자 정보를 입력하면 해당 모델을 불러옵니다.",
+            "filteredDescription": "선택한 필터와 일치하는 모델이 없습니다."
           },
           "item": "모델",
           "field": {

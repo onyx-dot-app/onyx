@@ -6360,7 +6360,8 @@
             "label": "取消全选"
           },
           "empty": {
-            "description": "输入提供商的信息以加载其模型。"
+            "description": "输入提供商的信息以加载其模型。",
+            "filteredDescription": "没有与所选筛选条件匹配的模型。"
           },
           "item": "模型",
           "field": {
