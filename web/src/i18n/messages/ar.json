@@ -12967,6 +12967,15 @@
           "choose": "اختر خيارًا",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
+        },
+        "record": {
+          "sent": "تم إرسال النموذج إلى {server}",
+          "opened": "تم فتح الرابط من {server}",
+          "declined": "تم رفض طلب {server}",
+          "cancelled": "تم إلغاء طلب {server}",
+          "answeredInChat": "تم الرد على {server} في الدردشة",
+          "notAnswered": "لم يتم الرد على {server}",
+          "value": "{field}: {value}"
         }
       }
     },

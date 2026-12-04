@@ -12967,6 +12967,15 @@
           "choose": "Escolha uma opção",
           "datePlaceholder": "AAAA-MM-DD",
           "dateTimePlaceholder": "AAAA-MM-DDTHH:MM:SSZ"
+        },
+        "record": {
+          "sent": "Formulário enviado para {server}",
+          "opened": "Link de {server} aberto",
+          "declined": "Solicitação de {server} recusada",
+          "cancelled": "Solicitação de {server} cancelada",
+          "answeredInChat": "Respondeu a {server} no chat",
+          "notAnswered": "Não respondeu a {server}",
+          "value": "{field}: {value}"
         }
       }
     },

@@ -49,7 +49,12 @@ when you run your own server, or when no built-in [App](/admins/plugins/apps) ex
     Onyx connects only to remote servers. It does not run local STDIO servers.
 
     Onyx uses MCP protocol version 2026-07-28 with servers that support it. With older servers, it uses their version,
-    for example 2025-11-25.
+    for example 2025-11-25. With version 2026-07-28, a tool can ask the user for input during a call (elicitation),
+    with a form or a link. Onyx shows the request in Chat. Older servers do not get this option,
+    because they ask for input on an open connection,
+    and Chat does not keep the connection open while it waits for the user.
+    Onyx shows the progress that a server reports with either version, and tells the server when the user stops a call.
+    Onyx does not support the optional tasks extension.
   </Step>
 
   <Step title="Select the owner">

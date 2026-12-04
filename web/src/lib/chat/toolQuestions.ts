@@ -8,6 +8,7 @@ import {
   ElicitationFormValues,
   ElicitationSchema,
   ElicitationValue,
+  MCPElicitation,
   Packet,
   PacketType,
   ToolQuestion,
@@ -100,6 +101,25 @@ export function elicitationQuestions(
     request.questions.every((question) => question.elicitation)
     ? request.questions
     : null;
+}
+
+/** A form's fields in the server's order: the saved order, then any field
+ * that it does not name. */
+export function orderedFields(
+  request: MCPElicitation
+): [string, ElicitationField][] {
+  const properties = request.requested_schema?.properties ?? {};
+  const order = request.field_order ?? [];
+  const names = [
+    ...order.filter((name) => name in properties),
+    ...Object.keys(properties).filter((name) => !order.includes(name)),
+  ];
+  return names.flatMap((name) => {
+    const field = properties[name];
+    if (!field) return [];
+    const entry: [string, ElicitationField] = [name, field];
+    return [entry];
+  });
 }
 
 /** The values a form starts with: each field's default, when the server

@@ -288,6 +288,9 @@ class MCPElicitation(BaseModel):
     message: str
     # The form's restricted JSON Schema: an object of primitive properties.
     requested_schema: dict[str, JsonValue] | None = None
+    # The form's fields in the server's order; a saved schema (JSONB) does
+    # not keep the order of its properties.
+    field_order: list[str] | None = None
     url: str | None = None
     elicitation_id: str | None = None
 
@@ -298,6 +301,11 @@ class MCPElicitation(BaseModel):
                 mode="form",
                 message=params.message,
                 requested_schema=params.requested_schema,
+                field_order=[str(name) for name in properties]
+                if isinstance(
+                    properties := params.requested_schema.get("properties"), dict
+                )
+                else None,
             )
         return cls(
             mode="url",

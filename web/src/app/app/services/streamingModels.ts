@@ -837,6 +837,8 @@ export interface MCPElicitation {
   message: string;
   /** The form's restricted JSON Schema: an object of primitive fields. */
   requested_schema?: ElicitationSchema | null;
+  /** The form's fields in the server's order. */
+  field_order?: string[] | null;
   url?: string | null;
   elicitation_id?: string | null;
 }

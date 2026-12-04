@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -15,6 +15,8 @@ import { InputHorizontal, InputVertical, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 import { SvgLoader } from "@opal/icons";
 import CometEdge from "@/refresh-components/CometEdge";
+import { RunStep } from "@/lib/timeline/components/RunStep";
+import { STEP_ICONS } from "@/lib/timeline/icons";
 import type {
   ElicitationField,
   ElicitationFormValues,
@@ -31,7 +33,9 @@ import {
   fieldProblem,
   initialFormValues,
   linkHost,
+  orderedFields,
   type ToolQuestionCall,
+  type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
 
 type FormValues = ElicitationFormValues;
@@ -88,7 +92,8 @@ export default function ToolElicitationCard({
     if (!schema) return [];
     const form = values.get(item.id) ?? {};
     const required = new Set(schema.required ?? []);
-    return Object.entries(schema.properties).flatMap(([name, field]) => {
+    const request = item.elicitation?.request;
+    return (request ? orderedFields(request) : []).flatMap(([name, field]) => {
       const problem = fieldProblem(field, form[name], required.has(name));
       return problem ? [{ name, problem }] : [];
     });
@@ -304,8 +309,7 @@ function ElicitationRequest({
           </Text>
         </Section>
       ) : (
-        schema &&
-        Object.entries(schema.properties).map(([name, field]) => {
+        orderedFields(request).map(([name, field]) => {
           const problem = problems.find((item) => item.name === name)?.problem;
           return (
             <ElicitationFieldInput
@@ -352,6 +356,7 @@ function ElicitationFieldInput({
   onChange,
 }: ElicitationFieldInputProps) {
   const t = useTranslations("chat.messages.toolElicitation");
+  const inputId = useId();
   const title = field.title || name;
   const choices = fieldChoices(field);
   const suffix = optional ? "optional" : undefined;
@@ -413,6 +418,7 @@ function ElicitationFieldInput({
       suffix={suffix}
       disabled={disabled}
       error={error}
+      withLabel={inputId}
     >
       {choices.length > 0 ? (
         <InputSingleSelect
@@ -424,7 +430,7 @@ function ElicitationFieldInput({
         />
       ) : field.type === "number" || field.type === "integer" ? (
         <InputNumber
-          aria-label={title}
+          id={inputId}
           value={typeof value === "number" ? value : null}
           onChange={(number) => onChange(number)}
           min={field.minimum}
@@ -434,7 +440,7 @@ function ElicitationFieldInput({
         />
       ) : (
         <InputTypeIn
-          aria-label={title}
+          id={inputId}
           value={typeof value === "string" ? value : ""}
           placeholder={
             field.format === "date"
@@ -447,5 +453,84 @@ function ElicitationFieldInput({
         />
       )}
     </InputVertical>
+  );
+}
+
+interface ElicitationRecordProps {
+  questions: ToolQuestion[];
+  status: Exclude<ToolQuestionStatus, { kind: "pending" }>;
+}
+
+/**
+ * How the server's request ended, as a timeline step: its title says what
+ * the user did, and an accepted form lists the values sent.
+ */
+export function ElicitationRecord({
+  questions,
+  status,
+}: ElicitationRecordProps) {
+  const t = useTranslations("chat.messages.toolElicitation");
+  const server = questions[0]?.elicitation?.server_name ?? "";
+  const answers =
+    status.kind === "answered" && status.answers ? status.answers : null;
+  const label = answers?.[0]?.option_labels[0] ?? null;
+  const isLink = questions.every(
+    (item) => item.elicitation?.request.mode === "url"
+  );
+  const title =
+    status.kind === "answered" && !answers
+      ? t("record.answeredInChat", { server })
+      : label === ELICITATION_ACCEPT_LABEL
+        ? isLink
+          ? t("record.opened", { server })
+          : t("record.sent", { server })
+        : label === ELICITATION_DECLINE_LABEL
+          ? t("record.declined", { server })
+          : label === ELICITATION_CANCEL_LABEL
+            ? t("record.cancelled", { server })
+            : t("record.notAnswered", { server });
+  const lines = questions.flatMap((item) => {
+    const request = item.elicitation?.request;
+    const content = answers?.find(
+      (answer) => answer.question_id === item.id
+    )?.content;
+    if (!request || !content) return [];
+    return orderedFields(request).flatMap(([name, field]) => {
+      const value = content[name];
+      if (value === undefined || value === null) return [];
+      const shown = Array.isArray(value) ? value.join(", ") : String(value);
+      return [{ name, title: field.title || name, value: shown }];
+    });
+  });
+  return (
+    <>
+      <div role="status" className="sr-only">
+        <Text as="p" font="main-ui-muted" color="text-04">
+          {title}
+        </Text>
+      </div>
+      <RunStep
+        status="done"
+        icon={STEP_ICONS.request}
+        title={title}
+        body={
+          lines.length > 0 ? (
+            <Section gap={1} alignItems="stretch" height="auto">
+              {lines.map((line) => (
+                <Text
+                  key={line.name}
+                  as="p"
+                  font="secondary-body"
+                  color="text-04"
+                  wordWrap="wrap-anywhere"
+                >
+                  {t("record.value", { field: line.title, value: line.value })}
+                </Text>
+              ))}
+            </Section>
+          ) : undefined
+        }
+      />
+    </>
   );
 }

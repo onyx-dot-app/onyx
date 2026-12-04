@@ -12967,6 +12967,15 @@
           "choose": "옵션 선택",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
+        },
+        "record": {
+          "sent": "{server}에 양식을 보냈습니다",
+          "opened": "{server}의 링크를 열었습니다",
+          "declined": "{server}의 요청을 거절했습니다",
+          "cancelled": "{server}의 요청을 취소했습니다",
+          "answeredInChat": "채팅에서 {server}에 답했습니다",
+          "notAnswered": "{server}에 답하지 않았습니다",
+          "value": "{field}: {value}"
         }
       }
     },

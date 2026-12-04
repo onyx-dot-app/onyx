@@ -12967,6 +12967,15 @@
           "choose": "Choose an option",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
+        },
+        "record": {
+          "sent": "Sent the form to {server}",
+          "opened": "Opened the link from {server}",
+          "declined": "Declined the request of {server}",
+          "cancelled": "Cancelled the request of {server}",
+          "answeredInChat": "Answered {server} in the chat",
+          "notAnswered": "Did not answer {server}",
+          "value": "{field}: {value}"
         }
       }
     },

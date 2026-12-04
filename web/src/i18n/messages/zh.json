@@ -12967,6 +12967,15 @@
           "choose": "选择一个选项",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
+        },
+        "record": {
+          "sent": "已向 {server} 发送表单",
+          "opened": "已打开 {server} 的链接",
+          "declined": "已拒绝 {server} 的请求",
+          "cancelled": "已取消 {server} 的请求",
+          "answeredInChat": "已在聊天中回复 {server}",
+          "notAnswered": "未回复 {server}",
+          "value": "{field}：{value}"
         }
       }
     },

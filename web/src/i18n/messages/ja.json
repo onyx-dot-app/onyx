@@ -12967,6 +12967,15 @@
           "choose": "オプションを選択",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
+        },
+        "record": {
+          "sent": "{server} にフォームを送信しました",
+          "opened": "{server} のリンクを開きました",
+          "declined": "{server} のリクエストを拒否しました",
+          "cancelled": "{server} のリクエストをキャンセルしました",
+          "answeredInChat": "チャットで {server} に回答しました",
+          "notAnswered": "{server} に回答しませんでした",
+          "value": "{field}: {value}"
         }
       }
     },

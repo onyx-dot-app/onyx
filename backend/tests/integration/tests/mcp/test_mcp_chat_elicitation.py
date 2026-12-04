@@ -204,6 +204,10 @@ def test_a_form_waits_for_valid_values_and_continues_the_call(
         assert question.elicitation is not None
         assert question.elicitation.server_name == connected_mcp_server.name
         assert question.elicitation.request.requested_schema == BOOKING_SCHEMA
+        # The card shows the fields in the server's order.
+        assert question.elicitation.request.field_order == list(
+            BOOKING_SCHEMA["properties"]
+        )
         assert question.question == "How many people, and when, at Nopa?"
         assert [option.label for option in question.options] == [
             "Accept",
