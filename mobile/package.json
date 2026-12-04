@@ -60,7 +60,7 @@
     "@types/jest": "^29.5.14",
     "@types/react": "~19.2.18",
     "eslint": "^9.39.5",
-    "eslint-config-expo": "~57.0.1",
+    "eslint-config-expo": "~58.0.4",
     "eslint-config-prettier": "^10.1.8",
     "jest-expo": "~57.0.4",
     "prettier": "3.9.6",
