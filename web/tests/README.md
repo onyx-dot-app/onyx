@@ -51,6 +51,9 @@ timers. To disable a test, put `// Skip: <reason> <issue URL>` directly above it
 
 A test fails when it makes a request that it does not mock, or when it writes to
 `console.error` or `console.warn`. `tests/setup/jest.setup.ts` enforces both rules.
+The setup drops two kinds of lines without a failure: `[Toast]` lines, which tests
+assert through the DOM, and React's message that the environment does not support
+`act(...)`.
 
 - **Requests:** The default `fetch` rejects and `XMLHttpRequest.send` throws. The test
   fails with the method and URL.

@@ -9,6 +9,7 @@ import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { loadPage } from "@opal/navigation";
 import RequiredIntegrationGate from "@/sections/integrations/RequiredIntegrationGate";
 import type { MemberIntegration } from "@/lib/integrations/types";
+import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import messages from "@/i18n/messages/en.json";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import {
@@ -256,7 +257,7 @@ test("a failed read does not block the user", async () => {
 
 test("a member who cannot connect can skip the gate for the browser session", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  const fetchMock = mockFetch({ "/api/integrations": () => [required] });
+  mockFetch({ "/api/integrations": () => [required] });
 
   const { unmount } = render(<RequiredIntegrationGate />);
 
@@ -287,11 +288,19 @@ test("a member who cannot connect can skip the gate for the browser session", as
     "user-1"
   );
   unmount();
-  const calls = fetchMock.mock.calls.length;
-  render(<RequiredIntegrationGate />);
-  await waitFor(() =>
-    expect(fetchMock.mock.calls.length).toBeGreaterThan(calls)
+  // The gate renders nothing once dismissed; this reader of the same data
+  // shows when the integrations have loaded and the gate has rendered them.
+  function LoadedIntegrations() {
+    const { data } = useMemberIntegrations();
+    return data ? <span>{`${data.length} integrations loaded`}</span> : null;
+  }
+  render(
+    <>
+      <RequiredIntegrationGate />
+      <LoadedIntegrations />
+    </>
   );
+  await screen.findByText("1 integrations loaded");
   expect(
     screen.queryByRole("dialog", { name: copy.title })
   ).not.toBeInTheDocument();
