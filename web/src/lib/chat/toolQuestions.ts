@@ -214,6 +214,27 @@ export function fieldChoices(
   }));
 }
 
+/** Whether `value` is a real date written as YYYY-MM-DD, the JSON Schema
+ * `date` format. */
+function isCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day] = match.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  // setUTCFullYear, unlike Date.UTC, keeps years below 100 as written.
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return (
+    year >= 1 &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 /** Why a field's value is not valid, as a message key and its arguments, or
  * null. Lengths count code points, as JSON Schema does. The server checks the
  * whole schema again. */
@@ -222,7 +243,7 @@ export function fieldProblem(
   value: ElicitationValue | undefined,
   required: boolean
 ):
-  | { key: "required" | "number" | "integer" }
+  | { key: "required" | "number" | "integer" | "date" }
   | {
       key: "min" | "max" | "minLength" | "maxLength" | "minItems" | "maxItems";
       limit: number;
@@ -245,6 +266,8 @@ export function fieldProblem(
       return { key: "minLength", limit: field.minLength };
     if (field.maxLength !== undefined && length > field.maxLength)
       return { key: "maxLength", limit: field.maxLength };
+    if (field.format === "date" && !isCalendarDate(value))
+      return { key: "date" };
   }
   if (Array.isArray(value)) {
     if (field.minItems !== undefined && value.length < field.minItems)

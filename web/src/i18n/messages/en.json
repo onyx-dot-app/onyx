@@ -12998,6 +12998,7 @@
           "minLength": "Enter at least {limit} characters.",
           "maxLength": "Enter at most {limit} characters.",
           "choose": "Choose an option",
+          "date": "Enter a real date as YYYY-MM-DD.",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
           "number": "Enter a number.",

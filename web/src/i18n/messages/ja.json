@@ -12998,6 +12998,7 @@
           "minLength": "{limit} 文字以上を入力してください。",
           "maxLength": "{limit} 文字以内で入力してください。",
           "choose": "オプションを選択",
+          "date": "有効な日付を YYYY-MM-DD 形式で入力してください。",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
           "number": "数値を入力してください。",

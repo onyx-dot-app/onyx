@@ -219,12 +219,12 @@ def _form_content(
             OnyxErrorCode.INVALID_INPUT, f"Onyx cannot check this form: {problem}"
         ) from problem
     if errors:
-        error = errors[0]
-        field = ".".join(str(part) for part in error.path)
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"{field}: {error.message}" if field else error.message,
-        )
+        # Every bad field, so the user fixes them in one pass.
+        messages = []
+        for error in errors:
+            field = ".".join(str(part) for part in error.path)
+            messages.append(f"{field}: {error.message}" if field else error.message)
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "; ".join(messages))
     try:
         ElicitResult.model_validate({"action": "accept", "content": content})
     except ValidationError as error:

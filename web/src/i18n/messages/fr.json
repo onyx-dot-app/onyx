@@ -12998,6 +12998,7 @@
           "minLength": "Entrez au moins {limit} caractères.",
           "maxLength": "Entrez au plus {limit} caractères.",
           "choose": "Choisissez une option",
+          "date": "Saisissez une date valide au format AAAA-MM-JJ.",
           "datePlaceholder": "AAAA-MM-JJ",
           "dateTimePlaceholder": "AAAA-MM-JJTHH:MM:SSZ",
           "number": "Entrez un nombre.",

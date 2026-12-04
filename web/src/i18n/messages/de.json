@@ -12998,6 +12998,7 @@
           "minLength": "Geben Sie mindestens {limit} Zeichen ein.",
           "maxLength": "Geben Sie höchstens {limit} Zeichen ein.",
           "choose": "Option auswählen",
+          "date": "Geben Sie ein gültiges Datum im Format JJJJ-MM-TT ein.",
           "datePlaceholder": "JJJJ-MM-TT",
           "dateTimePlaceholder": "JJJJ-MM-TTTHH:MM:SSZ",
           "number": "Geben Sie eine Zahl ein.",
