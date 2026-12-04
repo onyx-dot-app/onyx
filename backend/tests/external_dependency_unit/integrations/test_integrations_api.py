@@ -342,20 +342,33 @@ def test_create_mcp_discovers_tools_of_a_public_server(
     )
 
 
+_INSTRUCTIONS = "\n  Answers questions about repositories.  \nUse search first."
+
+
 @pytest.mark.parametrize(
-    ("description", "expected"),
-    [(None, "Answers questions about repositories."), ("Ours.", "Ours.")],
+    ("description", "instructions", "expected"),
+    [
+        (None, _INSTRUCTIONS, "Answers questions about repositories."),
+        ("Ours.", _INSTRUCTIONS, "Ours."),
+        # The description is plain text, so Markdown markers go.
+        (
+            None,
+            "# Everything Server – **Server** Instructions\nUse `echo`.",
+            "Everything Server – Server Instructions",
+        ),
+    ],
 )
 def test_server_instructions_fill_only_an_empty_description(
     db_session: Session,
     scoped: User,
     created: Created,
     description: str | None,
+    instructions: str,
     expected: str,
 ) -> None:
     listing = MCPToolListing(
         tools=[MCPLibTool(name="search", input_schema={"type": "object"})],
-        instructions="\n  Answers questions about repositories.  \nUse search first.",
+        instructions=instructions,
     )
     with patch("onyx.integrations.service.discover_mcp_tools", return_value=listing):
         detail = admin_api.create_integration(
@@ -493,7 +506,10 @@ def test_create_preset_keeps_client_and_host_on_the_oauth_client(
     assert oauth_client.additional_params == {"subdomain": "acme"}
     app = get_external_app_for_integration(detail.id, db_session)
     assert app is not None
-    assert app.organization_credentials.get_value(apply_mask=False) == {}
+    stored = db_session.scalar(
+        select(ExternalApp.organization_credentials).where(ExternalApp.id == app.id)
+    )
+    assert stored is not None and stored.get_value(apply_mask=False) == {}
     assert any("acme" in pattern for pattern in app.upstream_url_patterns)
     assert len(list_integration_actions(detail.id, db_session)) > 0
 

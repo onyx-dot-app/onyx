@@ -12094,6 +12094,7 @@
         },
         "toasts": {
           "emptyResource": "리소스에 내용이 없습니다.",
+          "untypedFile": "유형을 알 수 없는 파일은 채팅에 첨부할 수 없습니다: {names}",
           "readFailed": "리소스를 첨부할 수 없습니다: {error}",
           "promptFailed": "프롬프트를 사용할 수 없습니다: {error}",
           "chatChanged": "다른 채팅으로 이동하여 Onyx가 추가하지 않았습니다."
@@ -13039,6 +13040,7 @@
           "minLength": "{limit}자 이상 입력하세요.",
           "maxLength": "{limit}자 이하로 입력하세요.",
           "choose": "옵션 선택",
+          "date": "유효한 날짜를 YYYY-MM-DD 형식으로 입력하세요.",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
           "number": "숫자를 입력하세요.",

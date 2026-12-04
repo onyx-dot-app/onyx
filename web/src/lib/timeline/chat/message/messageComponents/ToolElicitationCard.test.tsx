@@ -359,3 +359,42 @@ test("the card names the server and links to its integration page", () => {
     "/app/customize/integrations/1"
   );
 });
+
+test.each(["tomorrow", "2026-02-30", "2026-1-5"])(
+  "a date field refuses %s before it sends anything",
+  async (value) => {
+    const fetchSpy = answered();
+    const user = setupUser();
+    renderCard([
+      formQuestion("booking", {
+        type: "object",
+        properties: { day: { type: "string", format: "date" } },
+        required: ["day"],
+      }),
+    ]);
+    await user.type(field("day"), value);
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(
+      screen.getByText("Enter a real date as YYYY-MM-DD.")
+    ).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  }
+);
+
+test("a real date is sent", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("booking", {
+      type: "object",
+      properties: { day: { type: "string", format: "date" } },
+      required: ["day"],
+    }),
+  ]);
+  await user.type(field("day"), "2028-02-29");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toMatchObject({
+    answers: [{ content: { day: "2028-02-29" } }],
+  });
+});

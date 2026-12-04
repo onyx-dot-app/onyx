@@ -12094,6 +12094,7 @@
         },
         "toasts": {
           "emptyResource": "The resource has no content.",
+          "untypedFile": "Chat cannot attach a file of unknown type: {names}",
           "readFailed": "Could not attach the resource: {error}",
           "promptFailed": "Could not use the prompt: {error}",
           "chatChanged": "You moved to another chat, so Onyx did not add it."
@@ -13039,6 +13040,7 @@
           "minLength": "Enter at least {limit} characters.",
           "maxLength": "Enter at most {limit} characters.",
           "choose": "Choose an option",
+          "date": "Enter a real date as YYYY-MM-DD.",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
           "number": "Enter a number.",

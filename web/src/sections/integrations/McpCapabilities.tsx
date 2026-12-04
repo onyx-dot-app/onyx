@@ -33,6 +33,9 @@ interface McpCapabilitiesProps {
   connectAction?: React.ReactNode;
   /** Why the viewer cannot connect here, when no connect action fits. */
   connectDescription?: string | RichStr;
+  /** Whether the chat's paperclip menu lists this server for the viewer,
+   * so the page can point to it. */
+  inChatMenu?: boolean;
 }
 
 /**
@@ -62,6 +65,7 @@ function CapabilitiesBody({
   version,
   connectAction,
   connectDescription,
+  inChatMenu = false,
 }: McpCapabilitiesProps) {
   const t = useTranslations("integrations.capabilities");
   const { data, error, isLoading, isValidating, mutate } = useMcpCapabilities(
@@ -158,9 +162,11 @@ function CapabilitiesBody({
         </Text>
       ) : (
         <>
-          <Text as="p" font="secondary-body" color="text-03">
-            {t("useInChat", { server: serverName })}
-          </Text>
+          {inChatMenu && (
+            <Text as="p" font="secondary-body" color="text-03">
+              {t("useInChat", { server: serverName })}
+            </Text>
+          )}
           <CapabilityList
             title={t("groups.resources")}
             rows={data.resources.map(resourceRow)}

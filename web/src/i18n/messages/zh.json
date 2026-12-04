@@ -12094,6 +12094,7 @@
         },
         "toasts": {
           "emptyResource": "该资源没有内容。",
+          "untypedFile": "聊天无法附加未知类型的文件：{names}",
           "readFailed": "无法附加资源：{error}",
           "promptFailed": "无法使用提示词：{error}",
           "chatChanged": "你已切换到其他聊天，因此 Onyx 未添加。"
@@ -13039,6 +13040,7 @@
           "minLength": "请至少输入 {limit} 个字符。",
           "maxLength": "最多输入 {limit} 个字符。",
           "choose": "选择一个选项",
+          "date": "请输入 YYYY-MM-DD 格式的有效日期。",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
           "number": "请输入数字。",

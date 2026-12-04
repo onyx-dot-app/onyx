@@ -40,6 +40,7 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    IntegrationConnectionStatus,
     PluginInstallationPolicy,
 )
 from onyx.db.models import Integration, User
@@ -157,6 +158,10 @@ def _resource_only_server() -> FastMCP:
     @mcp.resource("docs://guide", name="guide", mime_type="text/plain")
     def guide() -> str:
         return "The guide."
+
+    @mcp.resource("docs://blob", name="blob", mime_type="application/octet-stream")
+    def blob() -> bytes:
+        return b"\x00\x01"
 
     return mcp
 
@@ -451,14 +456,15 @@ def test_a_prompt_keeps_its_message_roles(
         ("assistant", "text", "I will review it."),
     ]
 
-    # A missing required argument is the server's error.
+    # A missing required argument is a bad request, not a server failure.
     with pytest.raises(OnyxError) as error:
         api.get_mcp_context_prompt(
             integration.id,
             MCPPromptRequest(persona_id=DEFAULT_PERSONA_ID, name="review"),
             user,
         )
-    assert error.value.error_code is OnyxErrorCode.BAD_GATEWAY
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert "Missing required arguments" in error.value.detail
 
 
 def test_a_resource_only_server_offers_resources_and_no_prompts(
@@ -471,11 +477,62 @@ def test_a_resource_only_server_offers_resources_and_no_prompts(
     integration = _integration(db_session, integration_ids, resource_only_server_url)
 
     view = api.get_mcp_context(integration.id, DEFAULT_PERSONA_ID, user)
-    assert [resource.uri for resource in view.resources] == ["docs://guide"]
+    assert [resource.uri for resource in view.resources] == [
+        "docs://guide",
+        "docs://blob",
+    ]
     assert view.resource_templates == []
     assert view.prompts == []
     assert not view.completions
     assert _read(user, integration, uri="docs://guide").contents[0].text == "The guide."
+
+    # FastMCP answers an unknown resource with invalid params.
+    with pytest.raises(OnyxError) as error:
+        _read(user, integration, uri="docs://missing")
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    # The server offers no completions.
+    with pytest.raises(OnyxError) as error:
+        api.complete_mcp_context_argument(
+            integration.id,
+            MCPCompletionRequest(
+                persona_id=DEFAULT_PERSONA_ID,
+                uri_template="docs://{name}",
+                argument_name="name",
+                value="g",
+            ),
+            user,
+        )
+    assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+
+    # Untyped bytes get a name with an extension.
+    [blob] = _read(user, integration, uri="docs://blob").contents
+    assert (blob.mime_type, blob.file_name) == ("application/octet-stream", "blob.bin")
+
+
+def test_onyxs_own_ssrf_block_is_not_the_servers_error(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+    resource_only_server_url: str,
+) -> None:
+    user = make_test_user("mcp-context-ssrf")
+    integration = _integration(db_session, integration_ids, resource_only_server_url)
+
+    with (
+        patch(
+            "onyx.server.features.mcp.ssrf.get_security_settings",
+            return_value=MagicMock(
+                ssrf_protection_level=SSRFProtectionLevel.VALIDATE_ALL
+            ),
+        ),
+        pytest.raises(OnyxError) as error,
+    ):
+        _read(user, integration, uri="docs://guide")
+
+    assert error.value.error_code is OnyxErrorCode.UNAUTHORIZED
+    assert error.value.detail.startswith(
+        f"Onyx blocked the connection to {integration.name}: "
+    )
 
 
 def test_a_server_without_a_template_list_still_lists_the_rest(
@@ -511,7 +568,7 @@ def test_a_prompt_keeps_each_content_type(
         ("user", "text", None, None, None),
         ("user", "file", "hello-2.png", "image/png", None),
         ("assistant", "file", "notes.md", "text/markdown", "docs://notes.md"),
-        ("user", "file", "raw", None, "docs://raw"),
+        ("user", "file", "raw.bin", None, "docs://raw"),
         ("user", "resource_link", None, "text/plain", "docs://linked"),
     ]
     image, notes, raw, link = result.messages[1:]
@@ -667,7 +724,10 @@ def test_the_integration_page_lists_what_a_server_offers(
 
     # A server with resources and no tools or prompts.
     view = api.get_mcp_capabilities(resource_only.id, member)
-    assert [resource.uri for resource in view.resources] == ["docs://guide"]
+    assert [resource.uri for resource in view.resources] == [
+        "docs://guide",
+        "docs://blob",
+    ]
     assert (view.resource_templates, view.prompts) == ([], [])
 
 
@@ -752,3 +812,43 @@ def test_an_integration_that_is_off_is_read_only_by_its_managers(
     assert admin_api.get_admin_mcp_capabilities(shared.id, admin).prompts
     # It manages its own private integration.
     assert admin_api.get_admin_mcp_capabilities(own.id, scoped).prompts
+
+
+def _revoking_app(mcp: FastMCP) -> Any:
+    """The server's app, which answers 401 to the key ``revoked``."""
+    app = mcp.http_app(path="/mcp")
+
+    async def guarded(scope: Any, receive: Any, send: Any) -> None:
+        headers = dict(scope.get("headers") or [])
+        if scope["type"] == "http" and headers.get(b"x-key") == b"revoked":
+            await send({"type": "http.response.start", "status": 401, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+            return
+        await app(scope, receive, send)
+
+    return guarded
+
+
+def test_a_refused_sign_in_needs_a_reconnect(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+) -> None:
+    user = make_test_user("mcp-context-revoked")
+    with serve_asgi(_revoking_app(_resource_only_server())) as base_url:
+        integration = _integration(
+            db_session, integration_ids, f"{base_url}/mcp", per_user_key=True
+        )
+        connection = add_connection(
+            db_session,
+            integration,
+            user.id,
+            ConnectionSecret(fields={"api_key": "revoked"}),
+        )
+
+        with pytest.raises(OnyxError) as error:
+            _read(user, integration, uri="docs://guide")
+
+    assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    db_session.refresh(connection)
+    assert connection.status is IntegrationConnectionStatus.NEEDS_RECONNECT

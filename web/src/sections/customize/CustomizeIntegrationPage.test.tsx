@@ -655,3 +655,48 @@ test("a refused organization account asks the member to go to an admin", async (
   ).toBeInTheDocument();
   expect(within(region).queryByRole("button")).not.toBeInTheDocument();
 });
+
+test.each([
+  ["on", true],
+  ["turn_on", false],
+] as const)(
+  "the paperclip hint follows the chat menu (access %s)",
+  async (state, hinted) => {
+    open(
+      makeMemberIntegration({
+        auth_mode: "shared",
+        status: connected,
+        access: makeAccess({ state }),
+      }),
+      {
+        "/api/action-policies/integration/1": {
+          users_can_save_always_allow: false,
+          actions: [],
+        },
+        "/api/integrations/1/mcp-capabilities": {
+          integration_id: 1,
+          integration_name: "Linear",
+          resources: [
+            {
+              uri: "docs://guide",
+              name: "guide",
+              title: "Guide",
+              description: null,
+              mime_type: "text/plain",
+            },
+          ],
+          resource_templates: [],
+          prompts: [],
+          completions: false,
+          protocol_version: "2026-07-28",
+        },
+      }
+    );
+
+    const region = await screen.findByRole("region", { name: "Capabilities" });
+    expect(await within(region).findByText("Guide")).toBeInTheDocument();
+    expect(within(region).queryByText(/click the paperclip/) !== null).toBe(
+      hinted
+    );
+  }
+);

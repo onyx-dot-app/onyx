@@ -41,19 +41,24 @@ function mockServer(routes: Parameters<typeof mockFetch>[0]) {
   return mockFetch({ ...TOOL_ROUTES, ...routes });
 }
 
-function capabilities(scope: "admin" | "member" = "member", version = "v1") {
+function capabilities(
+  scope: "admin" | "member" = "member",
+  version = "v1",
+  inChatMenu = true
+) {
   return (
     <McpCapabilities
       integrationId={7}
       serverName="Everything"
       scope={scope}
       version={version}
+      inChatMenu={inChatMenu}
     />
   );
 }
 
-function show(scope: "admin" | "member" = "member") {
-  return render(capabilities(scope));
+function show(scope: "admin" | "member" = "member", inChatMenu = true) {
+  return render(capabilities(scope, "v1", inChatMenu));
 }
 
 afterEach(() => jest.restoreAllMocks());
@@ -239,4 +244,25 @@ test("a formatted connect description renders as markdown", async () => {
     />
   );
   expect(await screen.findByText("your admin")).toBeInTheDocument();
+});
+
+test("the chat hint shows only for a server in the paperclip menu", async () => {
+  mockServer({
+    [MEMBER_URL]: context({
+      resources: [
+        {
+          uri: "test://static/resource/1",
+          name: "resource-1",
+          title: "Resource 1",
+          description: null,
+          mime_type: "text/plain",
+          size: null,
+        },
+      ],
+    }),
+  });
+  show("member", false);
+
+  expect(await screen.findByText("Resource 1")).toBeInTheDocument();
+  expect(screen.queryByText(/Add from Everything/)).not.toBeInTheDocument();
 });

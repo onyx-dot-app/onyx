@@ -55,14 +55,19 @@
   integration must be one that a chat of the agent uses for the user
   (`agent_integration_ids_for_user`), enabled, and an MCP server. They call
   with the user's own credential (`resolve_call_credentials`) through the
-  SSRF guard. Like the tool listing, a refusal does not mark the credential
-  rejected. A template URI is expanded on the server (RFC 6570); query
+  SSRF guard. As in a tool call, a 401 or a refused OAuth token sets Needs
+  reconnect on the connection (`mark_credential_rejected`). A template URI is expanded on the server (RFC 6570); query
   variables are optional, and an empty path variable is refused because the
   shorter URI could name another resource. A URI need not be listed, so a tool's resource link
   can be read. A list method that the server does not have counts as empty.
   A read or prompt over 20 MB or 20 parts, and a listing over 20 MB or 1000
   items, is refused; names and descriptions count. The check runs after the
-  transport reads the answer.
+  transport reads the answer. Errors (`integrations/mcp_context.py:call_mcp_server`): a
+  block of Onyx's own SSRF guard is a 403 that names Onyx; a JSON-RPC
+  invalid-params error is a 400; method-not-found (no completions) and
+  resource-not-found are a 404; other server errors stay a 502. Untyped
+  blobs get a `.bin` name (`tools/tool_implementations/mcp/results.py:mcp_file_name`, shared with tool
+  results).
   Action policies do not apply: resources and prompts are not actions. The
   model has no tool to read a resource.
 - **The integration page shows what an MCP server offers.**
@@ -289,7 +294,11 @@ rollback but have no model (`backend/alembic/env.py` notes it). The models that
 remain for old tables are `OAuthConfig` and `MCPConnectionConfig` (the targets
 of `Tool.oauth_config_id` and `MCPServer.admin_connection_config_id`),
 `GatedApp` (the rollback key on approval rows) and `MCPServer__UserGroup` (a
-group delete and the community downgrade remove its rows).
+group delete and the community downgrade remove its rows). The old sign-in
+columns of `MCPServer` and `ExternalApp.organization_credentials` are mapped
+with `deferred_raiseload`, so a read raises.
+`backend/tests/unit/onyx/db/test_old_sign_in_tables_are_not_read.py` checks
+that, and fails when `onyx/` or `ee/` names an old sign-in table.
 
 **Access.** `backend/onyx/db/integration_access.py` holds the rule, and its
 module docstring states it. `_user_integration_pairs` is the one query that
@@ -601,7 +610,7 @@ page of the tool list (`_list_all_tools`, through `_all_pages`, which also
 reads resources, resource templates and prompts). A 2026-07-28
 tool can mirror an argument in an `Mcp-Param-*` header; the session learns
 that from a listing, so `_call_mcp_tool` lists the tools and retries once
-when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
+when the server answers `HEADER_MISMATCH`. The sandbox proxy
 (`sandbox_proxy/mcp_jsonrpc.py`) lets `server/discover` and
 `subscriptions/listen` through as plumbing. `MCP_SERVER_ALLOW_PRIVATE_NETWORK` and
 `MCP_SERVER_ALLOW_LOOPBACK` only seed that level's default. OpenAPI tools use
@@ -886,15 +895,16 @@ default agent, is Blocked.
     reload: `{"tool_result": text}`, or `{"structured_content": value}` with
     `"text"` only when the text says more than the value. A text block that
     is the value's JSON, or the text of a `{"result": value}` wrapper, is
-    left out. Image, audio and blob blocks become chat files
+    left out. When the output schema has `x-fastmcp-wrap-result`, the model
+    reads the wrapped value, not FastMCP's `{"result": value}` object. Image, audio and blob blocks become chat files
     (`file_store/utils.py:save_chat_output_file`, stamped with the chat
     session, so only the chat's readers open them); `"media"` tells the model
     which file each became, and `CustomToolCallSummary.files` lists them.
     The tool already ran, so a media problem never fails the call: a file
     store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
     or more than `MAX_MCP_RESULT_FILES` files
-    omits the file with a note. Result `_meta` stays out of the model's
-    context. A successful result is checked against the saved `output_schema`
+    omits the file with a note. Result and block `_meta` stays out of the
+    model's context and out of a code mode program's CallToolResult. A successful result is checked against the saved `output_schema`
     (`tools/tool_implementations/mcp/results.py:output_schema_error`): no
     catalog fetch, `$ref` resolves only inside the schema, and a schema that
     is too large, self-referencing or invalid is not checked. Nor is a

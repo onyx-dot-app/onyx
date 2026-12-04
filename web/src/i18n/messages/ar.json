@@ -12094,6 +12094,7 @@
         },
         "toasts": {
           "emptyResource": "لا يحتوي المورد على أي محتوى.",
+          "untypedFile": "لا يمكن للدردشة إرفاق ملف من نوع غير معروف: {names}",
           "readFailed": "تعذّر إرفاق المورد: {error}",
           "promptFailed": "تعذّر استخدام الموجّه: {error}",
           "chatChanged": "انتقلت إلى محادثة أخرى، لذلك لم يُضفه Onyx."
@@ -13039,6 +13040,7 @@
           "minLength": "أدخل {limit} أحرف على الأقل.",
           "maxLength": "أدخل {limit} أحرف على الأكثر.",
           "choose": "اختر خيارًا",
+          "date": "أدخل تاريخًا صالحًا بالتنسيق YYYY-MM-DD.",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
           "number": "أدخل رقمًا.",

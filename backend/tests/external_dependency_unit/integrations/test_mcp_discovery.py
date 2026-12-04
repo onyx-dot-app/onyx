@@ -360,3 +360,24 @@ def test_an_empty_string_cursor_reads_the_next_page(
 
     # The tool on the page after "" stays, with its policies.
     assert _keys(integration.id, db_session) == ["after_empty_cursor", "shared"]
+
+
+def test_a_rate_limited_server_is_not_reported_as_unreachable(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    async def too_many(scope: Any, receive: Any, send: Any) -> None:  # noqa: ARG001
+        await send({"type": "http.response.start", "status": 429, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    with serve_asgi(too_many) as base:
+        integration, _ = make_mcp_integration(
+            db_session, server_url=f"{base}/mcp", name="busy", tools=("old",)
+        )
+        created.append(integration.id)
+        give_access(db_session, [integration])
+
+        with pytest.raises(OnyxError) as error:
+            admin_api.refresh_integration_actions(integration.id, admin, db_session)
+
+    assert error.value.status_code == 429
+    assert error.value.detail == "busy is limiting requests. Try again later."

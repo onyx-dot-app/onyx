@@ -157,6 +157,11 @@ function McpPanelSection({ integration }: IntegrationPanelProps) {
         connectDescription={
           personal ? undefined : tCapabilities("states.connect.askAdmin")
         }
+        // The paperclip menu lists the connected servers that are on.
+        inChatMenu={
+          integration.access.state === "on" &&
+          integration.status.state === "connected"
+        }
       />
     </PanelSection>
   );

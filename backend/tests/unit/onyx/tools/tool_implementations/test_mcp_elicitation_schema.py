@@ -209,3 +209,29 @@ def test_a_form_with_a_local_reference_is_not_shown() -> None:
     }
     with pytest.raises(ElicitationUnsupported):
         elicitation_questions(1, "Server", _form(schema))
+
+
+def test_a_refused_answer_names_every_bad_field() -> None:
+    schema = {
+        "type": "object",
+        "properties": {
+            "party_size": {"type": "integer", "maximum": 12},
+            "date": {"type": "string", "format": "date"},
+            "name": {"type": "string"},
+        },
+        "required": ["party_size", "date", "name"],
+    }
+    with pytest.raises(OnyxError) as error:
+        elicitation_card_answer(
+            _saved_question(schema),
+            ToolQuestionAnswer(
+                question_id="form",
+                option_labels=["Accept"],
+                content={"party_size": 20, "date": "tomorrow"},
+            ),
+        )
+    assert error.value.detail == (
+        "'name' is a required property; "
+        "date: 'tomorrow' is not a 'date'; "
+        "party_size: 20 is greater than the maximum of 12"
+    )
