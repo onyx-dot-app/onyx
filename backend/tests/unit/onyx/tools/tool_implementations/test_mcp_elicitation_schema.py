@@ -1,0 +1,211 @@
+"""The form schema of an MCP elicitation is checked without network access
+and within a size bound (tools/tool_implementations/mcp/elicitation.py)."""
+
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+
+from onyx.error_handling.exceptions import OnyxError
+from onyx.server.features.mcp.models import MCPElicitation, MCPInputRequired
+from onyx.tools.tool_implementations.mcp.elicitation import (
+    ElicitationUnsupported,
+    elicitation_card_answer,
+    elicitation_questions,
+)
+from onyx.tools.tool_implementations.mcp.results import (
+    MAX_VALIDATED_SCHEMA_CHARS,
+    checked_validator,
+    schema_errors,
+)
+from onyx.tools.tool_implementations.question.models import (
+    ElicitationTarget,
+    ToolQuestion,
+    ToolQuestionAnswer,
+    ToolQuestionOption,
+)
+
+REMOTE_REF_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "$ref": "https://schemas.example.com/name.json"}
+    },
+    "required": ["name"],
+}
+
+
+def _form(schema: dict[str, Any]) -> MCPInputRequired:
+    return MCPInputRequired(
+        elicitations={
+            "form": MCPElicitation(
+                mode="form", message="Who are you?", requested_schema=schema
+            )
+        }
+    )
+
+
+def _saved_question(schema: dict[str, Any]) -> ToolQuestion:
+    """A question as a row saves it, without the checks of a new request."""
+    return ToolQuestion(
+        id="form",
+        header="Form",
+        question="Who are you?",
+        options=[
+            ToolQuestionOption(label=label, description=label)
+            for label in ("Accept", "Decline", "Cancel")
+        ],
+        elicitation=ElicitationTarget(
+            integration_id=1,
+            server_name="Server",
+            key="form",
+            request=MCPElicitation(
+                mode="form", message="Who are you?", requested_schema=schema
+            ),
+        ),
+    )
+
+
+def test_a_form_that_refers_to_another_document_is_not_shown() -> None:
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(REMOTE_REF_SCHEMA))
+
+
+def test_a_form_above_the_size_bound_is_not_shown() -> None:
+    schema = {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string", "description": "x" * MAX_VALIDATED_SCHEMA_CHARS}
+        },
+    }
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(schema))
+
+
+def test_checking_an_answer_fetches_nothing() -> None:
+    """A saved schema with a remote $ref is refused, not fetched."""
+    with (
+        patch(
+            "urllib.request.urlopen", side_effect=AssertionError("fetched a $ref")
+        ) as urlopen,
+        pytest.raises(OnyxError),
+    ):
+        elicitation_card_answer(
+            _saved_question(REMOTE_REF_SCHEMA),
+            ToolQuestionAnswer(
+                question_id="form", option_labels=["Accept"], content={"name": "Ada"}
+            ),
+        )
+    urlopen.assert_not_called()
+
+
+def test_onyx_does_not_run_the_servers_regular_expressions() -> None:
+    """A pattern is left to the server: the form shows, a value that would
+    take a backtracking regex a very long time is checked at once, and
+    the types are still checked."""
+    schema = {
+        "type": "object",
+        "properties": {"code": {"type": "string", "pattern": "^(a+)+$"}},
+        "required": ["code"],
+    }
+    elicitation_questions(1, "Server", _form(schema))
+    answer = elicitation_card_answer(
+        _saved_question(schema),
+        ToolQuestionAnswer(
+            question_id="form",
+            option_labels=["Accept"],
+            content={"code": "a" * 40 + "!"},
+        ),
+    )
+    assert answer.content == {"code": "a" * 40 + "!"}
+    with pytest.raises(OnyxError):
+        elicitation_card_answer(
+            _saved_question(schema),
+            ToolQuestionAnswer(
+                question_id="form", option_labels=["Accept"], content={"code": 7}
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {
+            "type": "object",
+            "properties": {f"q{index}": {"type": "string"} for index in range(51)},
+        },
+        {
+            "type": "object",
+            "properties": {
+                "deep": {
+                    "type": "array",
+                    "items": {"enum": ["a"], "x": {"y": {"z": {"w": {"v": {}}}}}},
+                }
+            },
+        },
+        {
+            "type": "object",
+            "properties": {"name": {"type": "string", "description": "x" * 70_000}},
+        },
+    ],
+    ids=["too-many-fields", "too-deep", "too-large"],
+)
+def test_a_form_beyond_the_bounds_is_not_shown(schema: dict[str, Any]) -> None:
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(schema))
+
+
+def test_schema_errors_stop_at_the_limit() -> None:
+    """A schema whose errors multiply is checked only up to the limit."""
+    schema = {
+        "$defs": {"x": {"allOf": [{"$ref": "#/$defs/y"}, {"$ref": "#/$defs/y"}]}},
+        "allOf": [{"$ref": "#/$defs/x"}] * 2,
+    }
+    schema["$defs"]["y"] = {"allOf": [{"type": "string"}] * 2}
+    errors = schema_errors(checked_validator(schema), 7, limit=3)
+    assert len(errors) == 3
+
+
+@pytest.mark.parametrize("name", ["pattern", "if", "not", "allOf", "$ref"])
+def test_a_field_named_like_a_keyword_is_shown_and_checked(name: str) -> None:
+    """A field name is not a keyword: the form shows, the field is kept,
+    and its value is checked."""
+    schema = {
+        "type": "object",
+        "properties": {name: {"type": "integer"}},
+        "required": [name],
+    }
+    [question] = elicitation_questions(1, "Server", _form(schema))
+    assert question.elicitation is not None
+    answer = elicitation_card_answer(
+        _saved_question(schema),
+        ToolQuestionAnswer(
+            question_id="form", option_labels=["Accept"], content={name: 7}
+        ),
+    )
+    assert answer.content == {name: 7}
+    with pytest.raises(OnyxError):
+        elicitation_card_answer(
+            _saved_question(schema),
+            ToolQuestionAnswer(
+                question_id="form", option_labels=["Accept"], content={name: "seven"}
+            ),
+        )
+
+
+def test_a_real_combinator_still_declines_the_form() -> None:
+    schema = {
+        "type": "object",
+        "properties": {"code": {"type": "string", "not": {"const": "x"}}},
+    }
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(schema))
+
+
+def test_a_form_with_a_local_reference_is_not_shown() -> None:
+    schema = {
+        "type": "object",
+        "$defs": {"code": {"type": "string", "pattern": "^(a+)+$"}},
+        "properties": {"code": {"type": "string", "$ref": "#/$defs/code"}},
+    }
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(schema))

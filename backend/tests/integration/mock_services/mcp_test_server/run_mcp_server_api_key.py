@@ -2,6 +2,9 @@ import asyncio
 import sys
 
 import uvicorn
+
+# Run as a script, so its own directory is on the path.
+from elicitation_tools import add_elicitation_tools  # ty: ignore[unresolved-import]
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
 from fastmcp import FastMCP
@@ -101,6 +104,7 @@ if __name__ == "__main__":
     make_many_tools(mcp)
     make_slow_tool(mcp)
     make_context(mcp)
+    add_elicitation_tools(mcp)
 
     # Get the MCP HTTP app (configured to serve at /mcp)
     mcp_app = mcp.http_app()

@@ -65,6 +65,11 @@
   transport reads the answer.
   Action policies do not apply: resources and prompts are not actions. The
   model has no tool to read a resource.
+- **An MCP server asks the user for input.** A 2026-07-28 tool can ask for a
+  form or for a link to open during a direct call. The card names the server;
+  the user submits, declines or cancels, and the same call continues with
+  the answer ([[#mcp-elicitation-continues-call]]). The step of a running
+  call shows the server's progress.
 - **A user in the web chat approves an MCP or OpenAPI call.** Chat reads the
   integration tables. Each action of an integration has a policy:
   Allow, Ask or Blocked, from `integrations/policy.py:resolve_action_policies`
@@ -1185,6 +1190,53 @@ default agent, is Blocked.
     withdraw stay open. A new route that starts a user turn in an existing
     chat must make the same check. A message typed while a question waits
     goes to the question answers route instead.
+
+20. `mcp-elicitation-continues-call` **A server's request for input is a
+    question that continues the same call.** Only 2026-07-28 elicitation is
+    supported: the server returns an `InputRequiredResult` in place of the
+    tools/call result (`server/features/mcp/client.py:call_mcp_tool` returns
+    `MCPInputRequired`). The call offers elicitation only when
+    `ToolContext.ask_user` is set and the call is not a program's
+    (`MCPTool._call`); `server/features/mcp/client.py:_ElicitingSession` drops the capability on
+    a handshake-era session, whose server would ask over a connection that a
+    parked run does not keep. `MCPTool._ask_user` writes a `question_request`
+    row (`chat/tool_questions.py:ask_user`), one `ToolQuestion` with
+    `elicitation` per request key, and returns the `PendingToolInput` with
+    `continuation` (the server's `request_state` and the round). The runtime
+    gives the answer to `MCPTool.resume_with_input`
+    (`agents/tool_execution.py:_continue_input_wait`), which retries
+    tools/call with `input_responses` on a new connection, on any pod after a
+    park. A round that asks again opens a new row; more than
+    `MAX_ELICITATION_ROUNDS` fails the call. A typed message cancels each
+    request, and the model reads it after the server's result; a Stop or a
+    deleted row ends the call with that answer, with no server call. The
+    answers route checks a form's values against the server's schema
+    (`tools/tool_implementations/mcp/elicitation.py:elicitation_card_answer`)
+    with the checker of tools/call results
+    (`tools/tool_implementations/mcp/results.py:checked_validator`): an
+    empty `referencing.Registry`, so no `$ref` is ever fetched, and size
+    bounds. `pattern` and `patternProperties` are removed first
+    (`tools/tool_implementations/mcp/results.py:without_regex_keywords`):
+    Onyx runs no server regex, and the server checks them; a form may not
+    use `not`, `if` or `allOf`, which a removed pattern could flip, or any
+    `$ref`. Form keywords are found by position
+    (`tools/tool_implementations/mcp/results.py:uses_keywords`), so a field
+    named `if` is a name, not a keyword. The regex skip itself scans the
+    whole document (`tools/tool_implementations/mcp/results.py:uses_regex`),
+    because a local `$ref` can reach any place in it. A request beyond the
+    bounds in `tools/tool_implementations/mcp/elicitation.py` (requests,
+    bytes, fields, depth), or one with a `$ref`, shows no card: Onyx declines it to
+    the server, and the model reads why. A sign-in that fails while the call
+    continues keeps the answers on the connect request
+    (`MCPCallContinuation.responses`), and they reach the server once the user
+    connected. The card sends only the
+    fields that the user set, and a link counts as accepted only after its
+    own Open click opened it.
+    JSONB does not keep the schema's property order, so `field_order` keeps it.
+    Progress notifications reach the call's step as `MCPCallProgress` and the
+    `custom_tool_progress` packet, at most one per 0.25 s, and stop when the
+    call returns. A Stop cancels the request, and the SDK sends the server
+    `notifications/cancelled`.
 
 `Tool.enabled` gates MCP tools everywhere and OpenAPI tools only in Default
 Chat: see [[plugins#openapi-enabled-default-chat-only]].

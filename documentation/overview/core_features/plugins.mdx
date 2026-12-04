@@ -477,6 +477,36 @@ and the OpenAPI plugins made before integrations were added keep running without
 If your admin sets one of these tools to the **Ask** policy, its calls show a card.
 Check the result in the service after a change.
 
+### Answer questions from an MCP server
+
+An MCP tool can ask you for input while it runs. The answer pauses, and a card names the server and shows its request:
+
+- **A form.** Fill in the fields, then click **Submit**. Onyx checks the values against the form of the server
+  before it sends them. Do not enter passwords, API keys or other secrets in a form.
+- **A link.** The card shows the full address of the page. The page opens only when you click **Open**.
+  When the request has more than one link, open each one.
+  Onyx tells the server that you accepted only after each link opened. If your browser blocks the page,
+  allow pop-ups for Onyx and click **Open** again. The server then continues the work on that page.
+
+<img className="rounded-image" src="/assets/overview/core_features/plugins/chat_mcp_elicitation_form.webp" alt="A card in Chat where an MCP server asks for a party size, a date, seating and notes, with Cancel, Decline and Submit"/>
+
+<img className="rounded-image" src="/assets/overview/core_features/plugins/chat_mcp_elicitation_link.webp" alt="A card in Chat where an MCP server asks the user to open a billing page, with the full address and an Open button that names the host"/>
+
+Click **Decline** to tell the server no, or **Cancel** to dismiss the request. The tool call then continues,
+and the server decides what to do. If you type a message instead, Onyx cancels the request,
+and the agent reads your message. The request waits until you answer, also when you reload the page. After you answer,
+a one-line record shows what you sent.
+
+The server can ask again in the same call. Each request shows its own card. When a form is too large,
+has too many fields, or uses a feature that the card cannot show, Onyx shows no card. It declines the request,
+and the agent is told why. A tool that runs a long time can report its progress.
+The tool step shows the progress while the tool runs.
+
+The web app shows the form or the link. The mobile app and the Onyx CLI show the request as a question: there,
+you can decline it, cancel it, or answer with a message. A server can ask only in a direct tool call. In code mode,
+in a subagent, and in the Slack and Discord bots, Onyx does not offer the server a way to ask,
+and the tool runs without your input.
+
 <Note>
   The default agent uses each integration that you turned on.
   A custom agent uses the integrations that the agent builder linked, if you have access to them.

@@ -12189,6 +12189,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} falló"
+        },
+        "progress": {
+          "ofTotal": "{progress} de {total}",
+          "count": "{progress} completados"
         }
       },
       "customToolAuth": {
@@ -12974,6 +12978,50 @@
         },
         "stopButton": {
           "tooltip": "Detener reproducción"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server} solicita información",
+          "link": "{server} le pide que abra un enlace"
+        },
+        "form": {
+          "noSecrets": "No introduzca contraseñas, claves de API ni otros secretos en este formulario."
+        },
+        "link": {
+          "destination": "El enlace abre esta página:",
+          "blocked": "Su navegador bloqueó el enlace. Permita las ventanas emergentes de este sitio e inténtelo de nuevo.",
+          "openFirst": "Abra cada enlace antes de enviar.",
+          "opened": "Abierto"
+        },
+        "actions": {
+          "cancel": "Cancelar",
+          "decline": "Rechazar",
+          "submit": "Enviar",
+          "open": "Abrir {host}"
+        },
+        "field": {
+          "required": "Rellene este campo.",
+          "min": "Introduzca {limit} o más.",
+          "max": "Introduzca {limit} o menos.",
+          "minLength": "Introduzca al menos {limit} caracteres.",
+          "maxLength": "Introduzca como máximo {limit} caracteres.",
+          "choose": "Elija una opción",
+          "datePlaceholder": "AAAA-MM-DD",
+          "dateTimePlaceholder": "AAAA-MM-DDTHH:MM:SSZ",
+          "number": "Introduzca un número.",
+          "integer": "Introduzca un número entero.",
+          "minItems": "Elija al menos {limit}.",
+          "maxItems": "Elija como máximo {limit}."
+        },
+        "record": {
+          "sent": "Formulario enviado a {server}",
+          "opened": "Enlace de {server} abierto",
+          "declined": "Solicitud de {server} rechazada",
+          "cancelled": "Solicitud de {server} cancelada",
+          "answeredInChat": "Respondió a {server} en el chat",
+          "notAnswered": "No respondió a {server}",
+          "value": "{field}: {value}"
         }
       }
     },

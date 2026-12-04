@@ -1186,6 +1186,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     model finds it with `tool_search(query)` (`search_tools` for Claude models): MCP and OpenAPI tools, and the
     sandbox library tools in the group `library`). A tool
     that waits for a child run (`Tool.result_from_children`) must be `DIRECT`.
+    A program's MCP call is not offered elicitation, because a program
+    cannot wait on a card ([[mcp-and-custom-tools#mcp-elicitation-continues-call]]).
     `tools/tool_implementations/code_mode/code_mode_tool.py:with_code_mode`
     raises otherwise. The code mode tools are `DIRECT` too. MCP functions are
     named from `mcp__<server id>__<server>__<tool>`

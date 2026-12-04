@@ -12189,6 +12189,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} failed"
+        },
+        "progress": {
+          "ofTotal": "{progress} of {total}",
+          "count": "{progress} done"
         }
       },
       "customToolAuth": {
@@ -12974,6 +12978,50 @@
         },
         "stopButton": {
           "tooltip": "Stop playback"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server} asks for input",
+          "link": "{server} asks you to open a link"
+        },
+        "form": {
+          "noSecrets": "Do not enter passwords, API keys or other secrets in this form."
+        },
+        "link": {
+          "destination": "The link opens this page:",
+          "blocked": "Your browser blocked the link. Allow pop-ups for this site, then try again.",
+          "openFirst": "Open each link before you submit.",
+          "opened": "Opened"
+        },
+        "actions": {
+          "cancel": "Cancel",
+          "decline": "Decline",
+          "submit": "Submit",
+          "open": "Open {host}"
+        },
+        "field": {
+          "required": "Fill in this field.",
+          "min": "Enter {limit} or more.",
+          "max": "Enter {limit} or less.",
+          "minLength": "Enter at least {limit} characters.",
+          "maxLength": "Enter at most {limit} characters.",
+          "choose": "Choose an option",
+          "datePlaceholder": "YYYY-MM-DD",
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
+          "number": "Enter a number.",
+          "integer": "Enter a whole number.",
+          "minItems": "Choose at least {limit}.",
+          "maxItems": "Choose at most {limit}."
+        },
+        "record": {
+          "sent": "Sent the form to {server}",
+          "opened": "Opened the link from {server}",
+          "declined": "Declined the request of {server}",
+          "cancelled": "Cancelled the request of {server}",
+          "answeredInChat": "Answered {server} in the chat",
+          "notAnswered": "Did not answer {server}",
+          "value": "{field}: {value}"
         }
       }
     },
