@@ -55,10 +55,13 @@ def turn_argument_headers__no_commit(
     request_headers: Mapping[str, str] | None,
     *,
     save: bool,
+    complete: bool = False,
 ) -> dict[str, str]:
     """The header values for the turn's argument overrides: the request's
-    values, then the chat's saved values. With ``save`` and request headers,
-    the chat keeps the values of the headers that the overrides read."""
+    values, then the chat's saved values. With ``complete``, the request's
+    values are the whole set, as for a queued message's own values. With
+    ``save`` and request headers, the chat keeps the values of the headers
+    that the overrides read."""
     names = _override_header_names(db_session, chat_session)
     saved = {
         name: value
@@ -68,7 +71,10 @@ def turn_argument_headers__no_commit(
     if request_headers is None:
         return saved
     given = {key.lower(): value for key, value in request_headers.items()}
-    values = {**saved, **{name: given[name] for name in names if name in given}}
+    values = {
+        **({} if complete else saved),
+        **{name: given[name] for name in names if name in given},
+    }
     if save and values != chat_session.tool_argument_headers:
         chat_session.tool_argument_headers = values or None
     return values

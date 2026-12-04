@@ -19,7 +19,11 @@ from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.configs.constants import MessageType
 from onyx.llm.models import Message, ToolDefinition, ToolResult
 from onyx.tools.action_call_limit import count_action_call
-from onyx.tools.argument_overrides import override_value, strip_overridden_arguments
+from onyx.tools.argument_overrides import (
+    inline_root_ref,
+    override_value,
+    strip_overridden_arguments,
+)
 from onyx.tools.models import (
     DEFAULT_CODE_MODE_RESULT,
     CapabilityEntry,
@@ -415,7 +419,7 @@ class Tool(abc.ABC):
                 f"This tool cannot run: the {argument!r} argument needs the "
                 f"{header!r} request header, which this chat request did not send.",
             )
-        parameters = self.tool_definition().parameters
+        parameters = inline_root_ref(self.tool_definition().parameters)
         properties = parameters.get("properties")
         schemas = properties if isinstance(properties, dict) else {}
         arguments = dict(invocation.arguments)

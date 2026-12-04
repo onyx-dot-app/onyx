@@ -60,12 +60,42 @@ def render_override_templates(
     return values, missing
 
 
+def inline_root_ref(parameters: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """The parameters schema with a root ``$ref`` to an object schema
+    replaced by that schema's ``properties`` and ``required``, so that the
+    top-level arguments are in the root ``properties``."""
+    ref = parameters.get("$ref")
+    if not isinstance(ref, str):
+        return parameters
+    target = _resolve_ref(ref, parameters)
+    if not isinstance(target, dict):
+        return parameters
+    inlined = {key: value for key, value in parameters.items() if key != "$ref"}
+    root_properties = parameters.get("properties")
+    target_properties = target.get("properties")
+    inlined["properties"] = {
+        **(target_properties if isinstance(target_properties, dict) else {}),
+        **(root_properties if isinstance(root_properties, dict) else {}),
+    }
+    required: list[JsonValue] = []
+    for schema in (parameters, target):
+        names = schema.get("required")
+        if isinstance(names, list):
+            required += [name for name in names if name not in required]
+    if required:
+        inlined["required"] = required
+    return inlined
+
+
 def strip_overridden_arguments(
     parameters: dict[str, JsonValue], names: set[str]
 ) -> dict[str, JsonValue]:
     """The parameters schema without the overridden top-level arguments."""
+    if not names:
+        return parameters
+    parameters = inline_root_ref(parameters)
     properties = parameters.get("properties")
-    if not names or not isinstance(properties, dict):
+    if not isinstance(properties, dict):
         return parameters
     stripped = dict(parameters)
     stripped["properties"] = {
@@ -104,11 +134,21 @@ def _schema_types(schema: JsonValue, root: JsonValue, depth: int = 0) -> set[str
     ref = schema.get("$ref")
     if isinstance(ref, str):
         types |= _schema_types(_resolve_ref(ref, root), root, depth + 1)
-    for keyword in ("anyOf", "oneOf", "allOf"):
+    for keyword in ("anyOf", "oneOf"):
         options = schema.get(keyword)
         if isinstance(options, list):
             for option in options:
                 types |= _schema_types(option, root, depth + 1)
+    # A value must match every allOf branch; a branch with no type allows any.
+    branches = schema.get("allOf")
+    if isinstance(branches, list):
+        allowed: set[str] | None = None
+        for branch in branches:
+            branch_types = _schema_types(branch, root, depth + 1)
+            if branch_types:
+                allowed = branch_types if allowed is None else allowed & branch_types
+        if allowed is not None:
+            types = allowed if not types else types & allowed
     return types
 
 
