@@ -11,7 +11,7 @@ jest.mock("next/navigation", () => ({
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ back: jest.fn() }),
-  usePathname: () => "/admin/ai-models",
+  usePathname: () => "/admin/default-models",
 }));
 
 jest.mock("@/lib/adminNavLabels", () => ({

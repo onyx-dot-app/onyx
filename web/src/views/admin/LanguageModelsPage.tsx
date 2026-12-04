@@ -14,17 +14,10 @@ import {
   useErrorToast,
   Section,
 } from "@opal/layouts";
-import {
-  Button,
-  Divider,
-  MessageCard,
-  InputSwitch,
-  Card,
-} from "@opal/components";
+import { Divider, InputSwitch, Card } from "@opal/components";
 import { Disabled } from "@opal/core";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { useNavigation } from "@opal/navigation";
 import { getProvider } from "@/lib/languageModels/utils";
 import {
   refreshLlmProviderCaches,
@@ -64,7 +57,6 @@ const route = ADMIN_ROUTES.LLM_MODELS;
 export default function LanguageModelsPage() {
   const t = useTranslations("admin.languageModels");
   const adminRouteTitle = useAdminRouteTitle();
-  const navigation = useNavigation();
   const { mutate } = useSWRConfig();
   const settings = useSettings();
   // Optimistic value while the save is in flight. It also locks the switch so
@@ -256,25 +248,13 @@ export default function LanguageModelsPage() {
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}
+        description={t("pages.defaultModels.description", {
+          appName: settings.appName,
+        })}
         divider
       />
 
       <SettingsLayouts.Body>
-        {/* Providers are set up on their own page; this one configures them. */}
-        {!hasProviders && (
-          <MessageCard
-            variant="info"
-            title={t("noProviders.title")}
-            rightChildren={
-              <Button
-                prominence="secondary"
-                {...navigation.linkTo(ADMIN_ROUTES.AI_PROVIDERS.path)}
-              >
-                {t("noProviders.button.label")}
-              </Button>
-            }
-          />
-        )}
         <>
           {/* Each section always shows; one with nothing to choose from is
                 disabled, and its tooltip says what to set up. */}
@@ -291,7 +271,7 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasProviders}
-              tooltip={t("noProviders.title")}
+              tooltip={t("sections.chat.empty")}
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>
