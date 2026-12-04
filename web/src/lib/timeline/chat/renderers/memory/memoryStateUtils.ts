@@ -54,15 +54,18 @@ export function constructCurrentMemoryState(
     command: delta?.command ?? start?.command ?? null,
     path: delta?.path ?? start?.path ?? null,
     query: delta?.query ?? start?.query ?? null,
-    change: delta
-      ? {
-          command: delta.command,
-          path: delta.path,
-          removed: delta.removed,
-          added: delta.added,
-          query: delta.query ?? null,
-        }
-      : null,
+    // A replace with the same text saved nothing.
+    change:
+      delta &&
+      !(delta.command === "str_replace" && delta.removed === delta.added)
+        ? {
+            command: delta.command,
+            path: delta.path,
+            removed: delta.removed,
+            added: delta.added,
+            query: delta.query ?? null,
+          }
+        : null,
     isComplete,
   };
 }

@@ -16,6 +16,23 @@ function packets(...objs: MemoryToolObj[]): MemoryToolPacket[] {
 }
 
 describe("constructCurrentMemoryState", () => {
+  it("counts a replace with the same text as no change", () => {
+    const state = constructCurrentMemoryState(
+      packets(
+        { type: PacketType.MEMORY_TOOL_START, command: "str_replace" },
+        {
+          type: PacketType.MEMORY_TOOL_DELTA,
+          command: "str_replace",
+          path: "MEMORY.md",
+          removed: "- a",
+          added: "- a",
+        },
+        { type: PacketType.SECTION_END }
+      )
+    );
+    expect(state.change).toBeNull();
+  });
+
   it("reads the command and path from the start before the result", () => {
     const state = constructCurrentMemoryState(
       packets({

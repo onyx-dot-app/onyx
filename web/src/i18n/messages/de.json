@@ -15180,7 +15180,11 @@
       },
       "modal": {
         "description": "Was sich {appName} über Sie merkt. Um es zu ändern, bitten Sie {appName} in einem Chat darum.",
-        "updated": "Aktualisiert am {date}"
+        "updated": "Aktualisiert am {date}",
+        "missing": {
+          "description": "Eine spätere Änderung hat die Datei gelöscht. Der Verlauf zeigt jede Änderung und kann sie rückgängig machen.",
+          "title": "{path} existiert nicht mehr"
+        }
       },
       "referenceStoredMemories": {
         "description": "Lassen Sie {appName} gespeicherte Erinnerungen in Chats verwenden.",

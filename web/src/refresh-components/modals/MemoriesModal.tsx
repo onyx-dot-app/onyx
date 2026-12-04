@@ -75,7 +75,18 @@ export default function MemoriesModal({
   }, []);
 
   const files = sortMemoryFiles(user?.personalization?.memories ?? []);
-  const shown = files.find((file) => file.path === selected) ?? files[0];
+  // A file the caller asked for that no longer exists shows as missing, not as
+  // another file.
+  const missingPath =
+    initialPath !== undefined &&
+    selected === initialPath &&
+    !files.some((file) => file.path === initialPath)
+      ? initialPath
+      : null;
+  const shown =
+    missingPath === null
+      ? (files.find((file) => file.path === selected) ?? files[0])
+      : undefined;
   // Without the memory tool, a chat cannot change memory.
   const canEdit = user?.personalization?.enable_memory_tool ?? true;
 
@@ -125,8 +136,16 @@ export default function MemoriesModal({
               <IllustrationContent
                 size="md"
                 illustration={SvgEmpty}
-                title={t("empty.title")}
-                description={t("empty.description", { appName })}
+                title={
+                  missingPath === null
+                    ? t("empty.title")
+                    : t("modal.missing.title", { path: missingPath })
+                }
+                description={
+                  missingPath === null
+                    ? t("empty.description", { appName })
+                    : t("modal.missing.description")
+                }
               />
             ) : (
               <>
