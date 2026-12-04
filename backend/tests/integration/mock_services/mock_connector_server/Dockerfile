@@ -6,7 +6,7 @@ FROM ${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir "pydantic-core>=2.28.0" fastapi uvicorn
+RUN pip install --no-cache-dir fastapi==0.133.1 starlette==1.3.1 uvicorn==0.49.0 pydantic==2.12.5 pydantic-core==2.41.5
 
 COPY ./main.py /app/main.py
 
