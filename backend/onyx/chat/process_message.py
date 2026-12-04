@@ -387,6 +387,11 @@ def prepare_chat_turn(
                 or not record_mode_persists_content(chat_session.incognito_record_mode)
             ):
                 approval_mode = ApprovalMode.NO_APPROVER
+            # Reserve the session before model setup or changes to its message tree.
+            if handed_admission is not None:
+                admission.check_owner(chat_session.id)
+            elif not request_rebuild:
+                admission.claim(chat_session.id)
             # A queued message runs with the values of the request that
             # queued it.
             queued_headers = (
@@ -402,11 +407,6 @@ def prepare_chat_turn(
                 request_headers if queued_headers is None else queued_headers,
                 save=record_mode_persists_content(chat_session.incognito_record_mode),
             )
-            # Reserve the session before model setup or changes to its message tree.
-            if handed_admission is not None:
-                admission.check_owner(chat_session.id)
-            elif not request_rebuild:
-                admission.claim(chat_session.id)
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
