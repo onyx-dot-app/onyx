@@ -55,9 +55,12 @@
   with the user's own credential (`resolve_call_credentials`) through the
   SSRF guard. Like the tool listing, a refusal does not mark the credential
   rejected. A template URI is expanded on the server (RFC 6570); query
-  variables are optional. A URI need not be listed, so a tool's resource link
+  variables are optional, and an empty path variable is refused because the
+  shorter URI could name another resource. A URI need not be listed, so a tool's resource link
   can be read. A list method that the server does not have counts as empty.
-  Each read is capped at 20 MB and 20 parts, after the transport reads it.
+  A read or prompt over 20 MB or 20 parts, and a listing over 20 MB or 1000
+  items, is refused; names and descriptions count. The check runs after the
+  transport reads the answer.
   Action policies do not apply: resources and prompts are not actions. The
   model has no tool to read a resource.
 - **A user in the web chat approves an MCP or OpenAPI call.** Chat reads the
