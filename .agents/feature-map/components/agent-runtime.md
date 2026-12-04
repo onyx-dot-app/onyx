@@ -45,8 +45,10 @@ document does not repeat it.
   them only in a chat that has some. The child's `ChatFeature` gets the
   definition: it keeps only the tools the definition offers, also among the
   agent and skill tools, takes the definition's body as its role prompt, and
-  binds `RunHooks.step_limit` from `maxTurns`, which caps every run of the
-  child. Nothing below a typed agent gets more than it: its descendants
+  binds `RunHooks.step_limit` from `maxTurns`, which lowers `max_steps` when
+  each run of the child starts. The limit acts as `max_steps` does: a run can
+  take the one extra answer step, and a resumed run keeps the limit it
+  started with. Nothing below a typed agent gets more than it: its descendants
   inherit the definition's tools and step limit with the plain subagent
   prompt (`definition_inherited`), and its spawn tool offers no types. The
   address is saved in the child's `chat_session.agent_type` column, not in
