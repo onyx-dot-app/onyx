@@ -8,7 +8,8 @@ and handles connection initialization, session management, and protocol communic
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager
 from enum import Enum
-from typing import Any, Dict, TypeVar
+from types import TracebackType
+from typing import Any, Dict, Self, TypeVar
 
 from httpx2 import (
     AsyncClient,
@@ -19,17 +20,19 @@ from httpx2 import (
     TransportError,
 )
 from mcp import ClientSession
-from mcp.client._transport import TransportStreams
+from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import McpHttpClientFactory
 from mcp.shared.exceptions import MCPError
+from mcp.shared.message import SessionMessage
 from mcp.types import (
     REQUEST_TIMEOUT,
     CallToolRequest,
     CallToolRequestParams,
     InitializeResult,
+    JSONRPCResponse,
     PaginatedRequestParams,
 )
 from mcp.types import Tool as MCPLibTool
@@ -40,7 +43,11 @@ from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
-from onyx.server.features.mcp.models import MCPCallResult, MCPToolListing
+from onyx.server.features.mcp.models import (
+    STASHED_STRUCTURED_CONTENT_KEY,
+    MCPCallResult,
+    MCPToolListing,
+)
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
@@ -96,6 +103,51 @@ class MCPMessage(BaseModel):
         return msg
 
 
+class _StructuredContentStash(ReadStream[SessionMessage | Exception]):
+    """The transport's read stream, with a ``structuredContent`` that is not
+    an object moved aside. The SDK checks a result against the schema of the
+    negotiated version, and before 2026-07-28 that schema allows only an
+    object. Onyx accepts any JSON value; ``MCPCallResult`` restores it."""
+
+    def __init__(self, inner: ReadStream[SessionMessage | Exception]) -> None:
+        self._inner = inner
+
+    @staticmethod
+    def _stash(item: SessionMessage | Exception) -> SessionMessage | Exception:
+        if isinstance(item, SessionMessage) and isinstance(
+            item.message, JSONRPCResponse
+        ):
+            result = item.message.result
+            value = result.get("structuredContent")
+            if value is not None and not isinstance(value, dict):
+                result[STASHED_STRUCTURED_CONTENT_KEY] = result.pop("structuredContent")
+        return item
+
+    async def receive(self) -> SessionMessage | Exception:
+        return self._stash(await self._inner.receive())
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+    def __aiter__(self) -> "_StructuredContentStash":
+        return self
+
+    async def __anext__(self) -> SessionMessage | Exception:
+        return self._stash(await self._inner.__anext__())
+
+    async def __aenter__(self) -> Self:
+        await self._inner.__aenter__()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
+        return await self._inner.__aexit__(exc_type, exc_val, exc_tb)
+
+
 def _create_mcp_client_function_runner(
     function: Callable[[ClientSession], Coroutine[Any, Any, T]],
     server_url: str,
@@ -130,6 +182,11 @@ def _create_mcp_client_function_runner(
 
     @asynccontextmanager
     async def open_transport() -> AsyncIterator[TransportStreams]:
+        async with open_sdk_transport() as (read, write):
+            yield _StructuredContentStash(read), write
+
+    @asynccontextmanager
+    async def open_sdk_transport() -> AsyncIterator[TransportStreams]:
         if transport == MCPTransport.STREAMABLE_HTTP:
             async with (
                 tracked_client_factory(headers=auth_headers, auth=auth) as http_client,
