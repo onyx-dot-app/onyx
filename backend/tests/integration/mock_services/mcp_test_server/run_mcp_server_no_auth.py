@@ -18,7 +18,9 @@ def hello(name: str) -> str:
     return f"Hello, {name}!"
 
 
-@mcp.tool
+# No output schema, so FastMCP sends only the JSON text and no
+# structuredContent wrapper.
+@mcp.tool(output_schema=None)
 def get_ticket(ticket_id: int) -> str:
     """Get a ticket. Returns JSON text, as many MCP servers do."""
     return json.dumps(
