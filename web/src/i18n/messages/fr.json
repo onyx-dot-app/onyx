@@ -6596,7 +6596,8 @@
         },
         "editButton": {
           "ariaLabel": "Modifier {provider}"
-        }
+        },
+        "defaultsFor": "Contient les valeurs par défaut pour :"
       },
       "toasts": {
         "providerDeleteFailed": "Échec de la suppression du fournisseur : {message}",
@@ -14228,9 +14229,7 @@
         "legacy": "ancien"
       },
       "labels": {
-        "default": "Par défaut",
-        "defaultChat": "Chat par défaut",
-        "defaultImage": "Image par défaut"
+        "default": "Par défaut"
       },
       "defaultRoles": {
         "chat": "Chat par défaut",

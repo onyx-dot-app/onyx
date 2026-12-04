@@ -6596,7 +6596,8 @@
         },
         "editButton": {
           "ariaLabel": "{provider} bearbeiten"
-        }
+        },
+        "defaultsFor": "Enthält Standards für:"
       },
       "toasts": {
         "providerDeleteFailed": "Der Anbieter konnte nicht gelöscht werden: {message}",
@@ -14228,9 +14229,7 @@
         "legacy": "legacy"
       },
       "labels": {
-        "default": "Standard",
-        "defaultChat": "Standard-Chat",
-        "defaultImage": "Standard-Bild"
+        "default": "Standard"
       },
       "defaultRoles": {
         "chat": "Standard-Chat",

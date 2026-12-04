@@ -6596,7 +6596,8 @@
         },
         "editButton": {
           "ariaLabel": "تعديل {provider}"
-        }
+        },
+        "defaultsFor": "يحتوي على الإعدادات الافتراضية لـ:"
       },
       "toasts": {
         "providerDeleteFailed": "فشل حذف الموفر: {message}",
@@ -14228,9 +14229,7 @@
         "legacy": "قديم"
       },
       "labels": {
-        "default": "افتراضي",
-        "defaultChat": "الدردشة الافتراضية",
-        "defaultImage": "الصورة الافتراضية"
+        "default": "افتراضي"
       },
       "defaultRoles": {
         "chat": "الدردشة الافتراضية",

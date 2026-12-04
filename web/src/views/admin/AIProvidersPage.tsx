@@ -2,10 +2,9 @@
 
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import {
-  useDefaultRoleBadges,
-  useLabelBadge,
-  type ModelRoleName,
-} from "@/lib/badges/components";
+  DefaultCapabilities,
+  type Capability,
+} from "@/lib/languageModels/capabilities";
 import { useState, useMemo, useEffect, useDeferredValue } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
@@ -103,20 +102,12 @@ function ExistingProviderCard({
   isLastProvider,
 }: ExistingProviderCardProps) {
   const t = useTranslations("admin.languageModels");
-  const defaultChatBadge = useLabelBadge("defaultChat");
-  const defaultImageBadge = useLabelBadge("defaultImage");
-  const voiceRoles = useMemo<ModelRoleName[]>(
-    () => [
-      ...(isDefaultStt ? ["stt" as const] : []),
-      ...(isDefaultTts ? ["tts" as const] : []),
-    ],
-    [isDefaultStt, isDefaultTts]
-  );
-  const voiceRoleBadges = useDefaultRoleBadges(voiceRoles);
-  const badges = [
-    ...(isDefaultText ? [defaultChatBadge] : []),
-    ...(isDefaultImage ? [defaultImageBadge] : []),
-    ...voiceRoleBadges,
+  // The capabilities this provider holds a default model for.
+  const defaultCapabilities: Capability[] = [
+    ...(isDefaultText ? ["chat" as const] : []),
+    ...(isDefaultImage ? ["image" as const] : []),
+    ...(isDefaultStt ? ["stt" as const] : []),
+    ...(isDefaultTts ? ["tts" as const] : []),
   ];
   const { mutate } = useSWRConfig();
   const providerModal = useCreateModal();
@@ -271,47 +262,58 @@ function ExistingProviderCard({
           data-provider-card=""
           onClick={() => setIsOpen(true)}
         >
-          <ContentAction
-            font="main-ui-action"
-            icon={icon}
-            title={displayName}
-            description={companyName}
-            titleMaxLines={1}
-            descriptionMaxLines={1}
-            padding={2}
-            badge={badges.length > 0 ? badges : undefined}
-            rightChildren={
-              <Section flexDirection="row" width="fit" height="fit" gap={0}>
-                <Hoverable.Item
-                  group="ExistingProviderCard"
-                  variant="appear-on-hover"
-                >
+          <Section gap={0} alignItems="stretch" height="fit">
+            <ContentAction
+              font="main-ui-action"
+              icon={icon}
+              title={displayName}
+              description={companyName}
+              titleMaxLines={1}
+              descriptionMaxLines={1}
+              padding={2}
+              rightChildren={
+                <Section flexDirection="row" width="fit" height="fit" gap={0}>
+                  <Hoverable.Item
+                    group="ExistingProviderCard"
+                    variant="appear-on-hover"
+                  >
+                    <Button
+                      icon={SvgTrash}
+                      prominence="tertiary"
+                      aria-label={t("providerCard.deleteButton.ariaLabel", {
+                        provider: displayName,
+                      })}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openDeleteModal();
+                      }}
+                    />
+                  </Hoverable.Item>
                   <Button
-                    icon={SvgTrash}
+                    icon={SvgSettings}
                     prominence="tertiary"
-                    aria-label={t("providerCard.deleteButton.ariaLabel", {
+                    aria-label={t("providerCard.editButton.ariaLabel", {
                       provider: displayName,
                     })}
                     onClick={(e) => {
                       e.stopPropagation();
-                      openDeleteModal();
+                      setIsOpen(true);
                     }}
                   />
-                </Hoverable.Item>
-                <Button
-                  icon={SvgSettings}
-                  prominence="tertiary"
-                  aria-label={t("providerCard.editButton.ariaLabel", {
-                    provider: displayName,
-                  })}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsOpen(true);
-                  }}
+                </Section>
+              }
+            />
+            {defaultCapabilities.length > 0 && (
+              // Lines up under the description: the ContentAction padding,
+              // then the content's icon box and gap.
+              <div className="ps-2 pb-2">
+                <DefaultCapabilities
+                  label={t("providerCard.defaultsFor")}
+                  capabilities={defaultCapabilities}
                 />
-              </Section>
-            }
-          />
+              </div>
+            )}
+          </Section>
         </SelectCard>
       </Hoverable.Root>
     </>
