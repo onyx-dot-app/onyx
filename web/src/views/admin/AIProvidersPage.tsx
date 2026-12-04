@@ -15,7 +15,6 @@ import {
   CardGrid,
   Content,
   ContentAction,
-  ContentIndent,
   toast,
   Section,
 } from "@opal/layouts";
@@ -34,7 +33,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { useCreateModal } from "@opal/components";
 import { LLMProviderName, LLMProviderView } from "@/lib/languageModels/types";
-import { markdown } from "@opal/utils";
+import { markdown, richNodes } from "@opal/utils";
 import { usePHFeatureFlag, PHFeatureFlag } from "@/lib/analytics/hooks";
 import {
   DefaultChoiceRows,
@@ -306,31 +305,25 @@ interface VoiceCapabilityBadgesProps {
   providerType: string;
 }
 
-/** A badge for each direction the provider serves, under the card's title. */
+/** A badge for each direction the provider serves, on the description line. */
 function VoiceCapabilityBadges({ providerType }: VoiceCapabilityBadgesProps) {
   const t = useTranslations("admin.voice");
   return (
-    // Lines up under the title: the ContentAction padding (0.5rem), then the
-    // content's icon box and gap.
-    <div className="ps-2 pb-2">
-      <ContentIndent font="main-ui-action">
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          alignItems="center"
-          width="fit"
-          height="fit"
-          gap={1}
-        >
-          {voiceProviderSupports(providerType, "stt") && (
-            <Badge title={t("providerCard.capabilities.stt")} />
-          )}
-          {voiceProviderSupports(providerType, "tts") && (
-            <Badge title={t("providerCard.capabilities.tts")} />
-          )}
-        </Section>
-      </ContentIndent>
-    </div>
+    <Section
+      flexDirection="row"
+      justifyContent="start"
+      alignItems="center"
+      width="fit"
+      height="fit"
+      gap={1}
+    >
+      {voiceProviderSupports(providerType, "stt") && (
+        <Badge title={t("providerCard.capabilities.stt")} />
+      )}
+      {voiceProviderSupports(providerType, "tts") && (
+        <Badge title={t("providerCard.capabilities.tts")} />
+      )}
+    </Section>
   );
 }
 
@@ -392,48 +385,48 @@ function ExistingVoiceProviderCard({
           data-provider-card=""
           onClick={() => setupModal.toggle(true)}
         >
-          <Section gap={0} alignItems="stretch" height="fit">
-            <ContentAction
-              font="main-ui-action"
-              icon={detail.icon}
-              title={detail.label}
-              titleMaxLines={1}
-              padding={2}
-              badge={badges.length > 0 ? badges : undefined}
-              rightChildren={
-                <Section flexDirection="row" width="fit" height="fit" gap={0}>
-                  <Hoverable.Item
-                    group="ExistingVoiceProviderCard"
-                    variant="appear-on-hover"
-                  >
-                    <Button
-                      icon={SvgTrash}
-                      prominence="tertiary"
-                      aria-label={t("providerCard.deleteButton.ariaLabel", {
-                        provider: detail.label,
-                      })}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        disconnectModal.toggle(true);
-                      }}
-                    />
-                  </Hoverable.Item>
+          <ContentAction
+            font="main-ui-action"
+            icon={detail.icon}
+            title={detail.label}
+            description={richNodes(
+              <VoiceCapabilityBadges providerType={provider.provider_type} />
+            )}
+            titleMaxLines={1}
+            padding={2}
+            badge={badges.length > 0 ? badges : undefined}
+            rightChildren={
+              <Section flexDirection="row" width="fit" height="fit" gap={0}>
+                <Hoverable.Item
+                  group="ExistingVoiceProviderCard"
+                  variant="appear-on-hover"
+                >
                   <Button
-                    icon={SvgSettings}
+                    icon={SvgTrash}
                     prominence="tertiary"
-                    aria-label={t("providerCard.editButton.ariaLabel", {
+                    aria-label={t("providerCard.deleteButton.ariaLabel", {
                       provider: detail.label,
                     })}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setupModal.toggle(true);
+                      disconnectModal.toggle(true);
                     }}
                   />
-                </Section>
-              }
-            />
-            <VoiceCapabilityBadges providerType={provider.provider_type} />
-          </Section>
+                </Hoverable.Item>
+                <Button
+                  icon={SvgSettings}
+                  prominence="tertiary"
+                  aria-label={t("providerCard.editButton.ariaLabel", {
+                    provider: detail.label,
+                  })}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setupModal.toggle(true);
+                  }}
+                />
+              </Section>
+            }
+          />
         </SelectCard>
       </Hoverable.Root>
     </>
@@ -461,29 +454,29 @@ function NewVoiceProviderCard({ providerType }: NewVoiceProviderCardProps) {
       data-provider-card=""
       onClick={() => setupModal.toggle(true)}
     >
-      <Section gap={0} alignItems="stretch" height="fit">
-        <ContentAction
-          font="main-ui-action"
-          icon={detail.icon}
-          title={detail.label}
-          titleMaxLines={1}
-          padding={2}
-          rightChildren={
-            <Button
-              rightIcon={SvgArrowExchange}
-              prominence="tertiary"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.stopPropagation();
-                setupModal.toggle(true);
-              }}
-            >
-              {t("newProviderCard.connectButton.label")}
-            </Button>
-          }
-        />
-        <VoiceCapabilityBadges providerType={providerType} />
-      </Section>
+      <ContentAction
+        font="main-ui-action"
+        icon={detail.icon}
+        title={detail.label}
+        description={richNodes(
+          <VoiceCapabilityBadges providerType={providerType} />
+        )}
+        titleMaxLines={1}
+        padding={2}
+        rightChildren={
+          <Button
+            rightIcon={SvgArrowExchange}
+            prominence="tertiary"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.stopPropagation();
+              setupModal.toggle(true);
+            }}
+          >
+            {t("newProviderCard.connectButton.label")}
+          </Button>
+        }
+      />
       <setupModal.Provider>
         <VoiceProviderSetupModal
           providerType={providerType}
