@@ -27,7 +27,7 @@
     "expo-file-system": "~57.0.5",
     "expo-font": "~57.0.1",
     "expo-image": "~57.0.3",
-    "expo-image-picker": "~57.0.12",
+    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-router": "~57.0.15",
     "expo-secure-store": "~57.0.1",
