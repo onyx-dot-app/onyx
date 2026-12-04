@@ -12,3 +12,16 @@ class MCPResultView(BaseModel):
     # the file each one became, or why it has none.
     payload: dict[str, JsonValue]
     files: list[ToolResultFile]
+
+
+class MCPCallContinuation(BaseModel):
+    """What an MCP call that waits for the user keeps to continue: the
+    server's opaque request state and the round of elicitation. A call that
+    waits for the user to reconnect after the user answered also keeps the
+    answers (``ElicitResult`` JSON by request key) and a message that the user
+    typed instead, so the call sends them once it can sign in."""
+
+    request_state: str | None
+    rounds: int
+    responses: dict[str, dict[str, JsonValue]] | None = None
+    typed_message: str | None = None

@@ -21,11 +21,6 @@ from httpx2 import (
     TransportError,
 )
 from mcp import Client, ClientSession
-from mcp.client._input_required import (
-    _STATE_ONLY_BACKOFF_CAP_SECONDS,
-    _STATE_ONLY_BACKOFF_INITIAL_SECONDS,
-    DEFAULT_INPUT_REQUIRED_MAX_ROUNDS,
-)
 from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.session import ClientRequestContext
@@ -86,6 +81,14 @@ T = TypeVar("T", covariant=True)
 MCPClientFunction = Callable[[ClientSession], Coroutine[Any, Any, T]]
 
 ONYX_MCP_CLIENT_INFO = Implementation(name="onyx", version=__version__)
+
+# A call retries a server that answers only with request state (2026-07-28
+# InputRequiredResult with no input requests) this many times, after a wait
+# that doubles from the first value to the cap. The values match the MCP
+# SDK's own input-required driver.
+MAX_STATE_ONLY_RETRIES = 10
+STATE_ONLY_BACKOFF_INITIAL_SECONDS = 0.05
+STATE_ONLY_BACKOFF_CAP_SECONDS = 0.25
 
 
 class MCPMessageType(str, Enum):
@@ -547,8 +550,8 @@ def _call_mcp_tool(
         responses, state = input_responses, request_state
         # A server that answers only with request state is asked again after
         # a wait that doubles to a cap, as the SDK's own driver does.
-        delay = _STATE_ONLY_BACKOFF_INITIAL_SECONDS
-        for _ in range(DEFAULT_INPUT_REQUIRED_MAX_ROUNDS):
+        delay = STATE_ONLY_BACKOFF_INITIAL_SECONDS
+        for _ in range(MAX_STATE_ONLY_RETRIES):
             result = await call(session, responses, state)
             if isinstance(result, MCPCallResult):
                 return result
@@ -556,11 +559,11 @@ def _call_mcp_tool(
                 return _input_required(result, offer_elicitation)
             # Only request state: the server is not done yet.
             await anyio.sleep(delay)
-            delay = min(delay * 2, _STATE_ONLY_BACKOFF_CAP_SECONDS)
+            delay = min(delay * 2, STATE_ONLY_BACKOFF_CAP_SECONDS)
             responses, state = None, result.request_state
         raise RuntimeError(
             "The MCP server asked to retry the call more than "
-            f"{DEFAULT_INPUT_REQUIRED_MAX_ROUNDS} times"
+            f"{MAX_STATE_ONLY_RETRIES} times"
         )
 
     return call_tool

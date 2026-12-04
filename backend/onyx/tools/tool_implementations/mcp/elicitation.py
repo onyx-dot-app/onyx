@@ -10,6 +10,7 @@ the user's action and form values with the server's request state
 request; its options are the three actions.
 """
 
+import json
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -24,6 +25,7 @@ from onyx.tools.tool_implementations.mcp.results import (
     SchemaUnchecked,
     checked_validator,
     schema_errors,
+    without_regex_keywords,
 )
 from onyx.tools.tool_implementations.question.models import (
     ElicitationTarget,
@@ -44,6 +46,17 @@ _ACTIONS: dict[str, ElicitAction] = {
     CANCEL_LABEL: "cancel",
 }
 
+# Bounds of what one server's request shows and saves: the requests in one
+# result, the JSON size of all of them, the fields of one form, and the
+# nesting of a form schema (object, properties, field, items, choices).
+MAX_ELICITATIONS_PER_REQUEST = 10
+MAX_ELICITATION_REQUEST_BYTES = 64 * 1024
+MAX_FORM_FIELDS = 50
+MAX_FORM_SCHEMA_DEPTH = 8
+# A form field may combine choices with oneOf or anyOf; these keywords could
+# turn a skipped pattern into another result, so a form does not use them.
+_UNCHECKED_COMBINATORS = frozenset({"not", "if", "then", "else", "allOf"})
+
 # The primitive property types of the spec's restricted form schema.
 _FORM_PROPERTY_TYPES = frozenset({"string", "number", "integer", "boolean", "array"})
 
@@ -60,6 +73,12 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
     properties = schema.get("properties")
     if not isinstance(properties, dict):
         raise ElicitationUnsupported("The form schema has no properties")
+    if len(properties) > MAX_FORM_FIELDS:
+        raise ElicitationUnsupported(f"The form has more than {MAX_FORM_FIELDS} fields")
+    if _depth(schema) > MAX_FORM_SCHEMA_DEPTH:
+        raise ElicitationUnsupported("The form schema is nested too deeply")
+    if _uses_any(schema, _UNCHECKED_COMBINATORS):
+        raise ElicitationUnsupported("The form schema combines conditions")
     for name, spec in properties.items():
         if not isinstance(spec, dict) or spec.get("type") not in _FORM_PROPERTY_TYPES:
             raise ElicitationUnsupported(f"The form field {name!r} is not a primitive")
@@ -72,11 +91,29 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
     if _refers_outside(schema):
         raise ElicitationUnsupported("The form schema refers to another document")
     try:
-        checked_validator(schema)
+        checked_validator(without_regex_keywords(schema))
     except SchemaUnchecked as error:
         raise ElicitationUnsupported(
             f"Onyx cannot check the form schema: {error}"
         ) from error
+
+
+def _depth(value: JsonValue) -> int:
+    if isinstance(value, dict):
+        return 1 + max((_depth(item) for item in value.values()), default=0)
+    if isinstance(value, list):
+        return 1 + max((_depth(item) for item in value), default=0)
+    return 0
+
+
+def _uses_any(value: JsonValue, keywords: frozenset[str]) -> bool:
+    if isinstance(value, dict):
+        return any(
+            key in keywords or _uses_any(item, keywords) for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return any(_uses_any(item, keywords) for item in value)
+    return False
 
 
 def _refers_outside(schema: JsonValue) -> bool:
@@ -105,6 +142,23 @@ def elicitation_questions(
     """One question per elicitation of the server's request, in the server's
     order. Raises ElicitationUnsupported for a form or link that the card
     cannot show."""
+    if len(required.elicitations) > MAX_ELICITATIONS_PER_REQUEST:
+        raise ElicitationUnsupported(
+            f"The server asked more than {MAX_ELICITATIONS_PER_REQUEST} "
+            "questions at once"
+        )
+    size = len(
+        json.dumps(
+            [
+                request.model_dump(mode="json")
+                for request in required.elicitations.values()
+            ]
+        )
+    )
+    if size > MAX_ELICITATION_REQUEST_BYTES:
+        raise ElicitationUnsupported(
+            f"The request is larger than {MAX_ELICITATION_REQUEST_BYTES} bytes"
+        )
     questions: list[ToolQuestion] = []
     for key, request in required.elicitations.items():
         if request.mode == "form":
@@ -156,8 +210,11 @@ def _form_content(
     try:
         errors = sorted(
             schema_errors(
+                # Onyx does not run the server's regular expressions; the
+                # server checks them.
                 checked_validator(
-                    request.requested_schema or {}, format_checker=FormatChecker()
+                    without_regex_keywords(request.requested_schema or {}),
+                    format_checker=FormatChecker(),
                 ),
                 content,
             ),

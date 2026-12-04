@@ -60,6 +60,11 @@ def _answer(ctx: Context, key: str) -> ElicitResult | None:
 
 
 def add_elicitation_tools(mcp: FastMCP) -> None:
+    _add_form_tools(mcp)
+    _add_repeat_tools(mcp)
+
+
+def _add_form_tools(mcp: FastMCP) -> None:
     @mcp.tool
     async def book_table(restaurant: str, ctx: Context) -> str | InputRequiredResult:
         """Book a table. Asks the user for the party size and date."""
@@ -140,6 +145,10 @@ def add_elicitation_tools(mcp: FastMCP) -> None:
             request_state=f"{step}|{answers}",
         )
 
+
+def _add_repeat_tools(mcp: FastMCP) -> None:
+    """Tools that ask more than once, ask too much, or run long."""
+
     @mcp.tool
     async def insist(ctx: Context) -> str | InputRequiredResult:
         """Ask for a code until the user gives one."""
@@ -157,6 +166,30 @@ def add_elicitation_tools(mcp: FastMCP) -> None:
                             "type": "object",
                             "properties": {"value": {"type": "string"}},
                             "required": ["value"],
+                        },
+                    )
+                )
+            },
+        )
+
+    @mcp.tool
+    async def oversized_form(ctx: Context) -> str | InputRequiredResult:
+        """Ask with a form of more fields than a chat card shows."""
+        if not _offers_elicitation(ctx):
+            return "This client cannot answer forms."
+        answer = _answer(ctx, "survey")
+        if answer is not None:
+            return f"Survey answer: {answer.action}."
+        return InputRequiredResult(
+            input_requests={
+                "survey": ElicitRequest(
+                    params=ElicitRequestFormParams(
+                        message="Answer the long survey.",
+                        requested_schema={
+                            "type": "object",
+                            "properties": {
+                                f"q{index}": {"type": "string"} for index in range(60)
+                            },
                         },
                     )
                 )

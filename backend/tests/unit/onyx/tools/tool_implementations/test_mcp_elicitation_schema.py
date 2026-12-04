@@ -92,3 +92,59 @@ def test_checking_an_answer_fetches_nothing() -> None:
             ),
         )
     urlopen.assert_not_called()
+
+
+def test_onyx_does_not_run_the_servers_regular_expressions() -> None:
+    """A pattern is left to the server: the form shows, a value that would
+    take a backtracking regex a very long time is checked at once, and
+    the types are still checked."""
+    schema = {
+        "type": "object",
+        "properties": {"code": {"type": "string", "pattern": "^(a+)+$"}},
+        "required": ["code"],
+    }
+    elicitation_questions(1, "Server", _form(schema))
+    answer = elicitation_card_answer(
+        _saved_question(schema),
+        ToolQuestionAnswer(
+            question_id="form",
+            option_labels=["Accept"],
+            content={"code": "a" * 40 + "!"},
+        ),
+    )
+    assert answer.content == {"code": "a" * 40 + "!"}
+    with pytest.raises(OnyxError):
+        elicitation_card_answer(
+            _saved_question(schema),
+            ToolQuestionAnswer(
+                question_id="form", option_labels=["Accept"], content={"code": 7}
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {
+            "type": "object",
+            "properties": {f"q{index}": {"type": "string"} for index in range(51)},
+        },
+        {
+            "type": "object",
+            "properties": {
+                "deep": {
+                    "type": "array",
+                    "items": {"enum": ["a"], "x": {"y": {"z": {"w": {"v": {}}}}}},
+                }
+            },
+        },
+        {
+            "type": "object",
+            "properties": {"name": {"type": "string", "description": "x" * 70_000}},
+        },
+    ],
+    ids=["too-many-fields", "too-deep", "too-large"],
+)
+def test_a_form_beyond_the_bounds_is_not_shown(schema: dict[str, Any]) -> None:
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(schema))

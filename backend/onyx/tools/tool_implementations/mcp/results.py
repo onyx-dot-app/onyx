@@ -270,6 +270,25 @@ def _uses_regex(schema: Any) -> bool:
     return False
 
 
+_REGEX_KEYWORDS = frozenset({"pattern", "patternProperties"})
+
+
+def without_regex_keywords(schema: Any) -> Any:
+    """The schema without ``pattern`` and ``patternProperties``, for a check
+    whose schema has no ``not``, ``if`` or ``oneOf`` over them, so that a
+    skipped keyword cannot change another result. Onyx does not run a
+    server's regular expressions; the server checks them."""
+    if isinstance(schema, dict):
+        return {
+            key: without_regex_keywords(value)
+            for key, value in schema.items()
+            if key not in _REGEX_KEYWORDS
+        }
+    if isinstance(schema, list):
+        return [without_regex_keywords(item) for item in schema]
+    return schema
+
+
 @cache
 def _decimal_validator(base: type[Validator]) -> type[Validator]:
     """``base`` with ``multipleOf`` in decimal arithmetic. No format checker

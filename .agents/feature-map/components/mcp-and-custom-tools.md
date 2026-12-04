@@ -1189,8 +1189,16 @@ default agent, is Blocked.
     with the checker of tools/call results
     (`tools/tool_implementations/mcp/results.py:checked_validator`): an
     empty `referencing.Registry`, so no `$ref` is ever fetched, and size
-    bounds. A form whose schema is too large, uses a regex or refers to
-    another document is not shown; the call fails. The card sends only the
+    bounds. `pattern` and `patternProperties` are removed first
+    (`tools/tool_implementations/mcp/results.py:without_regex_keywords`):
+    Onyx runs no server regex, and the server checks them; a form may not
+    use `not`, `if` or `allOf`, which a removed pattern could flip. A request
+    beyond the bounds in `tools/tool_implementations/mcp/elicitation.py` (requests, bytes, fields, depth), or
+    one that refers to another document, shows no card: Onyx declines it to
+    the server, and the model reads why. A sign-in that fails while the call
+    continues keeps the answers on the connect request
+    (`MCPCallContinuation.responses`), and they reach the server once the user
+    connected. The card sends only the
     fields that the user set, and a link counts as accepted only after its
     own Open click opened it.
     JSONB does not keep the schema's property order, so `field_order` keeps it.

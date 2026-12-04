@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from mcp.types import ElicitResult
-from pydantic import BaseModel, JsonValue, TypeAdapter
+from pydantic import JsonValue, TypeAdapter
 
 from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
@@ -67,6 +67,7 @@ from onyx.tools.tool_implementations.mcp.elicitation import (
     elicit_results,
     elicitation_questions,
 )
+from onyx.tools.tool_implementations.mcp.models import MCPCallContinuation
 from onyx.tools.tool_implementations.mcp.results import (
     output_schema_error,
     program_call_result,
@@ -75,6 +76,7 @@ from onyx.tools.tool_implementations.mcp.results import (
 from onyx.tools.tool_implementations.question.models import (
     QuestionToolDetails,
     ToolQuestion,
+    connected,
 )
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
@@ -99,14 +101,6 @@ MAX_ELICITATION_ROUNDS = 10
 # Progress notifications closer together than this are dropped, except one
 # that reaches the total.
 _PROGRESS_INTERVAL_SECONDS = 0.25
-
-
-class _Continuation(BaseModel):
-    """What a call that waits for the user keeps to continue: the server's
-    opaque request state and the rounds the call has asked."""
-
-    request_state: str | None
-    rounds: int
 
 
 def _normalize_parameters_schema(schema: dict[str, Any] | None) -> dict[str, Any]:
@@ -275,10 +269,12 @@ class MCPTool(Tool):
         context: ToolContext,
         answers: list[NestedInputAnswer],
     ) -> ToolResult | PendingToolInput:
-        """Continue a call that waited for the user to answer the server's
-        elicitation: send the user's actions with the server's state. A
-        request that a Stop cancelled, or whose row is gone, ends the call
-        with that answer's result."""
+        """Continue a call that waited for the user: send the user's answers
+        to the server's elicitation with the server's state. A wait for a
+        reconnect after the user answered sends the saved answers once the
+        user connected. A request that a Stop cancelled, whose row is gone, or
+        that the user did not connect for, ends the call with that answer's
+        result."""
         if len(answers) != 1:
             raise ValueError("Bug: an MCP call waits on one request")
         pending = answers[0].request.request
@@ -293,33 +289,66 @@ class MCPTool(Tool):
             return answer.result or ToolResult(
                 content=UNAVAILABLE_CALL_MESSAGE, is_error=True
             )
-        continuation = _Continuation.model_validate(pending.continuation)
-        questions = TypeAdapter(list[ToolQuestion]).validate_python(
-            pending.display_arguments["questions"]
-        )
-        typed = details.answered_via == QuestionAnsweredVia.MESSAGE
+        continuation = MCPCallContinuation.model_validate(pending.continuation)
+        if continuation.responses is not None:
+            # The answers waited for the user to connect again.
+            if details.answered_via != QuestionAnsweredVia.CARD or not connected(
+                details.answers
+            ):
+                return answer.result or ToolResult(
+                    content=UNAVAILABLE_CALL_MESSAGE, is_error=True
+                )
+            responses = {
+                key: ElicitResult.model_validate(value)
+                for key, value in continuation.responses.items()
+            }
+            typed_message = continuation.typed_message
+        else:
+            questions = TypeAdapter(list[ToolQuestion]).validate_python(
+                pending.display_arguments["questions"]
+            )
+            typed = details.answered_via == QuestionAnsweredVia.MESSAGE
+            # A message typed in the chat answers no form: each is cancelled.
+            responses = elicit_results(questions, None if typed else details.answers)
+            typed_message = (details.message or "") if typed else None
         outcome = self._call(
             invocation,
             context,
-            # A message typed in the chat answers no form: each is cancelled.
-            input_responses=elicit_results(
-                questions, None if typed else details.answers
-            ),
+            input_responses=responses,
             request_state=continuation.request_state,
             # The user answered in the chat, so the call does not ask again:
             # the model reads the message now.
-            rounds=MAX_ELICITATION_ROUNDS if typed else continuation.rounds,
+            rounds=MAX_ELICITATION_ROUNDS
+            if typed_message is not None
+            else continuation.rounds,
         )
-        if not typed:
-            return outcome
-        if not isinstance(outcome, ToolResult):
-            # A sign-in that the server rejected waits for a reconnect.
+        if isinstance(outcome, PendingToolInput):
+            if outcome.continuation is not None:
+                return outcome
+            # The server rejected the sign-in, and the call waits for the user
+            # to connect again: the answers wait with it.
+            return outcome.model_copy(
+                update={
+                    "continuation": continuation.model_copy(
+                        update={
+                            "responses": {
+                                key: result.model_dump(
+                                    mode="json", by_alias=True, exclude_none=True
+                                )
+                                for key, result in responses.items()
+                            },
+                            "typed_message": typed_message,
+                        }
+                    ).model_dump(mode="json")
+                }
+            )
+        if typed_message is None:
             return outcome
         # The model reads what the user typed after the server's result.
         note = (
             "The user did not answer the request of "
             f"{self._integration_name} and wrote in the chat instead: "
-            f"{details.message or ''}"
+            f"{typed_message}"
         )
         return outcome.model_copy(update={"content": f"{outcome.content}\n\n{note}"})
 
@@ -331,7 +360,8 @@ class MCPTool(Tool):
         rounds: int,
     ) -> ToolResult | PendingToolInput:
         """Make the call wait for the user to answer the server's
-        elicitations on the card."""
+        elicitations on the card. A request that the card cannot show is
+        declined, and the model reads why."""
         if context.ask_user is None:
             raise ValueError("Bug: elicitation is offered only where a user can answer")
         if rounds >= MAX_ELICITATION_ROUNDS:
@@ -344,9 +374,23 @@ class MCPTool(Tool):
                 self._integration_id, self._integration_name, required
             )
         except ElicitationUnsupported as error:
-            return self._error_result(
-                f"{self._integration_name} asked for input that Onyx cannot "
-                f"show: {error}"
+            outcome = self._call(
+                invocation,
+                context,
+                input_responses={
+                    key: ElicitResult(action="decline") for key in required.elicitations
+                },
+                request_state=required.request_state,
+                rounds=MAX_ELICITATION_ROUNDS,
+            )
+            if not isinstance(outcome, ToolResult):
+                return outcome
+            note = (
+                f"{self._integration_name} asked the user for input that Onyx "
+                f"cannot show ({error}), so Onyx declined the request."
+            )
+            return outcome.model_copy(
+                update={"content": f"{outcome.content}\n\n{note}"}
             )
         pending = context.ask_user(
             invocation.call_id, self._integration_name, questions
@@ -354,7 +398,7 @@ class MCPTool(Tool):
         return pending.model_copy(
             update={
                 "app_name": self._integration_name,
-                "continuation": _Continuation(
+                "continuation": MCPCallContinuation(
                     request_state=required.request_state, rounds=rounds + 1
                 ).model_dump(mode="json"),
             }

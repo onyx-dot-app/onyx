@@ -53,7 +53,14 @@ from tests.integration.mock_services.mock_llm_server.models import (
 from tests.integration.tests.mcp.conftest import ConnectedMCPServer
 
 CALL_ID = "call_interactive"
-TOOLS = ["book_table", "confirm_billing", "plan_trip", "count_slowly", "insist"]
+TOOLS = [
+    "book_table",
+    "confirm_billing",
+    "plan_trip",
+    "count_slowly",
+    "insist",
+    "oversized_form",
+]
 NewChat = Callable[[], UUID]
 
 
@@ -343,6 +350,27 @@ def test_a_typed_message_ends_a_call_that_would_ask_again(
     result = _result(mock_llm, nonce)
     assert "asked for the user's input again" in result
     assert result.endswith("wrote in the chat instead: I do not have one.")
+
+
+def test_a_form_beyond_the_bounds_is_declined_to_the_server(
+    connected_mcp_server: ConnectedMCPServer,
+    new_chat: NewChat,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+    streaming_api: str,
+) -> None:
+    """A form with more fields than Onyx shows opens no card: Onyx declines
+    it, and the model reads the server's answer and why."""
+    nonce = uuid4().hex
+    _script(mock_llm, connected_mcp_server, nonce, "oversized_form", {})
+    chat_session_id = new_chat()
+    with _http(streaming_api, admin_user) as http:
+        packets = _send(http, chat_session_id, f"Take the survey. {nonce}")
+    assert _stops(packets) == ["finished"]
+    assert not _of_type(packets, ToolQuestionRequest)
+    result = _result(mock_llm, nonce)
+    assert "Survey answer: decline." in result
+    assert "so Onyx declined the request" in result
 
 
 def test_a_call_that_asks_again_waits_again(

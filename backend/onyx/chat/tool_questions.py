@@ -35,19 +35,19 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import ToolResult
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_card_answer
 from onyx.tools.tool_implementations.question.models import (
+    CONNECTED_LABEL,
+    NOT_CONNECTED_LABEL,
     ConnectTarget,
     QuestionToolDetails,
     ToolQuestion,
     ToolQuestionAnswer,
     ToolQuestionOption,
+    connected,
 )
 from onyx.utils.postgres_sanitization import sanitize_string
 
 CANCELLED_QUESTION_MESSAGE = "The user stopped the response before answering."
 CONNECT_QUESTION_ID = "connect"
-# The card sends one of these labels: the user connected, or chose not to.
-CONNECTED_LABEL = "Connect"
-NOT_CONNECTED_LABEL = "Not now"
 
 
 def open_tool_question(
@@ -153,11 +153,6 @@ def open_connect_request(
 def connect_target(questions: list[ToolQuestion]) -> ConnectTarget | None:
     """The integration of a connect request, or None for the model's questions."""
     return questions[0].connect if len(questions) == 1 else None
-
-
-def connected(answers: list[ToolQuestionAnswer] | None) -> bool:
-    """Whether a connect request's card answer says the user connected."""
-    return any(CONNECTED_LABEL in answer.option_labels for answer in answers or [])
 
 
 def _connect_result(target: ConnectTarget, answers: list[ToolQuestionAnswer]) -> str:
