@@ -4,6 +4,7 @@ reports is a tool error."""
 
 import json
 import logging
+import time
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -457,4 +458,85 @@ def test_media_past_the_result_total_are_not_saved() -> None:
         "image image/png saved as the file 'chart-1.png', which the user can open",
         "image image/png saved as the file 'chart-2.png', which the user can open",
         "image image/png omitted: larger than the file limit",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("value", "valid"),
+    [(0.29, True), (1.1, True), (5, True), (0.295, False)],
+)
+def test_multiple_of_uses_decimal_arithmetic(value: float, valid: bool) -> None:
+    result = MCPCallResult(content=[], structuredContent={"price": value})
+    schema: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": {"price": {"type": "number", "multipleOf": 0.01}},
+    }
+
+    error = output_schema_error(result, schema)
+
+    assert (error is None) is valid
+    if not valid:
+        assert "is not a multiple of 0.01" in (error or "")
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        pytest.param(
+            {"type": "object", "properties": {"id": {"pattern": "^(a+)+$"}}},
+            id="pattern",
+        ),
+        pytest.param(
+            {
+                "type": "object",
+                "patternProperties": {"^(a+)+$": {"type": "integer"}},
+                "additionalProperties": False,
+            },
+            id="pattern-properties",
+        ),
+        pytest.param(
+            {"type": "object", "propertyNames": {"pattern": "^(a+)+$"}},
+            id="property-names",
+        ),
+    ],
+)
+def test_a_catastrophic_pattern_is_not_run(schema: dict[str, JsonValue]) -> None:
+    evil = "a" * 40 + "!"
+    result = MCPCallResult(content=[], structuredContent={"id": evil, evil: 1})
+
+    started = time.monotonic()
+    error = output_schema_error(result, schema)
+
+    assert time.monotonic() - started < 1
+    assert error is None
+
+
+def test_the_other_keywords_are_still_checked() -> None:
+    result = MCPCallResult(content=[], structuredContent={"id": "x", "n": "two"})
+    schema: dict[str, JsonValue] = {
+        "type": "object",
+        "properties": {"id": {"pattern": "^y$"}, "n": {"type": "integer"}},
+        "additionalProperties": False,
+    }
+
+    assert output_schema_error(result, schema) == (
+        "The structured content does not match the tool's output schema at n: "
+        "'two' is not of type 'integer'"
+    )
+
+
+def test_media_past_the_file_count_are_not_saved() -> None:
+    block = ImageContent(type="image", mimeType="image/png", data="aGVsbG8=")
+    result = MCPCallResult(content=[block, block, block])
+    with (
+        patch(f"{RESULTS}.MAX_MCP_RESULT_FILES", 2),
+        patch(f"{RESULTS}.save_chat_output_file", return_value="file-1") as save,
+    ):
+        view = result_view(result, tool_name="chart", chat_session_id=uuid4())
+
+    assert save.call_count == 2
+    assert view.payload["media"] == [
+        "image image/png saved as the file 'chart-1.png', which the user can open",
+        "image image/png saved as the file 'chart-2.png', which the user can open",
+        "image image/png omitted: more files than the limit",
     ]

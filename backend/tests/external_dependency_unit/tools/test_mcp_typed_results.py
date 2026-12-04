@@ -16,7 +16,9 @@ from sqlalchemy.orm import Session
 
 from onyx.access.access import user_can_access_chat_file
 from onyx.chat.chat_utils import create_chat_session_from_request
+from onyx.db.chat import delete_chat_session
 from onyx.db.enums import IntegrationActionPolicyValue
+from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.models import IntegrationAction, Persona, User
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.model_response import Delta
@@ -320,3 +322,61 @@ def test_a_program_gets_structured_content_of_any_json_type(
         "True raw returned an invalid result for bad_forecast. The structured "
         "content does not match" in output
     )
+
+
+def test_a_hard_deleted_chat_deletes_its_mcp_files(
+    db_session: Session, make_test_user: MakeTestUser, server_url: str
+) -> None:
+    user = make_test_user("typed-hard-delete")
+    persona, namespace = _persona(db_session, user, server_url, ["media"])
+    chat_session = create_chat_session_from_request(
+        chat_session_request=ChatSessionCreationRequest(persona_id=persona.id),
+        user=user,
+        db_session=db_session,
+    )
+    # A direct call, then a call inside a code mode cell.
+    direct = ChatLLM(
+        [
+            tool_step(
+                normalize_external_tool_name(f"{namespace}__media"),
+                "c",
+                {"name": "q2"},
+            ),
+            Delta(content="Done."),
+        ]
+    )
+    send(chat_session.id, user, direct, "Run it.", code_mode=False)
+    program = ChatLLM(
+        [
+            code_step(
+                OPENAI_CODE_MODE,
+                "code",
+                f"media = await tools.{namespace}__media()\n"
+                "print(len(media['content']))\n",
+            ),
+            Delta(content="Ok."),
+        ]
+    )
+    send(chat_session.id, user, program, "Run it in code.")
+    assert "Output:\n6" in last_tool_text(program, "code")
+    detail = get_chat_session(
+        session_id=chat_session.id, user=user, db_session=db_session
+    )
+    file_ids = [
+        file.file_id
+        for turn in detail.packets
+        for packet in turn
+        if isinstance(packet.obj, CustomToolDelta)
+        for file in packet.obj.files or []
+    ]
+    # Three media blocks for each of the two calls.
+    assert len(file_ids) == 6
+
+    delete_chat_session(user.id, chat_session.id, db_session, hard_delete=True)
+
+    db_session.expire_all()
+    assert [
+        file_id
+        for file_id in file_ids
+        if get_filerecord_by_file_id_optional(file_id, db_session) is not None
+    ] == []

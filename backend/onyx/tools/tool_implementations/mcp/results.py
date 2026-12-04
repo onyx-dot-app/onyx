@@ -5,12 +5,16 @@ import base64
 import binascii
 import json
 import posixpath
+from collections.abc import Iterator
+from decimal import Decimal, InvalidOperation
+from functools import cache
 from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
 
-from jsonschema.exceptions import SchemaError
-from jsonschema.validators import validator_for
+from jsonschema.exceptions import SchemaError, ValidationError
+from jsonschema.protocols import Validator
+from jsonschema.validators import extend, validator_for
 from mcp.types import (
     AudioContent,
     BlobResourceContents,
@@ -36,6 +40,8 @@ logger = setup_logger()
 # the model reads that it was left out.
 MAX_MCP_FILE_BYTES = 20 * 1024 * 1024
 MAX_MCP_RESULT_FILE_BYTES = 50 * 1024 * 1024
+# Media blocks past this count in one result are not saved either.
+MAX_MCP_RESULT_FILES = 20
 # Validation work is bounded by the size of the schema and of the value.
 MAX_VALIDATED_SCHEMA_CHARS = 200_000
 MAX_VALIDATED_VALUE_CHARS = 2_000_000
@@ -94,6 +100,7 @@ def _save_media(
     mime_type: str,
     chat_session_id: UUID | None,
     budget: int,
+    saved: int,
 ) -> tuple[ToolResultFile | None, str, int]:
     """Saves base64 ``data`` as a chat file. Returns the file, or None, the
     line the model reads in its place, and the bytes it used of ``budget``.
@@ -101,6 +108,8 @@ def _save_media(
     ran."""
     if chat_session_id is None:
         return None, f"{kind} {mime_type} omitted: this chat cannot keep files", 0
+    if saved >= MAX_MCP_RESULT_FILES:
+        return None, f"{kind} {mime_type} omitted: more files than the limit", 0
     # Some encoders wrap base64 lines.
     data = "".join(data.split())
     size = len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
@@ -147,6 +156,7 @@ def result_view(
                 mime_type=block.mimeType,
                 chat_session_id=chat_session_id,
                 budget=budget,
+                saved=len(files),
             )
             budget -= used
             files.extend([file] if file else [])
@@ -165,6 +175,7 @@ def result_view(
                     mime_type=mime_type,
                     chat_session_id=chat_session_id,
                     budget=budget,
+                    saved=len(files),
                 )
                 budget -= used
                 files.extend([file] if file else [])
@@ -219,13 +230,66 @@ def program_call_result(result: MCPCallResult) -> dict[str, JsonValue]:
     return program
 
 
+def _multiple_of(
+    validator: Validator, divisor: Any, instance: Any, _schema: Any
+) -> Iterator[ValidationError]:
+    """``multipleOf`` in decimal arithmetic: as floats, 0.29 is not a
+    multiple of 0.01."""
+    if not validator.is_type(instance, "number") or isinstance(instance, bool):
+        return
+    try:
+        quotient = Decimal(str(instance)) / Decimal(str(divisor))
+        multiple = quotient == quotient.to_integral_value()
+    except (InvalidOperation, ValueError, ArithmeticError):
+        multiple = False
+    if not multiple:
+        yield ValidationError(f"{instance!r} is not a multiple of {divisor}")
+
+
+def _not_checked(
+    _validator: Validator, _value: Any, _instance: Any, _schema: Any
+) -> Iterator[ValidationError]:
+    return iter(())
+
+
+@cache
+def _bounded_validator(base: type[Validator]) -> type[Validator]:
+    """``base`` without the keywords that run a server's regular expression
+    (``pattern``, ``patternProperties``, ``unevaluatedProperties``,
+    ``format``): Python's ``re`` has no time limit, so a pattern such as
+    ``(a+)+$`` could block the call. The other keywords are checked, and
+    ``multipleOf`` uses decimal arithmetic."""
+    original_additional = base.VALIDATORS.get("additionalProperties")
+
+    def additional_properties(
+        validator: Validator, value: Any, instance: Any, schema: dict[str, Any]
+    ) -> Iterator[ValidationError]:
+        # Which properties are additional depends on patternProperties.
+        if "patternProperties" in schema or original_additional is None:
+            return
+        yield from original_additional(validator, value, instance, schema)
+
+    return extend(
+        base,
+        {
+            "multipleOf": _multiple_of,
+            "pattern": _not_checked,
+            "patternProperties": _not_checked,
+            "unevaluatedProperties": _not_checked,
+            "format": _not_checked,
+            "additionalProperties": additional_properties,
+        },
+    )
+
+
 def output_schema_error(
     result: MCPCallResult, output_schema: dict[str, Any] | None
 ) -> str | None:
     """Why the result does not match the tool's saved output schema, or None.
     A ``$ref`` resolves only inside the schema: no network fetch. A schema or
     value above the size bounds, or a schema that is itself invalid, is not
-    checked."""
+    checked, nor are the keywords that run a regular expression
+    (``_bounded_validator``)."""
     if output_schema is None or result.isError:
         return None
     if not result.has_structured_content:
@@ -239,7 +303,9 @@ def output_schema_error(
     try:
         validator_class = validator_for(output_schema)
         validator_class.check_schema(output_schema)
-        validator = validator_class(output_schema, registry=Registry())
+        validator = _bounded_validator(validator_class)(
+            output_schema, registry=Registry()
+        )
         error = next(iter(validator.iter_errors(result.structuredContent)), None)
     # A self-referencing schema recurses; a bad "$schema" is a TypeError.
     except (SchemaError, Unresolvable, RecursionError, TypeError) as problem:

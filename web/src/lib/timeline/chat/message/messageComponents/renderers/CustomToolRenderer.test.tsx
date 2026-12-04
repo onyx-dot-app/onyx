@@ -127,6 +127,34 @@ function stepIcon(): unknown {
 }
 
 describe("CustomToolRenderer", () => {
+  test.each([
+    [null, "null"],
+    ["", '""'],
+  ])("shows a structured %p result as %s", (value, shown) => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "mcp__4__reports__lookup",
+          display_name: "lookup",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "mcp__4__reports__lookup",
+          response_type: "json",
+          data: { structured_content: value },
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText(shown)).toBeInTheDocument();
+  });
+
   test("shows the files of a result next to its data, with images inline", () => {
     renderPackets([
       {

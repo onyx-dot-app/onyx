@@ -79,6 +79,13 @@ describe("toolOutput", () => {
     });
   });
 
+  test("shows a structured null or blank string as its JSON", () => {
+    expect(toolOutput({ structured_content: null }, false)).toBe("null");
+    expect(toolOutput({ structured_content: "" }, false)).toBe('""');
+    // No structured content and no text stays empty.
+    expect(toolOutput({ tool_result: "" }, false)).toBe("");
+  });
+
   test("keeps any other payload", () => {
     expect(toolOutput({ tool_result: 1, count: 2 }, false)).toEqual({
       tool_result: 1,

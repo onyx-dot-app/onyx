@@ -44,9 +44,17 @@ export function toolOutput(
   const keys = Object.keys(payload);
   const envelopes = failed ? ["error"] : ["tool_result", "structured_content"];
   const [key] = keys;
-  return keys.length === 1 && key !== undefined && envelopes.includes(key)
-    ? payload[key]
-    : payload;
+  if (keys.length !== 1 || key === undefined || !envelopes.includes(key))
+    return payload;
+  const value = payload[key];
+  // A structured null or blank string is a value, unlike no structured
+  // content: show it as its JSON so that it does not read as empty.
+  if (
+    key === "structured_content" &&
+    (value === null || (typeof value === "string" && value.trim() === ""))
+  )
+    return JSON.stringify(value);
+  return value;
 }
 
 /** Whether a payload shows nothing: no value, blank text, `{}` or `[]`. */
