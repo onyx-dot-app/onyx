@@ -3,7 +3,7 @@ from datetime import datetime
 from urllib.parse import urlencode
 from uuid import UUID
 
-import httpx
+import httpx2
 
 from ee.onyx.server.query_history.models import ChatSessionMinimal, ChatSessionSnapshot
 from onyx.configs.constants import QAFeedbackType
@@ -63,7 +63,7 @@ class QueryHistoryManager:
         user_performing_action: DATestUser,
         start_time: datetime | None = None,
         end_time: datetime | None = None,
-    ) -> tuple[httpx.Headers, str]:
+    ) -> tuple[httpx2.Headers, str]:
         query_params: dict[str, str | int] = {}
         if start_time:
             query_params["start"] = start_time.isoformat()

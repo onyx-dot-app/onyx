@@ -8,7 +8,7 @@ operators to the right remedy."""
 import asyncio
 import socket
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.auth import oauth_token_manager
@@ -17,7 +17,8 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.mcp import ssrf as mcp_ssrf
 from onyx.server.security.models import SecuritySettings, SSRFProtectionLevel
 from onyx.server.security.store import _build_env_defaults
-from onyx.utils.url import SSRFException, SSRFGuardAsyncClient, SSRFGuardAsyncTransport
+from onyx.utils.url import SSRFException
+from onyx.utils.url_httpx2 import SSRFGuardAsyncClient, SSRFGuardAsyncTransport
 
 # IP literals (and a metadata name, blocked by name) so validation never
 # performs real DNS.
@@ -182,7 +183,7 @@ def test_client_follows_the_level_it_was_built_at(
 
     # The bound socket does not listen and holds the port, so the connection
     # is refused and no other process can take the port.
-    with socket.socket() as probe, pytest.raises(httpx.ConnectError):
+    with socket.socket() as probe, pytest.raises(httpx2.ConnectError):
         probe.bind(("127.0.0.1", 0))
         asyncio.run(run(probe.getsockname()[1]))
 
@@ -191,20 +192,20 @@ def test_oauth_challenge_transport_delegates_same_url_posts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def run() -> None:
-        delegated_requests: list[httpx.Request] = []
+        delegated_requests: list[httpx2.Request] = []
 
-        def handle_delegated(request: httpx.Request) -> httpx.Response:
+        def handle_delegated(request: httpx2.Request) -> httpx2.Response:
             delegated_requests.append(request)
-            return httpx.Response(201, request=request)
+            return httpx2.Response(201, request=request)
 
         transport = mcp_ssrf._OAuthChallengeTransport(
             "https://mcp.example.com/mcp",
             "https://mcp.example.com/.well-known/oauth-protected-resource/mcp",
         )
         monkeypatch.setattr(
-            transport, "_delegate", httpx.MockTransport(handle_delegated)
+            transport, "_delegate", httpx2.MockTransport(handle_delegated)
         )
-        async with httpx.AsyncClient(transport=transport) as client:
+        async with httpx2.AsyncClient(transport=transport) as client:
             assert (await client.get("https://mcp.example.com/mcp")).status_code == 401
             assert (await client.get("https://mcp.example.com/mcp")).status_code == 204
             assert (await client.post("https://mcp.example.com/mcp")).status_code == 201

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import httpx
+import httpx2
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.mock_connector.connector import MockConnectorCheckpoint
@@ -24,7 +24,7 @@ from tests.integration.common_utils.test_models import DATestUser
 
 
 def test_mock_connector_basic_flow(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     document_index_client: DocumentIndexClient,
     admin_user: DATestUser,
 ) -> None:
@@ -98,7 +98,7 @@ def test_mock_connector_basic_flow(
 
 
 def test_mock_connector_with_failures(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     document_index_client: DocumentIndexClient,
     admin_user: DATestUser,
 ) -> None:
@@ -174,7 +174,7 @@ def test_mock_connector_with_failures(
 
 
 def test_mock_connector_failure_recovery(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     document_index_client: DocumentIndexClient,
     admin_user: DATestUser,
 ) -> None:
@@ -334,7 +334,7 @@ def test_mock_connector_failure_recovery(
 
 
 def test_mock_connector_checkpoint_recovery(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     document_index_client: DocumentIndexClient,
     admin_user: DATestUser,
 ) -> None:

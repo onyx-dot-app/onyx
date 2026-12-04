@@ -4,7 +4,7 @@ import hashlib
 from typing import Any, Literal
 from urllib.parse import parse_qs, urlencode, urlparse
 
-import httpx
+import httpx2
 import pytest
 from mcp.shared.auth import (
     OAuthClientInformationFull,
@@ -146,9 +146,9 @@ def _provider(
     return provider
 
 
-def _authorization_required_response(request: httpx.Request) -> httpx.Response:
+def _authorization_required_response(request: httpx2.Request) -> httpx2.Response:
     if "oauth-protected-resource" in request.url.path:
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "resource": "https://mcp.example.com/mcp",
@@ -157,7 +157,7 @@ def _authorization_required_response(request: httpx.Request) -> httpx.Response:
             request=request,
         )
     if "oauth-authorization-server" in request.url.path:
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "issuer": "https://accounts.example.com",
@@ -167,7 +167,7 @@ def _authorization_required_response(request: httpx.Request) -> httpx.Response:
             request=request,
         )
     assert request.url.path == "/mcp"
-    return httpx.Response(
+    return httpx2.Response(
         401,
         headers={
             "WWW-Authenticate": (
@@ -208,11 +208,11 @@ def test_authorization_code_exchange_honors_client_auth_method_and_persists(
     token_endpoint_auth_method: Literal["client_secret_post", "client_secret_basic"],
 ) -> None:
     storage = _RecordingAuthorizationStorage(token_endpoint_auth_method)
-    token_requests: list[httpx.Request] = []
+    token_requests: list[httpx2.Request] = []
 
-    def handle_token_request(request: httpx.Request) -> httpx.Response:
+    def handle_token_request(request: httpx2.Request) -> httpx2.Response:
         token_requests.append(request)
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "access_token": "new-access-token",
@@ -226,8 +226,8 @@ def test_authorization_code_exchange_honors_client_auth_method_and_persists(
     monkeypatch.setattr(
         oauth,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_kwargs: httpx.AsyncClient(
-            transport=httpx.MockTransport(handle_token_request)
+        lambda **_kwargs: httpx2.AsyncClient(
+            transport=httpx2.MockTransport(handle_token_request)
         ),
     )
     provider = _provider(storage)
@@ -265,8 +265,8 @@ def test_authorization_code_exchange_accepts_form_encoded_token_response(
 ) -> None:
     storage = _RecordingAuthorizationStorage()
 
-    def handle_token_request(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
+    def handle_token_request(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
             200,
             content=urlencode(
                 {
@@ -284,8 +284,8 @@ def test_authorization_code_exchange_accepts_form_encoded_token_response(
     monkeypatch.setattr(
         oauth,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_kwargs: httpx.AsyncClient(
-            transport=httpx.MockTransport(handle_token_request)
+        lambda **_kwargs: httpx2.AsyncClient(
+            transport=httpx2.MockTransport(handle_token_request)
         ),
     )
 
@@ -303,8 +303,8 @@ def test_failed_token_exchange_does_not_persist_authorization(
 ) -> None:
     storage = _RecordingAuthorizationStorage()
 
-    def handle_token_request(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
+    def handle_token_request(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
             401,
             json={"error": "invalid_grant", "access_token": "must-not-leak"},
             request=request,
@@ -313,8 +313,8 @@ def test_failed_token_exchange_does_not_persist_authorization(
     monkeypatch.setattr(
         oauth,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_kwargs: httpx.AsyncClient(
-            transport=httpx.MockTransport(handle_token_request)
+        lambda **_kwargs: httpx2.AsyncClient(
+            transport=httpx2.MockTransport(handle_token_request)
         ),
     )
 
@@ -338,8 +338,8 @@ def test_invalid_token_response_is_safe_and_not_persisted(
 ) -> None:
     storage = _RecordingAuthorizationStorage()
 
-    def handle_token_request(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
+    def handle_token_request(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
             200,
             content=b"provider-secret: must-not-leak",
             request=request,
@@ -348,8 +348,8 @@ def test_invalid_token_response_is_safe_and_not_persisted(
     monkeypatch.setattr(
         oauth,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_kwargs: httpx.AsyncClient(
-            transport=httpx.MockTransport(handle_token_request)
+        lambda **_kwargs: httpx2.AsyncClient(
+            transport=httpx2.MockTransport(handle_token_request)
         ),
     )
 
@@ -376,7 +376,7 @@ def test_invalid_token_response_is_safe_and_not_persisted(
             "not allowed",
         ),
         (
-            httpx.ConnectError("provider unavailable"),
+            httpx2.ConnectError("provider unavailable"),
             OnyxErrorCode.BAD_GATEWAY,
             "request failed",
         ),
@@ -390,14 +390,14 @@ def test_token_exchange_sanitizes_transport_failures_without_persisting(
 ) -> None:
     storage = _RecordingAuthorizationStorage()
 
-    def failing_client_factory(**_kwargs: object) -> httpx.AsyncClient:
+    def failing_client_factory(**_kwargs: object) -> httpx2.AsyncClient:
         if isinstance(failure, SSRFException):
             raise failure
 
-        def handle_request(request: httpx.Request) -> httpx.Response:
-            raise httpx.ConnectError(str(failure), request=request)
+        def handle_request(request: httpx2.Request) -> httpx2.Response:
+            raise httpx2.ConnectError(str(failure), request=request)
 
-        return httpx.AsyncClient(transport=httpx.MockTransport(handle_request))
+        return httpx2.AsyncClient(transport=httpx2.MockTransport(handle_request))
 
     monkeypatch.setattr(
         oauth,
@@ -429,9 +429,9 @@ def test_sdk_handoff_raises_the_same_authorization_attempt_it_records() -> None:
     )
 
     async def run() -> None:
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             auth=provider,
-            transport=httpx.MockTransport(_authorization_required_response),
+            transport=httpx2.MockTransport(_authorization_required_response),
         ) as client:
             await client.get("https://mcp.example.com/mcp")
 
@@ -447,9 +447,9 @@ def test_noninteractive_provider_requires_reconnection() -> None:
     provider = _provider(_MemoryTokenStorage())
 
     async def run() -> None:
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             auth=provider,
-            transport=httpx.MockTransport(_authorization_required_response),
+            transport=httpx2.MockTransport(_authorization_required_response),
         ) as client:
             await client.get("https://mcp.example.com/mcp")
 
@@ -475,11 +475,11 @@ def test_reauthentication_says_whether_the_server_rejected_the_stored_token(
     storage.tokens = OAuthToken(access_token="stored-token", token_type="Bearer")
     provider = _provider(storage)
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         if request.url.path != "/mcp":
             return _authorization_required_response(request)
         assert request.headers["Authorization"] == "Bearer stored-token"
-        return httpx.Response(
+        return httpx2.Response(
             status,
             headers={
                 "WWW-Authenticate": f"{www_authenticate}, "
@@ -490,8 +490,8 @@ def test_reauthentication_says_whether_the_server_rejected_the_stored_token(
         )
 
     async def run() -> None:
-        async with httpx.AsyncClient(
-            auth=provider, transport=httpx.MockTransport(respond)
+        async with httpx2.AsyncClient(
+            auth=provider, transport=httpx2.MockTransport(respond)
         ) as client:
             await client.get("https://mcp.example.com/mcp")
 

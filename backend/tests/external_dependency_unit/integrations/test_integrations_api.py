@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from httpx import ConnectError, HTTPStatusError, Request, Response
+from httpx2 import ConnectError, HTTPStatusError, Request, Response
 from mcp.types import Tool as MCPLibTool
 from mcp.types import ToolAnnotations
 from pydantic import ValidationError
@@ -300,8 +300,8 @@ def test_create_mcp_discovers_tools_of_a_public_server(
             tools=[
                 MCPLibTool(
                     name="search",
-                    inputSchema={"type": "object"},
-                    annotations=ToolAnnotations(readOnlyHint=True),
+                    input_schema={"type": "object"},
+                    annotations=ToolAnnotations(read_only_hint=True),
                 )
             ],
             instructions=None,
@@ -354,7 +354,7 @@ def test_server_instructions_fill_only_an_empty_description(
     expected: str,
 ) -> None:
     listing = MCPToolListing(
-        tools=[MCPLibTool(name="search", inputSchema={"type": "object"})],
+        tools=[MCPLibTool(name="search", input_schema={"type": "object"})],
         instructions="\n  Answers questions about repositories.  \nUse search first.",
     )
     with patch("onyx.integrations.service.discover_mcp_tools", return_value=listing):

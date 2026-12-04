@@ -1,13 +1,15 @@
 import asyncio
 import json
 import threading
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx2
 import pytest
-from mcp import ClientSession
+from mcp import ClientSession, MCPError
 from mcp.types import (
+    REQUEST_TIMEOUT,
     AudioContent,
     CallToolRequest,
     CallToolResult,
@@ -53,7 +55,7 @@ def test_discovery_reports_unauthorized_without_upstream_secrets(
     monkeypatch: pytest.MonkeyPatch,
     nested: bool,
 ) -> None:
-    from httpx import HTTPStatusError, Request, Response
+    from httpx2 import HTTPStatusError, Request, Response
 
     from onyx.error_handling.error_codes import OnyxErrorCode
     from onyx.error_handling.exceptions import OnyxError
@@ -91,7 +93,7 @@ def test_discovery_preserves_non_authentication_failures(
     monkeypatch: pytest.MonkeyPatch,
     status: int,
 ) -> None:
-    from httpx import HTTPStatusError, Request, Response
+    from httpx2 import HTTPStatusError, Request, Response
 
     request = Request("POST", "https://mcp.example.com")
     upstream = HTTPStatusError(
@@ -111,7 +113,7 @@ def test_discovery_preserves_non_authentication_failures(
 def test_runtime_keeps_raw_unauthorized_response(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from httpx import HTTPStatusError, Request, Response
+    from httpx2 import HTTPStatusError, Request, Response
 
     request = Request("POST", "https://mcp.example.com")
     upstream = HTTPStatusError(
@@ -134,7 +136,7 @@ def test_runtime_keeps_raw_unauthorized_response(
 
 def test_call_tool_preserves_server_error_flag() -> None:
     result = CallToolResult(
-        content=[TextContent(type="text", text="Tool request failed")], isError=True
+        content=[TextContent(type="text", text="Tool request failed")], is_error=True
     )
     session = AsyncMock(spec=ClientSession)
     session._tool_output_schemas = {}
@@ -194,14 +196,14 @@ def test_call_tool_does_not_fetch_tools_list() -> None:
     assert result == CallToolResult(content=[])
     session.send_request.assert_awaited_once()
     request = session.send_request.await_args_list[0].args[0]
-    assert isinstance(request.root, CallToolRequest)
+    assert isinstance(request, CallToolRequest)
 
 
 @pytest.mark.parametrize(
     "media",
     [
-        ImageContent(type="image", mimeType="image/png", data="aGVsbG8="),
-        AudioContent(type="audio", mimeType="audio/wav", data="aGVsbG8="),
+        ImageContent(type="image", mime_type="image/png", data="aGVsbG8="),
+        AudioContent(type="audio", mime_type="audio/wav", data="aGVsbG8="),
     ],
 )
 @pytest.mark.parametrize(
@@ -215,7 +217,7 @@ def test_media_notice_is_only_a_fallback(
     expected = json.dumps(payload)
     if readable == "text":
         result.content.append(TextContent(type="text", text=expected))
-        result.structuredContent = {"answer": "secondary"}
+        result.structured_content = {"answer": "secondary"}
     elif readable == "resource":
         result.content.append(
             EmbeddedResource(
@@ -226,14 +228,149 @@ def test_media_notice_is_only_a_fallback(
             )
         )
     elif readable == "structured":
-        result.structuredContent = payload
+        result.structured_content = payload
     else:
         if readable == "empty_text":
             result.content.append(TextContent(type="text", text=""))
-        expected = f"[{media.type} omitted: {media.mimeType}]"
+        expected = f"[{media.type} omitted: {media.mime_type}]"
 
     actual = client.process_mcp_result(result)
 
     assert actual == expected
     if readable not in ("none", "empty_text"):
         assert json.loads(actual) == payload
+
+
+def _mock_server_factory(
+    answer: Callable[[httpx2.Request], httpx2.Response],
+) -> Callable[..., httpx2.AsyncClient]:
+    def factory(
+        headers: dict[str, str] | None = None,
+        timeout: httpx2.Timeout | None = None,
+        auth: httpx2.Auth | None = None,
+    ) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
+            headers=headers,
+            timeout=timeout or httpx2.Timeout(5),
+            auth=auth,
+            transport=httpx2.MockTransport(answer),
+        )
+
+    return factory
+
+
+async def _list_tools(session: ClientSession) -> object:
+    await session.initialize()
+    return await session.list_tools()
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_http_auth_rejection_keeps_its_status(status: int) -> None:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "POST":
+            return httpx2.Response(status, request=request)
+        return httpx2.Response(405, request=request)
+
+    with pytest.raises(Exception) as error:
+        asyncio.run(
+            client.call_mcp_client_function_async(
+                _list_tools,
+                "https://mcp.example.com/mcp",
+                httpx_client_factory=_mock_server_factory(answer),
+            )
+        )
+
+    assert client.http_status(error.value) == status
+    assert client.has_auth_rejection_response(error.value)
+    assert client.has_unauthorized_response(error.value) is (status == 401)
+
+
+def test_server_timeout_reads_as_timeout() -> None:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        return httpx2.Response(
+            200,
+            json={
+                "jsonrpc": "2.0",
+                "id": message["id"],
+                "error": {"code": -32001, "message": "Request timed out"},
+            },
+            request=request,
+        )
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(
+            client.call_mcp_client_function_async(
+                _list_tools,
+                "https://mcp.example.com/mcp",
+                httpx_client_factory=_mock_server_factory(answer),
+            )
+        )
+
+
+def test_a_json_rpc_error_in_a_4xx_answer_reaches_the_caller() -> None:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        if message["method"] != "tools/list":
+            return _initialize_answer(message, request)
+        return httpx2.Response(
+            400,
+            json={
+                "jsonrpc": "2.0",
+                "id": message["id"],
+                "error": {"code": -32602, "message": "cursor is invalid"},
+            },
+            request=request,
+        )
+
+    with pytest.raises(Exception) as error:
+        asyncio.run(
+            client.call_mcp_client_function_async(
+                _list_tools,
+                "https://mcp.example.com/mcp",
+                httpx_client_factory=_mock_server_factory(answer),
+            )
+        )
+
+    [mcp_error] = [
+        item
+        for item in client._chained_errors(error.value)
+        if isinstance(item, MCPError)
+    ]
+    assert mcp_error.message == "cursor is invalid"
+    assert client.http_status(error.value) is None
+
+
+def _initialize_answer(
+    message: dict[str, Any], request: httpx2.Request
+) -> httpx2.Response:
+    if "id" not in message:
+        return httpx2.Response(202, request=request)
+    return httpx2.Response(
+        200,
+        json={
+            "jsonrpc": "2.0",
+            "id": message["id"],
+            "result": {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "Test", "version": "1"},
+            },
+        },
+        request=request,
+    )
+
+
+def test_an_auth_rejection_wins_over_a_later_timeout() -> None:
+    request = httpx2.Request("POST", "https://mcp.example.com/sse/messages")
+    rejected = httpx2.Response(401, request=request)
+    timeout = MCPError(code=REQUEST_TIMEOUT, message="Request 'tools/list' timed out")
+
+    transport_error = client._transport_error(timeout, [rejected])
+
+    assert isinstance(transport_error, httpx2.HTTPStatusError)
+    assert client.has_unauthorized_response(transport_error)

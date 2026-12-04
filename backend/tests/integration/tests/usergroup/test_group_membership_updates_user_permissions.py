@@ -1,6 +1,6 @@
 import os
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import update
 
@@ -38,7 +38,7 @@ def _set_membership_is_manager(user_id: str, group_id: int, value: bool) -> None
 
 def _set_members(
     group_id: int, user_ids: list[str], admin_user: DATestUser
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         f"{API_SERVER_URL}/manage/admin/user-group/{group_id}",
         json={"user_ids": user_ids, "cc_pair_ids": []},

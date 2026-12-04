@@ -1,6 +1,6 @@
 from typing import Any
 
-import httpx
+import httpx2
 
 from ee.onyx.server.spending_limits.models import (
     EffectiveSpendingLimitsResponse,
@@ -21,7 +21,7 @@ class SpendingLimitsManager:
         limits: list[dict[str, Any]],
         user_performing_action: DATestUser,
         enabled: bool = True,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """PUT one card, e.g. ``workspace/per-user`` or ``groups/3/per-member``.
         Returns the raw response so a test can assert a rejection."""
         return client.put(

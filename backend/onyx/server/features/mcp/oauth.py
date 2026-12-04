@@ -9,10 +9,10 @@ import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from datetime import datetime, timezone
 from typing import Any, TypedDict
-from urllib.parse import parse_qs, urlencode, urljoin, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlencode, urljoin, urlparse
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 from mcp.client.auth import OAuthClientProvider, PKCEParameters, TokenStorage
 from mcp.client.auth.exceptions import OAuthFlowError
 from mcp.client.auth.oauth2 import OAuthContext
@@ -172,12 +172,24 @@ def oauth_error_from_response(
     return None, body_format
 
 
-def _response_request_hostname(response: httpx.Response) -> str | None:
+def _response_request_hostname(response: httpx2.Response) -> str | None:
     """Return the response hostname when httpx attached the originating request."""
     try:
         return response.request.url.host
     except RuntimeError:
         return None
+
+
+def _with_form_field(request: httpx2.Request, key: str, value: str) -> httpx2.Request:
+    """A copy of a form-encoded request with ``key`` set to ``value``."""
+    form = dict(parse_qsl(request.content.decode(), keep_blank_values=True))
+    form[key] = value
+    headers = {
+        name: header_value
+        for name, header_value in request.headers.items()
+        if name.lower() != "content-length"
+    }
+    return httpx2.Request(request.method, request.url, data=form, headers=headers)
 
 
 def oauth_token_from_response(body: bytes) -> OAuthToken:
@@ -311,8 +323,8 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         self.redeemed_refresh_token: str | None = None
 
     async def async_auth_flow(
-        self, request: httpx.Request
-    ) -> AsyncGenerator[httpx.Request, httpx.Response]:
+        self, request: httpx2.Request
+    ) -> AsyncGenerator[httpx2.Request, httpx2.Response]:
         """Single-flight the refresh, then delegate to the SDK flow.
 
         The SDK serializes refreshes with a per-instance context lock, but every
@@ -373,7 +385,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         finally:
             await sdk_flow.aclose()
 
-    def _sent_token_fingerprint(self, request: httpx.Request) -> str | None:
+    def _sent_token_fingerprint(self, request: httpx2.Request) -> str | None:
         """The fingerprint of the stored access token, when the request sent it."""
         tokens = self.context.current_tokens
         if (
@@ -463,14 +475,15 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             )
 
         token_request = await self._exchange_token_authorization_code(
-            authorization_code,
-            code_verifier,
-            token_data={"resource": resource} if resource else None,
+            authorization_code, code_verifier
         )
+        if resource:
+            # The token request names the resource the authorization request named.
+            token_request = _with_form_field(token_request, "resource", resource)
 
         try:
             async with mcp_ssrf_httpx_client_factory(
-                timeout=httpx.Timeout(OAUTH_HTTP_TIMEOUT_SECONDS)
+                timeout=httpx2.Timeout(OAUTH_HTTP_TIMEOUT_SECONDS)
             ) as client:
                 response = await client.send(token_request)
         except (SSRFException, ValueError) as error:
@@ -478,7 +491,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                 OnyxErrorCode.INVALID_INPUT,
                 "MCP OAuth token endpoint is not allowed.",
             ) from error
-        except httpx.HTTPError as error:
+        except httpx2.HTTPError as error:
             raise OnyxError(
                 OnyxErrorCode.BAD_GATEWAY,
                 "MCP OAuth token exchange request failed.",
@@ -516,7 +529,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
 
     async def build_refresh_request(
         self, tokens: OAuthToken | None = None
-    ) -> httpx.Request | None:
+    ) -> httpx2.Request | None:
         await self._initialize()
         if tokens is not None:
             self.context.current_tokens = tokens
@@ -533,7 +546,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         log_fields.update(fields)
         return log_fields
 
-    async def _refresh_token(self) -> httpx.Request:
+    async def _refresh_token(self) -> httpx2.Request:
         self.refresh_attempt_id = uuid4().hex
         self.token_expiry_before_refresh = self.context.token_expiry_time
         current_tokens = self.context.current_tokens
@@ -574,7 +587,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         finally:
             storage.refresh_attempt_id = None
 
-    async def _handle_refresh_response(self, response: httpx.Response) -> bool:
+    async def _handle_refresh_response(self, response: httpx2.Response) -> bool:
         """Handle JSON and form-encoded refresh responses without logging secrets."""
         body = await response.aread()
         content_type = response.headers.get("content-type")

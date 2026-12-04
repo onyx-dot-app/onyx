@@ -150,7 +150,7 @@ def mcp_server_url() -> Generator[str, None, None]:
         """Return a caption with an image."""
         return [
             TextContent(type="text", text=f"Chart for {name}"),
-            ImageContent(type="image", mimeType="image/png", data="aGVsbG8="),
+            ImageContent(type="image", mime_type="image/png", data="aGVsbG8="),
         ]
 
     @mcp.tool

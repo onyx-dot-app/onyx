@@ -3,7 +3,7 @@ provider's credentials and never own or delete it."""
 
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.server.manage.llm.models import (
@@ -129,7 +129,7 @@ def test_link_rejects_private_provider(admin_user: DATestUser) -> None:
         is_public=False,
         set_as_default=False,
     )
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         ImageGenerationConfigManager.link(
             llm_provider_id=private_provider.id,
             model_name=IMAGE_MODEL,

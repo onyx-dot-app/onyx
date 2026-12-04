@@ -12,7 +12,7 @@ import threading
 import time
 from collections.abc import Generator
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
@@ -56,7 +56,7 @@ def _cli_uvicorn_server(_test_client: TestClient) -> Generator[None, None, None]
     last_err: Exception | None = None
     while time.monotonic() < deadline:
         try:
-            r = httpx.get(
+            r = httpx2.get(
                 f"http://{API_SERVER_HOST}:{API_SERVER_PORT}/health", timeout=1.0
             )
             if r.status_code == 200:

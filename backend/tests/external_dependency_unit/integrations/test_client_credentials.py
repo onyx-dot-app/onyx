@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 from uuid import uuid4
 
 import pytest
-from httpx import HTTPStatusError, Request, Response
+from httpx2 import HTTPStatusError, Request, Response
 from mcp.types import Tool as MCPLibTool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -146,7 +146,7 @@ def test_create_gets_a_token_and_loads_the_actions(
 ) -> None:
     with patch(
         _DISCOVER,
-        return_value=_listing(MCPLibTool(name="getSessionActivity", inputSchema={})),
+        return_value=_listing(MCPLibTool(name="getSessionActivity", input_schema={})),
     ) as discover:
         detail = admin_api.create_integration(_create_request(), admin, db_session)
 
@@ -469,7 +469,7 @@ def test_switching_to_client_credentials_loads_the_tools(
 
     with patch(
         _DISCOVER,
-        return_value=_listing(MCPLibTool(name="getSessionActivity", inputSchema={})),
+        return_value=_listing(MCPLibTool(name="getSessionActivity", input_schema={})),
     ):
         admin_api.update_integration(
             detail.id,

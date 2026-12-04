@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.agents.tools import ToolInvocation
@@ -31,11 +31,11 @@ MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
 
 def _http_error(
     status: int, url: str = "https://mcp.example/mcp"
-) -> httpx.HTTPStatusError:
-    return httpx.HTTPStatusError(
+) -> httpx2.HTTPStatusError:
+    return httpx2.HTTPStatusError(
         f"upstream rejected request to {url}",
-        request=httpx.Request("POST", url),
-        response=httpx.Response(status),
+        request=httpx2.Request("POST", url),
+        response=httpx2.Response(status),
     )
 
 
@@ -110,7 +110,7 @@ def _reauthentication(token_rejected: bool) -> MCPReauthenticationRequired:
         (_reauthentication(token_rejected=True), True),
         (_http_error(403), False),
         (_http_error(503), False),
-        (httpx.ReadTimeout("timeout"), False),
+        (httpx2.ReadTimeout("timeout"), False),
         (ValueError("401 invalid api key"), False),
     ],
 )
@@ -293,8 +293,8 @@ def test_a_call_whose_credential_no_longer_resolves_does_not_run() -> None:
             False,
             503,
         ),
-        (httpx.ConnectError("connection refused"), False, True, None),
-        (httpx.ReadTimeout("timeout"), False, True, None),
+        (httpx2.ConnectError("connection refused"), False, True, None),
+        (httpx2.ReadTimeout("timeout"), False, True, None),
     ],
 )
 def test_a_failed_call_tells_the_chat_how_it_failed(

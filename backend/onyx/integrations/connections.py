@@ -95,7 +95,6 @@ from onyx.server.features.mcp.oauth import (
     oauth_token_from_response,
     oauth_token_from_secret,
 )
-from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
@@ -741,23 +740,14 @@ def _client_credentials(
 
 
 def _send_token_request(request: httpx.Request, *, mcp: bool) -> httpx.Response:
-    """POST to a token endpoint through the SSRF guard of its kind."""
-    if mcp:
-
-        async def _send() -> httpx.Response:
-            async with mcp_ssrf_httpx_client_factory(
-                timeout=httpx.Timeout(_TOKEN_REQUEST_TIMEOUT_S)
-            ) as client:
-                response = await client.send(request)
-                await response.aread()
-                return response
-
-        return run_async_sync_no_cancel(_send())
-    validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
+    """POST to a token endpoint through the SSRF guard of its kind. An MCP
+    token endpoint may use http and redirect, as the MCP OAuth flow allows."""
+    if not mcp:
+        validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
     with SSRFGuardClient(
         outbound_ssrf_params(get_security_settings().ssrf_protection_level),
         timeout=_TOKEN_REQUEST_TIMEOUT_S,
-        follow_redirects=False,
+        follow_redirects=mcp,
     ) as client:
         return client.send(request)
 
@@ -1136,7 +1126,16 @@ def _refresh_with_mcp_sdk(
         raise _RefreshTemporaryError(f"could not build refresh: {error}") from error
     if request is None:
         raise _RefreshPermanentError(SIGN_IN_EXPIRED_REASON)
-    return _grant_from_token_response(request, mcp=True)
+    # The MCP SDK builds httpx2 requests; this module sends with httpx.
+    return _grant_from_token_response(
+        httpx.Request(
+            request.method,
+            str(request.url),
+            headers=list(request.headers.multi_items()),
+            content=request.content,
+        ),
+        mcp=True,
+    )
 
 
 _OAUTH_CLIENT_METHODS = frozenset(

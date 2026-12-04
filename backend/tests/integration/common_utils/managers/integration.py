@@ -3,7 +3,7 @@
 
 from typing import Any
 
-import httpx
+import httpx2
 
 from onyx.server.features.integrations.models import (
     ActionGrantsResponse,
@@ -25,7 +25,7 @@ MEMBER_URL = f"{API_SERVER_URL}/integrations"
 
 class IntegrationManager:
     @staticmethod
-    def create_raw(body: dict[str, Any], user: DATestUser) -> httpx.Response:
+    def create_raw(body: dict[str, Any], user: DATestUser) -> httpx2.Response:
         return client.post(ADMIN_URL, json=body, headers=user.headers)
 
     @staticmethod
@@ -55,7 +55,7 @@ class IntegrationManager:
     @staticmethod
     def update_raw(
         integration_id: int, body: dict[str, Any], user: DATestUser
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.patch(
             f"{ADMIN_URL}/{integration_id}", json=body, headers=user.headers
         )
@@ -69,7 +69,7 @@ class IntegrationManager:
         return AdminIntegrationDetail.model_validate(response.json())
 
     @staticmethod
-    def delete(integration_id: int, user: DATestUser) -> httpx.Response:
+    def delete(integration_id: int, user: DATestUser) -> httpx2.Response:
         return client.delete(f"{ADMIN_URL}/{integration_id}", headers=user.headers)
 
     @staticmethod
@@ -132,7 +132,7 @@ class IntegrationManager:
         return [MemberIntegration.model_validate(item) for item in response.json()]
 
     @staticmethod
-    def get_member_raw(integration_id: int, user: DATestUser) -> httpx.Response:
+    def get_member_raw(integration_id: int, user: DATestUser) -> httpx2.Response:
         return client.get(f"{MEMBER_URL}/{integration_id}", headers=user.headers)
 
     @staticmethod
@@ -173,7 +173,7 @@ class IntegrationManager:
     @staticmethod
     def set_grants_raw(
         integration_id: int, actions: dict[str, str | None], user: DATestUser
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.put(
             f"{API_SERVER_URL}/action-policies/integration/{integration_id}",
             json={"actions": actions},

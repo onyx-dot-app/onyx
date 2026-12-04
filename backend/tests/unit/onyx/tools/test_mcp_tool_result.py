@@ -6,7 +6,7 @@ import json
 import logging
 from unittest.mock import patch
 
-import httpx
+import httpx2
 import pytest
 from mcp.types import (
     AudioContent,
@@ -156,7 +156,7 @@ def test_json_object_reaches_the_model_without_extra_escaping() -> None:
 def test_text_content_takes_precedence_over_structured_content() -> None:
     result = CallToolResult(
         content=[TextContent(type="text", text="2 open issues")],
-        structuredContent={"open": 2},
+        structured_content={"open": 2},
     )
     response, delta = _run_with_server_result(result)
     assert json.loads(response.text) == {"tool_result": "2 open issues"}
@@ -164,7 +164,7 @@ def test_text_content_takes_precedence_over_structured_content() -> None:
 
 
 def test_structured_content_is_the_text_when_the_server_sends_no_text() -> None:
-    result = CallToolResult(content=[], structuredContent={"open": 2})
+    result = CallToolResult(content=[], structured_content={"open": 2})
 
     response, _ = _run_with_server_result(result)
 
@@ -184,7 +184,7 @@ def test_server_reported_error_is_a_tool_error_not_an_auth_error(
         patch(
             f"{MODULE}.call_mcp_tool",
             return_value=CallToolResult(
-                content=[TextContent(type="text", text=message)], isError=True
+                content=[TextContent(type="text", text=message)], is_error=True
             ),
         ),
         patch(f"{MODULE}.mark_credential_rejected") as mark,
@@ -203,10 +203,10 @@ def test_server_reported_error_is_a_tool_error_not_an_auth_error(
 
 
 def test_rejected_user_credentials_still_require_reauthentication() -> None:
-    error = httpx.HTTPStatusError(
+    error = httpx2.HTTPStatusError(
         "upstream rejected request",
-        request=httpx.Request("POST", "https://mcp.example"),
-        response=httpx.Response(401),
+        request=httpx2.Request("POST", "https://mcp.example"),
+        response=httpx2.Response(401),
     )
     with (
         patch(f"{MODULE}.call_mcp_tool", side_effect=error),
@@ -219,11 +219,11 @@ def test_rejected_user_credentials_still_require_reauthentication() -> None:
     mark.assert_called_once_with(_CREDENTIALS, rejected_token_fingerprint=None)
 
 
-def _status_error(status: int) -> httpx.HTTPStatusError:
-    return httpx.HTTPStatusError(
+def _status_error(status: int) -> httpx2.HTTPStatusError:
+    return httpx2.HTTPStatusError(
         f"status {status}",
-        request=httpx.Request("POST", "https://mcp.example"),
-        response=httpx.Response(status),
+        request=httpx2.Request("POST", "https://mcp.example"),
+        response=httpx2.Response(status),
     )
 
 
@@ -240,7 +240,7 @@ def test_a_401_anywhere_in_the_error_group_requires_reauthentication() -> None:
 
 
 def test_unreachable_server_with_auth_words_in_the_error_is_not_an_auth_error() -> None:
-    error = httpx.ConnectError("could not connect to auth.example: unauthorized")
+    error = httpx2.ConnectError("could not connect to auth.example: unauthorized")
     with (
         patch(f"{MODULE}.call_mcp_tool", side_effect=error),
         patch(f"{MODULE}.mark_credential_rejected") as mark,
@@ -257,7 +257,7 @@ def test_unreachable_server_with_auth_words_in_the_error_is_not_an_auth_error() 
     [
         pytest.param(
             CallToolResult(
-                content=[], structuredContent={"code": "not_found"}, isError=True
+                content=[], structured_content={"code": "not_found"}, is_error=True
             ),
             {"code": "not_found"},
             id="structured-only",
@@ -265,7 +265,7 @@ def test_unreachable_server_with_auth_words_in_the_error_is_not_an_auth_error() 
         pytest.param(
             CallToolResult(
                 content=[TextContent(type="text", text='[{"code": "not_found"}]')],
-                isError=True,
+                is_error=True,
             ),
             [{"code": "not_found"}],
             id="json-text-array",
@@ -273,8 +273,8 @@ def test_unreachable_server_with_auth_words_in_the_error_is_not_an_auth_error() 
         pytest.param(
             CallToolResult(
                 content=[TextContent(type="text", text="Failure details")],
-                structuredContent={"code": "not_found"},
-                isError=True,
+                structured_content={"code": "not_found"},
+                is_error=True,
             ),
             "Failure details",
             id="text-takes-precedence",
@@ -303,8 +303,8 @@ def test_cancelled_call_has_separate_metric_and_propagates() -> None:
 @pytest.mark.parametrize(
     "media",
     [
-        ImageContent(type="image", mimeType="image/png", data="aGVsbG8="),
-        AudioContent(type="audio", mimeType="audio/wav", data="aGVsbG8="),
+        ImageContent(type="image", mime_type="image/png", data="aGVsbG8="),
+        AudioContent(type="audio", mime_type="audio/wav", data="aGVsbG8="),
     ],
 )
 @pytest.mark.parametrize("structured", [False, True])
@@ -314,7 +314,7 @@ def test_media_does_not_change_json_tool_result(
     payload = {"answer": 42}
     result = CallToolResult(content=[media])
     if structured:
-        result.structuredContent = payload
+        result.structured_content = payload
     else:
         result.content.append(TextContent(type="text", text=json.dumps(payload)))
     response, delta = _run_with_server_result(result)
@@ -327,15 +327,15 @@ def test_a_program_gets_the_call_result_without_media_bytes() -> None:
     result = CallToolResult(
         content=[
             TextContent(type="text", text="Chart attached."),
-            ImageContent(type="image", mimeType="image/png", data="aGVsbG8="),
+            ImageContent(type="image", mime_type="image/png", data="aGVsbG8="),
             EmbeddedResource(
                 type="resource",
                 resource=BlobResourceContents(
-                    uri="file:///chart.png", mimeType="image/png", blob="aGVsbG8="
+                    uri="file:///chart.png", mime_type="image/png", blob="aGVsbG8="
                 ),
             ),
         ],
-        structuredContent={"rows": 3},
+        structured_content={"rows": 3},
     )
 
     call_result = _program_call_result(result)

@@ -113,8 +113,12 @@ def _program_call_result(result: CallToolResult) -> dict[str, JsonValue]:
             )
         )
     return {
+        # resultType only tells a 2026-07-28 client that the call completed.
         **result.model_dump(
-            mode="json", by_alias=True, exclude_none=True, exclude={"content"}
+            mode="json",
+            by_alias=True,
+            exclude_none=True,
+            exclude={"content", "result_type"},
         ),
         "content": content,
     }
@@ -335,7 +339,7 @@ class MCPTool(Tool):
             )
 
             call_result = _program_call_result(tool_result)
-            if tool_result.isError:
+            if tool_result.is_error:
                 # A server-reported tool failure does not reject its credentials.
                 message = _tool_result_value(process_mcp_result(tool_result))
                 logger.info("MCP tool '%s' reported an error", self._name)
