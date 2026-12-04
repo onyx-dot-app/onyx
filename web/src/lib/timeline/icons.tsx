@@ -48,6 +48,7 @@ export const STEP_ICONS = {
   agent: SvgCpu,
   skill: SvgBookOpen,
   skillList: SvgTextLines,
+  memory: SvgBrain,
   /** An approval or a question that waited for the user. */
   request: SvgMessageCircle,
   done: SvgCheckCircle,

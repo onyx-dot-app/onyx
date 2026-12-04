@@ -221,7 +221,7 @@
         "label": "Lecteur de fichiers"
       },
       "addMemory": {
-        "label": "Ajouter à la mémoire"
+        "label": "Mémoire"
       }
     },
     "toolsPopover": {
@@ -12233,6 +12233,9 @@
           "thinking": {
             "label": "Réflexion..."
           },
+          "readingMemory": {
+            "label": "Lecture de la mémoire..."
+          },
           "updatingMemory": {
             "label": "Mise à jour de la mémoire..."
           },
@@ -12265,6 +12268,9 @@
           },
           "browsing": {
             "label": "Consultation de pages web..."
+          },
+          "searchingChats": {
+            "label": "Recherche dans les chats précédents..."
           }
         },
         "internalSearch": {
@@ -12294,34 +12300,61 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "Mémoire"
+          "checking": {
+            "status": "Vérification de la mémoire"
+          },
+          "checked": {
+            "status": "Mémoire vérifiée"
+          },
+          "reading": {
+            "status": "Lecture de {path}"
+          },
+          "read": {
+            "status": "{path} lu"
+          },
+          "missing": {
+            "status": "{path} introuvable"
+          },
+          "updating": {
+            "status": "Mise à jour de {path}"
+          },
+          "updated": {
+            "status": "{path} mis à jour"
+          },
+          "deleting": {
+            "status": "Suppression de {path}"
+          },
+          "deleted": {
+            "status": "{path} supprimé"
+          },
+          "failed": {
+            "status": "Mémoire non enregistrée"
           },
           "disabled": {
             "text": "Outil de mémoire désactivé"
           },
-          "updating": {
-            "status": "Mise à jour de la mémoire..."
+          "searching": {
+            "status": "Recherche de « {query} » dans les chats précédents"
           },
-          "updated": {
-            "status": "Mémoire mise à jour"
+          "searched": {
+            "status": "« {query} » recherché dans les chats précédents"
           },
-          "viewMemoriesButton": {
-            "tooltip": "Voir les mémoires"
-          },
-          "failed": {
-            "status": "Impossible de mettre à jour la mémoire"
-          },
-          "notUpdated": {
-            "status": "Mémoire non mise à jour"
+          "searchFailed": {
+            "status": "Impossible de rechercher dans les chats précédents"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "Ajouté aux mémoires"
-          },
           "updated": {
-            "label": "Mémoire mise à jour"
+            "label": "{count, plural, one {Mémoire mise à jour} other {Mémoire mise à jour (#)}}"
+          },
+          "deleted": {
+            "text": "Ce fichier a été supprimé"
+          },
+          "removed": {
+            "text": "Une entrée a été retirée"
+          },
+          "view": {
+            "tooltip": "Voir la mémoire"
           }
         },
         "postgres": {
@@ -15134,34 +15167,28 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "Ajouter une ligne",
-        "maxReached": "Maximum de {count} souvenirs atteint"
+      "editButton": {
+        "label": "Modifier la mémoire"
+      },
+      "editPrompt": {
+        "any": "Mets à jour ma mémoire : ",
+        "file": "Dans mon fichier de mémoire {path}, modifie : "
       },
       "empty": {
-        "addButton": {
-          "ariaLabel": "Ajouter un souvenir"
-        },
-        "description": "Ajoutez une note personnelle ou un souvenir que {appName} doit retenir.",
-        "getStarted": "Aucun souvenir pour le moment. Cliquez sur « Ajouter une ligne » pour commencer.",
-        "noMatches": "Aucun souvenir ne correspond à votre recherche."
-      },
-      "item": {
-        "placeholder": "Saisissez ou collez une note ou un souvenir personnel"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {Ligne} other {Lignes}}"
+        "description": "{appName} n'a encore aucun souvenir. Il enregistre vos préférences et corrections pendant que vous discutez.",
+        "title": "Aucun souvenir pour l'instant"
       },
       "modal": {
-        "description": "Autorisez {appName} à faire référence à ces notes et souvenirs enregistrés dans les chats.",
-        "searchPlaceholder": "Rechercher..."
+        "description": "Ce dont {appName} se souvient à votre sujet. Pour le modifier, demandez-le à {appName} dans un chat.",
+        "updated": "Mis à jour le {date}"
       },
       "referenceStoredMemories": {
         "description": "Autorisez {appName} à faire référence aux souvenirs enregistrés dans les chats.",
         "title": "Référencer les souvenirs enregistrés"
       },
-      "removeLineButton": {
-        "label": "Supprimer la ligne"
+      "searchPastChats": {
+        "description": "Autorisez {appName} à rechercher dans vos chats précédents lorsque vous les évoquez.",
+        "title": "Rechercher dans les chats précédents"
       },
       "title": "Mémoire",
       "toasts": {
@@ -15169,12 +15196,27 @@
         "saved": "Préférences enregistrées"
       },
       "updateMemories": {
-        "description": "Autorisez {appName} à générer et mettre à jour les souvenirs enregistrés.",
+        "description": "Autorisez {appName} à enregistrer et mettre à jour des souvenirs pendant que vous discutez.",
         "title": "Mettre à jour les souvenirs"
       },
       "viewAll": {
-        "description": "Tous les souvenirs",
-        "title": "Voir/Ajouter"
+        "description": "{count, plural, one {# fichier} other {# fichiers}}",
+        "title": "Tout afficher"
+      },
+      "history": {
+        "title": "Historique",
+        "description": "Chaque modification de votre mémoire, issue de vos chats et du passage nocturne qui fusionne les doublons et supprime les notes obsolètes. Annulez une modification pour la retirer ; les modifications ultérieures restent.",
+        "empty": "Aucune modification pour l'instant. {appName} enregistre vos préférences et corrections pendant vos chats.",
+        "heading": "{source, select, chat {Depuis un chat} dream {Rangement nocturne} other {Annulation}} · {date}",
+        "loadFailed": "Impossible de charger l'historique.",
+        "undone": "Annulé",
+        "undoButton": {
+          "label": "Annuler"
+        },
+        "toasts": {
+          "undoFailed": "Impossible d'annuler la modification",
+          "undone": "Modification annulée"
+        }
       }
     },
     "personalPreferences": {

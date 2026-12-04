@@ -488,7 +488,6 @@
         "src/lib/onboarding/components/OnboardingFlow.tsx",
         "src/lib/onboarding/components/NonAdminStep.tsx",
         "src/lib/onboarding/components/LLMStep.tsx",
-        "src/sections/settings/Memories.tsx",
         "src/sections/sidebar/ChatSearchCommandMenu.tsx",
         "src/lib/app/components/NotificationsPopover.tsx",
         "src/sections/skills/InstructionsDisplayModeToggle.tsx",

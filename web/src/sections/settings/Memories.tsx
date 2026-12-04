@@ -1,45 +1,51 @@
 "use client";
 
 import { useState } from "react";
-import { SvgAddLines, SvgPlusCircle } from "@opal/icons";
+import { SvgBrain, SvgEdit } from "@opal/icons";
 import { Button, SelectCard, Text, useCreateModal } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { useTranslations } from "next-intl";
 import FileTile from "@/refresh-components/tiles/FileTile";
 import ButtonTile from "@/refresh-components/tiles/ButtonTile";
-import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
-import { MemoryItem } from "@/lib/types";
+import MemoriesModal, {
+  sortMemoryFiles,
+  useEditMemoryLink,
+} from "@/refresh-components/modals/MemoriesModal";
+import type { MemoryFile } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
 
 interface MemoriesProps {
-  memories: MemoryItem[];
-  onSaveMemories: (memories: MemoryItem[]) => Promise<boolean>;
+  memories: MemoryFile[];
 }
 
-export default function Memories({ memories, onSaveMemories }: MemoriesProps) {
+/** The first entry of a memory file, for a tile's preview. */
+function firstEntry(content: string): string {
+  const line = content
+    .split("\n")
+    .map((text) => text.trim())
+    .find((text) => text.length > 0 && !text.startsWith("#"));
+  return (line ?? "")
+    .replace(/^[-*]\s+/, "")
+    .replace(/\s*\[[^\]]*:[^\]]*\]$/, "");
+}
+
+/** The user's memory files, read-only. A user changes memory by chatting. */
+export default function Memories({ memories }: MemoriesProps) {
   const t = useTranslations("settings.memory");
   const { appName } = useSettings();
   const memoriesModal = useCreateModal();
-  const [targetMemoryId, setTargetMemoryId] = useState<number | null>(null);
+  const editMemory = useEditMemoryLink();
+  const [targetPath, setTargetPath] = useState<string | undefined>();
+  const files = sortMemoryFiles(memories);
 
   return (
     <>
-      {memories.length === 0 ? (
-        // A call-to-action, not a list row: the legacy LineItem "skeleton"
-        // dressed this as a placeholder, but it is a clickable card that
-        // opens the add-memory modal. The dashed border keeps the
-        // "nothing here yet" reading.
+      {files.length === 0 ? (
         <SelectCard
           border="dashed"
           padding={2}
           rounding={3}
-          // Keep the card visually engaged while the modal it opened is up —
-          // the same treatment SelectButton and Divider give their popovers.
-          interaction={memoriesModal.isOpen ? "hover" : "rest"}
-          onClick={() => {
-            setTargetMemoryId(null);
-            memoriesModal.toggle(true);
-          }}
+          onClick={() => editMemory(null)}
         >
           <Section flexDirection="row" gap={1} justifyContent="between">
             <Section padding={1} width="full" alignItems="start">
@@ -49,53 +55,52 @@ export default function Memories({ memories, onSaveMemories }: MemoriesProps) {
             </Section>
             <Button
               prominence="tertiary"
-              icon={SvgPlusCircle}
+              icon={SvgEdit}
               size="md"
-              aria-label={t("empty.addButton.ariaLabel")}
+              aria-label={t("editButton.label")}
+              tooltip={t("editButton.label")}
               onClick={(event) => {
-                // The card underneath opens the same modal; without this the
-                // click runs both handlers and relies on them staying
-                // identical.
                 event.stopPropagation();
-                setTargetMemoryId(null);
-                memoriesModal.toggle(true);
+                editMemory(null);
               }}
             />
           </Section>
         </SelectCard>
       ) : (
-        <div className="self-stretch flex flex-row items-center justify-between gap-2">
-          <div className="flex flex-row items-center gap-2">
-            {memories.slice(0, 2).map((memory, index) => (
+        <Section
+          flexDirection="row"
+          alignItems="center"
+          justifyContent="between"
+          gap={0.5}
+          height="auto"
+        >
+          <Section flexDirection="row" gap={0.5} width="fit" height="auto">
+            {files.slice(0, 2).map((file) => (
               <FileTile
-                key={memory.id ?? index}
-                description={memory.content}
+                key={file.path}
+                title={file.path}
+                description={firstEntry(file.content)}
                 onOpen={() => {
-                  setTargetMemoryId(memory.id);
+                  setTargetPath(file.path);
                   memoriesModal.toggle(true);
                 }}
               />
             ))}
-          </div>
+          </Section>
           <ButtonTile
             title={t("viewAll.title")}
-            description={t("viewAll.description")}
-            icon={SvgAddLines}
+            description={t("viewAll.description", { count: files.length })}
+            icon={SvgBrain}
             onClick={() => {
-              setTargetMemoryId(null);
+              setTargetPath(undefined);
               memoriesModal.toggle(true);
             }}
           />
-        </div>
+        </Section>
       )}
 
       <memoriesModal.Provider>
-        <MemoriesModal
-          memories={memories}
-          onSaveMemories={onSaveMemories}
-          initialTargetMemoryId={targetMemoryId}
-          focusNewLine={targetMemoryId === null}
-        />
+        <MemoriesModal initialPath={targetPath} />
       </memoriesModal.Provider>
     </>
   );
