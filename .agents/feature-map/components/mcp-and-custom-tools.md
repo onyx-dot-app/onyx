@@ -717,8 +717,11 @@ default agent, is Blocked.
    also list their available names for each response. The list only narrows the
    offered actions; it never adds a remote action or changes a stored schema or
    approval policy. The check uses guarded MCP transport, all bounded pages,
-   request cancellation and a five-second deadline, including the SDK auth
-   factory. A failed check offers none of that server's actions. A shared
+   request cancellation and a five-second network deadline. It sends the headers
+   already resolved by the integration layer; it does not create an SDK OAuth
+   provider or repeat synchronous token-storage reads. Initial credential
+   resolution and refresh remain outside this deadline. OAuth credentials must
+   match the server URL. A failed check offers none of that server's actions. A shared
    server uses the stored list. A change on the remote server
    reaches the model only after a refresh
    (`POST /admin/integrations/{id}/actions/refresh`, which calls

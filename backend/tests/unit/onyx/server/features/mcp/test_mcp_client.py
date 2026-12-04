@@ -260,7 +260,7 @@ def test_media_notice_is_only_a_fallback(
         assert json.loads(actual) == payload
 
 
-def test_discovery_deadline_includes_auth_preparation(
+def test_discovery_deadline_cancels_transport(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     stopped = threading.Event()
@@ -271,57 +271,12 @@ def test_discovery_deadline_includes_auth_preparation(
         finally:
             stopped.set()
 
-    runner = MagicMock(side_effect=AssertionError("transport must not start"))
+    runner = MagicMock(return_value=prepare)
     monkeypatch.setattr(client, "_create_mcp_client_function_runner", runner)
     with pytest.raises(TimeoutError):
-        client.discover_mcp_tools(
-            "https://mcp.example.com", auth_factory=prepare, timeout_seconds=0.03
-        )
+        client.discover_mcp_tools("https://mcp.example.com", timeout_seconds=0.03)
     assert stopped.is_set()
-    runner.assert_not_called()
-
-
-def test_discovery_cancels_during_auth_preparation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    signal = CancellationSignal()
-    started = threading.Event()
-    stopped = threading.Event()
-    errors: list[BaseException] = []
-
-    async def prepare() -> None:
-        try:
-            started.set()
-            await asyncio.Event().wait()
-        finally:
-            stopped.set()
-
-    def discover() -> None:
-        try:
-            client.discover_mcp_tools(
-                "https://mcp.example.com",
-                auth_factory=prepare,
-                cancellation=signal,
-                timeout_seconds=5,
-            )
-        except BaseException as error:
-            errors.append(error)
-
-    runner = MagicMock(side_effect=AssertionError("transport must not start"))
-    monkeypatch.setattr(client, "_create_mcp_client_function_runner", runner)
-    worker = threading.Thread(target=discover, daemon=True)
-    worker.start()
-    try:
-        assert started.wait(2)
-        signal.cancel()
-        worker.join(2)
-        assert not worker.is_alive()
-        assert len(errors) == 1 and isinstance(errors[0], AgentCancelled)
-        assert stopped.is_set()
-        runner.assert_not_called()
-    finally:
-        signal.cancel()
-        worker.join(2)
+    assert runner.call_count == 1
 
 
 @pytest.mark.parametrize("first_page_size", [1, 2])

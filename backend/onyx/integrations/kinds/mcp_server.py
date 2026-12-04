@@ -1,7 +1,6 @@
 from collections import Counter
 from collections.abc import Mapping, Sequence
 
-from mcp.client.auth import OAuthClientProvider
 from mcp.types import Tool as MCPLibTool
 from mitmproxy import http
 from sqlalchemy.orm import Session
@@ -269,6 +268,17 @@ class McpServerKindHandler(IntegrationKindHandler):
             and integration.auth_method
             in (IntegrationAuthMethod.API_KEY, IntegrationAuthMethod.OAUTH2)
         ):
+            if (
+                integration.auth_method is IntegrationAuthMethod.OAUTH2
+                and ctx.credentials.sign_in_host != server.server_url
+            ):
+                logger.warning(
+                    "Skipping MCP integration %s: credential destination changed",
+                    integration.id,
+                )
+                return []
+            # The integration layer already resolves and refreshes this credential.
+            # Discovery sends that snapshot without synchronous SDK storage reads.
             headers = merge_mcp_headers(
                 {
                     name: value
@@ -278,11 +288,6 @@ class McpServerKindHandler(IntegrationKindHandler):
                 ctx.credentials.headers,
             )
 
-            async def prepare_auth() -> OAuthClientProvider | None:
-                if oauth_server is None:
-                    return None
-                return mcp_oauth_provider(oauth_server, ctx.credentials)
-
             try:
                 visible_names = {
                     tool.name
@@ -290,25 +295,14 @@ class McpServerKindHandler(IntegrationKindHandler):
                         server.server_url,
                         headers,
                         transport=server.transport or MCPTransport.STREAMABLE_HTTP,
-                        auth_factory=prepare_auth,
                         all_pages=True,
                         cancellation=current_cancellation(),
                         timeout_seconds=_CHAT_DISCOVERY_TIMEOUT_SECONDS,
                     )
                 }
             except Exception as error:
-                rejected_token_fingerprint = (
-                    error.rejected_token_fingerprint
-                    if isinstance(error, MCPReauthenticationRequired)
-                    else None
-                )
-                if rejected_token_fingerprint is not None or has_unauthorized_response(
-                    error
-                ):
-                    mark_credential_rejected(
-                        ctx.credentials,
-                        rejected_token_fingerprint=rejected_token_fingerprint,
-                    )
+                if has_unauthorized_response(error):
+                    mark_credential_rejected(ctx.credentials)
                 logger.warning(
                     "Skipping MCP integration %s after discovery failed (%s)",
                     integration.id,

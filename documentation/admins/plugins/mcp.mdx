@@ -138,7 +138,8 @@ Connect your account in [Customize → Integrations](/overview/core_features/plu
 
 For a server with personal API keys or OAuth, Chat checks the available actions with your connection for each response.
 Chat offers only configured actions that your connection can list.
-New actions still need an administrator to refresh the catalog. If the check fails or exceeds five seconds,
+New actions still need an administrator to refresh the catalog. Onyx resolves your credentials before the network check.
+The network check has a five-second limit. If the check fails or exceeds that limit,
 Chat omits that server's actions for the response. Shared servers continue to use the saved catalog.
 
 The **Actions** tab also sets the approval policy for each tool. The policy applies in Chat and in custom agents.
