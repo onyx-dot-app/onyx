@@ -57,6 +57,7 @@ from onyx.server.query_and_chat.streaming_models import (
 from onyx.tools.models import (
     CustomToolErrorInfo,
     GeneratedImage,
+    LegacyMemoryResult,
     MemoryCommand,
     MemoryResult,
 )
@@ -384,6 +385,12 @@ def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
             removed=details.removed,
             added=details.added,
             query=details.query,
+        )
+    if isinstance(details, LegacyMemoryResult) and details.memory_text:
+        return MemoryToolDelta(
+            command="str_replace" if details.operation == "update" else "append",
+            path="MEMORY.md",
+            added=details.memory_text,
         )
     legacy = args.get("memory")
     if isinstance(legacy, str):

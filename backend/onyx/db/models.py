@@ -184,6 +184,7 @@ from onyx.skills.models import SkillOmission
 from onyx.tools.models import (
     CustomToolCallSummary,
     FileReadResult,
+    LegacyMemoryResult,
     LlmPythonExecutionResult,
     MemoryResult,
     ToolExecutionError,
@@ -4252,6 +4253,7 @@ SavedToolResultDetails = Annotated[
     | FileReadResult
     | LlmPythonExecutionResult
     | MemoryResult
+    | LegacyMemoryResult
     | ToolExecutionError
     | FinalImageGenerationResponse
     | CodeModeExecutionResult

@@ -162,11 +162,13 @@ class MemoryResult(BaseModel):
 
 
 class LegacyMemoryResult(BaseModel):
-    """A call of the earlier single-entry memory tool inside a saved code mode
-    program, so the program's saved result still loads. The step is rebuilt
-    from the call's arguments."""
+    """A saved result of the earlier single-entry memory tool, alone or inside
+    a code mode program, so saved chats still load and replay the step."""
 
     type: Literal["memory_result"] = "memory_result"
+    memory_text: str | None = None
+    # "add" or "update".
+    operation: str | None = None
 
 
 class ToolConfiguration(BaseModel):
