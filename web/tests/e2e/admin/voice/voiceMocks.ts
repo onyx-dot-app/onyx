@@ -14,11 +14,13 @@ export interface MockModel {
   supports_tts?: boolean;
 }
 
-/** A provider as the admin listing returns it. */
+/** A provider as the admin listing returns it. Voice rows unless the
+ *  provider says otherwise. */
 export interface MockProvider {
   id: number;
   name: string | null;
   provider: string;
+  purpose?: "chat" | "decision" | "voice";
   api_key: string | null;
   api_secret?: string | null;
   api_base: string | null;
@@ -43,6 +45,7 @@ function providerView(provider: MockProvider): RequestBody {
     next_model_configuration_offset: null,
     api_secret: null,
     voice_config: null,
+    purpose: "voice",
     ...provider,
     model_configurations: provider.model_configurations.map((model) => ({
       supports_chat: false,
@@ -115,6 +118,7 @@ export async function captureProviderSaves(page: Page): Promise<{
           id: typeof body.id === "number" ? body.id : 999,
           name: typeof body.name === "string" ? body.name : null,
           provider: String(body.provider),
+          purpose: body.purpose === "chat" ? "chat" : "voice",
           api_key: null,
           api_base: null,
           model_configurations: [],
@@ -122,6 +126,41 @@ export async function captureProviderSaves(page: Page): Promise<{
       });
     }
   );
+  return { tests, saves };
+}
+
+/** Records the decision provider test and save requests, and answers them
+ *  with success. */
+export async function captureDecisionProviderSaves(page: Page): Promise<{
+  tests: RequestBody[];
+  saves: RequestBody[];
+}> {
+  const tests: RequestBody[] = [];
+  const saves: RequestBody[] = [];
+  await page.route("**/api/admin/llm/decision-provider/test", async (route) => {
+    tests.push(route.request().postDataJSON() as RequestBody);
+    await route.fulfill({ status: 200, json: null });
+  });
+  await page.route(/\/api\/admin\/llm\/decision-provider$/, async (route) => {
+    if (route.request().method() !== "PUT") {
+      await route.fallback();
+      return;
+    }
+    const body = route.request().postDataJSON() as RequestBody;
+    saves.push(body);
+    await route.fulfill({
+      status: 200,
+      json: providerView({
+        id: typeof body.id === "number" ? body.id : 998,
+        name: typeof body.name === "string" ? body.name : null,
+        provider: String(body.provider),
+        purpose: "decision",
+        api_key: null,
+        api_base: null,
+        model_configurations: [],
+      }),
+    });
+  });
   return { tests, saves };
 }
 

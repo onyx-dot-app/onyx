@@ -28,6 +28,13 @@ import { LLMProviderName } from "@/lib/languageModels/types";
 import OpenAIModal from "@/sections/modals/languageModels/OpenAIModal";
 import TypeSafeModal from "@/sections/modals/languageModels/TypeSafeModal";
 import ZoomModal from "@/sections/modals/languageModels/ZoomModal";
+import OpenAIVoiceModal from "@/sections/modals/languageModels/OpenAIVoiceModal";
+import {
+  OpenAIDecisionModal,
+  OpenRouterDecisionModal,
+  VercelAIGatewayDecisionModal,
+  ZoomDecisionModal,
+} from "@/sections/modals/languageModels/DecisionModals";
 import AzureSpeechModal from "@/sections/modals/languageModels/AzureSpeechModal";
 import ElevenLabsModal from "@/sections/modals/languageModels/ElevenLabsModal";
 import AnthropicModal from "@/sections/modals/languageModels/AnthropicModal";
@@ -56,8 +63,8 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     companyName: "TypeSafe AI",
     Modal: TypeSafeModal,
   },
-  // One Zoom provider holds the key and secret for Zoom AI Decisions and
-  // Zoom Scribe.
+  // Zoom AI Decisions and Zoom Scribe are separate providers, each with its
+  // own key and secret.
   [LLMProviderName.ZOOM_AI]: {
     decisionOnly: true,
     icon: SvgZoom,
@@ -82,6 +89,8 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
       ],
     },
     Modal: ZoomModal,
+    DecisionModal: ZoomDecisionModal,
+    VoiceModal: ZoomModal,
   },
   [LLMProviderName.AZURE_SPEECH]: {
     voiceOnly: true,
@@ -132,6 +141,8 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
       },
     },
     Modal: OpenAIModal,
+    DecisionModal: OpenAIDecisionModal,
+    VoiceModal: OpenAIVoiceModal,
   },
   [LLMProviderName.ANTHROPIC]: {
     icon: SvgClaude,
@@ -180,6 +191,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     productName: "OpenRouter",
     companyName: "OpenRouter",
     Modal: OpenRouterModal,
+    DecisionModal: OpenRouterDecisionModal,
   },
   [LLMProviderName.LM_STUDIO]: {
     icon: SvgLMStudio,
@@ -217,6 +229,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     productName: "Vercel AI Gateway",
     companyName: "Vercel",
     Modal: VercelAIGatewayModal,
+    DecisionModal: VercelAIGatewayDecisionModal,
   },
   [LLMProviderName.CUSTOM]: {
     icon: SvgServer,

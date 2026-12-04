@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgCpu } from "@opal/icons";
 import { MinimalAgent } from "@/lib/agents/types";
@@ -11,6 +12,8 @@ import {
 import CustomModal from "@/sections/modals/languageModels/CustomModal";
 import type {
   DefaultModel,
+  LLMProviderFormProps,
+  LLMProviderPurpose,
   LLMProviderDescriptor,
   LLMProviderView,
   ModelConfiguration,
@@ -273,4 +276,28 @@ export function getModelIcon(
 
   // Fallback to CPU icon if no matches
   return SvgCpu;
+}
+
+/** A provider row's section; an older backend sends none, so it reads as
+ *  chat. */
+export function providerPurpose(provider: {
+  purpose?: LLMProviderPurpose;
+}): LLMProviderPurpose {
+  return provider.purpose ?? "chat";
+}
+
+/**
+ * The modal that edits a provider row, or adds one, for its section: the
+ * type's decision or voice modal for those sections, else its own modal
+ * (which a custom-config row overrides with CustomModal).
+ */
+export function getProviderModal(
+  providerName: string,
+  purpose: LLMProviderPurpose,
+  existingProvider?: LLMProviderView
+): ComponentType<LLMProviderFormProps> {
+  const entry = getProvider(providerName, existingProvider);
+  if (purpose === "decision") return entry.DecisionModal ?? entry.Modal;
+  if (purpose === "voice") return entry.VoiceModal ?? entry.Modal;
+  return entry.Modal;
 }

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from onyx.db.enums import LLMModelFlowType, ModelRole
+from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.api_surfaces import resolve_api_surface
@@ -280,6 +280,10 @@ class LLMProviderUpsertRequest(LLMProvider):
     # A model of this provider to make the chat default, if it can serve chat:
     # a first provider's model, whose capabilities the client cannot know.
     chat_default_candidate: str | None = None
+    # The section a new provider serves (chat or voice; decision providers save
+    # through PUT /decision-provider). None takes the type's first one. An
+    # update keeps the stored purpose and refuses another.
+    purpose: LLMProviderPurpose | None = None
 
     @model_validator(mode="after")
     def validate_typesafe_configuration(self) -> LLMProviderUpsertRequest:
@@ -311,6 +315,9 @@ class LLMProviderView(LLMProvider):
     """Stripped down representation of LLMProvider for display / limited access info only"""
 
     id: int
+    # The AI Providers section this row serves; its models carry only that
+    # section's capabilities.
+    purpose: LLMProviderPurpose = LLMProviderPurpose.CHAT
     model_configurations: list["ModelConfigurationView"]
     # Set when the response holds only a page of the models (the admin
     # listing with page_models). None means every model is included.
@@ -376,6 +383,8 @@ class LLMProviderView(LLMProvider):
             voice_config=voice_config_to_view(llm_provider_model.voice_config),
             is_public=llm_provider_model.is_public,
             is_auto_mode=llm_provider_model.is_auto_mode,
+            # An unsaved row has no purpose yet; the column default is chat.
+            purpose=llm_provider_model.purpose or LLMProviderPurpose.CHAT,
             groups=groups,
             personas=personas,
             deployment_name=llm_provider_model.deployment_name,

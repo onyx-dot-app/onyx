@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
+from onyx.db.enums import LLMProviderPurpose
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import WELL_KNOWN_PROVIDER_NAMES, LlmProviderNames
 from onyx.llm.factory import get_llm
@@ -152,6 +153,7 @@ def test_admin_test_dispatch_restores_key_without_chat_client() -> None:
 
     stored = MagicMock(
         provider="typesafe",
+        purpose=LLMProviderPurpose.DECISION,
         api_base=None,
         custom_config=None,
         api_secret=None,
@@ -195,7 +197,7 @@ def test_saved_credentials_cannot_move_between_providers(
 ) -> None:
     from onyx.server.manage.llm.api import test_decision_provider as test_configuration
 
-    stored = MagicMock(provider=stored_provider)
+    stored = MagicMock(provider=stored_provider, purpose=LLMProviderPurpose.DECISION)
     with (
         patch(
             "onyx.server.manage.llm.api.fetch_existing_llm_provider_by_id",

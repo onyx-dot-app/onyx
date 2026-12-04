@@ -10,6 +10,8 @@ export type {
 export {
   ModelsCard,
   SelectableModelRow,
+  useModelCapabilityFilter,
+  type ModelCapabilityFilter,
   type ModelsCardProps,
   type SelectableModelRowProps,
 } from "@/lib/languageModels/components/ModelsCard";

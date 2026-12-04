@@ -130,8 +130,15 @@ export interface VoiceConfig {
   stt_languages?: string[];
 }
 
+/** The one AI Providers section a provider row serves. A chat row holds
+ *  chat, vision and image models; a decision row only decision models; a
+ *  voice row only speech-to-text and text-to-speech models. */
+export type LLMProviderPurpose = "chat" | "decision" | "voice";
+
 export interface LLMProviderView {
   id: number;
+  /** Absent from an older backend, where every row reads as chat. */
+  purpose?: LLMProviderPurpose;
   name: string | null;
   provider: string;
   api_key: string | null;
@@ -549,7 +556,14 @@ export interface ProviderEntry {
   copyKey?: ProviderCopyKey;
   /** Links and options for the provider's voice settings. */
   voice?: VoiceSettingsEntry;
+  /** The modal of the type's main section: chat, or its only section. */
   Modal: React.ComponentType<LLMProviderFormProps>;
+  /** The modal of a decision row, when the type serves decisions besides
+   *  its main section. */
+  DecisionModal?: React.ComponentType<LLMProviderFormProps>;
+  /** The modal of a voice row, when the type serves voice besides its main
+   *  section. */
+  VoiceModal?: React.ComponentType<LLMProviderFormProps>;
 }
 
 /** Links and options for a provider's voice settings fields. */

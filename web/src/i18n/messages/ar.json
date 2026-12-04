@@ -323,7 +323,6 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "إدارة إعدادات الدردشة في النماذج الافتراضية",
       "decisionModel": {
         "openAiDecisionsModelName": "قرارات OpenAI (GPT-6 Luna)"
       },
@@ -331,9 +330,6 @@
         "title": "مزوّدو القرارات",
         "description": "اربط موفرًا أو أدر نماذج القرار الخاصة به.",
         "connect": "ربط"
-      },
-      "zoom": {
-        "description": "استخدم اتصالاً واحداً لـ Zoom Scribe وZoom AI Decisions. تسري التغييرات على كليهما."
       }
     },
     "addConnector": {
@@ -6369,6 +6365,9 @@
           "field": {
             "description": "اختر النماذج المسموح باستخدامها في جميع أنحاء التطبيق.",
             "title": "النماذج"
+          },
+          "filter": {
+            "label": "التصفية حسب القدرة"
           },
           "search": {
             "empty": "لا توجد نماذج تطابق بحثك.",

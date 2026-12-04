@@ -323,7 +323,6 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "Manage chat settings in Default Models",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
       },
@@ -331,9 +330,6 @@
         "title": "Decision Providers",
         "description": "Connect a provider or manage its decision models.",
         "connect": "Connect"
-      },
-      "zoom": {
-        "description": "Use one connection for Zoom Scribe and Zoom AI Decisions. Changes apply to both."
       }
     },
     "addConnector": {
@@ -6369,6 +6365,9 @@
           "field": {
             "description": "Select models to allow for usage throughout the app.",
             "title": "Models"
+          },
+          "filter": {
+            "label": "Filter by capability"
           },
           "search": {
             "empty": "No models match your search.",

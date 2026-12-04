@@ -1,3 +1,6 @@
+"""Each llm_provider row serves one section of AI Providers: chat, decision or
+voice. Saves never mix the sections' capabilities on one row."""
+
 from collections.abc import Generator
 from unittest.mock import patch
 from uuid import uuid4
@@ -6,7 +9,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import LLMModelFlowType, ModelRole
+from onyx.db.enums import LLMProviderPurpose, ModelRole
 from onyx.db.llm import (
     fetch_role_model,
     remove_llm_provider,
@@ -15,6 +18,7 @@ from onyx.db.llm import (
     upsert_llm_provider,
 )
 from onyx.db.models import LLMProvider, ModelConfiguration
+from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.llm.models import (
     DecisionProviderUpsertRequest,
     LLMProviderUpsertRequest,
@@ -31,43 +35,56 @@ def transaction(db_session: Session) -> Generator[Session, None, None]:
             db_session.rollback()
 
 
-def test_decision_scope_preserves_shared_chat_model_and_default(
-    transaction: Session,
-) -> None:
+def _flows_by_name(session: Session, provider_id: int) -> dict[str, set[str]]:
+    models = session.scalars(
+        select(ModelConfiguration).where(
+            ModelConfiguration.llm_provider_id == provider_id
+        )
+    ).all()
+    return {
+        model.name: {flow.value for flow in model.llm_model_flow_types}
+        for model in models
+    }
+
+
+def test_decision_save_never_edits_a_chat_provider(transaction: Session) -> None:
     name = "test/dual"
-    provider = upsert_llm_provider(
+    chat = upsert_llm_provider(
         LLMProviderUpsertRequest(
             name=f"decision-scope-{uuid4().hex}",
             provider="openrouter",
             api_key="test-key",
-            is_public=False,
-            is_auto_mode=True,
-            deployment_name="shared-chat-deployment",
             model_configurations=[
-                ModelConfigurationUpsertRequest(
-                    name=name,
-                    is_visible=True,
-                    max_input_tokens=7654,
-                    custom_display_name="Chat model",
-                    temperature_default=0.4,
-                    supports_image_input=True,
-                )
+                ModelConfigurationUpsertRequest(name=name, is_visible=True)
             ],
         ),
         transaction,
     )
-    set_role_model(transaction, ModelRole.CHAT, provider.id, name)
-    model = transaction.scalar(
-        select(ModelConfiguration).where(
-            ModelConfiguration.llm_provider_id == provider.id
-        )
-    )
-    assert model is not None
-    model_id = model.id
+    assert chat.purpose == LLMProviderPurpose.CHAT
+    set_role_model(transaction, ModelRole.CHAT, chat.id, name)
 
-    upsert_decision_provider(
+    with pytest.raises(ValueError, match="not a decision provider"):
+        upsert_decision_provider(
+            DecisionProviderUpsertRequest(
+                id=chat.id,
+                provider="openrouter",
+                api_key="test-key",
+                selected_model_names=[name],
+            ),
+            transaction,
+            discovered_models={name: True},
+        )
+    transaction.expire_all()
+    assert _flows_by_name(transaction, chat.id) == {name: {"chat"}}
+    default = fetch_role_model(transaction, ModelRole.CHAT)
+    assert default is not None and default.llm_provider_id == chat.id
+
+
+def test_decision_provider_is_its_own_row(transaction: Session) -> None:
+    name = "test/dual"
+    decision = upsert_decision_provider(
         DecisionProviderUpsertRequest(
-            id=provider.id,
+            name=f"decision-unset-{uuid4().hex}",
             provider="openrouter",
             api_key="test-key",
             selected_model_names=[name],
@@ -75,18 +92,20 @@ def test_decision_scope_preserves_shared_chat_model_and_default(
         transaction,
         discovered_models={name: True},
     )
-    transaction.expire_all()
-    model = transaction.get(ModelConfiguration, model_id)
-    assert model is not None
-    assert model.is_visible is True
-    assert model.max_input_tokens == 7654
-    assert model.custom_display_name == "Chat model"
-    assert model.temperature_default == 0.4
-    assert LLMModelFlowType.VISION in model.llm_model_flow_types
+    assert decision.purpose == LLMProviderPurpose.DECISION
+    # A chat-capable decision model carries only the decision capability.
+    assert _flows_by_name(transaction, decision.id) == {name: {"decision"}}
+    model = transaction.scalar(
+        select(ModelConfiguration).where(
+            ModelConfiguration.llm_provider_id == decision.id
+        )
+    )
+    assert model is not None and model.is_visible is False
 
+    # Deselecting removes the model from the decision row.
     upsert_decision_provider(
         DecisionProviderUpsertRequest(
-            id=provider.id,
+            id=decision.id,
             provider="openrouter",
             api_key="test-key",
             selected_model_names=[],
@@ -94,137 +113,144 @@ def test_decision_scope_preserves_shared_chat_model_and_default(
         transaction,
     )
     transaction.expire_all()
-    model = transaction.get(ModelConfiguration, model_id)
-    assert model is not None
-    assert model.is_visible is True
-    assert model.max_input_tokens == 7654
-    assert model.custom_display_name == "Chat model"
-    assert model.temperature_default == 0.4
-    assert set(model.llm_model_flow_types) == {
-        LLMModelFlowType.CHAT,
-        LLMModelFlowType.VISION,
-    }
-    default = fetch_role_model(transaction, ModelRole.CHAT)
-    assert default is not None and default.id == model_id
-    saved = transaction.get(LLMProvider, provider.id)
-    assert saved is not None and saved.is_public is False
-    assert saved.is_auto_mode is True
-    assert saved.deployment_name == "shared-chat-deployment"
+    assert _flows_by_name(transaction, decision.id) == {}
+
+    # The chat provider API refuses the decision row.
+    with pytest.raises(OnyxError, match="decision provider API"):
+        upsert_llm_provider(
+            LLMProviderUpsertRequest(
+                id=decision.id, provider="openrouter", model_configurations=[]
+            ),
+            transaction,
+        )
 
 
-def test_provider_setup_does_not_enable_chat(
-    transaction: Session,
-) -> None:
-    provider = upsert_decision_provider(
+def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> None:
+    decisions = upsert_decision_provider(
         DecisionProviderUpsertRequest(
-            name=f"decision-unset-{uuid4().hex}",
-            provider="openrouter",
-            api_key="test-key",
-            selected_model_names=["test/dual"],
-        ),
-        transaction,
-        discovered_models={"test/dual": True},
-    )
-    model = transaction.scalar(
-        select(ModelConfiguration).where(
-            ModelConfiguration.llm_provider_id == provider.id
-        )
-    )
-    assert model is not None and model.is_visible is False
-    assert set(model.llm_model_flow_types) == {
-        LLMModelFlowType.CHAT,
-        LLMModelFlowType.DECISION,
-    }
-
-
-def _decision_model_names(session: Session, provider_id: int) -> set[str]:
-    models = session.scalars(
-        select(ModelConfiguration).where(
-            ModelConfiguration.llm_provider_id == provider_id
-        )
-    ).all()
-    return {
-        model.name
-        for model in models
-        if LLMModelFlowType.DECISION in model.llm_model_flow_types
-    }
-
-
-def _zoom_request(
-    name: str,
-    provider_id: int | None,
-    api_key: str,
-    api_secret: str,
-    decision_models: set[str],
-) -> LLMProviderUpsertRequest:
-    return LLMProviderUpsertRequest(
-        id=provider_id,
-        name=name,
-        provider="zoom_ai",
-        api_key=api_key,
-        api_secret=api_secret,
-        model_configurations=[
-            ModelConfigurationUpsertRequest(
-                name=decision_name,
-                is_visible=False,
-                supports_decisions=decision_name in decision_models,
-            )
-            for decision_name in ("zoom-decisions", "zoom-decisions-pro")
-        ]
-        + [
-            ModelConfigurationUpsertRequest(
-                name="scribe-live", is_visible=True, supports_stt=True
-            )
-        ],
-    )
-
-
-def test_shared_zoom_setup_rotation_and_deletion(transaction: Session) -> None:
-    name = f"zoom-shared-{uuid4().hex}"
-    view = upsert_llm_provider(
-        _zoom_request(
-            name,
-            None,
-            "first-key",
-            "first-secret",
-            {"zoom-decisions", "zoom-decisions-pro"},
+            name=f"zoom-decisions-{uuid4().hex}",
+            provider="zoom_ai",
+            api_key="decision-key",
+            api_secret="decision-secret",
+            api_secret_changed=True,
+            selected_model_names=["zoom-decisions", "zoom-decisions-pro"],
         ),
         transaction,
     )
-    # One zoom_ai provider holds the credentials, Scribe and the decision models.
-    provider_id = view.id
-    models = {
-        model.name: model
-        for model in transaction.scalars(
-            select(ModelConfiguration).where(
-                ModelConfiguration.llm_provider_id == provider_id
-            )
-        ).all()
+    scribe = upsert_llm_provider(
+        LLMProviderUpsertRequest(
+            name=f"zoom-scribe-{uuid4().hex}",
+            provider="zoom_ai",
+            api_key="voice-key",
+            api_secret="voice-secret",
+            model_configurations=[
+                ModelConfigurationUpsertRequest(
+                    name="scribe-live", is_visible=True, supports_stt=True
+                )
+            ],
+        ),
+        transaction,
+    )
+    assert decisions.purpose == LLMProviderPurpose.DECISION
+    assert scribe.purpose == LLMProviderPurpose.VOICE
+    assert _flows_by_name(transaction, decisions.id) == {
+        "zoom-decisions": {"decision"},
+        "zoom-decisions-pro": {"decision"},
     }
-    assert set(models) == {"scribe-live", "zoom-decisions", "zoom-decisions-pro"}
-    assert models["scribe-live"].is_visible
-    assert models["scribe-live"].llm_model_flow_types == [LLMModelFlowType.STT]
-    for decision_name in ("zoom-decisions", "zoom-decisions-pro"):
-        assert not models[decision_name].is_visible
-        assert models[decision_name].llm_model_flow_types == [LLMModelFlowType.DECISION]
+    assert _flows_by_name(transaction, scribe.id) == {"scribe-live": {"stt"}}
 
-    upsert_llm_provider(
-        _zoom_request(
-            name, provider_id, "rotated-key", "rotated-secret", {"zoom-decisions"}
+    # Rotating one row's key leaves the other's alone.
+    upsert_decision_provider(
+        DecisionProviderUpsertRequest(
+            id=decisions.id,
+            provider="zoom_ai",
+            api_key="rotated-key",
+            api_secret="rotated-secret",
+            api_secret_changed=True,
+            selected_model_names=["zoom-decisions"],
         ),
         transaction,
     )
     transaction.expire_all()
-    assert _decision_model_names(transaction, provider_id) == {"zoom-decisions"}
-    saved = transaction.get(LLMProvider, provider_id)
-    assert (
-        saved is not None and saved.api_key is not None and saved.api_secret is not None
-    )
-    assert saved.api_key.get_value(apply_mask=False) == "rotated-key"
-    assert saved.api_secret.get_value(apply_mask=False) == "rotated-secret"
-    remove_llm_provider(transaction, provider_id)
+    assert _flows_by_name(transaction, decisions.id) == {"zoom-decisions": {"decision"}}
+    saved_scribe = transaction.get(LLMProvider, scribe.id)
+    assert saved_scribe is not None and saved_scribe.api_key is not None
+    assert saved_scribe.api_key.get_value(apply_mask=False) == "voice-key"
+
+    # Deleting the decision row keeps Zoom Scribe.
+    remove_llm_provider(transaction, decisions.id)
     transaction.expire_all()
-    assert transaction.get(LLMProvider, provider_id) is None
+    assert transaction.get(LLMProvider, decisions.id) is None
+    assert transaction.get(LLMProvider, scribe.id) is not None
+
+
+def test_chat_save_refuses_voice_models(transaction: Session) -> None:
+    with pytest.raises(OnyxError, match="voice model"):
+        upsert_llm_provider(
+            LLMProviderUpsertRequest(
+                provider="openai",
+                model_configurations=[
+                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
+                    ModelConfigurationUpsertRequest(name="whisper-1", is_visible=True),
+                ],
+            ),
+            transaction,
+        )
+    with pytest.raises(OnyxError, match="cannot hold"):
+        upsert_llm_provider(
+            LLMProviderUpsertRequest(
+                provider="openai",
+                model_configurations=[
+                    ModelConfigurationUpsertRequest(
+                        name="gpt-6-luna", is_visible=True, supports_tts=True
+                    ),
+                ],
+            ),
+            transaction,
+        )
+
+
+def test_voice_save_holds_only_voice_models(transaction: Session) -> None:
+    voice = upsert_llm_provider(
+        LLMProviderUpsertRequest(
+            name=f"openai-voice-{uuid4().hex}",
+            provider="openai",
+            purpose=LLMProviderPurpose.VOICE,
+            is_auto_mode=True,
+            model_configurations=[
+                ModelConfigurationUpsertRequest(name="whisper-1", is_visible=True),
+                ModelConfigurationUpsertRequest(name="tts-1", is_visible=True),
+            ],
+        ),
+        transaction,
+    )
+    assert voice.purpose == LLMProviderPurpose.VOICE
+    assert voice.is_auto_mode is False
+    assert _flows_by_name(transaction, voice.id) == {
+        "whisper-1": {"stt"},
+        "tts-1": {"tts"},
+    }
+    with pytest.raises(OnyxError, match="not a speech-to-text"):
+        upsert_llm_provider(
+            LLMProviderUpsertRequest(
+                id=voice.id,
+                provider="openai",
+                model_configurations=[
+                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True)
+                ],
+            ),
+            transaction,
+        )
+    with pytest.raises(OnyxError, match="cannot change"):
+        upsert_llm_provider(
+            LLMProviderUpsertRequest(
+                id=voice.id,
+                provider="openai",
+                purpose=LLMProviderPurpose.CHAT,
+                model_configurations=[],
+            ),
+            transaction,
+        )
 
 
 def test_scope_rejects_unverified_decision_flag(transaction: Session) -> None:
