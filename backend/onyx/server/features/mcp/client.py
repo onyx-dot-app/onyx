@@ -85,6 +85,7 @@ from onyx.utils.threadpool_concurrency import (
     run_async_sync_no_cancel,
     run_until_cancelled,
 )
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -374,6 +375,30 @@ def is_unreachable_error(error: BaseException) -> bool:
     return any(
         isinstance(current, (TransportError, TimeoutError))
         for current in _chained_errors(error)
+    )
+
+
+def ssrf_block(error: BaseException) -> SSRFException | None:
+    """The block of Onyx's own SSRF guard in the error's chain, if any."""
+    return next(
+        (
+            current
+            for current in _chained_errors(error)
+            if isinstance(current, SSRFException)
+        ),
+        None,
+    )
+
+
+def jsonrpc_error(error: BaseException) -> MCPError | None:
+    """The JSON-RPC error that the server answered with, if any."""
+    return next(
+        (
+            current
+            for current in _chained_errors(error)
+            if isinstance(current, MCPError)
+        ),
+        None,
     )
 
 

@@ -532,6 +532,7 @@ class MCPTool(Tool):
                 tool_result,
                 tool_name=self._mcp_tool_name,
                 chat_session_id=self._chat_session_id,
+                output_schema=self._output_schema,
             )
             if tool_result.is_error:
                 # A server-reported tool failure does not reject its credentials.

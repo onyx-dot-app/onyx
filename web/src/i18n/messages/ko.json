@@ -13037,6 +13037,7 @@
           "minLength": "{limit}자 이상 입력하세요.",
           "maxLength": "{limit}자 이하로 입력하세요.",
           "choose": "옵션 선택",
+          "date": "유효한 날짜를 YYYY-MM-DD 형식으로 입력하세요.",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
           "number": "숫자를 입력하세요.",

@@ -30,7 +30,7 @@ from pydantic import JsonValue
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
-from onyx.file_store.serving import ensure_filename_extension
+from onyx.file_store.serving import ATTACHMENT_MEDIA_TYPE, ensure_filename_extension
 from onyx.file_store.utils import save_chat_output_file
 from onyx.server.features.mcp.models import MCPCallResult
 from onyx.tools.models import ToolResultFile
@@ -49,6 +49,7 @@ MAX_MCP_RESULT_FILES = 20
 MAX_VALIDATED_SCHEMA_CHARS = 200_000
 MAX_VALIDATED_VALUE_CHARS = 2_000_000
 _MAX_SCHEMA_ERROR_CHARS = 500
+FASTMCP_WRAP_RESULT_KEY = "x-fastmcp-wrap-result"
 
 
 def _reject_non_finite_number(constant: str) -> float:
@@ -69,6 +70,8 @@ def text_value(text: str) -> JsonValue:
 def _repeats(text: str, structured: JsonValue) -> bool:
     """Whether a text block only repeats the structured content: its JSON,
     or the text of a value that the Python SDKs wrap as {"result": value}."""
+    if isinstance(structured, str) and text == structured:
+        return True
     if isinstance(structured, dict) and structured.keys() == {"result"}:
         wrapped = structured["result"]
         if text == (wrapped if isinstance(wrapped, str) else json.dumps(wrapped)):
@@ -97,9 +100,19 @@ def _same_json(left: Any, right: Any) -> bool:
     return left == right
 
 
+def mcp_file_name(uri: str | None, mime_type: str, fallback: str) -> str:
+    """The last path segment of the URI, or ``fallback``, with an extension
+    for the type. Untyped bytes get ``.bin``, so the file is not nameless."""
+    parsed = urlparse(uri or "")
+    base = posixpath.basename(parsed.path.rstrip("/")) or parsed.netloc
+    name = ensure_filename_extension(base or fallback, mime_type)
+    if mime_type == ATTACHMENT_MEDIA_TYPE and not posixpath.splitext(name)[1]:
+        return f"{name}.bin"
+    return name
+
+
 def _file_name(tool_name: str, index: int, uri: str | None, mime_type: str) -> str:
-    base = posixpath.basename(urlparse(uri).path) if uri else ""
-    return ensure_filename_extension(base or f"{tool_name}-{index + 1}", mime_type)
+    return mcp_file_name(uri, mime_type, f"{tool_name}-{index + 1}")
 
 
 def _save_media(
@@ -144,12 +157,35 @@ def _save_media(
     return file, note, len(content)
 
 
+def _unwrapped(
+    structured: JsonValue, output_schema: dict[str, JsonValue] | None
+) -> JsonValue:
+    """FastMCP sends a tool's non-object return value as ``{"result": value}``
+    and marks the schema; the model reads the value."""
+    if (
+        output_schema is not None
+        and output_schema.get(FASTMCP_WRAP_RESULT_KEY) is True
+        and isinstance(structured, dict)
+        and structured.keys() == {"result"}
+    ):
+        return structured["result"]
+    return structured
+
+
 def result_view(
-    result: MCPCallResult, *, tool_name: str, chat_session_id: UUID | None
+    result: MCPCallResult,
+    *,
+    tool_name: str,
+    chat_session_id: UUID | None,
+    output_schema: dict[str, JsonValue] | None = None,
 ) -> MCPResultView:
     """The text blocks in their order as one text, and each media block as a
     saved file."""
-    structured = result.structured_content if result.has_structured_content else None
+    structured = (
+        _unwrapped(result.structured_content, output_schema)
+        if result.has_structured_content
+        else None
+    )
     parts: list[str] = []
     media: list[JsonValue] = []
     files: list[ToolResultFile] = []
@@ -209,17 +245,18 @@ def result_view(
 
 
 def program_call_result(result: MCPCallResult) -> dict[str, JsonValue]:
-    """The CallToolResult that code mode programs get, without media bytes:
-    a program cannot show media to the model. A null ``structuredContent``
-    stays, and one that the server did not send stays out."""
+    """The CallToolResult that code mode programs get, without media bytes
+    (a program cannot show media to the model) and without `_meta`, which is
+    for clients, not for the model. A null ``structuredContent`` stays, and
+    one that the server did not send stays out."""
     content: list[JsonValue] = []
     for block in result.content:
-        exclude: set[str] | dict[str, set[str]] | None = (
-            {"data"}
+        exclude: set[str] | dict[str, bool | set[str]] = (
+            {"data", "meta"}
             if isinstance(block, ImageContent | AudioContent)
-            else {"resource": {"blob"}}
+            else {"meta": True, "resource": {"blob", "meta"}}
             if isinstance(block, EmbeddedResource)
-            else None
+            else {"meta"}
         )
         content.append(
             block.model_dump(
@@ -232,7 +269,7 @@ def program_call_result(result: MCPCallResult) -> dict[str, JsonValue]:
             by_alias=True,
             exclude_none=True,
             # resultType only tells a 2026-07-28 client that the call completed.
-            exclude={"content", "structured_content", "result_type"},
+            exclude={"content", "structured_content", "result_type", "meta"},
         ),
         "content": content,
     }

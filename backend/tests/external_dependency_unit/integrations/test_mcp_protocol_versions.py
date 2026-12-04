@@ -295,8 +295,12 @@ def test_stdio_is_refused_before_any_connection() -> None:
     assert "STDIO is not supported" in error.value.detail
 
 
+# A STDIO config usually holds a command, not a URL.
+@pytest.mark.parametrize(
+    "server_url", ["https://mcp.example.com/mcp", "npx -y @example/mcp-server"]
+)
 def test_stdio_integration_is_refused(
-    db_session: Session, make_test_user: MakeTestUser
+    db_session: Session, make_test_user: MakeTestUser, server_url: str
 ) -> None:
     admin: User = make_test_user("mcp-stdio-admin", is_admin=True)
     with pytest.raises(OnyxError) as error:
@@ -305,7 +309,7 @@ def test_stdio_integration_is_refused(
                 name=f"mcp-{uuid4().hex[:8]}",
                 auth_mode=IntegrationAuthMode.NONE,
                 config=McpServerConfigInput(
-                    server_url="https://mcp.example.com/mcp",
+                    server_url=server_url,
                     transport=MCPTransport.STDIO,
                 ),
             ),
