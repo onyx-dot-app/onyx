@@ -300,6 +300,7 @@ def filter_model_configurations(
     custom_config: dict[str, str] | None = None,
     deployment_name: str | None = None,
     include_image_generation: bool = False,
+    include_voice: bool = False,
 ) -> list:
     """Filter out dated duplicate models from configurations.
 
@@ -315,6 +316,8 @@ def filter_model_configurations(
             model's own name doesn't carry its identity.
         include_image_generation: Keep image-only models (the admin page);
             otherwise they stay out of chat-side lists.
+        include_voice: Keep speech-to-text and text-to-speech models (the
+            admin page); otherwise they stay out of chat-side lists.
 
     Returns:
         List of ModelConfigurationView objects with duplicate models removed
@@ -325,7 +328,8 @@ def filter_model_configurations(
         flows = set(mc.llm_model_flow_types)
         return bool(flows & _VOICE_FLOWS) and not flows - _VOICE_FLOWS
 
-    # Voice models are managed from the voice settings, never as LLM models.
+    # Voice models show only on the admin pages, never in chat-side lists.
+    voice_configs = [mc for mc in model_configurations if is_voice_only(mc)]
     model_configurations = [mc for mc in model_configurations if not is_voice_only(mc)]
 
     def is_image_only(mc: ModelConfiguration) -> bool:
@@ -356,6 +360,18 @@ def filter_model_configurations(
                 custom_config=custom_config,
                 deployment_name=deployment_name,
             )
+        )
+
+    if include_voice:
+        filtered_configs.extend(
+            ModelConfigurationView.from_model(
+                model_configuration,
+                provider,
+                use_stored_display_name=use_stored_display_name,
+                custom_config=custom_config,
+                deployment_name=deployment_name,
+            )
+            for model_configuration in voice_configs
         )
 
     return filtered_configs

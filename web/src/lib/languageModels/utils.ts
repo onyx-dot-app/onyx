@@ -5,10 +5,8 @@ import {
   AGGREGATOR_PROVIDERS,
   CUSTOM_CONFIG_OVERRIDES,
   DEFAULT_ENTRY,
-  DEFAULT_VOICE_ENTRY,
   MODEL_ICON_MAP,
   PROVIDERS,
-  VOICE_PROVIDERS,
 } from "@/lib/languageModels/constants";
 import CustomModal from "@/sections/modals/languageModels/CustomModal";
 import type {
@@ -17,7 +15,6 @@ import type {
   LLMProviderView,
   ModelConfiguration,
   ProviderEntry,
-  VoiceProviderEntry,
 } from "@/lib/languageModels/types";
 import { LlmDescriptor } from "@/lib/hooks";
 
@@ -210,18 +207,6 @@ export function getDisplayName(
     if (mc) return mc.effectiveDisplayName;
   }
   return undefined;
-}
-
-/** A voice provider type's entry, named after the type when it is unknown. */
-export function getVoiceProvider(providerType: string): VoiceProviderEntry {
-  return (
-    VOICE_PROVIDERS[providerType] ?? {
-      ...DEFAULT_VOICE_ENTRY,
-      productName: providerType,
-      companyName: providerType,
-      savedName: providerType,
-    }
-  );
 }
 
 export function getProvider(

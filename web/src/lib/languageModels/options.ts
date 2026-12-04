@@ -85,6 +85,10 @@ export function hasModelCapability(
         return mc.supports_decisions === true;
       case "image":
         return mc.supports_image_generation === true;
+      case "stt":
+        return mc.supports_stt === true;
+      case "tts":
+        return mc.supports_tts === true;
     }
   });
 }

@@ -332,13 +332,8 @@
         "description": "제공업체를 연결하거나 판단 모델을 관리합니다.",
         "connect": "연결"
       },
-      "loadFailed": "판단 모델을 불러올 수 없습니다.",
       "zoom": {
-        "title": "Zoom AI Services 연결",
-        "description": "Zoom Scribe와 Zoom AI Decisions에 하나의 연결을 사용합니다. 변경 사항은 둘 다에 적용됩니다.",
-        "connection": "Zoom 연결",
-        "selectConnection": "Zoom 연결 선택",
-        "removeDescription": "음성 및 결정 모델에서 공유 Zoom 연결이 삭제됩니다."
+        "description": "Zoom Scribe와 Zoom AI Decisions에 하나의 연결을 사용합니다. 변경 사항은 둘 다에 적용됩니다."
       }
     },
     "addConnector": {
@@ -6660,6 +6655,12 @@
           },
           "imageProcessing": {
             "lost": "선택된 다른 비전 모델이 없습니다. 이미지 캡션이 꺼집니다."
+          },
+          "stt": {
+            "lost": "선택된 다른 음성-텍스트 변환 모델이 없습니다. 받아쓰기가 꺼집니다."
+          },
+          "tts": {
+            "lost": "선택된 다른 텍스트-음성 변환 모델이 없습니다. 소리 내어 읽기가 꺼집니다."
           }
         }
       },
@@ -9130,86 +9131,12 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "**{label}** 모델은 더 이상 음성 텍스트 변환이나 텍스트 음성 변환에 사용되지 않으며, 기본 모델에서도 해제됩니다. 세션 기록은 유지됩니다."
-        },
-        "connectAnother": {
-          "description": "음성 기능을 계속 사용하려면 다른 제공자를 연결하세요."
-        },
-        "disconnectError": {
-          "message": "제공자 연결을 해제하지 못했습니다."
-        },
-        "disconnectSuccess": {
-          "message": "{label} 연결이 해제되었습니다"
-        },
-        "header": {
-          "description": "이 제공자에 저장된 자격 증명을 제거합니다.",
-          "title": "{label} 연결 해제"
-        },
-        "submitButton": {
-          "label": "연결 해제"
-        }
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Microsoft Foundry Tools의 음성 텍스트 변환."
-        },
-        "azureSpeechTts": {
-          "subtitle": "Microsoft Foundry Tools의 텍스트 음성 변환."
-        },
-        "elevenlabsStt": {
-          "subtitle": "ElevenLabs 음성 텍스트 변환 API."
-        },
-        "elevenlabsTts": {
-          "subtitle": "ElevenLabs 텍스트 음성 변환 API."
-        },
-        "zoomScribe": {
-          "subtitle": "Zoom Scribe 실시간 음성 텍스트 변환 API."
-        },
-        "tts1": {
-          "subtitle": "속도에 최적화된 OpenAI의 텍스트 음성 변환 모델."
-        },
-        "tts1Hd": {
-          "subtitle": "품질에 최적화된 OpenAI의 텍스트 음성 변환 모델."
-        },
-        "whisper": {
-          "subtitle": "OpenAI의 범용 음성 인식 모델."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "모델을 사용하려면 {provider}의 [API 키]({url})를 붙여넣으세요.",
-          "label": "API 키",
-          "placeholder": "API 키",
-          "required": "API 키가 필요합니다"
-        },
         "apiSecret": {
           "description": "Zoom AI Services에 액세스하려면 {provider}의 [API 시크릿]({url})을 붙여넣으세요.",
           "label": "API 시크릿",
           "placeholder": "API 시크릿",
           "required": "API 시크릿이 필요합니다"
-        },
-        "cancelButton": {
-          "label": "취소"
-        },
-        "connectButton": {
-          "label": "연결"
-        },
-        "connectionTestFailed": {
-          "message": "연결 테스트에 실패했습니다"
-        },
-        "createHeader": {
-          "title": "{provider} 설정"
-        },
-        "editHeader": {
-          "title": "{provider} 구성"
-        },
-        "header": {
-          "description": "{provider}에 연결하고 음성 모델을 설정하세요."
-        },
-        "saveError": {
-          "message": "제공자를 저장하지 못했습니다"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure는 음성 언어를 최대 {cap}개까지 지원합니다",
@@ -9229,29 +9156,16 @@
           "label": "대상 URI",
           "required": "대상 URI가 필요합니다"
         },
-        "updateButton": {
-          "label": "업데이트"
-        },
         "voice": {
           "description": "이 음성이 음성 응답에 사용됩니다. 지원되는 언어와 음성의 전체 목록은 [{docsLabel}]({docsUrl})에서 확인하세요.",
           "label": "음성",
           "loadingPlaceholder": "음성을 불러오는 중...",
           "placeholder": "음성을 선택하거나 음성 ID를 입력하세요"
-        },
-        "name": {
-          "taken": "이 이름의 음성 제공자가 이미 있습니다."
-        },
-        "submitButton": {
-          "noModelsTooltip": "모델을 하나 이상 선택하세요."
         }
-      },
-      "unexpectedError": {
-        "message": "예기치 않은 오류가 발생했습니다."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
       },
-      "adminOnlyTooltip": "관리자만 음성 설정을 관리할 수 있습니다.",
       "defaultModels": {
         "error": "기본 음성 모델을 변경할 수 없습니다.",
         "stt": {
@@ -9268,9 +9182,6 @@
           },
           "title": "텍스트-음성 변환 모델"
         }
-      },
-      "providerCard": {
-        "ariaLabel": "{provider} 음성 제공자"
       }
     },
     "webSearch": {
@@ -14294,16 +14205,16 @@
       "labels": {
         "default": "기본",
         "defaultChat": "기본 채팅",
-        "defaultImage": "기본 이미지",
-        "defaultStt": "기본 STT",
-        "defaultTts": "기본 TTS"
+        "defaultImage": "기본 이미지"
       },
       "defaultRoles": {
         "chat": "기본 채팅",
         "imageGeneration": "기본 이미지",
         "imageProcessing": "기본 이미지 처리",
         "chatNaming": "기본 채팅 이름 지정",
-        "searchSelection": "기본 검색 선택"
+        "searchSelection": "기본 검색 선택",
+        "stt": "기본 STT",
+        "tts": "기본 TTS"
       },
       "capabilities": {
         "chat": "채팅",

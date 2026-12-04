@@ -332,13 +332,8 @@
         "description": "プロバイダーを接続するか、判断モデルを管理します。",
         "connect": "接続"
       },
-      "loadFailed": "判断モデルを読み込めませんでした。",
       "zoom": {
-        "title": "Zoom AI Services に接続",
-        "description": "Zoom Scribe と Zoom AI Decisions に同じ接続を使用します。変更は両方に適用されます。",
-        "connection": "Zoom 接続",
-        "selectConnection": "Zoom 接続を選択",
-        "removeDescription": "音声と決定モデルから共有 Zoom 接続を削除します。"
+        "description": "Zoom Scribe と Zoom AI Decisions に同じ接続を使用します。変更は両方に適用されます。"
       }
     },
     "addConnector": {
@@ -6660,6 +6655,12 @@
           },
           "imageProcessing": {
             "lost": "ほかに選択されているビジョンモデルがありません。画像キャプションはオフになります。"
+          },
+          "stt": {
+            "lost": "他の音声テキスト変換モデルが選択されていません。音声入力はオフになります。"
+          },
+          "tts": {
+            "lost": "他のテキスト読み上げモデルが選択されていません。読み上げはオフになります。"
           }
         }
       },
@@ -9130,86 +9131,12 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "**{label}** のモデルは音声テキスト変換やテキスト読み上げに使用されなくなり、デフォルトからも外れます。セッション履歴は保持されます。"
-        },
-        "connectAnother": {
-          "description": "音声機能を引き続き使用するには、別のプロバイダーを接続してください。"
-        },
-        "disconnectError": {
-          "message": "プロバイダーの接続解除に失敗しました。"
-        },
-        "disconnectSuccess": {
-          "message": "{label} の接続を解除しました"
-        },
-        "header": {
-          "description": "このプロバイダーに保存された認証情報を削除します。",
-          "title": "{label} の接続を解除"
-        },
-        "submitButton": {
-          "label": "接続を解除"
-        }
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Microsoft Foundry Tools の音声テキスト変換。"
-        },
-        "azureSpeechTts": {
-          "subtitle": "Microsoft Foundry Tools のテキスト読み上げ。"
-        },
-        "elevenlabsStt": {
-          "subtitle": "ElevenLabs の音声テキスト変換 API。"
-        },
-        "elevenlabsTts": {
-          "subtitle": "ElevenLabs のテキスト読み上げ API。"
-        },
-        "zoomScribe": {
-          "subtitle": "Zoom Scribe のリアルタイム音声テキスト変換 API。"
-        },
-        "tts1": {
-          "subtitle": "速度に最適化された OpenAI のテキスト読み上げモデル。"
-        },
-        "tts1Hd": {
-          "subtitle": "品質に最適化された OpenAI のテキスト読み上げモデル。"
-        },
-        "whisper": {
-          "subtitle": "OpenAI の汎用音声認識モデル。"
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "モデルにアクセスするには、{provider} の [API キー]({url}) を貼り付けてください。",
-          "label": "API キー",
-          "placeholder": "API キー",
-          "required": "API キーは必須です"
-        },
         "apiSecret": {
           "description": "{provider} の [API シークレット]({url}) を貼り付けて Zoom AI Services にアクセスします。",
           "label": "API シークレット",
           "placeholder": "API シークレット",
           "required": "API シークレットは必須です"
-        },
-        "cancelButton": {
-          "label": "キャンセル"
-        },
-        "connectButton": {
-          "label": "接続"
-        },
-        "connectionTestFailed": {
-          "message": "接続テストに失敗しました"
-        },
-        "createHeader": {
-          "title": "{provider} をセットアップ"
-        },
-        "editHeader": {
-          "title": "{provider} を設定"
-        },
-        "header": {
-          "description": "{provider} に接続して、音声モデルをセットアップします。"
-        },
-        "saveError": {
-          "message": "プロバイダーの保存に失敗しました"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure は音声言語を最大 {cap} 個までサポートします",
@@ -9229,29 +9156,16 @@
           "label": "ターゲット URI",
           "required": "ターゲット URI は必須です"
         },
-        "updateButton": {
-          "label": "更新"
-        },
         "voice": {
           "description": "このボイスが読み上げ応答に使用されます。対応する言語とボイスの一覧は [{docsLabel}]({docsUrl}) を参照してください。",
           "label": "ボイス",
           "loadingPlaceholder": "ボイスを読み込んでいます...",
           "placeholder": "ボイスを選択するか、ボイス ID を入力"
-        },
-        "name": {
-          "taken": "この名前の音声プロバイダーは既に存在します。"
-        },
-        "submitButton": {
-          "noModelsTooltip": "少なくとも 1 つのモデルを選択してください。"
         }
-      },
-      "unexpectedError": {
-        "message": "予期しないエラーが発生しました。"
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
       },
-      "adminOnlyTooltip": "音声設定を管理できるのは管理者のみです。",
       "defaultModels": {
         "error": "デフォルトの音声モデルを変更できませんでした。",
         "stt": {
@@ -9268,9 +9182,6 @@
           },
           "title": "音声合成モデル"
         }
-      },
-      "providerCard": {
-        "ariaLabel": "{provider} 音声プロバイダー"
       }
     },
     "webSearch": {
@@ -14294,16 +14205,16 @@
       "labels": {
         "default": "デフォルト",
         "defaultChat": "デフォルトのチャット",
-        "defaultImage": "デフォルトの画像",
-        "defaultStt": "デフォルトの STT",
-        "defaultTts": "デフォルトの TTS"
+        "defaultImage": "デフォルトの画像"
       },
       "defaultRoles": {
         "chat": "デフォルトのチャット",
         "imageGeneration": "デフォルトの画像",
         "imageProcessing": "デフォルトの画像処理",
         "chatNaming": "デフォルトのチャット命名",
-        "searchSelection": "デフォルトの検索選択"
+        "searchSelection": "デフォルトの検索選択",
+        "stt": "デフォルトの STT",
+        "tts": "デフォルトの TTS"
       },
       "capabilities": {
         "chat": "チャット",

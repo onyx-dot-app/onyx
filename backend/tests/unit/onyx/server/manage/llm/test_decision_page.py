@@ -31,7 +31,7 @@ def test_decision_scope_tests_shared_model_with_decision_protocol() -> None:
         model="gpt-6-luna",
         api_key="test-key",
         api_base=None,
-        zoom_voice_provider_id=None,
+        api_secret=None,
     )
     decision.return_value.decide.assert_called_once()
     chat.assert_not_called()
@@ -68,7 +68,7 @@ def test_decision_request_rejects_chat_settings() -> None:
 def test_decision_update_rejects_redirect_with_stored_credentials() -> None:
     stored = SimpleNamespace(
         provider="openai",
-        zoom_voice_provider_id=None,
+        api_secret=None,
         api_base=None,
         api_version=None,
         custom_config=None,
@@ -94,7 +94,7 @@ def test_decision_update_rejects_redirect_with_stored_credentials() -> None:
 def test_decision_update_preserves_omitted_connection_fields() -> None:
     stored = SimpleNamespace(
         provider="openai",
-        zoom_voice_provider_id=None,
+        api_secret=None,
         api_base="https://gateway.example/v1",
         api_version="v1",
         custom_config={"header": "saved"},
@@ -105,7 +105,7 @@ def test_decision_update_preserves_omitted_connection_fields() -> None:
         id=7, provider="openai", selected_model_names=[]
     )
     with patch.object(api, "fetch_existing_llm_provider_by_id", return_value=stored):
-        api._resolve_decision_connection(request, MagicMock(), MagicMock())
+        api._resolve_decision_connection(request, MagicMock())
     assert request.api_key == "stored-secret"
     assert request.api_base == "https://gateway.example/v1"
     assert request.api_version == "v1"

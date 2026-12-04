@@ -2,8 +2,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 /**
- * The voice providers on AI Providers: the Voice group's cards for providers
- * not yet connected, and the connected ones under Available Providers.
+ * Voice on AI Providers: the Voice group's cards, which open the same
+ * provider modals as the other groups, and connected providers under
+ * Available Providers.
  */
 export class AdminVoiceProvidersPage {
   readonly page: Page;
@@ -20,23 +21,18 @@ export class AdminVoiceProvidersPage {
     ).toBeVisible();
   }
 
-  /** A voice provider's card, connected or not, by product name. */
-  providerCard(label: string): Locator {
-    return this.page.getByLabel(`${label} voice provider`, { exact: true });
+  /** A Voice group card, by company and voice product name. */
+  addCard(company: string, product: string): Locator {
+    return this.page.getByLabel(`Add ${company} ${product}`, { exact: true });
   }
 
-  /** Zoom's "Add Provider" card in the Voice group. */
-  get zoomAddCard(): Locator {
-    return this.page.getByLabel("Add Zoom Zoom Scribe", { exact: true });
-  }
-
-  /** A connected Zoom provider saved as "Zoom Scribe". */
-  get zoomConnectedCard(): Locator {
-    return this.providerCard("Zoom Scribe");
+  /** A connected provider's card, by its name. */
+  providerCard(name: string): Locator {
+    return this.page.getByLabel(name, { exact: true });
   }
 
   get modal(): Locator {
-    return this.page.getByRole("dialog");
+    return this.page.getByRole("dialog").last();
   }
 
   get apiKeyInput(): Locator {
@@ -59,51 +55,48 @@ export class AdminVoiceProvidersPage {
     return this.modal.getByRole("button", { name: "Update" });
   }
 
-  async expectZoomCard(): Promise<void> {
-    await expect(this.zoomAddCard).toBeVisible();
-    await expect(this.zoomAddCard).toContainText("Zoom Scribe");
+  /** A model row's checkbox in the open modal, by the model's name. */
+  modelCheckbox(modelName: string): Locator {
+    return this.modal.getByRole("checkbox", { name: modelName, exact: true });
   }
 
-  async openZoomSetupModal(): Promise<void> {
-    await this.zoomAddCard.getByRole("button", { name: "Connect" }).click();
-    await expect(this.modal).toBeVisible();
-    await expect(this.modal).toContainText("Connect Zoom AI Services");
-    await expect(
-      this.modal.getByRole("button", { name: "Connect" })
-    ).toBeVisible();
-  }
-
-  async openZoomEditModal(): Promise<void> {
-    await this.zoomConnectedCard.hover();
-    await this.zoomConnectedCard
-      .getByRole("button", { name: "Edit Zoom Scribe" })
+  async openAddModal(company: string, product: string): Promise<void> {
+    await this.addCard(company, product)
+      .getByRole("button", { name: "Connect" })
       .click();
     await expect(this.modal).toBeVisible();
-    await expect(this.modal).toContainText("Connect Zoom AI Services");
-    await expect(
-      this.modal.getByRole("button", { name: "Update" })
-    ).toBeVisible();
+    await expect(this.connectButton).toBeVisible();
   }
 
-  async expectZoomSetupFields(): Promise<void> {
-    // Zoom Scribe is a speech-to-text model only.
-    await expect(this.modal).toContainText("Speech to Text");
-    await expect(this.modal).not.toContainText("Text to Speech");
+  async openEditModal(name: string): Promise<void> {
+    const card = this.providerCard(name);
+    await card.hover();
+    await card.getByRole("button", { name: `Edit ${name}` }).click();
+    await expect(this.modal).toBeVisible();
+    await expect(this.updateButton).toBeVisible();
+  }
+
+  async expectZoomFields(): Promise<void> {
     await expect(this.apiKeyInput).toBeVisible();
     await expect(this.apiSecretInput).toBeVisible();
+    await expect(this.modelCheckbox("Zoom Scribe Live")).toBeVisible();
     await expect(this.languageSelect).toBeVisible();
+    // Zoom Scribe is speech to text only, so there is no voice to pick.
+    await expect(this.modal.getByText("Voice", { exact: true })).toHaveCount(0);
   }
 
   async expectLanguageValue(language: string): Promise<void> {
     await expect(this.languageSelect).toHaveValue(language);
   }
 
-  async fillZoomCredentials(credentials: {
+  async fillCredentials(credentials: {
     apiKey: string;
-    apiSecret: string;
+    apiSecret?: string;
   }): Promise<void> {
     await this.apiKeyInput.fill(credentials.apiKey);
-    await this.apiSecretInput.fill(credentials.apiSecret);
+    if (credentials.apiSecret !== undefined) {
+      await this.apiSecretInput.fill(credentials.apiSecret);
+    }
   }
 
   async selectLanguage(language: string): Promise<void> {
@@ -112,12 +105,12 @@ export class AdminVoiceProvidersPage {
     await this.expectLanguageValue(language);
   }
 
-  async connectZoom(): Promise<void> {
+  async connect(): Promise<void> {
     await expect(this.connectButton).toBeEnabled();
     await this.connectButton.click();
   }
 
-  async updateZoom(): Promise<void> {
+  async update(): Promise<void> {
     await expect(this.updateButton).toBeEnabled();
     await this.updateButton.click();
   }

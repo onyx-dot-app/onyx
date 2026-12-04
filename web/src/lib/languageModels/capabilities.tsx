@@ -21,8 +21,8 @@ export type Capability =
   | "stt"
   | "tts";
 
-/** The capabilities an LLM provider's models are filtered by. */
-export type ModelCapability = Exclude<Capability, "stt" | "tts">;
+/** The capabilities a provider's models are filtered by. */
+export type ModelCapability = Capability;
 
 /** A capability badge's props, for a `tag` or `badge` slot: a grey tag whose
  *  label is the capability's key under `common.badges.capabilities`. */

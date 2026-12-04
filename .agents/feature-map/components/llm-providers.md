@@ -53,7 +53,7 @@ Its neighbours own:
 - [[llm-gateway]]: exposing these providers as an external API.
 - [[chat-preferences]]: the task-model selectors on the Chat Preferences page
   and the personal default model setting.
-- [[voice]]: the Zoom credential that Zoom Decisions sign with.
+- [[voice]]: the voice runtime that reads the STT and TTS defaults.
 - [[image-generation]]: the hidden provider rows that image-generation
   configs own.
 
@@ -206,8 +206,22 @@ providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`. Of the flow rows, it adds or
 removes only DECISION rows. It keeps chat settings, defaults, visibility and
 access, and adds new models hidden. There is no decision role: no product
-feature uses a decision model yet, so none is selected. Only the admin and Zoom
-test endpoints build decision clients, to check credentials.
+feature uses a decision model yet, so none is selected. Only the admin test
+endpoints build decision clients, to check credentials. A Zoom provider signs
+each decision request with a fresh token from its own key and secret
+(`llm/decisions/factory.py:build_decision_client`).
+
+**Voice models.** A voice model is a `model_configuration` with an `STT` or
+`TTS` flow. An admin selects it with `is_visible` in the provider modal, as any
+other model, and the STT and TTS defaults are `model_role` rows that
+`/admin/llm/defaults` sets. `llm/model_catalog.py:VOICE_MODEL_CATALOG` lists
+each type's voice models for the well-known descriptors. `azure_speech` and
+`elevenlabs` are voice-only types. The admin listing shows them, and
+`db/llm.py:voice_only_provider_clause` keeps them out of every other listing.
+`server/manage/llm/utils.py:filter_model_configurations` keeps voice models out
+of every view except the admin ones. A `zoom_ai` provider holds a key and an
+encrypted `api_secret`, its decision models and its Scribe model. Its DECISION
+flows follow `supports_decisions` on a provider save.
 
 ---
 
@@ -377,7 +391,7 @@ test endpoints build decision clients, to check credentials.
 - [[observability]]: generation spans and `LLMFlow` tags.
 - [[rate-and-usage-limits]]: the managed-key cost check and counter.
 - [[authorization]]: `MANAGE_LLMS` for the group-check bypass.
-- [[voice]]: the Zoom credential for Zoom Decisions.
+- [[voice]]: the voice clients that test voice providers and list their voices.
 - [[multi-tenancy]]: env injection stays off on multi-tenant deployments.
 
 ---

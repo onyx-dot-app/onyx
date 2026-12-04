@@ -332,13 +332,8 @@
         "description": "Conecta un proveedor o gestiona sus modelos de decisión.",
         "connect": "Conectar"
       },
-      "loadFailed": "No se pudieron cargar los modelos de decisión.",
       "zoom": {
-        "title": "Conectar Zoom AI Services",
-        "description": "Usa una conexión para Zoom Scribe y Zoom AI Decisions. Los cambios se aplican a ambos.",
-        "connection": "Conexión de Zoom",
-        "selectConnection": "Seleccionar una conexión de Zoom",
-        "removeDescription": "Esto elimina la conexión compartida de Zoom de Voz y Modelos de decisión."
+        "description": "Usa una conexión para Zoom Scribe y Zoom AI Decisions. Los cambios se aplican a ambos."
       }
     },
     "addConnector": {
@@ -6660,6 +6655,12 @@
           },
           "imageProcessing": {
             "lost": "No hay otro modelo de visión seleccionado. La descripción de imágenes se desactiva."
+          },
+          "stt": {
+            "lost": "No hay otro modelo de voz a texto seleccionado. El dictado se desactiva."
+          },
+          "tts": {
+            "lost": "No hay otro modelo de texto a voz seleccionado. La lectura en voz alta se desactiva."
           }
         }
       },
@@ -9130,86 +9131,12 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "Los modelos de **{label}** ya no se usarán para voz a texto ni para texto a voz, y dejará de ser tu proveedor predeterminado. Se conservará el historial de sesiones."
-        },
-        "connectAnother": {
-          "description": "Conecta otro proveedor para seguir usando las funciones de voz."
-        },
-        "disconnectError": {
-          "message": "No se pudo desconectar el proveedor."
-        },
-        "disconnectSuccess": {
-          "message": "{label} desconectado"
-        },
-        "header": {
-          "description": "Esto eliminará las credenciales guardadas de este proveedor.",
-          "title": "Desconectar {label}"
-        },
-        "submitButton": {
-          "label": "Desconectar"
-        }
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Voz a texto en Microsoft Foundry Tools."
-        },
-        "azureSpeechTts": {
-          "subtitle": "Texto a voz en Microsoft Foundry Tools."
-        },
-        "elevenlabsStt": {
-          "subtitle": "API de voz a texto de ElevenLabs."
-        },
-        "elevenlabsTts": {
-          "subtitle": "API de texto a voz de ElevenLabs."
-        },
-        "zoomScribe": {
-          "subtitle": "API de voz a texto en tiempo real de Zoom Scribe."
-        },
-        "tts1": {
-          "subtitle": "El modelo de texto a voz de OpenAI optimizado para la velocidad."
-        },
-        "tts1Hd": {
-          "subtitle": "El modelo de texto a voz de OpenAI optimizado para la calidad."
-        },
-        "whisper": {
-          "subtitle": "El modelo de reconocimiento de voz de uso general de OpenAI."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "Pega tu [clave de API]({url}) de {provider} para acceder a tus modelos.",
-          "label": "Clave de API",
-          "placeholder": "Clave de API",
-          "required": "La clave de API es obligatoria"
-        },
         "apiSecret": {
           "description": "Pega tu [secreto de API]({url}) de {provider} para acceder a Zoom AI Services.",
           "label": "Secreto de API",
           "placeholder": "Secreto de API",
           "required": "El secreto de API es obligatorio"
-        },
-        "cancelButton": {
-          "label": "Cancelar"
-        },
-        "connectButton": {
-          "label": "Conectar"
-        },
-        "connectionTestFailed": {
-          "message": "La prueba de conexión falló"
-        },
-        "createHeader": {
-          "title": "Configurar {provider}"
-        },
-        "editHeader": {
-          "title": "Editar la configuración de {provider}"
-        },
-        "header": {
-          "description": "Conéctate a {provider} y configura tus modelos de voz."
-        },
-        "saveError": {
-          "message": "No se pudo guardar el proveedor"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure admite como máximo {cap} idiomas hablados",
@@ -9229,29 +9156,16 @@
           "label": "URI de destino",
           "required": "El URI de destino es obligatorio"
         },
-        "updateButton": {
-          "label": "Actualizar"
-        },
         "voice": {
           "description": "Esta voz se usará para las respuestas habladas. Consulta la lista completa de idiomas y voces admitidos en [{docsLabel}]({docsUrl}).",
           "label": "Voz",
           "loadingPlaceholder": "Cargando voces...",
           "placeholder": "Selecciona una voz o introduce un ID de voz"
-        },
-        "name": {
-          "taken": "Ya existe un proveedor de voz con este nombre."
-        },
-        "submitButton": {
-          "noModelsTooltip": "Selecciona al menos un modelo."
         }
-      },
-      "unexpectedError": {
-        "message": "Ocurrió un error inesperado."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
       },
-      "adminOnlyTooltip": "Solo los administradores pueden gestionar los ajustes de voz.",
       "defaultModels": {
         "error": "No se pudo cambiar el modelo de voz predeterminado.",
         "stt": {
@@ -9268,9 +9182,6 @@
           },
           "title": "Modelo de texto a voz"
         }
-      },
-      "providerCard": {
-        "ariaLabel": "Proveedor de voz {provider}"
       }
     },
     "webSearch": {
@@ -14294,16 +14205,16 @@
       "labels": {
         "default": "Predeterminado",
         "defaultChat": "Chat predeterminado",
-        "defaultImage": "Imagen predeterminada",
-        "defaultStt": "STT predeterminado",
-        "defaultTts": "TTS predeterminado"
+        "defaultImage": "Imagen predeterminada"
       },
       "defaultRoles": {
         "chat": "Chat predeterminado",
         "imageGeneration": "Imagen predeterminada",
         "imageProcessing": "Procesamiento de imágenes predeterminado",
         "chatNaming": "Nombres de chat predeterminados",
-        "searchSelection": "Selección de búsqueda predeterminada"
+        "searchSelection": "Selección de búsqueda predeterminada",
+        "stt": "STT predeterminado",
+        "tts": "TTS predeterminado"
       },
       "capabilities": {
         "chat": "Chat",
