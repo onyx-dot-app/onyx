@@ -806,7 +806,7 @@ async def websocket_transcribe(
                 )
                 return
 
-            if not provider_db.api_key:
+            if not provider_db.provider.api_key:
                 logger.warning("WebSocket transcribe: STT provider has no API key")
                 await websocket.send_json(
                     {
@@ -821,7 +821,9 @@ async def websocket_transcribe(
                 provider_db.provider_type,
             )
             try:
-                provider = get_voice_provider(provider_db)
+                provider = get_voice_provider(
+                    provider_db.provider, stt_model=provider_db.model_name
+                )
                 logger.info(
                     "WebSocket transcribe: voice provider created, streaming supported: %s",
                     provider.supports_streaming_stt(),
@@ -1269,7 +1271,7 @@ async def websocket_synthesize(
                 )
                 return
 
-            if not provider_db.api_key:
+            if not provider_db.provider.api_key:
                 logger.warning("WebSocket synthesize: TTS provider has no API key")
                 await websocket.send_json(
                     {
@@ -1284,7 +1286,9 @@ async def websocket_synthesize(
                 provider_db.provider_type,
             )
             try:
-                provider = get_voice_provider(provider_db)
+                provider = get_voice_provider(
+                    provider_db.provider, tts_model=provider_db.model_name
+                )
                 logger.info(
                     "WebSocket synthesize: voice provider created, streaming TTS supported: %s",
                     provider.supports_streaming_tts(),

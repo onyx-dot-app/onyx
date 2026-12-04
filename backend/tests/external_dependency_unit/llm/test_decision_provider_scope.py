@@ -14,8 +14,12 @@ from onyx.db.llm import (
     upsert_decision_provider,
     upsert_llm_provider,
 )
-from onyx.db.models import LLMProvider, ModelConfiguration, VoiceProvider
-from onyx.db.voice import delete_voice_provider, upsert_voice_provider
+from onyx.db.models import LLMProvider, ModelConfiguration
+from onyx.db.voice import (
+    delete_voice_provider,
+    fetch_zoom_credential_provider,
+    upsert_voice_provider,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.llm.api import _validate_zoom_decision_connection
@@ -143,6 +147,19 @@ def test_provider_setup_does_not_enable_chat(
     }
 
 
+def _decision_model_names(session: Session, provider_id: int) -> set[str]:
+    models = session.scalars(
+        select(ModelConfiguration).where(
+            ModelConfiguration.llm_provider_id == provider_id
+        )
+    ).all()
+    return {
+        model.name
+        for model in models
+        if LLMModelFlowType.DECISION in model.llm_model_flow_types
+    }
+
+
 def test_shared_zoom_setup_rotation_and_deletion(transaction: Session) -> None:
     name = f"zoom-shared-{uuid4().hex}"
     voice = upsert_voice_provider(
@@ -154,62 +171,66 @@ def test_shared_zoom_setup_rotation_and_deletion(transaction: Session) -> None:
         api_key_changed=True,
         api_secret="first-secret",
         api_secret_changed=True,
+        stt_model="scribe-live",
         link_decision_provider=True,
     )
-    voice_id = voice.id
-    linked = transaction.scalar(
-        select(LLMProvider).where(LLMProvider.zoom_voice_provider_id == voice.id)
-    )
-    assert linked is not None
-    linked_id = linked.id
-    models = transaction.scalars(
-        select(ModelConfiguration).where(
-            ModelConfiguration.llm_provider_id == linked.id
-        )
-    ).all()
-    assert {model.name for model in models} == {"zoom-decisions", "zoom-decisions-pro"}
-    assert all(
-        not model.is_visible
-        and model.llm_model_flow_types == [LLMModelFlowType.DECISION]
-        for model in models
-    )
+    # One zoom_ai provider holds the credentials, Scribe and the decision models.
+    provider_id = voice.provider.id
+    assert voice.provider.provider == "zoom_ai"
+    assert voice.stt_model == "scribe-live"
+    models = {
+        model.name: model
+        for model in transaction.scalars(
+            select(ModelConfiguration).where(
+                ModelConfiguration.llm_provider_id == provider_id
+            )
+        ).all()
+    }
+    assert set(models) == {"scribe-live", "zoom-decisions", "zoom-decisions-pro"}
+    assert models["scribe-live"].is_visible
+    assert models["scribe-live"].llm_model_flow_types == [LLMModelFlowType.STT]
+    for decision_name in ("zoom-decisions", "zoom-decisions-pro"):
+        assert not models[decision_name].is_visible
+        assert models[decision_name].llm_model_flow_types == [LLMModelFlowType.DECISION]
     assert not voice.is_default_stt and not voice.is_default_tts
     upsert_voice_provider(
         db_session=transaction,
-        provider_id=voice_id,
+        provider_id=provider_id,
         name=name,
         provider_type="zoom",
         api_key="rotated-key",
         api_key_changed=True,
         api_secret="rotated-secret",
         api_secret_changed=True,
+        stt_model="scribe-live",
     )
     transaction.expire_all()
     assert (
         len(
             transaction.scalars(
-                select(LLMProvider).where(
-                    LLMProvider.zoom_voice_provider_id == voice_id
-                )
+                select(LLMProvider).where(LLMProvider.name == name)
             ).all()
         )
         == 1
     )
-    saved = transaction.get(VoiceProvider, voice_id)
+    assert _decision_model_names(transaction, provider_id) == {
+        "zoom-decisions",
+        "zoom-decisions-pro",
+    }
+    saved = fetch_zoom_credential_provider(transaction, provider_id)
     assert (
         saved is not None and saved.api_key is not None and saved.api_secret is not None
     )
     assert saved.api_key.get_value(apply_mask=False) == "rotated-key"
     assert saved.api_secret.get_value(apply_mask=False) == "rotated-secret"
-    delete_voice_provider(transaction, voice_id)
+    delete_voice_provider(transaction, provider_id)
     transaction.expire_all()
-    assert transaction.get(VoiceProvider, voice_id) is None
-    assert transaction.get(LLMProvider, linked_id) is None
+    assert transaction.get(LLMProvider, provider_id) is None
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["voice", "decision"])
-async def test_only_decision_setup_links_zoom_decisions(
+async def test_only_decision_setup_adds_zoom_decisions(
     transaction: Session, mode: Literal["voice", "decision"]
 ) -> None:
     with (
@@ -237,14 +258,11 @@ async def test_only_decision_setup_links_zoom_decisions(
     assert scribe.await_count == int(mode == "voice")
     assert decisions.await_count == int(mode == "decision")
     assert not saved.is_default_stt and not saved.is_default_tts
-    linked = transaction.scalar(
-        select(LLMProvider.id).where(LLMProvider.zoom_voice_provider_id == saved.id)
-    )
-    assert (linked is not None) is (mode == "decision")
+    assert bool(_decision_model_names(transaction, saved.id)) is (mode == "decision")
 
 
 @pytest.mark.asyncio
-async def test_failed_decision_validation_rolls_back_both_records(
+async def test_failed_decision_validation_rolls_back_the_provider(
     transaction: Session,
 ) -> None:
     name = f"zoom-failure-{uuid4().hex}"
@@ -266,10 +284,6 @@ async def test_failed_decision_validation_rolls_back_both_records(
                 transaction,
             )
     assert (
-        transaction.scalar(select(VoiceProvider.id).where(VoiceProvider.name == name))
-        is None
-    )
-    assert (
         transaction.scalar(select(LLMProvider.id).where(LLMProvider.name == name))
         is None
     )
@@ -278,7 +292,7 @@ async def test_failed_decision_validation_rolls_back_both_records(
 def test_zoom_link_validation_rejects_relink_and_duplicate_link(
     transaction: Session,
 ) -> None:
-    voices = [
+    connections = [
         upsert_voice_provider(
             db_session=transaction,
             provider_id=None,
@@ -289,18 +303,31 @@ def test_zoom_link_validation_rejects_relink_and_duplicate_link(
             api_secret="secret",
             api_secret_changed=True,
             link_decision_provider=True,
-        )
+        ).provider
         for _ in range(2)
     ]
-    linked = transaction.scalar(
-        select(LLMProvider).where(LLMProvider.zoom_voice_provider_id == voices[0].id)
+    # A Zoom provider without credentials, as a decision provider not yet linked.
+    unlinked = LLMProvider(
+        name=f"zoom-unlinked-{uuid4().hex}",
+        provider="zoom_ai",
+        is_public=True,
+        is_auto_mode=False,
     )
-    assert linked is not None
+    # Holds a key but no secret, so it is no usable connection.
+    keyless_secret = LLMProvider(
+        name=f"zoom-no-secret-{uuid4().hex}",
+        provider="zoom_ai",
+        is_public=True,
+        is_auto_mode=False,
+    )
+    keyless_secret.api_key = "key"  # ty: ignore[invalid-assignment]
+    transaction.add_all([unlinked, keyless_secret])
+    transaction.flush()
 
-    def validate(voice_id: int | None, existing: LLMProvider | None) -> None:
+    def validate(connection_id: int | None, existing: LLMProvider | None) -> None:
         _validate_zoom_decision_connection(
             provider="zoom_ai",
-            zoom_voice_provider_id=voice_id,
+            zoom_voice_provider_id=connection_id,
             existing_provider=existing,
             api_key=None,
             api_base=None,
@@ -310,14 +337,19 @@ def test_zoom_link_validation_rejects_relink_and_duplicate_link(
         )
 
     with patch("onyx.server.manage.llm.api.has_global_permission", return_value=True):
-        validate(voices[0].id, linked)
-        for voice_id in (None, voices[1].id):
+        # A Zoom provider is its own connection.
+        validate(connections[0].id, connections[0])
+        # A new save names the connection it lands on.
+        validate(connections[0].id, None)
+        for connection_id in (None, connections[1].id):
             with pytest.raises(OnyxError, match="cannot change"):
-                validate(voice_id, linked)
+                validate(connection_id, connections[0])
         with pytest.raises(OnyxError, match="requires a Zoom connection"):
             validate(None, None)
+        with pytest.raises(OnyxError, match="requires an API key and secret"):
+            validate(keyless_secret.id, None)
         with pytest.raises(OnyxError) as error:
-            validate(voices[0].id, None)
+            validate(connections[0].id, unlinked)
     assert error.value.error_code == OnyxErrorCode.CONFLICT
 
 

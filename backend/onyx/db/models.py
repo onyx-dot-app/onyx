@@ -4475,8 +4475,18 @@ class LLMProvider(Base):
     api_key: Mapped[SensitiveValue[str] | None] = mapped_column(
         EncryptedString(), nullable=True
     )
+    # Second credential for providers that sign requests with a key pair (Zoom).
+    api_secret: Mapped[SensitiveValue[str] | None] = mapped_column(
+        EncryptedString(), nullable=True
+    )
     api_base: Mapped[str | None] = mapped_column(String, nullable=True)
     api_version: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Voice settings (e.g. language, stt_languages, speech_region,
+    # default_voice). Kept out of custom_config, which goes to LiteLLM.
+    voice_config: Mapped[dict[str, Any] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
+    # Deprecated: unused since Zoom credentials moved onto the zoom_ai provider.
     zoom_voice_provider_id: Mapped[int | None] = mapped_column(
         ForeignKey("voice_provider.id", ondelete="RESTRICT"),
         nullable=True,
@@ -4678,7 +4688,9 @@ class ImageGenerationConfig(Base):
 
 
 class VoiceProvider(Base):
-    """Configuration for voice services (STT and TTS)."""
+    """Deprecated: voice providers are llm_provider rows with STT / TTS models
+    (see onyx/db/voice.py). The table stays, unused, until a later release
+    drops it."""
 
     __tablename__ = "voice_provider"
 

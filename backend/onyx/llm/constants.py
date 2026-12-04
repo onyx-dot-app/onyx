@@ -16,6 +16,8 @@ class LlmProviderNames(str, Enum):
     OPENAI = "openai"
     TYPESAFE = "typesafe"
     ZOOM_AI = "zoom_ai"
+    AZURE_SPEECH = "azure_speech"
+    ELEVENLABS = "elevenlabs"
     ANTHROPIC = "anthropic"
     GOOGLE = "google"
     BEDROCK = "bedrock"
@@ -42,6 +44,11 @@ class LlmProviderNames(str, Enum):
         """
         return self.value
 
+
+# Providers that serve only speech to text and text to speech, never chat.
+VOICE_ONLY_PROVIDER_NAMES: frozenset[str] = frozenset(
+    {LlmProviderNames.AZURE_SPEECH.value, LlmProviderNames.ELEVENLABS.value}
+)
 
 # Models per provider in the user-facing listing and per page of
 # /llm/provider/{id}/models. Bounds the response for providers that sync
@@ -76,6 +83,8 @@ WELL_KNOWN_PROVIDER_NAMES = [
 PROVIDER_DISPLAY_NAMES: dict[str, str] = {
     LlmProviderNames.TYPESAFE: "TypeSafe AI",
     LlmProviderNames.ZOOM_AI: "Zoom AI Services",
+    LlmProviderNames.AZURE_SPEECH: "Azure Speech",
+    LlmProviderNames.ELEVENLABS: "ElevenLabs",
     LlmProviderNames.OPENAI: "OpenAI",
     LlmProviderNames.ANTHROPIC: "Anthropic",
     LlmProviderNames.GOOGLE: "Google",
