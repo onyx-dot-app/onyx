@@ -370,6 +370,9 @@ def _stub_callback(
     )
     monkeypatch.setattr(saml_multi, "upsert_saml_user", _fake_upsert)
     monkeypatch.setattr(saml_multi, "capture_saml_login_claims", _fake_capture)
+    monkeypatch.setattr(
+        saml_multi, "apply_default_password_lockdown_on_sso_login", _fake_capture
+    )
     monkeypatch.setattr(saml_multi.auth_backend, "login", _fake_login)
 
 
