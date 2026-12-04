@@ -11,9 +11,9 @@ import socket
 import subprocess
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -33,6 +33,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations import service
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
+    AdminIntegrationDetail,
     IntegrationCreate,
     IntegrationUpdate,
     McpServerConfigInput,
@@ -264,25 +265,43 @@ def test_stdio_integration_is_refused(
     assert "STDIO is not supported" in error.value.detail
 
 
-def test_a_public_cache_hint_delays_the_background_refresh(
-    db_session: Session, make_test_user: MakeTestUser, modern_server_url: str
-) -> None:
-    admin: User = make_test_user("mcp-ttl-admin", is_admin=True)
+def _create_integration(
+    db_session: Session, admin: User, server_url: str
+) -> AdminIntegrationDetail:
     detail = admin_api.create_integration(
         IntegrationCreate(
             name=f"mcp-{uuid4().hex[:8]}",
             auth_mode=IntegrationAuthMode.NONE,
-            config=McpServerConfigInput(server_url=modern_server_url),
+            config=McpServerConfigInput(server_url=server_url),
         ),
         admin,
         db_session,
     )
     db_session.commit()
+    return detail
+
+
+def _refresh_inline(before: Callable[[], None] = lambda: None) -> Any:
+    """Run the chat background refresh in this thread; ``before`` runs first."""
+
+    def run(target: Callable[..., None], *, args: tuple[Any, ...], **_: Any) -> None:
+        before()
+        target(*args)
+
+    return patch.object(service, "start_thread_with_context", run)
+
+
+def test_a_public_cache_hint_delays_the_background_refresh(
+    db_session: Session, make_test_user: MakeTestUser, modern_server_url: str
+) -> None:
+    admin: User = make_test_user("mcp-ttl-admin", is_admin=True)
+    detail = _create_integration(db_session, admin, modern_server_url)
     assert sorted(
         action.key for action in list_integration_actions(detail.id, db_session)
     ) == ["hello", "weather"]
 
-    service._refresh_mcp_actions(detail.id, admin.id)
+    with _refresh_inline():
+        service.refresh_mcp_actions_in_background(detail.id, admin.id)
 
     key = f"{service._MCP_ACTIONS_REFRESH_KEY_PREFIX}{detail.id}"
     assert (
@@ -301,3 +320,29 @@ def test_a_public_cache_hint_delays_the_background_refresh(
         db_session,
     )
     assert get_cache_backend().get(key) is None
+
+
+def test_a_refresh_does_not_restore_a_hold_that_an_update_ended(
+    db_session: Session, make_test_user: MakeTestUser, modern_server_url: str
+) -> None:
+    admin: User = make_test_user("mcp-ttl-race-admin", is_admin=True)
+    detail = _create_integration(db_session, admin, modern_server_url)
+    key = f"{service._MCP_ACTIONS_REFRESH_KEY_PREFIX}{detail.id}"
+
+    # An update deletes the key while the refresh still loads the tools.
+    with _refresh_inline(before=lambda: get_cache_backend().delete(key)):
+        service.refresh_mcp_actions_in_background(detail.id, admin.id)
+
+    assert get_cache_backend().get(key) is None
+
+
+def test_a_tool_list_longer_than_the_page_cap_is_an_error(
+    modern_server_url: str,
+) -> None:
+    # The test server has two pages; a partial list must not replace the
+    # stored actions.
+    with (
+        patch("onyx.server.features.mcp.client._MAX_TOOL_PAGES", 1),
+        pytest.raises(RuntimeError),
+    ):
+        discover_mcp_tools(modern_server_url)

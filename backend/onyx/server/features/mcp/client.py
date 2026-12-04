@@ -391,8 +391,9 @@ async def _list_tool_pages(session: ClientSession) -> list[ListToolsResult]:
         pages.append(page)
         cursor = page.next_cursor
         if not cursor:
-            break
-    return pages
+            return pages
+    # A partial list must not replace the stored actions.
+    raise RuntimeError(f"The MCP server listed more than {_MAX_TOOL_PAGES} tool pages")
 
 
 def _call_mcp_tool(

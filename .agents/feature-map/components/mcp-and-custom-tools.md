@@ -545,7 +545,8 @@ older) when the server does not answer it. Client functions get the
 negotiated `ClientSession` and must not call `initialize()`. Read the server
 name and instructions from `session.server_info` and `session.instructions`;
 a 2026-07-28 server can leave out its name. Discovery follows the
-tool list cursor to the last page (`_list_tool_pages`). A 2026-07-28
+tool list cursor to the last page (`_list_tool_pages`); more than 100 pages
+is an error, so a partial list never replaces the stored actions. A 2026-07-28
 tool can mirror an argument in an `Mcp-Param-*` header; the session learns
 that from a listing, so `_call_mcp_tool` lists the tools and retries once
 when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
@@ -752,8 +753,10 @@ default agent, is Blocked.
    the chatting user's credential. A 2026-07-28 server can send a `ttlMs`
    cache hint on its tool list; a public hint longer than the hour holds the
    key that long, up to a day (`_refresh_mcp_actions`). A private hint, or a
-   shorter one, changes nothing. An update that changes the server URL or
-   the transport deletes the key. That refresh passes `keep_missing=True` to
+   shorter one, changes nothing. The key holds a token of the refresh that
+   set it, and only that refresh extends it (`renew_if_value`). An update
+   that changes the server URL or the transport deletes the key, so a
+   refresh of the old server cannot hold back the new one. That refresh passes `keep_missing=True` to
    `replace_integration_actions__no_commit`: it adds actions and updates the
    descriptions and schemas of existing ones. It removes no action and no
    policy, also not a policy that a failed sync kept without its action, and

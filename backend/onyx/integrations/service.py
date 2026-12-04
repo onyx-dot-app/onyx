@@ -6,7 +6,7 @@ from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 from urllib.parse import urlparse
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import requests
 import urllib3
@@ -2054,9 +2054,12 @@ def refresh_mcp_actions_in_background(integration_id: int, user_id: UUID) -> Non
     longer than the interval delays the next refresh, up to
     MCP_ACTIONS_MAX_REFRESH_TTL_S."""
     try:
+        # The key holds this refresh's own token, so only this refresh can
+        # extend it, and not after an update deleted it.
+        token = uuid4().hex
         if not get_cache_backend().set_if_absent(
             f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",
-            1,
+            token,
             ex=MCP_ACTIONS_REFRESH_INTERVAL_S,
         ):
             return
@@ -2064,13 +2067,13 @@ def refresh_mcp_actions_in_background(integration_id: int, user_id: UUID) -> Non
             _refresh_mcp_actions,
             name=f"mcp-actions-refresh-{integration_id}",
             daemon=True,
-            args=(integration_id, user_id),
+            args=(integration_id, user_id, token),
         )
     except Exception:
         logger.exception("Integration %s: could not start the refresh", integration_id)
 
 
-def _refresh_mcp_actions(integration_id: int, user_id: UUID) -> None:
+def _refresh_mcp_actions(integration_id: int, user_id: UUID, token: str) -> None:
     try:
         with get_session_with_current_tenant() as db_session:
             integration = get_integration_by_id(integration_id, db_session)
@@ -2083,10 +2086,10 @@ def _refresh_mcp_actions(integration_id: int, user_id: UUID) -> None:
             db_session.commit()
         ttl = listing.refresh_ttl_seconds if listing is not None else None
         if ttl is not None and ttl > MCP_ACTIONS_REFRESH_INTERVAL_S:
-            get_cache_backend().set(
+            get_cache_backend().renew_if_value(
                 f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",
-                1,
-                ex=min(ttl, MCP_ACTIONS_MAX_REFRESH_TTL_S),
+                token.encode(),
+                min(ttl, MCP_ACTIONS_MAX_REFRESH_TTL_S),
             )
     except OnyxError as error:
         logger.info(
