@@ -529,6 +529,7 @@ describe("MCP server", () => {
   });
 
   test("a deep link with a bad URL shows the URL error and checks nothing", async () => {
+    mockFetch({ "/api/admin/integrations": [], "/api/integrations": [] });
     open({
       kind: "prefill",
       prefill: {

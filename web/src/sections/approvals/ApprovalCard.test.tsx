@@ -73,7 +73,7 @@ describe("pending", () => {
       },
     };
     render(
-      <NextIntlClientProvider locale="en" messages={reordered}>
+      <NextIntlClientProvider timeZone="UTC" locale="en" messages={reordered}>
         <ApprovalCard
           actions={[{ id: "send", name: "Send message" }]}
           body={null}

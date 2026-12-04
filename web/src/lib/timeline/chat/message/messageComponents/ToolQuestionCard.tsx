@@ -431,7 +431,7 @@ interface QuestionRecordProps {
 /**
  * How the questions ended, as a timeline step: its title counts the answered
  * questions, or else names the outcome, and its body pairs each question with
- * its answer.
+ * its answer. Questions that nobody answered show as a stopped step.
  */
 function QuestionRecord({ questions, status }: QuestionRecordProps) {
   const t = useTranslations("chat.messages.toolQuestion");
@@ -468,7 +468,7 @@ function QuestionRecord({ questions, status }: QuestionRecordProps) {
         </Text>
       </div>
       <RunStep
-        status="done"
+        status={status.kind === "answered" ? "done" : "stopped"}
         icon={STEP_ICONS.request}
         title={title}
         body={

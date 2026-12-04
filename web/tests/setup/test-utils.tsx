@@ -1,10 +1,12 @@
 import React, { ReactElement } from "react";
-import { render, RenderOptions } from "@testing-library/react";
+import { act, render, RenderOptions } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { NextIntlClientProvider } from "next-intl";
 import englishMessages from "@/i18n/messages/en.json";
+import { DEFAULT_SETTINGS } from "@/lib/settings/hooks";
+import { SWR_KEYS } from "@/lib/swr-keys";
 export { makeProvider } from "./llmProviderTestUtils";
 export {
   makeConnectorRow,
@@ -35,12 +37,24 @@ function AllTheProviders({ children, swrConfig = {} }: AllProvidersProps) {
         provider: () => new Map(),
         // Disable error retries in tests for faster failures
         shouldRetryOnError: false,
+        // Serve app settings without a request. `useSettings` does not
+        // revalidate cached data, so it never fetches them.
+        fallback: {
+          [SWR_KEYS.settings]: {
+            ...DEFAULT_SETTINGS,
+            ee_features_enabled: false,
+          },
+        },
         // Merge any custom SWR config passed from tests
         ...swrConfig,
       }}
     >
       {/* Tests always render the English catalog, matching the app default. */}
-      <NextIntlClientProvider locale="en" messages={englishMessages}>
+      <NextIntlClientProvider
+        timeZone="UTC"
+        locale="en"
+        messages={englishMessages}
+      >
         <TooltipPrimitive.Provider>{children}</TooltipPrimitive.Provider>
       </NextIntlClientProvider>
     </SWRConfig>
@@ -90,6 +104,17 @@ export { userEvent };
 
 // Override render with our custom render
 export { customRender as render };
+
+/** Loads the code highlighter for `language` inside act, so the update that
+ *  colors a rendered block lands before the test ends. */
+export async function waitForHighlightedCode(language: string): Promise<void> {
+  const { loadCodeHighlighter } =
+    await import("@/lib/codeHighlight/highlighter");
+  await act(async () => {
+    await loadCodeHighlighter(language);
+  });
+  await act(async () => {});
+}
 
 export function deferred<T>() {
   let resolve!: (value: T) => void;

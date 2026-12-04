@@ -221,6 +221,7 @@ export interface PythonToolDelta extends BaseObj {
   stdout: string;
   stderr: string;
   file_ids: string[];
+  exit_code?: number | null;
 }
 
 export interface ToolCallArgumentDelta extends BaseObj {
@@ -422,6 +423,9 @@ export interface PostgresToolStart extends BaseObj {
 export interface PostgresToolDocuments extends BaseObj {
   type: "postgres_tool_documents";
   documents: OnyxDocument[];
+  // Set for a failed query, which has no documents. Empty when the
+  // backend withholds the text.
+  error?: string | null;
 }
 
 // Reasoning Packets
@@ -762,14 +766,16 @@ export type CitationObj =
 export type DeepResearchPlanObj =
   | DeepResearchPlanStart
   | DeepResearchPlanDelta
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 export type ResearchAgentObj =
   | ResearchAgentStart
   | IntermediateReportStart
   | IntermediateReportDelta
   | IntermediateReportCitedDocs
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 // Nested tool packets of a code mode group are in NewToolObj
 export type CodeModeObj =
