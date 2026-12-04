@@ -12,6 +12,7 @@ import {
   SvgBarChart,
   SvgBubbleText,
   SvgClipboard,
+  SvgSliders,
   SvgSparkle,
   SvgDownload,
   SvgHardDrive,
@@ -28,7 +29,6 @@ import {
   SvgPlug,
   SvgSearchMenu,
   SvgServer,
-  SvgShoppingBag,
   SvgShield,
   SvgThumbsUp,
   SvgUser,
@@ -109,7 +109,7 @@ export const ADMIN_ROUTES = {
   AI_PROVIDERS: {
     path: "/admin/ai-providers",
     featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
-    icon: SvgShoppingBag,
+    icon: SvgSparkle,
     title: "AI Providers",
     sidebarLabel: "AI Providers",
     requiredPermission: Permission.MANAGE_LLMS,
@@ -120,7 +120,7 @@ export const ADMIN_ROUTES = {
   LLM_MODELS: {
     path: "/admin/default-models",
     featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
-    icon: SvgSparkle,
+    icon: SvgSliders,
     title: "Default Models",
     sidebarLabel: "Default Models",
     requiredPermission: Permission.MANAGE_LLMS,
