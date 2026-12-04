@@ -80,9 +80,10 @@ export function useAdminIntegration(id: number) {
   );
 }
 
-export function useAdminIntegrationActions(id: number) {
+/** Pass `null` to skip the request. */
+export function useAdminIntegrationActions(id: number | null) {
   return useSWR<IntegrationActionsResponse, Error>(
-    SWR_KEYS.adminIntegrationActions(id),
+    id === null ? null : SWR_KEYS.adminIntegrationActions(id),
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
@@ -300,21 +301,37 @@ export function useAgentIntegrationPreferences(enabled: boolean) {
 
 /** What an MCP server offers, for its integration page: read with the
  * credential that a manager's action refresh uses, or that the member's chat
- * uses. Pass `null` to skip the request. */
+ * uses. `version` names the server and connection that the page shows, so a
+ * change of either reads the server again. Pass `null` to skip the request. */
 export function useMcpCapabilities(
   integrationId: number | null,
-  scope: "admin" | "member"
+  scope: "admin" | "member",
+  version: string
 ) {
-  return useSWR<McpContext, Error>(
+  return useSWR<McpContext, Error, [string, string] | null>(
     integrationId === null
       ? null
-      : scope === "admin"
-        ? SWR_KEYS.adminIntegrationMcpCapabilities(integrationId)
-        : SWR_KEYS.integrationMcpCapabilities(integrationId),
-    errorHandlingFetcher,
-    // Each visit reads again, so a changed server or account shows.
+      : [
+          scope === "admin"
+            ? SWR_KEYS.adminIntegrationMcpCapabilities(integrationId)
+            : SWR_KEYS.integrationMcpCapabilities(integrationId),
+          version,
+        ],
+    ([url]) => errorHandlingFetcher<McpContext>(url),
     { onErrorRetry: skipRetryOnAuthError, revalidateOnFocus: false }
   );
+}
+
+/** Reads the capabilities of an integration again, for every version. */
+export function useRefreshMcpCapabilities() {
+  const { mutate } = useSWRConfig();
+  return (integrationId: number) =>
+    mutate(
+      (key) =>
+        Array.isArray(key) &&
+        (key[0] === SWR_KEYS.integrationMcpCapabilities(integrationId) ||
+          key[0] === SWR_KEYS.adminIntegrationMcpCapabilities(integrationId))
+    );
 }
 
 /** The resources, templates and prompts of an MCP server, read with the

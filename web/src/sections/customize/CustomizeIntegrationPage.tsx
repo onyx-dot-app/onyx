@@ -8,8 +8,8 @@ import { SvgChevronDown, SvgChevronRight, SvgPlug } from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { integrationGroup } from "@/lib/customize/integrations";
 import {
-  useMemberActionPolicies,
   useMemberIntegrations,
+  useRefreshMcpCapabilities,
 } from "@/lib/integrations/hooks";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import { FactsCard } from "@/sections/customize/CustomizeDetailLayout";
@@ -21,8 +21,6 @@ import CustomizePanel, {
 import McpCapabilities from "@/sections/integrations/McpCapabilities";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import { integrationHref } from "@/lib/customize/paths";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { useSWRConfig } from "swr";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
   AccessMode,
@@ -129,9 +127,7 @@ const MCP_READABLE_STATES: ReadonlySet<MemberIntegration["access"]["state"]> =
 function McpPanelSection({ integration }: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
   const tCapabilities = useTranslations("integrations.capabilities");
-  const { mutate } = useSWRConfig();
-  // The always-allow list loads the same actions.
-  const { data } = useMemberActionPolicies(integration.id);
+  const refreshCapabilities = useRefreshMcpCapabilities();
   // The server can refuse a sign-in that Onyx still holds; only the user
   // replaces a personal one.
   const personal = integration.auth_mode === "individual";
@@ -141,16 +137,20 @@ function McpPanelSection({ integration }: IntegrationPanelProps) {
         integrationId={integration.id}
         serverName={integration.name}
         scope="member"
-        toolCount={data?.actions.length ?? null}
+        version={[
+          integration.server_url ?? "",
+          integration.auth_mode,
+          integration.auth_method ?? "",
+          integration.status.state,
+        ].join("|")}
         connectAction={
           personal ? (
             <IntegrationConnectButton
               integration={integration}
               returnPath={integrationHref(integration.id)}
               reconnect
-              onConnected={() =>
-                void mutate(SWR_KEYS.integrationMcpCapabilities(integration.id))
-              }
+              // A new sign-in can keep the saved state, so read again.
+              onConnected={() => void refreshCapabilities(integration.id)}
             />
           ) : undefined
         }

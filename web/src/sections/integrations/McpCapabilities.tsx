@@ -5,8 +5,13 @@ import { useTranslations } from "next-intl";
 import { Badge, Button, Card, MessageCard, Text } from "@opal/components";
 import { ContentAction, Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
+import type { RichStr } from "@opal/types";
 import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
-import { useMcpCapabilities } from "@/lib/integrations/hooks";
+import {
+  useAdminIntegrationActions,
+  useMcpCapabilities,
+  useMemberActionPolicies,
+} from "@/lib/integrations/hooks";
 import type {
   McpPrompt,
   McpResource,
@@ -20,12 +25,13 @@ interface McpCapabilitiesProps {
   integrationId: number;
   serverName: string;
   scope: "admin" | "member";
-  /** The saved tools; null while they load. */
-  toolCount: number | null;
+  /** The server and connection that the page shows; a change reads the
+   * server again. */
+  version: string;
   /** Shown when the server cannot be read without a connection. */
   connectAction?: React.ReactNode;
   /** Why the viewer cannot connect here, when no connect action fits. */
-  connectDescription?: string;
+  connectDescription?: string | RichStr;
 }
 
 /**
@@ -52,15 +58,26 @@ function CapabilitiesBody({
   integrationId,
   serverName,
   scope,
-  toolCount,
+  version,
   connectAction,
   connectDescription,
 }: McpCapabilitiesProps) {
   const t = useTranslations("integrations.capabilities");
   const { data, error, isLoading, isValidating, mutate } = useMcpCapabilities(
     integrationId,
-    scope
+    scope,
+    version
   );
+  // The saved tools: the admin list, or the member's list without the
+  // blocked ones. The Actions tab and the always-allow list load the same.
+  const { data: adminActions } = useAdminIntegrationActions(
+    scope === "admin" ? integrationId : null
+  );
+  const { data: memberActions } = useMemberActionPolicies(
+    scope === "member" ? integrationId : null
+  );
+  const toolCount =
+    (scope === "admin" ? adminActions : memberActions)?.actions.length ?? null;
 
   // A retry after an error shows the loader too.
   if (isLoading || (error && isValidating)) return <IconLoader />;

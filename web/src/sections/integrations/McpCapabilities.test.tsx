@@ -1,5 +1,6 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
-import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { makeAction, mockFetch } from "@tests/setup/integrationTestUtils";
+import { makeMemberAction } from "@tests/setup/memberIntegrationTestUtils";
 import McpCapabilities from "@/sections/integrations/McpCapabilities";
 import type { McpContext } from "@/lib/integrations/types";
 
@@ -19,21 +20,45 @@ function context(overrides: Partial<McpContext> = {}): McpContext {
   };
 }
 
-function show(scope: "admin" | "member" = "member", toolCount = 3) {
-  render(
+// The saved tools: one for the admin, three for the member.
+const TOOL_ROUTES = {
+  "/api/admin/integrations/7/actions": {
+    default_policy: null,
+    actions: [makeAction()],
+  },
+  "/api/action-policies/integration/7": {
+    users_can_save_always_allow: false,
+    actions: [
+      makeMemberAction({ key: "a" }),
+      makeMemberAction({ key: "b" }),
+      makeMemberAction({ key: "c" }),
+    ],
+  },
+};
+
+function mockServer(routes: Parameters<typeof mockFetch>[0]) {
+  return mockFetch({ ...TOOL_ROUTES, ...routes });
+}
+
+function capabilities(scope: "admin" | "member" = "member", version = "v1") {
+  return (
     <McpCapabilities
       integrationId={7}
       serverName="Everything"
       scope={scope}
-      toolCount={toolCount}
+      version={version}
     />
   );
+}
+
+function show(scope: "admin" | "member" = "member") {
+  return render(capabilities(scope));
 }
 
 afterEach(() => jest.restoreAllMocks());
 
 test("lists what the server offers with counts and the protocol version", async () => {
-  mockFetch({
+  mockServer({
     [MEMBER_URL]: context({
       resources: [
         {
@@ -93,8 +118,8 @@ test("lists what the server offers with counts and the protocol version", async 
 });
 
 test("a server with only tools says it has no resources or prompts", async () => {
-  mockFetch({ [ADMIN_URL]: context() });
-  show("admin", 1);
+  mockServer({ [ADMIN_URL]: context() });
+  show("admin");
 
   expect(
     await screen.findByText("Everything has no resources or prompts.")
@@ -112,7 +137,7 @@ test("long lists collapse until the user shows all", async () => {
     mime_type: null,
     size: null,
   }));
-  mockFetch({ [MEMBER_URL]: context({ resources }) });
+  mockServer({ [MEMBER_URL]: context({ resources }) });
   show();
 
   expect(await screen.findByText("resource-7")).toBeInTheDocument();
@@ -122,7 +147,7 @@ test("long lists collapse until the user shows all", async () => {
 });
 
 test("a missing connection asks the user to connect", async () => {
-  mockFetch({
+  mockServer({
     [MEMBER_URL]: new Response(
       JSON.stringify({
         error_code: "CREDENTIAL_INVALID",
@@ -143,7 +168,7 @@ test("a missing connection asks the user to connect", async () => {
 
 test("a server error shows the reason and retries", async () => {
   let calls = 0;
-  mockFetch({
+  mockServer({
     [MEMBER_URL]: () => {
       calls += 1;
       return calls === 1
@@ -169,4 +194,29 @@ test("a server error shows the reason and retries", async () => {
   expect(
     await screen.findByText("Everything has no resources or prompts.")
   ).toBeInTheDocument();
+});
+
+test("a changed server or connection reads the server again", async () => {
+  let calls = 0;
+  mockServer({
+    [MEMBER_URL]: () => {
+      calls += 1;
+      return calls === 1
+        ? context()
+        : context({
+            prompts: [
+              { name: "greet", title: null, description: null, arguments: [] },
+            ],
+          });
+    },
+  });
+  const { rerender } = show();
+  expect(
+    await screen.findByText("Everything has no resources or prompts.")
+  ).toBeInTheDocument();
+
+  // The page's server URL or connection state changed.
+  rerender(capabilities("member", "v2"));
+  expect(await screen.findByText("greet")).toBeInTheDocument();
+  expect(calls).toBe(2);
 });

@@ -11,8 +11,8 @@ import type { AdminIntegrationDetail } from "@/lib/integrations/types";
 import { isNotFoundError } from "@/lib/fetcher";
 import {
   useAdminIntegration,
-  useAdminIntegrationActions,
   useMemberIntegrations,
+  useRefreshMcpCapabilities,
 } from "@/lib/integrations/hooks";
 import {
   integrationDetailHref,
@@ -51,6 +51,7 @@ export default function IntegrationDetailPage({
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const [sharing, setSharing] = useState(false);
   const isMcp = data?.config.shape === "mcp_server";
+  const refreshCapabilities = useRefreshMcpCapabilities();
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -77,7 +78,11 @@ export default function IntegrationDetailPage({
             <IntegrationConfigurationTab
               key={`${data.id}:${data.auth_mode}:${data.auth_method ?? ""}`}
               integration={data}
-              onChanged={() => mutate()}
+              onChanged={() => {
+                // A new key or account can keep the same saved state.
+                void refreshCapabilities(integrationId);
+                return mutate();
+              }}
             />
           ),
         },
@@ -197,8 +202,6 @@ function CapabilitiesTab({
   const t = useTranslations("admin.integrations.detail");
   const tCapabilities = useTranslations("integrations.capabilities");
   const navigation = useNavigation();
-  // The Actions tab loads the same list.
-  const { data: actions } = useAdminIntegrationActions(integration.id);
   const individual = integration.auth_mode === "individual";
   // On a server where each user signs in, the viewer connects their own
   // account on the member page, which only some viewers can use.
@@ -239,7 +242,14 @@ function CapabilitiesTab({
       integrationId={integration.id}
       serverName={integration.name}
       scope="admin"
-      toolCount={actions?.actions.length ?? null}
+      version={[
+        integration.config.shape === "mcp_server"
+          ? integration.config.server_url
+          : "",
+        integration.auth_mode,
+        integration.auth_method ?? "",
+        integration.organization_status?.state ?? "",
+      ].join("|")}
       connectAction={connectAction}
       connectDescription={connectDescription}
     />
