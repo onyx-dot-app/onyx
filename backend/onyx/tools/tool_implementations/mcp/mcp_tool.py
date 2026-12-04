@@ -96,16 +96,17 @@ def _tool_result_value(text: str) -> JsonValue:
 
 
 def _program_call_result(result: CallToolResult) -> dict[str, JsonValue]:
-    """The CallToolResult that code mode programs get, without media bytes:
-    a program cannot show media to the model."""
+    """The CallToolResult that code mode programs get, without media bytes
+    (a program cannot show media to the model) and without `_meta`, which is
+    for clients, not for the model."""
     content: list[JsonValue] = []
     for block in result.content:
-        exclude: set[str] | dict[str, set[str]] | None = (
-            {"data"}
+        exclude: set[str] | dict[str, bool | set[str]] = (
+            {"data", "meta"}
             if isinstance(block, ImageContent | AudioContent)
-            else {"resource": {"blob"}}
+            else {"meta": True, "resource": {"blob", "meta"}}
             if isinstance(block, EmbeddedResource)
-            else None
+            else {"meta"}
         )
         content.append(
             block.model_dump(
@@ -114,7 +115,7 @@ def _program_call_result(result: CallToolResult) -> dict[str, JsonValue]:
         )
     return {
         **result.model_dump(
-            mode="json", by_alias=True, exclude_none=True, exclude={"content"}
+            mode="json", by_alias=True, exclude_none=True, exclude={"content", "meta"}
         ),
         "content": content,
     }
