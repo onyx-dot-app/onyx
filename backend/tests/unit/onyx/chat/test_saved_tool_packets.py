@@ -37,7 +37,9 @@ from onyx.server.query_and_chat.session_loading import (
 )
 from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
+    MemoryToolDelta,
     MemoryToolNoAccess,
+    MemoryToolStart,
     OverallStop,
     PacketException,
     PublishFilesEnd,
@@ -598,3 +600,28 @@ def test_legacy_python_call_keeps_its_saved_exit_code(
         )
     deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
     assert [d.exit_code for d in deltas] == [exit_code]
+
+
+def test_a_saved_call_of_the_earlier_memory_tool_replays_as_a_memory_step() -> None:
+    call = ModelToolCall(id="call", name="add_memory", arguments={"memory": "tea"})
+    stored = StoredToolResult.model_validate(
+        {
+            "tool_call_id": "call",
+            "tool_name": "add_memory",
+            "content": "",
+            "details": {
+                "type": "memory_result",
+                "memory_text": "Prefers tea",
+                "operation": "update",
+                "memory_id": 3,
+                "index": 0,
+            },
+        }
+    )
+    renderer = ToolRenderer(call, Placement(turn_index=0))
+    objects = [packet.obj for packet in renderer.start() + renderer.complete(stored)]
+    assert objects[0] == MemoryToolStart(command="append", path="MEMORY.md")
+    assert (
+        MemoryToolDelta(command="str_replace", path="MEMORY.md", added="Prefers tea")
+        in objects
+    )

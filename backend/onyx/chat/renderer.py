@@ -57,6 +57,7 @@ from onyx.tools.models import (
     CustomToolCallSummary,
     CustomToolUserFileSnapshot,
     FileReadResult,
+    LegacyMemoryResult,
     LlmPythonExecutionResult,
     MemoryCommand,
     MemoryResult,
@@ -184,6 +185,8 @@ ARGUMENT_REPORT_INTERVAL_SECONDS = 0.25
 _STRING = TypeAdapter(str)
 _OPTIONAL_STRING = TypeAdapter(str | None)
 _MEMORY_COMMAND = TypeAdapter(MemoryCommand | None)
+# The name of the earlier single-entry memory tool, in saved chats.
+_LEGACY_MEMORY_TOOL_NAME = "add_memory"
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()
@@ -974,6 +977,8 @@ class ToolRenderer:
                     path=_OPTIONAL_STRING.validate_python(args.get("path")),
                 )
             ]
+        elif name == _LEGACY_MEMORY_TOOL_NAME:
+            objects = [packets.MemoryToolStart(command="append", path="MEMORY.md")]
         elif name == SearchChatsTool.NAME:
             objects = [
                 packets.MemoryToolStart(
@@ -1101,6 +1106,16 @@ class ToolRenderer:
                     query=details.query,
                 )
             )
+        elif isinstance(details, LegacyMemoryResult) and details.memory_text:
+            objects.append(
+                packets.MemoryToolDelta(
+                    command="str_replace"
+                    if details.operation == "update"
+                    else "append",
+                    path="MEMORY.md",
+                    added=details.memory_text,
+                )
+            )
         elif isinstance(details, LlmPythonExecutionResult):
             # Saved results of the removed Python tool.
             stderr = details.stderr
@@ -1187,6 +1202,7 @@ class ToolRenderer:
                 *OPEN_URL_TOOL_NAMES,
                 ImageGenerationTool.NAME,
                 MemoryTool.NAME,
+                _LEGACY_MEMORY_TOOL_NAME,
                 SearchChatsTool.NAME,
                 PostgresTool.NAME,
             }
