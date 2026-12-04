@@ -101,8 +101,7 @@ test.describe("MCP server capabilities on the integration page", () => {
       panel.item("Release Notes"),
       panel.item("notes://release-notes"),
       panel.item("tickets://{ticket_id}"),
-      panel.item("Summarize Ticket"),
-      panel.chatHint(serverName)
+      panel.item("Summarize Ticket")
     );
   }
 
@@ -120,6 +119,8 @@ test.describe("MCP server capabilities on the integration page", () => {
     await expectServerContent(capabilities);
     // The tools come from the saved actions.
     await expect(capabilities.toolCountBadge()).toBeVisible();
+    // The admin page is not about the admin's own chat.
+    await expect(capabilities.chatHint(serverName)).toHaveCount(0);
   });
 
   test("a member sees the same list in the integration's panel", async ({
@@ -131,7 +132,12 @@ test.describe("MCP server capabilities on the integration page", () => {
     await panel.openApp();
     await panel.goto(integrationId);
 
-    await expectServerContent(panel.capabilities());
+    const capabilities = panel.capabilities();
+    await expectServerContent(capabilities);
+    // The paperclip menu lists the server only after the member installs it.
+    await expect(capabilities.chatHint(serverName)).toHaveCount(0);
+    await panel.setEnabled(serverName, true);
+    await expect(capabilities.chatHint(serverName)).toBeVisible();
   });
 
   test("a member without access cannot read a private server", async ({
