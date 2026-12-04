@@ -55,8 +55,8 @@ export class AdminVoiceProvidersPage {
 
   async expectZoomCardIsSpeechToTextOnly(): Promise<void> {
     await expect(this.zoomCard).toBeVisible();
-    await expect(this.zoomCard).toContainText("Speech to text");
-    await expect(this.zoomCard).not.toContainText("text to speech");
+    await expect(this.zoomCard).toContainText("Speech to Text");
+    await expect(this.zoomCard).not.toContainText("Text to Speech");
   }
 
   async openZoomSetupModal(): Promise<void> {

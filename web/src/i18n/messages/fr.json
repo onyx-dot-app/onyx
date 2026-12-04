@@ -9272,9 +9272,9 @@
       },
       "providerCard": {
         "ariaLabel": "Fournisseur vocal {provider}",
-        "description": {
-          "both": "Parole en texte et texte en parole",
-          "stt": "Parole en texte"
+        "capabilities": {
+          "stt": "Parole en texte",
+          "tts": "Texte en parole"
         }
       }
     },
