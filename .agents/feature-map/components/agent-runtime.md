@@ -46,8 +46,17 @@ document does not repeat it.
   definition: it keeps only the tools the definition offers, also among the
   agent and skill tools, takes the definition's body as its role prompt, and
   binds `RunHooks.step_limit` from `maxTurns`, which caps every run of the
-  child. The address is saved in the child's `ChatConfiguration.agent_type`,
-  and a suspended run saves the whole definition in its `ChatFeatureState`.
+  child. Nothing below a typed agent gets more than it: its descendants
+  inherit the definition's tools and step limit with the plain subagent
+  prompt (`definition_inherited`), and its spawn tool offers no types. The
+  address is saved in the child's `chat_session.agent_type` column, not in
+  `restoration_config`: `ChatConfiguration.agent_type` only carries it to the
+  row and is never serialized, so a release from before the column still
+  reads the chat and treats the child as untyped. A descendant's row holds
+  no type: `db/chat_subagents.py:_ancestor_agent_type` finds its bound. A
+  suspended run saves the address in its `ChatFeatureState`. Both restore
+  paths rebuild the agent from the definition that the code ships now
+  (`skills/built_in.py:built_in_agent_definition`).
   Later turns use the branch-scoped directory and run store to access children. Before a model
   call the runtime reads submitted messages and finished child results through
   `RunOwnership.receive_inputs`; chat reads both with one query and formats results with
@@ -239,8 +248,9 @@ under the run's execution lock. `chat/run_store.py:ChatRunStore.restore_agent`
 loads a saved child for a new run, and `chat/restoration.py:restore_subagent`
 rebuilds it with the current request's tools and settings. It rebuilds chat
 children only, and raises `ValueError` for a research agent of a saved deep
-research response, and for a typed child whose definition the turn no longer
-has. Product saves lock
+research response, and for a child whose agent type the code no longer
+ships. A suspended run of such a child ends with the message that Onyx was
+updated (`restore_chat_agent`). Product saves lock
 the response, check the checkpoint owner and delete any row at a terminal
 status.
 To check again, run

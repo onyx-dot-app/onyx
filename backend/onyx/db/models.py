@@ -3574,6 +3574,8 @@ class ChatSession(Base):
         ForeignKey("chat_message.id", ondelete="CASCADE"), nullable=True, index=True
     )
     agent_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The name of the agent definition that a subagent was started with.
+    agent_type: Mapped[str | None] = mapped_column(String, nullable=True)
     restoration_config: Mapped[ResearchConfiguration | ChatConfiguration | None] = (
         mapped_column(
             PydanticType(
@@ -5856,9 +5858,9 @@ class ChatArtifactVersion(Base):
 
 
 class Skill(Base):
-    """Rows of earlier releases, built-in and custom, kept for a rollback. No
-    code reads them: a built-in comes from ``onyx.skills.built_in`` and a
-    custom skill is a plugin. Some columns are not mapped (``alembic/env.py``)."""
+    """Rows that earlier releases read, built-in and custom. No code reads or
+    writes them: a built-in comes from ``onyx.skills.built_in`` and a custom
+    skill is a plugin. Some columns are not mapped (``alembic/env.py``)."""
 
     __tablename__ = "skill"
 

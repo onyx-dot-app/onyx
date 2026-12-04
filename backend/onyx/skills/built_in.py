@@ -69,7 +69,7 @@ DEEP_RESEARCH_SKILL_ID: Final = "deep-research"
 # A built-in's id is derived from its skill id, so it is the same on every
 # tenant and deploy. Never change the namespace: saved chats hold the ids.
 _BUILT_IN_ID_NAMESPACE: Final = UUID("b7e46d04-7541-4c60-b638-49b09c59e70c")
-# Ids that chats saved before ids were derived.
+# Deep research keeps this id: saved chat mentions hold it.
 _FIXED_BUILT_IN_IDS: Final[dict[str, UUID]] = {
     DEEP_RESEARCH_SKILL_ID: UUID("d6181e5f-fee3-404c-8cdb-c2e8392614f4")
 }
@@ -387,6 +387,19 @@ def built_in_agent_definitions(
         agent
         for built_in_skill_id in sorted(set(built_in_skill_ids))
         for agent in BUILT_IN_SKILLS[built_in_skill_id].agents
+    )
+
+
+def built_in_agent_definition(address: str) -> AgentDefinition | None:
+    """The agent definition that the code ships at this address, or None."""
+    return next(
+        (
+            agent
+            for definition in BUILT_IN_SKILLS.values()
+            for agent in definition.agents
+            if agent.address == address
+        ),
+        None,
     )
 
 

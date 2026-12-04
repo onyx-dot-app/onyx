@@ -7,9 +7,11 @@ import pytest
 
 from onyx.chat.restoration import restore_subagent
 from onyx.skills.built_in import (
+    BUILT_IN_SKILLS,
     BuiltInSkillDefinition,
     BuiltInSkillRegistry,
     PlainBuiltInProvider,
+    built_in_agent_definition,
 )
 from onyx.tools.constants import INTERNAL_SEARCH_TOOL_NAME, OPEN_URL_TOOL_NAME
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
@@ -86,15 +88,21 @@ def test_the_registry_refuses_a_definition_it_cannot_run(
 
 def test_a_saved_agent_whose_type_is_gone_is_not_restored() -> None:
     history = Mock(
-        configuration=ChatConfiguration(kind="chat", agent_type="onyx:gone:agent")
+        configuration=ChatConfiguration(kind="chat"), agent_type="onyx:gone:agent"
     )
 
     with pytest.raises(ValueError, match="type is no longer available"):
         restore_subagent(
-            history,
-            1,
-            setup=Mock(agent_definitions=()),
-            llm=Mock(),
-            tools=[],
-            inject_memories=False,
+            history, 1, setup=Mock(), llm=Mock(), tools=[], inject_memories=False
         )
+
+
+def test_a_definition_is_found_by_its_address(
+    plugin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (plugin / "agents" / "researcher.md").write_text(_RESEARCHER)
+    definition = BuiltInSkillDefinition(built_in_skill_id=plugin.name)
+    monkeypatch.setitem(BUILT_IN_SKILLS, plugin.name, definition)
+
+    assert built_in_agent_definition("onyx:research:researcher") in definition.agents
+    assert built_in_agent_definition("onyx:research:writer") is None
