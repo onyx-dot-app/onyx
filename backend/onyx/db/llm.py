@@ -881,8 +881,9 @@ def _assign_unset_voice_roles__no_commit(
     provider: str,
     roles_set_by_save: set[ModelRole],
 ) -> None:
-    """The first provider with a voice model for a direction becomes its
-    default, unless the save sets or clears that role itself."""
+    """On a new voice provider's first save, its first visible voice model for
+    a direction becomes that direction's default when none is set, unless the
+    save sets or clears that role itself."""
     for role, flow in (
         (ModelRole.STT, LLMModelFlowType.STT),
         (ModelRole.TTS, LLMModelFlowType.TTS),
@@ -1157,7 +1158,9 @@ def upsert_llm_provider(
             set_role_model__no_commit(
                 db_session, ModelRole.CHAT, existing_llm_provider.id, candidate
             )
-    if purpose == LLMProviderPurpose.VOICE:
+    # Only a new provider fills an unset voice default. Later saves keep an
+    # admin's "No Default" choice.
+    if purpose == LLMProviderPurpose.VOICE and llm_provider_upsert_request.id is None:
         _assign_unset_voice_roles__no_commit(
             db_session,
             existing_llm_provider.id,
@@ -2312,6 +2315,9 @@ def update_model_configuration__no_commit(
         LLMModelFlowType.DECISION,
         LLMModelFlowType.VISION,
         LLMModelFlowType.REASONING,
+        # The upsert keeps a stored voice flow unless the save turns it off.
+        LLMModelFlowType.STT,
+        LLMModelFlowType.TTS,
     }
     removed_flows = {
         flow_type

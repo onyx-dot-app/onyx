@@ -123,7 +123,9 @@ def _install_transcribe_deps(
     monkeypatch.setattr(websocket_api, "get_sqlalchemy_engine", lambda: object())
     monkeypatch.setattr(websocket_api, "Session", lambda _engine: _FakeSession())
     monkeypatch.setattr(
-        websocket_api, "fetch_default_stt_provider", lambda _db_session: provider_db
+        websocket_api,
+        "fetch_default_stt_provider",
+        lambda _db_session, _user: provider_db,
     )
     monkeypatch.setattr(
         websocket_api, "get_voice_provider", lambda *_args, **_kwargs: provider

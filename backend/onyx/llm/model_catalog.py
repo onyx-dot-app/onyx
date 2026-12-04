@@ -18,11 +18,11 @@ import threading
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import httpx
-from pydantic import BaseModel
 
+from onyx.llm.models import VoiceCatalogModel
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import ThreadSafeDict
 from shared_configs.configs import AUTO_LLM_UPDATE_INTERVAL_SECONDS, ONYX_AIRGAPPED
@@ -178,16 +178,6 @@ def model_supports_decisions(provider: str, model_name: str) -> bool:
     name = model_name.removeprefix(f"{provider}/")
     entry = _vendored_model_entry(provider, name)
     return bool(entry and entry.get("supports_decisions") is True)
-
-
-class VoiceCatalogModel(BaseModel):
-    """A speech-to-text or text-to-speech model a provider type offers."""
-
-    name: str
-    display_name: str
-    direction: Literal["stt", "tts"]
-    # Selected by default on a new provider.
-    recommended: bool = False
 
 
 # Voice models by llm_provider.provider. The ids mirror each voice client's

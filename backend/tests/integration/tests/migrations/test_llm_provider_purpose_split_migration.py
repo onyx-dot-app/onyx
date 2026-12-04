@@ -41,53 +41,58 @@ def engine(suffix: str) -> Generator[Engine, None, None]:
             db_api=SYNC_DB_API,
         )
     )
-    downgrade_postgres(
-        database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
-    )
-    # The seeded rows take the voice roles; give them back afterwards.
-    with engine.begin() as conn:
-        saved_roles = (
-            conn.execute(
-                text(
-                    "SELECT role, model_configuration_id FROM model_role "
-                    "WHERE role IN ('STT', 'TTS')"
-                )
-            )
-            .tuples()
-            .all()
-        )
-        conn.execute(text("DELETE FROM model_role WHERE role IN ('STT', 'TTS')"))
+    # The outer finally restores head even when setup or cleanup fails.
     try:
-        yield engine
-    finally:
         downgrade_postgres(
             database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
         )
+        # The seeded rows take the voice roles; give them back afterwards.
         with engine.begin() as conn:
-            conn.execute(text("DELETE FROM model_role WHERE role IN ('STT', 'TTS')"))
-            conn.execute(
-                text(
-                    "DELETE FROM llm_provider__user_group WHERE llm_provider_id IN "
-                    "(SELECT id FROM llm_provider WHERE name LIKE :pattern)"
-                ),
-                {"pattern": f"%-{suffix}%"},
-            )
-            conn.execute(
-                text("DELETE FROM llm_provider WHERE name LIKE :pattern"),
-                {"pattern": f"%-{suffix}%"},
-            )
-            conn.execute(
-                text("DELETE FROM user_group WHERE name = :name"),
-                {"name": f"group-{suffix}"},
-            )
-            for role, model_id in saved_roles:
+            saved_roles = (
                 conn.execute(
                     text(
-                        "INSERT INTO model_role (role, model_configuration_id) "
-                        "VALUES (:role, :model_id)"
-                    ),
-                    {"role": role, "model_id": model_id},
+                        "SELECT role, model_configuration_id FROM model_role "
+                        "WHERE role IN ('STT', 'TTS')"
+                    )
                 )
+                .tuples()
+                .all()
+            )
+            conn.execute(text("DELETE FROM model_role WHERE role IN ('STT', 'TTS')"))
+        try:
+            yield engine
+        finally:
+            downgrade_postgres(
+                database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
+            )
+            with engine.begin() as conn:
+                conn.execute(
+                    text("DELETE FROM model_role WHERE role IN ('STT', 'TTS')")
+                )
+                conn.execute(
+                    text(
+                        "DELETE FROM llm_provider__user_group WHERE llm_provider_id IN "
+                        "(SELECT id FROM llm_provider WHERE name LIKE :pattern)"
+                    ),
+                    {"pattern": f"%-{suffix}%"},
+                )
+                conn.execute(
+                    text("DELETE FROM llm_provider WHERE name LIKE :pattern"),
+                    {"pattern": f"%-{suffix}%"},
+                )
+                conn.execute(
+                    text("DELETE FROM user_group WHERE name = :name"),
+                    {"name": f"group-{suffix}"},
+                )
+                for role, model_id in saved_roles:
+                    conn.execute(
+                        text(
+                            "INSERT INTO model_role (role, model_configuration_id) "
+                            "VALUES (:role, :model_id)"
+                        ),
+                        {"role": role, "model_id": model_id},
+                    )
+    finally:
         upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
         engine.dispose()
 
