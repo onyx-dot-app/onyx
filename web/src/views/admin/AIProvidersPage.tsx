@@ -332,6 +332,8 @@ function NewProviderCard({
           <Button
             rightIcon={SvgArrowExchange}
             prominence="tertiary"
+            // The card is the tab stop; the button only repeats its action.
+            tabIndex={-1}
             onClick={(e) => {
               e.stopPropagation();
               setIsOpen(true);
@@ -395,6 +397,7 @@ function NewCustomProviderCard({
             <Button
               rightIcon={SvgArrowExchange}
               prominence="tertiary"
+              tabIndex={-1}
               onClick={(e) => {
                 e.stopPropagation();
                 setIsOpen(true);
