@@ -808,8 +808,8 @@ def _prepare_deep_research_pick(
     """Prepare a question that picks the deep research skill. The pick is
     accepted when the skill is in the list it is accepted against."""
     monkeypatch.setattr(
-        "onyx.chat.process_message.list_pick_only_chat_skills",
-        lambda *_args: [_DEEP_RESEARCH_SKILL] if listed else [],
+        "onyx.chat.process_message.list_chat_skills",
+        lambda *_args, **_kwargs: [_DEEP_RESEARCH_SKILL] if listed else [],
     )
     monkeypatch.setattr(
         "onyx.skills.built_in.load_settings",
@@ -843,7 +843,7 @@ def _prepare_deep_research_pick(
     return setup, accept
 
 
-def test_a_pick_only_skill_is_accepted_and_gives_the_turn_no_skill_tools(
+def test_a_deep_research_pick_is_accepted_from_the_chat_skills(
     monkeypatch: pytest.MonkeyPatch,
     chat_session: ChatSession,
     _mock_chat_preparation: None,
@@ -853,6 +853,36 @@ def test_a_pick_only_skill_is_accepted_and_gives_the_turn_no_skill_tools(
 
     assert accept.call_args.args[1] == [_DEEP_RESEARCH_SKILL]
     assert [mention.name for mention in setup.mentions] == ["onyx:deep-research"]
+    assert setup.has_chat_skills
+
+
+def test_a_deep_research_turn_does_not_list_the_deep_research_skill(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    monkeypatch.setattr(
+        "onyx.chat.process_message.list_chat_skills",
+        lambda *_args, **_kwargs: [_DEEP_RESEARCH_SKILL],
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_tools",
+        lambda *_args: [
+            Tool(id=9, name="research", in_code_tool_id=RESEARCH_AGENT_IN_CODE_ID)
+        ],
+    )
+
+    setup = prepare_chat_turn(
+        SendMessageRequest(
+            message="Research it.",
+            chat_session_id=chat_session.id,
+            deep_research=True,
+        ),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    setup.admission.release()
+
     assert not setup.has_chat_skills
 
 
@@ -1003,8 +1033,8 @@ def _regenerate_with_deep_research(
     """Regenerate the answer to `parent` with the Deep Research pick in the
     request, which is accepted when the skill is listed."""
     monkeypatch.setattr(
-        "onyx.chat.process_message.list_pick_only_chat_skills",
-        lambda *_args: [_DEEP_RESEARCH_SKILL] if listed else [],
+        "onyx.chat.process_message.list_chat_skills",
+        lambda *_args, **_kwargs: [_DEEP_RESEARCH_SKILL] if listed else [],
     )
     monkeypatch.setattr(
         "onyx.skills.built_in.load_settings",

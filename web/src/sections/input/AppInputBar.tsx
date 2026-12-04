@@ -1110,7 +1110,7 @@ const AppInputBar = React.memo(
       return (
         !isProjectWorkflow &&
         deepResearchGloballyEnabled &&
-        // The server gives an anonymous user no pick-only skill.
+        // The server lists no built-in skill for an anonymous user.
         !user?.is_anonymous_user &&
         hasSearchToolsAvailable(activeAgent?.tools || [])
       );

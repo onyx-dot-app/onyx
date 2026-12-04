@@ -74,7 +74,7 @@ export function placeMentions(
   return placed.sort((a, b) => a.index - b.index);
 }
 
-/** The pick-only built-in skill that the input bar's Deep Research button
+/** The built-in skill that the input bar's Deep Research button
  * sends. The server refuses a question whose pick of it cannot run. */
 export const DEEP_RESEARCH_SKILL_NAME = "onyx:deep-research";
 
