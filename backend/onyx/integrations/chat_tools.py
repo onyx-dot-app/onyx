@@ -12,7 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMode
+from onyx.db.enums import IntegrationAuthMode, IntegrationKind
 from onyx.db.integration import (
     list_api_apps_by_integration,
     list_external_apps_by_integration,
@@ -90,9 +90,12 @@ def _integration_tools(
             integration.id,
             credentials.code.value,
         )
+        # An MCP server has no actions until someone signs in, so none
+        # offered means all Blocked only when it has some.
+        actions_not_loaded = integration.kind is IntegrationKind.MCP and not actions
         if (
             acting_user is None
-            or not offered
+            or not (offered or actions_not_loaded)
             or config is None
             or (isinstance(config, ApiConfig) and not config.shape.has_chat_tools)
         ):

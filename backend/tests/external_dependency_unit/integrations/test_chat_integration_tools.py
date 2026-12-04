@@ -403,6 +403,25 @@ def test_an_integration_with_no_usable_credential_offers_no_action(
     assert orders.headers == {"X-Key": "org"}
 
 
+def test_an_mcp_server_with_no_loaded_actions_asks_the_user_to_connect(
+    db_session: Session, user: User, integration_ids: list[int]
+) -> None:
+    server = _mcp(
+        db_session,
+        integration_ids,
+        tools=(),
+        read_only={},
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    _access(db_session, [server])
+
+    tools = _build(db_session, user, _configuration({server.id: {}}))
+
+    assert set(tools) == {f"app__{server.id}__connect"}
+
+
 def test_each_user_calls_with_their_own_key_and_everyone_with_the_org_key(
     db_session: Session,
     make_test_user: MakeTestUser,

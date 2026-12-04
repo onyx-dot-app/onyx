@@ -1958,6 +1958,32 @@ def refresh_actions__no_commit(
         _discover_and_sync(integration, user, db_session)
 
 
+def load_unloaded_mcp_actions(
+    integration_id: int, user: User, db_session: Session
+) -> None:
+    """Load the actions of an MCP server that has none, with the sign-in that
+    `user` just saved, so the chat that asked to connect gets its tools. A
+    server that does not answer keeps none until a refresh."""
+    integration = get_integration_by_id(integration_id, db_session)
+    if (
+        integration is None
+        or integration.kind is not IntegrationKind.MCP
+        or list_integration_actions(integration_id, db_session)
+    ):
+        return
+    try:
+        refresh_actions__no_commit(user, integration, db_session)
+    except OnyxError as error:
+        db_session.rollback()
+        logger.info(
+            "Integration %s: no actions after the sign-in: %s",
+            integration_id,
+            error.detail,
+        )
+        return
+    db_session.commit()
+
+
 def _integration_states(
     user: User, db_session: Session
 ) -> dict[int, UserIntegrationState]:
