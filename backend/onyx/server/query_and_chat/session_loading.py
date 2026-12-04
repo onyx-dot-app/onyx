@@ -387,6 +387,20 @@ def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
         )
     legacy = args.get("memory")
     if isinstance(legacy, str):
+        # The earlier tool saved what it stored, and whether it added or
+        # updated an entry, as its JSON response.
+        try:
+            saved = json.loads(tool_call.tool_call_response)
+        except ValueError:
+            saved = None
+        if isinstance(saved, dict) and isinstance(saved.get("memory_text"), str):
+            return MemoryToolDelta(
+                command="str_replace"
+                if saved.get("operation") == "update"
+                else "append",
+                path="MEMORY.md",
+                added=saved["memory_text"],
+            )
         return MemoryToolDelta(command="append", path="MEMORY.md", added=legacy)
     command = args.get("command")
     if command not in get_args(MemoryCommand):

@@ -239,6 +239,29 @@ def test_with_reading_off_a_model_can_only_append(
     assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY + "\n- Has a cat"
 
 
+def test_with_reading_off_a_models_own_append_does_not_unlock_edits(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    seen: SeenRevisions = {}
+    run_memory_command(
+        MemoryArguments(command="append", path="MEMORY.md", content="- Has a cat"),
+        user.id,
+        None,
+        seen,
+        can_read=False,
+    )
+    with pytest.raises(MemoryToolError):
+        run_memory_command(
+            MemoryArguments(command="delete", path="MEMORY.md"),
+            user.id,
+            None,
+            seen,
+            can_read=False,
+        )
+    assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY + "\n- Has a cat"
+
+
 def test_writers_at_the_same_time_lose_no_change(
     user: User, db_session: Session
 ) -> None:
