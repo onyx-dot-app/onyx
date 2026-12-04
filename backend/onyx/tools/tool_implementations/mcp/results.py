@@ -254,40 +254,25 @@ def _multiple_of(
         yield ValidationError(f"{instance!r} is not a multiple of {divisor}")
 
 
-def _not_checked(
-    _validator: Validator, _value: Any, _instance: Any, _schema: Any
-) -> Iterator[ValidationError]:
-    return iter(())
+def _uses_regex(schema: Any) -> bool:
+    """Whether the schema has ``pattern`` or ``patternProperties`` anywhere
+    (also a property of that name, which only skips the check)."""
+    if isinstance(schema, dict):
+        return (
+            "pattern" in schema
+            or "patternProperties" in schema
+            or any(_uses_regex(value) for value in schema.values())
+        )
+    if isinstance(schema, list):
+        return any(_uses_regex(item) for item in schema)
+    return False
 
 
 @cache
-def _bounded_validator(base: type[Validator]) -> type[Validator]:
-    """``base`` without the keywords that run a server's regular expression
-    (``pattern``, ``patternProperties``, ``unevaluatedProperties``,
-    ``format``): Python's ``re`` has no time limit, so a pattern such as
-    ``(a+)+$`` could block the call. The other keywords are checked, and
-    ``multipleOf`` uses decimal arithmetic."""
-    original_additional = base.VALIDATORS.get("additionalProperties")
-
-    def additional_properties(
-        validator: Validator, value: Any, instance: Any, schema: dict[str, Any]
-    ) -> Iterator[ValidationError]:
-        # Which properties are additional depends on patternProperties.
-        if "patternProperties" in schema or original_additional is None:
-            return
-        yield from original_additional(validator, value, instance, schema)
-
-    return extend(
-        base,
-        {
-            "multipleOf": _multiple_of,
-            "pattern": _not_checked,
-            "patternProperties": _not_checked,
-            "unevaluatedProperties": _not_checked,
-            "format": _not_checked,
-            "additionalProperties": additional_properties,
-        },
-    )
+def _decimal_validator(base: type[Validator]) -> type[Validator]:
+    """``base`` with ``multipleOf`` in decimal arithmetic. No format checker
+    is passed, so ``format`` stays an annotation."""
+    return extend(base, {"multipleOf": _multiple_of})
 
 
 def output_schema_error(
@@ -296,8 +281,7 @@ def output_schema_error(
     """Why the result does not match the tool's saved output schema, or None.
     A ``$ref`` resolves only inside the schema: no network fetch. A schema or
     value above the size bounds, or a schema that is itself invalid, is not
-    checked, nor are the keywords that run a regular expression
-    (``_bounded_validator``)."""
+    checked, nor is a schema that uses a regular expression."""
     if output_schema is None or result.isError:
         return None
     if not result.has_structured_content:
@@ -308,10 +292,20 @@ def output_schema_error(
     ):
         logger.info("MCP output schema check skipped: above the size bound")
         return None
+    # Python's re has no time limit, so a pattern such as (a+)+$ could block
+    # the call. Skipping only the pattern keywords would be wrong too: a
+    # skipped pattern passes, which changes the result of oneOf, not and if.
+    try:
+        uses_regex = _uses_regex(output_schema)
+    except RecursionError:
+        uses_regex = True
+    if uses_regex:
+        logger.info("MCP output schema check skipped: the schema uses a regex")
+        return None
     try:
         validator_class = validator_for(output_schema)
         validator_class.check_schema(output_schema)
-        validator = _bounded_validator(validator_class)(
+        validator = _decimal_validator(validator_class)(
             output_schema, registry=Registry()
         )
         error = next(iter(validator.iter_errors(result.structuredContent)), None)

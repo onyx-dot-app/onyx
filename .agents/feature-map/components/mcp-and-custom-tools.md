@@ -816,10 +816,11 @@ default agent, is Blocked.
     context. A successful result is checked against the saved `output_schema`
     (`tools/tool_implementations/mcp/results.py:output_schema_error`): no
     catalog fetch, `$ref` resolves only inside the schema, and a schema that
-    is too large, self-referencing or invalid is not checked. The keywords
-    that run a server's regex (`pattern`, `patternProperties`,
-    `unevaluatedProperties`, `format`) are never checked: Python `re` has no
-    time limit. A hard chat delete deletes the media files through the saved
+    is too large, self-referencing or invalid is not checked. Nor is a
+    schema with `pattern` or `patternProperties` anywhere: Python `re` has no
+    time limit, and treating only those keywords as passed would change
+    `oneOf`, `not` and `if`. No format checker is passed, so `format` is an
+    annotation. A hard chat delete deletes the media files through the saved
     tool calls that list them (`db/chat.py:_tool_result_file_ids`). A mismatch, or
     no structured content for a tool with a schema, is an error result that
     keeps the view under `"result"`; a code mode program gets `isError: true`

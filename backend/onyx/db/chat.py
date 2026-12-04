@@ -482,7 +482,7 @@ def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
     ):
         details = result.details if result is not None else None
         summaries = (
-            [call.details for call in details.calls]
+            [call.details for call in details.all_calls()]
             if isinstance(details, CodeModeExecutionResult)
             else [details]
         )

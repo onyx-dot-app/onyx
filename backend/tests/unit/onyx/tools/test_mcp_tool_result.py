@@ -511,14 +511,29 @@ def test_a_catastrophic_pattern_is_not_run(schema: dict[str, JsonValue]) -> None
     assert error is None
 
 
-def test_the_other_keywords_are_still_checked() -> None:
+def test_a_schema_with_a_pattern_is_not_checked() -> None:
+    # Treating a skipped pattern as satisfied would make both branches of
+    # oneOf match and reject this valid value.
+    result = MCPCallResult(content=[], structuredContent="apple")
+    schema: dict[str, JsonValue] = {
+        "oneOf": [
+            {"type": "string", "pattern": "^a"},
+            {"type": "string", "pattern": "^b"},
+        ]
+    }
+
+    assert output_schema_error(result, schema) is None
+
+
+def test_a_schema_without_a_pattern_is_checked() -> None:
     result = MCPCallResult(content=[], structuredContent={"id": "x", "n": "two"})
     schema: dict[str, JsonValue] = {
         "type": "object",
-        "properties": {"id": {"pattern": "^y$"}, "n": {"type": "integer"}},
+        "properties": {"id": {"format": "uuid"}, "n": {"type": "integer"}},
         "additionalProperties": False,
     }
 
+    # format is an annotation, so only n fails.
     assert output_schema_error(result, schema) == (
         "The structured content does not match the tool's output schema at n: "
         "'two' is not of type 'integer'"

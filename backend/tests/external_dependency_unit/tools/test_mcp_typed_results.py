@@ -7,7 +7,7 @@ import base64
 import json
 from collections.abc import Generator, Sequence
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import JsonValue
@@ -19,13 +19,17 @@ from onyx.chat.chat_utils import create_chat_session_from_request
 from onyx.db.chat import delete_chat_session
 from onyx.db.enums import IntegrationActionPolicyValue
 from onyx.db.file_record import get_filerecord_by_file_id_optional
-from onyx.db.models import IntegrationAction, Persona, User
+from onyx.db.models import IntegrationAction, Persona, ToolCall, User
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.model_response import Delta
 from onyx.server.query_and_chat.chat_backend import get_chat_session
 from onyx.server.query_and_chat.models import ChatSessionCreationRequest
 from onyx.server.query_and_chat.streaming_models import CustomToolDelta, Packet
 from onyx.tools.models import ToolResultFile
+from onyx.tools.tool_implementations.code_mode.models import (
+    CellClosing,
+    CodeModeExecutionResult,
+)
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_name import normalize_external_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
@@ -324,8 +328,12 @@ def test_a_program_gets_structured_content_of_any_json_type(
     )
 
 
+@pytest.mark.parametrize("in_closing", [False, True])
 def test_a_hard_deleted_chat_deletes_its_mcp_files(
-    db_session: Session, make_test_user: MakeTestUser, server_url: str
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    server_url: str,
+    in_closing: bool,
 ) -> None:
     user = make_test_user("typed-hard-delete")
     persona, namespace = _persona(db_session, user, server_url, ["media"])
@@ -371,6 +379,8 @@ def test_a_hard_deleted_chat_deletes_its_mcp_files(
     ]
     # Three media blocks for each of the two calls.
     assert len(file_ids) == 6
+    if in_closing:
+        _move_calls_to_the_closing_window(db_session, chat_session.id)
 
     delete_chat_session(user.id, chat_session.id, db_session, hard_delete=True)
 
@@ -380,3 +390,37 @@ def test_a_hard_deleted_chat_deletes_its_mcp_files(
         for file_id in file_ids
         if get_filerecord_by_file_id_optional(file_id, db_session) is not None
     ] == []
+
+
+def _move_calls_to_the_closing_window(
+    db_session: Session, chat_session_id: UUID
+) -> None:
+    """Saves the code mode call as one that ended after the cell's last
+    observation, in its closing record."""
+    (row,) = [
+        row
+        for row in db_session.query(ToolCall).filter(
+            ToolCall.chat_session_id == chat_session_id
+        )
+        if row.result is not None
+        and isinstance(row.result.details, CodeModeExecutionResult)
+    ]
+    result = row.result
+    if result is None or not isinstance(result.details, CodeModeExecutionResult):
+        raise AssertionError("Bug: the filter keeps only code mode results")
+    details = result.details
+    row.result = result.model_copy(
+        update={
+            "details": details.model_copy(
+                update={
+                    "calls": [],
+                    "closing": CellClosing(
+                        reason="response_ended",
+                        status="completed",
+                        calls=details.calls,
+                    ),
+                }
+            )
+        }
+    )
+    db_session.commit()
