@@ -22,6 +22,7 @@ from onyx.db.memory import (
     list_memory_files,
 )
 from onyx.db.models import Memory
+from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.models import (
     AssistantMessage,
@@ -62,6 +63,8 @@ MAX_CHAT_MESSAGES = 1_000
 # MEMORY.md always, then the most recently updated topic files up to this
 # size; the rest are listed by path.
 MAX_MEMORY_CHARS = 40_000
+# Room left in the model's input for the plan it writes back.
+DREAM_OUTPUT_TOKENS = 4_000
 DREAM_LLM_TIMEOUT_S = 180
 
 
@@ -69,8 +72,16 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + " …"
 
 
-def _chats_text(messages: list[OwnChatMessage]) -> str:
-    """The day's chats, newest kept when they are over MAX_CHAT_CHARS."""
+def _room_chars(llm: LLM) -> int:
+    """Characters of memory and chats that fit the model's input next to the
+    instructions and the answer. A small model gets less of each."""
+    tokens = llm.config.max_input_tokens - DREAM_OUTPUT_TOKENS
+    instructions = len(DREAMING_SYSTEM_PROMPT) + len(DREAMING_USER_PROMPT)
+    return max(0, tokens * APPROX_CHARS_PER_TOKEN - instructions)
+
+
+def _chats_text(messages: list[OwnChatMessage], max_chars: int) -> str:
+    """The day's chats, newest kept when they are over `max_chars`."""
     blocks: list[str] = []
     current: UUID | None = None
     for message in messages:
@@ -88,14 +99,14 @@ def _chats_text(messages: list[OwnChatMessage]) -> str:
     total = 0
     for block in reversed(blocks):
         total += len(block) + 1
-        if total > MAX_CHAT_CHARS:
+        if total > max_chars:
             break
         kept.append(block)
     return "\n".join(reversed(kept)).strip()
 
 
-def _memory_text(files: list[Memory]) -> str:
-    """The memory files the dream reads, within MAX_MEMORY_CHARS."""
+def _memory_text(files: list[Memory], max_chars: int) -> str:
+    """The memory files the dream reads, within `max_chars`."""
     ordered = sorted(
         files,
         key=lambda f: (f.path != MEMORY_INDEX_PATH, -f.updated_at.timestamp()),
@@ -105,7 +116,7 @@ def _memory_text(files: list[Memory]) -> str:
     total = 0
     for f in ordered:
         block = f"## {f.path}\n{f.memory_text}"
-        if f.path == MEMORY_INDEX_PATH or total + len(block) <= MAX_MEMORY_CHARS:
+        if f.path == MEMORY_INDEX_PATH or total + len(block) <= max_chars:
             shown.append(block)
             total += len(block)
         else:
@@ -231,7 +242,9 @@ def dream_user_memory(
         )
         memory_files = list(list_memory_files(user_id, db_session))
         read = {f.path: f.revision for f in memory_files}
-        memory = _memory_text(memory_files)
+        room = _room_chars(llm)
+        memory = _memory_text(memory_files, min(MAX_MEMORY_CHARS, room // 2))
+        chat_chars = min(MAX_CHAT_CHARS, room - len(memory))
     if not any(m.message_type == MessageType.USER for m in messages):
         return DreamResult()
 
@@ -246,7 +259,9 @@ def dream_user_memory(
             metadata={"user_id": str(user_id)},
             content_mode=TraceContentMode.METADATA_ONLY,
         ):
-            response = _invoke(llm, today, since, memory, messages)
+            response = _invoke(
+                llm, today, since, memory, _chats_text(messages, chat_chars)
+            )
     finally:
         CURRENT_USER_ID_CONTEXTVAR.reset(user_token)
     usage = response.usage
@@ -284,7 +299,7 @@ def _invoke(
     today: str,
     since: datetime,
     memory: str,
-    messages: list[OwnChatMessage],
+    chats: str,
 ) -> AssistantMessage:
     return llm.invoke(
         GenerationRequest(
@@ -299,7 +314,7 @@ def _invoke(
                         today=today,
                         since=f"{since:%Y-%m-%d %H:%M} UTC",
                         memory=memory,
-                        chats=_chats_text(messages),
+                        chats=chats,
                     )
                 ),
             ],

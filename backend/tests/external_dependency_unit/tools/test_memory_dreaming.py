@@ -30,6 +30,7 @@ MEMORY = (
 
 def _llm(operations: list[dict[str, str | list[str]]]) -> MagicMock:
     llm = MagicMock()
+    llm.config.max_input_tokens = 200_000
     llm.invoke.return_value.text = json.dumps({"operations": operations})
     llm.invoke.return_value.usage = None
     return llm
@@ -201,7 +202,7 @@ def test_no_recent_chat_means_no_model_call(user: User, db_session: Session) -> 
 def test_invalid_plan_changes_nothing(user: User, db_session: Session) -> None:
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
     create_chat(db_session, user.id, "I moved to Berlin.")
-    llm = MagicMock()
+    llm = _llm([])
     llm.invoke.return_value.text = "I could not decide."
     llm.invoke.return_value.usage = None
     result = dream_user_memory(user.id, llm)
@@ -337,3 +338,17 @@ def test_a_dream_skips_a_file_a_chat_changed_after_the_dream_read_it(
         "remove MEMORY.md: the file changed after the dream read it"
     ]
     assert memory_content(user.id, "MEMORY.md", db_session) == later
+
+
+def test_a_small_model_gets_the_newest_chats_that_fit(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    for i in range(40):
+        create_chat(db_session, user.id, f"Chat {i}: " + "words " * 300)
+    llm = _llm([])
+    llm.config.max_input_tokens = 12_000
+    dream_user_memory(user.id, llm)
+    prompt = llm.invoke.call_args.args[0].messages[1].content
+    assert len(prompt) < (12_000 - 4_000) * 4
+    assert "Chat 39:" in prompt and "Going to Singapore" in prompt

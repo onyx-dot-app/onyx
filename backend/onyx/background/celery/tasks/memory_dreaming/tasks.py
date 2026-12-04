@@ -115,19 +115,24 @@ def check_for_memory_dreaming(self: Task, *, tenant_id: str) -> None:
     """Queue a dream for each user who chatted in the last day, once a day."""
     if not _dreaming_enabled():
         return
-    if not get_cache_backend().set_if_absent(
-        _LAST_RUN_KEY, 1, ex=DREAM_RUN_INTERVAL_SECONDS
-    ):
+    cache = get_cache_backend()
+    if not cache.set_if_absent(_LAST_RUN_KEY, 1, ex=DREAM_RUN_INTERVAL_SECONDS):
         return
-    user_ids = _users_to_dream()
-    for user_id in user_ids:
-        self.app.send_task(
-            OnyxCeleryTask.DREAM_USER_MEMORY,
-            kwargs={"tenant_id": tenant_id, "user_id": str(user_id)},
-            queue=OnyxCeleryQueues.MEMORY_DREAMING,
-            priority=OnyxCeleryPriority.LOW,
-            expires=DREAM_TASK_EXPIRES,
-        )
+    try:
+        user_ids = _users_to_dream()
+        for user_id in user_ids:
+            self.app.send_task(
+                OnyxCeleryTask.DREAM_USER_MEMORY,
+                kwargs={"tenant_id": tenant_id, "user_id": str(user_id)},
+                queue=OnyxCeleryQueues.MEMORY_DREAMING,
+                priority=OnyxCeleryPriority.LOW,
+                expires=DREAM_TASK_EXPIRES,
+            )
+    except Exception:
+        # The next check retries the day. A user queued before the error can
+        # dream twice; the second dream reads the first's result.
+        cache.delete(_LAST_RUN_KEY)
+        raise
     logger.info("Dreaming: queued %s user(s)", len(user_ids))
 
 

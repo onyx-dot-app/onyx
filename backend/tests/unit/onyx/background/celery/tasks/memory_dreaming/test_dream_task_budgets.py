@@ -179,3 +179,19 @@ def test_the_lite_poller_dreams_off_its_own_thread(
     for thread in periodic_poller._DREAMING_THREADS:
         thread.join(5)
     assert len(calls) == 1
+
+
+def test_a_failed_queueing_lets_the_next_check_retry(
+    dream: MagicMock,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cache = MagicMock()
+    cache.set_if_absent.return_value = True
+    monkeypatch.setattr(f"{MODULE}.get_cache_backend", MagicMock(return_value=cache))
+    monkeypatch.setattr(
+        f"{MODULE}.users_with_recent_chats",
+        MagicMock(side_effect=RuntimeError("database down")),
+    )
+    with pytest.raises(RuntimeError):
+        tasks.check_for_memory_dreaming.run(tenant_id="public")  # ty: ignore[invalid-argument-type]
+    cache.delete.assert_called_once()
