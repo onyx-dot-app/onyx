@@ -5,7 +5,6 @@ This module provides a proper MCP client that follows the JSON-RPC 2.0 specifica
 and handles connection initialization, session management, and protocol communication.
 """
 
-import json
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager
 from enum import Enum
@@ -28,13 +27,12 @@ from mcp.shared._httpx_utils import McpHttpClientFactory
 from mcp.shared.exceptions import MCPError
 from mcp.types import (
     REQUEST_TIMEOUT,
-    AudioContent,
-    CallToolResult,
-    ImageContent,
+    CallToolRequest,
+    CallToolRequestParams,
     InitializeResult,
-    ListResourcesResult,
-    TextResourceContents,
+    PaginatedRequestParams,
 )
+from mcp.types import Tool as MCPLibTool
 from pydantic import BaseModel
 
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
@@ -42,7 +40,7 @@ from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
-from onyx.server.features.mcp.models import MCPToolListing
+from onyx.server.features.mcp.models import MCPCallResult, MCPToolListing
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
@@ -64,16 +62,6 @@ class MCPMessageType(str, Enum):
     REQUEST = "request"
     RESPONSE = "response"
     NOTIFICATION = "notification"
-
-
-class ContentBlockTypes(str, Enum):
-    """MCP content block types"""  # Unfortunstely these aren't exposed by the mcp library
-
-    TEXT = "text"
-    IMAGE = "image"
-    AUDIO = "audio"
-    RESOURCE = "resource"
-    RESOURCE_LINK = "resource_link"
 
 
 class MCPMessage(BaseModel):
@@ -330,49 +318,20 @@ async def call_mcp_client_function_async(
     return await run_client_function()
 
 
-def process_mcp_result(call_tool_result: CallToolResult) -> str:
-    """Flatten MCP CallToolResult->text (prefers text content blocks)."""
-    parts = []
-    media_notices: list[str] = []
-    for content_block in call_tool_result.content:
-        if content_block.type == ContentBlockTypes.TEXT.value:
-            parts.append(content_block.text or "")
-        if content_block.type == ContentBlockTypes.RESOURCE.value:
-            if isinstance(
-                content_block.resource,
-                TextResourceContents,
-            ):
-                parts.append(content_block.resource.text or "")
-            # TODO: handle blob resource content
-        if content_block.type == ContentBlockTypes.RESOURCE_LINK.value:
-            parts.append(
-                f"link: {content_block.uri} title: {content_block.title} description: {content_block.description}"
-            )
-        if isinstance(content_block, ImageContent | AudioContent):
-            media_notices.append(
-                f"[{content_block.type} omitted: {content_block.mime_type}]"
-            )
-
-    text = "\n\n".join(p for p in parts if p)
-    if text:
-        return text
-    if call_tool_result.structured_content is not None:
-        return json.dumps(call_tool_result.structured_content)
-    return "\n\n".join(media_notices)
-
-
 def _call_mcp_tool(
     tool_name: str, arguments: dict[str, Any]
-) -> MCPClientFunction[CallToolResult]:
-    async def call_tool(session: ClientSession) -> CallToolResult:
+) -> MCPClientFunction[MCPCallResult]:
+    async def call_tool(session: ClientSession) -> MCPCallResult:
         await session.initialize()
-        # python-sdk#3513: an unknown tool makes call_tool fetch tools/list to
-        # validate output. Onyx does not rely on that validation, so skip it.
-        session._tool_output_schemas[tool_name] = None
-        result = await session.call_tool(tool_name, arguments)
-        if not isinstance(result, CallToolResult):
-            raise RuntimeError(f"Bug: tools/call returned {type(result).__name__}")
-        return result
+        # Not `session.call_tool`: its output check fetches tools/list for a
+        # tool that this session did not list (python-sdk#3513), and Onyx
+        # checks the saved output schema itself.
+        return await session.send_request(
+            CallToolRequest(
+                params=CallToolRequestParams(name=tool_name, arguments=arguments)
+            ),
+            MCPCallResult,
+        )
 
     return call_tool
 
@@ -385,7 +344,7 @@ def call_mcp_tool(
     transport: MCPTransport = MCPTransport.STREAMABLE_HTTP,
     auth: OAuthClientProvider | None = None,
     cancellation: CancellationSignal | None = None,
-) -> CallToolResult:
+) -> MCPCallResult:
     """Call a tool until it completes or the caller cancels the request."""
     return _call_mcp_client_function_sync(
         _call_mcp_tool(tool_name, arguments),
@@ -417,21 +376,46 @@ async def initialize_mcp_client(
 MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
 
 
-async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
-    # 1) initialize
-    import time
+# A server that pages its tool list longer than this is broken or hostile.
+MAX_TOOL_LIST_PAGES = 100
 
-    t1 = time.time()
-    init_result = await session.initialize()  # sends JSON-RPC "initialize"
-    logger.info("Initialized with server: %s", init_result.server_info)
-    logger.info("Initialized with server time: %s", time.time() - t1)
-    # 2) tools/list
-    t2 = time.time()
-    tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
-    logger.info("Listed tools with server time: %s", time.time() - t2)
+
+class MCPToolListIncomplete(Exception):
+    """The server's tool list could not be read to its end."""
+
+
+async def _list_all_tools(session: ClientSession) -> list[MCPLibTool]:
+    """Every page of ``tools/list``. Raises instead of returning a partial
+    list, because a sync deletes the saved tools that the list leaves out."""
+    tools: list[MCPLibTool] = []
+    cursor: str | None = None
+    seen_cursors: set[str] = set()
+    for _ in range(MAX_TOOL_LIST_PAGES):
+        page = await session.list_tools(
+            params=PaginatedRequestParams(cursor=cursor) if cursor is not None else None
+        )
+        tools.extend(page.tools)
+        # Only an absent cursor ends the list: a cursor is opaque, and "" is
+        # one.
+        cursor = page.next_cursor
+        if cursor is None:
+            return tools
+        if cursor in seen_cursors:
+            raise MCPToolListIncomplete(
+                f"The server repeated the tool list cursor {cursor!r}."
+            )
+        seen_cursors.add(cursor)
+    raise MCPToolListIncomplete(
+        f"The server's tool list has more than {MAX_TOOL_LIST_PAGES} pages."
+    )
+
+
+async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
+    init_result = await session.initialize()
+    tools = await _list_all_tools(session)
     instructions = (init_result.instructions or "").strip()
     return MCPToolListing(
-        tools=tools_response.tools,
+        tools=tools,
         instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
     )
 
@@ -469,26 +453,3 @@ def discover_mcp_tools(
                 "MCP authentication failed (401 Unauthorized). Check your authentication settings and try again.",
             ) from error
         raise
-
-
-async def _discover_mcp_resources(session: ClientSession) -> ListResourcesResult:
-    return await session.list_resources()
-
-
-def discover_mcp_resources_sync(
-    server_url: str,
-    connection_headers: dict[str, str] | None = None,
-    transport: str = "streamable-http",
-    auth: OAuthClientProvider | None = None,
-) -> ListResourcesResult:
-    """
-    Synchronous wrapper for discovering MCP resources.
-    This is for compatibility with the existing codebase.
-    """
-    return _call_mcp_client_function_sync(
-        _discover_mcp_resources,
-        server_url,
-        connection_headers,
-        MCPTransport(transport),
-        auth,
-    )

@@ -33,7 +33,8 @@ export function flatFields(payload: JsonValue | undefined): ToolField[] | null {
 }
 
 /** An MCP tool's own output, taken out of the one-key object the backend
- * sends it in: `error` for a failed call, `tool_result` for any other. An API
+ * sends it in: `error` for a failed call, `tool_result` or
+ * `structured_content` for any other. An API
  * tool's response has no such object, so pass only an MCP tool's payload. */
 export function toolOutput(
   payload: JsonValue | undefined,
@@ -41,10 +42,19 @@ export function toolOutput(
 ): JsonValue | undefined {
   if (!isJsonObject(payload)) return payload;
   const keys = Object.keys(payload);
-  const envelope = failed ? "error" : "tool_result";
-  return keys.length === 1 && keys[0] === envelope
-    ? payload[envelope]
-    : payload;
+  const envelopes = failed ? ["error"] : ["tool_result", "structured_content"];
+  const [key] = keys;
+  if (keys.length !== 1 || key === undefined || !envelopes.includes(key))
+    return payload;
+  const value = payload[key];
+  // A structured null or blank string is a value, unlike no structured
+  // content: show it as its JSON so that it does not read as empty.
+  if (
+    key === "structured_content" &&
+    (value === null || (typeof value === "string" && value.trim() === ""))
+  )
+    return JSON.stringify(value);
+  return value;
 }
 
 /** Whether a payload shows nothing: no value, blank text, `{}` or `[]`. */
