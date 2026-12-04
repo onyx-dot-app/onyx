@@ -6,7 +6,7 @@ import {
   RenderOptions,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { SWRConfig } from "swr";
+import { SWRConfig, type SWRConfiguration } from "swr";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { NextIntlClientProvider } from "next-intl";
 import englishMessages from "@/i18n/messages/en.json";
@@ -23,7 +23,7 @@ export {
 
 interface AllProvidersProps {
   children: React.ReactNode;
-  swrConfig?: Record<string, any>;
+  swrConfig?: SWRConfiguration;
 }
 
 /**
@@ -59,7 +59,7 @@ function AllTheProviders({ children, swrConfig = {} }: AllProvidersProps) {
 }
 
 interface CustomRenderOptions extends Omit<RenderOptions, "wrapper"> {
-  swrConfig?: Record<string, any>;
+  swrConfig?: SWRConfiguration;
 }
 
 /**
@@ -96,7 +96,7 @@ const customRender = (
 };
 
 interface CustomRenderHookOptions<Props> extends RenderHookOptions<Props> {
-  swrConfig?: Record<string, any>;
+  swrConfig?: SWRConfiguration;
 }
 
 /**
