@@ -53,7 +53,12 @@
   can be read. A list method that the server does not have counts as empty.
   A read or prompt over 20 MB or 20 parts, and a listing over 20 MB or 1000
   items, is refused; names and descriptions count. The check runs after the
-  transport reads the answer.
+  transport reads the answer. Errors (`integrations/mcp_context.py:call_mcp_server`): a
+  block of Onyx's own SSRF guard is a 403 that names Onyx; a JSON-RPC
+  invalid-params error is a 400; method-not-found (no completions) and
+  resource-not-found are a 404; other server errors stay a 502. Untyped
+  blobs get a `.bin` name (`tools/tool_implementations/mcp/results.py:mcp_file_name`, shared with tool
+  results).
   Action policies do not apply: resources and prompts are not actions. The
   model has no tool to read a resource.
 - **An MCP server asks the user for input.** A 2026-07-28 tool can ask for a

@@ -5,12 +5,12 @@ A user reaches a server here when a chat of the agent could call its tools:
 the same access, sign-in and SSRF checks as a tool call. The server's content
 reaches the model as user content, never as instructions."""
 
-import posixpath
 from collections.abc import Callable
-from urllib.parse import urlparse
 
 from mcp.client.auth import OAuthClientProvider
 from mcp.types import (
+    INVALID_PARAMS,
+    METHOD_NOT_FOUND,
     AudioContent,
     BlobResourceContents,
     EmbeddedResource,
@@ -30,7 +30,6 @@ from onyx.db.integration import get_integration_by_id, get_mcp_server_for_integr
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.serving import ensure_filename_extension
 from onyx.integrations.access import agent_integration_ids_for_user
 from onyx.integrations.call_credentials import (
     mcp_oauth_provider,
@@ -59,11 +58,16 @@ from onyx.server.features.mcp.client import (
     complete_mcp_argument,
     get_mcp_prompt,
     has_auth_rejection_response,
+    http_status,
     is_unreachable_error,
+    jsonrpc_error,
     list_mcp_context,
     read_mcp_resource,
+    ssrf_block,
 )
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
+from onyx.server.security.models import ssrf_error_hint
+from onyx.tools.tool_implementations.mcp.results import mcp_file_name
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -125,6 +129,17 @@ def mcp_context_target(
         )
 
 
+# The JSON-RPC errors that describe the request, not a server failure.
+_JSONRPC_ERROR_CODES: dict[int, OnyxErrorCode] = {
+    # A missing argument; FastMCP also sends it for an unknown name.
+    INVALID_PARAMS: OnyxErrorCode.INVALID_INPUT,
+    # The server does not offer the method, such as completions.
+    METHOD_NOT_FOUND: OnyxErrorCode.NOT_FOUND,
+    # Resource not found, in the MCP specification.
+    -32002: OnyxErrorCode.NOT_FOUND,
+}
+
+
 def call_mcp_server[R](
     target: MCPContextTarget,
     call: Callable[[str, dict[str, str], MCPTransport, OAuthClientProvider | None], R],
@@ -156,13 +171,25 @@ def call_mcp_server[R](
                 f"{target.integration_name} refused the sign-in. Reconnect it in "
                 "Customize > Integrations.",
             ) from error
+        if (blocked := ssrf_block(error)) is not None:
+            raise OnyxError(
+                OnyxErrorCode.UNAUTHORIZED,
+                f"Onyx blocked the connection to {target.integration_name}: "
+                f"{blocked}{ssrf_error_hint(target.server_url, blocked)}",
+            ) from error
         if is_unreachable_error(error):
             raise OnyxError(
                 OnyxErrorCode.BAD_GATEWAY,
                 f"Onyx could not reach {target.integration_name}.",
             ) from error
+        server_error = jsonrpc_error(error)
+        code = (
+            _JSONRPC_ERROR_CODES.get(server_error.code)
+            if server_error is not None and http_status(error) is None
+            else None
+        )
         raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY,
+            code or OnyxErrorCode.BAD_GATEWAY,
             f"{target.integration_name} returned an error: {error}",
         ) from error
 
@@ -251,13 +278,6 @@ def template_variables(uri_template: str) -> list[MCPTemplateVariableView]:
     ]
 
 
-def _file_name(uri: str | None, mime_type: str, fallback: str) -> str:
-    """The last path segment of the URI, with an extension for the type."""
-    parsed = urlparse(uri or "")
-    base = posixpath.basename(parsed.path.rstrip("/")) or parsed.netloc
-    return ensure_filename_extension(base or fallback, mime_type)
-
-
 def _base64_size(data: str) -> int:
     return len(data) * 3 // 4
 
@@ -322,7 +342,7 @@ def read_resource(
             MCPResourceContentView(
                 uri=part.uri,
                 mime_type=part.mime_type,
-                file_name=_file_name(
+                file_name=mcp_file_name(
                     part.uri,
                     part.mime_type
                     or (
@@ -360,7 +380,7 @@ def get_prompt(
                 type="file",
                 data=block.data,
                 mime_type=block.mime_type,
-                file_name=_file_name(
+                file_name=mcp_file_name(
                     None, block.mime_type, f"{request.name}-{index + 1}"
                 ),
             )
@@ -371,7 +391,7 @@ def get_prompt(
                 type="file",
                 uri=resource.uri,
                 mime_type=resource.mime_type,
-                file_name=_file_name(
+                file_name=mcp_file_name(
                     resource.uri,
                     resource.mime_type
                     or (

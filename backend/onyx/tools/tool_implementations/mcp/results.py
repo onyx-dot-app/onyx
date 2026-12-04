@@ -30,7 +30,7 @@ from pydantic import JsonValue
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
-from onyx.file_store.serving import ensure_filename_extension
+from onyx.file_store.serving import ATTACHMENT_MEDIA_TYPE, ensure_filename_extension
 from onyx.file_store.utils import save_chat_output_file
 from onyx.server.features.mcp.models import MCPCallResult
 from onyx.tools.models import ToolResultFile
@@ -100,9 +100,19 @@ def _same_json(left: Any, right: Any) -> bool:
     return left == right
 
 
+def mcp_file_name(uri: str | None, mime_type: str, fallback: str) -> str:
+    """The last path segment of the URI, or ``fallback``, with an extension
+    for the type. Untyped bytes get ``.bin``, so the file is not nameless."""
+    parsed = urlparse(uri or "")
+    base = posixpath.basename(parsed.path.rstrip("/")) or parsed.netloc
+    name = ensure_filename_extension(base or fallback, mime_type)
+    if mime_type == ATTACHMENT_MEDIA_TYPE and not posixpath.splitext(name)[1]:
+        return f"{name}.bin"
+    return name
+
+
 def _file_name(tool_name: str, index: int, uri: str | None, mime_type: str) -> str:
-    base = posixpath.basename(urlparse(uri).path) if uri else ""
-    return ensure_filename_extension(base or f"{tool_name}-{index + 1}", mime_type)
+    return mcp_file_name(uri, mime_type, f"{tool_name}-{index + 1}")
 
 
 def _save_media(
