@@ -9281,9 +9281,9 @@
       },
       "providerCard": {
         "ariaLabel": "Sprachanbieter {provider}",
-        "description": {
-          "both": "Sprache zu Text und Text zu Sprache",
-          "stt": "Sprache zu Text"
+        "capabilities": {
+          "stt": "Sprache zu Text",
+          "tts": "Text zu Sprache"
         }
       }
     },

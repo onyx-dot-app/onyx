@@ -9281,9 +9281,9 @@
       },
       "providerCard": {
         "ariaLabel": "Provedor de voz {provider}",
-        "description": {
-          "both": "Fala para texto e texto para fala",
-          "stt": "Fala para texto"
+        "capabilities": {
+          "stt": "Fala para texto",
+          "tts": "Texto para fala"
         }
       }
     },
