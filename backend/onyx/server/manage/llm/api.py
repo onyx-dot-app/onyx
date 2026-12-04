@@ -522,7 +522,7 @@ def _validate_and_normalize_vertex_auth(
 
 @admin_router.get("/custom-provider-names")
 def fetch_custom_provider_names(
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
 ) -> list[CustomProviderOption]:
     """Returns the sorted list of LiteLLM provider names that can be used
     with the custom provider modal (i.e. everything that is not already
@@ -3038,7 +3038,7 @@ def _nebius_modality_supports_image(model: dict) -> bool:
 @admin_router.post("/nebius-tokenfactory/available-models")
 def get_nebius_tokenfactory_available_models(
     request: NebiusTokenfactoryModelsRequest,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> list[NebiusTokenfactoryFinalModelResponse]:
     """Fetch chat models from Nebius TokenFactory, with per-model context
@@ -3423,7 +3423,7 @@ def _get_portkey_models_response(api_base: str, api_key: str | None = None) -> d
 @admin_router.post("/portkey/available-models")
 def get_portkey_available_models(
     request: PortkeyModelsRequest,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> list[PortkeyFinalModelResponse]:
     """Fetch available models from a Portkey gateway's /v1/models endpoint."""
