@@ -6605,8 +6605,8 @@
           }
         },
         "target": {
-          "title": "Modèle de routage",
-          "description": "Gère le routage des modèles pour le mode Auto.",
+          "title": "Modèle de routage automatique",
+          "description": "Ajoute une option Auto au sélecteur de modèles qui choisit le modèle le plus adapté à chaque message.",
           "error": "Impossible de charger les modèles de routage.",
           "retry": "Réessayer",
           "missing": "Choisissez un modèle routeur pour permettre aux utilisateurs d'utiliser le mode de routage automatique."
@@ -13076,7 +13076,7 @@
         "tooltip": "La modification de ce paramètre n'est pas prise en charge pour ce modèle."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Modèle automatique",
         "description": "Choisit le meilleur modèle pour chaque message"
       }
     },

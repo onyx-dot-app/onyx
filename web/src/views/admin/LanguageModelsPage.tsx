@@ -63,6 +63,7 @@ const route = ADMIN_ROUTES.LLM_MODELS;
 
 export default function LanguageModelsPage() {
   const t = useTranslations("admin.languageModels");
+  const tModelSelector = useTranslations("chat.modelSelector");
   const adminRouteTitle = useAdminRouteTitle();
   const { mutate } = useSWRConfig();
   const settings = useSettings();
@@ -137,15 +138,17 @@ export default function LanguageModelsPage() {
   // Resolve the current default to a model_configuration_id for the select
   const defaultModelConfigId = useMemo(() => {
     if (!defaultText || !existingLlmProviders) return null;
-    const provider = existingLlmProviders.find(
-      (p) => p.id === defaultText.provider_id
-    );
+    // The router can be the chat default (Auto Model) while hidden from the
+    // paged listing, so it is looked up in the router list too.
+    const provider =
+      existingLlmProviders.find((p) => p.id === defaultText.provider_id) ??
+      routerProviders?.find((p) => p.id === defaultText.provider_id);
     return (
       provider?.model_configurations.find(
         (m) => m.name === defaultText.model_name
       )?.id ?? null
     );
-  }, [defaultText, existingLlmProviders]);
+  }, [defaultText, existingLlmProviders, routerProviders]);
 
   const chatProviders = (existingLlmProviders ?? []).filter(
     (provider) => providerPurpose(provider) === "chat"
@@ -292,7 +295,37 @@ export default function LanguageModelsPage() {
                         )
                       }
                       modelPaging={modelPaging}
+                      autoOption={
+                        routingEnabled &&
+                        routingTargetId !== null &&
+                        !routingTargetMissing
+                          ? {
+                              modelConfigurationId: routingTargetId,
+                              label: tModelSelector("autoItem.label"),
+                              description: tModelSelector(
+                                "autoItem.description"
+                              ),
+                            }
+                          : undefined
+                      }
                       onChange={(modelConfigurationId) => {
+                        // Auto Model: the router becomes the chat default.
+                        const router =
+                          modelConfigurationId === routingTargetId
+                            ? routerProviders?.find((p) =>
+                                p.model_configurations.some(
+                                  (mc) => mc.id === modelConfigurationId
+                                )
+                              )
+                            : undefined;
+                        const routerModel = router?.model_configurations.find(
+                          (mc) => mc.id === modelConfigurationId
+                        );
+                        if (router && routerModel) {
+                          return handleDefaultModelChange(
+                            `${router.id}:${routerModel.name}`
+                          );
+                        }
                         const opt = findLlmOptionById(
                           existingLlmProviders,
                           modelConfigurationId
