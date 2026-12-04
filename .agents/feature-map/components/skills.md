@@ -408,7 +408,7 @@ a sandbox gets. It combines visibility, enablement
 and the skill names (`_user_skill_selection`), bundle validity
 (`is_valid` of the version the user runs not false), the built-in app skills
 the user gets ([[#built-in-app-skill-rule]]) and built-in availability
-(`_built_in_skill_select`). Every user gets each available built-in. These inputs stay independent. A
+(`_built_in_skills`). Every user gets each available built-in. These inputs stay independent. A
 required skill still needs a valid bundle. No input checks an app connection.
 
 **Enablement.** `db/plugin_access.py:load_user_plugin_states` is the one rule
@@ -1369,8 +1369,8 @@ the app from the same rule
   frontmatter whose `name` does not match the directory. A built-in needs
   no row and no migration. Chat lists it only when
   its id is in `CHAT_BUILT_IN_SKILL_IDS`; copy `deep-research` for a
-  skill of instructions alone that needs no sandbox. An app built-in gets its
-  row when an admin connects the app ([[craft-external-apps]]).
+  skill of instructions alone that needs no sandbox. A user gets an app
+  built-in with an integration of that app ([[craft-external-apps]]).
 - `add-skill-mutation-route` **Add a skill mutation route.** Copy `share_current_user_skill` in
   `server/features/skill/api.py`: check access, apply the change, then
   commit once. Chat reads the new state on its next load.
