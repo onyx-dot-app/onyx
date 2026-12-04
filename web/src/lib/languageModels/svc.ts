@@ -547,7 +547,6 @@ export const fetchTrueFoundryModels = (
     params
   );
 
-/** Shared fetch for backend endpoints that return OpenAI-compatible model rows. */
 const fetchOpenAIShapedModels = async (
   endpoint: string,
   sourceName: string,

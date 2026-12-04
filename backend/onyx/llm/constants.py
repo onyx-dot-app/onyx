@@ -212,8 +212,6 @@ DYNAMIC_LLM_PROVIDERS: frozenset[str] = frozenset(
         LlmProviderNames.LM_STUDIO,
         LlmProviderNames.BIFROST,
         LlmProviderNames.OPENAI_COMPATIBLE,
-        # Keeps the stored `<account>/<model>` label, which the parser would
-        # collapse across accounts.
         LlmProviderNames.TRUEFOUNDRY,
     }
 )
@@ -223,8 +221,7 @@ DYNAMIC_LLM_PROVIDERS: frozenset[str] = frozenset(
 # authoritative and must never be second-guessed against LiteLLM's model map.
 # Nebius TokenFactory, Portkey, and Vercel AI Gateway do this without being
 # dynamic providers, so this is deliberately a superset of
-# DYNAMIC_LLM_PROVIDERS rather than a reuse. TrueFoundry stores no limit, so
-# membership is a no-op for it.
+# DYNAMIC_LLM_PROVIDERS rather than a reuse.
 SOURCE_API_CONTEXT_LIMIT_PROVIDERS: frozenset[str] = DYNAMIC_LLM_PROVIDERS | frozenset(
     {
         LlmProviderNames.NEBIUS_TOKENFACTORY,

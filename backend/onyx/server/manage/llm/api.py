@@ -3064,9 +3064,8 @@ def _catalog_backed_chat_models(
 ) -> list[OpenAICompatibleFinalModelResponse]:
     """Map an OpenAI-shaped `/models` listing to sorted chat model configs.
 
-    The listing names models but says nothing about what they can do, so image
-    and reasoning support come from the LiteLLM catalog. Syncs the result into
-    an existing provider when `provider_id` is given.
+    The listing has no capability flags, so image and reasoning support come
+    from the model catalog. Syncs into the provider when `provider_id` is given.
     """
     models = response_json.get("data", [])
     if not isinstance(models, list) or len(models) == 0:
@@ -3264,12 +3263,8 @@ def get_truefoundry_available_models(
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> list[OpenAICompatibleFinalModelResponse]:
-    """Fetch the models a TrueFoundry token can reach from the gateway's /models.
-
-    The listing lives on the bare base (no `/v1`) and carries no context
-    metadata, so the limit resolves from the LiteLLM catalog, or its fallback,
-    at read time.
-    """
+    """Fetch the models a TrueFoundry token can reach. The listing is on the
+    bare base, with no `/v1`."""
     api_key = _resolve_api_key(
         request.api_key, request.provider_id, request.api_base, db_session
     )

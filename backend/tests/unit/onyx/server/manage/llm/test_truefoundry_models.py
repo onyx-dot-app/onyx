@@ -1,9 +1,4 @@
-"""Tests for the TrueFoundry model fetcher.
-
-The gateway's /models listing lives on the bare base (no `/v1`). Ids pass
-through unchanged, non-chat ids are dropped, and capabilities come from the
-LiteLLM catalog since the listing carries no metadata.
-"""
+"""Tests for the TrueFoundry model fetcher."""
 
 from typing import cast
 from unittest.mock import patch

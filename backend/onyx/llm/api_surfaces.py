@@ -40,8 +40,7 @@ _STATIC_SURFACES: dict[str, LlmApiSurface] = {
     LlmProviderNames.TRUEFOUNDRY: LlmApiSurface.OPENAI_CHAT_COMPLETIONS,
 }
 
-# Gateways that mount the OpenAI routes on the bare base URL, so the `/v1`
-# coercion for OpenAI-compatible surfaces is skipped for them.
+# Gateways that serve the OpenAI routes on the bare base URL, with no `/v1` prefix.
 UNVERSIONED_BASE_PROVIDERS: frozenset[str] = frozenset({LlmProviderNames.TRUEFOUNDRY})
 
 # Admin-selected surfaces: {provider: (config_key, {stored value: surface}, default)}

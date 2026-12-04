@@ -1,10 +1,4 @@
-"""Unit tests for TrueFoundry routing in LitellmLLM.
-
-TrueFoundry mounts the OpenAI routes directly on its gateway base (the SaaS host
-or a self-hosted path), so the base must reach LiteLLM without the `/v1` suffix
-other OpenAI-compatible providers get, and the `<account>/<model>` id must go
-out as-is.
-"""
+"""Unit tests for TrueFoundry routing in LitellmLLM."""
 
 from unittest.mock import patch
 

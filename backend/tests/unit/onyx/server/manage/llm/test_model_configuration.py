@@ -677,10 +677,8 @@ def _make_model_config(
 
 
 class TestModelConfigurationViewTrueFoundry:
-    """TrueFoundry ids are `<account>/<model>`, so the stored label must survive
-    (the parser would collapse two accounts serving one model). A missing limit
-    stays unset in the view: the chat path resolves it from the catalog, and a
-    fabricated number would be echoed back by the edit form and frozen."""
+    """A fabricated limit would be echoed back by the edit form and frozen, so
+    a missing one must stay unset."""
 
     def test_stored_label_kept_and_missing_limit_stays_unset(self) -> None:
         mc = _make_model_config(
