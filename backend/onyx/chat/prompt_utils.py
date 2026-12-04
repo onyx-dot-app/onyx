@@ -100,6 +100,7 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -376,6 +377,7 @@ def calculate_reserved_tokens(
         PostgresTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
         MemoryTool.DESCRIPTION,
+        SearchChatsTool.description,
         *(
             tool.describe_in(sandbox.shell, str)
             for tool in with_browser_tools(sandbox.tools, browser=browser_tools)

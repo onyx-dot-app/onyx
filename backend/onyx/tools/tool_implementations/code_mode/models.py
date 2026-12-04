@@ -16,6 +16,7 @@ from onyx.tools.file_snapshot import SavedChatFile
 from onyx.tools.models import (
     CustomToolCallSummary,
     FileReadResult,
+    LegacyMemoryResult,
     LlmPythonExecutionResult,
     MemoryResult,
     ToolExecutionError,
@@ -38,6 +39,7 @@ CodeModeCallDetails = Annotated[
     | FileReadResult
     | LlmPythonExecutionResult
     | MemoryResult
+    | LegacyMemoryResult
     | ToolExecutionError
     | SandboxExecResult
     | ApplyPatchResult

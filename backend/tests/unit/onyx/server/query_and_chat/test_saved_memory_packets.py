@@ -1,9 +1,9 @@
 """Saved memory calls replay as the change they made."""
 
 import pytest
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter
 
-from onyx.db.models import ToolCall
+from onyx.db.models import StoredToolResult, ToolCall
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.session_loading import (
     _saved_memory_delta,
@@ -14,6 +14,8 @@ from onyx.server.query_and_chat.streaming_models import (
     MemoryToolStart,
     SectionEnd,
 )
+from onyx.tools.models import LegacyMemoryResult, MemoryResult
+from onyx.tools.tool_implementations.code_mode.models import CodeModeCallDetails
 
 
 def _call(arguments: dict[str, JsonValue], response: str) -> ToolCall:
@@ -81,4 +83,25 @@ def test_delta_packet_sits_between_start_and_end(
     assert objects[1:-1] == ([] if delta is None else [delta])
     assert all(
         packet.placement == Placement(turn_index=3, tab_index=1) for packet in packets
+    )
+
+
+def test_saved_details_replay_a_deleted_files_text() -> None:
+    """A delete's arguments name no text; the saved result keeps it."""
+    call = _call({"command": "delete", "path": "pets.md"}, "Deleted pets.md.")
+    call.result = StoredToolResult(
+        tool_call_id="call-1",
+        tool_name="memory",
+        content="Deleted pets.md.",
+        details=MemoryResult(command="delete", path="pets.md", removed="- Has a cat"),
+    )
+    assert _saved_memory_delta(call) == MemoryToolDelta(
+        command="delete", path="pets.md", removed="- Has a cat"
+    )
+
+
+def test_a_saved_program_with_a_call_of_the_earlier_memory_tool_loads() -> None:
+    saved = {"type": "memory_result", "memory_text": "Likes tea", "operation": "add"}
+    assert isinstance(
+        TypeAdapter(CodeModeCallDetails).validate_python(saved), LegacyMemoryResult
     )

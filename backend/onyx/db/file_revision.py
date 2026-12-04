@@ -6,6 +6,7 @@ serializes the writers of one file set, and supports undo.
 A writer takes `lock_file_set`, reads the current files, changes them, and
 calls `record_file_revision__no_commit` in the same transaction."""
 
+from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from uuid import UUID
@@ -99,22 +100,37 @@ def mark_undone__no_commit(revision: FileRevision) -> None:
     revision.undone_at = datetime.now(timezone.utc)
 
 
+class RevertConflict(Exception):
+    """A later change edited the lines that a change added."""
+
+
 def revert_lines(
     before: str | None, after: str | None, current: str | None
 ) -> str | None:
     """`current` with one change (`before` → `after`) taken back line by line,
     keeping every later change: lines the change added are removed, and lines
     it removed are put back after the line that preceded them. None means the
-    file should not exist."""
+    file should not exist. Raises RevertConflict when a later change removed
+    or replaced a line this change added, or deleted the file, since putting
+    the old lines back would revive what that change replaced."""
     old = before.splitlines() if before else []
     new = after.splitlines() if after else []
     result = current.splitlines() if current else []
-    for line in new:
-        if line not in old and line in result:
+    if current is None and after is not None:
+        raise RevertConflict
+    added = Counter(new) - Counter(old)
+    removed = Counter(old) - Counter(new)
+    if added - Counter(result):
+        raise RevertConflict
+    for line, count in added.items():
+        for _ in range(count):
             result.remove(line)
     for index, line in enumerate(old):
-        if line in new or line in result:
+        # Skip a line that is not this change's to put back, or that a later
+        # change already put back.
+        if removed[line] == 0 or result.count(line) >= old.count(line):
             continue
+        removed[line] -= 1
         position = 0
         for previous in reversed(old[:index]):
             if previous in result:

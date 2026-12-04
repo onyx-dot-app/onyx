@@ -70,7 +70,6 @@ from onyx.db.chat_response import read_suspended_response_replay
 from onyx.db.chat_subagents import load_chat_branch
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import record_mode_persists_content
-from onyx.db.memory import MEMORY_INDEX_PATH
 from onyx.db.models import User
 from onyx.deep_research.agent import DeepResearchFeature
 from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
@@ -1135,12 +1134,6 @@ def construct_chat_tools(
             user=user,
             llm=llm,
             enable_memory_tool=setup.enable_memory_tool,
-            # The prompt shows MEMORY.md only when memories are on.
-            memory_seen_revisions=(
-                {MEMORY_INDEX_PATH: (setup.user_memory_context.memory_index_revision)}
-                if setup.use_memories
-                else None
-            ),
             selection_llm_factory=partial(
                 get_search_selection_llm,
                 fallback=llm,

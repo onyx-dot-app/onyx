@@ -54,7 +54,12 @@ from onyx.server.query_and_chat.streaming_models import (
     SearchToolStart,
     SectionEnd,
 )
-from onyx.tools.models import CustomToolErrorInfo, GeneratedImage, MemoryCommand
+from onyx.tools.models import (
+    CustomToolErrorInfo,
+    GeneratedImage,
+    MemoryCommand,
+    MemoryResult,
+)
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
@@ -364,12 +369,22 @@ def create_fetch_packets(
 
 
 def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
-    """The step's change, rebuilt from the call's arguments. None for a failed
-    call. Calls saved before memory files carry a single `memory`."""
+    """The step's change: the saved result's details, else rebuilt from the
+    call's arguments. None for a failed call. Calls saved before memory files
+    carry a single `memory`."""
     args = tool_call.tool_call_arguments or {}
     failed = tool_call.result.is_error if tool_call.result else False
     if failed or tool_call.tool_call_response.startswith("Error:"):
         return None
+    details = tool_call.result.details if tool_call.result else None
+    if isinstance(details, MemoryResult):
+        return MemoryToolDelta(
+            command=details.command,
+            path=details.path,
+            removed=details.removed,
+            added=details.added,
+            query=details.query,
+        )
     legacy = args.get("memory")
     if isinstance(legacy, str):
         return MemoryToolDelta(command="append", path="MEMORY.md", added=legacy)
