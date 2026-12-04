@@ -7,6 +7,7 @@ import {
   Card,
   Dropdown,
   InputCheckbox,
+  InputTypeIn,
   type BadgeProps,
   type DropdownItem,
 } from "@opal/components";
@@ -17,6 +18,7 @@ import {
   CapabilityTags,
   type Capability,
 } from "@/lib/languageModels/capabilities";
+import { NoItems, NoResults } from "@/lib/common/components";
 
 // The Models section of a provider's setup/edit modal, shared by the LLM and
 // voice providers: a tinted card with a header, and a selectable row per model.
@@ -30,24 +32,64 @@ export interface ModelsCardProps {
   description: string;
   /** Beside the header, e.g. Select All. */
   actions?: React.ReactNode;
-  /** The rows, and anything around them such as a search field. */
+  /** The search field's text. The field always shows. */
+  query: string;
+  onQueryChange: (query: string) => void;
+  /** False when the provider has no models at all. */
+  hasModels: boolean;
+  /** False when the search or the filters hide every model. */
+  hasMatches: boolean;
+  /** Under "No models": how to get some. Defaults to the shared hint. */
+  emptyDescription?: string;
+  /** The rows, shown while some model matches. */
   children: React.ReactNode;
+  /** Below the rows, shown in every state, e.g. an add-a-model field. */
+  footer?: React.ReactNode;
 }
 
-/** A covered input group: the card adds the 0.5rem the modal body does not. */
+/**
+ * A covered input group: the card adds the 0.5rem the modal body does not.
+ * Its search and its empty states are the app's shared ones, so every
+ * provider modal reads the same.
+ */
 export function ModelsCard({
   title,
   description,
   actions,
+  query,
+  onQueryChange,
+  hasModels,
+  hasMatches,
+  emptyDescription,
   children,
+  footer,
 }: ModelsCardProps) {
+  const t = useTranslations("admin.languageModels.modals");
   return (
     <Card color="background-tint-00" border="none" padding={2}>
       <Section gap={2} alignItems="stretch">
         <InputHorizontal title={title} description={description} center>
           {actions}
         </InputHorizontal>
-        {children}
+        <InputTypeIn
+          icon="search"
+          clearButton
+          placeholder={t("models.search.placeholder")}
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+        />
+        {!hasModels ? (
+          <NoItems
+            item={t("models.item")}
+            description={emptyDescription ?? t("models.empty.description")}
+            fillPage={false}
+          />
+        ) : !hasMatches ? (
+          <NoResults item={t("models.item")} fillPage={false} />
+        ) : (
+          children
+        )}
+        {footer}
       </Section>
     </Card>
   );

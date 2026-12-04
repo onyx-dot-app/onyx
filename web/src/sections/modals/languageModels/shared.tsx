@@ -78,7 +78,6 @@ import {
 import SvgOnyxLogo from "@opal/logos/onyx-logo";
 import {
   Card,
-  EmptyMessageCard,
   ShadowDiv,
   useCreateModal,
   type BadgeProps,
@@ -575,7 +574,7 @@ function inherentOrder(models: ModelConfiguration[]): string[] {
 }
 
 /** Whether a model's id or display name contains the search text. */
-function matchesModelQuery(
+export function matchesModelQuery(
   query: string,
   name: string,
   displayName: string | null | undefined
@@ -993,6 +992,23 @@ export function ModelSelectionField({
     formikProps.setFieldValue("model_configurations", updated);
   }
 
+  const { order } = layout ?? sortedLayout(models);
+  const byName = new Map(models.map((m) => [m.name, m]));
+  const ordered = order.flatMap((name) => byName.get(name) ?? []);
+  // Models added since the last re-sort, e.g. a custom model.
+  const known = new Set(order);
+  const added = models.filter((m) => !known.has(m.name));
+  const shownModels = [...ordered, ...added].filter(
+    (m) =>
+      matchesModelQuery(query, m.name, resolveDisplayName(m)) &&
+      capabilityFilter.shows(modelRowCapabilities(m))
+  );
+  const shownImageModels = imageModels.filter(
+    (m) =>
+      matchesModelQuery(query, m.name, m.display_name) &&
+      capabilityFilter.shows(["image"])
+  );
+
   return (
     <>
       <ModelsCard
@@ -1014,135 +1030,95 @@ export function ModelSelectionField({
             {capabilityFilter.button}
           </Section>
         }
-      >
-        {hasAnyModel && (
-          <InputTypeIn
-            icon="search"
-            clearButton
-            placeholder={t("models.search.placeholder")}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        )}
-
-        {!hasAnyModel ? (
-          <EmptyMessageCard
-            title={emptyMessage ?? t("models.empty.title")}
-            padding={2}
-          />
-        ) : (
-          // The shadows span the card's full width; the rows keep the
-          // card's inset inside the scroll area.
-          <ShadowDiv
-            containerClassName="-mx-2"
-            className="max-h-[32rem] px-2"
-            variant={{ top: "shadow", bottom: "mask" }}
-          >
-            <Section gap={1} alignItems="stretch" height="auto">
-              {(() => {
-                const { order } = layout ?? sortedLayout(models);
-                const byName = new Map(models.map((m) => [m.name, m]));
-                const ordered = order.flatMap((name) => byName.get(name) ?? []);
-                // Models added since the last re-sort, e.g. a custom model.
-                const known = new Set(order);
-                const added = models.filter((m) => !known.has(m.name));
-                const shownModels = [...ordered, ...added].filter(
-                  (m) =>
-                    matchesModelQuery(query, m.name, resolveDisplayName(m)) &&
-                    capabilityFilter.shows(modelRowCapabilities(m))
-                );
-                const shownImageModels = imageModels.filter(
-                  (m) =>
-                    matchesModelQuery(query, m.name, m.display_name) &&
-                    capabilityFilter.shows(["image"])
-                );
-                return (
-                  <>
-                    {shownModels.map((model) => (
-                      <ModelRow
-                        key={model.name}
-                        model={model}
-                        onToggleVisibility={(visible) =>
-                          setVisibility(model.name, visible)
+        query={query}
+        onQueryChange={setQuery}
+        hasModels={hasAnyModel}
+        hasMatches={shownModels.length > 0 || shownImageModels.length > 0}
+        emptyDescription={emptyMessage}
+        footer={
+          <>
+            {onAddModel && (
+              <Section flexDirection="row" gap={2}>
+                <div className="flex-1">
+                  <InputTypeIn
+                    placeholder={t("models.addModelInput.placeholder")}
+                    value={newModelName}
+                    onChange={(e) => setNewModelName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && newModelName.trim()) {
+                        e.preventDefault();
+                        const trimmed = newModelName.trim();
+                        if (!models.some((m) => m.name === trimmed)) {
+                          addModel?.(trimmed);
+                          setNewModelName("");
                         }
-                        onRename={(value) =>
-                          setCustomDisplayName(model.name, value)
-                        }
-                        onSettingsChange={(patch) =>
-                          setModelSettings(model.name, patch)
-                        }
-                        defaultRoles={rolesOf(model.name, false)}
-                      />
-                    ))}
-                    <ImageModelRows models={shownImageModels} />
-                    {shownModels.length === 0 &&
-                      shownImageModels.length === 0 && (
-                        <EmptyMessageCard
-                          title={t("models.search.empty")}
-                          padding={2}
-                        />
-                      )}
-                  </>
-                );
-              })()}
-            </Section>
-          </ShadowDiv>
-        )}
-
-        {onAddModel && (
-          <Section flexDirection="row" gap={2}>
-            <div className="flex-1">
-              <InputTypeIn
-                placeholder={t("models.addModelInput.placeholder")}
-                value={newModelName}
-                onChange={(e) => setNewModelName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && newModelName.trim()) {
-                    e.preventDefault();
+                      }
+                    }}
+                  />
+                </div>
+                <Button
+                  prominence="secondary"
+                  icon={SvgPlusCircle}
+                  type="button"
+                  disabled={
+                    !newModelName.trim() ||
+                    models.some((m) => m.name === newModelName.trim())
+                  }
+                  onClick={() => {
                     const trimmed = newModelName.trim();
-                    if (!models.some((m) => m.name === trimmed)) {
+                    if (trimmed && !models.some((m) => m.name === trimmed)) {
                       addModel?.(trimmed);
                       setNewModelName("");
                     }
-                  }
-                }}
-              />
-            </div>
-            <Button
-              prominence="secondary"
-              icon={SvgPlusCircle}
-              type="button"
-              disabled={
-                !newModelName.trim() ||
-                models.some((m) => m.name === newModelName.trim())
-              }
-              onClick={() => {
-                const trimmed = newModelName.trim();
-                if (trimmed && !models.some((m) => m.name === trimmed)) {
-                  addModel?.(trimmed);
-                  setNewModelName("");
-                }
-              }}
-            >
-              {t("models.addModelButton.label")}
-            </Button>
-          </Section>
-        )}
+                  }}
+                >
+                  {t("models.addModelButton.label")}
+                </Button>
+              </Section>
+            )}
 
-        {shouldShowAutoUpdateToggle && (
-          <InputHorizontal
-            title={t("models.autoUpdate.title")}
-            description={t("models.autoUpdate.description")}
-            withLabel
-          >
-            <InputSwitch
-              checked={formikProps.values.is_auto_mode}
-              onCheckedChange={(checked) =>
-                formikProps.setFieldValue("is_auto_mode", checked)
-              }
-            />
-          </InputHorizontal>
-        )}
+            {shouldShowAutoUpdateToggle && (
+              <InputHorizontal
+                title={t("models.autoUpdate.title")}
+                description={t("models.autoUpdate.description")}
+                withLabel
+              >
+                <InputSwitch
+                  checked={formikProps.values.is_auto_mode}
+                  onCheckedChange={(checked) =>
+                    formikProps.setFieldValue("is_auto_mode", checked)
+                  }
+                />
+              </InputHorizontal>
+            )}
+          </>
+        }
+      >
+        {/* The shadows span the card's full width; the rows keep the card's
+            inset inside the scroll area. */}
+        <ShadowDiv
+          containerClassName="-mx-2"
+          className="max-h-[32rem] px-2"
+          variant={{ top: "shadow", bottom: "mask" }}
+        >
+          <Section gap={1} alignItems="stretch" height="auto">
+            {shownModels.map((model) => (
+              <ModelRow
+                key={model.name}
+                model={model}
+                onToggleVisibility={(visible) =>
+                  setVisibility(model.name, visible)
+                }
+                onRename={(value) => setCustomDisplayName(model.name, value)}
+                onSettingsChange={(patch) =>
+                  setModelSettings(model.name, patch)
+                }
+                defaultRoles={rolesOf(model.name, false)}
+              />
+            ))}
+            <ImageModelRows models={shownImageModels} />
+          </Section>
+        </ShadowDiv>
       </ModelsCard>
     </>
   );

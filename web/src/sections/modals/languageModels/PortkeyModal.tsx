@@ -190,7 +190,7 @@ function PortkeyModalInternals({
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
         onRefetch={isFetchDisabled ? undefined : handleFetchModels}
-        emptyMessage={t("portkey.models.empty.title")}
+        emptyMessage={t("portkey.models.empty.description")}
       />
 
       {!isOnboarding && (

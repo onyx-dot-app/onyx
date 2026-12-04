@@ -5,7 +5,7 @@ import { Form, Formik, useFormikContext } from "formik";
 import { useTranslations } from "next-intl";
 import * as Yup from "yup";
 import { markdown } from "@opal/utils";
-import { Button, Modal, Text } from "@opal/components";
+import { Button, Modal } from "@opal/components";
 import { InputDivider, Section, toast } from "@opal/layouts";
 import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
 import {
@@ -27,6 +27,7 @@ import type {
 import {
   APIBaseField,
   APIKeyField,
+  matchesModelQuery,
   DisplayNameField,
   RefetchButton,
 } from "@/sections/modals/languageModels/shared";
@@ -102,6 +103,10 @@ function DecisionProviderFields({
 }) {
   const t = useTranslations("admin.languageModels.modals");
   const tDecision = useTranslations("admin.decisionModels");
+  const [query, setQuery] = useState("");
+  const shownModels = models.filter((model) =>
+    matchesModelQuery(query, model.name, model.effectiveDisplayName)
+  );
   // A decision row's models serve only decisions.
   const decisionBadge = useCapabilityBadge("decision");
   const { values, setFieldValue, isSubmitting, dirty, isValid } =
@@ -195,14 +200,13 @@ function DecisionProviderFields({
                     )}
                 </Section>
               }
+              query={query}
+              onQueryChange={setQuery}
+              hasModels={models.length > 0}
+              hasMatches={shownModels.length > 0}
             >
-              {models.length === 0 && (
-                <Text font="secondary-body" color="text-03">
-                  {t("models.empty.title")}
-                </Text>
-              )}
               <Section gap={1} alignItems="stretch" height="auto">
-                {models.map((model) => {
+                {shownModels.map((model) => {
                   const title = model.effectiveDisplayName || model.name;
                   return (
                     <SelectableModelRow
