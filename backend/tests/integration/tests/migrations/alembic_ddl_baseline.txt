@@ -955,13 +955,3 @@ op.alter_column('user_usage', 'cost_cents',
            existing_type=sa.NUMERIC(precision=18, scale=6),
            server_default=None,
            existing_nullable=False)
-
-op.alter_column('voice_provider', 'is_default_stt',
-           existing_type=sa.BOOLEAN(),
-           server_default=None,
-           existing_nullable=False)
-
-op.alter_column('voice_provider', 'is_default_tts',
-           existing_type=sa.BOOLEAN(),
-           server_default=None,
-           existing_nullable=False)
