@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { SvgSlash } from "@opal/icons";
 import { useSWRConfig } from "swr";
 import { InputHorizontal, toast } from "@opal/layouts";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
@@ -9,6 +10,7 @@ import {
   useAdminLanguageModelsWithImageModels,
 } from "@/lib/languageModels/hooks";
 import { updateDefaults } from "@/lib/languageModels/svc";
+import { hasModelCapability } from "@/lib/languageModels/options";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { choiceToDefault } from "@/sections/modals/languageModels/defaults";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
@@ -35,6 +37,15 @@ export function DefaultVoiceModelSetting({
   const { llmProviders, error } = useAdminLanguageModelsWithImageModels();
   const current = role === "stt" ? defaultStt : defaultTts;
   const providers = llmProviders ?? [];
+  // Nothing set up for this direction: disabled, like its section. Not
+  // while loading.
+  const noModels =
+    llmProviders !== undefined &&
+    !providers.some((provider) =>
+      provider.model_configurations.some(
+        (model) => model.is_visible && hasModelCapability(model, [role])
+      )
+    );
   const value =
     (current &&
       providers
@@ -74,8 +85,9 @@ export function DefaultVoiceModelSetting({
         providers={providers}
         value={value}
         onChange={(modelConfigurationId) => handleChange(modelConfigurationId)}
-        globalDefault={{ label: t(`${role}.noDefault.label`) }}
+        globalDefault={{ icon: SvgSlash, label: t(`${role}.noDefault.label`) }}
         isError={error ? true : undefined}
+        disabled={noModels}
       />
     </InputHorizontal>
   );

@@ -6598,10 +6598,11 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "Auto-Modus",
-          "description": "Fügt der Modellauswahl eine Auto-Option hinzu, die für jede Nachricht das am besten passende Modell wählt.",
           "noRoutersTooltip": "Keine Router-Modelle gefunden. Aktivieren Sie zuerst ein Router-Modell bei einem Gateway-Anbieter.",
-          "noRoutersError": "Keine Router-Modelle gefunden, daher können Nutzer Auto nicht auswählen. Aktivieren Sie ein Router-Modell bei einem Gateway-Anbieter."
+          "noRoutersError": "Keine Router-Modelle gefunden, daher können Nutzer Auto nicht auswählen. Aktivieren Sie ein Router-Modell bei einem Gateway-Anbieter.",
+          "disable": {
+            "label": "Automatikmodus deaktivieren"
+          }
         },
         "target": {
           "title": "Router-Modell",
@@ -6635,8 +6636,7 @@
           "description": "Wird zum Erstellen von Bildern in Sitzungen verwendet.",
           "error": "Das Standard-Bildmodell konnte nicht geändert werden",
           "noDefault": {
-            "label": "Kein Standard",
-            "description": "(Bildgenerierung deaktivieren)"
+            "label": "Bildgenerierung deaktivieren"
           }
         }
       },
@@ -9168,14 +9168,14 @@
         "stt": {
           "description": "Wandelt Sprache in Chats in Text um.",
           "noDefault": {
-            "label": "Kein Standard"
+            "label": "Sprache zu Text deaktivieren"
           },
           "title": "Sprache-zu-Text-Modell"
         },
         "tts": {
           "description": "Liest Chat-Antworten laut vor.",
           "noDefault": {
-            "label": "Kein Standard"
+            "label": "Text zu Sprache deaktivieren"
           },
           "title": "Text-zu-Sprache-Modell"
         }

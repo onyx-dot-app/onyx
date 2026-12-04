@@ -6598,10 +6598,11 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "自动模式",
-          "description": "在模型选择器中添加 Auto 项，为每条消息选择最合适的模型。",
           "noRoutersTooltip": "未找到路由器模型。请先在网关提供商上启用一个路由器模型。",
-          "noRoutersError": "未找到路由模型，因此用户无法选择 Auto。请在网关提供商上启用路由模型。"
+          "noRoutersError": "未找到路由模型，因此用户无法选择 Auto。请在网关提供商上启用路由模型。",
+          "disable": {
+            "label": "停用自动模式"
+          }
         },
         "target": {
           "title": "路由器模型",
@@ -6635,8 +6636,7 @@
           "description": "用于在会话中生成图像。",
           "error": "无法更改默认图像模型",
           "noDefault": {
-            "label": "无默认",
-            "description": "（禁用图像生成）"
+            "label": "停用图像生成"
           }
         }
       },
@@ -9168,14 +9168,14 @@
         "stt": {
           "description": "在聊天中将语音转写为文本。",
           "noDefault": {
-            "label": "无默认"
+            "label": "停用语音转文本"
           },
           "title": "语音转文本模型"
         },
         "tts": {
           "description": "朗读聊天回复。",
           "noDefault": {
-            "label": "无默认"
+            "label": "停用文本转语音"
           },
           "title": "文本转语音模型"
         }
