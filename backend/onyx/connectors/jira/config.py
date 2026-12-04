@@ -71,8 +71,9 @@ class JiraConnectorConfig(JiraCredentialBinding, ConnectorConfig):
 def jira_planning_rule(
     old: JiraConnectorConfig, new: JiraConnectorConfig
 ) -> ConnectorChangeOverride | None:
+    """Ignore project_key changes when both configs set a non-blank JQL query."""
     # The connector ignores the project key while a JQL query is set.
-    if old.jql_query and new.jql_query:
+    if (old.jql_query or "").strip() and (new.jql_query or "").strip():
         return ConnectorChangeOverride(
             scope_directions={_PROJECT_KEY: ScopeDirection.NONE}
         )
