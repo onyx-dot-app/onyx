@@ -88,6 +88,17 @@ def _rename(
             ),
             {"target_id": target.id, "old_id": row.id},
         )
+        # The target keeps its own cost override; otherwise it takes the old
+        # row's, which the delete below would cascade away.
+        bind.execute(
+            sa.text(
+                "UPDATE model_cost_override SET model_configuration_id = :target_id "
+                "WHERE model_configuration_id = :old_id AND NOT EXISTS ("
+                "SELECT 1 FROM model_cost_override AS o "
+                "WHERE o.model_configuration_id = :target_id)"
+            ),
+            {"target_id": target.id, "old_id": row.id},
+        )
         bind.execute(
             sa.text(
                 "UPDATE model_configuration SET is_visible = :visible WHERE id = :id"

@@ -43,7 +43,7 @@ class TestFetchDefaultProviders:
         model.llm_provider = provider
         mock_db_session.scalar.return_value = model
 
-        result = fetch(mock_db_session)
+        result = fetch(mock_db_session, MagicMock())
 
         assert result is not None
         assert result.provider is provider
@@ -58,7 +58,7 @@ class TestFetchDefaultProviders:
     ) -> None:
         mock_db_session.scalar.return_value = None
 
-        assert fetch(mock_db_session) is None
+        assert fetch(mock_db_session, MagicMock()) is None
 
 
 class TestBuildTransientVoiceProvider:

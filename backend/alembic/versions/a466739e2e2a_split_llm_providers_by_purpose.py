@@ -213,15 +213,6 @@ def _split_provider(bind: Connection, provider: Any) -> None:
     }
     row_sections: set[str] = set().union(*sections_by_model.values())
     main = _main_section(provider, row_sections)
-    bind.execute(
-        sa.text(
-            "UPDATE llm_provider SET purpose = :main, voice_config = "
-            "CASE WHEN :main = 'VOICE' THEN voice_config END, is_auto_mode = "
-            "CASE WHEN :main = 'CHAT' THEN is_auto_mode ELSE false END "
-            "WHERE id = :id"
-        ),
-        {"main": main, "id": provider.id},
-    )
     for section in SECTION_ORDER:
         if section == main or section not in row_sections:
             continue
@@ -239,6 +230,17 @@ def _split_provider(bind: Connection, provider: Any) -> None:
                 )
             else:
                 _copy_model(bind, model_id, new_id, section)
+    # After the section rows: they copy this row's settings, such as
+    # voice_config, which the main row then drops when it is not VOICE.
+    bind.execute(
+        sa.text(
+            "UPDATE llm_provider SET purpose = :main, voice_config = "
+            "CASE WHEN :main = 'VOICE' THEN voice_config END, is_auto_mode = "
+            "CASE WHEN :main = 'CHAT' THEN is_auto_mode ELSE false END "
+            "WHERE id = :id"
+        ),
+        {"main": main, "id": provider.id},
+    )
 
 
 def upgrade() -> None:
