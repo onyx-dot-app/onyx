@@ -134,6 +134,8 @@ export interface BaseLLMFormValues {
   id?: number;
   name?: string;
   api_key?: string;
+  /** Zoom's second credential; the stored one shows as a placeholder. */
+  api_secret?: string;
   api_base?: string;
   /** Model name used for the test request — automatically derived. */
   test_model_name?: string;

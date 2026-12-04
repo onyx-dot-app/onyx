@@ -58,7 +58,10 @@ import {
   type ModelSettingsPatch,
 } from "@/sections/modals/languageModels/ModelSettingsPopover";
 import { getProvider } from "@/lib/languageModels/utils";
-import { useModelDisplayName } from "@/lib/languageModels/hooks";
+import {
+  useModelDisplayName,
+  useWellKnownLLMProvider,
+} from "@/lib/languageModels/hooks";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import {
   SvgArrowExchange,
@@ -630,6 +633,8 @@ function ModelRow({
   const decisionBadge = useCapabilityBadge("decision");
   const visionBadge = useCapabilityBadge("vision");
   const chatBadge = useCapabilityBadge("chat");
+  const sttBadge = useCapabilityBadge("stt");
+  const ttsBadge = useCapabilityBadge("tts");
   const modelTypeBadges: BadgeProps[] = [
     ...(model.supports_chat !== false ? [chatBadge] : []),
     ...(model.supports_image_input ? [visionBadge] : []),
@@ -645,6 +650,8 @@ function ModelRow({
           },
         ]
       : []),
+    ...(model.supports_stt ? [sttBadge] : []),
+    ...(model.supports_tts ? [ttsBadge] : []),
   ];
   const roleBadges = useDefaultRoleBadges(defaultRoles);
   return (
@@ -890,7 +897,12 @@ export function ModelSelectionField({
     });
 
   useEffect(() => {
-    const testModel = models.find((model) => model.is_visible)?.name;
+    // A chat model tests the connection best; a provider with none tests
+    // with its first selected model (decision or voice).
+    const selected = models.filter((model) => model.is_visible);
+    const testModel = (
+      selected.find((model) => model.supports_chat !== false) ?? selected[0]
+    )?.name;
     if (testModel !== formikProps.values.test_model_name) {
       formikProps.setFieldValue("test_model_name", testModel);
     }
@@ -1129,6 +1141,11 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   } | null>(null);
   const [choices, setChoices] = useState<DefaultChoices>({});
   const [isConfirming, setIsConfirming] = useState(false);
+  // The form starts from the saved models merged with the provider's known
+  // ones, so an edit waits for the known list: a model added to the catalog
+  // later (e.g. a voice model) must be in the form when it mounts.
+  const { isLoading: knownModelsLoading } =
+    useWellKnownLLMProvider(providerName);
 
   const stagedImageChanges = pending?.values.image_model_changes ?? {};
   const disconnecting = new Set(
@@ -1213,6 +1230,8 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
       setPending(null);
     }
   }
+
+  if (llmProvider && knownModelsLoading) return null;
 
   return (
     <Formik

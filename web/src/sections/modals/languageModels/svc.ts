@@ -153,6 +153,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   const {
     test_model_name,
     api_key,
+    api_secret,
     name: rawName,
     image_model_changes: imageModelChanges,
     default_changes: defaultChanges,
@@ -190,6 +191,12 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     !!existingLlmProvider &&
     api_key === (initialValues.api_key as string | undefined);
   const apiKeyForRequest = apiKeyUnchanged ? undefined : api_key;
+  // A second credential (Zoom) follows the same rules as the key. Providers
+  // without one leave it out.
+  const apiSecretUnchanged =
+    api_secret === undefined ||
+    (!!existingLlmProvider && api_secret === initialValues.api_secret);
+  const apiSecretForRequest = apiSecretUnchanged ? undefined : api_secret;
 
   const finalValues = {
     ...rest,
@@ -197,6 +204,10 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     api_base: normalizedApiBase,
     api_key: apiKeyForRequest,
     api_key_changed: apiKeyForRequest !== undefined,
+    ...(api_secret !== undefined && {
+      api_secret: apiSecretForRequest,
+      api_secret_changed: apiSecretForRequest !== undefined,
+    }),
     custom_config_changed: customConfigChanged,
   };
 
@@ -204,7 +215,9 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   // A provider kept only for image models has no chat model to test with.
   if (
     testModelName !== "" &&
-    (!existingLlmProvider || apiKeyForRequest !== undefined) &&
+    (!existingLlmProvider ||
+      apiKeyForRequest !== undefined ||
+      apiSecretForRequest !== undefined) &&
     !isEqual(finalValues, initialValues)
   ) {
     setStatus({ isTesting: true });

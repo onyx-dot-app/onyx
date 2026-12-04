@@ -5,7 +5,10 @@ import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { useAdminLanguageModels } from "@/lib/languageModels/hooks";
+import {
+  useAdminLanguageModels,
+  useAdminLanguageModelsWithImageModels,
+} from "@/lib/languageModels/hooks";
 import { DropdownLoader } from "@opal/loaders";
 import {
   Content,
@@ -36,8 +39,6 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import { LLMProviderView } from "@/lib/languageModels/types";
 import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
-import { useUser } from "@/providers/UserProvider";
-import { useVoiceProviders } from "@/lib/voice/hooks";
 import { DefaultVoiceModelSetting } from "@/lib/voice/components";
 import {
   ChatNamingModelSetting,
@@ -83,14 +84,19 @@ export default function LanguageModelsPage() {
     modelPaging,
   } = useAdminLanguageModels();
   const { configs: imageConfigs } = useImageGenerationConfigs();
-  // Voice providers need full admin access; others see the section disabled.
-  const { isAdmin } = useUser();
-  const tVoice = useTranslations("admin.voice");
-  const { providers: voiceProviders, isLoading: voiceLoading } =
-    useVoiceProviders(isAdmin);
-  // While loading, the section stays enabled rather than flash disabled.
+  // Voice models can sit past the paged listing's page, so the voice
+  // section reads the full listing. While loading, it stays enabled rather
+  // than flash disabled.
+  const { llmProviders: allLlmProviders } =
+    useAdminLanguageModelsWithImageModels();
   const hasVoiceModels =
-    voiceLoading || voiceProviders.some((p) => !!p.api_key);
+    allLlmProviders === undefined ||
+    allLlmProviders.some((provider) =>
+      provider.model_configurations.some(
+        (model) =>
+          model.is_visible && (model.supports_stt || model.supports_tts)
+      )
+    );
   // While loading, the sections stay enabled rather than flash disabled.
   const hasImageModels = imageConfigs?.length !== 0;
 
@@ -145,9 +151,10 @@ export default function LanguageModelsPage() {
     );
   }, [defaultText, existingLlmProviders]);
 
-  const chatProviders = (existingLlmProviders ?? []).filter(
-    (provider) => !getProvider(provider.provider).decisionOnly
-  );
+  const chatProviders = (existingLlmProviders ?? []).filter((provider) => {
+    const entry = getProvider(provider.provider);
+    return !entry.decisionOnly && !entry.voiceOnly;
+  });
   const hasProviders = chatProviders.length > 0;
 
   async function handleDefaultModelChange(compositeValue: string) {
@@ -511,18 +518,14 @@ export default function LanguageModelsPage() {
               title={t("sections.voice.title")}
             />
             <Disabled
-              disabled={!isAdmin || !hasVoiceModels}
-              tooltip={
-                !isAdmin
-                  ? tVoice("adminOnlyTooltip")
-                  : t("sections.voice.empty")
-              }
+              disabled={!hasVoiceModels}
+              tooltip={t("sections.voice.empty")}
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>
                 <Section alignItems="stretch">
-                  <DefaultVoiceModelSetting mode="stt" enabled={isAdmin} />
-                  <DefaultVoiceModelSetting mode="tts" enabled={isAdmin} />
+                  <DefaultVoiceModelSetting direction="stt" />
+                  <DefaultVoiceModelSetting direction="tts" />
                 </Section>
               </Card>
             </Disabled>

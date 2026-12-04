@@ -332,13 +332,8 @@
         "description": "Verbinden Sie einen Anbieter oder verwalten Sie seine Entscheidungsmodelle.",
         "connect": "Verbinden"
       },
-      "loadFailed": "Entscheidungsmodelle konnten nicht geladen werden.",
       "zoom": {
-        "title": "Zoom AI Services verbinden",
-        "description": "Verwenden Sie eine Verbindung für Zoom Scribe und Zoom AI Decisions. Änderungen gelten für beide.",
-        "connection": "Zoom-Verbindung",
-        "selectConnection": "Zoom-Verbindung auswählen",
-        "removeDescription": "Dies entfernt die gemeinsame Zoom-Verbindung aus Sprache und Entscheidungsmodellen."
+        "description": "Verwenden Sie eine Verbindung für Zoom Scribe und Zoom AI Decisions. Änderungen gelten für beide."
       }
     },
     "addConnector": {
@@ -6660,6 +6655,12 @@
           },
           "imageProcessing": {
             "lost": "Kein anderes Vision-Modell ist ausgewählt. Die Bildbeschreibung wird deaktiviert."
+          },
+          "stt": {
+            "lost": "Kein anderes Sprache-zu-Text-Modell ist ausgewählt. Das Diktieren wird ausgeschaltet."
+          },
+          "tts": {
+            "lost": "Kein anderes Text-zu-Sprache-Modell ist ausgewählt. Das Vorlesen wird ausgeschaltet."
           }
         }
       },
@@ -9130,86 +9131,12 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "**{label}**-Modelle werden nicht mehr für Sprache-zu-Text oder Text-zu-Sprache verwendet, und der Anbieter ist nicht mehr Ihr Standard. Der Sitzungsverlauf bleibt erhalten."
-        },
-        "connectAnother": {
-          "description": "Verbinden Sie einen anderen Anbieter, um die Sprachfunktionen weiterhin zu verwenden."
-        },
-        "disconnectError": {
-          "message": "Der Anbieter konnte nicht getrennt werden."
-        },
-        "disconnectSuccess": {
-          "message": "{label} getrennt"
-        },
-        "header": {
-          "description": "Dadurch werden die gespeicherten Anmeldedaten für diesen Anbieter entfernt.",
-          "title": "{label} trennen"
-        },
-        "submitButton": {
-          "label": "Trennen"
-        }
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Sprache zu Text in Microsoft Foundry Tools."
-        },
-        "azureSpeechTts": {
-          "subtitle": "Text zu Sprache in Microsoft Foundry Tools."
-        },
-        "elevenlabsStt": {
-          "subtitle": "ElevenLabs Speech to Text API."
-        },
-        "elevenlabsTts": {
-          "subtitle": "ElevenLabs Text to Speech API."
-        },
-        "zoomScribe": {
-          "subtitle": "Zoom Scribe Echtzeit-Sprache-zu-Text-API."
-        },
-        "tts1": {
-          "subtitle": "Auf Geschwindigkeit optimiertes Text-zu-Sprache-Modell von OpenAI."
-        },
-        "tts1Hd": {
-          "subtitle": "Auf Qualität optimiertes Text-zu-Sprache-Modell von OpenAI."
-        },
-        "whisper": {
-          "subtitle": "Allzweck-Spracherkennungsmodell von OpenAI."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "Fügen Sie Ihren [API-Schlüssel]({url}) von {provider} ein, um auf Ihre Modelle zuzugreifen.",
-          "label": "API-Schlüssel",
-          "placeholder": "API-Schlüssel",
-          "required": "API-Schlüssel ist erforderlich"
-        },
         "apiSecret": {
           "description": "Fügen Sie Ihr [API-Secret]({url}) von {provider} ein, um auf Zoom AI Services zuzugreifen.",
           "label": "API-Secret",
           "placeholder": "API-Secret",
           "required": "API-Secret ist erforderlich"
-        },
-        "cancelButton": {
-          "label": "Abbrechen"
-        },
-        "connectButton": {
-          "label": "Verbinden"
-        },
-        "connectionTestFailed": {
-          "message": "Verbindungstest fehlgeschlagen"
-        },
-        "createHeader": {
-          "title": "{provider} einrichten"
-        },
-        "editHeader": {
-          "title": "{provider} konfigurieren"
-        },
-        "header": {
-          "description": "Verbinden Sie {provider} und richten Sie Ihre Sprachmodelle ein."
-        },
-        "saveError": {
-          "message": "Der Anbieter konnte nicht gespeichert werden"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure unterstützt höchstens {cap} gesprochene Sprachen",
@@ -9229,29 +9156,16 @@
           "label": "Ziel-URI",
           "required": "Ziel-URI ist erforderlich"
         },
-        "updateButton": {
-          "label": "Aktualisieren"
-        },
         "voice": {
           "description": "Diese Stimme wird für gesprochene Antworten verwendet. Die vollständige Liste der unterstützten Sprachen und Stimmen finden Sie unter [{docsLabel}]({docsUrl}).",
           "label": "Stimme",
           "loadingPlaceholder": "Stimmen werden geladen...",
           "placeholder": "Wählen Sie eine Stimme oder geben Sie eine Stimmen-ID ein"
-        },
-        "name": {
-          "taken": "Ein Sprachanbieter mit diesem Namen existiert bereits."
-        },
-        "submitButton": {
-          "noModelsTooltip": "Wählen Sie mindestens ein Modell aus."
         }
-      },
-      "unexpectedError": {
-        "message": "Ein unerwarteter Fehler ist aufgetreten."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
       },
-      "adminOnlyTooltip": "Nur Administratoren können Spracheinstellungen verwalten.",
       "defaultModels": {
         "error": "Das Standard-Sprachmodell konnte nicht geändert werden.",
         "stt": {
@@ -9268,9 +9182,6 @@
           },
           "title": "Text-zu-Sprache-Modell"
         }
-      },
-      "providerCard": {
-        "ariaLabel": "Sprachanbieter {provider}"
       }
     },
     "webSearch": {
@@ -14294,16 +14205,16 @@
       "labels": {
         "default": "Standard",
         "defaultChat": "Standard-Chat",
-        "defaultImage": "Standard-Bild",
-        "defaultStt": "Standard-STT",
-        "defaultTts": "Standard-TTS"
+        "defaultImage": "Standard-Bild"
       },
       "defaultRoles": {
         "chat": "Standard-Chat",
         "imageGeneration": "Standardbild",
         "imageProcessing": "Standard-Bildverarbeitung",
         "chatNaming": "Standard-Chatbenennung",
-        "searchSelection": "Standard-Suchauswahl"
+        "searchSelection": "Standard-Suchauswahl",
+        "stt": "Standard-STT",
+        "tts": "Standard-TTS"
       },
       "capabilities": {
         "chat": "Chat",

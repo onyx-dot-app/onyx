@@ -26,18 +26,9 @@ jest.mock("@/lib/settings/hooks", () => ({
   }),
 }));
 
-// Not a full admin: the Voice sections show disabled and fetch nothing.
+// Not a full admin: voice providers are managed like any other provider.
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ isAdmin: false }),
-}));
-
-jest.mock("@/lib/voice/hooks", () => ({
-  useVoiceProviders: () => ({
-    providers: [],
-    isLoading: false,
-    error: undefined,
-    refresh: jest.fn(),
-  }),
 }));
 
 jest.mock("@/lib/analytics/hooks", () => ({

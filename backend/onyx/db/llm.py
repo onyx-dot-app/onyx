@@ -48,7 +48,13 @@ from onyx.llm.constants import (
     LlmProviderNames,
 )
 from onyx.llm.model_capabilities import get_max_input_tokens
-from onyx.llm.model_catalog import model_supports_chat, model_supports_decisions
+from onyx.llm.model_catalog import (
+    model_supports_chat,
+    model_supports_decisions,
+    model_supports_stt,
+    model_supports_tts,
+    voice_models_for_provider,
+)
 from onyx.llm.models import ReasoningEffort
 from onyx.llm.utils import model_supports_image_input
 from onyx.natural_language_processing.embedding_auth import build_embedding_auth
@@ -85,13 +91,18 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
     ModelRole.TTS: (frozenset({LLMModelFlowType.TTS}),),
 }
 
-# Roles whose model users pick from chat model lists, so holding one makes the
-# model visible. The others run in the background or are image models.
-_VISIBLE_ROLES = frozenset({ModelRole.CHAT, ModelRole.IMAGE_PROCESSING})
+# Roles that only a selected (visible) model may hold, so holding one makes the
+# model visible and a save cannot hide it: the chat-side roles users pick from
+# model lists, and the voice roles, whose models are selected per provider.
+# The others run in the background or are image models.
+_VISIBLE_ROLES = frozenset(
+    {ModelRole.CHAT, ModelRole.IMAGE_PROCESSING, ModelRole.STT, ModelRole.TTS}
+)
 
 
 # Speech to text and text to speech. Models with only these never show as
-# chat models, and LLM provider saves and syncs never remove or hide them.
+# chat models, and catalog syncs never remove or hide them: they are not in
+# the chat catalog. A provider save treats them as any other model.
 VOICE_FLOW_TYPES: tuple[LLMModelFlowType, ...] = (
     LLMModelFlowType.STT,
     LLMModelFlowType.TTS,
@@ -514,8 +525,26 @@ def _model_protocol_flows(
     stored_flows: set[LLMModelFlowType] | None,
 ) -> set[LLMModelFlowType]:
     if stored_flows is not None:
-        return stored_flows & {LLMModelFlowType.CHAT, LLMModelFlowType.DECISION}
-    return {LLMModelFlowType.CHAT} if model_supports_chat(provider, name) else set()
+        return stored_flows & {
+            LLMModelFlowType.CHAT,
+            LLMModelFlowType.DECISION,
+            LLMModelFlowType.STT,
+            LLMModelFlowType.TTS,
+        }
+    flows: set[LLMModelFlowType] = set()
+    if model_supports_chat(provider, name):
+        flows.add(LLMModelFlowType.CHAT)
+    if model_supports_stt(provider, name):
+        flows.add(LLMModelFlowType.STT)
+    if model_supports_tts(provider, name):
+        flows.add(LLMModelFlowType.TTS)
+    # Zoom's decision models come from the catalog; other providers get
+    # decision models from the decision page or their model sync.
+    if provider == LlmProviderNames.ZOOM_AI and model_supports_decisions(
+        provider, name
+    ):
+        flows.add(LLMModelFlowType.DECISION)
+    return flows
 
 
 def _validate_provider_model_defaults(
@@ -596,6 +625,22 @@ def _provider_model_capabilities(
             keeps = sent if sent is not None else capability_flow in stored_flows
             if keeps:
                 merged.add(capability_flow)
+        # Voice capabilities (and Zoom's decision capability): as sent, else
+        # stored, else the catalog's.
+        explicit_flows: list[tuple[LLMModelFlowType, bool | None]] = [
+            (LLMModelFlowType.STT, mc_request.supports_stt),
+            (LLMModelFlowType.TTS, mc_request.supports_tts),
+        ]
+        # Zoom's decision models are picked in its provider modal.
+        if request.provider == LlmProviderNames.ZOOM_AI:
+            explicit_flows.append(
+                (LLMModelFlowType.DECISION, mc_request.supports_decisions)
+            )
+        for capability_flow, sent in explicit_flows:
+            if sent is True:
+                merged.add(capability_flow)
+            elif sent is False:
+                merged.discard(capability_flow)
         # A provider save never changes an image model's capability.
         if LLMModelFlowType.IMAGE_GENERATION in stored_flows:
             merged.add(LLMModelFlowType.IMAGE_GENERATION)
@@ -635,9 +680,9 @@ def upsert_decision_provider(
     existing = {model.name: model for model in provider.model_configurations}
     if "name" in request.model_fields_set:
         provider.name = request.name
-    # Zoom's key and secret are the Zoom connection's, set by the voice API.
-    if request.provider != LlmProviderNames.ZOOM_AI:
-        provider.api_key = request.api_key  # ty: ignore[invalid-assignment]
+    provider.api_key = request.api_key  # ty: ignore[invalid-assignment]
+    if request.api_secret_changed or provider.api_secret is None:
+        provider.api_secret = request.api_secret  # ty: ignore[invalid-assignment]
     provider.api_base = request.api_base
     provider.api_version = request.api_version
     provider.custom_config = request.custom_config
@@ -683,7 +728,52 @@ def upsert_decision_provider(
     saved = fetch_existing_llm_provider_by_id(provider_id, db_session)
     if saved is None:
         raise ValueError(f"LLM provider {provider_id} vanished after commit")
-    return LLMProviderView.from_model(saved)
+    return LLMProviderView.from_model(saved, include_voice_models=True)
+
+
+def _first_visible_voice_model(
+    db_session: Session, provider_id: int, provider: str, flow: LLMModelFlowType
+) -> ModelConfiguration | None:
+    """The provider's first visible model with `flow`: catalog order, then
+    name."""
+    models = db_session.scalars(
+        select(ModelConfiguration).where(
+            ModelConfiguration.llm_provider_id == provider_id,
+            ModelConfiguration.is_visible.is_(True),
+            ModelConfiguration.llm_model_flows.any(
+                LLMModelFlow.llm_model_flow_type == flow
+            ),
+        )
+    ).all()
+    catalog_order = {
+        model.name: index
+        for index, model in enumerate(voice_models_for_provider(provider))
+    }
+    ordered = sorted(
+        models,
+        key=lambda mc: (catalog_order.get(mc.name, len(catalog_order)), mc.name),
+    )
+    return ordered[0] if ordered else None
+
+
+def _assign_unset_voice_roles__no_commit(
+    db_session: Session,
+    provider_id: int,
+    provider: str,
+    roles_set_by_save: set[ModelRole],
+) -> None:
+    """The first provider with a voice model for a direction becomes its
+    default, unless the save sets or clears that role itself."""
+    for role, flow in (
+        (ModelRole.STT, LLMModelFlowType.STT),
+        (ModelRole.TTS, LLMModelFlowType.TTS),
+    ):
+        if role in roles_set_by_save or fetch_role_model(db_session, role):
+            continue
+        db_session.flush()
+        first = _first_visible_voice_model(db_session, provider_id, provider, flow)
+        if first is not None:
+            set_role_model__no_commit(db_session, role, provider_id, first.name)
 
 
 def upsert_llm_provider(
@@ -724,14 +814,21 @@ def upsert_llm_provider(
         existing_llm_provider.name = llm_provider_upsert_request.name
     existing_llm_provider.provider = llm_provider_upsert_request.provider
     # EncryptedString accepts str for writes, returns SensitiveValue for reads.
-    # Zoom's key and secret are the Zoom connection's, set by the voice API.
-    if llm_provider_upsert_request.provider != LlmProviderNames.ZOOM_AI:
-        existing_llm_provider.api_key = (  # ty: ignore[invalid-assignment]
-            llm_provider_upsert_request.api_key
+    # The API layer resolves api_key and api_secret to the values to store.
+    existing_llm_provider.api_key = (  # ty: ignore[invalid-assignment]
+        llm_provider_upsert_request.api_key
+    )
+    # Absent keeps the stored secret, for callers that never send one.
+    if "api_secret" in llm_provider_upsert_request.model_fields_set:
+        existing_llm_provider.api_secret = (  # ty: ignore[invalid-assignment]
+            llm_provider_upsert_request.api_secret
         )
     existing_llm_provider.api_base = api_base
     existing_llm_provider.api_version = llm_provider_upsert_request.api_version
     existing_llm_provider.custom_config = custom_config
+    # Absent keeps the stored voice settings; null clears them.
+    if "voice_config" in llm_provider_upsert_request.model_fields_set:
+        existing_llm_provider.voice_config = llm_provider_upsert_request.voice_config
 
     existing_llm_provider.is_public = llm_provider_upsert_request.is_public
     existing_llm_provider.is_auto_mode = llm_provider_upsert_request.is_auto_mode
@@ -754,13 +851,6 @@ def upsert_llm_provider(
         llm_provider_upsert_request, existing_by_name
     )
 
-    # Voice models are managed from the voice settings, never by this save.
-    voice_model_ids = {
-        mc.id
-        for mc in existing_by_name.values()
-        if set(mc.llm_model_flow_types) & set(VOICE_FLOW_TYPES)
-    }
-
     # Delete removed models, unless the caller asked to keep what it did not send.
     # Image generation models are managed from the image generation page.
     image_gen_model_ids = (
@@ -780,9 +870,7 @@ def upsert_llm_provider(
         else [
             mc.id
             for name, mc in existing_by_name.items()
-            if name not in models_to_exist
-            and mc.id not in image_gen_model_ids
-            and mc.id not in voice_model_ids
+            if name not in models_to_exist and mc.id not in image_gen_model_ids
         ]
     )
 
@@ -944,6 +1032,12 @@ def upsert_llm_provider(
             set_role_model__no_commit(
                 db_session, ModelRole.CHAT, existing_llm_provider.id, candidate
             )
+    _assign_unset_voice_roles__no_commit(
+        db_session,
+        existing_llm_provider.id,
+        llm_provider_upsert_request.provider,
+        set(default_changes),
+    )
     # Connecting an image model turns image generation on when nothing else
     # holds it, unless this save clears it on purpose.
     if (
@@ -979,7 +1073,7 @@ def upsert_llm_provider(
     saved_llm_provider = fetch_existing_llm_provider_by_id(provider_id, db_session)
     if saved_llm_provider is None:
         raise ValueError(f"LLM provider {provider_id} vanished after commit")
-    return LLMProviderView.from_model(saved_llm_provider)
+    return LLMProviderView.from_model(saved_llm_provider, include_voice_models=True)
 
 
 def sync_model_configurations(
@@ -1139,6 +1233,7 @@ def fetch_existing_llm_providers(
     only_public: bool = False,
     exclude_image_generation_providers: bool = True,
     include_model_configurations: bool = True,
+    include_voice_only: bool = False,
 ) -> list[LLMProviderModel]:
     """Fetch all LLM providers with optional filtering.
 
@@ -1151,8 +1246,12 @@ def fetch_existing_llm_providers(
         include_model_configurations: If False, leave model_configurations
             unloaded. A provider can hold tens of thousands of rows, so callers
             that only need a page use fetch_model_configurations_page instead.
+        include_voice_only: Keep providers that serve only speech to text and
+            text to speech (the admin listing). Chat-side callers leave them out.
     """
-    stmt = select(LLMProviderModel).where(~voice_only_provider_clause())
+    stmt = select(LLMProviderModel)
+    if not include_voice_only:
+        stmt = stmt.where(~voice_only_provider_clause())
 
     if flow_type_filter:
         providers_with_flows = (

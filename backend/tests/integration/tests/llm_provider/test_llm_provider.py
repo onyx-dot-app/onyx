@@ -84,6 +84,8 @@ def assert_response_is_equivalent(
             "supports_reasoning": model_is_reasoning_model(req.name, provider_name),
             # A chat provider's models are not connected for image generation.
             "supports_image_generation": False,
+            "supports_stt": False,
+            "supports_tts": False,
             "supported_reasoning_efforts": [
                 effort.value
                 for effort in supported_reasoning_efforts(

@@ -1,3 +1,4 @@
+import type { JsonValue } from "@/lib/json";
 import type { OnboardingActions } from "@/lib/onboarding/types";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import type { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -30,6 +31,10 @@ export interface ModelConfiguration {
   /** Connected for image generation. Only listings that ask for image
    *  models (`include_image_gen`) carry image-only rows. */
   supports_image_generation?: boolean;
+  /** Speech to text and text to speech. Only admin listings carry voice
+   *  models; they never serve chat. */
+  supports_stt?: boolean;
+  supports_tts?: boolean;
   /**
    * Effort levels this model tells apart, ascending, as resolved by the
    * backend that builds the request. Absent from an older backend, in which
@@ -74,6 +79,8 @@ export interface ModelConfiguration {
 export enum LLMProviderName {
   TYPESAFE = "typesafe",
   ZOOM_AI = "zoom_ai",
+  AZURE_SPEECH = "azure_speech",
+  ELEVENLABS = "elevenlabs",
   OPENAI = "openai",
   ANTHROPIC = "anthropic",
   OLLAMA_CHAT = "ollama_chat",
@@ -113,12 +120,24 @@ export interface LLMModelDescriptor {
   maxTokens: number;
 }
 
+/** A provider's voice settings: the default voice, the spoken language(s)
+ *  and provider-specific keys such as Azure's `speech_region`. Never holds
+ *  credentials. */
+export interface VoiceConfig {
+  [key: string]: JsonValue | undefined;
+  default_voice?: string;
+  language?: string;
+  stt_languages?: string[];
+}
+
 export interface LLMProviderView {
   id: number;
-  zoom_voice_provider_id?: number | null;
   name: string | null;
   provider: string;
   api_key: string | null;
+  /** A fixed placeholder when a secret (Zoom) is stored, else null. */
+  api_secret?: string | null;
+  voice_config?: VoiceConfig | null;
   api_base: string | null;
   api_version: string | null;
   custom_config: { [key: string]: string } | null;
@@ -218,6 +237,8 @@ export interface LLMProviderResponse<T> {
   default_vision: DefaultModel | null;
   default_search_selection: DefaultModel | null;
   default_chat_naming: DefaultModel | null;
+  default_stt?: DefaultModel | null;
+  default_tts?: DefaultModel | null;
 }
 
 export type LLMModalVariant = "onboarding" | "llm-configuration";
@@ -515,39 +536,32 @@ export type ProviderCopyKey = "custom" | "openAICompatible";
 
 export interface ProviderEntry {
   decisionOnly?: boolean;
+  /** Serves only speech to text and text to speech, never chat. */
+  voiceOnly?: boolean;
   icon: IconFunctionComponent;
   /** A brand name, or the provider key when `copyKey` holds its names. */
   productName: string;
   /** A brand name, or the provider key when `copyKey` holds its names. */
   companyName: string;
+  /** The product name in the Voice group of AI Providers, when the provider
+   *  also serves chat or decisions under another name. */
+  voiceProductName?: string;
   copyKey?: ProviderCopyKey;
+  /** Links and options for the provider's voice settings. */
+  voice?: VoiceSettingsEntry;
   Modal: React.ComponentType<LLMProviderFormProps>;
 }
 
-/**
- * A voice provider type. Voice providers live in their own table, so they are
- * not `ProviderEntry`s, but they are named the same way.
- */
-export interface VoiceProviderEntry {
-  icon: IconFunctionComponent;
-  productName: string;
-  companyName: string;
-  /** The name a new provider is saved under. */
-  savedName: string;
-  /** Link to the provider's API key management page. */
-  apiKeyUrl?: string;
+/** Links and options for a provider's voice settings fields. */
+export interface VoiceSettingsEntry {
+  /** Link to the provider's API key (and secret) page. */
+  apiKeyUrl: string;
   /** Link to the provider's general documentation. */
-  docsUrl?: string;
-  /** Link to the provider's voice/language reference, shown in the TTS voice picker. */
+  docsUrl: string;
+  /** Link to the provider's voice reference, shown under the Voice field. */
   voiceDocsUrl?: { url: string; label: string };
-  /** Selectable STT models. Omit if the provider has no STT model choice. */
-  sttModels?: Array<{ id: string; name: string }>;
-  /** Selectable TTS models. Omit if the provider has no TTS model choice. */
-  ttsModels?: Array<{ id: string; name: string }>;
-  /** Set if the provider supports configurable STT languages; renders the Spoken Languages field. */
+  /** Set if the provider takes a list of spoken languages (Azure). */
   sttLanguages?: { docsUrl: string };
-  /** Set if the provider requires a second stored credential in addition to the API key. */
-  requiresApiSecret?: boolean;
-  /** Single-select STT language options for providers with one active locale. */
-  sttLanguageOptions?: Array<{ id: string; name: string }>;
+  /** Single-select spoken language options (Zoom). */
+  sttLanguageOptions?: string[];
 }

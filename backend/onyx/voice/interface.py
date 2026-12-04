@@ -16,7 +16,7 @@ def normalize_provider_type(value: str) -> str:
     return value.strip().lower()
 
 
-# Voice provider type (the admin voice API's name) -> llm_provider.provider.
+# Voice client type -> llm_provider.provider.
 VOICE_TO_LLM_PROVIDER_TYPE: dict[str, str] = {
     "openai": LlmProviderNames.OPENAI.value,
     "azure": LlmProviderNames.AZURE_SPEECH.value,
@@ -30,16 +30,6 @@ LLM_TO_VOICE_PROVIDER_TYPE: dict[str, str] = {
 # The key in llm_provider.voice_config that holds the TTS default voice. The
 # other keys are provider settings (e.g. language, stt_languages, speech_region).
 DEFAULT_VOICE_KEY = "default_voice"
-
-
-def llm_provider_type_for_voice(voice_provider_type: str) -> str:
-    """The llm_provider.provider that stores a voice provider type."""
-    llm_type = VOICE_TO_LLM_PROVIDER_TYPE.get(
-        normalize_provider_type(voice_provider_type)
-    )
-    if llm_type is None:
-        raise ValueError(f"Unsupported voice provider type: {voice_provider_type}")
-    return llm_type
 
 
 def voice_provider_type_for_llm(llm_provider_type: str) -> str | None:
@@ -59,17 +49,6 @@ def voice_settings_from_config(
 def default_voice_from_config(voice_config: dict[str, Any] | None) -> str | None:
     value = (voice_config or {}).get(DEFAULT_VOICE_KEY)
     return value if isinstance(value, str) and value else None
-
-
-def build_voice_config(
-    settings: dict[str, Any] | None, default_voice: str | None
-) -> dict[str, Any] | None:
-    if settings is None and default_voice is None:
-        return None
-    config = {k: v for k, v in (settings or {}).items() if k != DEFAULT_VOICE_KEY}
-    if default_voice:
-        config[DEFAULT_VOICE_KEY] = default_voice
-    return config
 
 
 class TranscriptResult(BaseModel):

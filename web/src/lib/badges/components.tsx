@@ -62,12 +62,7 @@ export function useLifecycleBadge(lifecycle: Lifecycle): BadgeProps {
 // ---------------------------------------------------------------------------
 
 /** A short fact about an item in a list, such as the default provider. */
-export type Label =
-  | "default"
-  | "defaultChat"
-  | "defaultImage"
-  | "defaultStt"
-  | "defaultTts";
+export type Label = "default" | "defaultChat" | "defaultImage";
 
 const LABEL_BADGES: Record<
   Label,
@@ -80,8 +75,6 @@ const LABEL_BADGES: Record<
   default: { color: "info", copyKey: "default" },
   defaultChat: { color: "info", copyKey: "defaultChat" },
   defaultImage: { color: "info", copyKey: "defaultImage" },
-  defaultStt: { color: "info", copyKey: "defaultStt" },
-  defaultTts: { color: "info", copyKey: "defaultTts" },
 };
 
 /** A label badge's props, for a `tag` or `badge` slot. */
@@ -113,7 +106,9 @@ export type ModelRoleName =
   | "image_generation"
   | "image_processing"
   | "chat_naming"
-  | "search_selection";
+  | "search_selection"
+  | "stt"
+  | "tts";
 
 /** The role's key under `common.badges.defaultRoles`. */
 const DEFAULT_ROLE_COPY_KEYS: Record<
@@ -123,12 +118,16 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   | "imageProcessing"
   | "chatNaming"
   | "searchSelection"
+  | "stt"
+  | "tts"
 > = {
   chat: "chat",
   image_generation: "imageGeneration",
   image_processing: "imageProcessing",
   chat_naming: "chatNaming",
   search_selection: "searchSelection",
+  stt: "stt",
+  tts: "tts",
 };
 
 /** The blue tags that say which roles a model holds, e.g. "Default Chat". */
