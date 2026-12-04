@@ -21,7 +21,7 @@ import {
   TurnGroup,
   TransformedStep,
   groupSpawnSteps,
-  toChatTimelineEntry,
+  runStatus,
 } from "@/lib/timeline/chat/transformers";
 import { useTimelineHeader } from "@/lib/timeline/chat/hooks/useTimelineHeader";
 import { useTimelineStepState } from "@/lib/timeline/chat/hooks/useTimelineStepState";
@@ -114,20 +114,6 @@ interface ChatRunStep {
   step: TransformedStep;
 }
 
-/**
- * A step's status for the run card. A step that never closed counts as done
- * once the stream ends, or as stopped when the user stopped it.
- */
-function runStatus(
-  step: TransformedStep,
-  stopPacketSeen: boolean,
-  userStopped: boolean
-): TimelineEntryStatus {
-  const status = toChatTimelineEntry(step).status;
-  if (status !== "streaming" || !stopPacketSeen) return status;
-  return userStopped ? "stopped" : "done";
-}
-
 /** A memory step's tag, from the step's own packets. */
 function memoryStepTag(packets: Packet[]): React.ReactNode {
   if (!isMemoryToolPackets(packets)) return undefined;
@@ -171,10 +157,10 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     turnGroups.flatMap((group) => group.steps)
   ).map((step) => ({
     id: step.key,
-    status: runStatus(step, stopPacketSeen, userStopped),
+    status: runStatus(step.packets, stopPacketSeen, userStopped),
     step,
   }));
-  // The run works until the stream ends or text follows it; a wait for an
+  // The run works until the stream ends or text follows it. A wait for an
   // approval or an answer keeps it working after text.
   const isActive =
     !stopPacketSeen && (!hasDisplayContent || awaitingUser !== null);

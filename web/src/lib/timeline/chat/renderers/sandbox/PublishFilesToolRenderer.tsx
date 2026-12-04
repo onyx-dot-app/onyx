@@ -5,6 +5,7 @@ import { Section } from "@opal/layouts";
 import { LineLoader } from "@opal/loaders";
 import { SvgFiles } from "@opal/icons";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
+import { escapeMarkdown, markdown } from "@opal/utils";
 import {
   PacketType,
   PublishFilesEnd,
@@ -81,13 +82,26 @@ export function PublishFilesToolRenderer({
     [start, end]
   );
 
+  // A call for one file names it, unless it ended with nothing published.
+  const [onlyRow] =
+    rows.length === 1 &&
+    (end === null || error !== null || end.files.length > 0)
+      ? rows
+      : [];
   const status = stopped
     ? t("sandbox.stopped.status")
-    : error !== null
-      ? t("sandbox.publish.failed.status")
-      : end !== null
-        ? t("sandbox.publish.published.status", { count: end.files.length })
-        : t("header.publishingFiles.label");
+    : onlyRow
+      ? markdown(
+          t("sandbox.publish.named.status", {
+            phase: !isComplete ? "running" : error !== null ? "failed" : "done",
+            name: escapeMarkdown(stripBidiControls(onlyRow.label)),
+          })
+        )
+      : error !== null
+        ? t("sandbox.publish.failed.status")
+        : end !== null
+          ? t("sandbox.publish.published.status", { count: end.files.length })
+          : t("header.publishingFiles.label");
 
   // A published file opens in the chat's Files panel, as its card does.
   const panel = useContext(PublishedFilesPanelContext);
