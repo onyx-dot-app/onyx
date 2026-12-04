@@ -13,15 +13,17 @@ from onyx.chat.mention_models import AcceptedPicks, SkillMention
 from onyx.configs.constants import ANONYMOUS_USER_UUID
 from onyx.db.models import Base, Skill, User
 from onyx.db.skill import list_chat_skills
+from onyx.server.features.skill.response_helpers import skill_preview_response
 from onyx.server.settings.models import Settings
-from onyx.skills.built_in import BUILT_IN_SKILLS
+from onyx.skills.built_in import BUILT_IN_SKILLS, iter_builtin_skill_files
 from onyx.skills.bundle import SKILL_MD_NAME
 from onyx.skills.chat import MAX_SKILL_PROMPT_BYTES, accept_picked_skills
 from onyx.skills.content import read_builtin_skill_instructions
 from onyx.skills.metadata import parse_skill_document
 
 _SKILL_ID = "deep-research"
-_SKILL_NAME = "onyx:deep-research"
+_SKILL_NAME = "onyx:deep-research:run"
+_SKILL_PATH = "skills/run"
 _DEFINITION = BUILT_IN_SKILLS[_SKILL_ID]
 
 
@@ -70,14 +72,19 @@ def _accept_pick(db_session: Session, user: User) -> AcceptedPicks:
 
 
 def test_skill_md_parses_and_fits_a_pick() -> None:
-    content = (_DEFINITION.source_dir / SKILL_MD_NAME).read_bytes()
-    document = parse_skill_document(content, directory_name=_SKILL_ID)
+    content = (_DEFINITION.source_dir / _SKILL_PATH / SKILL_MD_NAME).read_bytes()
+    document = parse_skill_document(content, directory_name="run")
 
-    assert document.metadata.name == _SKILL_ID
+    assert [(skill.path, skill.name) for skill in _DEFINITION.skills] == [
+        (_SKILL_PATH, "run")
+    ]
     assert document.metadata.description
     assert len(content) < MAX_SKILL_PROMPT_BYTES
     assert not _DEFINITION.needs_sandbox
-    assert [path.name for path in _DEFINITION.source_dir.iterdir()] == [SKILL_MD_NAME]
+    assert [
+        path.relative_to(_DEFINITION.source_dir).as_posix()
+        for path in iter_builtin_skill_files(_DEFINITION.source_dir)
+    ] == [f"{_SKILL_PATH}/{SKILL_MD_NAME}"]
 
 
 @pytest.mark.parametrize(
@@ -116,7 +123,7 @@ def test_a_pick_injects_it_whole(
     picks = _accept_pick(db_session, user)
     assert [mention.name for mention in picks.mentions] == [_SKILL_NAME]
     (message,) = picks.skill_messages
-    assert read_builtin_skill_instructions(_DEFINITION) in message.content
+    assert read_builtin_skill_instructions(_DEFINITION, _SKILL_PATH) in message.content
     assert "SKILL.md continues" not in message.content
 
 
@@ -128,3 +135,13 @@ def test_no_chat_lists_it_when_deep_research_is_turned_off(
 
     assert list_chat_skills(db_session, user, with_sandbox=False) == []
     assert _accept_pick(db_session, user) == AcceptedPicks()
+
+
+def test_the_skills_page_previews_its_instructions(db_session: Session) -> None:
+    row = db_session.query(Skill).filter_by(built_in_skill_id=_SKILL_ID).one()
+
+    preview = skill_preview_response(row, User(id=uuid4()), db_session)
+
+    assert preview.instructions_markdown == read_builtin_skill_instructions(
+        _DEFINITION, _SKILL_PATH
+    )

@@ -794,8 +794,9 @@ def test_the_deep_research_skill_is_not_offered_to_a_deep_research_turn(
     deep_research: bool,
 ) -> None:
     skill = ChatSkill(
-        name="onyx:deep-research",
-        folder="onyx--deep-research",
+        name="onyx:deep-research:run",
+        folder="onyx--deep-research--run",
+        path="skills/run",
         description="Research.",
         version_id=uuid4(),
         built_in_skill_id="deep-research",
