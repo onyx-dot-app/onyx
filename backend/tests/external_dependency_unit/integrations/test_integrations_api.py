@@ -72,6 +72,7 @@ from onyx.integrations.models import (
     PersonaIntegrationLink,
 )
 from onyx.integrations.oauth import start_integration_oauth
+from onyx.integrations.service import load_unloaded_mcp_actions
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
     ActionGrantsUpdate,
@@ -1122,6 +1123,86 @@ def test_refresh_of_an_mcp_server_stores_discovered_tools(
             integration.id, admin, db_session
         )
     assert [action.key for action in refreshed.actions] == ["new"]
+
+
+def _unloaded_server(db_session: Session, created: Created) -> Integration:
+    integration, _ = make_mcp_integration(
+        db_session,
+        server_url="https://mcp.example.com/mcp",
+        name=f"mcp-{uuid4().hex[:8]}",
+        tools=(),
+    )
+    created.add(integration.id)
+    return integration
+
+
+def test_a_sign_in_loads_the_actions_of_an_mcp_server_that_has_none(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    integration = _unloaded_server(db_session, created)
+    spec = IntegrationActionSpec(
+        key="new",
+        source=IntegrationActionSource.MCP,
+        display_name="New",
+        description=None,
+        read_only=None,
+        default_policy=IntegrationActionPolicyValue.ALLOW,
+    )
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions", return_value=[spec]
+    ) as fetch:
+        load_unloaded_mcp_actions(integration.id, admin, db_session)
+        # A server that has actions keeps them until a refresh.
+        load_unloaded_mcp_actions(integration.id, admin, db_session)
+    assert fetch.call_count == 1
+    assert [
+        action.key for action in list_integration_actions(integration.id, db_session)
+    ] == ["new"]
+
+
+def test_a_sign_in_to_a_server_that_does_not_answer_leaves_no_actions(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    integration = _unloaded_server(db_session, created)
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions",
+        side_effect=OnyxError(OnyxErrorCode.BAD_GATEWAY, "The server is down."),
+    ):
+        load_unloaded_mcp_actions(integration.id, admin, db_session)
+    assert list_integration_actions(integration.id, db_session) == []
+
+
+def test_a_member_key_save_loads_the_actions_of_a_server_that_has_none(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    integration = admin_api.create_integration(
+        IntegrationCreate(
+            name=f"mcp-{uuid4().hex[:8]}",
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"Authorization": "Bearer {api_key}"},
+            config=McpServerConfigInput(server_url="https://mcp.example.com/mcp"),
+        ),
+        admin,
+        db_session,
+    )
+    created.add(integration.id)
+    assert list_integration_actions(integration.id, db_session) == []
+
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=[MCPLibTool(name="search", inputSchema={})],
+    ):
+        api.save_member_connection(
+            integration.id,
+            ConnectionFieldsRequest(fields={"api_key": "member-key"}),
+            admin,
+            db_session,
+        )
+
+    assert [
+        action.key for action in list_integration_actions(integration.id, db_session)
+    ] == ["search"]
 
 
 def test_refresh_refuses_actions_of_a_server_url_that_changed_meanwhile(
