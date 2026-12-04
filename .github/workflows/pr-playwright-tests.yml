@@ -3,7 +3,7 @@ concurrency:
   # Pushes to main share a group and queue: one run in progress and the
   # newest one pending, so a burst of merges runs at most twice and every
   # run finishes (cancelling would starve main while merges keep landing).
-  group: Run-Playwright-Tests-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref) || github.run_id }}
+  group: Run-Playwright-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 on:
@@ -13,6 +13,8 @@ on:
     # avoids the dual-workflow skip pattern where a `paths-ignore`'d skip
     # workflow can race the real workflow's same-named status check under
     # branch protection.
+    # A draft skips the slow suites, so they run again when the draft state changes.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     paths-ignore:
       - "documentation/**"
@@ -83,6 +85,14 @@ env:
   PLAYWRIGHT_S3_BUCKET: onyx-playwright-artifacts
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   changes:
     # Decides whether the playwright matrix runs. On pull_request we use
     # paths-filter; on push (main, tags, release branches) we default to
@@ -94,8 +104,12 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      playwright: ${{ github.event_name != 'pull_request' && 'true' || (steps.filter.outputs.playwright == 'true' || steps.backend_src.outputs.backend == 'true') && 'true' || 'false' }}
-      airgap: ${{ steps.filter.outputs.airgap || 'true' }}
+      # A draft PR, or a PR with an open, ready child PR, skips the suite (see
+      # .github/actions/stack-position). The path filters of a stacked tip
+      # see every change in its stack.
+      skip_reason: ${{ steps.stack.outputs.skip_reason }}
+      playwright: ${{ github.event_name != 'pull_request' && 'true' || steps.stack.outputs.skip_reason != '' && 'false' || (steps.filter.outputs.playwright == 'true' || steps.backend_src.outputs.backend == 'true') && 'true' || 'false' }}
+      airgap: ${{ steps.stack.outputs.skip_reason != '' && 'false' || steps.filter.outputs.airgap || 'true' }}
       # Whether this change touches MCP-OAuth-relevant code. Drives whether a
       # same-repo PR validates the OAuth spec against the real Okta org instead of
       # the mock IdP. A push to main always runs it; other events without the
@@ -107,10 +121,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Find the PR's place in a stack
+        id: stack
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/stack-position
       - uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706
         id: backend_src
         if: github.event_name == 'pull_request'
         with:
+          # A stacked PR diffs against the base of its whole stack: without a
+          # token, paths-filter runs git diff from `base`. See stack-position.
+          token: ${{ steps.stack.outputs.stack_base == '' && github.token || '' }}
+          base: ${{ steps.stack.outputs.stack_base }}
           # `every`: a file matches only if it matches all patterns, so a PR
           # that changes only unit or external-dependency tests skips this suite.
           predicate-quantifier: every
@@ -123,17 +145,23 @@ jobs:
         id: filter
         if: github.event_name == 'pull_request'
         with:
+          # A stacked PR diffs against the base of its whole stack: without a
+          # token, paths-filter runs git diff from `base`. See stack-position.
+          token: ${{ steps.stack.outputs.stack_base == '' && github.token || '' }}
+          base: ${{ steps.stack.outputs.stack_base }}
           filters: |
             playwright:
               - 'web/**'
-              # Read by web/tests/e2e/craft/document_previews.spec.ts.
-              - 'backend/tests/unit/onyx/file_processing/fixtures/**'
               - 'deployment/docker_compose/**'
               - 'docker-bake.hcl'
               - 'pyproject.toml'
               - 'uv.lock'
               - '.github/workflows/pr-playwright-tests.yml'
               - '.github/actions/setup-test-license/**'
+              - '.github/actions/prebuilt-image/**'
+              - '.github/actions/build-model-server-image/**'
+              - '.github/actions/build-playwright-image/**'
+              - '.github/actions/playwright-layer-cache/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
               - '.github/actions/dhi-base-images/**'
             airgap:
@@ -162,6 +190,9 @@ jobs:
               - '.github/workflows/pr-airgap-deployment-tests.yml'
               - '.github/workflows/pr-playwright-tests.yml'
               - '.github/actions/build-model-server-image/**'
+              - '.github/actions/prebuilt-image/**'
+              - '.github/actions/build-playwright-image/**'
+              - '.github/actions/playwright-layer-cache/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
               - '.github/actions/dhi-base-images/**'
             mcp_oauth:
@@ -177,6 +208,9 @@ jobs:
               - '.github/workflows/pr-playwright-tests.yml'
 
   build-web-image:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -197,20 +231,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Format branch name for cache
-        id: format-branch
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [ -n "${PR_NUMBER}" ]; then
-            CACHE_SUFFIX="${PR_NUMBER}"
-          else
-            # shellcheck disable=SC2001
-            CACHE_SUFFIX=$(echo "${REF_NAME}" | sed 's/[^A-Za-z0-9._-]/-/g')
-          fi
-          echo "cache-suffix=${CACHE_SUFFIX}" >> $GITHUB_OUTPUT
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
 
@@ -229,41 +249,25 @@ jobs:
           # A PR test image does not ship; build on the public bases if dhi.io is down.
           required: "false"
 
-      # SKIP_TYPE_CHECK cuts the build time of this image. Types are still checked
-      # by the `typescript-check` prek hook in the Quality Checks PR workflow.
-      - name: Build and push Web Docker image
+      - name: Build web image
         id: build
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+        uses: ./.github/actions/build-playwright-image
         with:
-          context: ./web
-          file: ./web/Dockerfile
-          platforms: linux/arm64
-          tags: ${{ env.RUNS_ON_ECR_CACHE }}:playwright-test-web-${{ github.run_id }}
-          # Reproducible builds would otherwise retag one digest every run and hit ECR's 1000-tags-per-image cap.
-          labels: ci.run-id=${{ github.run_id }}
-          push: true
-          # Attestations attach as ECR referrers to the image digest, which is
-          # stable across runs and caps out at 100 per subject.
-          provenance: false
-          sbom: false
+          image: web
+          target: runner
+          # The Quality Checks workflow already runs the TypeScript check.
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
             ${{ env.DHI_NODE_BUILD_ARGS }}
             SKIP_TYPE_CHECK=1
-          # Any pull_request job can push to the RunsOn ECR cache, so only fork PR runs,
-          # which get no secrets, import it. Other runs import only the published image.
-          cache-from: |
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:web-cache-{1}', env.RUNS_ON_ECR_CACHE, github.event.pull_request.head.sha) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:web-cache-{1}', env.RUNS_ON_ECR_CACHE, steps.format-branch.outputs.cache-suffix) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:web-cache', env.RUNS_ON_ECR_CACHE) || '' }}
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-web-server:latest
-          cache-to: |
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:web-cache-${{ github.event.pull_request.head.sha || github.sha }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:web-cache-${{ steps.format-branch.outputs.cache-suffix }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:web-cache,mode=max
-          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
+          published-image: ${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-web-server:latest
+          repository: ${{ env.RUNS_ON_ECR_CACHE }}
+          no-cache: ${{ vars.DOCKER_NO_CACHE }}
 
   build-backend-image:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -273,7 +277,7 @@ jobs:
     runs-on:
       [
         runs-on,
-        runner=1cpu-linux-arm64,
+        runner=4cpu-linux-arm64,
         "run-id=${{ github.run_id }}-build-backend-image",
         "extras=ecr-cache",
       ]
@@ -286,20 +290,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Format branch name for cache
-        id: format-branch
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [ -n "${PR_NUMBER}" ]; then
-            CACHE_SUFFIX="${PR_NUMBER}"
-          else
-            # shellcheck disable=SC2001
-            CACHE_SUFFIX=$(echo "${REF_NAME}" | sed 's/[^A-Za-z0-9._-]/-/g')
-          fi
-          echo "cache-suffix=${CACHE_SUFFIX}" >> $GITHUB_OUTPUT
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
 
@@ -308,39 +298,22 @@ jobs:
         with:
           ecr-registry: ${{ vars.ECR_REGISTRY }}
 
-      - name: Build and push Backend Docker image
+      - name: Build backend image
         id: build
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+        uses: ./.github/actions/build-playwright-image
         with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          # The production image; the Dockerfile's default (last) stage is the dev variant.
+          image: backend
           target: runtime
-          platforms: linux/arm64
-          tags: ${{ env.RUNS_ON_ECR_CACHE }}:playwright-test-backend-${{ github.run_id }}
-          # Reproducible builds would otherwise retag one digest every run and hit ECR's 1000-tags-per-image cap.
-          labels: ci.run-id=${{ github.run_id }}
-          push: true
-          # Attestations attach as ECR referrers to the image digest, which is
-          # stable across runs and caps out at 100 per subject.
-          provenance: false
-          sbom: false
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
-          # Any pull_request job can push to the RunsOn ECR cache, so only fork PR runs,
-          # which get no secrets, import it. Other runs import only the published image.
-          cache-from: |
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:backend-cache-{1}', env.RUNS_ON_ECR_CACHE, github.event.pull_request.head.sha) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:backend-cache-{1}', env.RUNS_ON_ECR_CACHE, steps.format-branch.outputs.cache-suffix) || '' }}
-            ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:backend-cache', env.RUNS_ON_ECR_CACHE) || '' }}
-            type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-backend:latest
-          cache-to: |
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:backend-cache-${{ github.event.pull_request.head.sha || github.sha }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:backend-cache-${{ steps.format-branch.outputs.cache-suffix }},mode=max
-            type=registry,ref=${{ env.RUNS_ON_ECR_CACHE }}:backend-cache,mode=max
-          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
+          published-image: ${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-backend:latest
+          repository: ${{ env.RUNS_ON_ECR_CACHE }}
+          no-cache: ${{ vars.DOCKER_NO_CACHE }}
 
   build-model-server-image:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -373,6 +346,7 @@ jobs:
           github-sha: ${{ github.event.pull_request.head.sha || github.sha }}
           run-id: ${{ github.run_id }}
           tag-prefix: playwright-test-model-server
+          persist-pr-digest: "true"
           platforms: linux/arm64
           ecr-registry: ${{ vars.ECR_REGISTRY }}
           docker-username: ${{ secrets.DOCKER_USERNAME }}
@@ -515,34 +489,46 @@ jobs:
       contents: read
     runs-on:
       - runs-on
-      - runner=8cpu-linux-arm64
+      - runner=${{ matrix.runner }}
       - "run-id=${{ github.run_id }}-playwright-tests-${{ matrix.project }}-${{ matrix.shard }}"
       - "extras=ecr-cache"
       - volume=50gb
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      # Each entry is one parallel runner. `admin` (the bulk of the suite) is
-      # split into shards via Playwright's `--shard=index/total`; the smaller
-      # `exclusive` project runs as a single shard (1/1). Visual-regression
-      # screenshots are merged back together per-project in the
-      # `visual-regression` job below, so individual shards only ever hold a
-      # subset of screenshots.
+      # Each entry is one parallel runner, split with Playwright's
+      # `--shard=index/total`. Each runner has its own stack, so the serial
+      # `exclusive` project can be sharded too; it runs one worker, so 4 CPUs
+      # are enough. Visual-regression screenshots are merged back together
+      # per-project in the `visual-regression` job below, so individual shards
+      # only ever hold a subset of screenshots.
       matrix:
         include:
           - project: admin
             shard: 1
             shards: 2
+            runner: 8cpu-linux-arm64
           - project: admin
             shard: 2
             shards: 2
+            runner: 8cpu-linux-arm64
           - project: exclusive
             shard: 1
-            shards: 1
+            shards: 3
+            runner: 4cpu-linux-arm64
+          - project: exclusive
+            shard: 2
+            shards: 3
+            runner: 4cpu-linux-arm64
+          - project: exclusive
+            shard: 3
+            shards: 3
+            runner: 4cpu-linux-arm64
           # The `@code-mode` specs again, against a backend with code mode on.
           - project: code-mode
             shard: 1
             shards: 1
+            runner: 8cpu-linux-arm64
     # Read by the backend through the compose .env and by the specs.
     env:
       CODE_MODE_ENABLED: ${{ matrix.project == 'code-mode' }}
@@ -557,7 +543,7 @@ jobs:
       - name: Setup bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] ephemeral runners; no release artifacts
         with:
-          bun-version: "1.3.13"
+          bun-version: "1.3.14"
 
       - name: Install node dependencies
         working-directory: ./web
@@ -740,7 +726,7 @@ jobs:
       - name: Setup bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] ephemeral runners; no release artifacts
         with:
-          bun-version: "1.3.13"
+          bun-version: "1.3.14"
 
       - name: Install node dependencies
         working-directory: ./web
@@ -899,7 +885,7 @@ jobs:
       - name: Setup bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] ephemeral runners; no release artifacts
         with:
-          bun-version: "1.3.13"
+          bun-version: "1.3.14"
 
       - name: Install node dependencies
         working-directory: ./web
@@ -1028,7 +1014,7 @@ jobs:
       # no-op rather than turning this advisory job red.
       - name: Download shard screenshots
         continue-on-error: true
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: playwright-screenshots-${{ matrix.project }}-shard-*-${{ github.run_id }}
           path: web/output/screenshots/
@@ -1184,7 +1170,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Download visual diff summaries
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: screenshot-diff-summary-*
           path: summaries/
@@ -1288,6 +1274,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           CHANGES_RESULT: ${{ needs.changes.result }}
+          SKIP_REASON: ${{ needs.changes.outputs.skip_reason }}
           RUN_AIRGAP: ${{ needs.changes.outputs.airgap }}
           RUN_TESTS: ${{ needs.changes.outputs.playwright }}
           AIRGAP_RESULT: ${{ needs.airgap-health.result }}
@@ -1302,6 +1289,10 @@ jobs:
           if [ "${CHANGES_RESULT}" != "success" ]; then
             echo "changes job did not succeed (result: ${CHANGES_RESULT})"
             exit 1
+          fi
+          if [ -n "${SKIP_REASON}" ]; then
+            echo "${SKIP_REASON}"
+            exit 0
           fi
           if [ "${RUN_AIRGAP}" = "true" ] && [ "${AIRGAP_RESULT}" != "success" ]; then
             echo "Airgap deployment result: ${AIRGAP_RESULT}"
@@ -1332,6 +1323,7 @@ jobs:
       - name: Record tested base
         if: >-
           github.event_name == 'pull_request' &&
+          needs.changes.outputs.skip_reason == '' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.actor != 'dependabot[bot]'
         env:

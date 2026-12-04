@@ -47,11 +47,22 @@ func TestRunGenerateCompose_writeThenCheckIsClean(t *testing.T) {
 
 	var stale bool
 	var err error
-	composeCapture(t, &os.Stdout, func() {
+	stdout := composeCapture(t, &os.Stdout, func() {
 		stale, err = runGenerateCompose(true)
 	})
 	if err != nil || stale {
-		t.Fatalf("write:expected no error and not stale, got %v, %v", stale, err)
+		t.Fatalf("write: expected no error and not stale, got %v, %v", stale, err)
+	}
+	wantLines := []string{
+		"regenerated docker-compose.yml",
+		"regenerated docker-compose.prod.yml",
+		"regenerated docker-compose.prod-no-letsencrypt.yml",
+	}
+	for _, rel := range deployfilessync.RelPaths {
+		wantLines = append(wantLines, "synced embedded copy of "+rel)
+	}
+	if lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n"); !slices.Equal(lines, wantLines) {
+		t.Fatalf("write: expected %q, got %q", wantLines, lines)
 	}
 	for _, variant := range composegen.Variants {
 		if got := composeReadFile(t, filepath.Join(dir, variant.Filename)); got != generated[variant.Filename] {
@@ -120,32 +131,6 @@ func TestRunGenerateCompose_checkReportsStaleFilesWithoutWriting(t *testing.T) {
 	}
 }
 
-func TestRunGenerateCompose_writeReportsWhatChanged(t *testing.T) {
-	composeGenerateRepo(t)
-
-	var stale bool
-	var err error
-	stdout := composeCapture(t, &os.Stdout, func() {
-		stale, err = runGenerateCompose(true)
-	})
-
-	if err != nil || stale {
-		t.Fatalf("expected no error and not stale, got %v, %v", stale, err)
-	}
-	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
-	want := []string{
-		"regenerated docker-compose.yml",
-		"regenerated docker-compose.prod.yml",
-		"regenerated docker-compose.prod-no-letsencrypt.yml",
-	}
-	for _, rel := range deployfilessync.RelPaths {
-		want = append(want, "synced embedded copy of "+rel)
-	}
-	if !slices.Equal(lines, want) {
-		t.Fatalf("expected %q, got %q", want, lines)
-	}
-}
-
 func TestRunGenerateCompose_errors(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -181,7 +166,7 @@ func TestRunGenerateCompose_errors(t *testing.T) {
 			wantPrefix: "Failed to read docker-compose.yml: ",
 		},
 		{
-			name: "missing embedded source",
+			name: "unreadable embedded source",
 			setup: func(t *testing.T) {
 				root, _ := composeGenerateRepo(t)
 				composeCapture(t, &os.Stdout, func() {
@@ -189,7 +174,11 @@ func TestRunGenerateCompose_errors(t *testing.T) {
 						t.Fatal(err)
 					}
 				})
-				if err := os.Remove(filepath.Join(root, "deployment", "data", "nginx", "run-nginx.sh")); err != nil {
+				source := filepath.Join(root, "deployment", "data", "nginx", "run-nginx.sh")
+				if err := os.Remove(source); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(source, 0o755); err != nil {
 					t.Fatal(err)
 				}
 			},

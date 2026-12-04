@@ -4,6 +4,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     DISABLE_VECTOR_DB,
     DOCUMENT_INDEX_NUM_ATTEMPTS_ON_STARTUP,
@@ -11,6 +12,7 @@ from onyx.configs.app_configs import (
     PORT_SWAP_VERIFY_RETRY_DELAY_S,
 )
 from onyx.configs.constants import KV_REINDEX_KEY, DocumentSource
+from onyx.db.chat import flag_chat_artifacts_for_reindex__no_commit
 from onyx.db.connector_credential_pair import (
     fetch_indexable_standard_connector_credential_pair_ids,
     get_connector_credential_pairs,
@@ -62,12 +64,15 @@ from onyx.db.user_file import (
     sample_ported_user_file_ids,
 )
 from onyx.document_index.factory import get_default_document_index
+from onyx.document_index.opensearch.new_deployment import (
+    set_new_deployment_vector_quantization,
+)
 from onyx.document_index.opensearch.port_copy import (
     find_documents_missing_from_index,
     find_documents_with_no_chunks,
 )
+from onyx.document_index.opensearch.pre_swap_warmup import pre_swap_warmup_finished
 from onyx.key_value_store.factory import get_kv_store
-from onyx.redis.redis_pool import get_redis_client
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -141,6 +146,9 @@ def _perform_index_swap(
         new_status=IndexModelStatus.PRESENT,
         db_session=db_session,
     )
+    # Published files are not ported: the indexing beat writes them into the
+    # new index after the swap.
+    flag_chat_artifacts_for_reindex__no_commit(db_session)
     if clear_for_cc_pairs is not None:
         # After the status updates, in the same transaction: every stamp that
         # was in flight has committed by now, and a row still locked belongs to
@@ -187,7 +195,10 @@ def _perform_index_swap(
         new_search_settings.contextual_rag_model_configuration_id = None
         db_session.commit()
 
-    # Check for and possibly create the index for the new search settings.
+    # Check for and possibly create the index for the new search settings. On a
+    # new deployment this creates the first index, for the default model's
+    # FUTURE row from the migrations.
+    set_new_deployment_vector_quantization(db_session, new_search_settings)
     document_index = get_default_document_index(new_search_settings, None)
 
     WAIT_SECONDS = 5
@@ -270,9 +281,9 @@ def _ported_documents_present_in_new_index(
     if PORT_SWAP_VERIFY_DOCS_PER_UNIT == 0:
         return True
 
-    redis_client = get_redis_client()
+    cache = get_cache_backend()
     backoff_key = _verification_backoff_key(new_search_settings.id)
-    if redis_client.exists(backoff_key):
+    if cache.exists(backoff_key):
         return False
 
     connector_document_ids = sample_ported_document_ids(
@@ -286,9 +297,9 @@ def _ported_documents_present_in_new_index(
         return True
 
     def hold_and_back_off() -> bool:
-        # Redis rejects ex=0, and a delay of 0 means retry on the next tick anyway.
+        # The cache rejects ex=0, and a delay of 0 means retry on the next tick anyway.
         if PORT_SWAP_VERIFY_RETRY_DELAY_S > 0:
-            redis_client.set(backoff_key, "1", ex=PORT_SWAP_VERIFY_RETRY_DELAY_S)
+            cache.set(backoff_key, "1", ex=PORT_SWAP_VERIFY_RETRY_DELAY_S)
         return False
 
     try:
@@ -451,8 +462,9 @@ def _port_swap_ready(
     """Port-flow swap gate.
 
     Returns True once every required cc_pair and user has a SUCCESS port and no active
-    one, nothing is still writing into the new settings, and a sample of ported
-    documents is present in the new index. Nothing waits for FUTURE to catch up
+    one, nothing is still writing into the new settings, a sample of ported
+    documents is present in the new index, and the new index is warmed (AWS managed,
+    single-tenant only; see pre_swap_warmup). Nothing waits for FUTURE to catch up
     with what PRESENT wrote during the port: the swap clears the content hash of
     those documents (_clear_what_future_missed__no_commit) and the next poll on
     the new PRESENT re-indexes them.
@@ -496,7 +508,10 @@ def _port_swap_ready(
     ):
         return False
 
-    # The OpenSearch call above took long enough for an index attempt to start, so
+    if not pre_swap_warmup_finished(new_search_settings):
+        return False
+
+    # The OpenSearch calls above took long enough for an index attempt to start, so
     # check the writers again.
     return _no_writer_left_in_flight(
         db_session, ss_id, required_cc_pairs, required_user_ids

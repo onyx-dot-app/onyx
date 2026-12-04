@@ -22,6 +22,8 @@ from typing import Any
 
 from prometheus_client.core import GaugeMetricFamily
 from prometheus_client.registry import Collector
+
+# no-direct-redis: allow type of the Celery broker client
 from redis import Redis
 
 from onyx.background.celery.celery_redis import (
@@ -50,6 +52,7 @@ _STALL_WARNING_INTERVAL = 120.0
 _QUEUE_LABEL_MAP: dict[str, str] = {
     OnyxCeleryQueues.PRIMARY: "primary",
     OnyxCeleryQueues.DOCPROCESSING: "docprocessing",
+    OnyxCeleryQueues.DOCCONVERSION: "docconversion",
     OnyxCeleryQueues.CONNECTOR_DOC_FETCHING: "docfetching",
     OnyxCeleryQueues.VESPA_METADATA_SYNC: "vespa_metadata_sync",
     OnyxCeleryQueues.CONNECTOR_DELETION: "connector_deletion",
@@ -58,7 +61,6 @@ _QUEUE_LABEL_MAP: dict[str, str] = {
     OnyxCeleryQueues.CONNECTOR_EXTERNAL_GROUP_SYNC: "external_group_sync",
     OnyxCeleryQueues.DOC_PERMISSIONS_UPSERT: "permissions_upsert",
     OnyxCeleryQueues.CONNECTOR_HIERARCHY_FETCHING: "hierarchy_fetching",
-    OnyxCeleryQueues.LLM_MODEL_UPDATE: "llm_model_update",
     OnyxCeleryQueues.CHECKPOINT_CLEANUP: "checkpoint_cleanup",
     OnyxCeleryQueues.INDEX_ATTEMPT_CLEANUP: "index_attempt_cleanup",
     OnyxCeleryQueues.CSV_GENERATION: "csv_generation",
@@ -69,11 +71,14 @@ _QUEUE_LABEL_MAP: dict[str, str] = {
     OnyxCeleryQueues.USER_FILE_DELETE: "user_file_delete",
     OnyxCeleryQueues.MONITORING: "monitoring",
     OnyxCeleryQueues.SANDBOX: "sandbox",
+    OnyxCeleryQueues.SUGGESTED_QUESTIONS: "suggested_questions",
+    OnyxCeleryQueues.CHAT_COMPACTION: "chat_compaction",
 }
 
 # Queues where prefetched (unacked) task counts are meaningful
 _UNACKED_QUEUES: list[str] = [
     OnyxCeleryQueues.CONNECTOR_DOC_FETCHING,
+    OnyxCeleryQueues.DOCCONVERSION,
     OnyxCeleryQueues.DOCPROCESSING,
 ]
 

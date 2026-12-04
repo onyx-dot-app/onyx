@@ -4,31 +4,41 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission, has_permission
+from onyx.db.app_skill import built_in_app_skills
 from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     SkillAccessLevel,
     SkillSharePermission,
 )
-from onyx.db.external_app import (
-    SkillExternalAppDependencyState,
-    get_skill_external_app_dependencies,
-)
-from onyx.db.models import Skill, User
+from onyx.db.models import Plugin, Skill, User
 from onyx.db.persona_sharing import (
     get_user_group_ids_for_user,
 )
+from onyx.db.plugin import get_versions_manifests, list_versions_skills
 from onyx.db.plugin_access import (
     PluginAccess,
     load_plugin_access,
     plugin_ids_in_managed_scope,
+    plugin_ids_visible_to,
 )
 from onyx.db.scoped_permissions import fetch_managed_group_ids
-from onyx.db.skill import SkillUserState, may_delete_skill, skill_user_states
+from onyx.db.skill import (
+    SkillUserState,
+    StoredSkill,
+    may_delete_skill,
+    skill_user_states,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.plugin_needs import (
+    PluginNeedView,
+    need_counts,
+    needs_of_versions,
+)
 from onyx.server.features.skill.models import (
-    SkillExternalAppDependencyResponse,
+    PluginDetail,
+    PluginSkillSummary,
     SkillGroupSummary,
     SkillPreviewResponse,
     SkillResponse,
@@ -49,39 +59,17 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-def _dependency_response(
-    dependency: SkillExternalAppDependencyState | None,
-) -> SkillExternalAppDependencyResponse | None:
-    if dependency is None:
-        return None
-    return SkillExternalAppDependencyResponse(
-        external_app_id=dependency.external_app_id,
-        name=dependency.name,
-        enabled=dependency.enabled,
-        ready=dependency.ready,
-    )
-
-
 def user_permission_for_skill(
-    skill: Skill,
-    access: PluginAccess | None,
+    access: PluginAccess,
     user: User,
     user_group_ids: set[int],
     in_managed_scope: bool = False,
 ) -> SkillAccessLevel | None:
-    """Read-side mirror of ``_is_editable_by_user``; the two must agree or the UI
-    offers actions the write path rejects. ``access`` holds the plugin grants of
-    a custom skill; ``in_managed_scope`` is ``plugin_in_managed_scope`` for a
-    group manager. There is no organization-wide edit."""
-    if not skill.is_custom:
-        return SkillAccessLevel.VIEWER
-    if access is None:
-        return (
-            SkillAccessLevel.EDITOR
-            if has_global_permission(user, Permission.MANAGE_PLUGINS)
-            else None
-        )
-
+    """Read-side mirror of ``onyx.db.skill.fetch_editable_skill``; the two must
+    agree or the UI offers actions the write path rejects. ``access`` holds the
+    plugin grants of a custom skill; ``in_managed_scope`` is
+    ``plugin_in_managed_scope`` for a group manager. There is no
+    organization-wide edit."""
     if access.author_user_id == user.id:
         return SkillAccessLevel.OWNER
 
@@ -104,6 +92,13 @@ def user_permission_for_skill(
     return None
 
 
+def _access_of(plugin: Plugin, plugin_access: dict[UUID, PluginAccess]) -> PluginAccess:
+    access = plugin_access.get(plugin.id)
+    if access is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    return access
+
+
 def _managed_scope(
     user: User, skill_ids: Iterable[UUID], db_session: Session
 ) -> tuple[set[int], set[UUID]]:
@@ -120,15 +115,13 @@ def _managed_scope(
 
 
 def _group_summaries(
-    access: PluginAccess | None,
+    access: PluginAccess,
     user_permission: SkillAccessLevel | None,
     managed_user_group_ids: set[int] | None,
 ) -> list[SkillGroupSummary]:
     """The group rows the caller may see: every row for a user who may edit
     the skill (the rule of the share details), else the rows of the groups a
     scoped manager manages."""
-    if access is None:
-        return []
     can_edit = user_permission in (SkillAccessLevel.OWNER, SkillAccessLevel.EDITOR)
     managed = managed_user_group_ids or set()
     return [
@@ -144,7 +137,7 @@ def _group_summaries(
 
 
 def skill_response_for_user(
-    skill: Skill,
+    skill: StoredSkill,
     user: User,
     db_session: Session,
     *,
@@ -155,13 +148,21 @@ def skill_response_for_user(
     include_share_details: bool = False,
     plugin_access: dict[UUID, PluginAccess] | None = None,
     shown_version_id: UUID | None = None,
+    needs: dict[UUID, list[PluginNeedView]] | None = None,
+    include_plugin_detail: bool = False,
+    plugin_details: dict[UUID, PluginDetail] | None = None,
 ) -> SkillResponse:
     """``shown_version_id`` is the version whose files the response shows, and
-    so the edit base; by default the plugin's current version."""
+    so the edit base; by default the plugin's current version. When given, the
+    counts and plugin detail also describe it, else the version the user
+    runs. ``needs`` are the need views by version (``needs_of_versions``);
+    read when not given. ``include_plugin_detail`` adds the skills, needs and
+    plugin.json fields; ``plugin_details`` holds them by version
+    (``plugin_version_details``), read when not given."""
     if state is None:
         state = skill_user_states(user, [skill.id], db_session)[skill.id]
-    if skill.built_in_skill_id is not None:
-        definition = BUILT_IN_SKILLS.get(skill.built_in_skill_id)
+    if isinstance(skill, Skill):
+        definition = BUILT_IN_SKILLS.get(skill.built_in_skill_id or "")
         if definition is None:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
         return SkillResponse.from_builtin(
@@ -170,7 +171,6 @@ def skill_response_for_user(
             db_session,
             enabled=state.enabled,
             can_toggle=state.can_toggle,
-            external_app=_dependency_response(state.external_app_dependency),
         )
 
     if user_group_ids is None:
@@ -181,63 +181,129 @@ def skill_response_for_user(
         )
     if plugin_access is None:
         plugin_access = load_plugin_access([skill.id], user.id, db_session)
-    access = plugin_access.get(skill.id)
-    if shown_version_id is None and access is not None:
+    access = _access_of(skill, plugin_access)
+    described = shown_version_id or access.version_user_runs
+    if shown_version_id is None:
         shown_version_id = access.current_version_id
     user_permission = user_permission_for_skill(
-        skill, access, user, user_group_ids, skill.id in managed_scope_ids
+        access, user, user_group_ids, skill.id in managed_scope_ids
     )
+    if needs is None:
+        needs = needs_of_versions(user, [described], db_session)
+    version_needs = needs.get(described, [])
     return SkillResponse.from_custom(
         skill,
         access,
         enabled=state.enabled,
         can_toggle=state.can_toggle,
         required_for_user=state.required,
+        name_in_use=state.name_in_use,
         user_permission=user_permission,
         can_delete=user_permission in (SkillAccessLevel.OWNER, SkillAccessLevel.EDITOR)
         and may_delete_skill(
-            published=access is not None and access.published,
-            required_for_anyone=access is not None and access.required_for_anyone,
+            synced=access.synced,
+            published=access.published,
+            required_for_anyone=access.required_for_anyone,
             user=user,
         ),
         include_share_details=include_share_details,
         # Edit access from managed scope alone shows only the managed groups.
         group_summaries=_group_summaries(
             access,
-            user_permission_for_skill(skill, access, user, user_group_ids),
+            user_permission_for_skill(access, user, user_group_ids),
             managed_user_group_ids,
         ),
-        external_app=_dependency_response(state.external_app_dependency),
         current_version_id=shown_version_id,
+        counts=need_counts(version_needs),
+        plugin_detail=(
+            (
+                plugin_details.get(described)
+                if plugin_details is not None
+                else plugin_version_detail(described, version_needs, db_session)
+            )
+            if include_plugin_detail
+            else None
+        ),
     )
 
 
+def plugin_version_details(
+    version_ids: Iterable[UUID],
+    needs: dict[UUID, list[PluginNeedView]],
+    db_session: Session,
+) -> dict[UUID, PluginDetail]:
+    ids = set(version_ids)
+    manifests = get_versions_manifests(ids, db_session)
+    return {
+        version_id: PluginDetail(
+            manifest=manifests.get(version_id),
+            skills=[
+                PluginSkillSummary(
+                    path=skill_row.path,
+                    name=skill_row.name,
+                    description=skill_row.description,
+                )
+                for skill_row in skill_rows
+            ],
+            needs=needs.get(version_id, []),
+        )
+        for version_id, skill_rows in list_versions_skills(ids, db_session).items()
+    }
+
+
+def plugin_version_detail(
+    version_id: UUID, needs: list[PluginNeedView], db_session: Session
+) -> PluginDetail:
+    return plugin_version_details([version_id], {version_id: needs}, db_session)[
+        version_id
+    ]
+
+
 def skills_list_response_for_user(
-    rows: list[Skill],
+    rows: list[StoredSkill],
     user: User,
     db_session: Session,
 ) -> SkillsList:
     builtins: list[SkillResponse] = []
     customs: list[SkillResponse] = []
+    custom_ids = [skill.id for skill in rows if isinstance(skill, Plugin)]
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
     managed_user_group_ids, managed_scope_ids = _managed_scope(
-        user, (skill.id for skill in rows if skill.is_custom), db_session
+        user, custom_ids, db_session
     )
     states = skill_user_states(user, (skill.id for skill in rows), db_session)
-    plugin_access = load_plugin_access(
-        (skill.id for skill in rows if skill.is_custom), user.id, db_session
+    plugin_access = load_plugin_access(custom_ids, user.id, db_session)
+    needs = needs_of_versions(
+        user,
+        (access.version_user_runs for access in plugin_access.values()),
+        db_session,
+    )
+    plugin_details = plugin_version_details(
+        (
+            access.version_user_runs
+            for access in plugin_access.values()
+            if not access.is_skill
+        ),
+        needs,
+        db_session,
+    )
+    member_visible_ids = (
+        plugin_ids_visible_to(user.id, db_session)
+        if has_global_permission(user, Permission.MANAGE_PLUGINS)
+        else None
     )
     for skill in rows:
-        if (
-            skill.built_in_skill_id is not None
-            and skill.built_in_skill_id not in BUILT_IN_SKILLS
-        ):
-            logger.warning(
-                "Skill row %s references unknown built-in %s; hiding from listing",
-                skill.name,
-                skill.built_in_skill_id,
-            )
-            continue
+        if isinstance(skill, Skill):
+            if skill.built_in_skill_id not in BUILT_IN_SKILLS:
+                logger.warning(
+                    "Skill row %s references unknown built-in %s; hiding from listing",
+                    skill.name,
+                    skill.built_in_skill_id,
+                )
+                continue
+            # An app built-in the user does not get.
+            if not states[skill.id].enabled:
+                continue
 
         response = skill_response_for_user(
             skill,
@@ -248,34 +314,36 @@ def skills_list_response_for_user(
             managed_user_group_ids=managed_user_group_ids,
             managed_scope_ids=managed_scope_ids,
             plugin_access=plugin_access,
+            needs=needs,
+            include_plugin_detail=(
+                isinstance(skill, Plugin)
+                and not _access_of(skill, plugin_access).is_skill
+            ),
+            plugin_details=plugin_details,
         )
-        (customs if skill.is_custom else builtins).append(response)
+        if member_visible_ids is not None and isinstance(skill, Plugin):
+            response.member_visible = skill.id in member_visible_ids
+        (customs if isinstance(skill, Plugin) else builtins).append(response)
 
     return SkillsList(builtins=builtins, customs=customs)
 
 
 def skill_preview_response(
-    skill: Skill,
+    skill: StoredSkill,
     user: User,
     db_session: Session,
 ) -> SkillPreviewResponse:
-    # Both sources can be gated on an external app — a built-in provider's
-    # associated skill is a built-in row.
-    external_app = _dependency_response(
-        get_skill_external_app_dependencies(
-            db_session,
-            user,
-            [skill.id],
-        ).get(skill.id)
-    )
-    if skill.built_in_skill_id is not None:
-        definition = BUILT_IN_SKILLS.get(skill.built_in_skill_id)
+    if isinstance(skill, Skill):
+        definition = BUILT_IN_SKILLS.get(skill.built_in_skill_id or "")
         if definition is None:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
         app_type = EXTERNAL_APP_SKILL_ID_TO_APP_TYPE.get(definition.built_in_skill_id)
         if app_type is not None and definition.has_template:
+            external_app_id = built_in_app_skills(user.id, db_session).get(
+                definition.built_in_skill_id
+            )
             rendered = render_external_app_files(
-                db_session, skill, app_type, definition.source_dir
+                db_session, external_app_id, app_type, definition.source_dir
             )
             instructions = strip_skill_md_frontmatter(rendered[SKILL_MD_NAME])
         else:
@@ -283,17 +351,18 @@ def skill_preview_response(
         return SkillPreviewResponse.from_builtin(
             skill,
             instructions_markdown=instructions,
-            external_app=external_app,
         )
 
-    access = load_plugin_access([skill.id], user.id, db_session).get(skill.id)
-    if access is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill has no plugin version.")
+    access = _access_of(skill, load_plugin_access([skill.id], user.id, db_session))
+    if not access.is_skill:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "This is a plugin, not one skill. Open the plugin to read its skills.",
+        )
+    contents = read_version_contents(access.version_user_runs, db_session)
     return SkillPreviewResponse.from_custom(
         skill,
         access,
-        instructions_markdown=read_version_contents(
-            access.version_user_runs, db_session
-        ).instructions_markdown,
-        external_app=external_app,
+        instructions_markdown=contents.instructions_markdown,
+        files=contents.files,
     )

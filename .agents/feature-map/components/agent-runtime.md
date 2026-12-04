@@ -1,6 +1,6 @@
 # Shared Agent Runtime
 
-> A Python engine that runs chat, deep research, research and coding agents
+> A Python engine that runs chat and research agents
 > through model steps and parallel tools, with child agents, cancellation,
 > compaction and suspension. This document is the one record of which chat
 > adapters implement its interfaces, and which runtime features no product path
@@ -24,17 +24,17 @@ document does not repeat it.
 
 **Who calls it.**
 - [[core-chat-loop]]: `chat/execution.py:create_chat_agent` builds a
-  `ChatAgent` or a `DeepResearchAgent` for each response, and the response
-  thread starts it with `background=False` ([[#context-captured-at-start]]).
-- **Child agents.** The deep research step starts
-  `deep_research/research_agent.py:ResearchAgent`, and the coding agent tool
-  starts `coding_agent/agent.py:CodingAgent`, through
+  `ChatFeature` or a `DeepResearchFeature` for each new response and, with
+  its `agent()`, the `Agent` that runs it. The response thread starts that
+  agent with `background=False` ([[#context-captured-at-start]]).
+- **Child agents.** The deep research step starts the agent of a
+  `deep_research/research_agent.py:ResearchFeature` through
   `ToolInvocation.agents.spawn_agent`. The tool returns a `ChildRunWait` and
   sets `result_from_children` instead of blocking, and the parent run suspends
   until the child ends.
-- **Independent children.** ChatAgent and its children expose controls from
+- **Independent children.** Chat agents and their children expose controls from
   `tools/tool_implementations/subagents/subagent_tools.py` to spawn, list, message, and interrupt children. Incognito chats have no child agents: they omit these controls,
-  the coding agent tool and deep research. Children survive
+  and deep research. Children survive
   the root response. A subagent must incorporate the results of children it spawns before
   completing; `RunOwnership.delegated_runs` lists the unread ones. `WAIT_CHILDREN` releases its execution thread while results are pending and reserves
   the last model step for synthesis. Dependencies belong to the current run, not the
@@ -60,7 +60,7 @@ document does not repeat it.
   and the root cannot be interrupted. `list_agents` shows unfinished agents and agents of the
   current user turn, and marks the caller; `include_finished` lists the whole branch tree.
   Chat starts a follow-up response when an idle parent has unread child results; a root
-  `wait_agents` call batches them ([[chat-persistence]], `db/chat_inputs.py:wakes_for_results`).
+  wait call (`wait_agent`, OpenAI tool shape only) batches them ([[chat-persistence]], `db/chat_inputs.py:wakes_for_results`).
   Queued messages and follow-ups start through one entry,
   `AgentCoordinator.start_message_run`, which restores the agent through its
   spawner whoever sent the work.
@@ -93,10 +93,12 @@ prompt holds and the compaction prompt text.
 ## Architecture
 
 ```
-Agent (history, checkpoint, tools, prepare_step / after_step,
-       before_tool_call / after_tool_call / on_finish / on_suspend /
-       on_drained hooks)
-  start() -> Run (one request, step budget, own cancellation signal)
+Agent (history, checkpoint, tools, feature, on_drained)
+  feature.bind() -> RunHooks (the feature's tools; prepare_step / after_step,
+       before_tool_call / prepare_tool_result / after_tool_call /
+       on_finish / on_suspend hooks; capture_state)
+  start() -> Run (one request, step budget, own cancellation signal,
+                  one RunConfig: model, tools, phases, RunHooks, on_drained)
     step: prepare_step -> _compact_context -> model generation
           -> ToolBatch -> after_step: continue or finish
           ToolBatch waits on ChildRunWait, PendingToolInput and NestedInputWait
@@ -111,10 +113,11 @@ Agent (history, checkpoint, tools, prepare_step / after_step,
 
 - `backend/onyx/agents/runtime.py` holds `Agent`, `Run` and the step loop
   (`_advance_step`). `Agent.start(max_steps=...)` sets the step budget; chat
-  passes `ChatAgent.max_steps`: `MAX_LLM_CYCLES`, or `CODE_MODE_MAX_LLM_CYCLES`
-  when code mode applies (`ChatAgent.code_cells` is set).
-- `Agent.on_finish` runs once at the end of every run, without the execution
-  lock, with the run's recorded tool results.
+  passes `ChatFeature.max_steps`, and the run store's follow-up runs use the
+  same limit: `chat/agent.py:chat_max_steps` gives `MAX_LLM_CYCLES`, or
+  `CODE_MODE_MAX_LLM_CYCLES` when code mode applies.
+- `RunHooks.on_finish`, when a feature supplies it, runs once at the end of
+  the run, without the execution lock, with the run's recorded tool results.
   `backend/onyx/agents/runtime.py:Run._release_amendments` collects its
   `agents/models.py:ToolResultAmendment` list, and `Run._apply_amendments`
   sets those results and publishes `ToolResultAmendedEvent` for each,
@@ -125,23 +128,34 @@ Agent (history, checkpoint, tools, prepare_step / after_step,
   next request builds its context from the amended result, and compacts only
   when that context is over budget. A hook that fails or stops for
   cancellation sets no results; the run still ends.
-  `Agent.on_suspend` runs before each suspension; `Run._suspend` applies its
+  The tool phase suspends only when the run is idle; the rule is in
+  "Suspend and accept input" in `agents/README.md`, and
+  `agents/tool_execution.py:ToolBatch.execute` waits on
+  `ExecutionWork.held`. `ExecutionWork` owns the activity flag that wakes it:
+  each held job that ends sets it (`ExecutionWork.notify_activity` for a call
+  that ends or a cancellation), and each cycle clears it.
+  Open requests of calls that tools made for the model stay open while the
+  run suspends (`RunProgress.open_inputs`); `ToolBatch._continue_open_inputs`
+  gives their answers to `AgentTool.continue_open_input`, one call's
+  requests together.
+  `RunHooks.on_suspend` runs before each suspension; `Run._suspend` applies its
   amendments before it captures state. A suspend hook that fails sets no
   results and the run still suspends. A suspend hook that stops for
   cancellation finishes the run as cancelled. Chat uses both hooks to close
   code mode cells ([[code-execution#code-mode-interrupted-run]]).
-  `Agent.on_drained` runs after each finish or suspension once the run's work
-  drains (`Run._work_drained`, from `_drain_workers` and `_suspend`): its tool
+  `Agent.on_drained`, when a caller supplies it, runs after each finish or
+  suspension once the run's work drains (`Run._work_drained`, from `_drain_workers` and `_suspend`): its tool
   threads, work that a tool added through `ToolInvocation.run_work` (a code
-  mode cell's driver and its tool call threads), and its foreground
+  mode cell's driver, and its tool call threads through `track_detached`), and its foreground
   children's work (`Run.track_child_work`), not background children. A suspension calls it only when no foreground child
   waits or works (`RunCoordination.pending_children`,
   `AgentCoordinator.children_idle`, read only); otherwise the run's later end does.
   A run that hands off in that state calls no hook; the restoring owner's
   run end does. It cannot change results. Errors, `AgentCancelled`
   included, are logged and the run still becomes idle and reusable. Only the
-  root `chat/agent.py:ChatAgent` installs it, to end per-run tool state
-  (`create_chat_agent` passes it to the root only), such as the sandbox turn
+  root `chat/agent.py:ChatFeature` installs it, to end per-run tool state
+  (`create_chat_agent` passes it to a new root, and `bind_run_store` to a
+  restored root), such as the sandbox turn
   ([[code-execution]]); subagents share the root's tools and install none.
   `chat/presentation.py:ResponsePresenter` renders each amendment with
   `chat/renderer.py:ToolRenderer.amend`. A call without an ended card
@@ -150,9 +164,18 @@ Agent (history, checkpoint, tools, prepare_step / after_step,
   display adds nothing. `ToolRenderer.complete` renders that part after the
   section end too. Live, the closing record follows the answer; replay places
   it before the answer's `message_start`. Both orders give the same groups.
+  A replayed card, ended or open and in child runs too, takes the later
+  events of its call. A call that no part of this stream drew gets an open
+  card, which closes when its run ends. A continued program's requests keep the message and step
+  of the call that started it (`agents/tool_execution.py:_NestedCallGate`).
 - `backend/onyx/agents/runtime.py:_compact_context` fits each request before the
   model call: it applies the saved checkpoint and summarizes through
-  `agents/compaction.py:compact_history` above the trigger. If the summary
+  `agents/compaction.py:compact_history` above the trigger. `compact_history`
+  selects the cutoff once, then asks for the summary with the cacheable prefix
+  of the step request plus one instruction message, so the provider reads the
+  cache. When that request does not apply or gives no usable summary
+  (`agents/compaction.py:_summarize_from_step_request`; `agents/README.md`,
+  "Compaction", lists the conditions), it uses transcript batches. If the summary
   fails while the request still fits the input limit, it sends the request
   unchanged. `_truncate_context` runs only when the request, or the summarized
   request, does not fit. It runs for every agent, child and model of a turn. A
@@ -180,15 +203,21 @@ Agent (history, checkpoint, tools, prepare_step / after_step,
 | `RunOwnership` | `ChatRunStore`, with cache leases that the turn's control thread renews. It also owns the inbox: received inputs, unread results, withdrawn results and submitted messages. A `FULL_HISTORY` incognito run also has it; a `USAGE_ONLY` incognito run has no run ownership. |
 | `AgentDirectory` | `chat/run_store.py:ChatRunStore`, limited to the selected branch of a chat that keeps content, including a `FULL_HISTORY` incognito chat. It lists the branch's agent tree and accepts messages for any agent in it; lookup, restore, and run reads go through each agent's spawner. A `USAGE_ONLY` incognito run has no directory. |
 | Event listener | `chat/presentation.py:ResponsePresenter`. |
-| `RestorableFeature` | `ChatAgent`, `DeepResearchAgent` and `ResearchAgent`. Product calls only `capture_state`, at each suspension. `chat/restoration.py:restore_chat_agent` rebuilds them for `ChatRunStore.resume`. |
+| `AgentFeature` | `ChatFeature`, `DeepResearchFeature` and `ResearchFeature`. Each builds its agent with `agent()`; `bind()` gives each run its `RunHooks`, and the run calls `RunHooks.capture_state` at each suspension. `chat/restoration.py:restore_chat_agent` rebuilds them for `ChatRunStore.resume`, and `Agent.resume` calls `restore_state` before the run starts. |
 | `AgentTool` | `tools/interface.py:Tool.bind`. |
 
-**Live paths.** In-process suspension is live: deep research and the coding
-agent suspend the parent on `ChildRunWait`, and it continues in the same
-process. Checkpoint transfer is live for chat tool approvals only: the runtime
-gates calls of `AgentTool.approval_required` through the coordinator's
-`ToolApprovals` (`chat/run_store.py:ChatRunStore.request_approval`), and any
-run whose waits are all on people hands off in one park pass of
+**Live paths.** Deep research suspends the parent on `ChildRunWait`. The parent continues in the same
+process. Checkpoint transfer is live for chat tool approvals and the root's
+questions: the runtime gates calls of `AgentTool.approval_required` through
+the coordinator's `ToolApprovals`
+(`chat/run_store.py:ChatRunStore.request_approval`), the question tool returns
+a `RESULT` request (`chat/tool_questions.py:open_tool_question`), a root
+integration call that needs a sign-in returns a connect request, a question
+row the server writes (`chat/tool_questions.py:open_connect_request`, reached
+through `ToolContext.ask_to_connect`), whose answer always arrives through a
+park and resume and never to the live run
+(`chat/run_store.py:_is_connect_request`), and any run
+whose waits are all on people hands off in one park pass of
 `ChatRunStore.poll_control` after `ChatRunStore.may_park`, the root included;
 the root reports its park to its turn through the store's `on_root_parked`
 callback. A parent
@@ -200,8 +229,9 @@ the saved answers), the leaf first
 call waits in a saved `NestedInputWait`
 ([[mcp-and-custom-tools#program-call-waits-in-cell]]). No product code calls
 `Run.suspend`. Only a user Stop calls `Run.submit`:
-`ChatRunStore.reject_waiting_approvals` gives each live run that the Stop
-cancels its saved rejections, then cancels it, under the run's execution lock. `chat/run_store.py:ChatRunStore.restore_agent`
+`ChatRunStore.reject_waiting_inputs` gives each live run that the Stop
+cancels its saved rejections and question cancellations, then cancels it,
+under the run's execution lock. `chat/run_store.py:ChatRunStore.restore_agent`
 loads a saved child for a new run, and `chat/restoration.py:restore_subagent`
 rebuilds it with the current request's tools and settings. Product saves lock
 the response, check the checkpoint owner and delete any row at a terminal
@@ -210,7 +240,8 @@ To check again, run
 `git grep -n "\.handoff(\|\.suspend()\|\.resume(\|\.submit(\|PendingToolInput" -- backend/onyx ':!backend/onyx/agents' ':!backend/onyx/chat/run_store.py'`
 and ignore thread-pool and job `submit` calls and the code mode `resume`
 calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
-(`resume`) and `chat/tool_approvals.py:open_tool_approval`.
+(`resume`), `chat/tool_approvals.py:open_tool_approval` and
+`chat/tool_questions.py:open_tool_question`.
 
 ---
 
@@ -228,8 +259,10 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    from a product path as a side effect.** A new tool, hook or `ToolApprovals`
    that returns a `PendingToolInput`, or a caller of `Run.suspend`, `ChatRunStore.handoff` or
    `ChatRunStore.resume`, makes that path live without review of its storage, ownership and display.
-   Chat tool approvals are the one reviewed source of `PendingToolInput`; a
-   new source needs its own saved requests and resume trigger, as
+   Chat tool approvals, the root's question tool and the root's connect
+   requests ([[mcp-and-custom-tools]]) are the reviewed sources
+   of `PendingToolInput`; a new source needs its own saved requests and
+   resume trigger, as
    [[mcp-and-custom-tools#chat-approval-durable-wait]] has. Update the
    Live paths paragraph in the same change ([[#wire-module]]).
 3. `restored-tools-must-match` **A restored run needs the same tools and
@@ -243,15 +276,15 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    order and phases can differ. Saved execution permissions are separate from
    advertised definitions; restoration must not enable a tool merely because it
    was advertised, and it drops permitted names that the agent lacks.
-   `chat/agent.py:ChatAgent.restore_state` also raises when
-   the saved prompt, files, memory or settings differ.
+   The chat and research features rebuild their prompt, files, memory and
+   settings from the saved feature state (`chat/restoration.py:restore_chat_agent`),
+   so `restore_state` only restores the accumulated state.
 4. `context-captured-at-start` **A run copies the caller's context when it
    starts.** `backend/onyx/agents/runtime.py:Run._start` calls `copy_context()`,
    and the run's worker threads use that copy. So set the tenant and open the
    root trace before `Agent.start` or `Agent.resume`. A trace that opens later,
    or a tenant that a tool sets, does not reach the run. `start(background=False)`
-   returns at the first suspension, not at completion: in a deep research or
-   coding-agent turn, chat's `with trace(...)` block in
+   returns at the first suspension. In a deep research turn, chat's `with trace(...)` block in
    `chat/execution.py:ChatTurnExecution._run_response` closes while children
    and later parent steps still run on copied context. A Celery task or a
    process that resumes a checkpoint ([[#restored-tools-must-match]]) must do
@@ -292,6 +325,21 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    cancellation records `RunFailureKind.DEADLINE` and publishes it on
    `AgentEndEvent`. The first cancellation signal wins, so a later deadline
    cannot relabel a user Stop.
+9. `shared-recorded-objects` **Hooks and tools get the run's objects, not
+   copies.** `StepInput`, `StepResult` and `ToolCallContext`
+   (`backend/onyx/agents/models.py`) are frozen and hold tuples, so a hook
+   that replaces a field or changes a sequence fails the run. The messages
+   inside them, `ToolInvocation.messages`, and the model request's messages,
+   tool definitions and options are the run's objects and are not frozen.
+   `llm/model_request.py:serialize_tools` copies each tool schema, because
+   LiteLLM's Vertex AI route changes a schema in place. Read them, and build a
+   replacement with `model_copy(update=...)` for a change. Changing one in
+   place changes the saved history, later requests and other readers.
+   Published events follow the same rule: `EventDispatcher` gives every
+   listener the published object, so a producer never changes an event or
+   its payload after publishing it. A tool sends a new `ToolProgress` value
+   for each update (`tools/tool_implementations/search/search_tool.py:SearchTool`
+   builds a new `SearchDocsResponse` for each one).
 
 ---
 
@@ -335,19 +383,24 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
   copy `backend/tests/unit/onyx/agents/fakes.py`. For real LiteLLM requests to a
   mock HTTP provider, copy
   `backend/tests/external_dependency_unit/llm/test_agent_runtime_http.py`.
+- `measure-runtime-cost` **Measure the runtime's cost under load.** Run
+  `backend/scripts/benchmark_agent_runtime.py` before and after a change to the
+  runtime, chat hooks or event delivery. It runs concurrent long chats on the
+  real chat agent with a scripted model and search tool, and reports CPU,
+  latency, peak memory, garbage collection time and what stays alive.
 - `new-feature` **Build a new feature on the runtime.** Start from
   [[#run-by-hand]], then settle these:
-  - Inside chat, copy `coding_agent/agent.py:CodingAgent` and the tool that
-    starts it as a child (`tools/tool_implementations/coding_agent/coding_agent_tool.py`).
-    Return `ChildRunWait`, set `result_from_children`, and release held
-    resources through `agents.add_completion_cleanup`. The chat adapters then
+  - For a child inside chat, see `deep_research/agent.py:DeepResearchFeature` and
+    the `ResearchFeature` it starts.
+    Return `ChildRunWait` and set `result_from_children`. The chat adapters then
     save and own the child for one run. Incognito chats have no children. To
     rerun it, add a `restoration_config` and a branch in
     `chat/restoration.py:restore_subagent`. `ChatRunStore` authorizes and
     loads saved history; this factory rebuilds Chat and Research children with
     the current request's authorized resources. For suspended execution, add
-    a `RestorableFeature` and a branch in `restore_chat_agent`, which rebuilds
-    Chat, Research and DeepResearch agents. Neither factory rebuilds CodingAgent.
+    an `AgentFeature` whose `RunHooks.capture_state` saves its state, and a
+    branch in `restore_chat_agent`, which rebuilds Chat, Research and
+    DeepResearch agents.
   - Outside chat, only tests implement `RunStore`, `RunOwnership` and
     `AgentDirectory` without chat storage
     (`backend/tests/unit/onyx/agents/fakes.py`). Children and durable completion

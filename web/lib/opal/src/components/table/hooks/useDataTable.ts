@@ -91,8 +91,8 @@ interface UseDataTableOptions<TData extends RowData> {
   columns: ColumnDef<TData, any>[];
   /** Rows per page. Set `Infinity` to disable pagination. @default 10 */
   pageSize?: number;
-  /** Whether rows can be selected. @default true */
-  enableRowSelection?: boolean;
+  /** Whether rows can be selected, for all rows or per row. @default true */
+  enableRowSelection?: boolean | ((row: TData) => boolean);
   /** Whether columns can be resized. @default true */
   enableColumnResizing?: boolean;
   /** Stable row identity function. TanStack tracks selection by ID instead of array index. */
@@ -350,7 +350,10 @@ export default function useDataTable<TData extends RowData>(
     // clobber our restored page index when the filter changes.
     autoResetPageIndex: false,
     columnResizeMode,
-    enableRowSelection,
+    enableRowSelection:
+      typeof enableRowSelection === "function"
+        ? (row) => enableRowSelection(row.original)
+        : enableRowSelection,
     enableColumnResizing,
     ...tableOptions,
   };
@@ -413,6 +416,13 @@ export default function useDataTable<TData extends RowData>(
   const selectedCount = selectedRowIds.length;
   const totalPages = Math.max(1, table.getPageCount());
   const currentPage = pagination.pageIndex + 1;
+
+  // Rows can shrink under the current page, for example when a caller
+  // filters `data` by its own search: go back to the last page there is.
+  useEffect(() => {
+    if (!isServerSide && pagination.pageIndex >= totalPages)
+      setPagination((p) => ({ ...p, pageIndex: totalPages - 1 }));
+  }, [isServerSide, pagination.pageIndex, totalPages]);
   const hasActiveFilter =
     !isServerSide &&
     (globalFilter.selectedIds != null || !!globalFilter.searchTerm);

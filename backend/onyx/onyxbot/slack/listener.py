@@ -11,9 +11,6 @@ from typing import Any, Dict, cast
 
 import psycopg2.errors
 from prometheus_client import Gauge, start_http_server
-from redis.exceptions import LockNotOwnedError
-from redis.lock import Lock
-from redis.lock import Lock as RedisLock
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 from slack_sdk.http_retry import (
@@ -24,8 +21,9 @@ from slack_sdk.http_retry import (
 from slack_sdk.socket_mode.request import SocketModeRequest
 from slack_sdk.socket_mode.response import SocketModeResponse
 from sqlalchemy.exc import ProgrammingError
-from sqlalchemy.orm import Session
 
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CacheLock, CacheLockLostError
 from onyx.configs.app_configs import DEV_MODE, POD_NAME, POD_NAMESPACE
 from onyx.configs.constants import MessageType, OnyxRedisLocks
 from onyx.configs.onyxbot_configs import NOTIFY_SLACKBOT_NO_ANSWER
@@ -91,9 +89,9 @@ from onyx.onyxbot.slack.utils import (
     remove_onyx_bot_tag,
     respond_in_thread_or_channel,
 )
-from onyx.redis.redis_pool import get_redis_client
 from onyx.server.manage.models import SlackBotTokens
 from onyx.tracing.setup import setup_tracing
+from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.fleet_telemetry import start_telemetry
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import (
@@ -151,7 +149,7 @@ class SlackbotHandler:
         self.slack_bot_tokens: Dict[tuple[str, int], SlackBotTokens] = {}
 
         # Store Redis lock objects here so we can release them properly
-        self.redis_locks: Dict[str, Lock] = {}
+        self.redis_locks: Dict[str, CacheLock] = {}
 
         self.running = True
         self.pod_id = os.environ.get("HOSTNAME", "unknown_pod")
@@ -219,9 +217,7 @@ class SlackbotHandler:
                 logger.exception("Error in heartbeat loop: %s", e)
             self._shutdown_event.wait(timeout=TENANT_HEARTBEAT_INTERVAL)
 
-    def _manage_clients_per_tenant(
-        self, db_session: Session, tenant_id: str, bot: SlackBot
-    ) -> None:
+    def _manage_clients_per_tenant(self, tenant_id: str, bot: SlackBot) -> None:
         """
         - If the tokens are missing or empty, close the socket client and remove them.
         - If the tokens have changed, close the existing socket client and reconnect.
@@ -255,12 +251,12 @@ class SlackbotHandler:
                 )
             else:
                 # Warm up the model if needed
-                search_settings = get_current_search_settings(db_session)
-                embedding_model = EmbeddingModel.from_db_model(
-                    search_settings=search_settings,
-                    server_host=MODEL_SERVER_HOST,
-                    server_port=MODEL_SERVER_PORT,
-                )
+                with get_session_with_current_tenant() as db_session:
+                    embedding_model = EmbeddingModel.from_db_model(
+                        search_settings=get_current_search_settings(db_session),
+                        server_host=MODEL_SERVER_HOST,
+                        server_port=MODEL_SERVER_PORT,
+                    )
                 warm_up_bi_encoder(embedding_model=embedding_model)
 
             # Dropped before the start, so a failed start cannot leave the old
@@ -330,14 +326,11 @@ class SlackbotHandler:
                 )
                 break
 
-            redis_client = get_redis_client(tenant_id=tenant_id)
-            # Acquire a Redis lock (non-blocking)
-            # thread_local=False because the shutdown event is handled
-            # on an arbitrary thread
-            rlock: RedisLock = redis_client.lock(
+            # Acquire a cache lock (non-blocking). The shutdown event releases it
+            # on an arbitrary thread, which a cache lock allows.
+            rlock: CacheLock = get_cache_backend(tenant_id=tenant_id).lock(
                 OnyxRedisLocks.SLACK_BOT_LOCK,
                 timeout=TENANT_LOCK_EXPIRATION,
-                thread_local=False,
             )
             lock_acquired = rlock.acquire(blocking=False)
 
@@ -388,24 +381,33 @@ class SlackbotHandler:
                             "Error fetching Slack bots for tenant %s: %s", tenant_id, e
                         )
 
-                    if bots:
-                        # Mark as active tenant
-                        self.tenant_ids.add(tenant_id)
-                        for bot in bots:
-                            self._manage_clients_per_tenant(
-                                db_session=db_session,
-                                tenant_id=tenant_id,
-                                bot=bot,
+                if bots:
+                    # Mark as active tenant
+                    self.tenant_ids.add(tenant_id)
+                    for bot in bots:
+                        self._manage_clients_per_tenant(tenant_id=tenant_id, bot=bot)
+                else:
+                    # If no Slack bots, release lock immediately (unless in DEV_MODE)
+                    if lock_acquired and not DEV_MODE:
+                        rlock.release()
+                        del self.redis_locks[tenant_id]
+                    logger.debug(
+                        "No Slack bots for tenant %s; lock released (if held).",
+                        tenant_id,
+                    )
+            except Exception:
+                # Setup failed before the tenant was registered, so no later pass
+                # releases its lock. A cache lock may never expire: release it now.
+                if tenant_id not in self.tenant_ids:
+                    orphaned = self.redis_locks.pop(tenant_id, None)
+                    if orphaned is not None:
+                        try:
+                            orphaned.release()
+                        except Exception:
+                            logger.warning(
+                                "Error releasing lock for tenant %s", tenant_id
                             )
-                    else:
-                        # If no Slack bots, release lock immediately (unless in DEV_MODE)
-                        if lock_acquired and not DEV_MODE:
-                            rlock.release()
-                            del self.redis_locks[tenant_id]
-                        logger.debug(
-                            "No Slack bots for tenant %s; lock released (if held).",
-                            tenant_id,
-                        )
+                raise
             finally:
                 CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
@@ -420,7 +422,7 @@ class SlackbotHandler:
                 if tenant_id in self.redis_locks and not DEV_MODE:
                     try:
                         self.redis_locks[tenant_id].release()
-                    except LockNotOwnedError:
+                    except CacheLockLostError:
                         # Expected: lock expired or was stolen; nothing to release.
                         pass
                     except Exception as e:
@@ -434,7 +436,6 @@ class SlackbotHandler:
             token = CURRENT_TENANT_ID_CONTEXTVAR.set(
                 tenant_id or POSTGRES_DEFAULT_SCHEMA
             )
-            redis_client = get_redis_client(tenant_id=tenant_id)
 
             try:
                 with get_session_with_current_tenant() as db_session:
@@ -459,40 +460,36 @@ class SlackbotHandler:
                         logger.exception("Error handling tenant %s: %s", tenant_id, e)
                         bots = []
 
-                    if not bots:
-                        logger.info(
-                            "Tenant %s no longer has Slack bots. Removing.", tenant_id
-                        )
-                        self._remove_tenant(tenant_id)
+                if not bots:
+                    logger.info(
+                        "Tenant %s no longer has Slack bots. Removing.", tenant_id
+                    )
+                    self._remove_tenant(tenant_id)
 
-                        # NOTE: We release the lock here (in the same scope it was acquired)
-                        if tenant_id in self.redis_locks and not DEV_MODE:
-                            try:
-                                self.redis_locks[tenant_id].release()
-                                logger.info("Released lock for tenant %s", tenant_id)
-                            except LockNotOwnedError:
-                                # Expected: lock expired or was stolen.
-                                pass
-                            except Exception as e:
-                                logger.warning(
-                                    "Error releasing lock for tenant %s: %s",
-                                    tenant_id,
-                                    e,
-                                )
-                            finally:
-                                self.redis_locks.pop(tenant_id, None)
-                    else:
-                        # Manage or reconnect Slack bot sockets
-                        self._drop_stale_bots(
-                            tenant_id=tenant_id,
-                            live_bot_ids={bot.id for bot in bots},
-                        )
-                        for bot in bots:
-                            self._manage_clients_per_tenant(
-                                db_session=db_session,
-                                tenant_id=tenant_id,
-                                bot=bot,
+                    # NOTE: We release the lock here (in the same scope it was acquired)
+                    if tenant_id in self.redis_locks and not DEV_MODE:
+                        try:
+                            self.redis_locks[tenant_id].release()
+                            logger.info("Released lock for tenant %s", tenant_id)
+                        except CacheLockLostError:
+                            # Expected: lock expired or was stolen.
+                            pass
+                        except Exception as e:
+                            logger.warning(
+                                "Error releasing lock for tenant %s: %s",
+                                tenant_id,
+                                e,
                             )
+                        finally:
+                            self.redis_locks.pop(tenant_id, None)
+                else:
+                    # Manage or reconnect Slack bot sockets
+                    self._drop_stale_bots(
+                        tenant_id=tenant_id,
+                        live_bot_ids={bot.id for bot in bots},
+                    )
+                    for bot in bots:
+                        self._manage_clients_per_tenant(tenant_id=tenant_id, bot=bot)
             finally:
                 CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
@@ -572,9 +569,8 @@ class SlackbotHandler:
         current_time = int(time.time())
         logger.debug("Sending heartbeats for %s active tenants", len(tenant_ids))
         for tenant_id in tenant_ids:
-            redis_client = get_redis_client(tenant_id=tenant_id)
             heartbeat_key = f"{OnyxRedisLocks.SLACK_BOT_HEARTBEAT_PREFIX}:{pod_id}"
-            redis_client.set(
+            get_cache_backend(tenant_id=tenant_id).set(
                 heartbeat_key, current_time, ex=TENANT_HEARTBEAT_EXPIRATION
             )
 
@@ -721,7 +717,7 @@ class SlackbotHandler:
                 try:
                     self.redis_locks[tenant_id].release()
                     logger.info("Released lock for tenant %s", tenant_id)
-                except LockNotOwnedError:
+                except CacheLockLostError:
                     # Expected during shutdown: lock expired or was stolen.
                     pass
                 except Exception as e:
@@ -1188,32 +1184,32 @@ def process_message(
             channel_name=channel_name,
         )
 
-        follow_up = bool(
-            slack_channel_config.channel_config
-            and slack_channel_config.channel_config.get("follow_up_tags") is not None
-        )
+    follow_up = bool(
+        slack_channel_config.channel_config
+        and slack_channel_config.channel_config.get("follow_up_tags") is not None
+    )
 
-        feedback_reminder_id = schedule_feedback_reminder(
-            details=details, client=client.web_client, include_followup=follow_up
-        )
+    feedback_reminder_id = schedule_feedback_reminder(
+        details=details, client=client.web_client, include_followup=follow_up
+    )
 
-        failed = handle_message(
-            message_info=details,
-            slack_channel_config=slack_channel_config,
-            client=client.web_client,
-            feedback_reminder_id=feedback_reminder_id,
-        )
+    failed = handle_message(
+        message_info=details,
+        slack_channel_config=slack_channel_config,
+        client=client.web_client,
+        feedback_reminder_id=feedback_reminder_id,
+    )
 
-        if failed:
-            if feedback_reminder_id:
-                remove_scheduled_feedback_reminder(
-                    client=client.web_client,
-                    channel=details.sender_id,
-                    msg_id=feedback_reminder_id,
-                )
-            # Skipping answering due to pre-filtering is not considered a failure
-            if notify_no_answer:
-                apologize_for_fail(details, client)
+    if failed:
+        if feedback_reminder_id:
+            remove_scheduled_feedback_reminder(
+                client=client.web_client,
+                channel=details.sender_id,
+                msg_id=feedback_reminder_id,
+            )
+        # Skipping answering due to pre-filtering is not considered a failure
+        if notify_no_answer:
+            apologize_for_fail(details, client)
 
     logger.info(
         "process_message finished: success=%s tenant_id=%r req.type=%r req.envelope_id=%r",
@@ -1395,11 +1391,15 @@ if __name__ == "__main__":
     # Start telemetry before the handler starts message-processing threads.
     start_telemetry("slack")
 
+    # Before the handler: it starts threads that take tenant locks, and a failed
+    # check must not leave those locks held.
+    set_is_ee_if_available()
+    validate_encryption_configuration()
+
     # Initialize the tenant handler which will manage tenant connections
     logger.info("Starting SlackbotHandler")
     tenant_handler = SlackbotHandler()
 
-    set_is_ee_if_available()
     setup_tracing()
 
     try:

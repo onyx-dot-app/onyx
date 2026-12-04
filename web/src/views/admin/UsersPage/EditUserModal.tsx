@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Divider } from "@opal/components";
 import { SvgUsers, SvgUser, SvgLogOut } from "@opal/icons";
@@ -135,17 +135,13 @@ export default function EditUserModal({
   };
 
   const displayName = user.personal_name ?? user.email;
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-  const contentRef = useCallback((node: HTMLDivElement | null) => {
-    setContentEl(node);
-  }, []);
 
   return (
     <Modal
       open
       onOpenChange={(isOpen) => !isOpen && !isSubmitting && onClose()}
     >
-      <Modal.Content width="sm" ref={contentRef}>
+      <Modal.Content width="sm">
         <Modal.Header
           icon={SvgUsers}
           title={t("editModal.title")}
@@ -166,11 +162,7 @@ export default function EditUserModal({
               justifyContent="start"
               className="bg-background-tint-02 rounded-08"
             >
-              <Dropdown
-                open={popoverOpen}
-                onOpenChange={setPopoverOpen}
-                container={contentEl}
-              >
+              <Dropdown open={popoverOpen} onOpenChange={setPopoverOpen}>
                 <Dropdown.Trigger asChild typeIn behavior="open">
                   <InputTypeIn
                     value={searchTerm}

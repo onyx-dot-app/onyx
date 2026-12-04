@@ -39,6 +39,8 @@ export type PacketType =
   | IntermediateReportStart
   | ToolApprovalRequest
   | ToolApprovalResolved
+  | ToolQuestionRequest
+  | ToolQuestionResolved
   | Stop
   | OverallStop
   | ErrorPacket;
@@ -174,14 +176,71 @@ export interface ToolApprovalRequest {
   arguments: Record<string, unknown>;
   // The subagent that asks; null or absent for the root agent's own requests
   agent_name?: string | null;
+  // False when the card must not offer "Approve for this chat"
+  can_approve_for_chat?: boolean;
+  // An app request of a command: the card offers "Approve for this command"
+  // in place of "Approve for this chat"
+  can_approve_for_command?: boolean;
+  // The app of such a request
+  app_name?: string | null;
+  // When a command's request expires; set only for a command's requests
+  expires_at?: string | null;
 }
 
 export interface ToolApprovalResolved {
   type: "tool_approval_resolved";
   approval_id: string;
-  // approved | approved_for_chat | rejected | disabled | cancelled;
+  // approved | approved_for_chat | approved_for_command | rejected | disabled |
+  // cancelled;
   // anything else is ignored
   outcome: string;
+}
+
+export interface ToolQuestionOption {
+  label: string;
+  // What the choice means or changes
+  description: string;
+}
+
+export interface ToolQuestion {
+  id: string;
+  // A short label, at most 12 characters
+  header: string;
+  question: string;
+  options: ToolQuestionOption[];
+}
+
+/**
+ * The user's answer to one question: its chosen options, in the question's
+ * order, a note, or both. This card chooses at most one option, which also
+ * answers a multi-select question.
+ */
+export interface ToolQuestionAnswer {
+  question_id: string;
+  option_labels: string[];
+  user_note?: string | null;
+}
+
+/** A question call of the root agent waits for the user's answers. */
+export interface ToolQuestionRequest {
+  type: "tool_question_request";
+  question_request_id: string;
+  tool_call_id: string;
+  questions: ToolQuestion[];
+}
+
+/**
+ * How a question call ended: answered on its card (`answers`), by a message
+ * that the user typed in the chat (`message`), or cancelled.
+ */
+export interface ToolQuestionResolved {
+  type: "tool_question_resolved";
+  question_request_id: string;
+  // answered | cancelled; anything else is ignored
+  outcome: string;
+  answered_via?: "card" | "message" | null;
+  answers?: ToolQuestionAnswer[] | null;
+  message?: string | null;
 }
 
 /** A running stream and the responses it writes. */
@@ -193,17 +252,29 @@ export interface ChatStream {
 export interface ApprovalDecisionResponse {
   decision: "APPROVED" | "REJECTED";
   // "POLICY": the action policy disabled the tool, so the approval rejected it.
+  // "COMMAND_GRANT": approved for the rest of a VM command.
   decided_via: string;
   // The stream that continues the response; null while other requests still
   // wait, or for a background agent's request, which continues without one
   continuation: ChatStream | null;
 }
 
+/** The body of a question request's answers: card answers or a typed message. */
+export type QuestionAnswersRequest =
+  | { answers: ToolQuestionAnswer[] }
+  | { message: string };
+
+export interface QuestionAnswersResponse {
+  // The stream that continues the response; null while other requests or
+  // questions of the response still wait
+  continuation: ChatStream | null;
+}
+
 /** The stream's last packet. */
 export interface Stop {
   type: "stop";
-  // "awaiting_approval": the response waits for decisions and continues on a
-  // new stream after them
+  // "awaiting_user": the response waits for the user's decisions or answers
+  // and continues on a new stream after them
   stop_reason?: string | null;
 }
 
@@ -270,6 +341,8 @@ export interface SendMessageRequest {
   parent_message_id?: number | null;
   origin?: string;
   include_citations?: boolean;
+  /** The IANA time zone of the browser. Scheduled tasks that the chat creates run in it. */
+  timezone?: string;
 }
 
 export interface CreateSessionRequest {

@@ -14,9 +14,13 @@ import {
 import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ToolApprovalCard } from "@tests/e2e/pages/ToolApprovalCard";
+import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
 
 const API_KEY = process.env.MCP_API_KEY || "test-api-key-12345";
-const BASE_PORT = Number(process.env.MCP_APPROVAL_TEST_PORT || "8008");
+// Without it, each server takes a free port.
+const BASE_PORT = process.env.MCP_APPROVAL_TEST_PORT
+  ? Number(process.env.MCP_APPROVAL_TEST_PORT)
+  : undefined;
 // A shared mock server gets a query string, so specs that clean up servers by
 // URL never delete this spec's server.
 const SHARED_SERVER_URL = process.env.MCP_API_KEY_TEST_URL
@@ -37,12 +41,14 @@ test.describe("MCP tool approval in chat @code-mode", () => {
   test.describe.configure({ mode: "serial" });
 
   let serverProcess: McpServerProcess | null = null;
-  let serverId: number;
+  let integrationId: number;
   let agentId: number;
   let agentName: string;
   let qualifiedToolName: string;
   let qualifiedSlowToolName: string;
   let toolDisplayName: string;
+  // The card's headline: the action and its integration.
+  let cardHeadline: string;
 
   test.beforeAll(async ({ browser }, workerInfo) => {
     let serverUrl = SHARED_SERVER_URL;
@@ -52,7 +58,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
         (project) => project.name === workerInfo.project.name
       );
       serverProcess = await startMcpApiKeyServer({
-        port: BASE_PORT + projectIndex,
+        port: BASE_PORT === undefined ? undefined : BASE_PORT + projectIndex,
         apiKey: API_KEY,
       });
       serverUrl = `http://${serverProcess.address.host}:${serverProcess.address.port}/mcp`;
@@ -63,37 +69,55 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     });
     const adminClient = new OnyxApiClient(adminContext.request);
     const serverName = `PW Approval Server ${Date.now()}`;
-    serverId = await adminClient.createMcpServerWithAuth({
+    const created = await adminClient.createIntegration({
+      for_organization: true,
       name: serverName,
       description: "MCP server whose tools ask for approval (e2e)",
-      server_url: serverUrl,
-      auth_type: "API_TOKEN",
-      auth_performer: "ADMIN",
-      api_token: API_KEY,
+      auth_mode: "shared",
+      auth_method: "api_key",
+      credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
+      header_template: { Authorization: "Bearer {api_key}" },
+      oauth_client: null,
+      config: {
+        shape: "mcp_server",
+        server_url: serverUrl,
+        transport: "STREAMABLE_HTTP",
+      },
     });
-    await adminClient.discoverMcpTools(serverId);
-    const toolId = await adminClient.findMcpToolId(serverId, TOOL_NAME);
-    const tool = (await adminClient.getMcpDbTools(serverId)).find(
-      (dbTool) => dbTool.id === toolId
+    integrationId = created.id;
+    const connect = await adminContext.request.put(
+      `/api/admin/integrations/${integrationId}/organization-connection`,
+      { data: { fields: { api_key: API_KEY } } }
     );
-    toolDisplayName = tool?.display_name || TOOL_NAME;
-    qualifiedToolName = qualifiedMcpToolName(serverId, serverName, TOOL_NAME);
-    const slowToolId = await adminClient.findMcpToolId(
-      serverId,
-      SLOW_TOOL_NAME
+    expect(connect.ok(), await connect.text()).toBeTruthy();
+    const { actions } =
+      await adminClient.refreshIntegrationActions(integrationId);
+    const tool = actions.find((action) => action.key === TOOL_NAME);
+    if (!actions.some((action) => action.key === SLOW_TOOL_NAME) || !tool) {
+      throw new Error(
+        `Missing ${TOOL_NAME} or ${SLOW_TOOL_NAME}. Saw: ${actions
+          .map((action) => action.key)
+          .join(", ")}`
+      );
+    }
+    toolDisplayName = tool.display_name;
+    cardHeadline = `${toolDisplayName} in ${serverName}`;
+    qualifiedToolName = qualifiedMcpToolName(
+      integrationId,
+      serverName,
+      TOOL_NAME
     );
-    await adminClient.setMcpActionPolicies(serverId, {
-      [SLOW_TOOL_NAME]: "ALWAYS",
+    await adminClient.setIntegrationActionPolicies(integrationId, {
+      [SLOW_TOOL_NAME]: "allow",
     });
     qualifiedSlowToolName = qualifiedMcpToolName(
-      serverId,
+      integrationId,
       serverName,
       SLOW_TOOL_NAME
     );
     agentName = `PW Approval Agent ${Date.now()}`;
-    agentId = await adminClient.createAgentWithMcpTools(agentName, [
-      toolId,
-      slowToolId,
+    agentId = await adminClient.createAgentWithIntegrations(agentName, [
+      integrationId,
     ]);
     await adminContext.close();
   });
@@ -104,7 +128,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     });
     const adminClient = new OnyxApiClient(adminContext.request);
     if (agentId) await adminClient.deleteAgent(agentId);
-    if (serverId) await adminClient.deleteMcpServer(serverId);
+    if (integrationId) await adminClient.deleteIntegration(integrationId);
     await adminContext.close();
     await serverProcess?.stop();
   });
@@ -186,7 +210,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
             {
               id: `spawn-${nonce}`,
               name: "spawn_agent",
-              arguments: { name: "mailer", instruction: task },
+              arguments: { task_name: "mailer", message: task },
             },
           ],
           conditions: { offers: ["spawn_agent"] },
@@ -239,7 +263,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const { nonce, answer } = await askForToolCall(page);
 
     const card = new ToolApprovalCard(page);
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     await card.expectArgument(nonce);
     const chat = new ChatPage(page);
     await chat.inputBar.expectAcceptsSend();
@@ -258,16 +282,16 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await card.approve();
 
     await test.step("the reply continues in the same message", async () => {
-      await card.expectApproved(toolDisplayName);
+      await card.expectApproved(cardHeadline);
       await chat.expectLatestReplyComplete();
       await expect(chat.answerText(answer)).toBeVisible();
       await expect(chat.aiMessages).toHaveCount(1);
       await chat.expectCustomToolResult(toolDisplayName, TOOL_OUTPUT);
-      await card.expectApproved(toolDisplayName);
+      await card.expectApproved(cardHeadline);
     });
 
     await chat.reload();
-    await card.expectApproved(toolDisplayName);
+    await card.expectApproved(cardHeadline);
   });
 
   test("Reject skips the tool and the answer continues", async ({ page }) => {
@@ -276,10 +300,10 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const { answer, conversation } = await askForToolCall(page);
 
     const card = new ToolApprovalCard(page);
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     await card.reject();
 
-    await card.expectNotApproved(toolDisplayName);
+    await card.expectNotApproved(cardHeadline);
     const chat = new ChatPage(page);
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(answer)).toBeVisible();
@@ -304,9 +328,9 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const first = await askForToolCall(page);
 
     const card = new ToolApprovalCard(page);
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     await card.approveForChat();
-    await card.expectApprovedForChat(toolDisplayName);
+    await card.expectApprovedForChat(cardHeadline);
     const chat = new ChatPage(page);
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(first.answer)).toBeVisible();
@@ -335,17 +359,17 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const { answer } = await askForToolCall(page);
 
     const card = new ToolApprovalCard(page);
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     const chat = new ChatPage(page);
     await chat.inputBar.expectAcceptsSend();
     await chat.reload();
 
     // The saved response replays the request; no stream runs.
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     await card.expectPendingInView();
     await chat.inputBar.expectAcceptsSend();
     await card.approve();
-    await card.expectApproved(toolDisplayName);
+    await card.expectApproved(cardHeadline);
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(answer)).toBeVisible();
     await expect(chat.aiMessages).toHaveCount(1);
@@ -361,7 +385,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const chat = new ChatPage(page);
 
     const card = new ToolApprovalCard(page);
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     await card.expectAgentRequest("mailer", toolDisplayName);
     await card.expectPendingInView();
     await chat.inputBar.expectAcceptsSend();
@@ -371,9 +395,9 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await expect(chat.answerText(followUp, 1)).toBeVisible({
       timeout: 60_000,
     });
-    await card.expectApproved(toolDisplayName);
+    await card.expectApproved(cardHeadline);
     await chat.reload();
-    await card.expectApproved(toolDisplayName);
+    await card.expectApproved(cardHeadline);
   });
 
   test("A background agent's card stays actionable after a reload and does not block sends", async ({
@@ -384,12 +408,12 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const { followUp } = await startBackgroundAgent(page);
     const chat = new ChatPage(page);
     const card = new ToolApprovalCard(page);
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     await chat.expectLatestReplyComplete();
 
     // The session load replays the agent's waiting request.
     await chat.reload();
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     await card.expectAgentRequest("mailer", toolDisplayName);
 
     await test.step("a send runs while the agent's card waits", async () => {
@@ -403,14 +427,14 @@ test.describe("MCP tool approval in chat @code-mode", () => {
       await chat.inputBar.send();
       await chat.expectLatestReplyComplete();
       await expect(chat.answerText(`Hello beside ${nonce}`, 1)).toBeVisible();
-      await card.expectPending(toolDisplayName);
+      await card.expectPending(cardHeadline);
     });
 
     await card.approve();
     await expect(chat.answerText(followUp, 2)).toBeVisible({
       timeout: 60_000,
     });
-    await card.expectApproved(toolDisplayName);
+    await card.expectApproved(cardHeadline);
   });
 
   test("A background agent that asks again after a decision shows its next card without a reload", async ({
@@ -423,20 +447,50 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     });
     const chat = new ChatPage(page);
     const card = new ToolApprovalCard(page);
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     await chat.expectLatestReplyComplete();
 
     // The decision starts no stream; the chat reads its status until the
     // resumed agent parks on its next request.
     await card.approve();
     await card.expectArgument(secondArgument, 60_000);
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
 
     await card.approve();
     await expect(chat.answerText(followUp, 1)).toBeVisible({
       timeout: 60_000,
     });
-    await card.expectApproved(toolDisplayName);
+    await card.expectApproved(cardHeadline);
+  });
+
+  test("Always allow on the integration page runs later calls without a card", async ({
+    page,
+  }) => {
+    await page.context().clearCookies();
+    await loginAs(page, "admin");
+    const integrationPage = new CustomizeIntegrationPage(page);
+    await integrationPage.goto(integrationId);
+    await integrationPage.setAlwaysAllow(toolDisplayName, true);
+
+    try {
+      const { answer, conversation } = await askForToolCall(page);
+      const chat = new ChatPage(page);
+      await chat.expectLatestReplyComplete();
+      await expect(chat.answerText(answer)).toBeVisible();
+      await expect(new ToolApprovalCard(page).cards).toHaveCount(0);
+      const requests = await getMockLlmConversationRequests(conversation);
+      expect(
+        requests
+          .flatMap((request) => request.messages)
+          .some(
+            (message) =>
+              message.role === "tool" && message.content.includes(TOOL_OUTPUT)
+          )
+      ).toBe(true);
+    } finally {
+      await integrationPage.goto(integrationId);
+      await integrationPage.setAlwaysAllow(toolDisplayName, false);
+    }
   });
 
   // Stop shows only while the turn is live. A lone gated call suspends the turn
@@ -449,10 +503,10 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await askForToolCall(page, { answers: false, slowSibling: true });
 
     const card = new ToolApprovalCard(page);
-    await card.expectPending(toolDisplayName);
+    await card.expectPending(cardHeadline);
     const chat = new ChatPage(page);
     await chat.stop();
-    await card.expectNotApproved(toolDisplayName, 30_000);
+    await card.expectNotApproved(cardHeadline, 30_000);
     await chat.inputBar.expectIdle(30_000);
 
     const nonce = mockLlmNonce();
@@ -467,8 +521,8 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await expect(chat.answerText(`Hello again ${nonce}`, 1)).toBeVisible();
 
     // The stopped answer has settled; its record stays, also after a reload.
-    await card.expectNotApproved(toolDisplayName);
+    await card.expectNotApproved(cardHeadline);
     await chat.reload();
-    await card.expectNotApproved(toolDisplayName);
+    await card.expectNotApproved(cardHeadline);
   });
 });

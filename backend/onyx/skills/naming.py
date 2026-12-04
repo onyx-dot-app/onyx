@@ -1,0 +1,188 @@
+"""The name of each skill a user runs, and its sandbox folder.
+
+The model, the skill tools, `@` mentions and the chat skill list all use the
+same name:
+
+- A built-in skill is in the reserved namespace ``onyx``: ``onyx:pptx``.
+- A skill of a plugin (``skills/<folder>/SKILL.md``) is ``plugin:skill``, also
+  when the plugin has one skill.
+- A standalone skill (SKILL.md at the bundle root) has its bare name.
+
+When two runnable plugins have the same plugin name, or two standalone skills
+have the same name, each of them gets its source as a prefix:
+``marketplace:plugin:skill``, ``uploads:skill`` for the user's own uploads, or
+``alice:skill`` for an upload that alice@acme.com shares with the user. No
+source prefix is ``onyx`` or ``uploads`` unless it means that source. When two
+skills still have the same name or folder, the first one in a fixed order
+keeps it (company marketplaces before personal ones, then the oldest plugin),
+and the others do not load.
+
+The chat VM folder of a skill is its name with ``:`` replaced by ``--``. A
+name segment never holds ``--``, so each folder is one path segment and each
+name has its own folder.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Annotated, Final
+
+from pydantic import AfterValidator, Field
+
+from onyx.db.enums import MarketplaceKind
+from onyx.skills.models import (
+    SKILL_NAME_MAX_LENGTH,
+    SKILL_NAME_PATTERN,
+    CustomSkillNames,
+    PluginSkillKey,
+    SkillAddress,
+    SkillNameInUse,
+)
+
+if TYPE_CHECKING:
+    from onyx.db.plugin_access import UserPluginState
+
+# Reserved for the built-in skills: no plugin or marketplace has this name.
+ONYX_NAMESPACE: Final = "onyx"
+RESERVED_NAME_DETAIL: Final = (
+    f"The name '{ONYX_NAMESPACE}' is reserved for the Onyx built-in skills."
+)
+# The source prefix of the skills in the user's own "My uploads".
+UPLOADS_SOURCE: Final = "uploads"
+# A marketplace or sharer whose name gives no prefix, or a reserved one, gets
+# this suffix (or this whole prefix).
+_MARKETPLACE_SUFFIX: Final = "marketplace"
+_USER_SUFFIX: Final = "user"
+_RESERVED_SOURCES: Final = frozenset({ONYX_NAMESPACE, UPLOADS_SOURCE})
+_SEPARATOR: Final = ":"
+_FOLDER_SEPARATOR: Final = "--"
+_SEGMENT: Final = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+_MAX_SEGMENTS: Final = 3
+SKILL_ADDRESS_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
+    rf"^{_SEGMENT}(?:{_SEPARATOR}{_SEGMENT}){{0,{_MAX_SEGMENTS - 1}}}$"
+)
+SKILL_ADDRESS_NAME_MAX_LENGTH: Final = _MAX_SEGMENTS * SKILL_NAME_MAX_LENGTH + (
+    _MAX_SEGMENTS - 1
+) * len(_SEPARATOR)
+
+
+def _check_segment_lengths(name: str) -> str:
+    if any(len(segment) > SKILL_NAME_MAX_LENGTH for segment in name.split(_SEPARATOR)):
+        raise ValueError(
+            f"each part of a skill name is at most {SKILL_NAME_MAX_LENGTH} characters"
+        )
+    return name
+
+
+SkillAddressName = Annotated[
+    str,
+    Field(pattern=SKILL_ADDRESS_NAME_PATTERN, max_length=SKILL_ADDRESS_NAME_MAX_LENGTH),
+    AfterValidator(_check_segment_lengths),
+]
+_NOT_SEGMENT_CHARS: Final[re.Pattern[str]] = re.compile(r"[^a-z0-9]+")
+
+
+def name_error(name: str, label: str) -> str | None:
+    """Why ``name`` cannot name a plugin or a standalone skill, or None.
+    ``label`` names it in the message, such as ``plugin name 'x'``."""
+    if len(name) > SKILL_NAME_MAX_LENGTH or not SKILL_NAME_PATTERN.fullmatch(name):
+        return (
+            f"The {label} must use only lowercase letters, numbers and single "
+            f"hyphens, and at most {SKILL_NAME_MAX_LENGTH} characters."
+        )
+    if name == ONYX_NAMESPACE:
+        return RESERVED_NAME_DETAIL
+    return None
+
+
+def name_segment(text: str, suffix: str) -> str:
+    """``text`` as one source prefix segment: lowercase letters, digits and
+    single hyphens, at most 64 characters. A reserved prefix gets ``-suffix``
+    and an empty one is ``suffix``."""
+    segment = _NOT_SEGMENT_CHARS.sub("-", text.lower()).strip("-")
+    segment = segment[:SKILL_NAME_MAX_LENGTH].rstrip("-") or suffix
+    return f"{segment}-{suffix}" if segment in _RESERVED_SOURCES else segment
+
+
+def skill_folder(name: str) -> str:
+    return name.replace(_SEPARATOR, _FOLDER_SEPARATOR)
+
+
+def _address(segments: Iterable[str], source: str | None = None) -> SkillAddress:
+    name = _SEPARATOR.join(segments)
+    return SkillAddress(name=name, folder=skill_folder(name), source=source)
+
+
+def built_in_skill_address(
+    built_in_name: str, skill_path: str, skill_name: str
+) -> SkillAddress:
+    """``onyx:<built-in>``, or ``onyx:<built-in>:<skill>`` for a skill of a
+    built-in plugin."""
+    if not skill_path:
+        return _address((ONYX_NAMESPACE, built_in_name))
+    return _address((ONYX_NAMESPACE, built_in_name, skill_name))
+
+
+def _source(state: UserPluginState) -> tuple[str, str]:
+    """The source prefix of a plugin's skills and the label that names it.
+    An upload shared from another user's uploads has the sharer's handle,
+    the local part of their email."""
+    if state.marketplace_kind != MarketplaceKind.USER_UPLOADS:
+        return (
+            name_segment(state.marketplace_name, _MARKETPLACE_SUFFIX),
+            state.marketplace_name,
+        )
+    if state.is_author or state.marketplace_owner_email is None:
+        return UPLOADS_SOURCE, state.marketplace_name
+    sharer = state.marketplace_owner_email
+    return name_segment(sharer.split("@", 1)[0], _USER_SUFFIX), sharer
+
+
+def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
+    """The names of the skills of the plugins that can run. A built-in name
+    is in the ``onyx`` namespace, which no custom skill can use, so built-ins
+    do not take part."""
+    # Who keeps a name that two skills still share after the source prefix:
+    # a published plugin, of the Organization library or a company
+    # marketplace, before others, then the oldest plugin.
+    runnable = sorted(
+        (state for state in states if state.can_run and state.skill_paths),
+        key=lambda state: (not state.published, state.created_at, state.plugin_id),
+    )
+    # A version is one standalone skill when its only SKILL.md is at the
+    # bundle root (``onyx.db.plugin.is_skill_version``).
+    standalone = {state.plugin_id: state.skill_paths == ("",) for state in runnable}
+    name_counts = Counter(
+        (standalone[state.plugin_id], state.plugin_name) for state in runnable
+    )
+    addresses: dict[PluginSkillKey, SkillAddress] = {}
+    skipped: dict[PluginSkillKey, SkillNameInUse] = {}
+    # The skill, plugin name and source label that hold each name.
+    holders: dict[str, tuple[PluginSkillKey, str, str]] = {}
+    for state in runnable:
+        is_standalone = standalone[state.plugin_id]
+        source, label = _source(state)
+        prefixed = name_counts[(is_standalone, state.plugin_name)] > 1
+        prefix = (source,) if prefixed else ()
+        for path, skill_name in zip(state.skill_paths, state.skill_names, strict=True):
+            address = _address(
+                (*prefix, state.plugin_name)
+                if is_standalone
+                else (*prefix, state.plugin_name, skill_name),
+                label if prefixed else None,
+            )
+            key = (state.plugin_id, path)
+            holder_key, holder_name, holder_label = holders.setdefault(
+                address.name, (key, state.plugin_name, label)
+            )
+            if holder_key != key:
+                skipped[key] = SkillNameInUse(
+                    name=address.name,
+                    used_by_plugin=holder_name,
+                    used_by_source=holder_label,
+                )
+                continue
+            addresses[key] = address
+    return CustomSkillNames(addresses=addresses, skipped=skipped)

@@ -7,7 +7,6 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { NO_AUTH_USER_ID } from "@/lib/extension/constants";
 import { AuthTypeMetadata, SessionEndReason } from "@/lib/auth/types";
 import { FetchError } from "@/lib/fetcher";
-import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { User } from "@/lib/types";
 import { getSecondsUntilExpiration } from "@opal/time";
 import { logout } from "@/lib/users/svc";
@@ -139,23 +138,6 @@ export function useSessionWatcher(): SessionWatcherResult {
   return { sessionEnded, sessionEndReason };
 }
 
-export function useIsMultiTenant(): boolean | null {
-  // Delegate to useAuthTypeMetadata so the shared SWR key always holds the
-  // camelCase-mapped shape — a raw fetcher here would poison the cache for
-  // every other consumer of the key.
-  const { authTypeMetadata, isLoading, error } = useAuthTypeMetadata();
-
-  if (NEXT_PUBLIC_CLOUD_ENABLED) {
-    return true;
-  }
-
-  if (error || isLoading) {
-    return null;
-  }
-
-  return authTypeMetadata?.multiTenant ?? null;
-}
-
 // Pass-through forwards the logged-in user's OAuth access token, so offer it
 // only when users authenticate with an OAuth-capable method (Google/OIDC).
 // SAML grants no OAuth token, so a SAML-only deployment must not enable it.
@@ -174,7 +156,8 @@ export function useTokenRefresh(
   authTypeMetadataLoading: boolean,
   onRefreshFail: () => Promise<void>
 ) {
-  const lastAttemptRef = useRef<number>(Date.now());
+  const [mountedAt] = useState(() => Date.now());
+  const lastAttemptRef = useRef<number>(mountedAt);
   const isFirstLoadRef = useRef(true);
 
   useEffect(() => {

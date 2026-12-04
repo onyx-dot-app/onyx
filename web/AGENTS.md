@@ -20,7 +20,9 @@ Never import from `web/src/components/`. It is legacy and being deleted. The one
 - Buttons: `Button` from `@opal/components`. No raw `<button>`.
 - Inputs: Opal or refresh-components. No raw `<input>`, `<textarea>`, or `<select>`.
 - Text: `Text` from `@opal/components` with `font` and `color` props. No naked text nodes. For
-  text that shows a tooltip when cut, set `maxLines` and `overflowTooltip`.
+  text that shows a tooltip when cut, set `maxLines` and `overflowTooltip`. Text that stands on its
+  own (its own line, or alone in a wrapper) sets `as="p"`. Keep the default `span` only for text
+  that runs inline with other text.
 - Icons: only `@opal/icons`. Never `lucide-react` or `react-icons`. If an icon is missing, import
   it from Figma with the Figma MCP tool and add it to `lib/opal/src/icons/`.
 - Hover-reveal: `Hoverable` from `@opal/core`. If you must hand-write it, add `no-hover:opacity-100`
@@ -78,6 +80,14 @@ refresh-components import that Opal replaces. Migrate a file to Opal when you ed
   `navigation/no-naked-navigation` enforces this.
 - **Data fetching:** `useSWR`, on the client, inside the component that needs the data, with a
   loader while pending. Do not fetch at the top of the page and pass data down.
+
+## React Compiler lint
+
+Production builds run the React Compiler. `next dev` does not, so set `ENABLE_REACT_COMPILER=1`
+to check compiled behavior locally. Oxlint fails on the compiler rules that make the compiler skip
+a component or change its behavior. Files that broke a rule when it landed are in that rule's
+React Compiler baseline in `.oxlintrc.json`, where they only warn. Remove a file once it is clean.
+Never add one.
 
 ## Style
 
@@ -138,6 +148,8 @@ the contract keeps Opal host-agnostic while the app supplies real translations.
 - Component tests (Jest + React Testing Library): `web/tests/README.md`.
 - E2E (Playwright): `web/tests/e2e/README.md` holds the hard rules (Page Object Model, locator
   priority).
+- oxlint enforces the test timing rules under `tests/e2e/` and in Jest test files. The warning overrides in
+  `.oxlintrc.json` list files with existing violations. Remove a file once it is clean. Never add one.
 - Run an e2e test with `cd web && bun run playwright <TEST_NAME>`. Do not use `bunx` or `npx`;
   they can fetch an unpinned Playwright.
 - `ods type-coverage typescript --check` type-checks `web/` and gates type coverage (the share of

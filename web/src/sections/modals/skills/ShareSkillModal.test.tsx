@@ -1,13 +1,14 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
   setupUser,
   waitFor,
-  within,
 } from "@tests/setup/test-utils";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
+import { FetchError } from "@/lib/fetcher";
 
 let mockIsAdmin = true;
 let mockPublishing = "OPEN";
@@ -17,6 +18,7 @@ let mockIsManager = false;
 const mockUpdateSkillShares = jest.fn();
 const mockLoadSkill = jest.fn();
 jest.mock("@/lib/fetcher", () => ({
+  ...jest.requireActual("@/lib/fetcher"),
   errorHandlingFetcher: (...args: unknown[]) => mockLoadSkill(...args),
 }));
 
@@ -43,18 +45,28 @@ jest.mock("@/lib/permissions/hooks", () => ({
     isScopedManager: false,
   }),
 }));
+let mockUsers: { id: string; email: string }[] = [];
 jest.mock("@/hooks/useShareableUsers", () => ({
   __esModule: true,
-  default: () => ({ data: [] }),
+  default: () => ({ data: mockUsers }),
 }));
 let mockGroups: { id: number; name: string }[] = [];
+let mockGroupsError: Error | undefined;
+const mockRefreshGroups = jest.fn();
 jest.mock("@/hooks/useShareableGroups", () => ({
   __esModule: true,
-  default: () => ({ data: mockGroups }),
+  default: () => ({
+    data: mockGroups,
+    error: mockGroupsError,
+    refreshShareableGroups: mockRefreshGroups,
+  }),
 }));
+const mockTransferSkillOwnership = jest.fn();
 jest.mock("@/lib/skills/api", () => ({
-  updateSkillShares: (...args: unknown[]) => mockUpdateSkillShares(...args),
-  transferSkillOwnership: jest.fn(),
+  updatePluginShares: (...args: unknown[]) => mockUpdateSkillShares(...args),
+  transferPluginOwnership: (...args: unknown[]) =>
+    mockTransferSkillOwnership(...args),
+  takenPluginName: jest.requireActual("@/lib/skills/api").takenPluginName,
 }));
 
 async function pickCompanySetting(name: RegExp) {
@@ -67,6 +79,10 @@ async function pickCompanySetting(name: RegExp) {
 describe("ShareSkillModal", () => {
   beforeEach(() => {
     mockGroups = [];
+    mockUsers = [];
+    mockTransferSkillOwnership.mockReset();
+    mockGroupsError = undefined;
+    mockRefreshGroups.mockReset();
     mockIsAdmin = true;
     mockPublishing = "OPEN";
     mockSharing = undefined;
@@ -78,47 +94,181 @@ describe("ShareSkillModal", () => {
     mockUpdateSkillShares.mockReset().mockResolvedValue({});
   });
 
-  it("keeps sharing edits while switching between the details and sharing tabs", async () => {
-    mockLoadSkill.mockImplementation(async (url: string) => ({
-      ...customFixture({ user_permission: "OWNER" }),
-      ...(url.endsWith("/preview")
-        ? { instructions_markdown: "Use the team workflow." }
-        : {}),
-    }));
-    const user = setupUser();
-    const onClose = jest.fn();
+  it("shows no owner row for an item with no owner that the user cannot assign", async () => {
+    mockIsAdmin = false;
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "VIEWER",
+        owner: null,
+        ownership_vacant: true,
+      })
+    );
     render(
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
-        initialTab="details"
         open
-        onClose={onClose}
+        onClose={jest.fn()}
         onSaved={jest.fn()}
       />
     );
-    await screen.findByText("Use the team workflow.");
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    expect(screen.getByRole("tab", { name: "Details" })).toHaveAttribute(
-      "aria-selected",
-      "true"
+    await screen.findByText("General access");
+    expect(screen.queryByText("No active owner")).not.toBeInTheDocument();
+    expect(screen.queryByText("Owner")).not.toBeInTheDocument();
+  });
+
+  it("drops a refused name after the user picks another recipient", async () => {
+    mockUsers = [
+      { id: "new-owner", email: "new@example.com" },
+      { id: "other-owner", email: "other@example.com" },
+    ];
+    let refuse: (error: Error) => void = () => {};
+    mockTransferSkillOwnership.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      })
     );
-    await user.click(screen.getByRole("tab", { name: "Sharing" }));
-    await pickCompanySetting(/^Required/);
-    await user.click(screen.getByRole("tab", { name: "Details" }));
-    expect(screen.getByText("Use the team workflow.")).toBeVisible();
-    await user.click(screen.getByRole("tab", { name: "Sharing" }));
-    expect(screen.getByRole("combobox", { name: "Installation" })).toHaveValue(
-      "Required"
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Transfer Ownership" })
+    );
+    await user.type(screen.getByRole("combobox"), "new@");
+    fireEvent.click(
+      await screen.findByRole("option", { name: /new@example.com/ })
+    );
+    await user.click(screen.getByRole("button", { name: "Transfer" }));
+    await user.clear(screen.getByRole("combobox"));
+    await user.type(screen.getByRole("combobox"), "other@");
+    fireEvent.click(
+      await screen.findByRole("option", { name: /other@example.com/ })
+    );
+    await act(async () => {
+      refuse(
+        new FetchError("Taken", 409, {
+          error_code: "CONFLICT",
+          taken_name: "demo-skill",
+        })
+      );
+    });
+
+    expect(
+      screen.queryByText("demo-skill is already in use. Pick a different name.")
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Transfer" })).toBeEnabled();
+  });
+
+  it("asks for another name when the new owner already holds the name", async () => {
+    mockUsers = [{ id: "new-owner", email: "new@example.com" }];
+    mockTransferSkillOwnership
+      .mockRejectedValueOnce(
+        new FetchError(
+          "The new owner already has a skill named 'demo-skill'. Pick a different name.",
+          409,
+          { error_code: "CONFLICT", taken_name: "demo-skill" }
+        )
+      )
+      .mockResolvedValueOnce({});
+    const onSaved = jest.fn();
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={onSaved}
+      />
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Transfer Ownership" })
+    );
+    await user.type(screen.getByRole("combobox"), "new@");
+    fireEvent.click(
+      await screen.findByRole("option", { name: /new@example.com/ })
+    );
+    await user.click(screen.getByRole("button", { name: "Transfer" }));
+
+    expect(
+      await screen.findByText(
+        "demo-skill is already in use. Pick a different name."
+      )
+    ).toBeInTheDocument();
+    expect(mockToast.error).not.toHaveBeenCalled();
+    const transfer = screen.getByRole("button", { name: "Transfer" });
+    expect(transfer).toBeDisabled();
+
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "demo-skill-new");
+    expect(transfer).toBeEnabled();
+    await user.click(transfer);
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(mockTransferSkillOwnership).toHaveBeenNthCalledWith(1, "custom-1", {
+      new_owner_user_id: "new-owner",
+    });
+    expect(mockTransferSkillOwnership).toHaveBeenNthCalledWith(2, "custom-1", {
+      new_owner_user_id: "new-owner",
+      name: "demo-skill-new",
+    });
+  });
+
+  it("saves shares of a synced skill without publish or transfer", async () => {
+    mockIsAdmin = false;
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        content_locked: true,
+        user_shares: [
+          {
+            user: { id: "invitee", email: "invitee@example.com" },
+            permission: "VIEWER",
+          },
+        ],
+      })
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByText(
+        "This plugin syncs from GitHub, so you change it in GitHub."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /transfer ownership/i })
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", {
+        name: "Update access for invitee@example.com",
+      })
+    );
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Remove Access" })
     );
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(mockUpdateSkillShares).toHaveBeenCalledWith(
-        "custom-1",
-        expect.objectContaining({ installation_policy: "REQUIRED" })
-      )
+      expect(mockUpdateSkillShares).toHaveBeenCalledWith("custom-1", {
+        user_shares: [],
+      })
     );
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("saves an admin's installation policy without changing sharing", async () => {
@@ -132,25 +282,22 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await screen.findByText("Ownership");
-    expect(screen.queryByText("People with access")).not.toBeInTheDocument();
+    // The people, the organization and its install setting are one view.
+    await screen.findByText("General access");
+    expect(screen.getByText("People with access")).toBeInTheDocument();
     expect(
-      screen.queryByPlaceholderText("Add users, groups, and accounts")
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("Ownership")).toBeInTheDocument();
-    await pickCompanySetting(/^Installed by default/);
+      screen.getByPlaceholderText("Add users, groups, and accounts")
+    ).toBeInTheDocument();
+    await pickCompanySetting(/^Installed/);
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(mockUpdateSkillShares).toHaveBeenCalledWith("custom-1", {
         installation_policy: "DEFAULT",
-        public_permission: "VIEWER",
-        user_shares: [],
-        group_shares: [],
       })
     );
   });
 
-  it("loads full sharing details from the overview before saving", async () => {
+  it("loads full sharing details and leaves unchanged shares out of the save", async () => {
     const user = setupUser();
     mockLoadSkill.mockResolvedValue(
       customFixture({
@@ -173,17 +320,12 @@ describe("ShareSkillModal", () => {
       />
     );
     await pickCompanySetting(/^Required/);
-    expect(mockLoadSkill).toHaveBeenCalledWith(
-      "/api/skills/custom/custom-1/share"
-    );
+    expect(mockLoadSkill).toHaveBeenCalledWith("/api/plugins/custom-1/share");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(mockUpdateSkillShares).toHaveBeenCalledWith(
-        "custom-1",
-        expect.objectContaining({
-          user_shares: [{ user_id: "invited-user", permission: "VIEWER" }],
-        })
-      )
+      expect(mockUpdateSkillShares).toHaveBeenCalledWith("custom-1", {
+        installation_policy: "REQUIRED",
+      })
     );
   });
 
@@ -223,75 +365,157 @@ describe("ShareSkillModal", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(mockUpdateSkillShares).toHaveBeenCalledWith("custom-1", {
-        installation_policy: undefined,
-        public_permission: undefined,
         user_shares: [],
-        group_shares: [],
       })
     );
   });
 
-  it.each([false, true])(
-    "lets owners revoke public user and group editors (app-associated: %s)",
-    async (associated) => {
-      const user = setupUser();
-      mockLoadSkill.mockResolvedValue(
-        customFixture({
-          user_permission: "OWNER",
-          public_permission: "VIEWER",
-          external_app: associated
-            ? {
-                external_app_id: 1,
-                name: "Discord",
-                enabled: true,
-                ready: true,
-              }
-            : null,
-          user_shares: [
-            {
-              user: { id: "editor", email: "editor@example.com" },
-              permission: "EDITOR",
-            },
-          ],
-          group_shares: [
-            { group_id: 42, group_name: "Editors", permission: "EDITOR" },
-          ],
-        })
-      );
-      render(
-        <ShareSkillModal
-          mode="edit"
-          skillId="custom-1"
-          open
-          onClose={jest.fn()}
-          onSaved={jest.fn()}
-        />
-      );
+  it("lets owners revoke public user and group editors", async () => {
+    const user = setupUser();
+    mockGroups = [{ id: 42, name: "Editors" }];
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: "VIEWER",
+        user_shares: [
+          {
+            user: { id: "editor", email: "editor@example.com" },
+            permission: "EDITOR",
+          },
+        ],
+        group_shares: [
+          { group_id: 42, group_name: "Editors", permission: "EDITOR" },
+        ],
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    // People and groups show at once, also for a published skill.
+    await screen.findByText("People with access");
+    for (const name of ["editor@example.com", "Editors"]) {
       await user.click(
-        await screen.findByRole("button", { name: "Manage individual access" })
+        screen.getByRole("button", { name: `Update access for ${name}` })
       );
-      expect(screen.queryByText("People with access")).not.toBeInTheDocument();
-      for (const name of ["editor@example.com", "Editors"]) {
-        await user.click(
-          screen.getByRole("button", { name: `Update access for ${name}` })
-        );
-        fireEvent.click(
-          await screen.findByRole("option", { name: "Remove Access" })
-        );
-      }
-      await user.click(screen.getByRole("button", { name: "Save" }));
-      await waitFor(() =>
-        expect(mockUpdateSkillShares).toHaveBeenCalledWith(
-          "custom-1",
-          expect.objectContaining({
-            public_permission: associated ? undefined : "VIEWER",
-            user_shares: [],
-            group_shares: [],
-          })
-        )
+      fireEvent.click(
+        await screen.findByRole("option", { name: "Remove Access" })
       );
     }
-  );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mockUpdateSkillShares).toHaveBeenCalledWith(
+        "custom-1",
+        expect.objectContaining({
+          user_shares: [],
+          group_shares: [],
+        })
+      )
+    );
+  });
+
+  it("shows a group share the user cannot manage but does not let them change it", async () => {
+    const user = setupUser();
+    mockGroups = [];
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: "VIEWER",
+        group_shares: [
+          { group_id: 42, group_name: "Editors", permission: "EDITOR" },
+        ],
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    // People and groups show at once, also for a published skill.
+    await screen.findByText("People with access");
+    // An admin still sets the group's install setting, but not its share.
+    expect(
+      screen.getByRole("button", { name: "Update access for Editors" })
+    ).toBeDisabled();
+    await user.click(
+      screen.getByRole("button", { name: "Setting for Editors" })
+    );
+    expect(
+      await screen.findByRole("option", { name: /^Required/ })
+    ).toBeInTheDocument();
+  });
+
+  it("locks every group share while one is outside the user's scope", async () => {
+    const user = setupUser();
+    mockIsAdmin = false;
+    mockGroups = [{ id: 7, name: "Design" }];
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: "VIEWER",
+        group_shares: [
+          { group_id: 42, group_name: "Editors", permission: "EDITOR" },
+          { group_id: 7, group_name: "Design", permission: "VIEWER" },
+        ],
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    // People and groups show at once, also for a published skill.
+    await screen.findByText("People with access");
+    expect(
+      screen.getByRole("button", { name: "Update access for Design" })
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/shared with a group you do not manage/)
+    ).toBeInTheDocument();
+  });
+
+  it("says when the groups did not load", async () => {
+    const user = setupUser();
+    mockGroupsError = new Error("failed");
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: "VIEWER",
+        group_shares: [
+          { group_id: 42, group_name: "Editors", permission: "EDITOR" },
+        ],
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    // People and groups show at once, also for a published skill.
+    await screen.findByText("People with access");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Onyx could not load your groups"
+    );
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mockRefreshGroups).toHaveBeenCalledTimes(1);
+  });
 
   it("lets a non-admin editor with organization-wide manage:plugins publish", async () => {
     mockIsAdmin = false;
@@ -337,57 +561,6 @@ describe("ShareSkillModal", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText("Publishing cannot be undone")
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows the version history to an owner in the Versions tab", async () => {
-    mockLoadSkill.mockImplementation(async (url: string) =>
-      url.endsWith("/versions")
-        ? [
-            {
-              id: "version-2",
-              version_number: 2,
-              created_at: "2026-11-01T10:00:00Z",
-              created_by_email: "owner@example.com",
-              is_current: true,
-              review_status: "draft",
-            },
-          ]
-        : customFixture({ user_permission: "OWNER" })
-    );
-    const user = setupUser();
-    render(
-      <ShareSkillModal
-        mode="edit"
-        skillId="custom-1"
-        open
-        onClose={jest.fn()}
-        onSaved={jest.fn()}
-      />
-    );
-    await user.click(await screen.findByRole("tab", { name: "Versions" }));
-    expect(await screen.findByText("Version 2")).toBeVisible();
-    expect(mockLoadSkill).toHaveBeenCalledWith(
-      "/api/skills/custom/custom-1/versions"
-    );
-  });
-
-  it("hides the Versions tab from a viewer", async () => {
-    mockLoadSkill.mockResolvedValue(
-      customFixture({ user_permission: "VIEWER" })
-    );
-    render(
-      <ShareSkillModal
-        mode="edit"
-        skillId="custom-1"
-        open
-        onClose={jest.fn()}
-        onSaved={jest.fn()}
-      />
-    );
-    expect(await screen.findByRole("tab", { name: "Sharing" })).toBeVisible();
-    expect(
-      screen.queryByRole("tab", { name: "Versions" })
     ).not.toBeInTheDocument();
   });
 
@@ -595,9 +768,6 @@ describe("ShareSkillModal", () => {
     await waitFor(() =>
       expect(mockUpdateSkillShares).toHaveBeenCalledWith("custom-1", {
         installation_policy: "REQUIRED",
-        public_permission: null,
-        user_shares: [],
-        group_shares: [],
       })
     );
   });
@@ -623,7 +793,7 @@ describe("ShareSkillModal", () => {
     expect(
       await screen.findByRole("combobox", { name: "Installation" })
     ).toHaveValue("Default access (Not available)");
-    await pickCompanySetting(/^Available to install/);
+    await pickCompanySetting(/^Available/);
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(mockUpdateSkillShares).toHaveBeenCalledWith(
@@ -654,7 +824,7 @@ describe("ShareSkillModal", () => {
     );
   });
 
-  it("saves changed group settings and sends the unchanged company setting", async () => {
+  it("saves changed group settings and leaves the unchanged company setting out", async () => {
     const user = setupUser();
     mockGroups = [
       { id: 3, name: "Design" },
@@ -694,42 +864,78 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    const design = await screen.findByRole("combobox", {
-      name: "Setting for Design",
-    });
-    expect(design).toHaveValue("Organization setting (Available to install)");
+    // Each group's install menu shows its setting.
     expect(
-      screen.getByRole("combobox", { name: "Setting for Ops" })
-    ).toHaveValue("Required");
-    // A group share has no remove button; choose the organization setting.
-    expect(
-      screen.queryByRole("button", { name: "Remove Design" })
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(design);
-    // A group with a share cannot be Not available.
-    expect(
-      screen.queryByRole("option", { name: /^Not available/ })
-    ).not.toBeInTheDocument();
+      await screen.findByRole("button", { name: "Setting for Ops" })
+    ).toHaveTextContent("Required");
+    const design = screen.getByRole("button", { name: "Setting for Design" });
+    expect(design).toHaveTextContent("Same as everyone");
+    await user.click(design);
+    // A group share is removed with Remove Access, not Remove Design.
+    expect(screen.queryByRole("option", { name: "Remove Design" })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /^Available/ }));
-    await user.click(screen.getByRole("button", { name: "Remove Ops" }));
-    fireEvent.click(screen.getByRole("combobox", { name: "Add a group" }));
-    fireEvent.click(screen.getByRole("option", { name: "Sales" }));
-    fireEvent.click(
-      screen.getByRole("combobox", { name: "Setting for Sales" })
-    );
-    fireEvent.click(
-      screen.getByRole("option", { name: /^Installed by default/ })
-    );
+    expect(
+      screen.getByRole("button", { name: "Setting for Design" })
+    ).toHaveTextContent("Available");
+    await user.click(screen.getByRole("button", { name: "Setting for Ops" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Remove Ops" }));
 
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mockUpdateSkillShares).toHaveBeenCalled());
     const payload = mockUpdateSkillShares.mock.calls[0][1];
-    expect(payload.installation_policy).toBeNull();
+    expect(payload.installation_policy).toBeUndefined();
     expect(payload.group_settings).toEqual([
       { group_id: 3, installation_policy: "AVAILABLE" },
-      { group_id: 5, installation_policy: "DEFAULT" },
       { group_id: 4, installation_policy: null },
+    ]);
+  });
+
+  it("Not available on a shared group removes its share", async () => {
+    const user = setupUser();
+    mockGroups = [{ id: 3, name: "Design" }];
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        installation_policy: null,
+        default_installation_policy: "AVAILABLE",
+        group_shares: [
+          { group_id: 3, group_name: "Design", permission: "VIEWER" },
+        ],
+        group_summaries: [
+          {
+            group_id: 3,
+            group_name: "Design",
+            permission: "VIEWER",
+            installation_policy: null,
+          },
+        ],
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Setting for Design" })
+    );
+    fireEvent.click(
+      await screen.findByRole("option", { name: /^Not available/ })
+    );
+    // The row stays, as a group setting only.
+    expect(screen.getByText("Group setting only")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockUpdateSkillShares).toHaveBeenCalled());
+    const payload = mockUpdateSkillShares.mock.calls[0][1];
+    expect(payload.group_shares).toEqual([]);
+    expect(payload.group_settings).toEqual([
+      { group_id: 3, installation_policy: "NOT_AVAILABLE" },
     ]);
   });
 
@@ -764,19 +970,19 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    const row = await screen.findByRole("group", { name: "Design" });
-    expect(within(row).getByText("Shared with this group")).toBeInTheDocument();
-
     await user.click(
-      screen.getByRole("button", { name: "Update access for Design" })
+      await screen.findByRole("button", { name: "Update access for Design" })
     );
     fireEvent.click(
       await screen.findByRole("option", { name: "Remove Access" })
     );
 
-    expect(within(row).getByText("Group setting only")).toBeInTheDocument();
+    expect(screen.getByText("Group setting only")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Setting for Design" })
+    );
     expect(
-      screen.getByRole("button", { name: "Remove Design" })
+      await screen.findByRole("option", { name: "Remove Design" })
     ).toBeInTheDocument();
   });
 
@@ -809,17 +1015,15 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await screen.findByRole("group", { name: "Design" });
-
     await user.click(
-      screen.getByRole("button", { name: "Update access for Design" })
+      await screen.findByRole("button", { name: "Update access for Design" })
     );
     fireEvent.click(
       await screen.findByRole("option", { name: "Remove Access" })
     );
 
     expect(
-      screen.queryByRole("group", { name: "Design" })
+      screen.queryByRole("button", { name: "Setting for Design" })
     ).not.toBeInTheDocument();
   });
 
@@ -848,7 +1052,7 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await screen.findByText("Ownership");
+    await screen.findByText("General access");
     expect(screen.queryByText("Group Access")).not.toBeInTheDocument();
   });
 

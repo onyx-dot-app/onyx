@@ -64,6 +64,7 @@ function UsersTable({ users }: { users: User[] }) {
 | `pageSize`                | `number \| false`                                  | `10` with a footer, else every row | Rows per page; `false` shows every row. Paging always brings the footer                                 |
 | `size`                    | `2.25 \| 2.75`                                     | `2.75`                             | Each body row's height in rem: 36px or 44px                                                             |
 | `footer`                  | `boolean \| DataTableFooterConfig`                 | —                                  | `true` for the default footer, or its configuration (mode is derived from `selectionBehavior`)          |
+| `appearance`              | `"cards" \| "list"`                                 | `"cards"`                          | `"list"` rests the rows on the page with a divider between them; they tint only on hover and selection |
 | `selectionBehavior`       | `"no-select" \| "single-select" \| "multi-select"` | `"no-select"`                      | Row selection behavior                                                                                  |
 | `values`                  | `ReadonlySet<string>`                              | —                                  | The selected row IDs. Given, the selection is controlled                                                |
 | `onSelectionChange`       | `(values: ReadonlySet<string>) => void`            | —                                  | Called with the next selection                                                                          |
@@ -72,6 +73,7 @@ function UsersTable({ users }: { users: User[] }) {
 | `initialColumnVisibility` | `VisibilityState`                                  | —                                  | Initial column visibility                                                                               |
 | `draggable`               | `DataTableDraggableConfig`                         | —                                  | Enable drag-and-drop reordering                                                                         |
 | `onRowClick`              | `(row: TData) => void`                             | —                                  | Row click handler                                                                                       |
+| `canClickRow`             | `(row: TData) => boolean`                          | —                                  | With `onRowClick`, rows that return false get no hover, focus or click; a selectable table selects them |
 | `getRowLabel`             | `(row: TData) => string`                           | —                                  | Accessible action label for clickable rows                                                              |
 | `query`                   | `string`                                           | —                                  | Filters rows to data-column values that contain it                                                      |
 | `height`                  | `number \| string`                                 | —                                  | Max scrollable height                                                                                   |
@@ -83,7 +85,7 @@ function UsersTable({ users }: { users: User[] }) {
 
 | `kind`        | Fields                                                                                                                                                                     |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"qualifier"` | `content?` (`"checkbox" \| "icon" \| "image"`), `icon?(row)`, `imageSrc?(row)`, `imageAlt?(row)`, `background?`, `avatar?`                                                 |
+| `"qualifier"` | `content?` (`"checkbox" \| "icon" \| "image"`), `icon?(row)`, `imageSrc?(row)`, `imageAlt?(row)`, `selectLabel?(row)`, `canSelect?(row)`, `background?`, `avatar?`         |
 | `"data"`      | `field` (a key of the row) or `id` + `value(row)`; `title`, `cell?(value, row)`, `sortable?`, `resizable?`, `hideable?`, `sortIcon?`, `weight?`, `alignment?`, `truncate?` |
 | `"display"`   | `id`, `title?`, `cell(row)`, `width` (`{ weight, minWidth? }` or `{ fixed }`), `hideable?`, `alignment?`                                                                   |
 | `"actions"`   | `cell?(row)`, `showColumnVisibility?`, `showSorting?`, `sortingFooterText?`                                                                                                |

@@ -11,6 +11,7 @@ import {
   skillMessage,
   uniqueSkillName,
 } from "@tests/e2e/utils/skills";
+import { pluginZip, uploadPlugin } from "@tests/e2e/utils/plugins";
 import {
   addMockLlmConversation,
   MOCK_LLM_DEFAULT_RESPONSE,
@@ -205,14 +206,14 @@ test.describe("Auto-Resize", () => {
   });
 
   test("grows taller when multiple lines are pasted", async ({ chatPage }) => {
-    await chatPage.inputBar.paste(LARGE_TEXT);
+    await chatPage.inputBar.pastePlain(LARGE_TEXT);
     await chatPage.inputBar.expectHeightGreaterThan(44);
   });
 
   test("shrinks back to baseline when content is deleted", async ({
     chatPage,
   }) => {
-    await chatPage.inputBar.paste(LARGE_TEXT);
+    await chatPage.inputBar.pastePlain(LARGE_TEXT);
     await chatPage.inputBar.expectHeightGreaterThan(44);
     await chatPage.inputBar.clear();
     await chatPage.inputBar.expectHeightAtMost(50);
@@ -223,7 +224,7 @@ test.describe("Auto-Resize", () => {
       { length: 60 },
       (_, i) => `line ${i + 1}`
     ).join("\n");
-    await chatPage.inputBar.paste(manyLines);
+    await chatPage.inputBar.pastePlain(manyLines);
     await chatPage.inputBar.expectHeightAtMost(200);
   });
 
@@ -234,7 +235,7 @@ test.describe("Auto-Resize", () => {
       { length: 60 },
       (_, i) => `line ${i + 1}`
     ).join("\n");
-    await chatPage.inputBar.paste(manyLines);
+    await chatPage.inputBar.pastePlain(manyLines);
     await chatPage.inputBar.expectScrollable();
   });
 });
@@ -381,10 +382,6 @@ test.describe("Paste Tiles", () => {
       timeout: 10000,
     });
     await mockChatEndpoint(chatPage.page, buildMockStream("Mock response"));
-  });
-
-  test.afterEach(async ({ api }) => {
-    await api.setPasteTileSetting(false);
   });
 
   test("pasting large text creates a tile instead of inline text", async ({
@@ -695,24 +692,24 @@ test.describe("Paste Tiles: User Setting", () => {
   });
 
   test.afterEach(async ({ api }) => {
-    await api.setPasteTileSetting(false);
+    await api.setPasteTileSetting(true);
   });
 
-  test("paste tiles are disabled by default (paste_as_tile = false)", async ({
+  test("paste tiles are enabled by default (paste_as_tile = true)", async ({
     chatPage,
   }) => {
     await chatPage.goto();
     await chatPage.inputBar.paste(LARGE_TEXT);
-    await chatPage.inputBar.expectTileCount(0);
-    await chatPage.inputBar.expectText("line 1");
+    await chatPage.inputBar.expectTileCount(1);
+    await chatPage.inputBar.expectTileData(LARGE_TEXT);
   });
 
-  test("paste tiles are created when user enables paste_as_tile", async ({
+  test("large pastes stay inline when user disables paste_as_tile", async ({
     chatPage,
     api,
   }) => {
     await chatPage.goto();
-    await api.setPasteTileSetting(true);
+    await api.setPasteTileSetting(false);
 
     await chatPage.page.reload();
     await chatPage.page.waitForLoadState("networkidle");
@@ -722,8 +719,8 @@ test.describe("Paste Tiles: User Setting", () => {
     });
 
     await chatPage.inputBar.paste(LARGE_TEXT);
-    await chatPage.inputBar.expectTileCount(1);
-    await chatPage.inputBar.expectTileData(LARGE_TEXT);
+    await chatPage.inputBar.expectTileCount(0);
+    await chatPage.inputBar.expectText("line 1");
   });
 });
 
@@ -790,6 +787,32 @@ test.describe("Skill Mentions", () => {
       for (const skill of skills) {
         await deleteSkill(chatPage.page.request, skill.id);
       }
+    }
+  });
+
+  test("`@` finds a plugin's skill by its last name part and sends it as `@plugin:skill`", async ({
+    chatPage,
+  }) => {
+    const plugin = uniqueSkillName("pw-ns");
+    const skill = uniqueSkillName("ns-review");
+    const name = `${plugin}:${skill}`;
+    const pluginId = await uploadPlugin(
+      chatPage.page.request,
+      await pluginZip({ name: plugin, skills: [skill] })
+    );
+    try {
+      await chatPage.goto(undefined, { skills: true });
+
+      await chatPage.inputBar.typeText(`use @${skill.slice(0, -1)}`);
+      await chatPage.inputBar.pickSkill(name, "Enter");
+      await expect(chatPage.inputBar.tile).toHaveCount(1);
+      await chatPage.inputBar.send();
+      await chatPage.expectAnswerParagraph(MOCK_LLM_DEFAULT_RESPONSE);
+
+      await chatPage.expectHumanMessage(`use @${name}`);
+      await expect(chatPage.skillMentionChips(0)).toHaveText([`@${name}`]);
+    } finally {
+      await deleteSkill(chatPage.page.request, pluginId);
     }
   });
 

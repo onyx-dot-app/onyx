@@ -258,3 +258,82 @@ def test_media_notice_is_only_a_fallback(
     assert actual == expected
     if readable not in ("none", "empty_text"):
         assert json.loads(actual) == payload
+
+
+def test_discovery_deadline_includes_auth_preparation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stopped = threading.Event()
+
+    async def prepare() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    runner = MagicMock(side_effect=AssertionError("transport must not start"))
+    monkeypatch.setattr(client, "_create_mcp_client_function_runner", runner)
+    with pytest.raises(TimeoutError):
+        client.discover_mcp_tools(
+            "https://mcp.example.com", auth_factory=prepare, timeout_seconds=0.03
+        )
+    assert stopped.is_set()
+    runner.assert_not_called()
+
+
+def test_discovery_cancels_during_auth_preparation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    signal = CancellationSignal()
+    started = threading.Event()
+    stopped = threading.Event()
+    errors: list[BaseException] = []
+
+    async def prepare() -> None:
+        try:
+            started.set()
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    def discover() -> None:
+        try:
+            client.discover_mcp_tools(
+                "https://mcp.example.com",
+                auth_factory=prepare,
+                cancellation=signal,
+                timeout_seconds=5,
+            )
+        except BaseException as error:
+            errors.append(error)
+
+    runner = MagicMock(side_effect=AssertionError("transport must not start"))
+    monkeypatch.setattr(client, "_create_mcp_client_function_runner", runner)
+    worker = threading.Thread(target=discover, daemon=True)
+    worker.start()
+    try:
+        assert started.wait(2)
+        signal.cancel()
+        worker.join(2)
+        assert not worker.is_alive()
+        assert len(errors) == 1 and isinstance(errors[0], AgentCancelled)
+        assert stopped.is_set()
+        runner.assert_not_called()
+    finally:
+        signal.cancel()
+        worker.join(2)
+
+
+@pytest.mark.parametrize("first_page_size", [1, 2])
+def test_chat_discovery_bounds_aggregate_tool_count(
+    monkeypatch: pytest.MonkeyPatch, first_page_size: int
+) -> None:
+    monkeypatch.setattr(client, "_MAX_CHAT_DISCOVERED_TOOLS", 1)
+    session = AsyncMock(spec=ClientSession)
+    tool = MCPToolDefinition(name="first", inputSchema={})
+    session.list_tools.side_effect = [
+        ListToolsResult(tools=[tool] * first_page_size, nextCursor="second"),
+        ListToolsResult(tools=[tool]),
+    ]
+    with pytest.raises(ValueError, match="tool limit"):
+        asyncio.run(client._discover_mcp_tools(session, all_pages=True))

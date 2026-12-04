@@ -12,14 +12,14 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.db.models import Sandbox, User
+from onyx.db.models import User
 from onyx.db.plugin_access import (
+    UserPluginState,
     active_skill_user,
     load_user_plugin_states,
-    skill_usage_by_user,
     users_with_usage_past,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -27,6 +27,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.skills import limits
 from onyx.skills.built_in import built_in_skills_usage
 from onyx.skills.models import SkillLimitRefusal, SkillUsage, UserPastWriteLimit
+from onyx.skills.naming import name_custom_skills
 
 _MB = 1024 * 1024
 
@@ -62,39 +63,55 @@ def skill_limit_error(usage: SkillUsage) -> OnyxError:
     )
 
 
-def _usage(
-    users: Iterable[UUID],
-    db_session: Session,
-    plugin_ids: Iterable[UUID] | None = None,
-) -> dict[UUID, SkillUsage]:
+def skill_usage_by_user(states: Iterable[UserPluginState]) -> dict[UUID, SkillUsage]:
+    """Usage of the plugins each user can run. A plugin none of whose skills
+    loads, because other skills keep their names (``name_custom_skills``),
+    does not count. A version with no recorded size counts as 0. Built-in
+    skills are not plugins and are not counted."""
+    by_user: dict[UUID, list[UserPluginState]] = {}
+    for state in states:
+        if state.can_run:
+            by_user.setdefault(state.user_id, []).append(state)
+    usage: dict[UUID, SkillUsage] = {}
+    for user_id, user_states in by_user.items():
+        loaded = {
+            plugin_id for plugin_id, _ in name_custom_skills(user_states).addresses
+        }
+        usage[user_id] = sum(
+            (
+                state.usage or SkillUsage()
+                for state in user_states
+                if state.plugin_id in loaded
+            ),
+            SkillUsage(),
+        )
+    return usage
+
+
+def _usage(users: Iterable[UUID], db_session: Session) -> dict[UUID, SkillUsage]:
     return skill_usage_by_user(
-        load_user_plugin_states(users, db_session, plugin_ids, runnable_only=True)
+        load_user_plugin_states(users, db_session, runnable_only=True)
     )
 
 
 @contextmanager
-def check_skill_limit(
-    db_session: Session, plugin_ids: Iterable[UUID], user_id: UUID
-) -> Iterator[None]:
+def check_skill_limit(db_session: Session, user_id: UUID) -> Iterator[None]:
     """Refuse with 413 when the user's own write in the block moves them past
-    the write limit. ``plugin_ids`` are the plugins it changes or creates.
-    Holds the user's lock, so two writes of one user check one at a time."""
-    ids = set(plugin_ids)
+    the write limit. Holds the user's lock, so two writes of one user check
+    one at a time. Compares whole totals: a write can change which plugin
+    keeps a skill name, and so the usage of plugins it does not touch."""
     lock_user_skill_preferences(user_id, db_session)
     db_session.flush()
-    before = _usage([user_id], db_session, ids).get(user_id, SkillUsage())
+    before = _usage([user_id], db_session).get(user_id, SkillUsage())
     yield
     db_session.flush()
-    after = _usage([user_id], db_session, ids).get(user_id, SkillUsage())
+    after = _usage([user_id], db_session).get(user_id, SkillUsage())
     if not after.grew_from(before):
         return
-    total_after = (
-        _usage([user_id], db_session).get(user_id, SkillUsage())
-        + built_in_skills_usage()
-    )
-    total_before = total_after - after + before
+    built_ins = built_in_skills_usage()
+    total_after = after + built_ins
     if limits.is_over_write_limit(total_after) and not limits.is_over_write_limit(
-        total_before
+        before + built_ins
     ):
         raise skill_limit_error(total_after)
 
@@ -104,7 +121,7 @@ def check_skill_limit(
 
 def users_past_write_limit(db_session: Session) -> list[UserPastWriteLimit]:
     """Active users past the write limit (500 MB or 5,000 files), largest
-    first, with how many plugins the last push left out of their sandbox."""
+    first."""
     room = (
         SkillUsage(
             bytes=limits.SKILL_WRITE_MAX_BYTES, files=limits.SKILL_WRITE_MAX_FILES
@@ -122,24 +139,15 @@ def users_past_write_limit(db_session: Session) -> list[UserPastWriteLimit]:
     if not over:
         return []
     user = User.__table__.c
-    rows = db_session.execute(
-        select(
-            user.id,
-            user.email,
-            func.coalesce(func.jsonb_array_length(Sandbox.skill_omissions), 0),
-        )
-        .outerjoin(Sandbox, Sandbox.user_id == user.id)
-        .where(user.id.in_(over))
-    )
+    rows = db_session.execute(select(user.id, user.email).where(user.id.in_(over)))
     return sorted(
         (
             UserPastWriteLimit(
                 user_id=user_id,
                 email=email,
                 usage=over[user_id],
-                skills_not_loaded=not_loaded,
             )
-            for user_id, email, not_loaded in rows
+            for user_id, email in rows
         ),
         key=lambda item: (-item.usage.bytes, item.email),
     )

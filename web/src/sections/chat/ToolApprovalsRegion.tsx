@@ -2,12 +2,12 @@
 
 import { useMemo } from "react";
 import { Section } from "@opal/layouts";
-import ToolApprovalCard from "@/app/app/message/messageComponents/ToolApprovalCard";
-import { getMultiModelLabel } from "@/app/app/message/multiModel";
+import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
+import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
 import { useCurrentMessageTree } from "@/app/app/stores/useChatSessionStore";
 import {
-  readWaitingToolApprovals,
-  useToolApprovalUi,
+  readWaitingToolRequests,
+  useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
 
 interface ToolApprovalsRegionProps {
@@ -27,9 +27,14 @@ export default function ToolApprovalsRegion({
   className,
 }: ToolApprovalsRegionProps) {
   const tree = useCurrentMessageTree();
-  const localStatuses = useToolApprovalUi((state) => state.localStatuses);
+  const localStatuses = useToolRequestUi((state) => state.localStatuses);
   const waiting = useMemo(
-    () => (tree ? readWaitingToolApprovals(tree) : []),
+    () =>
+      tree
+        ? readWaitingToolRequests(tree).flatMap((item) =>
+            item.kind === "approval" ? [item] : []
+          )
+        : [],
     [tree]
   );
   if (waiting.length === 0) return null;

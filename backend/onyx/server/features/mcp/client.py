@@ -7,11 +7,11 @@ and handles connection initialization, session management, and protocol communic
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine, Iterator
 from enum import Enum
 from typing import Any, Dict, TypeVar
 
-from httpx import HTTPStatusError
+from httpx import HTTPStatusError, TransportError
 from mcp import ClientSession
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.sse import sse_client
@@ -35,6 +35,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import (
     run_async_sync_no_cancel,
@@ -44,6 +45,7 @@ from onyx.utils.threadpool_concurrency import (
 logger = setup_logger()
 
 _MAX_TOOL_LIST_PAGES = 64
+_MAX_CHAT_DISCOVERED_TOOLS = 10_000
 
 T = TypeVar("T", covariant=True)
 
@@ -132,7 +134,8 @@ def _create_mcp_client_function_runner(
             if len(client_tuple) == 3:
                 read, write, _ = client_tuple
             elif len(client_tuple) == 2:
-                assert isinstance(client_tuple, tuple)  # for type-checking
+                if not isinstance(client_tuple, tuple):
+                    raise TypeError("MCP client did not return a tuple.")
                 read, write = client_tuple
             else:
                 raise ValueError(
@@ -152,6 +155,44 @@ def _create_mcp_client_function_runner(
 
 def has_unauthorized_response(error: BaseException) -> bool:
     """Inspect transport exceptions without treating error messages as auth evidence."""
+    return _has_status_response(error, frozenset({401}))
+
+
+def has_auth_rejection_response(error: BaseException) -> bool:
+    """Whether the server answered 401 or 403."""
+    return _has_status_response(error, frozenset({401, 403}))
+
+
+def _has_status_response(error: BaseException, statuses: frozenset[int]) -> bool:
+    return any(
+        isinstance(current, HTTPStatusError)
+        and current.response.status_code in statuses
+        for current in _chained_errors(error)
+    )
+
+
+def http_status(error: BaseException) -> int | None:
+    """The status of the first HTTP response in the error's chain, if any."""
+    return next(
+        (
+            current.response.status_code
+            for current in _chained_errors(error)
+            if isinstance(current, HTTPStatusError)
+        ),
+        None,
+    )
+
+
+def is_unreachable_error(error: BaseException) -> bool:
+    """Whether the server did not answer: no connection, or no answer in time."""
+    return any(
+        isinstance(current, (TransportError, TimeoutError))
+        for current in _chained_errors(error)
+    )
+
+
+def _chained_errors(error: BaseException) -> Iterator[BaseException]:
+    """The error, the errors of its groups, and the errors that caused it."""
     pending = [error]
     seen: set[int] = set()
     while pending:
@@ -159,15 +200,13 @@ def has_unauthorized_response(error: BaseException) -> bool:
         if id(current) in seen:
             continue
         seen.add(id(current))
-        if isinstance(current, HTTPStatusError) and current.response.status_code == 401:
-            return True
+        yield current
         if isinstance(current, BaseExceptionGroup):
             pending.extend(current.exceptions)
         if current.__cause__ is not None:
             pending.append(current.__cause__)
         elif current.__context__ is not None and not current.__suppress_context__:
             pending.append(current.__context__)
-    return False
 
 
 def log_exception_group(e: ExceptionGroup) -> Exception | None:
@@ -343,6 +382,8 @@ async def _discover_mcp_tools(
     # 2) tools/list
     t2 = time.time()
     tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
+    if all_pages and len(tools_response.tools) > _MAX_CHAT_DISCOVERED_TOOLS:
+        raise ValueError("MCP tool discovery exceeded its tool limit")
     tools = list(tools_response.tools)
     seen_cursors: set[str] = set()
     while all_pages and (cursor := tools_response.nextCursor) is not None:
@@ -352,9 +393,19 @@ async def _discover_mcp_tools(
         tools_response = await session.list_tools(
             params=PaginatedRequestParams(cursor=cursor)
         )
+        if len(tools) + len(tools_response.tools) > _MAX_CHAT_DISCOVERED_TOOLS:
+            raise ValueError("MCP tool discovery exceeded its tool limit")
         tools.extend(tools_response.tools)
     logger.info("Listed tools with server time: %s", time.time() - t2)
     return tools
+
+
+def _discovery_failure(error: Exception) -> MCPFailure:
+    if has_auth_rejection_response(error):
+        return MCPFailure.DISCOVERY_AUTH
+    if error_category(error) == "timeout":
+        return MCPFailure.DISCOVERY_TIMEOUT
+    return MCPFailure.DISCOVERY_ERROR
 
 
 def discover_mcp_tools(
@@ -384,6 +435,7 @@ def discover_mcp_tools(
             auth_factory=auth_factory,
         )
     except Exception as error:
+        count_failure(_discovery_failure(error))
         if has_unauthorized_response(error):
             raise OnyxError(
                 OnyxErrorCode.UNAUTHENTICATED,

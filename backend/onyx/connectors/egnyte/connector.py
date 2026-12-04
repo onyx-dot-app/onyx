@@ -7,7 +7,6 @@ from urllib.parse import quote
 from pydantic import Field
 
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.app_configs import (
     EGNYTE_CLIENT_ID,
     EGNYTE_CLIENT_SECRET,
@@ -32,6 +31,7 @@ from onyx.connectors.egnyte.models import (
 from onyx.connectors.egnyte.source_operations import (
     EgnyteApiError,
     EgnyteSourceOperations,
+    validate_domain,
 )
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
@@ -193,19 +193,6 @@ def _build_document(
     )
 
 
-def _prefixed(access: ExternalAccess) -> ExternalAccess:
-    """Doc sync adds the source prefix to group ids when it stores them.
-    Indexing and hierarchy nodes store access as given, so they carry it."""
-    return ExternalAccess(
-        external_user_emails=access.external_user_emails,
-        external_user_group_ids={
-            build_ext_group_name_for_onyx(group_id, DocumentSource.EGNYTE)
-            for group_id in access.external_user_group_ids
-        },
-        is_public=access.is_public,
-    )
-
-
 def _is_fatal(error: Exception) -> bool:
     """A rejected token, a used-up daily quota or an unreachable Egnyte fails
     every later call too, so it ends the run instead of failing one item. The
@@ -286,6 +273,7 @@ class EgnyteConnector(
             raise ValueError("EGNYTE_CLIENT_ID environment variable must be set")
 
         oauth_kwargs = cls.AdditionalOauthKwargs(**additional_kwargs)
+        validate_domain(oauth_kwargs.egnyte_domain)
 
         callback_uri = get_oauth_callback_uri(base_domain, "egnyte")
         return (
@@ -311,6 +299,7 @@ class EgnyteConnector(
             raise ValueError("EGNYTE_CLIENT_SECRET environment variable must be set")
 
         oauth_kwargs = cls.AdditionalOauthKwargs(**additional_kwargs)
+        validate_domain(oauth_kwargs.egnyte_domain)
 
         # Exchange code for token
         url = f"https://{oauth_kwargs.egnyte_domain}.egnyte.com/puboauth/token"
@@ -326,6 +315,7 @@ class EgnyteConnector(
         }
         headers = {"Content-Type": "application/x-www-form-urlencoded"}
 
+        # validate_domain keeps the host on egnyte.com, a public host.
         response = request_with_retries(
             method="POST",
             url=url,
@@ -335,9 +325,6 @@ class EgnyteConnector(
             backoff=0,
             delay=0.1,
         )
-        if not response.ok:
-            raise RuntimeError(f"Failed to exchange code for token: {response.text}")
-
         token_data = response.json()
         return {
             "domain": oauth_kwargs.egnyte_domain,
@@ -394,7 +381,7 @@ class EgnyteConnector(
             display_name=folder.name or folder.path,
             link=f"{_app_base(self.domain)}/navigate/folder/{folder.folder_id}",
             node_type=HierarchyNodeType.FOLDER,
-            external_access=_prefixed(access) if access is not None else None,
+            external_access=access,
         )
 
     def _convert_file(
@@ -412,7 +399,7 @@ class EgnyteConnector(
                 _app_base(self.domain),
                 parent_folder_id,
             )
-            document.external_access = _prefixed(access) if access else None
+            document.external_access = access
             return document
         except Exception as e:
             if _is_fatal(e):
@@ -505,7 +492,6 @@ class EgnyteConnector(
             if not is_indexable(file) or not _in_time_window(file, start, end):
                 continue
             if slim:
-                # Bare group ids: doc sync adds the source prefix when it stores them.
                 yield SlimDocument(
                     id=egnyte_document_id(file.group_id),
                     external_access=access,

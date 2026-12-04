@@ -15,7 +15,7 @@ from onyx.background.celery.celery_redis import (
     celery_get_queue_length,
     celery_get_queued_task_ids,
 )
-from onyx.background.celery.tasks.pruning.tasks import (
+from onyx.background.celery.tasks.shared.prune_records import (
     reset_prune_and_cancel_sync_record,
 )
 from onyx.configs.app_configs import DOCUMENT_INDEX_SYNC_MAX_TASKS, JOB_TIMEOUT
@@ -27,7 +27,7 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
     OnyxRedisSignals,
 )
-from onyx.db.connector import fetch_connector_by_id
+from onyx.db.connector import delete_connector_row__no_commit, fetch_connector_by_id
 from onyx.db.connector_credential_pair import (
     add_deletion_failure_message,
     delete_connector_credential_pair__no_commit,
@@ -37,6 +37,7 @@ from onyx.db.connector_credential_pair import (
 from onyx.db.document import (
     count_documents_by_cc_pair_ids,
     delete_all_documents_by_connector_credential_pair__no_commit,
+    without_connector_owned_files,
 )
 from onyx.db.document_set import delete_document_set_cc_pair_relationship__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -64,6 +65,7 @@ from onyx.db.sync_record import (
     update_sync_record_status,
 )
 from onyx.db.tag import delete_orphan_tags__no_commit
+from onyx.file_store.staging import delete_files_best_effort
 from onyx.redis.redis_connector import RedisConnector
 from onyx.redis.redis_connector_delete import (
     RedisConnectorDelete,
@@ -620,6 +622,7 @@ def monitor_connector_deletion_taskset(
                 commit=False,
             )
             # if there are no credentials left, delete the connector
+            released_file_ids: list[str] = []
             connector = fetch_connector_by_id(
                 db_session=db_session,
                 connector_id=connector_id_to_delete,
@@ -632,8 +635,16 @@ def monitor_connector_deletion_taskset(
                 task_logger.info(
                     "Connector deletion - Found no credentials left for connector, deleting connector"
                 )
-                db_session.delete(connector)
+                # A File connector owns its uploads; they go with its row.
+                released_file_ids = connector.connector_specific_config.get(
+                    "file_locations", []
+                )
+                delete_connector_row__no_commit(db_session, connector)
             db_session.commit()
+            delete_files_best_effort(
+                without_connector_owned_files(db_session, released_file_ids),
+                context="connector deletion",
+            )
 
             # The pair's doc permission sync checkpoint is a file, not a row
             fetch_versioned_implementation_with_fallback(

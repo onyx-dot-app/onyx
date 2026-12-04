@@ -33,6 +33,7 @@ from onyx.db.port_orphan_candidate import (
 from onyx.db.search_settings import ActiveSearchSettings, get_active_search_settings
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import MetadataUpdateRequest
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.redis.redis_connector import RedisConnector
 from onyx.redis.redis_pool import get_redis_client
 from onyx.server.documents.models import ConnectorCredentialPairIdentifier
@@ -42,6 +43,7 @@ DOCUMENT_BY_CC_PAIR_CLEANUP_MAX_RETRIES = 3
 
 LIGHT_SOFT_TIME_LIMIT = 105
 LIGHT_TIME_LIMIT = LIGHT_SOFT_TIME_LIMIT + 15
+_CLEANUP_WRITE_LOCK_WAIT_S = 30
 
 
 class OnyxCeleryTaskCompletionStatus(str, Enum):
@@ -129,7 +131,7 @@ def _build_update_requests(
     return update_requests
 
 
-def _plan_cleanup_batch(
+def _plan_cleanup_batch__no_commit(
     db_session: Session,
     active_search_settings: ActiveSearchSettings,
     document_ids: list[str],
@@ -137,7 +139,7 @@ def _plan_cleanup_batch(
     credential_id: int,
 ) -> CleanupBatchPlan:
     """Phase 1: lock the batch, unlink the shared docs from this cc_pair and record
-    port candidates for the docs about to be deleted, in one commit. The commit
+    port candidates for the docs about to be deleted, for one commit. The commit
     lands before any index write, so a failed or concurrent write retries safely
     off the stale watermark."""
     docs = get_documents_for_update(document_ids, db_session)
@@ -194,7 +196,6 @@ def _plan_cleanup_batch(
             active_search_settings.secondary,
         )
 
-    db_session.commit()
     return plan
 
 
@@ -261,59 +262,75 @@ def _cleanup_documents(
     first_doc = document_ids[0]
 
     try:
-        with get_session_with_current_tenant() as db_session:
-            active_search_settings = get_active_search_settings(db_session)
-            plan = _plan_cleanup_batch(
-                db_session,
-                active_search_settings,
-                document_ids,
-                connector_id,
-                credential_id,
-            )
-
-        if not plan.delete_ids and not plan.update_ids:
-            completion_status = OnyxCeleryTaskCompletionStatus.SKIPPED
-            return False
-
-        # Client construction can take seconds, so it also stays outside the session.
-        document_index = get_default_document_index(
-            active_search_settings.primary,
-            active_search_settings.secondary,
-        )
-
-        # Phase 2: document-index I/O with no DB connection held, each step followed
-        # by its PG writeback in a fresh transaction. Deletes complete before the
-        # update, so an update that exhausts retries leaves only the shared docs
-        # for the fallback to unlink.
-        if plan.delete_ids:
-            document_index.delete_documents(plan.delete_ids)
+        # Indexing batches hold the same locks while they write, so a delete
+        # cannot land under a write that would recreate the chunks.
+        # A short wait leaves the task time to finish within its soft limit.
+        with document_write_lock(
+            tenant_id, document_ids, wait_s=_CLEANUP_WRITE_LOCK_WAIT_S
+        ) as confirm_held:
             with get_session_with_current_tenant() as db_session:
-                delete_documents_complete(
-                    db_session=db_session,
-                    document_ids=plan.delete_ids,
+                active_search_settings = get_active_search_settings(db_session)
+                plan = _plan_cleanup_batch__no_commit(
+                    db_session,
+                    active_search_settings,
+                    document_ids,
+                    connector_id,
+                    credential_id,
                 )
-        if plan.update_requests:
-            document_index.update(plan.update_requests)
-        if plan.update_ids:
-            if plan.update_modified_at is None:
-                raise RuntimeError("Updated docs were planned without a watermark")
-            with get_session_with_current_tenant() as db_session:
-                # The phase-1 watermark keeps a concurrently-modified doc stale.
-                mark_documents_as_synced__no_commit(
-                    plan.update_ids, db_session, synced_as_of=plan.update_modified_at
-                )
-                # re-link -> docs stay live under another cc_pair; drop stale candidates
-                _clear_port_orphan_candidates_for_live_docs(
-                    db_session, connector_id, credential_id, plan.update_ids
-                )
+                confirm_held()
                 db_session.commit()
 
-        completion_status = OnyxCeleryTaskCompletionStatus.SUCCEEDED
-        task_logger.info(
-            f"Document cleanup batch: first_doc={first_doc} "
-            f"deleted={len(plan.delete_ids)} updated={len(plan.update_ids)} "
-            f"skipped={plan.num_skipped} elapsed={time.monotonic() - start:.2f}"
-        )
+            if not plan.delete_ids and not plan.update_ids:
+                completion_status = OnyxCeleryTaskCompletionStatus.SKIPPED
+                return False
+
+            # Client construction can take seconds, so it also stays outside the session.
+            document_index = get_default_document_index(
+                active_search_settings.primary,
+                active_search_settings.secondary,
+            )
+
+            # Phase 2: document-index I/O with no DB connection held, each step followed
+            # by its PG writeback in a fresh transaction. Deletes complete before the
+            # update, so an update that exhausts retries leaves only the shared docs
+            # for the fallback to unlink.
+            if plan.delete_ids:
+                document_index.delete_documents(plan.delete_ids)
+                with get_session_with_current_tenant() as db_session:
+                    # A batch that wrote these documents meanwhile would leave
+                    # chunks with no row. The row locks make a later writer's
+                    # commit wait for this one.
+                    get_documents_for_update(plan.delete_ids, db_session)
+                    confirm_held()
+                    delete_documents_complete(
+                        db_session=db_session,
+                        document_ids=plan.delete_ids,
+                    )
+            if plan.update_requests:
+                document_index.update(plan.update_requests)
+            if plan.update_ids:
+                if plan.update_modified_at is None:
+                    raise RuntimeError("Updated docs were planned without a watermark")
+                with get_session_with_current_tenant() as db_session:
+                    # The phase-1 watermark keeps a concurrently-modified doc stale.
+                    mark_documents_as_synced__no_commit(
+                        plan.update_ids,
+                        db_session,
+                        synced_as_of=plan.update_modified_at,
+                    )
+                    # re-link -> docs stay live under another cc_pair; drop stale candidates
+                    _clear_port_orphan_candidates_for_live_docs(
+                        db_session, connector_id, credential_id, plan.update_ids
+                    )
+                    confirm_held()
+                    db_session.commit()
+
+            completion_status = OnyxCeleryTaskCompletionStatus.SUCCEEDED
+            task_logger.info(
+                f"Document cleanup batch: first_doc={first_doc} "
+                f"deleted={len(plan.delete_ids)} updated={len(plan.update_ids)} "
+                f"skipped={plan.num_skipped} elapsed={time.monotonic() - start:.2f}"
+            )
     except SoftTimeLimitExceeded:
         task_logger.info(f"SoftTimeLimitExceeded exception. first_doc={first_doc}")
         completion_status = OnyxCeleryTaskCompletionStatus.SOFT_TIME_LIMIT

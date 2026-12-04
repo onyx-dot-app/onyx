@@ -18,10 +18,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: mcp-compatibility-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  group: mcp-compatibility-${{ github.event_name }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   routing:
     if: github.event_name != 'schedule' || github.event.schedule == '37 9 * * *'
     runs-on:
@@ -47,7 +55,7 @@ jobs:
           version: v3.19.0
       - name: Check rendered ingress and real nginx routing
         env:
-          MCP_PROXY_NGINX_IMAGE: ${{ env.BASE_IMAGE_REGISTRY }}/library/nginx:1.25.5-alpine
+          MCP_PROXY_NGINX_IMAGE: ${{ env.BASE_IMAGE_REGISTRY }}/library/nginx:1.30.7-alpine
         run: uv run --frozen --only-group dev pytest -q deployment/tests
 
   native-clients:
@@ -107,7 +115,7 @@ jobs:
         run: alembic upgrade head
       - name: Check real Claude Code and Codex OAuth connections
         env:
-          MCP_PROXY_NGINX_IMAGE: ${{ env.BASE_IMAGE_REGISTRY }}/library/nginx:1.25.5-alpine
+          MCP_PROXY_NGINX_IMAGE: ${{ env.BASE_IMAGE_REGISTRY }}/library/nginx:1.30.7-alpine
         run: >-
           pytest -q
           backend/tests/external_dependency_unit/oauth_provider/test_native_clients.py

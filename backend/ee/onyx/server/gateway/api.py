@@ -31,7 +31,7 @@ from ee.onyx.server.gateway.stream_bridge import (
     _StreamAccumulator,
     finalize_tool_calls,
 )
-from onyx.auth.permissions import require_permission
+from onyx.auth.permissions import require_permission, resolve_effective_permissions
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.llm import (
@@ -63,12 +63,10 @@ from onyx.llm.models import (
 )
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.llm.prompt_cache.processor import process_with_prompt_cache
-from onyx.server.features.build.craft_gateway import gateway_request_flow
 from onyx.server.gateway.configs import (
     GATEWAY_LLM_TOTAL_TIMEOUT_SECONDS,
     GATEWAY_PATH_PREFIX,
 )
-from onyx.server.gateway.craft_session import craft_session_binder
 from onyx.server.gateway.model_catalog import build_gateway_model_catalog
 from onyx.server.gateway.models import (
     AnthropicContentBlock,
@@ -138,36 +136,41 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# One user dependency object, shared by the endpoints and the Craft session
-# binder, so FastAPI resolves the user once per request.
 _gateway_user = require_permission(Permission.USE_LLM_GATEWAY)
-router = APIRouter(
-    prefix=GATEWAY_PATH_PREFIX,
-    # Binds the calling Craft session (if any) for the traces opened below,
-    # including on the stream worker threads.
-    dependencies=[Depends(craft_session_binder(_gateway_user))],
-)
+router = APIRouter(prefix=GATEWAY_PATH_PREFIX)
 
 _MESSAGES_ADAPTER: TypeAdapter[list[ChatCompletionMessage]] = TypeAdapter(
     list[ChatCompletionMessage]
 )
 
 
-def _authorize_gateway_request(http_request: Request, user: User) -> LLMFlow:
-    flow = gateway_request_flow(http_request, user)
+def gateway_request_flow(http_request: Request) -> LLMFlow | None:
+    """The flow of a gateway request, or None when its credential cannot use
+    the gateway. Session/API-key auth carries no token scopes and never
+    matches. A sandbox token is refused: no product mints one any more."""
+    token_scopes: list[Permission] | None = getattr(  # ods: ignore[getattr]
+        http_request.state, "token_scopes", None
+    )
+    if token_scopes is None:
+        return None
+    raw_scopes = {scope.value for scope in token_scopes}
+    if Permission.CRAFT_SANDBOX.value in raw_scopes:
+        return None
+    if Permission.USE_LLM_GATEWAY.value in resolve_effective_permissions(raw_scopes):
+        return LLMFlow.LLM_GATEWAY
+    return None
+
+
+def _authorize_gateway_request(http_request: Request) -> LLMFlow:
+    flow = gateway_request_flow(http_request)
     if flow is None:
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "This credential is not authorized to use the Onyx LLM gateway.",
         )
-    # The workspace switch only gates third-party PAT traffic. Craft sandbox
-    # tokens keep working — admins control those via the Craft setting.
     # Fail closed: a settings-read error must not silently re-enable a
     # feature the admin switched off.
-    if (
-        flow is LLMFlow.LLM_GATEWAY
-        and not load_settings(raise_on_error=True).llm_gateway_enabled
-    ):
+    if not load_settings(raise_on_error=True).llm_gateway_enabled:
         raise OnyxError(
             OnyxErrorCode.FEATURE_DISABLED,
             "The Onyx LLM gateway is disabled by an administrator.",
@@ -276,14 +279,12 @@ def _prepare_messages(
     if not messages:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "messages must not be empty")
     cacheable_prefix = messages[:-1] or None
-    processed_messages, _ = process_with_prompt_cache(
+    return process_with_prompt_cache(
         llm_config=llm.config,
         cacheable_prefix=cacheable_prefix,
         suffix=messages[-1:],
         continuation=False,
-        with_metadata=False,
     )
-    return processed_messages
 
 
 def _parse_tool_choice(raw: Any) -> ToolChoice | None:
@@ -1063,7 +1064,7 @@ def _anthropic_thinking_content_blocks(
     for block in thinking_blocks or []:
         if isinstance(block, RedactedThinkingBlock):
             blocks.append(AnthropicRedactedThinkingBlock.create(data=block.data))
-        elif block.thinking or block.signature:
+        elif isinstance(block, ThinkingBlock) and (block.thinking or block.signature):
             blocks.append(
                 AnthropicThinkingBlock.create(
                     thinking=block.thinking, signature=block.signature or ""
@@ -1197,6 +1198,10 @@ def _anthropic_stream_worker(
                         )
                     ) or not emit(AnthropicContentBlockStopEvent.create(index=index)):
                         return False
+                    continue
+                if not isinstance(block, ThinkingBlock):
+                    # OpenAI reasoning items carry no Anthropic-shaped thinking;
+                    # their summary already streamed as reasoning_content.
                     continue
                 if not ensure_block_open("thinking"):
                     return False
@@ -1442,7 +1447,7 @@ def gateway_list_models(
     user: User = Depends(_gateway_user),
     db_session: Session = Depends(get_session),
 ) -> Response:
-    _authorize_gateway_request(http_request, user)
+    _authorize_gateway_request(http_request)
     providers = fetch_all_accessible_llm_providers(db_session, user)
     catalog = build_gateway_model_catalog(providers)
     return JSONResponse(content=ModelListResponse.from_catalog(catalog).to_wire())
@@ -1455,7 +1460,7 @@ def gateway_chat_completions(
     user: User = Depends(_gateway_user),
     db_session: Session = Depends(get_session),
 ) -> Response:
-    flow = _authorize_gateway_request(http_request, user)
+    flow = _authorize_gateway_request(http_request)
     check_token_rate_limits(user)
     provider, model_config = _resolve_metered_gateway_model(
         db_session, user, request.model
@@ -1480,7 +1485,7 @@ def gateway_responses(
     user: User = Depends(_gateway_user),
     db_session: Session = Depends(get_session),
 ) -> Response:
-    flow = _authorize_gateway_request(http_request, user)
+    flow = _authorize_gateway_request(http_request)
     check_token_rate_limits(user)
     provider, model_config = _resolve_metered_gateway_model(
         db_session, user, request.model
@@ -1511,7 +1516,7 @@ def gateway_anthropic_messages(
     user: User = Depends(_gateway_user),
     db_session: Session = Depends(get_session),
 ) -> Response:
-    flow = _authorize_gateway_request(http_request, user)
+    flow = _authorize_gateway_request(http_request)
     check_token_rate_limits(user)
     provider, model_config = _resolve_metered_gateway_model(
         db_session, user, request.model
@@ -1546,7 +1551,7 @@ def gateway_anthropic_count_tokens(
     db_session: Session = Depends(get_session),
 ) -> Response:
     # No token rate limit check: nothing is generated by this endpoint.
-    _authorize_gateway_request(http_request, user)
+    _authorize_gateway_request(http_request)
     with closing(db_session):
         provider, model_config = resolve_gateway_model(db_session, user, request.model)
     if is_anthropic_passthrough_eligible(provider):

@@ -16,6 +16,7 @@ from onyx.configs.app_configs import (
     REQUEST_TIMEOUT_SECONDS,
 )
 from onyx.configs.constants import FileOrigin
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_processing.file_types import OnyxMimeTypes, is_indexable_file_type
 from onyx.file_processing.html_utils import format_document_soup
@@ -23,6 +24,7 @@ from onyx.file_processing.image_utils import store_image_and_create_section
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_after import parse_retry_after_seconds
+from onyx.utils.url import SSRFException
 
 if TYPE_CHECKING:
     from onyx.connectors.confluence.source_operations import (
@@ -149,6 +151,8 @@ def process_attachment(
                 text=None, file_name=None, error=f"Failed to extract text: {e}"
             )
 
+    except SSRFException:
+        raise
     except Exception as e:
         return AttachmentProcessingResult(
             text=None, file_name=None, error=f"Failed to process attachment: {e}"
@@ -253,7 +257,7 @@ def confluence_refresh_tokens(
     # Note that access tokens are only good for an hour in confluence cloud,
     # so we're going to have problems if the connector runs for longer
     # https://developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps/#use-a-refresh-token-to-get-another-access-token-and-refresh-token-pair
-    response = requests.post(
+    response = connector_http_session().post(
         CONFLUENCE_OAUTH_TOKEN_URL,
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         data={
@@ -460,6 +464,8 @@ def extract_text_from_confluence_html(
         # Wrap this in a try-except because there are some pages that might not exist
         try:
             page_contents = source_operations.find_page_by_title(title=page_title)
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning(
                 "Error getting page contents for object %s: %s",

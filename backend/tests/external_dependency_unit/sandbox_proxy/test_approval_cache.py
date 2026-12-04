@@ -8,13 +8,11 @@ from uuid import UUID, uuid4
 import pytest
 
 from onyx.cache.factory import get_cache_backend
-from onyx.db.enums import ApprovalDecision, GatedAppKind
+from onyx.db.enums import ApprovalDecision
 from onyx.sandbox_proxy.approval_cache import (
     _wake_key,
     announce_approval,
     announce_key,
-    cache_session_grant_actions,
-    cached_session_grants_cover,
     pop_announcement,
     send_wake,
     wait_for_wake,
@@ -113,59 +111,6 @@ def test_send_wake_applies_ttl() -> None:
     remaining = cache.ttl(_wake_key(approval_id))
 
     assert 0 < remaining <= 30
-
-
-# ---------------------------------------------------------------------------
-# Session grants
-# ---------------------------------------------------------------------------
-
-
-def test_cached_session_grants_cover_requires_every_action() -> None:
-    cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
-    session_id = uuid4()
-    approval_id = uuid4()
-    kind = GatedAppKind.EXTERNAL_APP
-    target_id = 42
-
-    assert not cached_session_grants_cover(
-        session_id=session_id,
-        kind=kind,
-        target_id=target_id,
-        action_types=["slack.chat.post"],
-        cache=cache,
-    )
-
-    cache_session_grant_actions(
-        session_id=session_id,
-        kind=kind,
-        target_id=target_id,
-        action_types=["slack.chat.post"],
-        source_approval_id=approval_id,
-        cache=cache,
-    )
-
-    assert cached_session_grants_cover(
-        session_id=session_id,
-        kind=kind,
-        target_id=target_id,
-        action_types=["slack.chat.post"],
-        cache=cache,
-    )
-    assert not cached_session_grants_cover(
-        session_id=session_id,
-        kind=kind,
-        target_id=target_id,
-        action_types=["slack.chat.post", "slack.files.upload"],
-        cache=cache,
-    )
-    # A different catalog (MCP) at the same numeric id must not satisfy the grant.
-    assert not cached_session_grants_cover(
-        session_id=session_id,
-        kind=GatedAppKind.MCP_SERVER,
-        target_id=target_id,
-        action_types=["slack.chat.post"],
-        cache=cache,
-    )
 
 
 # ---------------------------------------------------------------------------

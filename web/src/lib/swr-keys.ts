@@ -89,8 +89,13 @@ export const SWR_KEYS = {
 
   // ── Health / Version ──────────────────────────────────────────────────────
   health: "/api/health",
-  opensearchResourceHealth: "/api/manage/admin/opensearch-health",
+  serviceStatusOpenSearch: "/api/admin/service-status/opensearch",
+  serviceStatusSearches: "/api/admin/service-status/opensearch/searches",
   version: "/api/version",
+
+  // ── Suggested questions (Playground) ────────────────────────────────────
+  suggestedQuestions: (agentId: number, seed: number) =>
+    `/api/chat/suggested-questions?agent_id=${agentId}&seed=${seed}`,
 
   // ── Settings ──────────────────────────────────────────────────────────────
   settings: "/api/settings",
@@ -99,11 +104,27 @@ export const SWR_KEYS = {
   authType: "/api/auth/type",
   adminSecuritySettings: "/api/admin/security",
   adminSecurityPinnedFields: "/api/admin/security/pinned-fields",
+  adminAuditStatus: "/api/admin/security/audit-status",
   incognitoAvailability: "/api/chat/incognito-availability",
+  // A chat file's preview data, not a URL: see `useChatFilePreview`
+  chatFilePreview: (fileId: string) => `chat-file-preview:${fileId}`,
+  // The start of a text file, for its tile in the chat's Files list
+  chatFileTileText: (fileId: string) => `chat-file-tile-text:${fileId}`,
+  // A published file's version, the newest when `version` is null
+  chatArtifact: (artifactId: string, version: number | null) =>
+    `/api/chat/artifacts/${artifactId}${
+      version === null ? "" : `?version=${version}`
+    }`,
   chatSessionStatus: (sessionId: string) =>
     `/api/chat/chat-session/${sessionId}/status`,
+  chatSessionAgents: (sessionId: string) =>
+    `/api/chat/chat-session/${sessionId}/agents`,
+  chatSubagentHistory: (sessionId: string, agentId: string) =>
+    `/api/chat/chat-session/${sessionId}/agents/${agentId}/history`,
   pendingChatMessages: (sessionId: string) =>
     `/api/chat/chat-session/${sessionId}/pending-messages`,
+  maxSelectedDocumentTokens: (personaId: number) =>
+    `/api/chat/max-selected-document-tokens?persona_id=${personaId}`,
   adminSsoProviders: "/api/admin/sso/provider",
   adminSsoProviderHandoff: (providerId: number) =>
     `/api/admin/sso/provider/${providerId}/handoff`,
@@ -155,6 +176,7 @@ export const SWR_KEYS = {
   documentSets: "/api/manage/document-set",
   documentSetsEditable: "/api/manage/document-set?get_editable=true",
   tags: "/api/query/valid-tags",
+  hierarchyNode: (nodeId: number) => `/api/hierarchy-nodes/${nodeId}`,
   connectorStatus: "/api/manage/connector-status",
 
   // ── Credentials & Connectors ──────────────────────────────────────────────
@@ -252,72 +274,68 @@ export const SWR_KEYS = {
   adminUserGroupsWithDefault:
     "/api/manage/admin/user-group?include_default=true",
   shareableGroups: "/api/manage/user-groups/minimal",
+  shareableGroupsManageableFor: (permission: string) =>
+    `/api/manage/user-groups/minimal?manageable_for=${encodeURIComponent(permission)}`,
+  shareableUsers: (includeApiKeys: boolean) =>
+    `/api/users?include_api_keys=${includeApiKeys}`,
   userGroupPermissions: (groupId: number) =>
     `/api/manage/admin/user-group/${groupId}/permissions`,
   permissionRegistry: "/api/manage/admin/permissions/registry",
   scimToken: "/api/admin/enterprise-settings/scim/token",
 
   // ── MCP Servers ───────────────────────────────────────────────────────────
-  adminMcpServers: "/api/admin/mcp/servers",
-  adminMcpServerToolSnapshots: (serverId: number) =>
-    `/api/admin/mcp/server/${serverId}/tools/snapshots?source=db`,
-  mcpServers: "/api/mcp/servers",
-  mcpServersCraft: "/api/mcp/servers/craft",
-  agentMcpServers: (agentId: number) => `/api/mcp/servers/persona/${agentId}`,
+
+  // ── Integrations ──────────────────────────────────────────────────────────
+  agentIntegrationCatalog: "/api/integrations/agent-catalog",
+  adminIntegrations: "/api/admin/integrations",
+  adminIntegrationPresets: "/api/admin/integrations/presets",
+  adminRequestedIntegrations: "/api/admin/integrations/requested",
+  adminIntegration: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}`,
+  adminIntegrationActions: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}/actions`,
+  adminIntegrationInstallationPolicy: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}/installation-policy`,
+  adminIntegrationServerUrls: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}/server-urls`,
+  adminIntegrationGroupSettings: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}/group-settings`,
+  integrations: "/api/integrations",
+  integration: (integrationId: number) => `/api/integrations/${integrationId}`,
+  agentIntegrationIds: (agentId: number) =>
+    `/api/integrations/agents/${agentId}`,
+  integrationAccess: (integrationId: number) =>
+    `/api/integrations/${integrationId}/access`,
+  integrationActionPolicies: (integrationId: number) =>
+    `/api/action-policies/integration/${integrationId}`,
+  assistantPreferences: "/api/user/assistant/preferences",
 
   // ── Skills ────────────────────────────────────────────────────────────────
-  userSkills: "/api/skills",
-  chatSkills: "/api/skills/chat",
-  userSkillPreview: (skillId: string) => `/api/skills/${skillId}/preview`,
-  skillSharing: (skillId: string) => `/api/skills/custom/${skillId}/share`,
-  editableSkill: (skillId: string) => `/api/skills/custom/${skillId}/edit`,
-  skillReviewRequests: "/api/skills/review-requests",
-  skillLimitUsers: "/api/skills/users-over-limit",
+  userSkills: "/api/plugins",
+  chatSkills: "/api/plugins/chat-skills",
+  userSkill: (skillId: string) => `/api/plugins/${skillId}`,
+  userSkillPreview: (skillId: string) => `/api/plugins/${skillId}/preview`,
+  pluginSkill: (pluginId: string, path: string) =>
+    `/api/plugins/${pluginId}/skill?path=${encodeURIComponent(path)}`,
+  pluginSharing: (pluginId: string) => `/api/plugins/${pluginId}/share`,
+  editablePlugin: (pluginId: string) => `/api/plugins/${pluginId}/edit`,
+  pluginReviewRequests: "/api/plugins/review-requests",
+  skillLimitUsers: "/api/plugins/users-over-limit",
   organizationLibraryDefaultAccess:
-    "/api/skills/organization-library/default-access",
-  skillVersions: (skillId: string) => `/api/skills/custom/${skillId}/versions`,
-  skillVersion: (skillId: string, versionId: string) =>
-    `/api/skills/custom/${skillId}/versions/${versionId}`,
+    "/api/plugins/organization-library/default-access",
+  pluginVersions: (pluginId: string) => `/api/plugins/${pluginId}/versions`,
+  pluginVersion: (pluginId: string, versionId: string) =>
+    `/api/plugins/${pluginId}/versions/${versionId}`,
+  marketplaces: "/api/marketplaces",
+  marketplace: (marketplaceId: string) => `/api/marketplaces/${marketplaceId}`,
 
   // ── Tools ─────────────────────────────────────────────────────────────────
   tools: "/api/tool",
-  openApiTools: "/api/tool/openapi",
-  oauthTokenStatus: "/api/user-oauth-token/status",
   adminOAuthTestClaims: "/api/admin/oauth-test/claims",
 
   // ── Voice ─────────────────────────────────────────────────────────────────
   voiceProviders: "/api/admin/voice/providers",
   voiceStatus: "/api/voice/status",
-
-  // ── Build (Craft) ─────────────────────────────────────────────────────────
-  buildUserLibraryTree: "/api/build/user-library/tree",
-  buildSessionFiles: (sessionId: string) =>
-    `/api/build/sessions/${sessionId}/files?path=`,
-  // Recursive workspace discovery aggregates directory responses, not an endpoint.
-  buildSessionWorkspaceInventory: (sessionId: string) => [
-    "craft-workspace-inventory",
-    sessionId,
-  ],
-  buildSessionWebappInfo: (sessionId: string) =>
-    `/api/build/sessions/${sessionId}/webapp-info`,
-  buildSessionArtifacts: (sessionId: string) =>
-    `/api/build/sessions/${sessionId}/artifacts`,
-  buildSessionOutputCards: (sessionId: string) =>
-    `/api/build/sessions/${sessionId}/output-cards`,
-  buildSessionArtifactFile: (sessionId: string, filePath: string) =>
-    `/api/build/sessions/${sessionId}/artifacts/${filePath}`,
-  buildSessionOutputThumbnail: (sessionId: string, filePath: string) =>
-    `craft-output-thumbnail:${sessionId}:${filePath}`,
-  buildSessionPptxPreview: (sessionId: string, filePath: string) =>
-    `/api/build/sessions/${sessionId}/pptx-preview/${filePath}`,
-  buildExternalApps: "/api/build/apps",
-  buildExternalAppsAdmin: "/api/build/admin/apps",
-  buildExternalAppsBuiltInOptions: "/api/build/admin/apps/built-in/options",
-  buildBaseInstructions: "/api/build/admin/base-instructions",
-  buildSessionApprovalStatus: (sessionId: string) =>
-    `/api/build/approvals/sessions/${sessionId}/status`,
-  buildSessionApprovals: (sessionId: string) =>
-    `/api/build/approvals/sessions/${sessionId}`,
 
   // ── Spending Limits ───────────────────────────────────────────────────────
   spendingLimits: "/api/admin/spending-limits",
@@ -326,6 +344,7 @@ export const SWR_KEYS = {
 
   // ── Usage Reports ─────────────────────────────────────────────────────────
   usageReport: "/api/admin/usage-report",
+  usageReportJobs: "/api/admin/usage-report-jobs",
 
   // ── Web Search ────────────────────────────────────────────────────────────
   webSearchContentProviders: "/api/admin/web-search/content-providers",
@@ -365,11 +384,6 @@ export const SWR_KEYS = {
   adminChatSessionHistory: "/api/admin/chat-session-history",
   adminChatSession: (id: string) => `/api/admin/chat-session-history/${id}`,
 
-  // ── MCP Server (per-ID) ───────────────────────────────────────────────────
-  adminMcpServer: (id: number) => `/api/admin/mcp/servers/${id}`,
-  adminMcpOAuthDiscovery: (id: number) =>
-    ["admin-mcp-oauth-discovery", id] as const,
-
   // ── Document Processing ───────────────────────────────────────────────────
   unstructuredApiKeySet: "/api/search-settings/unstructured-api-key-set",
 
@@ -383,6 +397,12 @@ export const SWR_KEYS = {
   // Every stored capability report of one source's credentials.
   credentialCheckReports: (source: string) =>
     `/api/manage/admin/credential/capability-reports?source=${source}`,
+  // The other Microsoft connectors on a credential's app registration, with
+  // the RU per minute that each one sets.
+  microsoftRateBudgets: (credentialId: number, connectorId: number | null) =>
+    `/api/manage/admin/credential/${credentialId}/microsoft-rate-budgets${
+      connectorId === null ? "" : `?exclude_connector_id=${connectorId}`
+    }`,
   // Every file-list page of one connector starts with this, so `mutate` can match them all.
   connectorFilesPrefix: (connectorId: number) =>
     `/api/manage/admin/connector/${connectorId}/files?`,
@@ -520,22 +540,26 @@ export const SWR_KEYS = {
     return `/api/manage/admin/cc-pair/${ccPairId}/sync-errors?${params.toString()}`;
   },
 
-  // ── Scheduled Tasks (Craft) ───────────────────────────────────────────────
-  // `scheduledTaskRuns` is a base URL — the run-history table appends
-  // `?limit=…` / `?cursor=…` for pagination. Invalidate from elsewhere with
-  // a prefix predicate so every paginated variant gets refreshed at once.
-  personalActionPolicies: "/api/build/action-policies",
-  appActionPolicies: (kind: "external_app" | "mcp_server", targetId: number) =>
-    `/api/action-policies/${kind}/${targetId}`,
-  taskActionPolicies: (taskId: string) =>
-    `/api/build/scheduled-tasks/${taskId}/action-policies`,
-  scheduledTasks: "/api/build/scheduled-tasks",
-  scheduledTasksUnviewedCount: "/api/build/scheduled-tasks/unviewed-count",
-  scheduledTask: (taskId: string) => `/api/build/scheduled-tasks/${taskId}`,
-  scheduledTaskRuns: (taskId: string) =>
-    `/api/build/scheduled-tasks/${taskId}/runs`,
-  scheduledTaskHasUnviewedRuns: (taskId: string) =>
-    `/api/build/scheduled-tasks/${taskId}/runs?limit=1&unviewed=true`,
-  scheduledRunContext: (sessionId: string) =>
-    `/api/build/sessions/${sessionId}/scheduled-run-context`,
+  // ── Scheduled Tasks ───────────────────────────────────────────────────────
+  // `chatScheduledTaskRuns` is a base URL: the run-history table appends
+  // `?limit=…` / `?cursor=…`. Invalidate it with a prefix predicate.
+  chatScheduledTasks: "/api/scheduled-tasks",
+  chatScheduledTasksUnviewedCount: "/api/scheduled-tasks/unviewed-count",
+  chatScheduledTaskCatalog: "/api/scheduled-tasks/action-policies",
+  chatScheduledTask: (taskId: string) => `/api/scheduled-tasks/${taskId}`,
+  chatScheduledTaskActionPolicies: (taskId: string) =>
+    `/api/scheduled-tasks/${taskId}/action-policies`,
+  chatScheduledTaskRuns: (taskId: string) =>
+    `/api/scheduled-tasks/${taskId}/runs`,
+  chatScheduledTaskRunsPage: (
+    taskId: string,
+    limit: number,
+    cursor: string | null = null
+  ) =>
+    `/api/scheduled-tasks/${taskId}/runs?limit=${limit}` +
+    (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""),
+  chatScheduledTaskHasUnviewedRuns: (taskId: string) =>
+    `/api/scheduled-tasks/${taskId}/runs?limit=1&unviewed=true`,
+  chatScheduledRun: (chatSessionId: string) =>
+    `/api/scheduled-tasks/chat-sessions/${chatSessionId}/run`,
 } as const;

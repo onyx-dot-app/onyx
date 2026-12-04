@@ -1,8 +1,6 @@
-import { render, screen } from "@tests/setup/test-utils";
-import { Modal } from "@opal/components";
-import { markdown } from "@opal/utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import SkillPreviewModal, {
-  SkillPreviewContent,
+  SkillInstructionsPanel,
 } from "@/sections/modals/SkillPreviewModal";
 import type { SkillPreview } from "@/lib/skills/types";
 
@@ -22,7 +20,7 @@ function preview(overrides: Partial<SkillPreview> = {}): SkillPreview {
     description: "Looks up CRM records",
     author_email: "owner@example.com",
     instructions_markdown: "Look up the requested record.",
-    external_app: null,
+    files: [],
     ...overrides,
   };
 }
@@ -38,69 +36,62 @@ describe("SkillPreviewModal", () => {
     const { rerender } = render(
       <SkillPreviewModal open={false} skillId="skill-id" onClose={jest.fn()} />
     );
-    expect(mockUseSWR).not.toHaveBeenCalled();
+    expect(mockUseSWR).toHaveBeenLastCalledWith(null, expect.anything());
     rerender(<SkillPreviewModal open skillId="skill-id" onClose={jest.fn()} />);
-    expect(mockUseSWR).toHaveBeenCalled();
+    expect(mockUseSWR).toHaveBeenLastCalledWith(
+      expect.stringContaining("skill-id"),
+      expect.anything()
+    );
     expect(screen.getByText("CRM lookup")).toBeVisible();
   });
 
-  it("explains when the associated external app must be connected", () => {
+  it("shows the unavailable reason of the caller", () => {
     mockUseSWR.mockReturnValue({
-      data: preview({
-        external_app: {
-          external_app_id: 42,
-          name: "Acme CRM",
-          enabled: true,
-          ready: false,
-        },
-      }),
+      data: preview(),
       error: undefined,
       isLoading: false,
     });
 
-    render(<SkillPreviewModal open skillId="skill-id" onClose={jest.fn()} />);
+    render(
+      <SkillPreviewModal
+        open
+        skillId="skill-id"
+        unavailableReason="Not available in this workspace."
+        onClose={jest.fn()}
+      />
+    );
 
     expect(screen.getByText("Skill unavailable")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Connect app “Acme CRM” from the Apps page to use this skill."
-      )
+      screen.getByText("Not available in this workspace.")
     ).toBeInTheDocument();
   });
-
-  it("does not warn when the associated external app is ready", () => {
-    mockUseSWR.mockReturnValue({
-      data: preview({
-        external_app: {
-          external_app_id: 42,
-          name: "Acme CRM",
-          enabled: true,
-          ready: true,
-        },
-      }),
-      error: undefined,
-      isLoading: false,
-    });
-
-    render(<SkillPreviewModal open skillId="skill-id" onClose={jest.fn()} />);
-
-    expect(screen.queryByText("Skill unavailable")).not.toBeInTheDocument();
-  });
 });
 
-it("preserves formatted custom close labels", () => {
-  mockUseSWR.mockReturnValue({ data: preview(), isLoading: false });
-  render(
-    <Modal open>
-      <Modal.Content>
-        <SkillPreviewContent
-          skillId="skill-id"
-          onClose={jest.fn()}
-          closeLabel={markdown("**Back** to skills")}
-        />
-      </Modal.Content>
-    </Modal>
-  );
-  const button = screen.getByRole("button", { name: "Back to skills" });
-  expect(button.querySelector("strong")).toHaveTextContent("Back");
-});
+test.each([
+  ["Use: staging", '"Use: staging"'],
+  ["true", '"true"'],
+  ["2024", '"2024"'],
+  ["null", '"null"'],
+])(
+  "the SKILL.md source keeps the description %s a string",
+  async (description, written) => {
+    render(
+      <SkillInstructionsPanel
+        instructionsMarkdown="Deploy it."
+        frontmatter={{ name: "deploy", description }}
+      />
+    );
+
+    await setupUser().click(
+      screen.getByRole("button", { name: "Show source" })
+    );
+
+    expect(
+      screen.getByText(`name: deploy\ndescription: ${written}`, {
+        exact: false,
+        normalizer: (text) => text,
+      })
+    ).toBeInTheDocument();
+  }
+);

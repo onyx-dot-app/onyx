@@ -5,7 +5,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 from onyx.chat.models import AnswerStreamPart
 from onyx.chat.process_message import handle_stream_message_objects
 from onyx.db.models import ToolCall, User
+from onyx.file_store.models import FileDescriptor
 from onyx.llm.cancellation import check_cancelled, current_cancellation
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_request import ChatCompletionMessage, ToolMessage
 from onyx.llm.model_response import (
     ChatCompletionDeltaToolCall,
@@ -21,13 +23,19 @@ from onyx.llm.model_response import (
     ModelResponseStream,
     ResponseFunctionCall,
 )
-from onyx.server.query_and_chat.models import SendMessageRequest
+from onyx.server.query_and_chat.models import (
+    AUTO_PLACE_AFTER_LATEST_MESSAGE,
+    SendMessageRequest,
+)
 from onyx.server.query_and_chat.streaming_models import (
     CodeModeDelta,
     CodeModeStart,
     Packet,
 )
+from onyx.server.security.models import SSRFProtectionLevel
+from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
+from onyx.tools.tool_implementations.code_mode.shapes import CodeModeShape
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 
 # A step is a fixed reply, or a reply built from the prompt.
@@ -47,8 +55,9 @@ class ChatLLM(ScriptedLLM):
         *,
         gates: dict[int, Callable[[], None]] | None = None,
         hold_open: bool = False,
+        family: ToolFamily = ToolFamily.OPENAI,
     ) -> None:
-        super().__init__([], max_input_tokens=128000)
+        super().__init__([], max_input_tokens=128000, family=family)
         self.script = list(steps)
         self.gates = gates or {}
         self.hold_open = hold_open
@@ -88,12 +97,18 @@ def tool_step(name: str, call_id: str, arguments: dict[str, object]) -> Delta:
     )
 
 
-def code_step(call_id: str, code: str, **arguments: object) -> Delta:
-    return tool_step("execute_code", call_id, {"code": code, **arguments})
+def code_step(
+    shape: CodeModeShape, call_id: str, code: str, **arguments: object
+) -> Delta:
+    """A call of the shape's run tool."""
+    return tool_step(shape.run_name, call_id, {"code": code, **arguments})
 
 
-def wait_step(call_id: str, cell_id: int, **arguments: object) -> Delta:
-    return tool_step("wait_code", call_id, {"cell_id": cell_id, **arguments})
+def wait_step(
+    shape: CodeModeShape, call_id: str, cell_id: int, **arguments: object
+) -> Delta:
+    """A call of the shape's wait tool."""
+    return tool_step(shape.wait_name, call_id, {"cell_id": cell_id, **arguments})
 
 
 def send(
@@ -104,17 +119,21 @@ def send(
     *,
     code_mode: bool = True,
     on_part: Callable[[AnswerStreamPart], None] = lambda _part: None,
-    allowed_tool_ids: list[int] | None = None,
+    tool_options: ToolOptions | None = None,
+    file_descriptors: Sequence[FileDescriptor] = (),
+    parent_message_id: int | None = AUTO_PLACE_AFTER_LATEST_MESSAGE,
 ) -> list[AnswerStreamPart]:
     """Send a message and read its stream; `on_part` sees each part as it arrives.
-    `allowed_tool_ids` limits the agent's tools."""
+    `tool_options` limits the agent's tools; `file_descriptors` attaches
+    files; `parent_message_id` picks the message to answer (a branch)."""
     parts: list[AnswerStreamPart] = []
     with (
         patch("onyx.chat.agent.CODE_MODE_ENABLED", code_mode),
         patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm),
+        # The test MCP server listens on loopback, which only Disabled allows.
         patch(
-            "onyx.server.features.mcp.ssrf.validate_mcp_outbound_url",
-            side_effect=lambda url, **_: url,
+            "onyx.server.features.mcp.ssrf.get_security_settings",
+            return_value=MagicMock(ssrf_protection_level=SSRFProtectionLevel.DISABLED),
         ),
     ):
         for part in handle_stream_message_objects(
@@ -122,7 +141,9 @@ def send(
                 message=message,
                 chat_session_id=chat_session_id,
                 stream=True,
-                allowed_tool_ids=allowed_tool_ids,
+                tool_options=tool_options,
+                file_descriptors=list(file_descriptors),
+                parent_message_id=parent_message_id,
             ),
             user=user,
         ):

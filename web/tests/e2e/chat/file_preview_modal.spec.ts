@@ -1,5 +1,6 @@
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, Page, type Request } from "@playwright/test";
 import { loginAsRandomUser } from "../utils/auth";
+import { FilePreviewPanelPage } from "@tests/e2e/pages/FilePreviewPanelPage";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -108,7 +109,15 @@ async function sendMessageWithMockResponse(
 
 const MOCK_FILE_ID = "00000000-0000-0000-0000-000000000001";
 
-test.describe("File preview modal from chat file links", () => {
+/** The request for the mock file's stored PDF. */
+function isMockFilePdfPreview(url: URL): boolean {
+  return (
+    url.pathname === `/api/chat/file/${MOCK_FILE_ID}` &&
+    url.searchParams.get("preview") === "pdf"
+  );
+}
+
+test.describe("File previews from chat file links", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
     await loginAsRandomUser(page);
@@ -116,7 +125,7 @@ test.describe("File preview modal from chat file links", () => {
     await page.waitForLoadState("networkidle");
   });
 
-  test("clicking a text file link opens the TextViewModal", async ({
+  test("clicking a text file link opens its preview in a panel tab", async ({
     page,
   }) => {
     const mockContent = `Here is your file: [notes.txt](/api/chat/file/${MOCK_FILE_ID})`;
@@ -132,27 +141,13 @@ test.describe("File preview modal from chat file links", () => {
 
     await sendMessageWithMockResponse(page, "Give me the file", mockContent);
 
-    // Find the link in the AI message and click it
-    const aiMessage = page.getByTestId("onyx-ai-message").last();
-    const fileLink = aiMessage.getByRole("button", { name: "notes.txt" });
-    await expect(fileLink).toBeVisible({ timeout: 5000 });
-    await fileLink.click();
-
-    // Verify the modal opens
-    const modal = page.getByRole("dialog");
-    await expect(modal).toBeVisible({ timeout: 5000 });
-
-    // Verify the file name is shown in the header
-    await expect(modal.getByText("notes.txt")).toBeVisible();
-
-    // Verify the download link exists
-    await expect(modal.locator("a[download]")).toBeVisible();
-
-    // Verify the file content is rendered
-    await expect(modal.getByText("Hello from the mock file!")).toBeVisible();
+    const preview = new FilePreviewPanelPage(page, "notes.txt");
+    await preview.openFromLastAnswer();
+    await preview.expectDownloadLink();
+    await preview.expectText("Hello from the mock file!");
   });
 
-  test("clicking a code file link opens the PreviewModal with syntax highlighting", async ({
+  test("clicking a code file link opens its preview in a panel tab, with its line count", async ({
     page,
   }) => {
     const mockContent = `Here is your script: [app.py](/api/chat/file/${MOCK_FILE_ID})`;
@@ -169,45 +164,11 @@ test.describe("File preview modal from chat file links", () => {
 
     await sendMessageWithMockResponse(page, "Give me the script", mockContent);
 
-    // Find the link in the AI message and click it
-    const aiMessage = page.getByTestId("onyx-ai-message").last();
-    const fileLink = aiMessage.getByRole("button", { name: "app.py" });
-    await expect(fileLink).toBeVisible({ timeout: 5000 });
-    await fileLink.click();
-
-    // Verify the PreviewModal opens
-    const modal = page.getByRole("dialog");
-    await expect(modal).toBeVisible({ timeout: 5000 });
-
-    // Verify the file name is shown in the header
-    await expect(modal.getByText("app.py")).toBeVisible();
-
-    // Verify the header description shows language and line info
-    await expect(
-      modal
-        .locator("div")
-        .filter({ hasText: /python/i })
-        .first()
-    ).toBeVisible();
-    await expect(
-      modal
-        .locator("div")
-        .filter({ hasText: /2 lines/ })
-        .first()
-    ).toBeVisible();
-
-    // Verify the code content is rendered
-    await expect(modal.getByText("Hello, world!")).toBeVisible();
-
-    // Verify the download icon button exists (tooltip-only, no visible text)
-    const downloadButton = modal.locator("button").last();
-    await expect(downloadButton).toBeVisible();
-
-    // Hover to verify the download tooltip appears
-    await downloadButton.hover();
-    await expect(
-      page.getByText("Download", { exact: true }).first()
-    ).toBeVisible({ timeout: 3000 });
+    const preview = new FilePreviewPanelPage(page, "app.py");
+    await preview.openFromLastAnswer();
+    await preview.expectText("2 lines");
+    await preview.expectText("Hello, world!");
+    await preview.expectDownloadLinkWithTooltip();
   });
 
   test("download button triggers file download", async ({ page }) => {
@@ -223,40 +184,47 @@ test.describe("File preview modal from chat file links", () => {
 
     await sendMessageWithMockResponse(page, "Give me the csv", mockContent);
 
-    const aiMessage = page.getByTestId("onyx-ai-message").last();
-    const fileLink = aiMessage.getByRole("button", { name: "data.csv" });
-    await expect(fileLink).toBeVisible({ timeout: 5000 });
-    await fileLink.click();
-
-    const modal = page.getByRole("dialog");
-    await expect(modal).toBeVisible({ timeout: 5000 });
-
-    // Click the download link and verify a download starts
-    const downloadPromise = page.waitForEvent("download");
-    await modal.locator("a[download]").last().click();
-    const download = await downloadPromise;
-
+    const preview = new FilePreviewPanelPage(page, "data.csv");
+    await preview.openFromLastAnswer();
+    const download = await preview.download();
     expect(download.suggestedFilename()).toContain("data.csv");
   });
 
-  test("clicking a .docx file link opens the preview modal and renders content", async ({
+  test("clicking a .docx file link without a stored PDF has the server convert it, then shows the PDF", async ({
     page,
   }) => {
     const mockContent = `Here is your document: [report.docx](/api/chat/file/${MOCK_FILE_ID})`;
-
-    // Serve a real .docx fixture so docx-preview can parse it
-    const docxBuffer = fs.readFileSync(
-      path.join(__dirname, "../fixtures/three_images.docx")
+    const pdfBuffer = fs.readFileSync(
+      path.join(__dirname, "../fixtures/two_pages.pdf")
     );
-
-    await page.route(`**/api/chat/file/${MOCK_FILE_ID}`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType:
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        body: docxBuffer,
-      });
-    });
+    await page.route(isMockFilePdfPreview, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            status: 409,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error_code: "PREVIEW_NOT_READY",
+              detail: "The file has no stored preview",
+            }),
+          })
+        : route.fallback()
+    );
+    const isConversion = (request: Request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname ===
+        `/api/chat/file/${MOCK_FILE_ID}/preview`;
+    await page.route(
+      (url) => url.pathname === `/api/chat/file/${MOCK_FILE_ID}/preview`,
+      (route) =>
+        isConversion(route.request())
+          ? route.fulfill({
+              status: 200,
+              contentType: "application/pdf",
+              body: pdfBuffer,
+            })
+          : route.fallback()
+    );
+    const conversion = page.waitForRequest(isConversion);
 
     await sendMessageWithMockResponse(
       page,
@@ -264,30 +232,59 @@ test.describe("File preview modal from chat file links", () => {
       mockContent
     );
 
-    const aiMessage = page.getByTestId("onyx-ai-message").last();
-    const fileLink = aiMessage.getByRole("button", { name: "report.docx" });
-    await expect(fileLink).toBeVisible({ timeout: 5000 });
-    await fileLink.click();
+    const preview = new FilePreviewPanelPage(page, "report.docx");
+    await preview.openFromLastAnswer();
+    await conversion;
+    await preview.expectDownloadLink();
+    await preview.expectPdfPage(1, 2);
+  });
 
-    const modal = page.getByRole("dialog");
-    await expect(modal).toBeVisible({ timeout: 5000 });
+  test("a .pptx file that the server cannot convert shows that it has no preview", async ({
+    page,
+  }) => {
+    const mockContent = `Here is your deck: [deck.pptx](/api/chat/file/${MOCK_FILE_ID})`;
+    await page.route(isMockFilePdfPreview, (route) =>
+      route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error_code: "PREVIEW_UNAVAILABLE",
+          detail: "The file cannot be converted to a PDF",
+        }),
+      })
+    );
 
-    // Verify the file name is shown in the header
-    await expect(modal.getByText("report.docx")).toBeVisible();
+    await sendMessageWithMockResponse(page, "Give me the deck", mockContent);
 
-    // Verify the header describes it as a Word Document
-    await expect(
-      modal
-        .locator("div")
-        .filter({ hasText: /Word Document/ })
-        .first()
-    ).toBeVisible();
+    const preview = new FilePreviewPanelPage(page, "deck.pptx");
+    await preview.openFromLastAnswer();
+    await preview.expectNoPreview();
+  });
 
-    // Verify docx-preview rendered content into the body container
-    await expect(modal.locator(".docx-host")).toBeVisible({ timeout: 10000 });
+  test("clicking a PDF file link opens its preview in a panel tab and pages through it", async ({
+    page,
+  }) => {
+    const mockContent = `Here is your report: [report.pdf](/api/chat/file/${MOCK_FILE_ID})`;
+    const pdfBuffer = fs.readFileSync(
+      path.join(__dirname, "../fixtures/two_pages.pdf")
+    );
 
-    // Verify the download button exists
-    await expect(modal.locator("a[download]")).toBeVisible();
+    await page.route(`**/api/chat/file/${MOCK_FILE_ID}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/pdf",
+        body: pdfBuffer,
+      });
+    });
+
+    await sendMessageWithMockResponse(page, "Give me the report", mockContent);
+
+    const preview = new FilePreviewPanelPage(page, "report.pdf");
+    await preview.openFromLastAnswer();
+    await preview.expectPdfPage(1, 2);
+    await preview.nextPdfPage();
+    await preview.expectPdfPage(2, 2);
+    await preview.expectLastPdfPage();
   });
 
   test("clicking a legacy .doc file link shows unsupported message", async ({
@@ -309,25 +306,9 @@ test.describe("File preview modal from chat file links", () => {
       mockContent
     );
 
-    const aiMessage = page.getByTestId("onyx-ai-message").last();
-    const fileLink = aiMessage.getByRole("button", {
-      name: "old_report.doc",
-    });
-    await expect(fileLink).toBeVisible({ timeout: 5000 });
-    await fileLink.click();
-
-    const modal = page.getByRole("dialog");
-    await expect(modal).toBeVisible({ timeout: 5000 });
-
-    // Verify the file name is shown
-    await expect(modal.getByText("old_report.doc")).toBeVisible();
-
-    // Verify the legacy .doc message is shown
-    await expect(
-      modal.getByText(/Legacy .doc format cannot be previewed/)
-    ).toBeVisible();
-
-    // Verify download button is still available
-    await expect(modal.locator("a[download]")).toBeVisible();
+    const preview = new FilePreviewPanelPage(page, "old_report.doc");
+    await preview.openFromLastAnswer();
+    await preview.expectDownloadLink();
+    await preview.expectUnsupported();
   });
 });

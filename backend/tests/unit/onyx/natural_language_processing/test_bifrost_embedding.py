@@ -2,7 +2,6 @@
 
 import json
 from collections.abc import Callable, Iterator
-from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,6 +14,10 @@ from onyx.natural_language_processing.embedding_rate_limit import (
     EmbeddingRateLimiter,
     EmbeddingWaitTotals,
 )
+from onyx.natural_language_processing.embedding_request_policy import (
+    EmbeddingRequestPolicy,
+    EmbeddingRetryBackoff,
+)
 from onyx.natural_language_processing.exceptions import (
     EmbeddingRequestFailedError,
     EmbeddingRequestRejectedError,
@@ -22,8 +25,6 @@ from onyx.natural_language_processing.exceptions import (
 from onyx.natural_language_processing.search_nlp_models import (
     AuthenticationError,
     CloudEmbedding,
-    EmbeddingRequestPolicy,
-    EmbeddingRetryBackoff,
 )
 from onyx.natural_language_processing.utils import (
     TiktokenTokenizer,
@@ -287,7 +288,7 @@ async def test_an_exhausted_request_is_not_replayed_by_the_outer_retry() -> None
 
     gateway = _FakeGateway(respond=always_fail_b)
     async with _bifrost(gateway, "https://bifrost.example") as embedding:
-        embedding.policy = replace(embedding.policy, retry_tries=3)
+        embedding.policy = embedding.policy.model_copy(update={"retry_tries": 3})
         with pytest.raises(EmbeddingRequestFailedError, match="HTTP 503: unavailable"):
             await embedding.embed(
                 texts=["a", "b", "c"],
@@ -420,7 +421,10 @@ async def test_indexing_blocks_on_provider_rate_limits_instead_of_failing() -> N
 
     wait_totals = EmbeddingWaitTotals()
     gateway = _FakeGateway(respond=limit_b_five_times)
-    with patch(f"{_MODULE}.wait_sleeps", return_value=iter([0.0])):
+    with patch(
+        "onyx.natural_language_processing.embedding_request_policy.wait_sleeps",
+        return_value=iter([0.0]),
+    ):
         async with _bifrost(gateway, "https://bifrost.example") as embedding:
             embedding.policy = EmbeddingRequestPolicy(
                 retry_backoff=embedding.policy.retry_backoff,
@@ -450,7 +454,7 @@ async def test_queries_still_fail_on_provider_rate_limits() -> None:
         respond=lambda _: httpx.Response(429, json={"error": {"message": "slow down"}})
     )
     async with _bifrost(gateway, "https://bifrost.example") as embedding:
-        embedding.policy = replace(embedding.policy, retry_tries=2)
+        embedding.policy = embedding.policy.model_copy(update={"retry_tries": 2})
         with pytest.raises(EmbeddingRequestFailedError, match="HTTP 429"):
             await embedding.embed(
                 texts=["a"],
@@ -458,3 +462,55 @@ async def test_queries_still_fail_on_provider_rate_limits() -> None:
                 model_name="openai/text-embedding-3-small",
             )
     assert len(gateway.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_refused_request_is_not_replayed_by_the_outer_retry() -> None:
+    from onyx.utils.url import SSRFException
+
+    attempts: dict[str, int] = {}
+
+    def refuse_b(payload: dict[str, Any]) -> httpx.Response | None:
+        text = payload["input"][0]
+        attempts[text] = attempts.get(text, 0) + 1
+        if text == "b":
+            raise SSRFException("refused")
+        return None
+
+    gateway = _FakeGateway(respond=refuse_b)
+    async with _bifrost(gateway, "https://bifrost.example") as embedding:
+        with pytest.raises(EmbeddingRequestFailedError, match="SSRFException"):
+            await embedding.embed(
+                texts=["a", "b", "c"],
+                text_type=EmbedTextType.PASSAGE,
+                model_name="gemini/gemini-embedding-001",
+            )
+
+    assert attempts == {"a": 1, "b": 1, "c": 1}
+
+
+@pytest.mark.asyncio
+async def test_a_custom_openai_base_url_follows_redirects_through_the_guard() -> None:
+    """The OpenAI SDK's own client follows redirects, so the guarded client
+    that replaces it for a configured base URL does too."""
+    from onyx.natural_language_processing import search_nlp_models
+
+    embedding = CloudEmbedding(api_key="sk-test", provider=EmbeddingProvider.OPENAI)
+    built: list[dict[str, Any]] = []
+
+    class _Recorder(search_nlp_models.SSRFGuardAsyncClient):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            built.append(kwargs)
+            super().__init__(*args, **kwargs)
+
+    with (
+        patch.object(search_nlp_models, "SSRFGuardAsyncClient", _Recorder),
+        patch("openai.resources.embeddings.AsyncEmbeddings.create") as create,
+    ):
+        create.return_value = MagicMock(data=[MagicMock(embedding=[1.0])])
+        await embedding._embed_openai(
+            ["a"], "text-embedding-3-small", None, base_url="https://emb.example/v1"
+        )
+
+    assert [kwargs.get("follow_redirects") for kwargs in built] == [True]
+    await embedding.http_client.aclose()

@@ -44,11 +44,14 @@ export function QueryControllerProvider({
   // Persistent app-mode preference — survives phase transitions and is
   // used to restore the correct mode when resetting back to idle.
   const appModeRef = useRef<AppMode>("chat");
+  // Read by reset, so its identity, and the navigation reset, stay stable.
+  const searchAvailableRef = useRef(false);
 
   // ── App mode sync from user preferences ───────────────────────────────
   const persistedMode = user?.preferences?.default_app_mode;
 
   useEffect(() => {
+    searchAvailableRef.current = businessTier && searchUiEnabled;
     let mode: AppMode = "chat";
     if (businessTier && searchUiEnabled && persistedMode) {
       const lower = persistedMode.toLowerCase();
@@ -280,14 +283,22 @@ export function QueryControllerProvider({
   /**
    * Reset all state to initial values
    */
-  const reset = useCallback(() => {
-    abortPendingRequests();
-    setQuery(null);
-    setState({ phase: "idle", appMode: appModeRef.current });
-    setSearchResults([]);
-    setLlmSelectedDocIds(null);
-    setError(null);
-  }, [abortPendingRequests]);
+  const reset = useCallback(
+    (appMode?: AppMode) => {
+      abortPendingRequests();
+      // Unlike setAppMode, this applies outside idle too, e.g. from search
+      // results.
+      if (appMode && searchAvailableRef.current) {
+        appModeRef.current = appMode;
+      }
+      setQuery(null);
+      setState({ phase: "idle", appMode: appModeRef.current });
+      setSearchResults([]);
+      setLlmSelectedDocIds(null);
+      setError(null);
+    },
+    [abortPendingRequests]
+  );
 
   const value: QueryControllerValue = useMemo(
     () => ({

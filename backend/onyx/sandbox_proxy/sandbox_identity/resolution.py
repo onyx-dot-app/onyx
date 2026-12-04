@@ -6,8 +6,8 @@ a resolvable session:
 
 - `resolve_sandbox()` — pod IP -> sandbox + user + tenant; enforces "only known
   sandbox pods may egress".
-- `resolve_session_by_id()` — validate the in-band session tag against its owner
-  to route the approval card.
+- `resolve_chat_session()` — validate the chat that the in-band tag of a chat
+  VM command names, to route the approval card.
 
 There is deliberately no most-recent-active fallback: a gated request with no
 verifiable session tag fails closed rather than routing to a guessed session.
@@ -17,12 +17,13 @@ import ipaddress
 from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import select
-
+from onyx.auth.permissions import has_global_permission
+from onyx.configs.sandbox_configs import SANDBOX_BACKEND, SandboxBackend
+from onyx.db.chat import get_chat_session_for_user
 from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.models import BuildSession, Sandbox
+from onyx.db.enums import Permission
+from onyx.db.sandbox import get_sandbox_owner_id
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SandboxIdentity
-from onyx.server.features.build.configs import SANDBOX_BACKEND, SandboxBackend
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -67,7 +68,7 @@ class SandboxIdentityResolver(Protocol):
 
     def resolve_sandbox(self, src_ip: str) -> ResolvedSandbox | None: ...
 
-    def resolve_session_by_id(
+    def resolve_chat_session(
         self, session_id: UUID, user_id: UUID, tenant_id: str
     ) -> UUID | None: ...
 
@@ -89,9 +90,7 @@ class IdentityResolver(SandboxIdentityResolver):
             return None
 
         with get_session_with_tenant(tenant_id=identity.tenant_id) as db:
-            user_id = db.scalar(
-                select(Sandbox.user_id).where(Sandbox.id == identity.sandbox_id)
-            )
+            user_id = get_sandbox_owner_id(db, identity.sandbox_id)
             if user_id is None:
                 return None
 
@@ -103,26 +102,29 @@ class IdentityResolver(SandboxIdentityResolver):
             sandbox_ip=identity.sandbox_ip,
         )
 
-    def resolve_session_by_id(
+    def resolve_chat_session(
         self, session_id: UUID, user_id: UUID, tenant_id: str
     ) -> UUID | None:
-        """Validates a sandbox-supplied `BuildSession` id against its owner.
+        """Validates a chat session id that a command in the sandbox sent: a
+        chat of the owner of the sandbox that is not deleted, while the owner
+        is active and may chat. Deactivation or a removed Chat permission
+        keeps shared app credentials, so this check stops a running command
+        of that user from using them.
 
-        The id arrives in-band (the `Proxy-Authorization` username, set by the
-        `session-proxy-tag` opencode plugin) and is forgeable, so it is trusted
-        only if its `user_id` matches the user resolved from the source IP. This
-        bounds a tampered tag to the same user; mismatches fail closed.
-
-        Status is intentionally not filtered: this is the session that
-        originated the egress regardless of its current status.
+        The id is the user name of the proxy URL of the command. Each chat of
+        a user runs its commands as one user in one VM, so a command can send
+        the id of a second chat of the same user. The gate therefore never
+        gives a chat request more than the Allow actions of that chat.
         """
         with get_session_with_tenant(tenant_id=tenant_id) as db:
-            stmt = (
-                select(BuildSession.id)
-                .where(BuildSession.id == session_id)
-                .where(BuildSession.user_id == user_id)
-            )
-            return db.scalar(stmt)
+            chat_session = get_chat_session_for_user(db, session_id, user_id)
+            if (
+                chat_session is None
+                or not chat_session.user.is_active
+                or not has_global_permission(chat_session.user, Permission.WRITE_CHAT)
+            ):
+                return None
+            return chat_session.id
 
 
 def build_ip_lookup() -> SandboxIPLookup:

@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ 'Deep Research' if harness == 'research' else 'Chat' }} · Prompt visualizer</title>
+  <style>{% include "viewer.css" %}</style>
+</head>
+<body>
+<header class="masthead">
+  <img src="/logotype.png" width="73" height="20" alt="Onyx">
+  <h1>Prompt visualizer</h1>
+  <button type="button" id="copy-link" data-path="{{ path_url(stage=stage, setting=selected_setting) }}">Copy path link</button>
+  <span class="visually-hidden" role="status" id="copy-status"></span>
+</header>
+<div class="pane-picker" role="group" aria-label="Workspace panel" hidden>
+  <button type="button" data-pane="flow" aria-pressed="true">Assembly flow</button>
+  <button type="button" data-pane="history" aria-pressed="false">Message history</button>
+</div>
+<main>
+  <form method="get" class="workspace">
+    {% for key, value in overrides.items() %}
+      <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {% endfor %}
+    {% if harness == 'research' %}<input type="hidden" name="harness" value="research">{% endif %}
+    <input type="hidden" name="stage" value="{{ stage }}">
+    <input type="hidden" name="setting" id="selected-setting" value="{{ selected_setting }}">
+
+    <aside class="flow" aria-labelledby="flow-title">
+      <div class="flow-scroll">
+        <div class="flow-heading">
+          <h2 id="flow-title">Assembly flow</h2>
+          <button type="button" class="path-picker" popovertarget="sample-paths">
+            <span>
+              <span class="path-label">Sample flows{% if active_flow %} · {{ active_flow.name }}{% endif %}</span>
+              <strong>{{ active_path.name if active_path else 'Custom path' }}</strong>
+            </span>
+            <span class="flow-chevron" aria-hidden="true"></span>
+          </button>
+          <nav id="sample-paths" class="flow-popover paths" popover aria-label="Sample flows">
+            {% for flow in sample_flows %}
+              <details class="sample-group" name="sample-flow" {% if flow == active_flow %}open{% endif %}>
+                <summary>{{ flow.name }}</summary>
+                <div class="sample-branches">
+                  {% for path in flow.paths %}
+                    <a href="{{ sample_path_url(path) }}" {% if path == active_path %}aria-current="page"{% endif %}>{{ path.name }}</a>
+                  {% endfor %}
+                </div>
+              </details>
+            {% endfor %}
+          </nav>
+          <button class="help-trigger" type="button" popovertarget="flow-help" aria-label="Walkthrough instructions" title="Walkthrough instructions">?</button>
+          <div class="flow-popover help-content" id="flow-help" popover aria-label="Walkthrough instructions">
+            <strong>Walkthrough instructions</strong>
+            <p>Follow the graph from left to right. Select a stage, choose a branch, then select an option to update the prompt. Use the stage switches for on/off settings. Use Back and Next to move through stages.</p>
+            <p>Drag or scroll to pan. Use the zoom controls to change the map size.</p>
+            {% if harness == 'chat' %}<p>Choose <b>Final model input</b> to inspect the complete prompt with your current settings.</p>{% else %}<p>Each phase shows one model request. Choose <b>Report request</b> to see what the report writer receives.</p>{% endif %}
+          </div>
+        </div>
+        <div class="harness-controls">
+          <nav class="branch-control" aria-label="Agent harness">
+            <span class="branch-label">Harness</span>
+            <div class="branch-options">
+              <a href="{{ chat_url }}" {% if harness == 'chat' %}aria-current="page"{% endif %}>Chat</a>
+              <a href="{{ research_url }}" {% if harness == 'research' %}aria-current="page"{% endif %}>Deep Research</a>
+            </div>
+          </nav>
+          {% if harness == 'chat' %}
+            <nav class="branch-control" aria-label="Code mode" aria-describedby="code-mode-help">
+              <span class="branch-label">Code mode</span>
+              <div class="branch-options">
+                {% for mode in ['On', 'Off'] %}
+                  <a href="{{ path_url(stage=stage, setting=selected_setting, changes={'Code mode': mode}) }}" data-mode="{{ mode }}" {% if choices['Code mode'] == mode %}aria-current="true"{% endif %}>{{ mode }}</a>
+                {% endfor %}
+              </div>
+            </nav>
+            <p class="mode-note" id="code-mode-help">{% if choices['Code mode'] == 'On' %}The model calls eligible tools through a code program.{% else %}The model receives each offered tool as a separate definition.{% endif %}</p>
+          {% endif %}
+        </div>
+        {% set active_name, active_desc, _ = stages[stage] %}
+        {% set group = graph_groups[stage] %}
+        {% if toggle_group %}
+          {% set date_help = 'Appends the date when the base prompt has no date placeholder. Explicit date placeholders always expand.' %}
+          <section class="stage-modifiers" aria-labelledby="stage-modifier-title">
+            <h3 id="stage-modifier-title">Stage settings <span>· {{ active_name }}</span></h3>
+            <div class="switches">
+              {% for key, options in toggle_group.items() %}
+                {% set checked = choices[key] == enabled_values[key] %}
+                {% set next_value = options[1] if choices[key] == options[0] else options[0] %}
+                <a data-toggle="{{ key }}" role="switch" aria-checked="{{ 'true' if checked else 'false' }}"
+                   href="{{ path_url(stage=stage, setting=selected_setting, changes={key: next_value}) }}"
+                   {% if key == 'Date awareness' %}aria-describedby="date-awareness-help" title="{{ date_help }}"{% else %}title="{{ key }} · {{ choices[key] }}"{% endif %}>
+                  <span>{{ key }}</span><span class="switch-track" aria-hidden="true"></span>
+                </a>
+                {% if key == 'Date awareness' %}<span class="visually-hidden" id="date-awareness-help">{{ date_help }}</span>{% endif %}
+              {% endfor %}
+            </div>
+            {% if 'Company context' in toggle_group and choices['Company context'] == 'On' %}
+              <div class="company-note">
+                {% if choices['Agent'] in ['Replace base', 'Empty base'] %}
+                  This path skips the base system prompt, so company context is omitted.
+                {% else %}
+                  <strong>System message · Team Information</strong>
+                  <span>{{ company_line }}</span>
+                {% endif %}
+              </div>
+            {% endif %}
+          </section>
+        {% endif %}
+        {% if harness == 'chat' and stage == 0 and choices['Tools'] in ['New workspace', 'Connected workspace'] %}
+          <details class="workspace-assumptions">
+            <summary>{{ choices['Tools'] }} assumptions</summary>
+            {% if choices['Tools'] == 'Connected workspace' %}
+            <p>The sample workspace has indexed documents and a web search provider. URL reading and memory are enabled.</p>
+            {% else %}
+            <p>The sample user is signed in. URL reading and memory are available. The index is empty. Web search and image generation have no configured provider.</p>
+            {% endif %}
+          </details>
+        {% endif %}
+        <div class="graph-board">
+          <nav class="graph-viewport" aria-label="Prompt assembly stages" tabindex="0">
+            <div class="graph-plane">
+              <div class="graph-canvas" style="--stage-index: {{ stage }}; --setting-index: {{ (group|list).index(selected_setting) if group else 0 }}">
+                <section class="stage-rail" aria-label="Stages">
+                  <h3>Stages</h3>
+                  <div class="rail-nodes">
+                    {% for name, desc, stage_group in stages %}
+                      {% set changed = stage_group.keys()|select('in', overrides)|list %}
+                      {% set summary %}{% for key in changed %}{{ key }}: {{ choices[key] }}{% if not loop.last %}{{ '\n' }}{% endif %}{% endfor %}{% endset %}
+                      <div class="graph-card">
+                        <a class="stage-button" href="{{ path_url(stage=loop.index0, final=false) }}" data-stage="{{ loop.index0 }}" title="{{ summary if changed else desc }}" aria-describedby="node-detail-{{ loop.index }}" {% if loop.index0 == stage %}aria-current="step"{% endif %}>
+                          <span class="node">{{ '%02d'|format(loop.index) }}</span>
+                          <span><span class="node-title">{{ name }}</span><span class="node-value">{{ graph_groups[loop.index0]|length }} {{ 'branch' if graph_groups[loop.index0]|length == 1 else 'branches' }}</span></span>
+                        </a>
+                        <span class="visually-hidden" id="node-detail-{{ loop.index }}">{{ desc }}{% if changed %} Changed settings. {{ summary }}{% endif %}</span>
+                      </div>
+                    {% endfor %}
+                  </div>
+                </section>
+                <section class="setting-rail" aria-label="{{ active_name }} settings">
+                  <h3>Branches</h3>
+                  <div class="rail-nodes" style="--count: {{ group|length }}; --parent-index: var(--stage-index)">
+                    {% for key in group %}
+                      <div class="graph-card">
+                        <a href="{{ path_url(stage=stage, setting=key) }}" data-setting="{{ key }}" aria-controls="options-{{ loop.index }}" aria-expanded="{{ 'true' if key == selected_setting else 'false' }}">
+                          <span class="node-title">{{ key }}</span><span class="node-value">{{ choices[key] }}</span>
+                        </a>
+                      </div>
+                    {% endfor %}
+                  </div>
+                </section>
+                <div class="option-rail">
+                  {% for key, options in group.items() %}
+                    <section data-options-for="{{ key }}" id="options-{{ loop.index }}" aria-label="{{ key }} options" {% if key != selected_setting %}hidden{% endif %}>
+                      <h3>Options <span>· {{ key }}</span></h3>
+                      <div class="rail-nodes" style="--count: {{ options|length }}; --parent-index: var(--setting-index)">
+                        {% for option in options %}
+                          <div class="graph-card">
+                            <a href="{{ path_url(stage=stage, setting=key, changes={key: option}) }}" data-option-for="{{ key }}" data-value="{{ option }}" {% if choices[key] == option %}aria-current="true"{% endif %}>
+                              <span class="choice-mark" aria-hidden="true"></span><span class="node-title">{{ option }}</span>
+                            </a>
+                          </div>
+                        {% endfor %}
+                      </div>
+                    </section>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+          </nav>
+          <div class="graph-toolbar">
+            <button class="source-trigger" type="button" popovertarget="assembly-source">Assembly source</button>
+            <div role="group" aria-label="Graph zoom" hidden>
+              <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out">−</button>
+              <button type="button" data-zoom="fit" aria-label="Fit graph" title="Fit graph">Fit</button>
+              <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button>
+            </div>
+          </div>
+        </div>
+        <div id="assembly-source" class="source-menu" popover aria-label="{{ stages[viewed_stage][0] }} assembly source">
+          <div class="source-heading"><h3>{{ stages[viewed_stage][0] }} source</h3><button type="button" popovertarget="assembly-source" popovertargetaction="hide" aria-label="Close assembly source">×</button></div>
+          <p class="explain">{{ stages[viewed_stage][1] }}</p>
+          <p class="explain">Highlighted lines ran for this preview.</p>
+            {% for source_name, path, lines in sources %}
+              <details class="sourcePanel">
+                <summary><code>{{ source_name }}</code></summary>
+                <small>{{ path }}</small>
+                <pre class="source">{% for number, line, hit in lines %}<span class="{{ 'hit' if hit else '' }}">{{ number }}  {{ line }}</span>{{ '\n' }}{% endfor %}</pre>
+              </details>
+            {% endfor %}
+        </div>
+      </div>
+      <div class="actions">
+        {% if stage %}
+          <a class="back" data-stage="{{ stage - 1 }}" href="{{ path_url(stage=stage - 1, final=false) }}">← Back</a>
+        {% else %}<span class="back" aria-disabled="true">← Back</span>{% endif %}
+        <small>Step {{ stage + 1 }} of {{ stages|length }}</small>
+        {% if stage + 1 < stages|length %}
+          <a class="next" data-stage="{{ stage + 1 }}" href="{{ path_url(stage=stage + 1, final=false) }}">Next step →</a>
+        {% else %}
+          <a class="next" data-stage="0" href="{{ path_url(stage=0, final=false) }}">First step ↺</a>
+        {% endif %}
+      </div>
+    </aside>
+
+    <section class="history" aria-labelledby="history-title">
+      <div class="history-head">
+        <div class="history-heading">
+          <div>
+            <h2 id="history-title">Message history</h2>
+            <p class="stage-caption">Stage {{ viewed_stage + 1 }} of {{ stages|length }} <span aria-hidden="true">/</span> {{ stages[viewed_stage][0] }}</p>
+          </div>
+          <div class="view-switch" role="group" aria-label="Message assembly">
+            {% set view_labels = ('At this step', 'Final model input') if harness == 'chat' else ('Selected call', 'Report request') %}
+            {% for label, value in [(view_labels[0], false), (view_labels[1], true)] %}
+              <button name="final" value="{{ 'true' if value else 'false' }}"
+                      aria-pressed="{{ 'true' if final == value else 'false' }}">{{ label }}</button>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="inspector-tabs" role="tablist" aria-label="Inspect model input">
+          {% for panel, label in [('messages', 'Messages'), ('tools', 'Offered tools'), ('changes', 'Changes'), ('raw', 'JSON')] %}
+            <button type="button" role="tab" id="tab-{{ panel }}" aria-controls="{{ panel }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">
+              {{ label }}{% if loop.first %}<span class="tab-count">{{ messages|length }}</span>{% endif %}
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+
+      {% set final_tools_url = path_url(stage=stage, setting=selected_setting, final=true if harness == 'chat' else final) ~ '#tools' %}
+      <div class="transcript">
+        <div id="messages" role="tabpanel" aria-labelledby="tab-messages" tabindex="0">
+          <div class="message-actions">
+            <a class="final-tools-link" href="{{ final_tools_url }}">{{ 'View final tool definitions' if harness == 'chat' else 'View tools for this call' }} <span aria-hidden="true">→</span></a>
+            {% if messages|length > 1 %}
+              <button type="button" id="toggle-messages">Expand all</button>
+            {% endif %}
+          </div>
+          {% for message in messages %}
+            {% set content = message.get('content') %}
+            {% set first = content[0] if content and content is not string else {} %}
+            {% set calls = message.get('tool_calls') %}
+            {% set name = message.get('tool_name') or called_names.get(message.get('tool_call_id')) %}
+            {% set is_result = message.role in ['tool', 'tool_result'] %}
+            <details class="message" data-key="{{ message_keys[loop.index0] }}" data-role="{{ message.role }}" {% if loop.last %}open{% endif %}>
+              <summary>
+                <span class="message-index">{{ '%02d'|format(loop.index) }}</span>
+                <span class="role {{ message.role }}">{{ 'tool result' if is_result else message.role }}</span>
+                <span class="message-summary">
+                  {% if calls %}Call {{ calls|map(attribute='function.name')|join(', ') }}
+                  {% elif first.get('type') == 'tool_call' %}Call {{ first.name }}
+                  {% elif is_result %}{{ name or message.get('tool_call_id') or 'Tool output' }}
+                  {% elif content is string %}{{ content|trim|truncate(140) }}
+                  {% elif first.get('type') == 'text' %}{{ first.text|trim|truncate(140) }}
+                  {% else %}{{ content|length if content else 0 }} content blocks{% endif %}
+                </span>
+              </summary>
+              {% if is_result %}
+                <div class="tool-reply">Tool output{% if name %} from <code>{{ name }}</code>{% endif %}{% if message.get('tool_call_id') %} · Call ID <code>{{ message.tool_call_id }}</code>{% endif %}</div>
+              {% endif %}
+              {% if content is string %}
+                <pre class="message-body{{ ' structured' if is_result else '' }}">{{ content|readable_tool_result if is_result else content }}</pre>
+              {% elif content %}
+                {% for part in content %}
+                  {% if part.get('type') == 'text' %}
+                    <pre class="message-body">{{ part.text }}</pre>
+                  {% else %}
+                    <pre class="message-body structured">{{ part|tojson(indent=2) }}</pre>
+                  {% endif %}
+                {% endfor %}
+              {% endif %}
+              {% if calls %}
+                <pre class="message-body structured">{{ calls|tojson(indent=2) }}</pre>
+              {% endif %}
+            </details>
+          {% else %}
+            <p class="inspector-empty">No messages at this stage.</p>
+          {% endfor %}
+        </div>
+
+        {% macro type_label(spec) -%}
+          {%- if spec is not mapping -%}any
+          {%- elif '$ref' in spec -%}{{ spec['$ref'].split('/')|last }}
+          {%- elif 'const' in spec -%}{{ spec.const|tojson }}
+          {%- elif 'enum' in spec -%}{% for v in spec.enum %}{{ v|tojson }}{% if not loop.last %} | {% endif %}{% endfor %}
+          {%- elif 'anyOf' in spec or 'oneOf' in spec -%}{% for item in spec.get('anyOf', spec.get('oneOf')) %}{{ type_label(item) }}{% if not loop.last %} | {% endif %}{% endfor %}
+          {%- elif spec.get('type') == 'array' -%}array&lt;{{ type_label(spec.get('items', {})) }}&gt;
+          {%- elif spec.get('type') is string -%}{{ spec.type }}
+          {%- elif spec.get('type') -%}{{ spec.type|join(' | ') }}
+          {%- else -%}any
+          {%- endif -%}
+        {%- endmacro %}
+        {% macro arguments(spec) %}
+          {% if spec.get('properties') %}
+            <dl class="arguments">
+              {% for arg, field in spec.properties.items() %}
+                <div class="argument">
+                  <dt><code>{{ arg }}</code> <span class="argument-type">{{ type_label(field) }}</span>
+                    <span class="argument-presence">{{ 'Required' if arg in spec.get('required', []) else 'Optional' }}</span>
+                  </dt>
+                  {% if field.description is defined %}<dd>{{ field.description }}</dd>{% endif %}
+                  {% if field.default is defined %}<dd class="argument-default">Default <code>{{ field.default|tojson }}</code></dd>{% endif %}
+                </div>
+              {% endfor %}
+            </dl>
+          {% else %}
+            <p class="inspector-note">{{ 'No named arguments.' if spec.get('type') == 'object' else type_label(spec) }}</p>
+          {% endif %}
+        {% endmacro %}
+        {% macro schema(name, definition, group, expanded=false) %}
+          <details data-section="{{ group }}/{{ name }}" class="schema" data-tool-name="{{ name }} {{ definition.name }}" {% if expanded %}open{% endif %}>
+            <summary><code>{{ name }}</code><span class="schema-preview">{{ definition.description.split('\n')|first|truncate(110) }}</span></summary>
+            {% set description = definition.description %}
+            {% set intro, _, rest = description.partition('\n\n') %}
+            <div class="tool-description">{{ intro if rest and description|length > 1400 else description }}</div>
+            {% if rest and description|length > 1400 %}
+              <details class="schema-more" data-section="{{ group }}/{{ name }}/description">
+                <summary>Full description</summary><div class="tool-description">{{ description }}</div>
+              </details>
+            {% endif %}
+            <div class="tool-arguments">
+              <h4>Arguments</h4>{{ arguments(definition.parameters) }}
+              {% for ref, spec in definition.parameters.get('$defs', {}).items() %}
+                <details class="schema-more" data-section="{{ group }}/{{ name }}/type/{{ ref }}">
+                  <summary><code>{{ ref }}</code></summary>{{ arguments(spec) }}
+                </details>
+              {% endfor %}
+            </div>
+            <details class="schema-json" data-section="{{ group }}/{{ name }}/json">
+              <summary>Definition JSON</summary>
+              <pre>{{ definition|tojson(indent=2) }}</pre>
+            </details>
+          </details>
+        {% endmacro %}
+        <div id="tools" role="tabpanel" aria-labelledby="tab-tools" tabindex="0" hidden>
+          {% if definitions %}
+            <h3 class="inspector-title">{{ 'Final tool definitions' if harness == 'chat' and (final or viewed_stage == stages|length - 1) else 'Tool definitions' }}</h3>
+            <p class="inspector-note">{{ config.model_name }} · Tool choice <code>{{ options.tool_choice.value }}</code></p>
+            {% if harness == 'chat' and choices['Tools'] == 'All tools' %}
+              <p class="inspector-note"><strong>All tools sample.</strong> This view combines tools from different deployments. File reader requires a disabled vector index (Onyx Lite). Internal search requires an enabled index.</p>
+            {% endif %}
+            <div class="tools-toolbar">
+              <label for="tool-filter">Filter tools and functions</label>
+              <input id="tool-filter" type="search" placeholder="Find by name…" autocomplete="off">
+            </div>
+            {% if choices.get("Cycle") == "Last allowed" %}<p class="inspector-note">The last step keeps the definitions and disables tool calls.</p>{% endif %}
+            <h4 class="group-title" id="direct-heading">Direct tools <span>{{ definitions|length }}</span></h4>
+            <p class="group-note" id="direct-note">The model receives these definitions in the request’s <code>tools</code> array.</p>
+            {% for definition in definitions %}{{ schema(definition.name, definition, 'tool', definitions|length == 1) }}{% endfor %}
+            {% for exposure, functions in function_groups.items() if functions %}
+              <details data-section="functions/{{ exposure }}" class="function-group" open>
+                <summary class="group-title">{{ 'Functions listed in ' ~ code_tool_name if exposure == 'immediate' else 'Functions available by lookup' }} <span>{{ functions|length }}</span></summary>
+                <p class="group-note">
+                  {% if exposure == 'immediate' %}
+                    The description of <code>{{ code_tool_name }}</code> lists these functions for use inside a program.
+                  {% else %}
+                    A program calls <code>{{ search_function }}</code> to discover these functions and read their signatures.
+                  {% endif %}
+                </p>
+                {% for name, definition in functions %}{{ schema(name, definition, 'function') }}{% endfor %}
+              </details>
+            {% endfor %}
+            <p class="inspector-empty" id="no-tool-matches" role="status" hidden>No matching tools or functions.</p>
+          {% else %}
+            <p class="inspector-empty">{{ 'No tools configured for this path.' if harness == 'chat' else 'This call offers no tools.' }}</p>
+          {% endif %}
+        </div>
+
+        <div id="changes" role="tabpanel" aria-labelledby="tab-changes" tabindex="0" hidden>
+          {% if viewed_stage %}
+            <h3 class="group-title">Changes since {{ stages[viewed_stage - 1][0]|lower }}</h3>
+            {% if changes %}
+              <pre class="diff">{% for line in changes %}<span class="{% if line.startswith('+') %}added{% elif line.startswith('-') %}removed{% endif %}">{{ line }}</span>{{ '\n' }}{% endfor %}</pre>
+            {% else %}<p class="inspector-empty">This stage keeps the same messages for these choices.</p>{% endif %}
+          {% else %}<p class="inspector-empty">This is the first stage. Advance the flow to compare its messages with the next stage.</p>{% endif %}
+        </div>
+        <div id="raw" role="tabpanel" aria-labelledby="tab-raw" tabindex="0" hidden>
+          <div class="request-heading">
+            <h3 class="group-title">Model request preview</h3>
+            <a class="final-tools-link" href="{{ final_tools_url }}">{{ 'View final tool definitions' if harness == 'chat' else 'View tools for this call' }} <span aria-hidden="true">→</span></a>
+          </div>
+          <p class="inspector-note">{{ config.model_provider }} · Reasoning effort: {{ options.reasoning_effort.value }}. Fields below show the selected stage before provider-specific formatting.</p>
+          <pre id="request-json">{{ request_fields|tojson(indent=2) }}</pre>
+        </div>
+      </div>
+    </section>
+  </form>
+</main>
+<script>{% include "workspace.js" %}</script>
+</body>
+</html>

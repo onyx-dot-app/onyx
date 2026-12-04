@@ -34,3 +34,8 @@ def test_every_code_has_a_message() -> None:
     # A new code without prose makes `.message` raise KeyError here.
     for code in SandboxProxyError:
         assert code.message
+
+
+def test_no_error_names_craft() -> None:
+    for code in SandboxProxyError:
+        assert "Craft" not in code.message

@@ -155,6 +155,8 @@ export interface SettingsHeaderProps {
    */
   actions?: React.ReactNode[];
   stackActionsOnMobile?: boolean;
+  /** A link back to the parent page, above the title. */
+  back?: React.ReactNode;
   /**
    * Renders a secondary Cancel as the first action. `true` goes back within
    * the app (`clampedBack`), or to `/` when the page was not reached within
@@ -182,6 +184,7 @@ function SettingsHeader({
   children,
   actions,
   stackActionsOnMobile = false,
+  back,
   cancel = false,
   divider,
 }: SettingsHeaderProps) {
@@ -274,16 +277,18 @@ function SettingsHeader({
       <Spacer rem={3.25} />
 
       <div className="flex flex-col gap-6 px-4 @max-[51rem]/settings-page:px-2">
+        {back && <div className="-mb-4 self-start">{back}</div>}
         <div
           className={cn(
             "flex w-full items-start justify-between gap-4",
             stackActionsOnMobile && "flex-col sm:flex-row"
           )}
         >
-          <div aria-label="admin-page-title">
+          <div aria-label="admin-page-title" className="min-w-0">
             <Content
               font="heading-headline"
               orientation="stacked"
+              headingLevel={1}
               icon={Icon}
               moreIcon1={moreIcon1}
               moreIcon2={moreIcon2}
@@ -347,10 +352,17 @@ function SettingsHeader({
 type SettingsBodyProps = WithoutStyles<HtmlHTMLAttributes<HTMLDivElement>> & {
   /** Space between sections, as a spacing step (`N / 4` rem). @default 8 */
   gap?: Spacing;
+  /** Space above the first section, as a spacing step. @default 6 */
+  paddingTop?: Spacing;
 };
 
 /** The page body. It renders the loading state and animation set on `Root`. */
-function SettingsBody({ gap = 8, children, ...props }: SettingsBodyProps) {
+function SettingsBody({
+  gap = 8,
+  paddingTop = 6,
+  children,
+  ...props
+}: SettingsBodyProps) {
   const { animateEnter, loading, error, pageTitle } =
     useContext(SettingsPageContext);
   const strings = useOpalStrings();
@@ -366,8 +378,8 @@ function SettingsBody({ gap = 8, children, ...props }: SettingsBodyProps) {
   );
   const body = (
     <div
-      className="pt-6 pb-18 px-4 @max-[51rem]/settings-page:px-2 flex flex-col w-full"
-      style={{ gap: spacingToRem(gap) }}
+      className="pb-18 px-4 @max-[51rem]/settings-page:px-2 flex flex-col w-full"
+      style={{ gap: spacingToRem(gap), paddingTop: spacingToRem(paddingTop) }}
       {...props}
     >
       {content}

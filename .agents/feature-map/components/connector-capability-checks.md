@@ -91,7 +91,11 @@ A connector-scoped report belongs to one pair and holds its indexing.
 **Status mapping.** A check's `run` raises on failure.
 `connectors/capability_checks/models.py:check_error_kind` maps the exception
 class to a kind, and `CapabilityCheck.outcome_status` maps the kind to a
-status. The `ConnectorValidationError` family is FAILED. Timeouts, rate limits,
+status. The `ConnectorValidationError` family is FAILED, and so is an
+`SSRFException` anywhere in the exception chain: the SSRF Protection setting
+refused the configured address (`backend/onyx/connectors/capability_checks/generic_row.py:ssrf_refusal_in_chain`).
+A name that does not resolve is a connection error, not a refusal.
+Timeouts, rate limits,
 unreachable sources, inconclusive samples and unknown errors are INCOMPLETE,
 because they prove nothing about the credential. One exception: on a form run,
 a check with `fails_when_unreachable` (the sign-in checks) FAILS on a timeout
@@ -118,7 +122,14 @@ and calls `connectors/capability_checks/creation.py:validate_pairing_with_named_
 check that FAILED within `CREATION_BLOCKING_BUDGET_SECONDS` blocks the pairing.
 A background run finishes the rest. Index attempts keep the settings probe, and
 `connectors/capability_checks/recorder.py:record_blocking_validation_outcome` stores its outcome as a coarse
-report that never replaces a richer one.
+report that never replaces a richer one. Pairing validation
+(`connectors/factory.py:_build_and_validate_connector`) commits the caller's
+session first. Then it builds the connector, and unless it runs the named checks
+also the settings probe, on its own thread and session for at most the
+caller's time limit (default `REQUEST_TIMEOUT_SECONDS`; the perm-sync task
+passes `CAPABILITY_CHECK_TIMEOUT_SECONDS`). A timeout raises `TimedOutValidationError`.
+It then reloads the caller's credential, which construction can refresh. The
+named checks run after that, within their own budget.
 
 **Stored runs.** `start_capability_check_run` marks the scope RUNNING with a
 lease, commits, then enqueues. The task renews the lease after every result. A
@@ -131,13 +142,16 @@ live run older than five minutes, so double clicks start one run.
 ## Contracts and traps
 
 1. `validation-error-family-blocks` **A check blocks only when it raises the
-   `ConnectorValidationError` family.** A raw `requests.HTTPError` or SDK error
+   `ConnectorValidationError` family, or an SSRF refusal reaches it.** An
+   `SSRFException` anywhere in the chain maps to INVALID with the "Address
+   blocked by security settings" row, so a connector need not translate it.
+   A raw `requests.HTTPError` or SDK error
    maps to UNEXPECTED, which is INCOMPLETE and never blocks Create or indexing.
    Translate a 401 to `CredentialInvalidError` and a 403 to
    `InsufficientPermissionsError` (`connectors/exceptions.py`).
 2. `named-checks-need-gateway` **Named checks need a gateway, and listing
    validates them.** `connectors/capability_checks/registry.py:get_capability_checks`
-   and the EE dispatch assert that a
+   and the EE dispatch raise `RuntimeError` unless a
    source with named checks has a `SourceOperations` class
    ([[connectors#gateway-fenced-and-thread-safe]]). Checks call gateway
    operations, never the SDK. The same listing calls

@@ -147,7 +147,6 @@ describe("LanguageModelsPage", () => {
               provider_id: 8,
               model_name: "search-mini",
             },
-            default_craft: null,
           }),
           { headers: { "Content-Type": "application/json" } }
         );

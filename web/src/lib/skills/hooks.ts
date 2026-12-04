@@ -6,11 +6,12 @@ import {
   useState,
   type SyntheticEvent,
 } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig, type KeyedMutator } from "swr";
 import {
   errorHandlingFetcher,
   FetchError,
   fetchErrorDetail,
+  isNotFoundError,
 } from "@/lib/fetcher";
 import { getTextAroundCursor, type CaretText } from "@/lib/contentEditable";
 import {
@@ -28,7 +29,22 @@ import {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { useTranslations } from "next-intl";
-import type { SelectOption } from "@opal/components";
+import {
+  useCreateModal,
+  type ModalCreationInterface,
+  type SelectOption,
+} from "@opal/components";
+import { toast } from "@opal/layouts";
+import {
+  bulkUpdateSkills,
+  deletePlugin,
+  setSkillEnabled,
+  type PluginShareUpdatePayload,
+} from "@/lib/skills/api";
+import {
+  refreshSkillLists,
+  refreshSkillListsChecked,
+} from "@/lib/skills/cache";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
@@ -40,7 +56,15 @@ import {
   type InheritOption,
 } from "@/lib/skills/installationPolicy";
 import { skillLimitOf } from "@/lib/skills/limits";
-import type { ChatSkill, SkillInstallationPolicy } from "@/lib/skills/types";
+import { canShareSkill } from "@/lib/skills/sharing";
+import type {
+  ChatSkill,
+  CustomSkill,
+  Skill,
+  SkillInstallationPolicy,
+  SkillNameInUse,
+  SkillsList,
+} from "@/lib/skills/types";
 
 export type PublishAction = "publish" | "review" | "off";
 
@@ -67,11 +91,15 @@ export interface ChatSkillEntries {
   onInputFocus: () => void;
 }
 
-/** The custom skills that the user's chat agents get (`GET /api/skills/chat`).
+/** The skills that the user's chat agents get (`GET /api/plugins/chat-skills`).
  * Skill changes made in this app fetch them again (`lib/skills/cache.ts`).
- * Changes from elsewhere show after the chat input gains focus; a window
- * focus does not fetch them. */
-export function useChatSkills(): ChatSkillEntries {
+ * Changes from elsewhere show after the chat input or the window gains focus,
+ * at most once a minute. */
+export function useChatSkills({
+  builtIns,
+}: {
+  builtIns: boolean;
+}): ChatSkillEntries {
   const { user } = useUser();
   // When the last fetch started, from any trigger.
   const lastFetchRef = useRef(0);
@@ -81,7 +109,10 @@ export function useChatSkills(): ChatSkillEntries {
       lastFetchRef.current = Date.now();
       return errorHandlingFetcher<ChatSkill[]>(url);
     },
-    { revalidateOnFocus: false }
+    {
+      revalidateOnFocus: true,
+      focusThrottleInterval: CHAT_SKILLS_FOCUS_THROTTLE_MS,
+    }
   );
   const onInputFocus = useCallback(() => {
     if (Date.now() - lastFetchRef.current < CHAT_SKILLS_FOCUS_THROTTLE_MS)
@@ -90,20 +121,44 @@ export function useChatSkills(): ChatSkillEntries {
   }, [mutate]);
   const entries = useMemo(
     (): PickerSections => ({
-      skills: (data ?? []).map(
-        (skill): PickerSkill => ({
-          kind: "skill",
-          slug: skill.name,
-          name: skill.name,
-          description: skill.short_description ?? skill.description,
-        })
-      ),
+      skills: (data ?? [])
+        .filter((skill) => builtIns || skill.built_in_skill_id === null)
+        .map(
+          (skill): PickerSkill => ({
+            kind: "skill",
+            name: skill.name,
+            source: skill.source,
+            description: skill.short_description ?? skill.description,
+            pluginId: skill.plugin_id,
+          })
+        ),
       apps: [],
       mcpServers: [],
     }),
-    [data]
+    [data, builtIns]
   );
   return { entries, onInputFocus };
+}
+
+/** The ids of the built-in skills that chat offers. The server leaves out
+ * the built-ins whose service is unavailable, and all of them when the
+ * deployment has no chat VMs. */
+export function useChatBuiltInSkillIds(): ReadonlySet<string> {
+  const { user } = useUser();
+  const { data } = useSWR<ChatSkill[]>(
+    user ? SWR_KEYS.chatSkills : null,
+    errorHandlingFetcher,
+    { revalidateOnFocus: false }
+  );
+  return useMemo(
+    () =>
+      new Set(
+        (data ?? [])
+          .filter((skill) => skill.built_in_skill_id !== null)
+          .map((skill) => skill.version_id)
+      ),
+    [data]
+  );
 }
 
 interface UseEntryPickerOptions {
@@ -407,4 +462,365 @@ export function useSkillLimitCopy(): SkillLimitCopy {
     [t, formatBytes]
   );
   return { describeError };
+}
+
+/** Why a skill that is on does not load: another skill keeps its name. */
+export function useNameInUseCopy(): (nameInUse: SkillNameInUse) => string {
+  const t = useTranslations("customize.plugins");
+  return useCallback(
+    (nameInUse: SkillNameInUse) =>
+      t("nameInUse", {
+        name: nameInUse.name,
+        plugin: nameInUse.used_by_plugin,
+        source: nameInUse.used_by_source,
+      }),
+    [t]
+  );
+}
+
+export interface PluginToggleTarget {
+  id: string;
+  name: string;
+  enabled: boolean;
+}
+
+export interface PluginEnablement {
+  setEnabled: (item: PluginToggleTarget, enabled: boolean) => Promise<void>;
+  isPending: (id: string) => boolean;
+  /** The state to show: an in-flight change wins over the loaded one. */
+  enabledOf: (item: PluginToggleTarget) => boolean;
+}
+
+/** Turns skills on and off. `onEnabled` gets the skill as the server returns
+ * it after a turn on. */
+export function usePluginEnablement(
+  refresh: KeyedMutator<SkillsList>,
+  onEnabled?: (skill: Skill) => void
+): PluginEnablement {
+  const t = useTranslations("skills");
+  const { describeError } = useSkillLimitCopy();
+  const { mutate, cache } = useSWRConfig();
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const [optimistic, setOptimistic] = useState<ReadonlyMap<string, boolean>>(
+    new Map()
+  );
+
+  async function setEnabled(
+    item: PluginToggleTarget,
+    enabled: boolean
+  ): Promise<void> {
+    setPending((current) => new Set([...current, item.id]));
+    setOptimistic((current) => new Map(current).set(item.id, enabled));
+    try {
+      const updated = await setSkillEnabled(item.id, enabled);
+      if (enabled) onEnabled?.(updated);
+      await refresh(
+        (current) => {
+          if (!current) return current;
+          const apply = (skill: Skill): Skill =>
+            skill.id === updated.id ? updated : skill;
+          return {
+            builtins: current.builtins.map(apply),
+            customs: current.customs.map(apply),
+          };
+        },
+        { revalidate: false }
+      );
+      void refreshSkillListsChecked(mutate, cache).then((ok) => {
+        if (!ok)
+          toast.error(t("page.toasts.refreshFailed", { name: item.name }));
+      });
+    } catch (error) {
+      // Deleted elsewhere: the refreshed list drops it.
+      if (isNotFoundError(error)) void refreshSkillLists(mutate);
+      toast.error(
+        describeError(
+          error,
+          t(
+            enabled ? "page.toasts.enableFailed" : "page.toasts.disableFailed",
+            { name: item.name }
+          )
+        )
+      );
+    } finally {
+      setOptimistic((current) => {
+        const next = new Map(current);
+        next.delete(item.id);
+        return next;
+      });
+      setPending((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  }
+
+  return {
+    setEnabled,
+    isPending: (id) => pending.has(id),
+    enabledOf: (item) => optimistic.get(item.id) ?? item.enabled,
+  };
+}
+
+/** Refreshes the skill lists after a change, and reports a failed refresh. */
+export function useRefreshPluginLists(): () => void {
+  const t = useTranslations("skills");
+  const { mutate, cache } = useSWRConfig();
+  return () => {
+    void refreshSkillListsChecked(mutate, cache).then((ok) => {
+      if (!ok) toast.error(t("page.toasts.listRefreshFailed"));
+    });
+  };
+}
+
+/** What the selected rows are: the copy names them. */
+export type PluginNoun = "skill" | "plugin";
+
+interface PluginDeleteOptions {
+  noun: PluginNoun;
+  /** Runs after the delete and before the list refresh. */
+  onDeleted?: (skill: Pick<Skill, "id" | "name">) => Promise<void>;
+}
+
+export interface PluginDelete {
+  deleting: boolean;
+  /** Tells whether the skill was deleted. */
+  remove: (skill: Pick<Skill, "id" | "name">) => Promise<boolean>;
+}
+
+/** Deletes one skill or plugin, refreshes the skill lists and toasts the
+ * result. */
+export function usePluginDelete({
+  noun,
+  onDeleted,
+}: PluginDeleteOptions): PluginDelete {
+  const skillCopy = useTranslations("skills.editor.toasts");
+  const pluginCopy = useTranslations("plugins.member.detail.remove");
+  const refreshLists = useRefreshPluginLists();
+  const [deleting, setDeleting] = useState(false);
+
+  async function remove(skill: Pick<Skill, "id" | "name">): Promise<boolean> {
+    if (deleting) return false;
+    setDeleting(true);
+    try {
+      await deletePlugin(skill.id);
+      await onDeleted?.(skill);
+      refreshLists();
+      toast.success(
+        noun === "plugin"
+          ? pluginCopy("done", { name: skill.name })
+          : skillCopy("deleted", { name: skill.name })
+      );
+      return true;
+    } catch (failure) {
+      const fallback =
+        noun === "plugin" ? pluginCopy("failed") : skillCopy("deleteFailed");
+      toast.error(
+        failure instanceof FetchError
+          ? (fetchErrorDetail(failure) ?? fallback)
+          : failure instanceof Error && failure.message
+            ? failure.message
+            : fallback
+      );
+      return false;
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return { deleting, remove };
+}
+
+export type BulkPluginAction = "share" | "delete";
+
+export interface PluginBulkFailure {
+  name: string;
+  detail: string;
+}
+
+interface PluginBulkSelectionOptions {
+  items: readonly CustomSkill[];
+  enablement: Pick<PluginEnablement, "isPending" | "enabledOf">;
+  noun: PluginNoun;
+}
+
+export interface PluginBulkSelection {
+  selectedIds: ReadonlySet<string>;
+  select: (ids: ReadonlySet<string>) => void;
+  /** The selected skills, with the enabled state to show. */
+  selectedItems: CustomSkill[];
+  /** The skills the delete confirm lists. */
+  deleteTargets: CustomSkill[];
+  canShareSelected: boolean;
+  busy: boolean;
+  /** A bulk action or a row toggle of the selection is in flight. */
+  locked: boolean;
+  /** A bulk action or a row toggle of the delete targets is in flight. */
+  deleteLocked: boolean;
+  failures: PluginBulkFailure[];
+  failuresTitle: string;
+  sharingOpen: boolean;
+  setSharingOpen: (open: boolean) => void;
+  deleteModal: ModalCreationInterface;
+  /** Opens the delete confirm for exactly these skills. */
+  confirmDelete: (items: CustomSkill[]) => void;
+  run: (
+    action: BulkPluginAction,
+    sharing?: PluginShareUpdatePayload
+  ) => Promise<void>;
+  /** Clears the selection and the failure report, as a filter change must. */
+  reset: () => void;
+}
+
+/** Selection plus bulk share and delete requests for an
+ * admin table of skills or plugins. */
+export function usePluginBulkSelection({
+  items,
+  enablement,
+  noun,
+}: PluginBulkSelectionOptions): PluginBulkSelection {
+  const bulkCopy = useTranslations("skills.bulk");
+  const pluginNounCopy = useTranslations("plugins.bulk");
+  // The strings that name the rows say "plugin" or "skill".
+  const nounCopy = noun === "plugin" ? pluginNounCopy : bulkCopy;
+  const listCopy = useTranslations("skills");
+  const { mutate, cache } = useSWRConfig();
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
+    new Set()
+  );
+  const [busy, setBusy] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const deleteModal = useCreateModal();
+  const [failures, setFailures] = useState<PluginBulkFailure[]>([]);
+  const [failedAction, setFailedAction] = useState<BulkPluginAction>("share");
+
+  const selectedItems = items
+    .filter((item) => selectedIds.has(item.id))
+    .map((item) => ({ ...item, enabled: enablement.enabledOf(item) }));
+  // A skill deleted elsewhere leaves the list but may stay in the selection.
+  const listedSelectedIds = useMemo(
+    () =>
+      new Set(
+        items.filter((item) => selectedIds.has(item.id)).map((item) => item.id)
+      ),
+    [items, selectedIds]
+  );
+  // Snapshotted on open: the selection clears when the delete lands, while
+  // the card still fades out.
+  const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);
+  const canShareSelected =
+    selectedItems.length > 0 && selectedItems.every(canShareSkill);
+  // A row toggle still in flight must settle before a bulk action may race it.
+  const locked =
+    busy || selectedItems.some((item) => enablement.isPending(item.id));
+  // Delete races only a toggle of the skills it deletes, not of the selection.
+  const deleteLocked =
+    busy || deleteTargets.some((item) => enablement.isPending(item.id));
+
+  async function run(
+    action: BulkPluginAction,
+    sharing?: PluginShareUpdatePayload
+  ) {
+    // Delete acts on exactly the skills its confirm listed.
+    const targets = action === "delete" ? deleteTargets : selectedItems;
+    if (action === "delete" ? deleteLocked : locked) return;
+    if (targets.length === 0) return;
+    setBusy(true);
+    setFailures([]);
+    try {
+      const skill_ids = targets.map((item) => item.id);
+      const result = await bulkUpdateSkills(
+        action === "share"
+          ? { action, skill_ids, sharing: sharing ?? {} }
+          : { action, skill_ids }
+      );
+      if (action === "delete") {
+        // A row delete may target a skill outside the selection.
+        const deleted = new Set(result.succeeded);
+        setSelectedIds(
+          (current) => new Set([...current].filter((id) => !deleted.has(id)))
+        );
+        // Drop the deleted skills now, so a failed refresh does not show them.
+        await mutate<SkillsList>(
+          SWR_KEYS.userSkills,
+          (current) =>
+            current && {
+              ...current,
+              customs: current.customs.filter(
+                (skill) => !deleted.has(skill.id)
+              ),
+            },
+          { revalidate: false }
+        );
+      } else {
+        setSelectedIds(
+          new Set(result.failed.map((failure) => failure.skill_id))
+        );
+      }
+      // Names come from the request targets: a skill deleted elsewhere in the
+      // meantime is gone from the refreshed list but must still be reported.
+      setFailedAction(action);
+      setFailures(
+        result.failed.map((failure) => ({
+          name:
+            targets.find((item) => item.id === failure.skill_id)?.name ??
+            failure.skill_id,
+          detail: failure.detail,
+        }))
+      );
+      if (result.succeeded.length)
+        toast.success(
+          nounCopy(action === "delete" ? "deleted" : "updated", {
+            count: result.succeeded.length,
+          })
+        );
+      // The report sits at the top of the list, out of view of a row menu.
+      if (result.failed.length)
+        toast.error(
+          nounCopy(action === "delete" ? "deleteFailure" : "partialFailure", {
+            count: result.failed.length,
+          })
+        );
+      // Another action's dialog may have opened while this one ran.
+      if (action === "share") setSharingOpen(false);
+      if (action === "delete") deleteModal.toggle(false);
+      if (!(await refreshSkillListsChecked(mutate, cache)))
+        toast.error(listCopy("page.toasts.listRefreshFailed"));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : nounCopy("failed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function confirmDelete(targets: CustomSkill[]) {
+    setDeleteTargets(targets);
+    deleteModal.toggle(true);
+  }
+
+  return {
+    selectedIds: listedSelectedIds,
+    select: setSelectedIds,
+    selectedItems,
+    deleteTargets,
+    canShareSelected,
+    busy,
+    locked,
+    deleteLocked,
+    failures,
+    failuresTitle: nounCopy(
+      failedAction === "delete" ? "deleteFailure" : "partialFailure",
+      { count: failures.length }
+    ),
+    sharingOpen,
+    setSharingOpen,
+    deleteModal,
+    confirmDelete,
+    run,
+    reset: () => {
+      setSelectedIds(new Set());
+      setFailures([]);
+    },
+  };
 }

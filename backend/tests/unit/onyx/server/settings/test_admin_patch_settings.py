@@ -9,9 +9,9 @@ from pydantic import ValidationError
 from onyx.db.enums import SupportedLanguage
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server import playground
 from onyx.server.settings import api as settings_api
 from onyx.server.settings.models import (
-    CRAFT_INSTRUCTIONS_MAX_LENGTH,
     Settings,
     Tier,
 )
@@ -54,46 +54,15 @@ def _patch_settings(
     return stored[0]
 
 
-def test_omitted_craft_instructions_is_preserved(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    existing = Settings(craft_instructions="keep me")
-    result = _patch_settings({}, existing, monkeypatch)
-    assert result.craft_instructions == "keep me"
-
-
-def test_explicit_null_clears_craft_instructions(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    existing = Settings(craft_instructions="old value")
-    result = _patch_settings({"craft_instructions": None}, existing, monkeypatch)
-    assert result.craft_instructions is None
-
-
-def test_explicit_value_overwrites_craft_instructions(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    existing = Settings(craft_instructions="old value")
-    result = _patch_settings({"craft_instructions": "new value"}, existing, monkeypatch)
-    assert result.craft_instructions == "new value"
-
-
 def test_omitted_field_preserved_generally(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Partial merge applies to every field, not just craft: a write that omits
-    an access-control field leaves it unchanged instead of resetting it."""
+    """Partial merge applies to every field: a write that omits an
+    access-control field leaves it unchanged instead of resetting it."""
     existing = Settings(invite_only_enabled=True, maximum_chat_retention_days=30)
-    result = _patch_settings({"craft_instructions": "x"}, existing, monkeypatch)
+    result = _patch_settings({"browser_enabled": False}, existing, monkeypatch)
     assert result.invite_only_enabled is True
     assert result.maximum_chat_retention_days == 30
-
-
-def test_over_length_craft_instructions_rejected() -> None:
-    with pytest.raises(ValidationError):
-        Settings.model_validate(
-            {"craft_instructions": "x" * (CRAFT_INSTRUCTIONS_MAX_LENGTH + 1)}
-        )
 
 
 def test_omitted_llm_gateway_enabled_is_preserved(
@@ -186,3 +155,71 @@ def test_default_language_updates_and_is_preserved(
 def test_unsupported_default_language_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings.model_validate({"default_language": "xx"})
+
+
+def test_playground_refuses_anonymous_access(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(playground, "IS_PLAYGROUND", True)
+    with pytest.raises(OnyxError) as exc_info:
+        _patch_settings(
+            {"anonymous_user_enabled": True},
+            Settings(anonymous_user_enabled=False),
+            monkeypatch,
+        )
+    assert exc_info.value.error_code == OnyxErrorCode.PLAYGROUND_RESTRICTED
+
+
+def test_playground_refuses_the_llm_gateway(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(playground, "IS_PLAYGROUND", True)
+    with pytest.raises(OnyxError) as exc_info:
+        _patch_settings(
+            {"llm_gateway_enabled": True},
+            Settings(llm_gateway_enabled=False),
+            monkeypatch,
+            ee=True,
+            tier=Tier.ENTERPRISE,
+        )
+    assert exc_info.value.error_code == OnyxErrorCode.PLAYGROUND_RESTRICTED
+
+
+def test_playground_refuses_the_llm_gateway_before_the_tier_gate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On a Community-tier playground the playground check answers, not the
+    tier gate."""
+    monkeypatch.setattr(playground, "IS_PLAYGROUND", True)
+    with pytest.raises(OnyxError) as exc_info:
+        _patch_settings(
+            {"llm_gateway_enabled": True},
+            Settings(llm_gateway_enabled=False),
+            monkeypatch,
+            ee=True,
+            tier=Tier.COMMUNITY,
+        )
+    assert exc_info.value.error_code == OnyxErrorCode.PLAYGROUND_RESTRICTED
+
+
+def test_playground_keeps_other_settings_writable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(playground, "IS_PLAYGROUND", True)
+    existing = Settings(anonymous_user_enabled=False, llm_gateway_enabled=False)
+    result = _patch_settings({"company_name": "x"}, existing, monkeypatch)
+    assert result.company_name == "x"
+    assert result.anonymous_user_enabled is False
+    assert result.llm_gateway_enabled is False
+
+
+def test_cloud_still_turns_anonymous_access_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(playground, "IS_PLAYGROUND", False)
+    result = _patch_settings(
+        {"anonymous_user_enabled": True},
+        Settings(anonymous_user_enabled=False),
+        monkeypatch,
+    )
+    assert result.anonymous_user_enabled is True

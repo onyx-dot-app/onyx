@@ -11,10 +11,11 @@ from onyx.connectors.models import Document, IndexAttemptMetadata
 from onyx.db.chunk import update_chunk_boost_components__no_commit
 from onyx.db.document import (
     fetch_chunk_counts_for_documents,
+    filter_existing_document_ids,
     get_cc_pair_ids_for_documents,
     get_document_source_types,
     mark_document_as_indexed_for_cc_pair__no_commit,
-    prepare_to_modify_documents,
+    mark_documents_as_modified__no_commit,
     update_docs_chunk_count__no_commit,
     update_docs_created_at__no_commit,
     update_docs_last_modified__no_commit,
@@ -24,11 +25,13 @@ from onyx.db.document_set import fetch_document_sets_for_documents
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.index_attempt_metrics import safe_record_single_event_if_set
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.indexing.indexing_pipeline import (
     DocumentBatchPrepareContext,
     index_doc_batch_prepare,
 )
 from onyx.indexing.models import (
+    BatchTransactionOpener,
     ChunkEnrichmentContext,
     DocAwareChunk,
     DocMetadataAwareIndexChunk,
@@ -40,6 +43,8 @@ from onyx.redis.redis_hierarchy import (
     get_ancestors_from_node_id,
     get_ancestors_from_raw_id,
 )
+
+# no-direct-redis: allow hierarchy cache of the Celery indexing pipeline
 from onyx.redis.redis_pool import get_redis_client
 from onyx.utils.logger import setup_logger
 
@@ -64,7 +69,11 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         self.connector_id = connector_id
         self.credential_id = credential_id
         self.tenant_id = tenant_id
-        self.index_attempt_metadata = index_attempt_metadata
+        self._index_attempt_metadata = index_attempt_metadata
+
+    @property
+    def index_attempt_metadata(self) -> IndexAttemptMetadata:
+        return self._index_attempt_metadata
 
     def prepare(
         self,
@@ -105,21 +114,50 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         return context
 
     @contextlib.contextmanager
-    def lock_context(self, documents: list[Document]) -> Generator[Session, None, None]:
-        """Acquire transaction/row locks on docs and yield the session.
+    def lock_context(
+        self, documents: list[Document]
+    ) -> Generator[BatchTransactionOpener, None, None]:
+        """Hold the write lock of each document while the batch writes it.
 
-        Commits once after the caller's body returns (still inside the
-        prepare_to_modify_documents begin() block), then closes the session.
-        The single commit both flushes post_index's writes and releases the lock.
+        Each step opens its own short transaction, which commits only after
+        the locks are confirmed. When the batch fails after its first step,
+        the documents are marked modified, so the metadata sync rewrites the
+        access of any chunks the write left behind.
         """
-        with get_session_with_current_tenant() as db_session:
-            with prepare_to_modify_documents(
-                db_session=db_session,
-                document_ids=[doc.id for doc in documents],
-                index_attempt_id=self.index_attempt_metadata.attempt_id,
-            ):
-                yield db_session
-                db_session.commit()
+        document_ids = [document.id for document in documents]
+        committed_steps = 0
+        acquire_start = time.monotonic()
+        with document_write_lock(self.tenant_id, document_ids) as confirm_held:
+            safe_record_single_event_if_set(
+                IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT,
+                self.index_attempt_metadata.attempt_id,
+                max(0, int((time.monotonic() - acquire_start) * 1000)),
+            )
+
+            @contextlib.contextmanager
+            def open_transaction() -> Generator[Session, None, None]:
+                nonlocal committed_steps
+                with get_session_with_current_tenant() as db_session:
+                    yield db_session
+                    confirm_held()
+                    db_session.commit()
+                committed_steps += 1
+
+            try:
+                yield open_transaction
+            except Exception:
+                if committed_steps:
+                    try:
+                        with get_session_with_current_tenant() as db_session:
+                            mark_documents_as_modified__no_commit(
+                                document_ids, db_session
+                            )
+                            db_session.commit()
+                    except Exception:
+                        logger.exception(
+                            "Could not mark the documents of a failed batch modified"
+                        )
+                raise
 
     def prepare_enrichment(
         self,
@@ -131,6 +169,14 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         """Do all DB lookups once and return a per-chunk enricher."""
         _enrich_start = time.monotonic()
         updatable_ids = [doc.id for doc in context.updatable_docs]
+        # A concurrent delete would leave the written chunks with no row.
+        missing_ids = set(updatable_ids) - filter_existing_document_ids(
+            db_session, updatable_ids
+        )
+        if missing_ids:
+            raise RuntimeError(
+                f"Documents were deleted before the write: {missing_ids}"
+            )
 
         doc_id_to_new_chunk_cnt: dict[str, int] = dict.fromkeys(updatable_ids, 0)
         for chunk in chunks:
@@ -201,6 +247,7 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         if not documents:
             return {}
 
+        # no-direct-redis: allow hierarchy cache of the Celery indexing pipeline
         redis_client = get_redis_client(tenant_id=tenant_id)
         result: dict[str, list[int]] = {}
 
@@ -238,7 +285,7 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         filtered_documents: list[Document],
         enrichment: ChunkEnrichmentContext,
         db_session: Session,
-        index_to_secondary: bool,  # noqa: ARG002
+        index_to_secondary: bool,
         failed_document_ids: set[str],
     ) -> None:
         """Finalize DB updates, store plaintext, and mark docs as indexed."""
@@ -249,8 +296,15 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         for doc in context.updatable_docs:
             last_modified_ids.append(doc.id)
             # doc_updated_at is the source's idea (on the other end of the connector)
-            # of when the doc was last modified
-            if doc.doc_updated_at is not None:
+            # of when the doc was last modified. It marks the version in the
+            # PRESENT index, so a failed write keeps the old one and is
+            # retried, and a FUTURE write does not set it: a FUTURE attempt
+            # that fails before the swap leaves PRESENT with the old version.
+            if (
+                doc.doc_updated_at is not None
+                and doc.id not in failed_document_ids
+                and not index_to_secondary
+            ):
                 ids_to_new_updated_at[doc.id] = doc.doc_updated_at
             # doc_created_at is written to the index on this path; persist it so the
             # DB reflects that this doc's creation time is collected (the backfill
@@ -298,7 +352,7 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         )
 
 
-class DocumentChunkEnricher:
+class DocumentChunkEnricher(ChunkEnrichmentContext):
     """Pre-computed metadata for per-chunk enrichment of connector documents."""
 
     def __init__(

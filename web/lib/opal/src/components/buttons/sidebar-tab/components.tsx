@@ -1,12 +1,16 @@
 "use client";
 
 import "@opal/components/buttons/sidebar-tab/styles.css";
-import React from "react";
+import React, { useContext } from "react";
 import type { ButtonType, IconFunctionComponent, RichStr } from "@opal/types";
 import type { Route } from "next";
 import { Interactive, type InteractiveStatefulVariant } from "@opal/core";
-import { useSidebarFolded } from "@opal/layouts/sidebar/context";
+import {
+  SidebarLabelTooltipOffContext,
+  useSidebarFolded,
+} from "@opal/layouts/sidebar/context";
 import { Text, Tooltip } from "@opal/components";
+import { TextLoader } from "@opal/loaders/text-loader/components";
 import useOverflow from "@opal/hooks/useOverflow";
 import { cn } from "@opal/utils";
 import { NavLink } from "@opal/navigation/components";
@@ -43,6 +47,9 @@ interface SidebarTabProps {
   /** Disables the tab — applies muted colors and suppresses clicks. */
   disabled?: boolean;
 
+  /** Shimmers a string label, for an item whose work is still in progress. */
+  loading?: boolean;
+
   onClick?: React.MouseEventHandler<HTMLElement>;
   href?: string;
 
@@ -56,6 +63,13 @@ interface SidebarTabProps {
 
   /** Content rendered on the right side (e.g. action buttons). */
   rightChildren?: React.ReactNode;
+
+  /**
+   * `rightChildren` show at rest too, so the label keeps their room (1.5rem
+   * by default, or the supplied CSS width)
+   * at all times, not only on hover.
+   */
+  rightChildrenAtRest?: boolean | string;
 
   /** Tooltip shown on hover. Takes precedence over the label tooltip. */
   tooltip?: string | RichStr;
@@ -100,6 +114,7 @@ function LabelTooltip({
   children,
 }: LabelTooltipProps) {
   const foldedFromSidebar = useSidebarFolded();
+  const tooltipOff = useContext(SidebarLabelTooltipOffContext);
   const overflowing = useOverflow(titleElement);
 
   const effectiveFolded = folded ?? foldedFromSidebar;
@@ -110,7 +125,7 @@ function LabelTooltip({
     <Tooltip
       tooltip={label}
       side="end"
-      suppressed={!effectiveFolded && !overflowing}
+      suppressed={tooltipOff || (!effectiveFolded && !overflowing)}
     >
       {children}
     </Tooltip>
@@ -139,12 +154,14 @@ function SidebarTab({
   variant = "sidebar-heavy",
   nested,
   disabled,
+  loading,
 
   onClick,
   href,
   type,
   icon,
   rightChildren,
+  rightChildrenAtRest,
   tooltip,
   children,
 }: SidebarTabProps) {
@@ -165,7 +182,17 @@ function SidebarTab({
   // The `rightChildren` node is absolutely positioned to sit on top of the
   // overlay control. A zero-width spacer reserves truncation space for the title.
   const truncationSpacer = rightChildren && (
-    <div className="w-0 group-hover/SidebarTab:w-6" />
+    <div
+      className={cn(
+        "w-0 group-hover/SidebarTab:w-6",
+        rightChildrenAtRest && "w-6"
+      )}
+      style={
+        typeof rightChildrenAtRest === "string"
+          ? { width: rightChildrenAtRest }
+          : undefined
+      }
+    />
   );
 
   /* The overlay holds no text of its own, and a folded tab hides its label, so
@@ -204,6 +231,7 @@ function SidebarTab({
         href={href as Route}
         scroll={false}
         onClick={onClick}
+        aria-current={selected ? "true" : undefined}
         {...labelProps}
         className={controlClassName}
       />
@@ -256,14 +284,20 @@ function SidebarTab({
                   </div>
                 )}
                 <div className="opal-sidebar-tab__fold">
-                  <Text
-                    font="main-ui-body"
-                    color="inherit"
-                    maxLines={1}
-                    ref={setTitleElement}
-                  >
-                    {label}
-                  </Text>
+                  {loading ? (
+                    <TextLoader font="main-ui-body" truncate>
+                      {label}
+                    </TextLoader>
+                  ) : (
+                    <Text
+                      font="main-ui-body"
+                      color="inherit"
+                      maxLines={1}
+                      ref={setTitleElement}
+                    >
+                      {label}
+                    </Text>
+                  )}
                   {actions}
                 </div>
               </div>

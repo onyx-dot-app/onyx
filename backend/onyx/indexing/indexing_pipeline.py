@@ -1,13 +1,14 @@
 import time
 from collections import defaultdict
 from collections.abc import Callable, Generator, Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager
 from typing import NamedTuple, Protocol
 
 import sentry_sdk
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
+from onyx.access.utils import build_ext_group_names_for_storage
 from onyx.configs.app_configs import (
     ENABLE_CONTEXTUAL_RAG,
     MAX_CHUNKS_PER_DOC_BATCH,
@@ -17,6 +18,7 @@ from onyx.configs.app_configs import (
     USE_DOCUMENT_SUMMARY,
 )
 from onyx.configs.chat_configs import CONTEXTUAL_RAG_LLM_TIMEOUT
+from onyx.configs.constants import DocumentSource
 from onyx.configs.llm_configs import get_image_extraction_and_analysis_enabled
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import (
     get_experts_stores_representations,
@@ -40,10 +42,12 @@ from onyx.connectors.models import (
 from onyx.db.connector_credential_pair import get_connector_credential_pair
 from onyx.db.document import (
     get_documents_by_ids,
+    get_onedrive_permission_owned_doc_ids,
     update_docs_content_hash__no_commit,
     update_docs_source_info__no_commit,
     upsert_document_by_connector_credential_pair,
     upsert_documents,
+    without_connector_owned_files,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, HookPoint
@@ -59,7 +63,8 @@ from onyx.db.search_settings import (
     get_search_settings_by_id,
     lock_search_settings_for_share,
 )
-from onyx.db.tag import upsert_document_tags
+from onyx.db.tag import upsert_document_tags_batch
+from onyx.db.tag_models import DocumentTagInput
 from onyx.document_index.document_index_utils import get_multipass_config
 from onyx.document_index.document_metadata import DocumentMetadata
 from onyx.document_index.interfaces import (
@@ -261,13 +266,15 @@ def _upsert_documents_in_db(
     )
 
     # Insert document content metadata
-    for doc in documents:
-        upsert_document_tags(
-            document_id=doc.id,
-            source=doc.source,
-            metadata=doc.metadata,
-            db_session=db_session,
-        )
+    upsert_document_tags_batch(
+        documents=[
+            DocumentTagInput(
+                document_id=doc.id, source=doc.source, metadata=doc.metadata
+            )
+            for doc in documents
+        ],
+        db_session=db_session,
+    )
 
 
 def _get_failed_doc_ids(failures: list[ConnectorFailure]) -> set[str]:
@@ -381,6 +388,9 @@ def embed_and_stream(
             request_id=request_id,
             store=store,
         )
+        # The store holds the chunks now. This frame lives for the whole
+        # ``with`` body, so drop its reference and let the caller free them.
+        del chunks
         embed_duration_ms = max(0, int((time.monotonic() - embed_start) * 1000))
         emit_stage_counter(
             attempt_id,
@@ -419,13 +429,16 @@ def get_docs_to_update(
     db_docs: list[DBDocument],
     ignore_timestamp_gate: bool = False,
     ignore_content_hash_gate: bool = False,
+    access_owned_elsewhere: frozenset[str] = frozenset(),
 ) -> _DocsToUpdateResult:
     """Return the subset of documents that need to be re-indexed, plus their pre-computed hashes.
 
     Two-gate dedup:
 
     Permission changes bypass both gates so ACL updates persist, and so does a
-    source type or size reported that differs from the stored one.
+    source type or size reported that differs from the stored one. The access of
+    a document in `access_owned_elsewhere` is not compared: the upsert keeps the
+    stored access of those rows, so a difference would re-index them every run.
 
     Gate 1 — timestamp skip (fast path):
       If the connector supplies doc_updated_at and it hasn't advanced past what we
@@ -461,10 +474,13 @@ def get_docs_to_update(
         access_changed = bool(
             db_doc
             and doc.external_access is not None
+            and doc.id not in access_owned_elsewhere
             and (
                 doc.external_access.external_user_emails
                 != set(db_doc.external_user_emails or [])
-                or doc.external_access.external_user_group_ids
+                or build_ext_group_names_for_storage(
+                    doc.external_access.external_user_group_ids, doc.source
+                )
                 != set(db_doc.external_user_group_ids or [])
                 or doc.external_access.is_public != db_doc.is_public
             )
@@ -542,10 +558,20 @@ def index_doc_batch_with_handler(
     skip_spreadsheet_content: bool = False,
     written_search_settings_id: int,
     stamp_content_hash: bool = True,
+    on_indexable_batch: Callable[[], None] | None = None,
 ) -> IndexingPipelineResult:
     # Documents whose prepare() committed before the batch raised. Their change
     # gates would now see nothing to do, so a retry of them forces the update.
     prepared: set[str] = set()
+
+    def record_prepared(document_ids: set[str]) -> None:
+        first_prepare = not prepared and bool(document_ids)
+        prepared.update(document_ids)
+        if first_prepare and on_indexable_batch is not None:
+            try:
+                on_indexable_batch()
+            except Exception:
+                logger.exception("Could not start indexing trace")
 
     def _index(
         documents: list[Document], force_update: bool
@@ -570,7 +596,7 @@ def index_doc_batch_with_handler(
                 llm=llm,
                 force_update=force_update,
                 skip_document_row_writes=skip_document_row_writes,
-                on_prepared=prepared.update,
+                on_prepared=record_prepared,
                 skip_spreadsheet_content=skip_spreadsheet_content,
                 written_search_settings_id=written_search_settings_id,
                 stamp_content_hash=stamp_content_hash,
@@ -671,18 +697,22 @@ def _promote_new_staged_files(
 def _delete_replaced_files(
     documents: list[Document],
     previous_file_ids: dict[str, str],
+    db_session: Session,
 ) -> None:
-    """Best-effort blob deletes for file_ids replaced in this batch.
+    """Best-effort blob deletes for file_ids replaced in this batch, except
+    files that a connector still owns.
 
     Must run AFTER `Document.file_id` has been committed to the new
     file_id.
     """
+    replaced = [
+        old_file_id
+        for doc in documents
+        if (old_file_id := previous_file_ids.get(doc.id)) is not None
+        and old_file_id != doc.file_id
+    ]
     file_store = get_default_file_store()
-    for doc in documents:
-        new_file_id = doc.file_id
-        old_file_id = previous_file_ids.get(doc.id)
-        if old_file_id is None or old_file_id == new_file_id:
-            continue
+    for old_file_id in without_connector_owned_files(db_session, replaced):
         try:
             file_store.delete_file(old_file_id, error_on_missing=False)
         except Exception:
@@ -724,11 +754,18 @@ def index_doc_batch_prepare(
         db_doc.id: db_doc.file_id for db_doc in db_docs if db_doc.file_id is not None
     }
 
+    # The upsert keeps OneDrive's access on rows a perm-synced OneDrive pair owns.
+    access_owned_elsewhere = (
+        frozenset(get_onedrive_permission_owned_doc_ids(db_session, document_ids))
+        if documents and documents[0].source == DocumentSource.SHAREPOINT
+        else frozenset()
+    )
     updatable_docs, doc_id_to_content_hash = get_docs_to_update(
         documents=documents,
         db_docs=db_docs,
         ignore_timestamp_gate=ignore_time_skip or force_update,
         ignore_content_hash_gate=index_to_secondary or force_update,
+        access_owned_elsewhere=access_owned_elsewhere,
     )
     if len(updatable_docs) != len(documents):
         updatable_doc_ids = [doc.id for doc in updatable_docs]
@@ -761,6 +798,7 @@ def index_doc_batch_prepare(
         _delete_replaced_files(
             documents=updatable_docs,
             previous_file_ids=previous_file_ids,
+            db_session=db_session,
         )
 
     logger.info(
@@ -1568,27 +1606,16 @@ def index_doc_batch(
     second element is the number of chunks."""
 
     # Log connector info for debugging OOM issues
-    connector_id = getattr(adapter, "connector_id", None)  # ods: ignore[getattr]
-    credential_id = getattr(adapter, "credential_id", None)  # ods: ignore[getattr]
     logger.debug(
         "Starting index_doc_batch: connector_id=%s, credential_id=%s, tenant_id=%s, num_docs=%s",
-        connector_id,
-        credential_id,
+        adapter.connector_id,
+        adapter.credential_id,
         tenant_id,
         len(document_batch),
     )
 
-    # Pull the attempt id off the adapter (when present) so per-stage metrics
-    # can be attributed to the right ``IndexAttempt``. The protocol does not
-    # mandate an ``index_attempt_metadata`` field, so non-attempt callers
-    # (ingestion API, user file processing) get None and the
-    # ``*_if_set`` helpers no-op.
-    _attempt_metadata = getattr(  # ods: ignore[getattr]
-        adapter, "index_attempt_metadata", None
-    )
-    attempt_id: int | None = (
-        _attempt_metadata.attempt_id if _attempt_metadata is not None else None
-    )
+    attempt = adapter.index_attempt_metadata
+    attempt_id = attempt.attempt_id if attempt else None
 
     if skip_spreadsheet_content:
         document_batch = skip_tabular_content(document_batch)
@@ -1709,16 +1736,22 @@ def index_doc_batch(
             c for c in chunks if c.source_document.id not in embedding_failed_doc_ids
         ]
 
-        # Acquires a lock on the documents so that no other process can modify
-        # them.  Not needed until here, since this is when the actual race
-        # condition with vector db can occur.
-        with adapter.lock_context(context.updatable_docs) as db_session:
-            enricher = adapter.prepare_enrichment(
-                context=context,
-                tenant_id=tenant_id,
-                chunks=embedded_chunks,
-                db_session=db_session,
-            )
+        # Keeps other writers of these documents out until the batch is
+        # done. Not needed until here, since this is when the actual race
+        # condition with vector db can occur. The reads before the write and
+        # the updates after it each run in their own transaction, so none is
+        # open while the document index is written.
+        with adapter.lock_context(context.updatable_docs) as open_transaction:
+            with open_transaction() as db_session:
+                enricher = adapter.prepare_enrichment(
+                    context=context,
+                    tenant_id=tenant_id,
+                    chunks=embedded_chunks,
+                    db_session=db_session,
+                )
+            # The write reads the chunks back from the store, one batch file
+            # at a time. Free the full list before it starts.
+            del chunks, embedded_chunks
 
             doc_id_to_chunk_cnt_diff: dict[str, IndexingMetadata.ChunkCounts] = {}
             prev_and_new_doc_id_set = set(
@@ -1760,56 +1793,70 @@ def index_doc_batch(
                 IndexAttemptStage.VECTOR_DB_WRITE, attempt_id, vector_db_write_ms
             )
 
-            with time_stage_if_set(IndexAttemptStage.POST_INDEX_DB_UPDATE, attempt_id):
-                adapter.post_index(
-                    context=context,
-                    updatable_chunk_data=updatable_chunk_data,
-                    filtered_documents=[
-                        document
-                        for document in filtered_documents
-                        if document.id not in enrichment_failed_doc_ids
-                    ],
-                    enrichment=enricher,
-                    db_session=db_session,
-                    index_to_secondary=index_to_secondary,
-                    failed_document_ids=embedding_failed_doc_ids
-                    | _get_failed_doc_ids(write_failures),
-                )
+            failed_document_ids = embedding_failed_doc_ids | _get_failed_doc_ids(
+                write_failures
+            )
+            # Work outside Postgres, such as file-store writes, with no
+            # transaction open.
+            adapter.after_index_write(
+                context=context,
+                enrichment=enricher,
+                index_to_secondary=index_to_secondary,
+                failed_document_ids=failed_document_ids,
+            )
 
-            # Persist content hash only for documents confirmed written to the
-            # vector DB. Doing this here (after the write) prevents a failed
-            # index from storing a hash that would permanently skip the document
-            # on the next sync. Hashes were pre-computed in get_docs_to_update.
-            # The hash describes what the PRESENT index holds, so it is stamped
-            # only when the settings this batch wrote into are still PRESENT at
-            # commit. The share lock makes a swap wait for this batch; a batch
-            # that lands after the swap wrote into a retired index and must not
-            # make the next poll skip the document. A FUTURE write therefore
-            # never stamps, unless the swap promoted its index meanwhile.
-            successfully_indexed_ids = {r.document_id for r in insertion_records}
-            if stamp_content_hash and _written_settings_are_present(
-                db_session, written_search_settings_id
-            ):
-                update_docs_content_hash__no_commit(
-                    ids_to_new_hash={
-                        doc_id: context.doc_id_to_content_hash[doc_id]
-                        for doc_id in successfully_indexed_ids
-                        if doc_id in context.doc_id_to_content_hash
-                    },
-                    db_session=db_session,
-                )
-            # Same two reasons as the hash: a FUTURE stamp would hide a failed
-            # PRESENT write from the next poll, and a failed write must differ
-            # from the row. A re-chunk that skips row writes fetched no type or size.
-            if not index_to_secondary and not skip_document_row_writes:
-                update_docs_source_info__no_commit(
-                    ids_to_source_info={
-                        doc.id: (doc.source_mime_type, doc.source_size_bytes)
-                        for doc in context.updatable_docs
-                        if doc.id in successfully_indexed_ids
-                    },
-                    db_session=db_session,
-                )
+            with open_transaction() as db_session:
+                with time_stage_if_set(
+                    IndexAttemptStage.POST_INDEX_DB_UPDATE, attempt_id
+                ):
+                    adapter.post_index(
+                        context=context,
+                        updatable_chunk_data=updatable_chunk_data,
+                        filtered_documents=[
+                            document
+                            for document in filtered_documents
+                            if document.id not in enrichment_failed_doc_ids
+                        ],
+                        enrichment=enricher,
+                        db_session=db_session,
+                        index_to_secondary=index_to_secondary,
+                        failed_document_ids=failed_document_ids,
+                    )
+
+                # Persist content hash only for documents confirmed written to the
+                # vector DB. Doing this here (after the write) prevents a failed
+                # index from storing a hash that would permanently skip the document
+                # on the next sync. Hashes were pre-computed in get_docs_to_update.
+                # The hash describes what the PRESENT index holds, so it is stamped
+                # only when the settings this batch wrote into are still PRESENT at
+                # commit. The share lock makes a swap wait for this batch; a batch
+                # that lands after the swap wrote into a retired index and must not
+                # make the next poll skip the document. A FUTURE write therefore
+                # never stamps, unless the swap promoted its index meanwhile.
+                successfully_indexed_ids = {r.document_id for r in insertion_records}
+                if stamp_content_hash and _written_settings_are_present(
+                    db_session, written_search_settings_id
+                ):
+                    update_docs_content_hash__no_commit(
+                        ids_to_new_hash={
+                            doc_id: context.doc_id_to_content_hash[doc_id]
+                            for doc_id in successfully_indexed_ids
+                            if doc_id in context.doc_id_to_content_hash
+                        },
+                        db_session=db_session,
+                    )
+                # Same two reasons as the hash: a FUTURE stamp would hide a failed
+                # PRESENT write from the next poll, and a failed write must differ
+                # from the row. A re-chunk that skips row writes fetched no type or size.
+                if not index_to_secondary and not skip_document_row_writes:
+                    update_docs_source_info__no_commit(
+                        ids_to_source_info={
+                            doc.id: (doc.source_mime_type, doc.source_size_bytes)
+                            for doc in context.updatable_docs
+                            if doc.id in successfully_indexed_ids
+                        },
+                        db_session=db_session,
+                    )
 
     try:
         _maybe_push_documents(
@@ -1835,7 +1882,6 @@ def index_doc_batch(
 def run_indexing_pipeline(
     *,
     document_batch: list[Document],
-    request_id: str | None,
     embedder: IndexingEmbedder,
     document_index: DocumentIndex,
     db_session: Session | None = None,
@@ -1913,21 +1959,40 @@ def run_indexing_pipeline(
         # after every doc, update status in case there are a bunch of really long docs
     )
 
-    trace_context = (
-        ensure_trace(
-            INDEXING_PIPELINE_TRACE_NAME,
-            content_mode=TraceContentMode.METADATA_ONLY,
-        )
-        if llm_enrichment_configured
-        else nullcontext()
-    )
-    with trace_context:
+    attempt = adapter.index_attempt_metadata
+    with ExitStack() as trace_scope:
+
+        def start_enrichment_trace() -> None:
+            metadata = {"tenant_id": tenant_id}
+            if attempt:
+                metadata.update(
+                    attempt.model_dump(
+                        include={
+                            "request_id",
+                            "attempt_id",
+                            "batch_num",
+                            "connector_id",
+                        },
+                        exclude_none=True,
+                    )
+                )
+            trace_scope.enter_context(
+                ensure_trace(
+                    INDEXING_PIPELINE_TRACE_NAME,
+                    metadata=metadata,
+                    content_mode=TraceContentMode.METADATA_ONLY,
+                )
+            )
+
         return index_doc_batch_with_handler(
             chunker=chunker,
             embedder=embedder,
             document_index=document_index,
             document_batch=document_batch,
-            request_id=request_id,
+            request_id=attempt.request_id if attempt else None,
+            on_indexable_batch=start_enrichment_trace
+            if llm_enrichment_configured
+            else None,
             tenant_id=tenant_id,
             adapter=adapter,
             enable_contextual_rag=contextual_rag_configured,

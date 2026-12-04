@@ -1,0 +1,265 @@
+"""add api_app table
+
+Revision ID: c2caf6a8285c
+Revises: 4d900adc4242
+Create Date: 2026-11-23 13:05:12.418390
+
+Adds api_app, the definition of a custom REST or GraphQL app, and
+integration.api_app_id. Copies each OpenAPI tool row that an integration
+points at into api_app. A GraphQL integration points only at its api_app
+row, and its actions have the source 'graphql', so two checks change. The integration keeps its tool_id: for one release
+the app writes both rows, so a version rollback still finds the tool row.
+
+An ALTER TABLE on integration or integration_action waits for the open
+transactions on it, and chat queries queue behind that wait. Each such change
+runs with a bounded lock wait.
+
+The unique index on integration.api_app_id is built without CONCURRENTLY,
+inside the schema's migration transaction: integration holds a few rows per
+tenant, and the table stays locked until the commit anyway. A valid index with
+this name is kept. An invalid one, left by an interrupted concurrent build, is
+dropped and built again. A schema that already has integration.api_app_id
+keeps it, and its NOT VALID constraints are validated.
+"""
+
+from alembic import op
+import sqlalchemy as sa
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
+
+
+# revision identifiers, used by Alembic.
+revision = "c2caf6a8285c"
+down_revision = "4d900adc4242"
+branch_labels = None
+depends_on = None
+
+INDEX_NAME = "ix_integration_api_app_id"
+FK_NAME = "fk_integration_api_app"
+SINGLE_KIND = "ck_integration_single_kind_row"
+ACTION_SOURCE = "ck_integration_action_source"
+
+# The id of each copied row is the id of its integration, so the link needs
+# no lookup.
+_SELECT_OPENAPI_TOOLS = """
+    SELECT i.id, t.openapi_schema, t.openapi_schema::text
+    FROM integration i
+    JOIN tool t ON t.id = i.tool_id
+    WHERE t.openapi_schema IS NOT NULL
+    ORDER BY i.id
+"""
+
+_INSERT_API_APP = """
+    INSERT INTO api_app (id, api_type, base_url, openapi_document, graphql_schema)
+    VALUES (:id, 'rest', :base_url, :document, NULL)
+"""
+
+
+def _base_url(spec: object) -> str:
+    """The value openapi_to_url gives: the one non-empty string url among the
+    servers. Where openapi_to_url raises, the spec cannot make a call, so ''.
+    A copy, because a migration must not import app code."""
+    servers = spec.get("servers") if isinstance(spec, dict) else None
+    if not isinstance(servers, list):
+        return ""
+    urls: list[str] = []
+    for server in servers:
+        if not isinstance(server, dict):
+            return ""
+        url = server.get("url")
+        if url is not None and not isinstance(url, str):
+            return ""
+        if url:
+            urls.append(url)
+    return urls[0] if len(urls) == 1 else ""
+
+
+def _copy_openapi_tools() -> None:
+    bind = op.get_bind()
+    rows = bind.execute(sa.text(_SELECT_OPENAPI_TOOLS)).all()
+    if rows:
+        bind.execute(
+            sa.text(_INSERT_API_APP),
+            [
+                {"id": id_, "base_url": _base_url(spec), "document": document}
+                for id_, spec, document in rows
+            ],
+        )
+
+
+# A GraphQL app has api_app_id and no tool_id. The old schema has no kind row
+# for it.
+_COUNT_GRAPHQL_INTEGRATIONS = """
+    SELECT count(*) FROM integration
+    WHERE api_app_id IS NOT NULL AND tool_id IS NULL
+"""
+
+_LINK_INTEGRATIONS = """
+    UPDATE integration i
+    SET api_app_id = a.id
+    FROM api_app a
+    WHERE a.id = i.id
+"""
+
+_SET_API_APP_SEQUENCE = """
+    SELECT setval(
+        pg_get_serial_sequence('api_app', 'id'),
+        coalesce((SELECT max(id) FROM api_app), 1),
+        (SELECT max(id) FROM api_app) IS NOT NULL
+    )
+"""
+
+
+def _index_state(name: str) -> bool | None:
+    """None when the index does not exist, otherwise pg_index.indisvalid.
+
+    An interrupted concurrent build of the index leaves it invalid.
+    """
+    return (
+        op.get_bind()
+        .execute(
+            sa.text(
+                "SELECT i.indisvalid FROM pg_index i "
+                "WHERE i.indexrelid = to_regclass(:name)"
+            ),
+            {"name": f'"{name}"'},
+        )
+        .scalar_one_or_none()
+    )
+
+
+def _replace_check(table: str, name: str, condition: str) -> None:
+    op.drop_constraint(name, table, type_="check")
+    op.create_check_constraint(name, table, condition, postgresql_not_valid=True)
+
+
+def _alter_integration() -> None:
+    op.add_column("integration", sa.Column("api_app_id", sa.Integer(), nullable=True))
+    op.create_foreign_key(
+        FK_NAME,
+        "integration",
+        "api_app",
+        ["api_app_id"],
+        ["id"],
+        postgresql_not_valid=True,
+    )
+    # A REST app keeps both tool_id and api_app_id for one release.
+    _replace_check(
+        "integration",
+        SINGLE_KIND,
+        "num_nonnulls(mcp_server_id, external_app_id, "
+        "coalesce(tool_id, api_app_id)) = 1",
+    )
+
+
+def _alter_integration_action() -> None:
+    _replace_check(
+        "integration_action",
+        ACTION_SOURCE,
+        "source IN ('mcp', 'openapi', 'external_app', 'graphql')",
+    )
+
+
+def _create_api_app_and_copy() -> None:
+    op.create_table(
+        "api_app",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("api_type", sa.String(), nullable=False),
+        sa.Column("base_url", sa.Text(), nullable=False),
+        sa.Column("openapi_document", sa.Text(), nullable=True),
+        sa.Column("graphql_schema", sa.Text(), nullable=True),
+        # Two writers fill these columns outside the app's validation: the SQL
+        # copy in this revision, and for one release the dual write beside
+        # the OpenAPI tool row.
+        sa.CheckConstraint(
+            "(api_type = 'rest' AND openapi_document IS NOT NULL "
+            "AND graphql_schema IS NULL) "
+            "OR (api_type = 'graphql' AND graphql_schema IS NOT NULL "
+            "AND openapi_document IS NULL)",
+            name="ck_api_app_definition",
+        ),
+    )
+    _copy_openapi_tools()
+    op.execute(_SET_API_APP_SEQUENCE)
+    # integration stays locked from the ALTER to the commit, so it is altered
+    # last, with only the link after it.
+    bind = op.get_bind()
+    with_bounded_lock_wait(
+        bind, _alter_integration_action, "Altering integration_action"
+    )
+    with_bounded_lock_wait(bind, _alter_integration, "Altering integration")
+    op.execute(_LINK_INTEGRATIONS)
+
+
+def upgrade() -> None:
+    bind = op.get_bind()
+    schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
+    if "api_app_id" not in {
+        column["name"]
+        for column in sa.inspect(bind).get_columns("integration", schema=schema)
+    }:
+        _create_api_app_and_copy()
+    with_bounded_lock_wait(
+        bind, _build_index_and_validate, f"Building {INDEX_NAME} and validating"
+    )
+
+
+def _build_index_and_validate() -> None:
+    state = _index_state(INDEX_NAME)
+    if state is False:
+        op.drop_index(INDEX_NAME, table_name="integration")
+    if state is not True:
+        op.create_index(  # migration-design: allow blocking-index - integration holds a few rows per tenant and is already locked until this schema's migration commits
+            INDEX_NAME, "integration", ["api_app_id"], unique=True
+        )
+    for table, constraint in (
+        ("integration", FK_NAME),
+        ("integration", SINGLE_KIND),
+        ("integration_action", ACTION_SOURCE),
+    ):
+        op.execute(f"ALTER TABLE {table} VALIDATE CONSTRAINT {constraint}")
+
+
+def _restore_integration_action() -> None:
+    _replace_check(
+        "integration_action",
+        ACTION_SOURCE,
+        "source IN ('mcp', 'openapi', 'external_app')",
+    )
+
+
+def _restore_integration() -> None:
+    _replace_check(
+        "integration",
+        SINGLE_KIND,
+        "num_nonnulls(mcp_server_id, external_app_id, tool_id) = 1",
+    )
+    op.drop_index(INDEX_NAME, table_name="integration")
+    op.drop_constraint(FK_NAME, "integration", type_="foreignkey")
+    op.drop_column("integration", "api_app_id")
+
+
+def _refuse_graphql_apps() -> None:
+    graphql_apps: int = (
+        op.get_bind().execute(sa.text(_COUNT_GRAPHQL_INTEGRATIONS)).scalar_one()
+    )
+    if graphql_apps:
+        raise RuntimeError(
+            f"{graphql_apps} GraphQL app integration(s) exist. The schema before "
+            "this revision cannot hold them. An admin must delete the GraphQL "
+            "apps before the downgrade."
+        )
+
+
+def downgrade() -> None:
+    bind = op.get_bind()
+    # The count also waits for locks on integration, so it gets the same
+    # bound. The refusal is not a lock error, so it is not retried.
+    with_bounded_lock_wait(bind, _refuse_graphql_apps, "Counting GraphQL apps")
+    # The old checks come back NOT VALID, so the downgrade does not scan the
+    # tables while it holds the lock.
+    with_bounded_lock_wait(
+        bind, _restore_integration_action, "Restoring integration_action"
+    )
+    with_bounded_lock_wait(bind, _restore_integration, "Restoring integration")
+    with_bounded_lock_wait(bind, lambda: op.drop_table("api_app"), "Dropping api_app")

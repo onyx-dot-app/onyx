@@ -1,14 +1,18 @@
+import functools
 import mimetypes
+from collections.abc import Callable
 from io import BytesIO
 from typing import Any
 
 import requests
+from pydantic import ValidationError
 from typing_extensions import override
 
 from onyx.configs.app_configs import (
     CONTINUE_ON_CONNECTOR_FAILURE,
     DRUPAL_WIKI_ATTACHMENT_SIZE_THRESHOLD,
     INDEX_BATCH_SIZE,
+    REQUEST_TIMEOUT_SECONDS,
     SKIP_SPREADSHEET_CONTENT,
 )
 from onyx.configs.constants import DocumentSource, FileOrigin
@@ -17,7 +21,7 @@ from onyx.connectors.cross_connector_utils.miscellaneous_utils import (
 )
 from onyx.connectors.cross_connector_utils.rate_limit_wrapper import (
     rate_limit_builder,
-    rl_requests,
+    wrap_request_to_handle_ratelimiting,
 )
 from onyx.connectors.cross_connector_utils.tabular_section_utils import (
     is_tabular_file,
@@ -49,6 +53,7 @@ from onyx.connectors.models import (
     TabularSection,
     TextSection,
 )
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.file_processing.extract_file_text import extract_text_and_images, get_file_ext
 from onyx.file_processing.file_types import is_indexable_file_type
 from onyx.file_processing.html_utils import parse_html_page_basic
@@ -57,16 +62,12 @@ from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.b64 import get_image_type_from_bytes
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
 MAX_API_PAGE_SIZE = 2000  # max allowed by API
 DRUPAL_WIKI_SPACE_KEY = "space"
-
-
-rate_limited_get = retry_builder()(
-    rate_limit_builder(max_calls=10, period=1)(rl_requests.get)
-)
 
 
 class DrupalWikiConnector(
@@ -138,6 +139,14 @@ class DrupalWikiConnector(
 
         self.headers: dict[str, str] = {"Accept": "application/json"}
         self._api_token: str | None = None  # set by load_credentials
+        # Set by load_credentials: a GET to the wiki, rate limited and retried.
+        self._get: Callable[..., requests.Response] | None = None
+
+    @property
+    def _rate_limited_get(self) -> Callable[..., requests.Response]:
+        if self._get is None:
+            raise ConnectorMissingCredentialError("Drupal Wiki")
+        return self._get
 
     def set_allow_images(self, value: bool) -> None:
         logger.info("Setting allow_images to %s.", value)
@@ -158,11 +167,13 @@ class DrupalWikiConnector(
         logger.debug("Fetching attachments for page %s from %s", page_id, url)
 
         try:
-            response = rate_limited_get(url, headers=self.headers, params=params)
+            response = self._rate_limited_get(url, headers=self.headers, params=params)
             response.raise_for_status()
             attachments = response.json()
             logger.info("Found %s attachments for page %s", len(attachments), page_id)
             return attachments
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning("Failed to fetch attachments for page %s: %s", page_id, e)
             return []
@@ -183,7 +194,7 @@ class DrupalWikiConnector(
         # Use headers without Accept for binary downloads
         download_headers = {"Authorization": f"Bearer {self._api_token}"}
 
-        response = rate_limited_get(url, headers=download_headers)
+        response = self._rate_limited_get(url, headers=download_headers)
         response.raise_for_status()
 
         return response.content
@@ -261,6 +272,8 @@ class DrupalWikiConnector(
 
             try:
                 raw_bytes = self._download_attachment(attachment_id)
+            except SSRFException:
+                raise
             except Exception as e:
                 return [], f"Failed to download attachment: {e}"
 
@@ -379,7 +392,8 @@ class DrupalWikiConnector(
                 return [], f"No text extracted for {file_name}"
 
             return sections, None
-
+        except SSRFException:
+            raise
         except Exception as e:
             logger.error(
                 "Failed to process attachment %s on page %s: %s",
@@ -408,6 +422,15 @@ class DrupalWikiConnector(
             )
 
         self._api_token = api_token
+        self._get = retry_builder()(
+            rate_limit_builder(max_calls=10, period=1)(
+                wrap_request_to_handle_ratelimiting(
+                    functools.partial(
+                        connector_http_session().get, timeout=REQUEST_TIMEOUT_SECONDS
+                    )
+                )
+            )
+        )
         self.headers.update(
             {
                 "Authorization": f"Bearer {api_token}",
@@ -434,7 +457,7 @@ class DrupalWikiConnector(
             last_num_ids = len(all_space_ids)
             params = {"size": size, "page": page}
             logger.debug("Fetching spaces from %s (page=%s, size=%s)", url, page, size)
-            response = rate_limited_get(url, headers=self.headers, params=params)
+            response = self._rate_limited_get(url, headers=self.headers, params=params)
             response.raise_for_status()
             resp_json = response.json()
             space_response = DrupalWikiSpaceResponse.model_validate(resp_json)
@@ -492,7 +515,7 @@ class DrupalWikiConnector(
                 size,
                 modified_after,
             )
-            response = rate_limited_get(url, headers=self.headers, params=params)
+            response = self._rate_limited_get(url, headers=self.headers, params=params)
             response.raise_for_status()
             resp_json = response.json()
 
@@ -500,7 +523,9 @@ class DrupalWikiConnector(
                 page_response = DrupalWikiPageResponse.model_validate(resp_json)
             except Exception as e:
                 logger.error("Failed to validate Drupal Wiki page response: %s", e)
-                raise ConnectorValidationError(f"Invalid API response format: {e}")
+                raise ConnectorValidationError(
+                    "Drupal Wiki returned a page list in an unexpected format."
+                ) from e
 
             logger.info(
                 "Fetched %s pages in space %s (page=%s)",
@@ -532,7 +557,7 @@ class DrupalWikiConnector(
             DrupalWikiPage object.
         """
         url = f"{self.base_url}/api/rest/scope/api/page/{page_id}"
-        response = rate_limited_get(url, headers=self.headers)
+        response = self._rate_limited_get(url, headers=self.headers)
         response.raise_for_status()
 
         return DrupalWikiPage.model_validate(response.json())
@@ -976,6 +1001,11 @@ class DrupalWikiConnector(
             self._get_space_ids()
         except requests.exceptions.RequestException as e:
             raise ConnectorValidationError(f"Failed to connect to Drupal Wiki: {e}")
+        except ValidationError as e:
+            logger.error("Unexpected Drupal Wiki space list: %s", e)
+            raise ConnectorValidationError(
+                "Drupal Wiki returned a space list in an unexpected format."
+            ) from e
 
     def _is_page_in_time_range(
         self,

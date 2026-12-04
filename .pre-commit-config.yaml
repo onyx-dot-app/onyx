@@ -8,8 +8,7 @@ default_install_hook_types:
 exclude: ^\.agents/skills/greptile/
 repos:
   - repo: https://github.com/astral-sh/uv-pre-commit
-    # From: https://github.com/astral-sh/uv-pre-commit/pull/53/commits/d30b4298e4fb63ce8609e29acdbcf4c9018a483c
-    rev: d30b4298e4fb63ce8609e29acdbcf4c9018a483c
+    rev: b9d5257d60a86c20fd9a3919d548e08ba5ab905b # frozen: 0.13.8
     hooks:
       - id: uv-sync
       # The Go CLIs build as wheels in an isolated PEP 517 environment whose
@@ -79,9 +78,12 @@ repos:
             "backend/requirements/model_server.txt",
           ]
         files: ^(pyproject\.toml|uv\.lock|backend/requirements/.*\.txt)$
-      - id: uv-run
-        alias: check-getattr
+  - repo: local
+    hooks:
+      - id: check-getattr
         name: Check getattr
+        language: system
+        entry: uv run --no-active
         # `--only-group ods` installs ods from uv.lock, so the wheel is
         # hash-verified and pyproject.toml holds the only pin. Every `ods` hook
         # below works the same way. `uv run` syncs inexactly, unlike `uv sync`:
@@ -90,15 +92,17 @@ repos:
         args: ["--frozen", "--only-group", "ods", "ods", "check-getattr"]
         pass_filenames: true
         files: ^backend/.*\.py$
-      - id: uv-run
-        alias: check-lazy-imports
+      - id: check-lazy-imports
         name: Check lazy imports
+        language: system
+        entry: uv run --no-active
         args: ["--frozen", "--only-group", "ods", "ods", "check-lazy-imports"]
         pass_filenames: true
         files: ^backend/(?!\.venv/|scripts/).*\.py$
-      - id: uv-run
-        alias: docker-compose-sync
+      - id: docker-compose-sync
         name: sync docker compose files from template
+        language: system
+        entry: uv run --no-active
         # Regenerates docker-compose.yml / docker-compose.prod.yml /
         # docker-compose.prod-no-letsencrypt.yml from docker-compose.template.yml,
         # then refreshes the copies of the guided-install deployment files that
@@ -127,9 +131,10 @@ repos:
             |deployment/data/nginx/(app\.conf\.template|app\.conf\.template\.prod|run-nginx\.sh)
             |cli/internal/deploy/deployfiles/embedded/.+
           )$
-      - id: uv-run
-        alias: ty
+      - id: ty
         name: ty
+        language: system
+        entry: uv run --no-active
         args: ["ty", "check"]
         pass_filenames: true
         types_or: [python]
@@ -145,10 +150,11 @@ repos:
         # (lxml, PIL, office.*). Both are excluded from the full ty run via
         # [tool.ty.src] in pyproject; repeat here because the explicit filenames
         # bypass that discovery-time exclude too.
-        exclude: ^backend/onyx/(server/features/build/sandbox/image/sandbox_daemon/|skills/builtin/|microvm/generated/)
-      - id: uv-run
-        alias: ruff
+        exclude: ^backend/onyx/(server/features/sandbox/image/sandbox_daemon/|skills/builtin/|microvm/generated/)
+      - id: ruff
         name: ruff
+        language: system
+        entry: uv run --no-active
         # Same pattern as the `ods` hooks above: a one-tool group, so the hook
         # installs one package rather than the 450+ of a full project sync.
         args: ["--frozen", "--only-group", "ruff", "ruff", "check", "--fix"]
@@ -156,17 +162,19 @@ repos:
         types_or: [python]
         # protoc output (backend/onyx/microvm/generated/regenerate.sh).
         exclude: ^backend/onyx/microvm/generated/
-      - id: uv-run
-        alias: ruff-format
+      - id: ruff-format
         name: ruff format
+        language: system
+        entry: uv run --no-active
         args: ["--frozen", "--only-group", "ruff", "ruff", "format"]
         pass_filenames: true
         types_or: [python]
         # protoc output (backend/onyx/microvm/generated/regenerate.sh).
         exclude: ^backend/onyx/microvm/generated/
-      - id: uv-run
-        alias: terraform-fmt
+      - id: terraform-fmt
         name: terraform fmt
+        language: system
+        entry: uv run --no-active
         # Applies hclwrite.Format, the routine `terraform fmt` itself uses, so
         # the result matches terraform byte for byte without needing the
         # binary on PATH. Replaces the pre-commit-terraform terraform_fmt hook.
@@ -177,9 +185,10 @@ repos:
         args: ["--frozen", "--only-group", "ods", "ods", "fmt", "tf"]
         pass_filenames: true
         files: \.tf$
-      - id: uv-run
-        alias: terraform-public-safe
+      - id: terraform-public-safe
         name: terraform public-safe values
+        language: system
+        entry: uv run --no-active
         # These modules are published but stay in sync with what Onyx runs, so
         # an internal value can travel across by accident. Fails on account
         # ids, access key ids, routable IPv4 CIDRs, and email addresses.
@@ -187,9 +196,10 @@ repos:
         args: ["--frozen", "--only-group", "ods", "ods", "lint", "tf"]
         pass_filenames: true
         files: ^deployment/terraform/.*\.tf$
-      - id: uv-run
-        alias: typescript-check
+      - id: typescript-check
         name: TypeScript type check and coverage
+        language: system
+        entry: uv run --no-active
         # Type-checks web/ with TypeScript 7 and fails when a web/ directory
         # drops below its type coverage floor in web/.type-coverage-baseline.yaml.
         # Raise the floors with `ods type-coverage typescript --update`.
@@ -198,9 +208,10 @@ repos:
         # The i18n catalogs are part of the type graph: keyParity.ts turns a
         # missing or extra locale key into a compile error.
         files: ^web/(.*\.(ts|tsx)|src/i18n/messages/.*\.json|package\.json|bun\.lock|tsconfig.*\.json|\.type-coverage-baseline\.yaml)$
-      - id: uv-run
-        alias: zizmor
+      - id: zizmor
         name: zizmor
+        language: system
+        entry: uv run --no-active
         # Same pattern. zizmor's online audits (impostor-commit,
         # known-vulnerable-actions, ...) need a GitHub API token: Quality Checks
         # PR passes one, and zizmor skips those audits and still passes when no
@@ -301,6 +312,21 @@ repos:
         # Deleted chart files must also trigger the check.
         always_run: true
         stages: [pre-commit]
+      - id: pr-workflow-concurrency
+        name: PR workflows keep their newest run
+        language: python
+        entry: python .github/scripts/check_pr_workflow_concurrency.py
+        additional_dependencies: [PyYAML==6.0.3]
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^\.github/(workflows/.+\.ya?ml|scripts/check_pr_workflow_concurrency\.py)$
+      - id: cancel-superseded-runs-tests
+        name: cancel_superseded_runs tests
+        language: system
+        entry: python3 -m unittest discover -s .github/scripts -p test_cancel_superseded_runs.py
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^\.github/scripts/(test_)?cancel_superseded_runs\.py$
       - id: microvm-python-stubs
         name: Firecracker Python gRPC stubs match the protos
         language: python
@@ -339,6 +365,100 @@ repos:
         pass_filenames: true
         stages: [pre-commit]
         files: ^backend/alembic/versions/.*\.py$
+      - id: migration-design
+        name: new migrations follow safe DDL patterns
+        language: system
+        entry: python3 backend/lint/check_migration_design.py
+        pass_filenames: false
+        # Pre-commit removes deleted files before applying the path filter.
+        always_run: true
+        stages: [pre-commit]
+        files: ^backend/alembic(_tenants)?/versions/.*\.py$
+      - id: celery-task-expires
+        name: celery tasks are enqueued with an expiration
+        description: "Fail a task send or beat schedule entry that has no expires"
+        language: system
+        entry: python3 backend/lint/check_celery_task_expires.py
+        pass_filenames: true
+        stages: [pre-commit]
+        files: ^backend/(onyx|ee|scripts)/.*\.py$
+      - id: celery-task-allowlist
+        name: celery tasks and beat entries are on the approved list
+        description: "Fail a Celery task or beat entry that is not on backend/lint/celery_task_allowlist.txt"
+        language: system
+        entry: python3 backend/lint/check_celery_task_allowlist.py
+        pass_filenames: false
+        # Deleted task files must also trigger the check.
+        always_run: true
+        stages: [pre-commit]
+      # Rewrite the Helm -Q lists with `check_celery_queue_consumers.py --fix`.
+      - id: celery-queue-consumers
+        name: every Celery queue has exactly one worker
+        description: "Fail when a queue is not in exactly one worker of CELERY_WORKER_QUEUES, a Helm -Q list differs from it, or a launcher passes -Q"
+        language: system
+        entry: python3 backend/lint/check_celery_queue_consumers.py
+        pass_filenames: false
+        # A deleted worker or template must also run the check.
+        always_run: true
+        stages: [pre-commit]
+      # Lower the baseline with `check_no_http_exception.py --write-baseline`.
+      - id: no-http-exception
+        name: OnyxError, not HTTPException
+        description: "Fail when a backend file gains an HTTPException or a fastapi/starlette status constant"
+        language: system
+        entry: python3 backend/lint/check_no_http_exception.py
+        pass_filenames: false
+        # A commit that only deletes a baselined file must run the check too.
+        always_run: true
+        stages: [pre-commit]
+      - id: test-flakes
+        name: ratchet sleeps and unexplained skips in Python tests
+        language: python
+        entry: python -m backend.lint.check_test_flakes
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      # Runs on every commit so a deleted file with a baseline entry fails in
+      # the same commit. Regenerate the baseline with
+      # `check_no_response_model.py --write-baseline`.
+      - id: no-response-model
+        name: no response_model on FastAPI routes
+        description: "Fail a FastAPI route that sets response_model= instead of a return annotation"
+        language: system
+        entry: python3 backend/lint/check_no_response_model.py
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      # Lower the baseline with `check_no_direct_redis.py --write-baseline`.
+      # Runs on every commit so the deletion of a baseline file fails in the same PR.
+      - id: no-direct-redis
+        name: no direct Redis
+        description: "Fail on a new direct use of Redis in application code; use CacheBackend"
+        language: system
+        entry: python3 backend/lint/check_no_direct_redis.py
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: db-ops-outside-db
+        name: db operations stay in the db directories
+        description: "Fail when a file outside backend/onyx/db and backend/ee/onyx/db gains a database operation"
+        language: system
+        entry: python3 backend/lint/check_db_ops_outside_db.py
+        pass_filenames: false
+        # A commit that only deletes a baselined file must run the check too.
+        always_run: true
+        stages: [pre-commit]
+      # Contracts and exceptions: backend/lint/import_boundaries.toml.
+      - id: import-boundaries
+        name: backend import boundaries
+        description: "Fail on an import that crosses a boundary in backend/lint/import_boundaries.toml"
+        language: system
+        entry: python3 backend/lint/check_import_boundaries.py --changed
+        pass_filenames: true
+        # Deleted files must also trigger the contract validation.
+        always_run: true
+        stages: [pre-commit]
+        files: ^backend/(.*\.py|lint/import_boundaries\.toml)$
       # Runs on every commit so a rename or deletion of a file the map cites
       # fails in the same PR.
       - id: feature-map-integrity
@@ -366,9 +486,9 @@ repos:
           )$
       - id: bun-install
         name: bun install
-        description: "Automatically run 'bun install' after a checkout, pull or rebase"
+        description: "Install locked dependencies after a checkout, pull or rebase"
         language: system
-        entry: bash -c 'cd web && bun install'
+        entry: bash -c 'cd web && bun install --frozen-lockfile --prefer-offline'
         pass_filenames: false
         files: ^web/(package\.json|bun\.lock|lib/opal/package\.json)$
         stages: [post-checkout, post-merge, post-rewrite]
@@ -412,11 +532,11 @@ repos:
 
       - id: root-bun-install
         name: root bun install
-        description: "Automatically run 'bun install' at the repo root after a checkout, pull or rebase"
+        description: "Install locked dependencies at the repo root after a checkout, pull or rebase"
         language: system
-        entry: bun install
+        entry: bun install --frozen-lockfile --prefer-offline
         pass_filenames: false
-        files: ^(package\.json|bun\.lock|(widget|examples/widget|desktop)/package\.json)$
+        files: ^(package\.json|bun\.lock|(widget|examples/widget)/package\.json)$
         stages: [post-checkout, post-merge, post-rewrite]
       - id: root-bun-install-check
         name: root bun install
@@ -424,7 +544,7 @@ repos:
         language: system
         entry: bun install
         pass_filenames: false
-        files: ^(package\.json|bun\.lock|(widget|examples/widget|desktop)/package\.json)$
+        files: ^(package\.json|bun\.lock|(widget|examples/widget)/package\.json)$
 
       # `bun run` rather than `bunx` here and below: it runs the binary that
       # bun.lock pinned and installed, where `bunx` falls back to downloading
@@ -444,7 +564,7 @@ repos:
         types_or: [javascript, ts, tsx]
 
       # Type checks with the native TypeScript compiler (~10x faster than classic
-      # tsc). web/ is checked by the `typescript-check` uv-run hook above. web/lib/shared
+      # tsc). web/ is checked by the `typescript-check` hook above. web/lib/shared
       # uses the stable typescript@7 release; the widget hooks below still use
       # tsgo from @typescript/native-preview in the root workspace.
       - id: widget-typescript-check
@@ -470,7 +590,7 @@ repos:
 
       # Needs a Rust toolchain + GTK3/WebKitGTK headers, absent on the shared
       # Quality-Checks-PR runner -- that workflow SKIPs both hooks and relies on
-      # pr-desktop-build.yml as the actual CI gate instead.
+      # desktop.yml as the actual CI gate instead.
       - id: desktop-rust-fmt
         name: desktop cargo fmt
         entry: bash -c 'cd desktop/src-tauri && cargo fmt --check'
@@ -478,9 +598,10 @@ repos:
         pass_filenames: false
         files: ^desktop/src-tauri/src/.*\.rs$
 
+      # tauri::generate_context! reads desktop/dist, which a Vite build makes.
       - id: desktop-rust-clippy
         name: desktop cargo clippy
-        entry: bash -c 'cd desktop/src-tauri && cargo clippy --all-targets --all-features -- -D warnings'
+        entry: bash -c 'mkdir -p desktop/dist && cd desktop/src-tauri && cargo clippy --all-targets -- -D warnings'
         language: system
         pass_filenames: false
         files: ^desktop/src-tauri/(src/.*\.rs|Cargo\.(toml|lock))$
@@ -497,9 +618,9 @@ repos:
       # absent in CI (the auto-install hook only fires on post-checkout/merge/rewrite).
       - id: mobile-bun-install
         name: mobile bun install
-        description: "Automatically run 'bun install' in mobile/ after a checkout, pull or rebase"
+        description: "Install locked dependencies in mobile/ after a checkout, pull or rebase"
         language: system
-        entry: bash -c 'cd mobile && bun install'
+        entry: bash -c 'cd mobile && bun install --frozen-lockfile --prefer-offline'
         pass_filenames: false
         files: ^mobile/(package\.json|bun\.lock)$
         stages: [post-checkout, post-merge, post-rewrite]

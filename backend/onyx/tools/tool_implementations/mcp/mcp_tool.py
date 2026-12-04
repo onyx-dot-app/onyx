@@ -1,41 +1,59 @@
 import json
 import time
-from functools import partial
 from typing import Any
+from uuid import UUID
 
 from pydantic import JsonValue
 
-from onyx.agents.tools import ToolInvocation
+from onyx.agents.tools import PendingToolInput, ToolInvocation
 from onyx.db.enums import MCPTransport
-from onyx.db.models import MCPConnectionConfig, MCPServer
+from onyx.integrations.call_credentials import (
+    credentials_near_expiry,
+    mark_credential_rejected,
+    mcp_oauth_provider,
+    resolve_fresh_call_credentials,
+)
+from onyx.integrations.connection_models import ConnectionState
+from onyx.integrations.connections import ConnectionProblem
+from onyx.integrations.models import CallCredentials
 from onyx.llm.cancellation import AgentCancelled
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.server.features.mcp.client import (
     call_mcp_tool,
+    has_auth_rejection_response,
     has_unauthorized_response,
+    http_status,
+    is_unreachable_error,
     process_mcp_result,
 )
-from onyx.server.features.mcp.credentials import (
-    ResolvedMCPCredentials,
+from onyx.server.features.mcp.models import (
+    DENYLISTED_MCP_HEADERS,
+    MCPServerConnection,
+    merge_mcp_headers,
 )
-from onyx.server.features.mcp.models import MCPServerConnection
-from onyx.server.features.mcp.oauth import (
-    MCPReauthenticationRequired,
-    prepare_mcp_request_auth,
-)
+from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.metrics.mcp_client import record_mcp_client_tool_outcome
 from onyx.server.metrics.mcp_common import MCPToolCallStatus
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
+    CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
     CodeModeExposure,
     CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
     CustomToolCallSummary,
+    IntegrationActionRef,
     ToolApprovalScope,
     ToolContext,
 )
+from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.api_app.connect_tool import (
+    ask_to_connect_or,
+    card_can_connect,
+)
+from onyx.tools.tool_implementations.http_request import failed_tool_result
 from onyx.tools.tool_name import normalize_external_tool_name, sanitize_tool_name
+from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -89,40 +107,45 @@ def _normalize_parameters_schema(schema: dict[str, Any] | None) -> dict[str, Any
 
 
 class MCPTool(Tool):
-    """Tool implementation for MCP (Model Context Protocol) servers"""
+    """One tool of an MCP server integration. A call sends the credential
+    that construction resolved, and resolves it again when its token is near
+    expiry or ``oauth_server`` is set. ``oauth_server`` lets the MCP SDK
+    refresh an OAuth2 token during the call."""
+
+    rank = ToolRank.INTEGRATION
 
     def __init__(
         self,
-        tool_id: int,
-        mcp_server: MCPServer,
+        *,
+        integration_id: int,
+        integration_name: str,
+        integration_description: str | None,
+        server_url: str,
+        transport: MCPTransport | None,
         tool_name: str,
         tool_description: str,
         tool_definition: dict[str, Any],
-        connection_config: MCPConnectionConfig | None = None,
+        acting_user_id: UUID | None,
+        credentials: CallCredentials,
+        oauth_server: MCPServerConnection | None = None,
         output_schema: dict[str, JsonValue] | None = None,
-        user_email: str = "",
-        user_id: str = "",
-        user_oauth_token: str | None = None,
         additional_headers: dict[str, str] | None = None,
-        resolved_credentials: ResolvedMCPCredentials | None = None,
         approval: ToolApprovalScope | None = None,
     ) -> None:
-
-        self._id = tool_id
         self.approval = approval
-        self.mcp_server = MCPServerConnection.model_validate(mcp_server)
-        self._auth_performer = mcp_server.auth_performer
-        self._user_id = user_id
-        self._additional_headers = additional_headers or {}
-        self._resolved_credentials = (
-            resolved_credentials
-            or ResolvedMCPCredentials.from_connection_config(
-                connection_config=connection_config,
-                user_oauth_token=user_oauth_token,
-                auth_type=self.mcp_server.auth_type,
-                user_email=user_email,
-            )
+        self.integration_action = IntegrationActionRef(
+            integration_id=integration_id, action=tool_name
         )
+        self._integration_id = integration_id
+        self._integration_name = integration_name
+        self._integration_description = integration_description
+        self._server_url = server_url
+        self._transport = transport
+        self._acting_user_id = acting_user_id
+        self._credentials = credentials
+        self._oauth_server = oauth_server
+        self._additional_headers = additional_headers or {}
+        self._awaits_reconnect = False
 
         self._mcp_tool_name = tool_name
         self._name = normalize_external_tool_name(
@@ -134,8 +157,8 @@ class MCPTool(Tool):
         self._display_name = tool_definition.get("displayName", tool_name)
 
     @property
-    def id(self) -> int:
-        return self._id
+    def id(self) -> int | None:
+        return None
 
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
@@ -157,7 +180,8 @@ class MCPTool(Tool):
     def code_mode_function_name(self) -> CodeModeFunctionName:
         return CodeModeFunctionName(
             name=self._mcp_tool_name,
-            namespace=f"mcp__{self.mcp_server.id}__{sanitize_tool_name(self.mcp_server.name)}",
+            namespace=f"mcp__{self._integration_id}__{sanitize_tool_name(self._integration_name)}",
+            namespace_description=self._integration_description,
         )
 
     @property
@@ -184,46 +208,101 @@ class MCPTool(Tool):
         error_result = {"error": message}
         return ToolResult(
             details=CustomToolCallSummary(
-                tool_name=self._name, response_type="json", tool_result=error_result
+                tool_name=self._name,
+                integration_id=self._integration_id,
+                response_type=CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+                tool_result=error_result,
             ),
             content=json.dumps(error_result),
             is_error=True,
         )
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _sign_in_failed(
+        self, failure: ToolResult, invocation: ToolInvocation, context: ToolContext
+    ) -> ToolResult | PendingToolInput:
+        """A call that could not sign in waits for the user to connect again,
+        when the sign-in is the user's own."""
+        outcome = ask_to_connect_or(
+            failure,
+            context=context,
+            call_id=invocation.call_id,
+            integration_id=self._integration_id,
+            integration_name=self._integration_name,
+            user_can_connect=self._credentials.connection_user_id is not None
+            and card_can_connect(self._credentials.auth_method),
+        )
+        # A run that takes the answer without a park keeps this tool, so its
+        # next call reads the user's new sign-in.
+        self._awaits_reconnect = outcome is not failure
+        return outcome
+
+    def _run(
+        self, invocation: ToolInvocation, context: ToolContext
+    ) -> ToolResult | PendingToolInput:
         """Check credentials, call the server, and report tool or authentication errors."""
         _start = time.monotonic()
-        _server = self.mcp_server.name
+        _server = self._integration_name
         outcome = MCPToolCallStatus.ERROR
+        credentials: CallCredentials | None = None
         try:
-            credentials = self._resolved_credentials
-            if not credentials.can_authenticate_with_headers(self._additional_headers):
-                auth_error_msg = (
-                    f"The {self._name} tool from {self.mcp_server.name} requires "
-                    "connection values. Tell the user to connect to the server "
-                    "from the MCP dropdown before using this tool."
-                )
+            request_headers = {
+                name: value
+                for name, value in self._additional_headers.items()
+                if name.lower() not in DENYLISTED_MCP_HEADERS
+            }
+            if denylisted := sorted(
+                set(self._additional_headers) - set(request_headers)
+            ):
                 logger.warning(
-                    "Authentication required for MCP tool '%s' but no credentials found",
+                    "MCP tool '%s' received denylisted headers that were filtered: %s",
                     self._name,
+                    denylisted,
                 )
+            # The OAuth provider sends the stored token, which can be newer
+            # than the construction credential.
+            if (
+                self._oauth_server is not None
+                or self._awaits_reconnect
+                or credentials_near_expiry(self._credentials)
+            ):
+                resolved = resolve_fresh_call_credentials(
+                    self._credentials, self._acting_user_id
+                )
+                if isinstance(resolved, ConnectionProblem):
+                    logger.warning(
+                        "MCP tool '%s' cannot authenticate: %s",
+                        self._name,
+                        resolved.code.value,
+                    )
+                    outcome = MCPToolCallStatus.AUTH_ERROR
+                    failure = failed_tool_result(
+                        tool_name=self._name,
+                        integration_id=self._integration_id,
+                        message=f"The {self._name} tool from "
+                        f"{self._integration_name} cannot run: {resolved.reason}",
+                        is_auth_error=True,
+                    )
+                    # A sign-in that is not set up needs an admin, not the user.
+                    if resolved.code is ConnectionState.NOT_SET_UP:
+                        return failure
+                    return self._sign_in_failed(failure, invocation, context)
+                self._credentials = resolved
+                self._awaits_reconnect = False
+            credentials = self._credentials
+            headers = merge_mcp_headers(request_headers, credentials.headers)
+            auth = (
+                mcp_oauth_provider(self._oauth_server, credentials)
+                if self._oauth_server is not None
+                else None
+            )
 
-                outcome = MCPToolCallStatus.AUTH_ERROR
-                return self._error_result(auth_error_msg)
-
-            headers = credentials.build_request_headers(self._additional_headers)
             tool_result = call_mcp_tool(
-                self.mcp_server.server_url,
+                self._server_url,
                 self._mcp_tool_name,
                 invocation.arguments,
                 connection_headers=headers,
-                transport=self.mcp_server.transport or MCPTransport.STREAMABLE_HTTP,
-                auth_factory=partial(
-                    prepare_mcp_request_auth,
-                    self.mcp_server,
-                    credentials.connection_config_id if self._user_id else None,
-                    headers,
-                ),
+                transport=self._transport or MCPTransport.STREAMABLE_HTTP,
+                auth=auth,
                 cancellation=invocation.cancellation,
             )
 
@@ -235,13 +314,13 @@ class MCPTool(Tool):
 
             logger.info("MCP tool '%s' executed successfully", self._name)
 
-            # Format the tool result for response
             tool_result_dict = {
                 "tool_result": _tool_result_value(process_mcp_result(tool_result))
             }
             response = ToolResult(
                 details=CustomToolCallSummary(
                     tool_name=self._name,
+                    integration_id=self._integration_id,
                     response_type="json",
                     tool_result=tool_result_dict,
                     structured_result=tool_result.structuredContent,
@@ -255,28 +334,74 @@ class MCPTool(Tool):
             outcome = MCPToolCallStatus.CANCELLED
             raise
         except Exception as e:
-            credentials = self._resolved_credentials
-            unauthorized_response = has_unauthorized_response(e)
-            if unauthorized_response:
-                credentials.record_rejected_credentials(self._auth_performer)
+            status_code = http_status(e)
+            rejected_token_fingerprint = (
+                e.rejected_token_fingerprint
+                if isinstance(e, MCPReauthenticationRequired)
+                else None
+            )
+            # Only a sign-in that is now marked rejected can be fixed by the
+            # user's reconnect, so only that failure waits for one.
+            rejected = False
+            if credentials is not None and (
+                has_unauthorized_response(e) or rejected_token_fingerprint is not None
+            ):
+                try:
+                    rejected = mark_credential_rejected(
+                        credentials,
+                        rejected_token_fingerprint=rejected_token_fingerprint,
+                    )
+                except Exception:
+                    logger.exception("Could not record rejected MCP credentials")
             error_str = str(e).lower()
             logger.error("Failed to execute MCP tool '%s': %s", self._name, e)
 
+            # The text check is only for errors without a status: an HTTP
+            # error's text holds its URL, which can contain "authentication".
             is_auth_error = (
-                unauthorized_response
+                has_auth_rejection_response(e)
                 or isinstance(e, MCPReauthenticationRequired)
-                or any(indicator in error_str for indicator in _AUTH_ERROR_INDICATORS)
+                or (
+                    status_code is None
+                    and not is_unreachable_error(e)
+                    and any(
+                        indicator in error_str for indicator in _AUTH_ERROR_INDICATORS
+                    )
+                )
             )
 
             if is_auth_error:
                 outcome = MCPToolCallStatus.AUTH_ERROR
-                auth_error_msg = (
-                    f"Authentication failed for the {self._name} tool from {self.mcp_server.name}. "
-                    f"Please use the MCP dropdown in the chat bar to update your credentials "
-                    f"for the {self.mcp_server.name} server. Original error: {str(e)}"
+                failure = failed_tool_result(
+                    tool_name=self._name,
+                    integration_id=self._integration_id,
+                    message=f"Authentication failed for the {self._name} tool "
+                    f"from {self._integration_name}. Reconnect "
+                    f"{self._integration_name} in Customize > Integrations. "
+                    f"Original error: {e}",
+                    status_code=status_code,
+                    is_auth_error=True,
                 )
-                return self._error_result(auth_error_msg)
-            return self._error_result(f"Tool execution failed: {str(e)}")
+                if not rejected:
+                    return failure
+                return self._sign_in_failed(failure, invocation, context)
+            if is_unreachable_error(e):
+                return failed_tool_result(
+                    tool_name=self._name,
+                    integration_id=self._integration_id,
+                    message=f"The {self._name} tool could not reach "
+                    f"{self._integration_name}: {e}",
+                    is_unreachable=True,
+                )
+            if status_code is not None:
+                return failed_tool_result(
+                    tool_name=self._name,
+                    integration_id=self._integration_id,
+                    message=f"The {self._name} tool from {self._integration_name} "
+                    f"failed with HTTP {status_code}: {e}",
+                    status_code=status_code,
+                )
+            return self._error_result(f"Tool execution failed: {e}")
         finally:
             record_mcp_client_tool_outcome(
                 server_name=_server,
@@ -284,3 +409,7 @@ class MCPTool(Tool):
                 start_time=_start,
                 status=outcome,
             )
+            if outcome == MCPToolCallStatus.AUTH_ERROR and (
+                observation := CURRENT_QUERY_OBSERVATION.get()
+            ):
+                observation.mcp_auth_failed()

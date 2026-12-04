@@ -56,7 +56,7 @@ func handleSlashCommand(m Model, text string) (Model, tea.Cmd) {
 		return cmdOpenWebPage(m, "/admin/indexing/status"), nil
 
 	case "/settings":
-		return cmdOpenWebPage(m, "/app/settings/general"), nil
+		return cmdOpenWebPage(m, "/app/settings"), nil
 
 	case "/experiments":
 		m.viewport.addInfo(config.ExperimentsText(m.config.Features))
@@ -99,7 +99,8 @@ func cmdNew(m Model) (Model, tea.Cmd) {
 	}
 	m.chatSessionID = nil
 	m.approvals = nil
-	m.resolvedApprovals = nil
+	m.questions = nil
+	m.resolvedRequests = nil
 	m.approvalsVersion = ""
 	m.approvalsLoadVersion = ""
 	parentID := -1

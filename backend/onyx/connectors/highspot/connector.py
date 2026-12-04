@@ -29,6 +29,7 @@ from onyx.file_processing.file_types import is_indexable_file_type
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 _SLIM_BATCH_SIZE = 1000
@@ -274,6 +275,8 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                                 logger.error(
                                     "Error retrieving item %s: %s", item_id, str(e)
                                 )
+                            except SSRFException:
+                                raise
                             except Exception as e:
                                 item_id = (
                                     "ID"
@@ -369,7 +372,8 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
             error_context = f"item {item_id}" if item_id else "(item id not found)"
             logger.error("Value error for %s: %s", error_context, str(e))
             return default_content
-
+        except SSRFException:
+            raise
         except Exception as e:
             error_context = f"item {item_id}" if item_id else "(item id not found)"
             logger.error(

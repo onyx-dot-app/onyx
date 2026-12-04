@@ -27,6 +27,7 @@ from onyx.agents.models import (
     InputSource,
     MessageDelivery,
     PreparedStep,
+    RunHooks,
     RunProgress,
     RunState,
     RunStatus,
@@ -48,7 +49,7 @@ from onyx.agents.tools import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.chat import run_store
-from onyx.chat.agent import ChatAgent
+from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES
 from onyx.chat.history_store import get_chat_history_store
 from onyx.chat.models import (
@@ -84,6 +85,7 @@ from onyx.db.chat_inputs import (
     submit_human_message__no_commit,
 )
 from onyx.db.chat_response import (
+    load_child_responses,
     read_chat_execution,
     read_response__no_commit,
     save_response_record__no_commit,
@@ -104,12 +106,14 @@ from onyx.db.models import (
     ChatSession,
     User,
 )
+from onyx.db.question_request import create_question_request__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.file_store.postgres_file_store import PostgresBackedFileStore
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.interfaces import LLM, GenerationContext
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     GenerationRequest,
@@ -125,7 +129,12 @@ from onyx.server.query_and_chat.session_loading import (
 )
 from onyx.tools.interface import Tool
 from onyx.tools.models import ChatFile, FileReadResult, ToolContext
-from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
+from onyx.tools.tool_implementations.subagents.models import (
+    ChatConfiguration,
+)
+from onyx.tools.tool_implementations.subagents.shapes import (
+    AGENT_SHAPES,
+)
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
     InterruptAgentTool,
     SendMessageTool,
@@ -141,6 +150,26 @@ from tests.unit.onyx.agents.fakes import (
     FakeModelClient,
     FakeRunStore,
 )
+
+# The ID of the request of the `ask` tool's calls. In chat only the question
+# tool requests a result, so its waiting row keeps a resumed call waiting.
+ANSWER_ID = "6d0c9c8e-3b0a-4d6e-9a43-5a1f0f6b2a11"
+
+
+def open_question(chat_session_id: UUID, response_id: int) -> None:
+    """Save the waiting question of the `ask` call of `response_id`."""
+    with get_session_with_tenant(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+    ) as session:
+        create_question_request__no_commit(
+            session,
+            question_request_id=UUID(ANSWER_ID),
+            chat_session_id=chat_session_id,
+            chat_message_id=response_id,
+            tool_call_id="question",
+            questions=[],
+        )
+        session.commit()
 
 
 @pytest.fixture
@@ -244,7 +273,7 @@ def spawn_call(call_id: str, name: str, instruction: str) -> ToolCall:
     return ToolCall(
         id=call_id,
         name="spawn_agent",
-        arguments={"name": name, "instruction": instruction},
+        arguments={"task_name": name, "message": instruction},
     )
 
 
@@ -272,7 +301,7 @@ def ask_tool(prompt: str = "Which file?") -> AgentTool:
     return agent_tool(
         "ask",
         lambda _: PendingToolInput(
-            request_id="answer", prompt=prompt, mode=InputMode.RESULT
+            request_id=ANSWER_ID, prompt=prompt, mode=InputMode.RESULT
         ),
     )
 
@@ -292,8 +321,7 @@ def fake_agent(
         agent_id=agent_id,
         state=state,
         tools=tools,
-        prepare_step=prepare_step,
-        after_tool_call=after_tool_call,
+        feature=RunHooks(prepare_step=prepare_step, after_tool_call=after_tool_call),
     )
 
 
@@ -325,7 +353,11 @@ def spawning_root(
     return fake_agent(
         replies(calls(spawn_call(name, name, instruction)), text(answer)),
         agent_id=str(branch[0]),
-        tools=[SpawnAgentTool(create_child, max_steps=max_steps).bind(ToolContext)],
+        tools=[
+            SpawnAgentTool(
+                create_child, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=max_steps
+            ).bind(ToolContext)
+        ],
     )
 
 
@@ -347,15 +379,12 @@ def chat_agent(
     chat_files: list[ChatFile] | None = None,
     tools: Sequence[Tool] = (),
     code_mode: bool = False,
-) -> ChatAgent:
+) -> Agent:
     state = state or AgentState()
-    return ChatAgent(
+    return ChatFeature(
         create_subagent=create_subagent,
         code_mode=code_mode,
         messages=state.messages,
-        checkpoint=state.checkpoint,
-        agent_id=agent_id,
-        previous_run_id=previous_run_id,
         tools=list(tools),
         custom_agent_prompt=None,
         base_system_prompt=prompt,
@@ -370,9 +399,8 @@ def chat_agent(
         persona=None,
         user_memory_context=None,
         llm=llm,
-        token_counter=len,
         chat_files=chat_files,
-    )
+    ).agent(state, agent_id=agent_id, previous_run_id=previous_run_id)
 
 
 def add_turn(
@@ -522,6 +550,9 @@ def test_transfer_preserves_result_budget_and_callback_boundary(
         ).save_response(project_response(snapshot, tool_ids={}))
 
     owner = store(branch)
+    # The test hands the waiting run off itself, so the owner's polls do not
+    # park it.
+    monkeypatch.setattr(owner, "may_park", lambda _run: False)
     remote = store(
         branch,
         root_response=FakeRunStore(save=lambda run: save_root(run.snapshot()))
@@ -559,7 +590,7 @@ def test_transfer_preserves_result_budget_and_callback_boundary(
         executed.append(invocation.call_id)
         if invocation.call_id == "question":
             return PendingToolInput(
-                request_id="answer", prompt="Which file?", mode=InputMode.RESULT
+                request_id=ANSWER_ID, prompt="Which file?", mode=InputMode.RESULT
             )
         return ToolResult(
             content="recorded search result",
@@ -593,7 +624,7 @@ def test_transfer_preserves_result_budget_and_callback_boundary(
                 == RunStatus.RUNNING
             )
         result = checkpoint.run_state.messages[1]
-        assert isinstance(result, ToolResult)
+        assert isinstance(result, ToolResultMessage)
         assert isinstance(result.details, FileReadResult)
         assert result.details.file_name == "report.txt"
         return fake_agent(
@@ -633,6 +664,7 @@ def test_transfer_preserves_result_budget_and_callback_boundary(
     try:
         assert run.wait_until_settled(timeout=10).status == RunStatus.SUSPENDED
         assert run.wait_for_idle(timeout=10)
+        open_question(branch[0], branch[1])
         if scenario == "release":
             with patch.object(
                 owner.cache, "delete", side_effect=RuntimeError("cache unavailable")
@@ -735,7 +767,7 @@ def test_transfer_preserves_result_budget_and_callback_boundary(
             assert resumed.snapshot().input_messages == input_messages
             resumed.submit(
                 HumanToolAnswer(
-                    request_id="answer",
+                    request_id=ANSWER_ID,
                     decision=InputDecision.RESULT,
                     result=ToolResult(content="report.txt"),
                 )
@@ -789,15 +821,17 @@ def _resume_response_in_process(session_id: str, message_id: str, run_id: str) -
 
     controller = start_thread_future(poll, name="test-chat-control")
     try:
-        resumed = remote.resume(run_id, context=AgentState())
-        assert resumed is not None
-        resumed.submit(
-            HumanToolAnswer(
-                request_id="answer",
-                decision=InputDecision.RESULT,
-                result=ToolResult(content="report.txt"),
+        # The polls must not park the resumed run before the answer arrives.
+        with patch.object(remote, "may_park", return_value=False):
+            resumed = remote.resume(run_id, context=AgentState())
+            assert resumed is not None
+            resumed.submit(
+                HumanToolAnswer(
+                    request_id=ANSWER_ID,
+                    decision=InputDecision.RESULT,
+                    result=ToolResult(content="report.txt"),
+                )
             )
-        )
         assert resumed.result(timeout=10).output.text == "done"
         progress = resumed.snapshot().progress
         assert progress is not None
@@ -926,7 +960,7 @@ def test_checkpoint_files_use_durable_references_and_session_cleanup(
             patch.object(file_store, "read_file", wraps=file_store.read_file) as reads,
             patch.object(file_store, "save_file", wraps=file_store.save_file) as saves,
         ):
-            feature = chat_agent(
+            agent = chat_agent(
                 FakeModelClient(answering("done")),
                 prompt="Help",
                 chat_files=[
@@ -940,6 +974,8 @@ def test_checkpoint_files_use_durable_references_and_session_cleanup(
                     ChatFile(filename="generated.csv", content=generated_bytes),
                 ],
             )
+            feature = agent.feature
+            assert isinstance(feature, ChatFeature)
             captured = ExecutionCheckpoint(
                 agent_state=AgentState(),
                 run_state=RunState(
@@ -979,9 +1015,9 @@ def test_checkpoint_files_use_durable_references_and_session_cleanup(
                 user_identity=None,
                 subagent_factory=lambda _depth: pytest.fail("No agent tools"),
             )
-            assert isinstance(rebuilt, ChatAgent)
+            assert isinstance(rebuilt.feature, ChatFeature)
             assert [tool.name for tool in rebuilt.tools] == [
-                tool.name for tool in feature.tools
+                tool.name for tool in agent.tools
             ]
             assert all(file.content is None for file in state.chat_files)
             assert state.chat_files[0].file_id == original_id
@@ -1204,7 +1240,7 @@ def test_failed_child_start_can_retry_without_an_orphan_response(
         assert run.result(timeout=20).output.text == "done"
         assert run.wait_for_idle(timeout=10)
         tool_result = run.snapshot().messages[1]
-        assert isinstance(tool_result, ToolResult)
+        assert isinstance(tool_result, ToolResultMessage)
         assert not tool_result.is_error
         assert tool_result.content == "child answer"
         db_session.expire_all()
@@ -1348,11 +1384,12 @@ def test_resumed_child_keeps_its_original_response_tree(
         sibling_store = store((branch[0], sibling.id))
         with pytest.raises(ValueError, match="unavailable on this branch"):
             sibling_store.read_run(child_ids[0], str(branch[0]))
+        open_question(branch[0], int(child_ids[0]))
         resumed = remote.resume(child_ids[0], context=AgentState())
         assert resumed is not None
         resumed.submit(
             HumanToolAnswer(
-                request_id="answer",
+                request_id=ANSWER_ID,
                 decision=InputDecision.RESULT,
                 result=ToolResult(content="approved"),
             )
@@ -1435,7 +1472,11 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             text("Agent started"),
         ),
         agent_id=str(branch[0]),
-        tools=[SpawnAgentTool(create_leaf, max_steps=4).bind(ToolContext)],
+        tools=[
+            SpawnAgentTool(
+                create_leaf, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=4
+            ).bind(ToolContext)
+        ],
     )
     first_view = first_owner.bind(first_coordinator, build_agent=no_restore)
     try:
@@ -1496,11 +1537,12 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             else:
                 release_child.set()
             first_coordinator.completion(direct_child.run_id).result(timeout=10)
-        # Agents from the earlier turn are listed on request.
+        # Agents from the earlier turn are listed on request, and keep their paths.
         later_calls = [
             ToolCall(
                 id="list", name="list_agents", arguments={"include_finished": True}
-            )
+            ),
+            spawn_call("respawn", "research", "Find the answer again"),
         ]
         if action == "cancel":
             later_calls.append(
@@ -1508,7 +1550,7 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
                     id="queue",
                     name="send_message",
                     arguments={
-                        "agent_id": child.agent_id,
+                        "target": child.agent_path,
                         "message": "Continue later",
                         "delivery": "queue",
                     },
@@ -1518,7 +1560,7 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
                 ToolCall(
                     id="interrupt",
                     name="interrupt_agent",
-                    arguments={"agent_id": child.agent_id},
+                    arguments={"target": child.agent_path},
                 )
             )
             later_calls.append(ToolCall(id="refresh", name="list_agents", arguments={}))
@@ -1547,7 +1589,7 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             FakeModelClient(later_reply),
             agent_id=str(branch[0]),
             prompt="Help",
-            create_subagent=lambda: pytest.fail("A later turn must not spawn"),
+            create_subagent=create_leaf,
         )
         # The root comes first; the cap keeps each listed agent's parent.
         with patch("onyx.db.chat_subagents.MAX_DISCOVERED_AGENTS", 2):
@@ -1568,17 +1610,22 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             )
             assert later.result(timeout=15).output.text == "Checked"
             assert later.wait_for_idle(timeout=10)
-        later_results = [
-            tool.result
+        later_results = {
+            call_id: tool.result
             for step in later.snapshot().steps
-            for tool in step.tools.values()
-        ]
-        assert all(
-            result is not None and not result.is_error for result in later_results
+            for call_id, tool in step.tools.items()
+        }
+        refused = later_results.pop("respawn")
+        assert refused is not None and refused.text == (
+            "Tool failed with error: An agent at /root/research already exists. "
+            "Use send_message to continue it, or pick another name."
         )
-        listed = later_results[0]
+        assert all(
+            result is not None and not result.is_error
+            for result in later_results.values()
+        )
+        listed = later_results["list"]
         assert listed is not None
-        assert child.agent_id in listed.text
         assert child.agent_path in listed.text
         later_coordinator.completion(later.id).result(timeout=10)
         first_coordinator.completion(child.run_id).result(timeout=10)
@@ -1602,7 +1649,7 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
         else:
             assert len(received) == 1
             assert received[0].id == f"agent-result:{direct_child.run_id}"
-            notification = json.loads(received[0].text.split("\n", 1)[1])
+            notification = json.loads(received[0].text.splitlines()[2])
             assert notification["status"] == (
                 "cancelled" if cancel_child else "complete"
             )
@@ -1616,9 +1663,14 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             message for step in restored.steps for message in step.input_messages
         ] == received
         if not cancel_child:
-            metadata = later.snapshot().steps[-1].message.metadata
-            assert isinstance(metadata, ChatMessageMetadata)
-            assert metadata.sources[1].document_id == "child-source"
+            # Each step holds the citation numbers new to the run.
+            sources = {
+                number: document
+                for step in later.snapshot().steps
+                if isinstance(step.message.metadata, ChatMessageMetadata)
+                for number, document in step.message.metadata.sources.items()
+            }
+            assert sources[1].document_id == "child-source"
             # A child's cited documents can be attached to its root response.
             db_session.execute(
                 update(ChatMessage__SearchDoc)
@@ -1635,7 +1687,10 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
         parent_response = db_session.get(ChatMessage, branch[1])
         assert parent_response is not None
         packets = translate_assistant_message_to_packets(
-            parent_response, {}, db_session
+            parent_response,
+            {},
+            db_session,
+            child_responses=load_child_responses(db_session, [parent_response]),
         )
         assert "Child answer" not in "".join(
             packet.model_dump_json() for packet in packets
@@ -1671,7 +1726,7 @@ def test_later_turn_sends_to_chat_child_through_another_coordinator(
         state: AgentState | None = None,
         agent_id: str | None = None,
         previous_run_id: str | None = None,
-    ) -> ChatAgent:
+    ) -> Agent:
         return chat_agent(
             llm,
             state=state,
@@ -1752,7 +1807,7 @@ def test_later_turn_sends_to_chat_child_through_another_coordinator(
                         id="send",
                         name="send_message",
                         arguments={
-                            "agent_id": child.agent_id,
+                            "target": child.agent_path,
                             "message": "follow up",
                             "delivery": delivery,
                         },
@@ -1778,7 +1833,7 @@ def test_later_turn_sends_to_chat_child_through_another_coordinator(
 
         llm = FakeModelClient(later_reply)
 
-        def restore_child(history: SavedAgentContext, _depth: int) -> ChatAgent:
+        def restore_child(history: SavedAgentContext, _depth: int) -> Agent:
             restored_ids.append(history.agent_id)
             assert history.previous_run_id == child.run_id
             return make_agent(
@@ -1876,7 +1931,7 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
             ToolCall(
                 id="tell",
                 name="send_message",
-                arguments={"agent_id": c_ids[0], "message": "from X"},
+                arguments={"target": "/root/c", "message": "from X"},
             )
         )
 
@@ -1891,7 +1946,11 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
             state=state,
             agent_id=agent_id,
             previous_run_id=previous_run_id,
-            tools=[SendMessageTool(max_steps=2).bind(ToolContext)],
+            tools=[
+                SendMessageTool(AGENT_SHAPES[ToolFamily.OPENAI], max_steps=2).bind(
+                    ToolContext
+                )
+            ],
         )
 
     def restore_child(history: SavedAgentContext, _depth: int) -> Agent:
@@ -1925,7 +1984,11 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
             text("Started"),
         ),
         agent_id=root_id,
-        tools=[SpawnAgentTool(child, max_steps=3).bind(ToolContext)],
+        tools=[
+            SpawnAgentTool(child, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3).bind(
+                ToolContext
+            )
+        ],
     )
     try:
         first = first_root.start(
@@ -1968,7 +2031,7 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
                     ToolCall(
                         id="ask",
                         name="send_message",
-                        arguments={"agent_id": c_ids[0], "message": "from root"},
+                        arguments={"target": "/root/c", "message": "from root"},
                     )
                 )
             assert finish_later_root.wait(30)
@@ -1977,7 +2040,11 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
         later = fake_agent(
             later_reply,
             agent_id=root_id,
-            tools=[SendMessageTool(max_steps=2).bind(ToolContext)],
+            tools=[
+                SendMessageTool(AGENT_SHAPES[ToolFamily.OPENAI], max_steps=2).bind(
+                    ToolContext
+                )
+            ],
         ).start(
             messages=[
                 UserMessage(id=f"chat:{later_question.id}", content="Continue C")
@@ -2292,7 +2359,11 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
     def create_child() -> Agent:
         return fake_agent(
             child_reply,
-            tools=[SpawnAgentTool(create_leaf, max_steps=3).bind(ToolContext)],
+            tools=[
+                SpawnAgentTool(
+                    create_leaf, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3
+                ).bind(ToolContext)
+            ],
         )
 
     root = spawning_root(
@@ -2341,9 +2412,11 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
         history = load_agent_history(load_chat_branch(branch[1]), child.agent_id)
         assert history.previous_run_id == child.id
         assert history.messages[-1].text == "The final research report"
-        execution = read_chat_execution(response)
-        assert execution is not None
-        assert child.id in {item.run_id for item in execution.response.child_runs}
+        read = read_chat_execution(
+            response, load_child_responses(db_session, [response])
+        )
+        assert read is not None
+        assert child.id in {item.run_id for item in read[0].response.child_runs}
         fresh_owner = store(branch)
         assert (
             fresh_owner.read_run_status(child.id, str(branch[0])) == RunStatus.COMPLETE
@@ -2469,7 +2542,7 @@ def test_chat_parent_works_while_its_child_runs_and_reads_the_result(
             return calls(ToolCall(id="work", name="echo", arguments={"value": "x"}))
         return text("Parent answer")
 
-    def make_agent(agent_id: str | None = None) -> ChatAgent:
+    def make_agent(agent_id: str | None = None) -> Agent:
         return chat_agent(
             FakeModelClient(reply),
             agent_id=agent_id,
@@ -2542,9 +2615,6 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
     leaf_started = threading.Event()
     release_leaf = threading.Event()
 
-    def agent_id(path: str) -> str:
-        return next(info.id for info in owner.list_agents() if info.path == path)
-
     def leaf_reply(*_: object) -> AssistantMessage:
         leaf_started.set()
         assert release_leaf.wait(10)
@@ -2552,7 +2622,7 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
 
     def interrupt(call_id: str, target: str) -> ToolCall:
         return ToolCall(
-            id=call_id, name="interrupt_agent", arguments={"agent_id": target}
+            id=call_id, name="interrupt_agent", arguments={"target": target}
         )
 
     child_calls = 0
@@ -2565,8 +2635,8 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
         if child_calls > 1:
             return text("Evidence delegated")
         return calls(
-            interrupt("root", str(branch[0])),
-            interrupt("self", agent_id("/root/research")),
+            interrupt("root", "/root"),
+            interrupt("self", "/root/research"),
             spawn_call("leaf", "leaf", "Collect evidence"),
         )
 
@@ -2574,9 +2644,11 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
         return fake_agent(
             child_reply,
             tools=[
-                SpawnAgentTool(lambda: fake_agent(leaf_reply), max_steps=3).bind(
-                    ToolContext
-                ),
+                SpawnAgentTool(
+                    lambda: fake_agent(leaf_reply),
+                    AGENT_SHAPES[ToolFamily.OPENAI],
+                    max_steps=3,
+                ).bind(ToolContext),
                 InterruptAgentTool().bind(ToolContext),
             ],
         )
@@ -2600,14 +2672,16 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
                 )
             )
             assert child.wait_until_settled(10).status == RunStatus.SUSPENDED
-            return calls(interrupt("interrupt", agent_id("/root/research")))
+            return calls(interrupt("interrupt", "/root/research"))
         return text("Done")
 
     root = fake_agent(
         root_reply,
         agent_id=str(branch[0]),
         tools=[
-            SpawnAgentTool(create_child, max_steps=3).bind(ToolContext),
+            SpawnAgentTool(
+                create_child, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3
+            ).bind(ToolContext),
             InterruptAgentTool().bind(ToolContext),
         ],
     )
@@ -2683,7 +2757,7 @@ def test_agent_message_to_the_root_waits_for_its_next_run(
                 ToolCall(
                     id="status",
                     name="send_message",
-                    arguments={"agent_id": str(branch[0]), "message": "Halfway there"},
+                    arguments={"target": "/root", "message": "Halfway there"},
                 )
             )
         sent.set()
@@ -2693,7 +2767,12 @@ def test_agent_message_to_the_root_waits_for_its_next_run(
     root = spawning_root(
         branch,
         lambda: fake_agent(
-            child_reply, tools=[SendMessageTool(max_steps=2).bind(ToolContext)]
+            child_reply,
+            tools=[
+                SendMessageTool(AGENT_SHAPES[ToolFamily.OPENAI], max_steps=2).bind(
+                    ToolContext
+                )
+            ],
         ),
         name="research",
         instruction="Research",
@@ -2705,9 +2784,6 @@ def test_agent_message_to_the_root_waits_for_its_next_run(
         assert first.result(timeout=10).output.text == "Started"
         assert first.wait_for_idle(timeout=10)
         assert sent.wait(10)
-        child_id = next(
-            info.id for info in owner.list_agents() if info.path == "/root/research"
-        )
         monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
         # One inbox scan leaves the message in the root's inbox and starts no root response.
         with patch("onyx.db.chat_inputs.pending_inputs", wraps=pending_inputs) as scan:
@@ -2722,9 +2798,7 @@ def test_agent_message_to_the_root_waits_for_its_next_run(
                     ChatInput.source == InputSource.AGENT,
                 )
             )
-        ] == [
-            f"Message from agent /root/research (agent_id: {child_id}):\nHalfway there"
-        ]
+        ] == ["Message from agent /root/research:\nHalfway there"]
         assert assistant_count(db_session, branch[0]) == 1
         assert queued_root_turn(db_session, branch[0]) is None
 
@@ -2960,7 +3034,7 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
                 id="queue-research",
                 name="send_message",
                 arguments={
-                    "agent_id": agent_info("/root/research").id,
+                    "target": "/root/research",
                     "message": "Use C",
                     "delivery": "queue",
                 },
@@ -2969,7 +3043,12 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
 
     def worker_agent() -> Agent:
         return fake_agent(
-            worker_reply, tools=[SendMessageTool(max_steps=3).bind(ToolContext)]
+            worker_reply,
+            tools=[
+                SendMessageTool(AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3).bind(
+                    ToolContext
+                )
+            ],
         )
 
     def spawned(request: GenerationRequest, name: str) -> bool:
@@ -2997,7 +3076,11 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
     def research_agent() -> Agent:
         return fake_agent(
             research_reply,
-            tools=[SpawnAgentTool(worker_agent, max_steps=3).bind(ToolContext)],
+            tools=[
+                SpawnAgentTool(
+                    worker_agent, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3
+                ).bind(ToolContext)
+            ],
         )
 
     root = spawning_root(
@@ -3125,7 +3208,11 @@ def test_spawning_stops_at_the_running_agent_cap(
         replies(calls(*spawns), text("Started")),
         agent_id=str(branch[0]),
         tools=[
-            SpawnAgentTool(lambda: fake_agent(blocked), max_steps=2).bind(ToolContext)
+            SpawnAgentTool(
+                lambda: fake_agent(blocked),
+                AGENT_SHAPES[ToolFamily.OPENAI],
+                max_steps=2,
+            ).bind(ToolContext)
         ],
     )
     view = owner.bind(coordinator, build_agent=never_restore("No restore expected"))

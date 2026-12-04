@@ -42,7 +42,8 @@ locals {
     var.enable_l7_ingress ? ["certificatemanager.googleapis.com"] : [],
     var.enable_sandbox_archive_bucket ? ["cloudkms.googleapis.com"] : [],
     # GCS signed URLs without a key file sign through the IAM Credentials API.
-    var.enable_sandbox_node_pool && var.craft_sandbox_runtime == "firecracker" ? ["iamcredentials.googleapis.com"] : [],
+    # The gke module's "auto" picks Firecracker on its default n2 machine type.
+    var.enable_sandbox_node_pool && var.craft_sandbox_runtime != "pod" ? ["iamcredentials.googleapis.com"] : [],
   ) : toset([])
 
   # T-shirt size defaults, chosen so each tier lands on the GCP machine closest
@@ -232,7 +233,7 @@ module "gcs" {
   object_admin_members = local.bucket_object_admin_members
 }
 
-# Craft sandbox session archives, encrypted with a key of their own. No
+# chat sandbox session archives, encrypted with a key of their own. No
 # workload identity gets access: the api_server will hand out signed URLs.
 # The archive's expiry rules must never land on the file store bucket.
 resource "terraform_data" "sandbox_archive_bucket_name_check" {

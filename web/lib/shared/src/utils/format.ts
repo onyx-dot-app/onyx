@@ -34,3 +34,15 @@ export function truncate(input: string, max: number): string {
   }
   return max === 0 ? "" : `${input.slice(0, max - 1)}…`;
 }
+
+// Embedding, override and isolate controls, and the directional marks.
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g;
+
+/**
+ * Text without its bidi controls, for display or parsing only. Strip them from
+ * untrusted labels and text, so that the text shows its characters in their
+ * own order and cannot reorder the text around it.
+ */
+export function stripBidiControls(text: string): string {
+  return text.replace(BIDI_CONTROLS, "");
+}

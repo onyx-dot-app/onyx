@@ -13,10 +13,9 @@ import (
 
 // ccPairDependencies is the connector and credential every pair needs.
 //
-// The source is mock_connector because creating a pair runs the connector's
-// real validate_connector_settings, which reaches the source system. Onyx
-// short-circuits that check for mock_connector and ingestion_api, so the test
-// exercises the whole lifecycle without a live source.
+// The source is mock_connector, a test fixture that Onyx registers only in
+// test mode. Test mode skips the connector's real validate_connector_settings,
+// so the test exercises the whole lifecycle without a live source.
 const ccPairDependencies = `
 resource "onyx_connector" "test" {
   name                      = "tf-acc-ccpair-connector"

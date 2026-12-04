@@ -28,23 +28,10 @@ const CsvContent: React.FC<ContentComponentProps> = ({
   const cacheKey = fileDescriptor.id;
   const cached = csvCache.get(cacheKey);
 
-  useEffect(() => {
-    if (cached) {
-      setHeaders(cached.headers);
-      setData(cached.data);
-      setIsFetching(false);
-      return;
-    }
-
-    fetchCSV(fileDescriptor.id);
-  }, [fileDescriptor.id]);
-
   const fetchCSV = async (id: string) => {
     setIsFetching(true);
     try {
-      const response = await fetch(`/api/chat/file/${id}`, {
-        cache: "force-cache",
-      });
+      const response = await fetch(`/api/chat/file/${id}`);
       if (!response.ok) {
         throw new Error("Failed to fetch CSV file");
       }
@@ -92,6 +79,17 @@ const CsvContent: React.FC<ContentComponentProps> = ({
       setIsFetching(false);
     }
   };
+
+  useEffect(() => {
+    if (cached) {
+      setHeaders(cached.headers);
+      setData(cached.data);
+      setIsFetching(false);
+      return;
+    }
+
+    fetchCSV(fileDescriptor.id);
+  }, [fileDescriptor.id]);
 
   if (isFetching) {
     return (

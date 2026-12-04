@@ -2,6 +2,9 @@
 cursor that cannot be served is a 404 before any stream starts."""
 
 import json
+import time
+from collections.abc import Callable
+from typing import Any
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -157,3 +160,101 @@ def test_resume_is_not_found_when_the_cursor_cannot_be_served(gap: str) -> None:
             expected_stream_id=42,
             user=User(id=uuid4()),
         )
+
+
+def _resume_after_release(
+    on_read_after_release: Callable[[StreamBufferWriter, int], None],
+) -> list[dict[str, Any]]:
+    """The records of a resume whose writer releases the chat after the
+    reader's first check. `on_read_after_release` gets the writer and the
+    number of reads since the reader saw the chat idle, before each such
+    read."""
+    cache = FakeCache()
+    session_id = uuid4()
+    writer = StreamBufferWriter(cache, session_id, 42)
+    writer.append_line('{"content":"card"}\n')
+    writer.flush()
+    # The reader sees the chat live once, then idle.
+    checks = 0
+    released = False
+    reads_after_release = 0
+    original_read = chat_backend.read_stream_chunks
+
+    def writer_live(_session_id: UUID, _cache: FakeCache) -> bool:
+        nonlocal checks, released
+        checks += 1
+        released = checks > 1
+        return not released
+
+    def read(
+        cache: FakeCache,
+        chat_session_id: UUID,
+        stream_id: int,
+        cursor: int,
+        *,
+        max_chunks: int | None = None,
+    ) -> StreamChunkRead | None:
+        nonlocal reads_after_release
+        if released:
+            reads_after_release += 1
+            on_read_after_release(writer, reads_after_release)
+        return original_read(
+            cache, chat_session_id, stream_id, cursor, max_chunks=max_chunks
+        )
+
+    app = FastAPI()
+
+    @app.get("/resume")
+    def resume() -> StreamingResponse:
+        return chat_backend.resume_chat_stream(
+            session_id, cursor=0, expected_stream_id=42, user=User(id=uuid4())
+        )
+
+    with (
+        patch.object(chat_backend, "get_session_with_current_tenant"),
+        patch.object(chat_backend, "get_chat_session_by_id"),
+        patch.object(chat_backend, "get_cache_backend", return_value=cache),
+        patch.object(
+            chat_backend,
+            "get_processing_stream",
+            return_value=ProcessingStream(42, [], False),
+        ),
+        patch.object(chat_backend, "is_chat_session_processing", writer_live),
+        patch.object(chat_backend, "read_stream_chunks", side_effect=read),
+        patch.object(chat_backend, "CHAT_RESUME_POLL_INTERVAL_S", 0.01),
+        patch.object(chat_backend, "_WRITER_FINAL_FLUSH_GRACE_S", 0.2),
+        patch.object(chat_backend, "CHAT_HEARTBEAT_INTERVAL_S", 0.05),
+        TestClient(app) as client,
+    ):
+        response = client.get("/resume")
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+def _contents(records: list[dict[str, Any]]) -> list[str]:
+    return [record["content"] for record in records if "content" in record]
+
+
+def test_resume_ends_with_the_flush_that_follows_the_release_of_the_chat() -> None:
+    """A turn releases its chat before its final flush, so a reader that sees
+    the chat idle keeps reading until the buffer is done: the stop packet of
+    the final flush, after an empty read, is not lost."""
+
+    def final_flush(writer: StreamBufferWriter, reads: int) -> None:
+        if reads == 2:
+            writer.append_line('{"content":"stop"}\n')
+            writer.mark_done()
+
+    assert _contents(_resume_after_release(final_flush)) == ["card", "stop"]
+
+
+def test_resume_ends_after_the_grace_when_the_writer_never_finishes() -> None:
+    """A writer that released the chat and never marks the buffer done died:
+    the stream ends with what the buffer holds, and no stop packet, after the
+    grace. Heartbeats keep the connection alive during the grace."""
+    started = time.monotonic()
+    records = _resume_after_release(lambda _writer, _reads: None)
+    assert time.monotonic() - started >= 0.2
+    assert _contents(records) == ["card"]
+    assert any(
+        record.get("obj", {}).get("type") == "chat_heartbeat" for record in records
+    )

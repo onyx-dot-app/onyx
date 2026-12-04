@@ -1,16 +1,28 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, cast
 
 import pytest
 import requests
 
-import onyx.tools.tool_implementations.web_search.clients.firecrawl_client as firecrawl_module
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.security import models as security_models
 from onyx.tools.tool_implementations.web_search.clients.firecrawl_client import (
     FIRECRAWL_SEARCH_URL,
     FirecrawlSearchClient,
 )
+
+
+def _patch_session_post(
+    monkeypatch: pytest.MonkeyPatch, post: Callable[..., Any]
+) -> None:
+    """Stand in for the POST of the client's SSRF-guarded session."""
+    monkeypatch.setattr(
+        requests.Session,
+        "post",
+        lambda _session, *args, **kwargs: post(*args, **kwargs),
+    )
 
 
 class DummyResponse:
@@ -68,7 +80,7 @@ def test_search_maps_firecrawl_response(monkeypatch: pytest.MonkeyPatch) -> None
             },
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     results = client.search("onyx")
 
@@ -101,7 +113,7 @@ def test_search_sends_expected_request(monkeypatch: pytest.MonkeyPatch) -> None:
             status_code=200, payload={"success": True, "data": {"web": []}}
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     client.search("onyx")
 
@@ -128,7 +140,7 @@ def test_search_omits_unset_optional_params(monkeypatch: pytest.MonkeyPatch) -> 
             status_code=200, payload={"success": True, "data": {"web": []}}
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     client.search("onyx")
 
@@ -148,7 +160,7 @@ def test_search_uses_custom_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
             status_code=200, payload={"success": True, "data": {"web": []}}
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     client.search("onyx")
 
@@ -171,7 +183,7 @@ def test_search_raises_descriptive_error_on_http_failure(
             payload={"success": False, "error": "Unauthorized: Invalid token"},
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     with pytest.raises(ValueError, match="status 401.*Invalid token"):
         client.search("onyx")
@@ -191,7 +203,7 @@ def test_search_does_not_retry_non_retryable_http_errors(
             payload={"success": False, "error": "Payment Required"},
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     with pytest.raises(ValueError, match="status 402"):
         client.search("onyx")
@@ -213,7 +225,7 @@ def test_search_retries_rate_limit_then_fails(
             payload={"success": False, "error": "Rate limit exceeded"},
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     with pytest.raises(ValueError, match="status 429"):
         client.search("onyx")
@@ -240,7 +252,7 @@ def test_search_retries_transient_request_errors(
             },
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     results = client.search("onyx")
 
@@ -261,7 +273,7 @@ def test_search_retries_non_json_body_then_fails(
         # payload=None makes DummyResponse.json() raise, like a proxy HTML page.
         return DummyResponse(status_code=200, payload=None, text="<html>502</html>")
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     with pytest.raises(ValueError, match="non-JSON"):
         client.search("onyx")
@@ -278,7 +290,7 @@ def test_search_rejects_malformed_web_section(
             status_code=200, payload={"success": True, "data": {"web": 42}}
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     with pytest.raises(ValueError, match="data.web"):
         client.search("onyx")
@@ -294,7 +306,7 @@ def test_search_returns_empty_when_web_section_missing(
             status_code=200, payload={"success": True, "data": {"news": []}}
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     assert client.search("onyx") == []
 
@@ -317,7 +329,7 @@ def test_search_raises_on_success_false_body(
             payload={"success": False, "error": "Search backend unavailable"},
         )
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
 
     with pytest.raises(ValueError, match="Search backend unavailable"):
         client.search("onyx")
@@ -413,21 +425,13 @@ def test_test_connection_propagates_unexpected_errors(
 def test_search_blocks_private_base_url_on_cloud(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(firecrawl_module, "MULTI_TENANT", True)
-    post_calls: list[str] = []
-    monkeypatch.setattr(
-        firecrawl_module.requests,
-        "post",
-        lambda url, **_kwargs: post_calls.append(url),
-    )
+    monkeypatch.setattr(security_models, "MULTI_TENANT", True)
     client = FirecrawlSearchClient(
         api_key="fc-key", base_url="http://169.254.169.254/v2/search"
     )
 
     with pytest.raises(ValueError, match="base_url is not allowed"):
         client.search("onyx")
-
-    assert post_calls == []
 
 
 def test_country_rejects_non_ascii_letters() -> None:
@@ -447,7 +451,7 @@ def test_search_rejects_redirect_without_following(
         response.headers["Location"] = "http://169.254.169.254/latest"
         return response
 
-    monkeypatch.setattr(firecrawl_module.requests, "post", _mock_post)
+    _patch_session_post(monkeypatch, _mock_post)
     client = FirecrawlSearchClient(api_key="fc-key")
 
     with pytest.raises(ValueError, match="returned a redirect"):

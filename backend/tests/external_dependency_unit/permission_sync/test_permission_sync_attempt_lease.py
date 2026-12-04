@@ -19,7 +19,6 @@ from ee.onyx.db.external_perm import (
     remove_stale_external_groups,
     upsert_external_groups,
 )
-from onyx.background.celery.tasks.shared.lease_heartbeat import LeaseHeartbeat
 from onyx.configs.constants import DocumentSource
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import PermissionSyncStatus
@@ -44,6 +43,7 @@ from onyx.db.permission_sync_attempt import (
     renew_doc_permission_sync_attempt_lease,
     renew_external_group_sync_attempt_lease,
 )
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from tests.external_dependency_unit.permission_sync.conftest import (
     create_test_connector_credential_pair,
 )
