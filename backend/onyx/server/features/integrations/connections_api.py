@@ -7,6 +7,7 @@ from onyx.auth.permissions import require_permission, token_allows
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
+from onyx.integrations.connection_models import OAuthProviderError
 from onyx.integrations.connections import check_connection_mode
 from onyx.integrations.oauth import (
     IntegrationOAuthCallbackResult,
@@ -53,11 +54,18 @@ def oauth_callback(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> IntegrationOAuthCallbackResult:
-    result = complete_integration_oauth(
+    return complete_integration_oauth(
         request.code,
         request.state,
         user,
         db_session,
+        iss=request.iss,
+        provider_error=(
+            OAuthProviderError(
+                error=request.error, error_description=request.error_description
+            )
+            if request.error
+            else None
+        ),
         token_may_manage=token_allows(http_request, Permission.MANAGE_ACTIONS),
     )
-    return result

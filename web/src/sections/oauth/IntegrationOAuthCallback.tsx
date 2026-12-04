@@ -39,26 +39,26 @@ function IntegrationOAuthCallbackContent() {
     const attempt = searchParams.get("state");
     const providerError = searchParams.get("error");
 
-    if (providerError) {
-      const description =
-        searchParams.get("error_description") || t("cancelled");
-      if (
-        attempt &&
-        reportOAuthCallback(attempt, false, undefined, {
-          title: t("errorTitle"),
-          description,
-        })
-      )
-        return;
-      setState({ phase: "error", description });
+    // Without the attempt, the backend cannot check who sent a provider
+    // error, so its text is not shown.
+    if (providerError && !attempt) {
+      setState({ phase: "error", description: t("cancelled") });
       return;
     }
-    if (!code || !attempt) {
+    if (!attempt || (!code && !providerError)) {
       setState({ phase: "error", description: t("invalidLink") });
       return;
     }
 
-    completeIntegrationOAuth(code, attempt).then(
+    completeIntegrationOAuth({
+      state: attempt,
+      code: providerError ? null : code,
+      iss: searchParams.get("iss"),
+      error: providerError,
+      error_description: providerError
+        ? searchParams.get("error_description")
+        : null,
+    }).then(
       (result) => {
         const redirectPath =
           validateInternalRedirect(result.return_path) ?? FALLBACK_PATH;

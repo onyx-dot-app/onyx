@@ -1,10 +1,17 @@
+import ipaddress
+from urllib.parse import urlparse
+
 from fastapi import APIRouter, Response
 from mcp.client.auth.utils import is_valid_client_metadata_url
+from mcp.shared.auth import OAuthClientMetadata
 from pydantic import AnyUrl
 
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.constants import ONYX_DEFAULT_APPLICATION_NAME, PUBLIC_API_TAGS
-from onyx.server.features.mcp.models import MCPOAuthClientMetadataDocument
+from onyx.server.features.mcp.models import (
+    MCPOAuthApplicationType,
+    MCPOAuthClientMetadataDocument,
+)
 
 MCP_OAUTH_CALLBACK_PATH = "/mcp/oauth/callback"
 MCP_OAUTH_CLIENT_METADATA_ROUTE = "/oauth/client-metadata"
@@ -21,6 +28,24 @@ router = APIRouter()
 
 def mcp_oauth_redirect_uri() -> str:
     return f"{WEB_DOMAIN.rstrip('/')}{MCP_OAUTH_CALLBACK_PATH}"
+
+
+def mcp_oauth_application_type(redirect_uri: str) -> MCPOAuthApplicationType:
+    """OIDC registration lets only a native client use a localhost redirect."""
+    host = (urlparse(redirect_uri).hostname or "").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return "native"
+    try:
+        return "native" if ipaddress.ip_address(host).is_loopback else "web"
+    except ValueError:
+        return "web"
+
+
+class MCPOAuthClientRegistrationMetadata(OAuthClientMetadata):
+    """The SDK's registration metadata plus the OIDC ``application_type``,
+    which the MCP spec requires in dynamic client registration."""
+
+    application_type: MCPOAuthApplicationType
 
 
 def mcp_oauth_client_metadata_url() -> str:
@@ -52,6 +77,7 @@ def build_mcp_oauth_client_metadata() -> MCPOAuthClientMetadataDocument:
         grant_types=[AUTHORIZATION_CODE_GRANT, REFRESH_TOKEN_GRANT],
         response_types=[CODE_RESPONSE_TYPE],
         token_endpoint_auth_method=PUBLIC_CLIENT_AUTH_METHOD,
+        application_type=mcp_oauth_application_type(mcp_oauth_redirect_uri()),
     )
 
 

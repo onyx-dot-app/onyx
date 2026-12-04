@@ -149,6 +149,46 @@ repeats the check at connect time and fails with `client_metadata_rejected`. The
 setup page then turns CIMD off and retries with DCR. The redirect URI and the
 metadata URL both come from the backend `WEB_DOMAIN`. If `WEB_DOMAIN` does not
 match the origin that users open, the provider rejects the callback.
+Dynamic registration sends `application_type`: `native` when the redirect host
+is loopback (a localhost `WEB_DOMAIN`), else `web`
+(`server/features/mcp/client_metadata.py:mcp_oauth_application_type`). The
+CIMD document carries it too.
+
+**Issuer binding.** A registration belongs to one authorization server
+issuer. The SDK stamps new registrations and drops a stored client whose issuer
+is not the server that protected resource metadata names. An unstamped stored
+client (an old DCR registration, or a client the admin entered, in
+`DISCOVERY` mode) gets the issuer of the stored metadata of the last sign-in
+(`server/features/mcp/oauth.py:IntegrationTokenStorage._client_information_of`).
+CIMD clients are portable and get no stamp. `IntegrationTokenStorage.set_client_info`
+then tells the cases apart: a new client with the same issuer is a concurrent
+registration (`MCPClientRegistrationConflict`, the start retries once). A new
+issuer, or an unstamped new client after a stamped one, replaces the
+registration, drops the stored metadata and sets every connection to Needs
+reconnect. Only a sign-in start does this (`replace_client_on_issuer_change`);
+a tool call gets the conflict and changes nothing. An entered client is never
+replaced: the provider stops when the SDK drops it, before any registration
+(`OnyxOAuthClientProvider._check_entered_client_kept`,
+`MCPEnteredClientIssuerChanged`, `oauth_error: issuer_changed`). The client
+fingerprint leaves out `issuer`, so a stamp added during a pending sign-in
+does not fail its callback.
+
+**Callback issuer check (RFC 9207).** `OnyxOAuthClientProvider` reads the
+issuer string and `authorization_response_iss_parameter_supported` from the
+metadata response before the SDK parses it (`_record_metadata_issuer`), and the
+attempt stores them (`IntegrationMCPAttempt.issuer`). The callback compares a
+present `iss` exactly and rejects a missing one when the server advertises it
+(`integrations/oauth.py:_check_response_issuer`), before the token exchange or
+any display of a provider error. A rejected response still uses up the
+attempt. Entered endpoints, presets and manual clients have no recorded issuer
+and skip the check. A discovery start whose metadata came from storage, not
+from this flow, fails with `discovery_failed`, so every discovery attempt has
+an issuer. The callback also rejects an attempt whose issuer is not the issuer
+of the stored client (a sign-in left pending at an old server), before the
+exchange and again under the row lock (`client_issuer_unchanged`). CIMD clients
+are exempt. `set_client_info` gives a conflict when the stored client is not the
+one this flow loaded, so a late registration does not replace a newer client.
+Provider error text is cut to one line before it is shown or logged.
 
 **Integration connections.** `backend/onyx/integrations/connections.py` makes,
 stores, refreshes and applies the credentials of every integration (MCP server,

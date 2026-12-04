@@ -26,6 +26,7 @@ from onyx.oauth.models import (
 )
 from onyx.server.features.mcp.models import (
     DENYLISTED_MCP_HEADERS,
+    MCPAuthorizationServerIssuer,
     MCPOAuthKeys,
     merge_mcp_headers,
 )
@@ -38,6 +39,7 @@ logger = setup_logger()
 SIGN_IN_SETTINGS_CHANGED_REASON = "Your admin changed the sign-in settings"
 SIGN_IN_REJECTED_REASON = "The service no longer accepts this sign-in. Reconnect."
 SIGN_IN_EXPIRED_REASON = "The sign-in expired and cannot be renewed. Reconnect."
+SIGN_IN_SERVER_CHANGED_REASON = "The service moved to a new sign-in server. Reconnect."
 
 # Keys of integration_oauth_client.registration.
 OAUTH_CLIENT_INFO_KEY = "client_info"
@@ -454,6 +456,8 @@ class IntegrationMCPAttempt(BaseModel):
     protocol_version: str | None = None
     scope: str | None = None
     resource: AnyUrl | None = None
+    # The callback checks ``iss`` against it before the token exchange.
+    issuer: MCPAuthorizationServerIssuer | None = None
 
 
 class IntegrationOAuthAttemptPayload(BaseModel):
@@ -465,6 +469,15 @@ class IntegrationOAuthAttemptPayload(BaseModel):
     code_verifier: PKCECodeVerifier | None = None
     return_path: SafeOAuthReturnPath | None = None
     mcp: IntegrationMCPAttempt | None = None
+
+
+class OAuthProviderError(BaseModel):
+    """The error of an authorization response (RFC 6749 section 4.1.2.1)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    error: str
+    error_description: str | None = None
 
 
 class IntegrationOAuthCallbackResult(BaseModel):
