@@ -1309,12 +1309,20 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     an MCP tool's whole CallToolResult as the server sent it: `content`,
     `structuredContent` and `isError`. A server-reported failure (`isError`)
     returns that result and does not raise; auth and transport failures still
-    raise. The model reads the text in direct tool calls
-    (`tools/tool_implementations/mcp/mcp_tool.py:_tool_result_value`).
+    raise. `structuredContent` can be any JSON value; a null stays and an
+    absent one stays out (`server/features/mcp/models.py:MCPCallResult`).
+    The MCP SDK checks a result against the schema of the negotiated version,
+    which before 2026-07-28 allows only an object. The client's read stream
+    (`server/features/mcp/client.py:_StructuredContentStash`) moves any other
+    value aside for that check, and `MCPCallResult` puts it back.
+    The model reads the typed result view in direct tool calls
+    (`tools/tool_implementations/mcp/results.py:result_view`, see
+    [[mcp-and-custom-tools]]).
     `CustomToolCallSummary.call_result` carries the CallToolResult live, and is
-    not saved or streamed. It leaves out the bytes of image, audio and blob
-    content (`tools/tool_implementations/mcp/mcp_tool.py:_program_call_result`): a program cannot show media to
-    the model. A program parked before a change to these values stops on
+    not saved or streamed; `tool_result` and `files` keep what the chat shows.
+    It leaves out the bytes of image, audio and blob content
+    (`tools/tool_implementations/mcp/results.py:program_call_result`): a
+    program cannot show media to the model. A program parked before a change to these values stops on
     resume (`tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`, Monty version plus
     `_HOST_INTERFACE_VERSION`); bump that number with such a change. The stub types an MCP function as `CallToolResult`,
     or as its own copy whose `structuredContent` takes the type of the

@@ -287,6 +287,7 @@ class McpServerKindHandler(IntegrationKindHandler):
                 oauth_server=oauth_server,
                 additional_headers=ctx.mcp_headers,
                 approval=ctx.approval_for(action.key),
+                chat_session_id=ctx.chat_session_id,
             )
             for action in actions
         ]

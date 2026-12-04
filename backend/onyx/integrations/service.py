@@ -2046,7 +2046,9 @@ def refresh_actions__no_commit(
 def refresh_mcp_actions_in_background(integration_id: int, user_id: UUID) -> None:
     """Load the server's tools again in a thread, at most once each
     MCP_ACTIONS_REFRESH_INTERVAL_S, so a tool change on the server reaches
-    chat without an admin refresh. The refresh updates actions and removes
+    chat without an admin refresh. Onyx opens a session for each request, so
+    a server cannot send ``list_changed``; this timer is the bound instead.
+    The refresh updates actions and removes
     none: the user's credential can show fewer tools than the server has,
     and a removal deletes the action's policies. It adds new actions only
     for a server with one shared connection or none: on a server where each

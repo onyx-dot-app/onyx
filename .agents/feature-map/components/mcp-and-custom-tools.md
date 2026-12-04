@@ -549,9 +549,8 @@ opens an SDK `Client` with `mode="auto"`. It sends `server/discover`
 older) when the server does not answer it. Client functions get the
 negotiated `ClientSession` and must not call `initialize()`. Read the server
 name and instructions from `session.server_info` and `session.instructions`;
-a 2026-07-28 server can leave out its name. Discovery follows the
-tool list cursor to the last page (`_list_tool_pages`); more than 100 pages
-is an error, so a partial list never replaces the stored actions. A 2026-07-28
+a 2026-07-28 server can leave out its name. Discovery reads every
+page of the tool list (`_list_all_tools`). A 2026-07-28
 tool can mirror an argument in an `Mcp-Param-*` header; the session learns
 that from a listing, so `_call_mcp_tool` lists the tools and retries once
 when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
@@ -755,7 +754,13 @@ default agent, is Blocked.
    MCP integration that gave the turn tools, or that has no actions yet. A cache key
    (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
    allows one refresh for each integration in that time, in a thread, with
-   the chatting user's credential. A 2026-07-28 server can send a `ttlMs`
+   the chatting user's credential. The server rejects a call of a tool that
+   the caller's credential does not list. Discovery
+   (`server/features/mcp/client.py:_list_all_tools`) reads every page of the
+   tool list, at most `MAX_TOOL_LIST_PAGES`. Only an absent `nextCursor` ends
+   it: a cursor is opaque, and `""` is one. A failed page, a repeated cursor
+   or too many pages raises, so no sync runs on a partial list.
+   A 2026-07-28 server can send a `ttlMs`
    cache hint on its tool list; a public hint longer than the hour holds the
    key that long, up to a day (`_refresh_mcp_actions`). A private hint, or a
    shorter one, changes nothing. The key holds a token of the refresh that
@@ -827,10 +832,32 @@ default agent, is Blocked.
     `ToolResult`.** `tools/tool_implementations/mcp/mcp_tool.py:MCPTool._run`
     preserves `CallToolResult.isError` as a failed result without marking
     credentials for reauthentication. A code mode program gets that
-    CallToolResult and does not raise (see [[code-execution]]). Text content takes precedence; a result
-    with only `structuredContent` is JSON-encoded, then parsed for the model.
-    `server/features/mcp/client.py:process_mcp_result` uses image/audio omission
-    notices only when neither readable content nor structured content exists.
+    CallToolResult and does not raise (see [[code-execution]]). One typed
+    view (`tools/tool_implementations/mcp/results.py:result_view`) is what the
+    model reads, what `tool_result` saves and what the chat renders after a
+    reload: `{"tool_result": text}`, or `{"structured_content": value}` with
+    `"text"` only when the text says more than the value. A text block that
+    is the value's JSON, or the text of a `{"result": value}` wrapper, is
+    left out. Image, audio and blob blocks become chat files
+    (`file_store/utils.py:save_chat_output_file`, stamped with the chat
+    session, so only the chat's readers open them); `"media"` tells the model
+    which file each became, and `CustomToolCallSummary.files` lists them.
+    The tool already ran, so a media problem never fails the call: a file
+    store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
+    or more than `MAX_MCP_RESULT_FILES` files
+    omits the file with a note. Result `_meta` stays out of the model's
+    context. A successful result is checked against the saved `output_schema`
+    (`tools/tool_implementations/mcp/results.py:output_schema_error`): no
+    catalog fetch, `$ref` resolves only inside the schema, and a schema that
+    is too large, self-referencing or invalid is not checked. Nor is a
+    schema with `pattern` or `patternProperties` anywhere: Python `re` has no
+    time limit, and treating only those keywords as passed would change
+    `oneOf`, `not` and `if`. No format checker is passed, so `format` is an
+    annotation. A hard chat delete deletes the media files through the saved
+    tool calls that list them (`db/chat.py:_tool_result_file_ids`). A mismatch, or
+    no structured content for a tool with a schema, is an error result that
+    keeps the view under `"result"`; a code mode program gets `isError: true`
+    with the message as its first content block.
     Transport exceptions report an auth error for a 401,
     `MCPReauthenticationRequired`, or auth words in the message.
     `tools/tool_implementations/api_app/rest_tool.py:ApiTool._run` returns a

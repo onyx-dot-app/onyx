@@ -105,11 +105,11 @@ def _script(
     )
 
 
-def _result(mock_llm: MockLLMScript, nonce: str) -> dict[str, Any]:
+def _result(mock_llm: MockLLMScript, nonce: str) -> str:
     """The call's result that the model read last."""
     result = mock_llm.requests_in(nonce)[-1].tool_result(CALL_ID)
     assert result is not None
-    return json.loads(result)
+    return result
 
 
 def _packets(response: httpx2.Response) -> Iterator[PacketObj]:
@@ -245,9 +245,9 @@ def test_a_form_waits_for_valid_values_and_continues_the_call(
         assert continuation is not None
         continued = _follow(http, chat_session_id, continuation)
         assert _stops(continued)[-1] == "finished"
-    assert _result(mock_llm, nonce) == {
-        "tool_result": "Booked Nopa for 2 on 2026-12-24 (outdoor seating)."
-    }
+    assert "Booked Nopa for 2 on 2026-12-24 (outdoor seating)." in _result(
+        mock_llm, nonce
+    )
 
 
 @pytest.mark.parametrize("label", ["Decline", "Cancel"])
@@ -267,9 +267,9 @@ def test_a_declined_or_cancelled_form_reaches_the_server(
         answered = _answer(http, asked, _card(BOOKING_KEY, label))
         answered.raise_for_status()
         _follow(http, chat_session_id, answered.json()["continuation"])
-    assert _result(mock_llm, nonce) == {
-        "tool_result": f"The user chose {label.lower()}; nothing was booked."
-    }
+    assert f"The user chose {label.lower()}; nothing was booked." in _result(
+        mock_llm, nonce
+    )
 
 
 def test_a_link_request_shows_its_destination(
@@ -298,7 +298,7 @@ def test_a_link_request_shows_its_destination(
         answered = _answer(http, asked, _card(question.id, "Accept"))
         answered.raise_for_status()
         _follow(http, chat_session_id, answered.json()["continuation"])
-    assert _result(mock_llm, nonce) == {"tool_result": "Billing link answer: accept."}
+    assert "Billing link answer: accept." in _result(mock_llm, nonce)
 
 
 def test_a_typed_message_cancels_the_form_and_reaches_the_model(
@@ -344,7 +344,7 @@ def test_a_call_that_asks_again_waits_again(
             answered.raise_for_status()
             packets = _follow(http, chat_session_id, answered.json()["continuation"])
         assert _stops(packets)[-1] == "finished"
-    assert _result(mock_llm, nonce) == {"tool_result": "Trip planned: Oslo;3;"}
+    assert "Trip planned: Oslo;3;" in _result(mock_llm, nonce)
 
 
 def test_a_stop_while_the_form_waits_cancels_it(
@@ -376,9 +376,7 @@ def test_a_stop_while_the_form_waits_cancels_it(
         _follow(http, chat_session_id, answered.json()["continuation"])
         assert _answer(http, asked, body).status_code == 200
         assert _answer(http, asked, _card(BOOKING_KEY, "Cancel")).status_code == 409
-    assert _result(mock_llm, nonce) == {
-        "tool_result": "The user chose decline; nothing was booked."
-    }
+    assert "The user chose decline; nothing was booked." in _result(mock_llm, nonce)
 
 
 def test_progress_shows_on_the_running_call(
@@ -418,7 +416,7 @@ def test_progress_shows_on_the_running_call(
         for index, packet in enumerate(packets)
         if isinstance(packet, CustomToolProgress)
     )
-    assert _result(mock_llm, nonce) == {"tool_result": "Counted to 3."}
+    assert "Counted to 3." in _result(mock_llm, nonce)
 
 
 def test_a_programs_call_is_not_offered_input(

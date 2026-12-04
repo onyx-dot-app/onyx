@@ -5,11 +5,11 @@ This module provides a proper MCP client that follows the JSON-RPC 2.0 specifica
 and handles connection initialization, session management, and protocol communication.
 """
 
-import json
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from enum import Enum
-from typing import Any, Dict, TypeVar
+from types import TracebackType
+from typing import Annotated, Any, Dict, Literal, Self, TypeVar
 
 import anyio
 from httpx2 import (
@@ -22,35 +22,34 @@ from httpx2 import (
 )
 from mcp import Client, ClientSession
 from mcp.client._input_required import DEFAULT_INPUT_REQUIRED_MAX_ROUNDS
-from mcp.client._transport import TransportStreams
+from mcp.client._transport import ReadStream, TransportStreams
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.session import ClientRequestContext
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import McpHttpClientFactory
 from mcp.shared.exceptions import MCPError
+from mcp.shared.message import SessionMessage
 from mcp.types import (
     HEADER_MISMATCH,
     INVALID_REQUEST,
     REQUEST_TIMEOUT,
-    AudioContent,
-    CallToolResult,
+    CallToolRequest,
+    CallToolRequestParams,
     ClientCapabilities,
     ElicitRequest,
     ElicitRequestParams,
     ElicitResult,
     ErrorData,
-    ImageContent,
     Implementation,
     InputRequiredResult,
     InputResponses,
-    ListResourcesResult,
+    JSONRPCResponse,
     ListToolsResult,
     PaginatedRequestParams,
-    TextResourceContents,
 )
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
-from pydantic import BaseModel
+from pydantic import BaseModel, Discriminator, Tag, TypeAdapter
 
 from onyx import __version__
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
@@ -60,8 +59,10 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.server.features.mcp.models import (
     REMOTE_MCP_TRANSPORTS,
+    STASHED_STRUCTURED_CONTENT_KEY,
     UNSUPPORTED_TRANSPORT_MESSAGE,
     MCPCallProgress,
+    MCPCallResult,
     MCPElicitation,
     MCPInputRequired,
     MCPToolListing,
@@ -80,9 +81,6 @@ T = TypeVar("T", covariant=True)
 
 MCPClientFunction = Callable[[ClientSession], Coroutine[Any, Any, T]]
 
-# A server that never ends its tool list cannot hang a call.
-_MAX_TOOL_PAGES = 100
-
 ONYX_MCP_CLIENT_INFO = Implementation(name="onyx", version=__version__)
 
 
@@ -92,16 +90,6 @@ class MCPMessageType(str, Enum):
     REQUEST = "request"
     RESPONSE = "response"
     NOTIFICATION = "notification"
-
-
-class ContentBlockTypes(str, Enum):
-    """MCP content block types"""  # Unfortunstely these aren't exposed by the mcp library
-
-    TEXT = "text"
-    IMAGE = "image"
-    AUDIO = "audio"
-    RESOURCE = "resource"
-    RESOURCE_LINK = "resource_link"
 
 
 class MCPMessage(BaseModel):
@@ -134,6 +122,51 @@ class MCPMessage(BaseModel):
             msg["error"] = self.error
 
         return msg
+
+
+class _StructuredContentStash(ReadStream[SessionMessage | Exception]):
+    """The transport's read stream, with a ``structuredContent`` that is not
+    an object moved aside. The SDK checks a result against the schema of the
+    negotiated version, and before 2026-07-28 that schema allows only an
+    object. Onyx accepts any JSON value; ``MCPCallResult`` restores it."""
+
+    def __init__(self, inner: ReadStream[SessionMessage | Exception]) -> None:
+        self._inner = inner
+
+    @staticmethod
+    def _stash(item: SessionMessage | Exception) -> SessionMessage | Exception:
+        if isinstance(item, SessionMessage) and isinstance(
+            item.message, JSONRPCResponse
+        ):
+            result = item.message.result
+            value = result.get("structuredContent")
+            if value is not None and not isinstance(value, dict):
+                result[STASHED_STRUCTURED_CONTENT_KEY] = result.pop("structuredContent")
+        return item
+
+    async def receive(self) -> SessionMessage | Exception:
+        return self._stash(await self._inner.receive())
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+    def __aiter__(self) -> "_StructuredContentStash":
+        return self
+
+    async def __anext__(self) -> SessionMessage | Exception:
+        return self._stash(await self._inner.__anext__())
+
+    async def __aenter__(self) -> Self:
+        await self._inner.__aenter__()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
+        return await self._inner.__aexit__(exc_type, exc_val, exc_tb)
 
 
 async def _no_pushed_elicitation(
@@ -209,6 +242,11 @@ def _create_mcp_client_function_runner(
 
     @asynccontextmanager
     async def open_transport() -> AsyncIterator[TransportStreams]:
+        async with open_sdk_transport() as (read, write):
+            yield _StructuredContentStash(read), write
+
+    @asynccontextmanager
+    async def open_sdk_transport() -> AsyncIterator[TransportStreams]:
         if transport == MCPTransport.STREAMABLE_HTTP:
             async with (
                 tracked_client_factory(headers=auth_headers, auth=auth) as http_client,
@@ -411,56 +449,28 @@ async def call_mcp_client_function_async(
     return await run_client_function()
 
 
-def process_mcp_result(call_tool_result: CallToolResult) -> str:
-    """Flatten MCP CallToolResult->text (prefers text content blocks)."""
-    parts = []
-    media_notices: list[str] = []
-    for content_block in call_tool_result.content:
-        if content_block.type == ContentBlockTypes.TEXT.value:
-            parts.append(content_block.text or "")
-        if content_block.type == ContentBlockTypes.RESOURCE.value:
-            if isinstance(
-                content_block.resource,
-                TextResourceContents,
-            ):
-                parts.append(content_block.resource.text or "")
-            # TODO: handle blob resource content
-        if content_block.type == ContentBlockTypes.RESOURCE_LINK.value:
-            parts.append(
-                f"link: {content_block.uri} title: {content_block.title} description: {content_block.description}"
-            )
-        if isinstance(content_block, ImageContent | AudioContent):
-            media_notices.append(
-                f"[{content_block.type} omitted: {content_block.mime_type}]"
-            )
-
-    text = "\n\n".join(p for p in parts if p)
-    if text:
-        return text
-    if call_tool_result.structured_content is not None:
-        return json.dumps(call_tool_result.structured_content)
-    return "\n\n".join(media_notices)
-
-
-async def _list_tool_pages(session: ClientSession) -> list[ListToolsResult]:
-    """Every page of tools/list."""
-    pages: list[ListToolsResult] = []
-    cursor: str | None = None
-    for _ in range(_MAX_TOOL_PAGES):
-        page = await session.list_tools(
-            params=PaginatedRequestParams(cursor=cursor) if cursor else None
-        )
-        pages.append(page)
-        cursor = page.next_cursor
-        if not cursor:
-            return pages
-    # A partial list must not replace the stored actions.
-    raise RuntimeError(f"The MCP server listed more than {_MAX_TOOL_PAGES} tool pages")
-
-
 # A server that answers only with request state is asked again after these
 # waits, as the SDK does (mcp.client._input_required).
 _STATE_ONLY_BACKOFF_SECONDS = (0.05, 0.1, 0.2, 0.25)
+
+
+def _tool_call_kind(value: Any) -> Literal["input", "result"]:
+    """An InputRequiredResult says so in resultType; any other answer,
+    including one from a server before 2026-07-28, is the call's result."""
+    return (
+        "input"
+        if isinstance(value, dict) and value.get("resultType") == "input_required"
+        else "result"
+    )
+
+
+_TOOL_CALL_ANSWER: TypeAdapter[MCPCallResult | InputRequiredResult] = TypeAdapter(
+    Annotated[
+        Annotated[MCPCallResult, Tag("result")]
+        | Annotated[InputRequiredResult, Tag("input")],
+        Discriminator(_tool_call_kind),
+    ]
+)
 
 
 def _input_required(
@@ -489,7 +499,7 @@ def _call_mcp_tool(
     input_responses: dict[str, ElicitResult] | None,
     request_state: str | None,
     on_progress: Callable[[MCPCallProgress], None] | None,
-) -> MCPClientFunction[CallToolResult | MCPInputRequired]:
+) -> MCPClientFunction[MCPCallResult | MCPInputRequired]:
     async def progress(
         progress: float, total: float | None, message: str | None
     ) -> None:
@@ -498,43 +508,47 @@ def _call_mcp_tool(
                 MCPCallProgress(progress=progress, total=total, message=message)
             )
 
+    async def send(
+        session: ClientSession, request: CallToolRequest
+    ) -> MCPCallResult | InputRequiredResult:
+        return await session.send_request(
+            request,
+            _TOOL_CALL_ANSWER,
+            progress_callback=progress if on_progress is not None else None,
+        )
+
     async def call(
         session: ClientSession,
-        responses: InputResponses | None,
+        responses: dict[str, ElicitResult] | None,
         state: str | None,
-    ) -> CallToolResult | InputRequiredResult:
-        result = await session.call_tool(
-            tool_name,
-            arguments,
-            progress_callback=progress if on_progress is not None else None,
-            input_responses=responses,
-            request_state=state,
-            allow_input_required=True,
+    ) -> MCPCallResult | InputRequiredResult:
+        # Not `session.call_tool`: its output check fetches tools/list for a
+        # tool that this session did not list (python-sdk#3513), and Onyx
+        # checks the saved output schema itself.
+        sent: InputResponses | None = dict(responses) if responses is not None else None
+        request = CallToolRequest(
+            params=CallToolRequestParams(
+                name=tool_name,
+                arguments=arguments,
+                input_responses=sent,
+                request_state=state,
+            )
         )
-        if not isinstance(result, CallToolResult | InputRequiredResult):
-            raise RuntimeError(f"Bug: tools/call returned {type(result).__name__}")
-        return result
+        try:
+            return await send(session, request)
+        except MCPError as error:
+            if error.code != HEADER_MISMATCH:
+                raise
+            # A 2026-07-28 tool can mirror arguments in Mcp-Param-* headers.
+            # The session learns them from tools/list, as the SDK Client does.
+            await _list_all_tools(session)
+            return await send(session, request)
 
-    async def call_tool(session: ClientSession) -> CallToolResult | MCPInputRequired:
-        # python-sdk#3513: an unknown tool makes call_tool fetch tools/list to
-        # validate output. Onyx does not rely on that validation, so skip it.
-        session._tool_output_schemas[tool_name] = None
-        responses: InputResponses | None = (
-            dict(input_responses) if input_responses is not None else None
-        )
-        state = request_state
+    async def call_tool(session: ClientSession) -> MCPCallResult | MCPInputRequired:
+        responses, state = input_responses, request_state
         for round_index in range(DEFAULT_INPUT_REQUIRED_MAX_ROUNDS):
-            try:
-                result = await call(session, responses, state)
-            except MCPError as error:
-                if error.code != HEADER_MISMATCH:
-                    raise
-                # A 2026-07-28 tool can mirror arguments in Mcp-Param-* headers.
-                # The session learns them from tools/list, as the SDK Client does.
-                await _list_tool_pages(session)
-                session._tool_output_schemas[tool_name] = None
-                result = await call(session, responses, state)
-            if isinstance(result, CallToolResult):
+            result = await call(session, responses, state)
+            if isinstance(result, MCPCallResult):
                 return result
             if result.input_requests:
                 return _input_required(result, offer_elicitation)
@@ -566,7 +580,7 @@ def call_mcp_tool(
     input_responses: dict[str, ElicitResult] | None = None,
     request_state: str | None = None,
     on_progress: Callable[[MCPCallProgress], None] | None = None,
-) -> CallToolResult | MCPInputRequired:
+) -> MCPCallResult | MCPInputRequired:
     """Call a tool until it completes, the server asks the user for input,
     or the caller cancels the request. `offer_elicitation` offers elicitation
     to a 2026-07-28 server; the call then can return the input that the
@@ -616,13 +630,47 @@ async def connect_mcp_client(
 MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
 
 
+# A server that pages its tool list longer than this is broken or hostile.
+MAX_TOOL_LIST_PAGES = 100
+
+
+class MCPToolListIncomplete(Exception):
+    """The server's tool list could not be read to its end."""
+
+
+async def _list_all_tools(session: ClientSession) -> list[ListToolsResult]:
+    """Every page of ``tools/list``. Raises instead of returning a partial
+    list, because a sync deletes the saved tools that the list leaves out."""
+    pages: list[ListToolsResult] = []
+    cursor: str | None = None
+    seen_cursors: set[str] = set()
+    for _ in range(MAX_TOOL_LIST_PAGES):
+        page = await session.list_tools(
+            params=PaginatedRequestParams(cursor=cursor) if cursor is not None else None
+        )
+        pages.append(page)
+        # Only an absent cursor ends the list: a cursor is opaque, and "" is
+        # one.
+        cursor = page.next_cursor
+        if cursor is None:
+            return pages
+        if cursor in seen_cursors:
+            raise MCPToolListIncomplete(
+                f"The server repeated the tool list cursor {cursor!r}."
+            )
+        seen_cursors.add(cursor)
+    raise MCPToolListIncomplete(
+        f"The server's tool list has more than {MAX_TOOL_LIST_PAGES} pages."
+    )
+
+
 async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
     logger.info(
         "Connected to MCP server %s with protocol %s",
         session.server_info,
         session.protocol_version,
     )
-    pages = await _list_tool_pages(session)
+    pages = await _list_all_tools(session)
     instructions = (session.instructions or "").strip()
     return MCPToolListing(
         tools=[tool for page in pages for tool in page.tools],
@@ -673,26 +721,3 @@ def discover_mcp_tools(
                 "MCP authentication failed (401 Unauthorized). Check your authentication settings and try again.",
             ) from error
         raise
-
-
-async def _discover_mcp_resources(session: ClientSession) -> ListResourcesResult:
-    return await session.list_resources()
-
-
-def discover_mcp_resources_sync(
-    server_url: str,
-    connection_headers: dict[str, str] | None = None,
-    transport: str = "streamable-http",
-    auth: OAuthClientProvider | None = None,
-) -> ListResourcesResult:
-    """
-    Synchronous wrapper for discovering MCP resources.
-    This is for compatibility with the existing codebase.
-    """
-    return _call_mcp_client_function_sync(
-        _discover_mcp_resources,
-        server_url,
-        connection_headers,
-        MCPTransport(transport),
-        auth,
-    )

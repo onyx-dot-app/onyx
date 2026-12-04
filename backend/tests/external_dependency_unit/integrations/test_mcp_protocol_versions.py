@@ -26,7 +26,7 @@ import pytest
 import uvicorn
 from fastmcp import FastMCP
 from mcp import ClientSession
-from mcp.types import CallToolResult, ElicitResult
+from mcp.types import CallToolResult, ElicitResult, TextContent
 from pydantic import Field
 from sqlalchemy.orm import Session
 
@@ -49,9 +49,12 @@ from onyx.server.features.mcp.client import (
     call_mcp_client_function_async,
     call_mcp_tool,
     discover_mcp_tools,
-    process_mcp_result,
 )
-from onyx.server.features.mcp.models import MCPCallProgress, MCPInputRequired
+from onyx.server.features.mcp.models import (
+    MCPCallProgress,
+    MCPCallResult,
+    MCPInputRequired,
+)
 from onyx.server.security.models import SSRFProtectionLevel
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.integration.mock_services.mcp_test_server.elicitation_tools import (
@@ -128,16 +131,6 @@ def _modern_server(cache_scope: str) -> FastMCP:
     return mcp
 
 
-def _completed(result: CallToolResult | MCPInputRequired) -> CallToolResult:
-    assert isinstance(result, CallToolResult), result
-    return result
-
-
-def _waiting(result: CallToolResult | MCPInputRequired) -> MCPInputRequired:
-    assert isinstance(result, MCPInputRequired), result
-    return result
-
-
 @pytest.fixture(scope="module")
 def modern_server_url() -> Generator[str, None, None]:
     yield from _serve_in_process(_modern_server("public"))
@@ -203,6 +196,23 @@ def legacy_server(
         process.wait(timeout=10)
 
 
+def _text(result: CallToolResult | MCPInputRequired) -> str:
+    assert isinstance(result, CallToolResult), result
+    return "".join(
+        block.text for block in result.content if isinstance(block, TextContent)
+    )
+
+
+def _completed(result: MCPCallResult | MCPInputRequired) -> MCPCallResult:
+    assert isinstance(result, MCPCallResult), result
+    return result
+
+
+def _waiting(result: MCPCallResult | MCPInputRequired) -> MCPInputRequired:
+    assert isinstance(result, MCPInputRequired), result
+    return result
+
+
 async def _protocol_version(session: ClientSession) -> str | None:
     return session.protocol_version
 
@@ -227,7 +237,7 @@ def test_a_current_server_speaks_2026_07_28(modern_server_url: str) -> None:
 
     result = _completed(call_mcp_tool(modern_server_url, "hello", {"name": "Ada"}))
     assert not result.is_error
-    assert process_mcp_result(result) == "Hello, Ada!"
+    assert _text(result) == "Hello, Ada!"
 
 
 def test_a_call_sends_the_headers_that_the_tool_declares(
@@ -237,7 +247,7 @@ def test_a_call_sends_the_headers_that_the_tool_declares(
     # client learns the x-mcp-header of `region` only when the server asks.
     result = _completed(call_mcp_tool(modern_server_url, "weather", {"region": "Oslo"}))
     assert not result.is_error
-    assert process_mcp_result(result) == "Sunny in Oslo"
+    assert _text(result) == "Sunny in Oslo"
 
 
 def test_an_older_server_gets_the_initialize_handshake(
@@ -257,7 +267,7 @@ def test_an_older_server_gets_the_initialize_handshake(
         call_mcp_tool(server_url, "hello", {"name": "Ada"}, transport=transport)
     )
     assert not result.is_error
-    assert process_mcp_result(result) == "Hello, Ada!"
+    assert _text(result) == "Hello, Ada!"
 
     # The handshake does not offer elicitation, which only a 2026-07-28 call
     # can wait for.
@@ -268,7 +278,7 @@ def test_an_older_server_gets_the_initialize_handshake(
         transport=transport,
         offer_elicitation=True,
     )
-    assert process_mcp_result(_completed(offered)) == "not offered"
+    assert _text(offered) == "not offered"
 
 
 def test_a_private_cache_hint_does_not_delay_the_refresh(
@@ -377,18 +387,6 @@ def test_a_refresh_does_not_restore_a_hold_that_an_update_ended(
     assert get_cache_backend().get(key) is None
 
 
-def test_a_tool_list_longer_than_the_page_cap_is_an_error(
-    modern_server_url: str,
-) -> None:
-    # The test server has two pages; a partial list must not replace the
-    # stored actions.
-    with (
-        patch("onyx.server.features.mcp.client._MAX_TOOL_PAGES", 1),
-        pytest.raises(RuntimeError),
-    ):
-        discover_mcp_tools(modern_server_url)
-
-
 @pytest.fixture(scope="module")
 def interactive_server_url() -> Generator[str, None, None]:
     mcp = FastMCP("Interactive server")
@@ -402,7 +400,7 @@ def test_a_call_asks_for_input_only_when_offered(
     plain = _completed(
         call_mcp_tool(interactive_server_url, "book_table", {"restaurant": "Nopa"})
     )
-    assert "cannot answer forms" in process_mcp_result(plain)
+    assert "cannot answer forms" in _text(plain)
 
     waiting = _waiting(
         call_mcp_tool(
@@ -454,7 +452,7 @@ def test_the_answer_continues_the_same_call(
             request_state=waiting.request_state,
         )
     )
-    assert process_mcp_result(result) == expected
+    assert _text(result) == expected
 
 
 def test_a_url_request_names_its_link(interactive_server_url: str) -> None:
@@ -473,7 +471,7 @@ def test_a_url_request_names_its_link(interactive_server_url: str) -> None:
         input_responses={BILLING_KEY: ElicitResult(action="accept")},
         request_state=waiting.request_state,
     )
-    assert process_mcp_result(_completed(result)) == "Billing link answer: accept."
+    assert _text(result) == "Billing link answer: accept."
 
 
 def test_a_call_can_ask_more_than_once(interactive_server_url: str) -> None:
@@ -504,7 +502,7 @@ def test_a_call_can_ask_more_than_once(interactive_server_url: str) -> None:
         },
         request_state=second.request_state,
     )
-    assert process_mcp_result(_completed(done)) == "Trip planned: Oslo;3;"
+    assert _text(done) == "Trip planned: Oslo;3;"
 
 
 def test_progress_reaches_the_caller_in_order(interactive_server_url: str) -> None:
@@ -515,7 +513,7 @@ def test_progress_reaches_the_caller_in_order(interactive_server_url: str) -> No
         {"steps": 3, "delay_seconds": 0.05},
         on_progress=progress.append,
     )
-    assert process_mcp_result(_completed(result)) == "Counted to 3."
+    assert _text(result) == "Counted to 3."
     assert [(item.progress, item.total, item.message) for item in progress] == [
         (step, 3, f"Counted {step} of 3") for step in (1, 2, 3)
     ]

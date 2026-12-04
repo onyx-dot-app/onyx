@@ -4,13 +4,7 @@ from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
-from mcp.types import (
-    AudioContent,
-    CallToolResult,
-    ElicitResult,
-    EmbeddedResource,
-    ImageContent,
-)
+from mcp.types import ElicitResult
 from pydantic import BaseModel, JsonValue, TypeAdapter
 
 from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
@@ -38,7 +32,6 @@ from onyx.server.features.mcp.client import (
     has_unauthorized_response,
     http_status,
     is_unreachable_error,
-    process_mcp_result,
 )
 from onyx.server.features.mcp.models import (
     DENYLISTED_MCP_HEADERS,
@@ -61,6 +54,7 @@ from onyx.tools.models import (
     IntegrationActionRef,
     ToolApprovalScope,
     ToolContext,
+    ToolResultFile,
 )
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.api_app.connect_tool import (
@@ -72,6 +66,11 @@ from onyx.tools.tool_implementations.mcp.elicitation import (
     ElicitationUnsupported,
     elicit_results,
     elicitation_questions,
+)
+from onyx.tools.tool_implementations.mcp.results import (
+    output_schema_error,
+    program_call_result,
+    result_view,
 )
 from onyx.tools.tool_implementations.question.models import (
     QuestionToolDetails,
@@ -108,59 +107,6 @@ class _Continuation(BaseModel):
 
     request_state: str | None
     rounds: int
-
-
-# TODO: for now we're fitting MCP tool responses into the CustomToolCallSummary class
-# In the future we may want custom handling for MCP tool responses
-# class MCPToolCallSummary(BaseModel):
-#     tool_name: str
-#     server_url: str
-#     tool_result: Any
-#     server_name: str
-
-
-def _reject_non_finite_number(constant: str) -> float:
-    raise ValueError(f"Non-finite JSON number: {constant}")
-
-
-def _tool_result_value(text: str) -> JsonValue:
-    """The server's text, parsed when it is a JSON object or array, so the
-    result is JSON-encoded once rather than as an escaped string inside JSON.
-    Any other text, including a JSON scalar, stays a string."""
-    try:
-        parsed = json.loads(text, parse_constant=_reject_non_finite_number)
-    except (ValueError, RecursionError):
-        return text
-    return parsed if isinstance(parsed, dict | list) else text
-
-
-def _program_call_result(result: CallToolResult) -> dict[str, JsonValue]:
-    """The CallToolResult that code mode programs get, without media bytes:
-    a program cannot show media to the model."""
-    content: list[JsonValue] = []
-    for block in result.content:
-        exclude: set[str] | dict[str, set[str]] | None = (
-            {"data"}
-            if isinstance(block, ImageContent | AudioContent)
-            else {"resource": {"blob"}}
-            if isinstance(block, EmbeddedResource)
-            else None
-        )
-        content.append(
-            block.model_dump(
-                mode="json", by_alias=True, exclude_none=True, exclude=exclude
-            )
-        )
-    return {
-        # resultType only tells a 2026-07-28 client that the call completed.
-        **result.model_dump(
-            mode="json",
-            by_alias=True,
-            exclude_none=True,
-            exclude={"content", "result_type"},
-        ),
-        "content": content,
-    }
 
 
 def _normalize_parameters_schema(schema: dict[str, Any] | None) -> dict[str, Any]:
@@ -201,8 +147,11 @@ class MCPTool(Tool):
         output_schema: dict[str, JsonValue] | None = None,
         additional_headers: dict[str, str] | None = None,
         approval: ToolApprovalScope | None = None,
+        chat_session_id: UUID | None = None,
     ) -> None:
         self.approval = approval
+        # Media in a result become files that the readers of this chat can open.
+        self._chat_session_id = chat_session_id
         self.integration_action = IntegrationActionRef(
             integration_id=integration_id, action=tool_name
         )
@@ -275,7 +224,10 @@ class MCPTool(Tool):
         )
 
     def _error_result(
-        self, message: JsonValue, call_result: dict[str, JsonValue] | None = None
+        self,
+        message: JsonValue,
+        call_result: dict[str, JsonValue] | None = None,
+        files: list[ToolResultFile] | None = None,
     ) -> ToolResult:
         error_result = {"error": message}
         return ToolResult(
@@ -285,6 +237,7 @@ class MCPTool(Tool):
                 response_type=CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
                 tool_result=error_result,
                 call_result=call_result,
+                files=files or None,
             ),
             content=json.dumps(error_result),
             is_error=True,
@@ -526,27 +479,59 @@ class MCPTool(Tool):
                 outcome = MCPToolCallStatus.INPUT_REQUIRED
                 return self._ask_user(invocation, context, tool_result, rounds)
 
-            call_result = _program_call_result(tool_result)
+            call_result = program_call_result(tool_result)
+            view = result_view(
+                tool_result,
+                tool_name=self._mcp_tool_name,
+                chat_session_id=self._chat_session_id,
+            )
             if tool_result.is_error:
                 # A server-reported tool failure does not reject its credentials.
-                message = _tool_result_value(process_mcp_result(tool_result))
                 logger.info("MCP tool '%s' reported an error", self._name)
-                return self._error_result(message, call_result)
+                message = (
+                    view.payload["tool_result"]
+                    if view.payload.keys() == {"tool_result"}
+                    else view.payload
+                )
+                return self._error_result(message, call_result, view.files)
+
+            schema_error = output_schema_error(tool_result, self._output_schema)
+            if schema_error is not None:
+                logger.info("MCP tool '%s' result failed its schema", self._name)
+                message = (
+                    f"{self._integration_name} returned an invalid result for "
+                    f"{self._mcp_tool_name}. {schema_error}"
+                )
+                # A program reads the failure the way it reads a server's own.
+                program_content = call_result.get("content")
+                return self._error_result(
+                    {"message": message, "result": view.payload},
+                    {
+                        **call_result,
+                        "isError": True,
+                        "content": [
+                            {"type": "text", "text": message},
+                            *(
+                                program_content
+                                if isinstance(program_content, list)
+                                else []
+                            ),
+                        ],
+                    },
+                    view.files,
+                )
 
             logger.info("MCP tool '%s' executed successfully", self._name)
-
-            tool_result_dict = {
-                "tool_result": _tool_result_value(process_mcp_result(tool_result))
-            }
             response = ToolResult(
                 details=CustomToolCallSummary(
                     tool_name=self._name,
                     integration_id=self._integration_id,
                     response_type="json",
-                    tool_result=tool_result_dict,
+                    tool_result=view.payload,
                     call_result=call_result,
+                    files=view.files or None,
                 ),
-                content=json.dumps(tool_result_dict),
+                content=json.dumps(view.payload),
             )
             outcome = MCPToolCallStatus.SUCCESS
             return response

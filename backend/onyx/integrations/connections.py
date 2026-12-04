@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+import httpx2
 import requests
 from pydantic import JsonValue, ValidationError
 from sqlalchemy.orm import Session
@@ -95,6 +96,7 @@ from onyx.server.features.mcp.oauth import (
     oauth_token_from_response,
     oauth_token_from_secret,
 )
+from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
@@ -739,15 +741,40 @@ def _client_credentials(
     return credentials.client_id, credentials.client_secret
 
 
-def _send_token_request(request: httpx.Request, *, mcp: bool) -> httpx.Response:
+def _send_token_request(
+    request: httpx.Request | httpx2.Request, *, mcp: bool
+) -> httpx.Response | httpx2.Response:
     """POST to a token endpoint through the SSRF guard of its kind. An MCP
-    token endpoint may use http and redirect, as the MCP OAuth flow allows."""
-    if not mcp:
-        validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
+    token endpoint goes through the client of the MCP SDK, so a refresh trusts
+    the same certificates and follows the same redirects as the sign-in."""
+    if mcp:
+        mcp_request = (
+            request
+            if isinstance(request, httpx2.Request)
+            else httpx2.Request(
+                request.method,
+                str(request.url),
+                headers=list(request.headers.multi_items()),
+                content=request.content,
+            )
+        )
+
+        async def _send() -> httpx2.Response:
+            async with mcp_ssrf_httpx_client_factory(
+                timeout=httpx2.Timeout(_TOKEN_REQUEST_TIMEOUT_S)
+            ) as client:
+                response = await client.send(mcp_request)
+                await response.aread()
+                return response
+
+        return run_async_sync_no_cancel(_send())
+    if isinstance(request, httpx2.Request):
+        raise RuntimeError("Bug: a token request outside MCP is an httpx request")
+    validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
     with SSRFGuardClient(
         outbound_ssrf_params(get_security_settings().ssrf_protection_level),
         timeout=_TOKEN_REQUEST_TIMEOUT_S,
-        follow_redirects=mcp,
+        follow_redirects=False,
     ) as client:
         return client.send(request)
 
@@ -762,11 +789,14 @@ def _expires_in(value: object) -> float | None:
 
 
 def _grant_from_token_response(
-    request: httpx.Request, mcp: bool, *, client_credentials: bool = False
+    request: httpx.Request | httpx2.Request,
+    mcp: bool,
+    *,
+    client_credentials: bool = False,
 ) -> RefreshedGrant:
     try:
         response = _send_token_request(request, mcp=mcp)
-    except (httpx.HTTPError, OnyxError, ValueError) as error:
+    except (httpx.HTTPError, httpx2.HTTPError, OnyxError, ValueError) as error:
         raise _RefreshTemporaryError(f"token request failed: {error}") from error
 
     oauth_error, _ = oauth_error_from_response(
@@ -1126,16 +1156,7 @@ def _refresh_with_mcp_sdk(
         raise _RefreshTemporaryError(f"could not build refresh: {error}") from error
     if request is None:
         raise _RefreshPermanentError(SIGN_IN_EXPIRED_REASON)
-    # The MCP SDK builds httpx2 requests; this module sends with httpx.
-    return _grant_from_token_response(
-        httpx.Request(
-            request.method,
-            str(request.url),
-            headers=list(request.headers.multi_items()),
-            content=request.content,
-        ),
-        mcp=True,
-    )
+    return _grant_from_token_response(request, mcp=True)
 
 
 _OAUTH_CLIENT_METHODS = frozenset(
