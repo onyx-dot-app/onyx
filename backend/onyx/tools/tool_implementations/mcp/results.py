@@ -254,18 +254,62 @@ def _multiple_of(
         yield ValidationError(f"{instance!r} is not a multiple of {divisor}")
 
 
-def _uses_regex(schema: Any) -> bool:
-    """Whether the schema has ``pattern`` or ``patternProperties`` anywhere
-    (also a property of that name, which only skips the check)."""
-    if isinstance(schema, dict):
-        return (
-            "pattern" in schema
-            or "patternProperties" in schema
-            or any(_uses_regex(value) for value in schema.values())
-        )
-    if isinstance(schema, list):
-        return any(_uses_regex(item) for item in schema)
-    return False
+# JSON Schema keywords whose value is a subschema, a list of subschemas, or a
+# map from names to subschemas. A walk that visits only these never reads a
+# property name as a keyword.
+_SUBSCHEMA_KEYWORDS = frozenset(
+    {
+        "additionalItems",
+        "additionalProperties",
+        "contains",
+        "else",
+        "if",
+        "items",
+        "not",
+        "propertyNames",
+        "then",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+    }
+)
+_SUBSCHEMA_LIST_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf", "prefixItems"})
+_SUBSCHEMA_MAP_KEYWORDS = frozenset(
+    {
+        "$defs",
+        "definitions",
+        "dependencies",
+        "dependentSchemas",
+        "patternProperties",
+        "properties",
+    }
+)
+
+
+def subschemas(schema: Any) -> Iterator[Any]:
+    """The schema's direct subschemas, by keyword position."""
+    if not isinstance(schema, dict):
+        return
+    for keyword, value in schema.items():
+        if keyword in _SUBSCHEMA_KEYWORDS:
+            # ``items`` can also be a list of subschemas in older drafts.
+            yield from value if isinstance(value, list) else [value]
+        elif keyword in _SUBSCHEMA_LIST_KEYWORDS and isinstance(value, list):
+            yield from value
+        elif keyword in _SUBSCHEMA_MAP_KEYWORDS and isinstance(value, dict):
+            yield from value.values()
+
+
+def uses_keywords(schema: Any, keywords: frozenset[str]) -> bool:
+    """Whether the schema or one of its subschemas uses one of the keywords.
+    A property named like a keyword is a name, not a use. Raises
+    RecursionError for a schema nested too deeply."""
+    return isinstance(schema, dict) and (
+        any(keyword in schema for keyword in keywords)
+        or any(uses_keywords(child, keywords) for child in subschemas(schema))
+    )
+
+
+REGEX_KEYWORDS = frozenset({"pattern", "patternProperties"})
 
 
 @cache
@@ -296,7 +340,7 @@ def output_schema_error(
     # the call. Skipping only the pattern keywords would be wrong too: a
     # skipped pattern passes, which changes the result of oneOf, not and if.
     try:
-        uses_regex = _uses_regex(output_schema)
+        uses_regex = uses_keywords(output_schema, REGEX_KEYWORDS)
     except RecursionError:
         uses_regex = True
     if uses_regex:
