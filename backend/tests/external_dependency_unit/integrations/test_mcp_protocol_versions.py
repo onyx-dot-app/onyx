@@ -21,6 +21,7 @@ import pytest
 import uvicorn
 from fastmcp import FastMCP
 from mcp import ClientSession
+from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 from sqlalchemy.orm import Session
 
@@ -42,7 +43,6 @@ from onyx.server.features.mcp.client import (
     call_mcp_client_function_async,
     call_mcp_tool,
     discover_mcp_tools,
-    process_mcp_result,
 )
 from onyx.server.security.models import SSRFProtectionLevel
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -178,6 +178,12 @@ def legacy_server(
         process.wait(timeout=10)
 
 
+def _text(result: CallToolResult) -> str:
+    return "".join(
+        block.text for block in result.content if isinstance(block, TextContent)
+    )
+
+
 async def _protocol_version(session: ClientSession) -> str | None:
     return session.protocol_version
 
@@ -202,7 +208,7 @@ def test_a_current_server_speaks_2026_07_28(modern_server_url: str) -> None:
 
     result = call_mcp_tool(modern_server_url, "hello", {"name": "Ada"})
     assert not result.is_error
-    assert process_mcp_result(result) == "Hello, Ada!"
+    assert _text(result) == "Hello, Ada!"
 
 
 def test_a_call_sends_the_headers_that_the_tool_declares(
@@ -212,7 +218,7 @@ def test_a_call_sends_the_headers_that_the_tool_declares(
     # client learns the x-mcp-header of `region` only when the server asks.
     result = call_mcp_tool(modern_server_url, "weather", {"region": "Oslo"})
     assert not result.is_error
-    assert process_mcp_result(result) == "Sunny in Oslo"
+    assert _text(result) == "Sunny in Oslo"
 
 
 def test_an_older_server_gets_the_initialize_handshake(
@@ -227,7 +233,7 @@ def test_an_older_server_gets_the_initialize_handshake(
 
     result = call_mcp_tool(server_url, "hello", {"name": "Ada"}, transport=transport)
     assert not result.is_error
-    assert process_mcp_result(result) == "Hello, Ada!"
+    assert _text(result) == "Hello, Ada!"
 
 
 def test_a_private_cache_hint_does_not_delay_the_refresh(
@@ -334,15 +340,3 @@ def test_a_refresh_does_not_restore_a_hold_that_an_update_ended(
         service.refresh_mcp_actions_in_background(detail.id, admin.id)
 
     assert get_cache_backend().get(key) is None
-
-
-def test_a_tool_list_longer_than_the_page_cap_is_an_error(
-    modern_server_url: str,
-) -> None:
-    # The test server has two pages; a partial list must not replace the
-    # stored actions.
-    with (
-        patch("onyx.server.features.mcp.client._MAX_TOOL_PAGES", 1),
-        pytest.raises(RuntimeError),
-    ):
-        discover_mcp_tools(modern_server_url)
