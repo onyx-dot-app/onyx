@@ -510,6 +510,10 @@ are plain `AgentTool` objects with no `Tool` row, and
    their `staged_files` are not saved. Only the unwired checkpoint handoff path reads the registry
    ([[agent-runtime]]), so a missing registration fails only that path and its
    tests. Saved rows and checkpoints keep the `type` value, so never rename it.
+   A saved top-level result with an unknown `type` loads as unavailable, but
+   an unknown nested call `type` fails the whole saved program result; keep a
+   stub with the old literal in `CodeModeCallDetails`, as
+   `tools/models.py:LegacyMemoryResult` does.
 9. `parallel-by-default` **Calls in one step run in parallel and share one
    `ToolContext`.** `agents/tool_execution.py:ToolBatch` starts every call of a
    step together. `ChatFeature._tool_context` advances only after the step, so
