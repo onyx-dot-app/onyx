@@ -6,8 +6,9 @@ A sandbox stays on its backend while it runs there: a container record
 keeps it on the container backend, and a Firecracker placement keeps it on
 Firecracker while the placement's own node is registered and reports. A
 sandbox that runs on neither starts on Firecracker when a live node serves
-the template and accepts new VMs (not draining) and the tenant is not
-limited to containers (`tenant_mode`), else on the container backend. A short choice mark (`set_if_absent`; one per placement that a
+the template and accepts new VMs (not draining), else on the container
+backend. A tenant limited to containers (`tenant_mode`) always starts on
+the container backend. A short choice mark (`set_if_absent`; one per placement that a
 start replaces) makes concurrent calls agree. Errors of the chosen backend, such as a
 Firecracker capacity error, reach the caller: there is no fallback to the
 other backend. Sessions come back from their saves on either backend.
@@ -69,8 +70,14 @@ def running_backend(tenant_id: str, sandbox_id: UUID) -> HarnessBackend | None:
 
 
 def choose_backend(
-    tenant_id: str, sandbox_id: UUID, *, firecracker_available: Callable[[], bool]
+    tenant_id: str,
+    sandbox_id: UUID,
+    *,
+    firecracker_available: Callable[[], bool],
+    firecracker_allowed: bool = True,
 ) -> HarnessBackend:
+    """`firecracker_allowed` False (the tenant's mode) replaces a Firecracker
+    choice: placement refuses a new VM for the tenant, so no start owns it."""
     tenant_cache = get_cache_backend(tenant_id=tenant_id)
     if get_container_record(tenant_cache, sandbox_id) is not None:
         return HarnessBackend.CONTAINER
@@ -85,13 +92,17 @@ def choose_backend(
         if _placed_node_is_up(placement):
             # Only a call that saw the node down writes this mark.
             return _read_choice(tenant_cache, key) or HarnessBackend.FIRECRACKER
-    pick = (
-        HarnessBackend.FIRECRACKER
-        if firecracker_available()
-        else HarnessBackend.CONTAINER
-    )
-    if not tenant_cache.set_if_absent(key, pick.value, ex=CHOICE_SECONDS):
-        pick = _read_choice(tenant_cache, key) or pick
+    if not firecracker_allowed:
+        pick = HarnessBackend.CONTAINER
+        tenant_cache.set(key, pick.value, ex=CHOICE_SECONDS)
+    else:
+        pick = (
+            HarnessBackend.FIRECRACKER
+            if firecracker_available()
+            else HarnessBackend.CONTAINER
+        )
+        if not tenant_cache.set_if_absent(key, pick.value, ex=CHOICE_SECONDS):
+            pick = _read_choice(tenant_cache, key) or pick
     if placement is not None and pick is HarnessBackend.CONTAINER:
         # First the choice under the sandbox's plain key, which calls read
         # once the placement is gone; it replaces an older start's choice.
@@ -160,11 +171,9 @@ class SelectingHarnessSandbox(HarnessSandbox):
             choose_backend(
                 sandbox.tenant_id,
                 sandbox.sandbox_id,
-                firecracker_available=lambda: (
-                    tenant_sandbox_mode(sandbox.tenant_id)
-                    is not TenantSandboxMode.CONTAINER
-                    and self._firecracker_available()
-                ),
+                firecracker_available=self._firecracker_available,
+                firecracker_allowed=tenant_sandbox_mode(sandbox.tenant_id)
+                is not TenantSandboxMode.CONTAINER,
             )
         ]
 

@@ -388,14 +388,18 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   compatible template of the tag.
 - Per-tenant sandbox mode for ops (`.../sandbox/tenant_mode.py`): PostHog
   multivariate flag `onyx-chat-sandbox-tenant-mode` read through
-  `feature_variant_for_tenant`, cached 60 s per process. Variant `off`:
+  `feature_variant_for_tenant`, cached 60 s per process. Every new VM or
+  container passes `check_new_sandbox_start`: the container start
+  admission, and `backend/onyx/microvm/placement.py:place_sandbox_vm` before
+  any new VM, also one that replaces a stopped VM. It raises
+  `SandboxTurnedOffError`. Variant `off`: no new VM or container, and
   `availability.sandbox_tools_available` and `browser_tools_available` say
-  no for the tenant, and `sandbox_start_admission` raises
-  `SandboxTurnedOffError` before any start, also with the fair-use limits
-  off. Running sandboxes are not stopped and resumed parked runs keep their
-  tools. Variant `container`: `SelectingHarnessSandbox.backend_for` starts
-  new sandboxes on the container backend; without one the tools are off.
-  No variant, no PostHog or a failed read: on.
+  no for the tenant. Variant `container`: no new Firecracker VM, and
+  `SelectingHarnessSandbox.backend_for` starts new sandboxes on the
+  container backend (it replaces a Firecracker choice mark); without a
+  container backend the tools are off. Running sandboxes are not stopped,
+  and resumed parked runs keep their tools. No variant, no PostHog or a
+  failed read: on.
 - Fair-use limits (`.../sandbox/fair_use.py`, on by default only with
   `MULTI_TENANT`, `SANDBOX_FAIR_USE_LIMITS_ENABLED`; settings in
   `backend/onyx/configs/sandbox_configs.py`): each backend checks a new

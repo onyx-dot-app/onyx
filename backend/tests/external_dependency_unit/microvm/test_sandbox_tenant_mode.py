@@ -1,7 +1,8 @@
 """Per-tenant sandbox mode set by ops through a feature flag, against Redis
-and fake host agents: an "off" tenant gets no tools and no new VM while its
-running VM keeps serving, and a "container" tenant starts on the container
-backend."""
+and fake host agents: an "off" tenant gets no tools and no new VM, also in
+place of a VM that stopped, while its running VM keeps serving; a
+"container" tenant starts on the container backend and gets no new
+Firecracker VM."""
 
 from collections.abc import Callable, Generator
 from unittest.mock import MagicMock, create_autospec
@@ -15,7 +16,6 @@ from onyx.feature_flags.feature_flags_keys import SANDBOX_TENANT_MODE_FLAG
 from onyx.feature_flags.interface import NoOpFeatureFlagProvider
 from onyx.microvm import availability
 from onyx.server.features.sandbox import fair_use, harness_selection, tenant_mode
-from onyx.server.features.sandbox.fair_use import SandboxTurnedOffError
 from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
@@ -24,8 +24,13 @@ from onyx.server.features.sandbox.harness_base import (
     HarnessSandboxError,
 )
 from onyx.server.features.sandbox.harness_selection import SelectingHarnessSandbox
-from onyx.server.features.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import (
+    HarnessSandboxRef,
+    SandboxTier,
+    TenantSandboxPlan,
+)
 from onyx.server.features.sandbox.tenant_mode import (
+    SandboxTurnedOffError,
     TenantSandboxMode,
     tenant_sandbox_mode,
 )
@@ -37,6 +42,7 @@ from tests.external_dependency_unit.microvm.conftest import (
 from tests.external_dependency_unit.microvm.fake_agent import InsecureClientFactory
 
 SetVariant = Callable[[str | bool | None], None]
+_PAYING = TenantSandboxPlan(tier=SandboxTier.PAYING)
 
 
 class _FlagProvider(NoOpFeatureFlagProvider):
@@ -148,6 +154,56 @@ def test_firecracker_refuses_a_new_vm_for_an_off_tenant_but_keeps_running_ones(
     assert str(new.sandbox_id) in node.agent.vms
 
 
+@pytest.mark.parametrize("variant", ["off", "container"])
+def test_no_new_vm_replaces_a_stopped_one_on_a_live_node(
+    variant: str,
+    set_variant: SetVariant,
+    add_node: AddNode,
+    client_factory: InsecureClientFactory,
+    new_sandbox_id: NewSandboxId,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The placement still names a live node, but its VM is gone."""
+    monkeypatch.setattr(fair_use, "SANDBOX_FAIR_USE_LIMITS_ENABLED", True)
+    monkeypatch.setattr(fair_use, "tenant_sandbox_plan", lambda _: _PAYING)
+    node = add_node(f"fcr-{uuid4().hex[:6]}")
+    sandbox = FirecrackerHarnessSandbox(template="tpl-1", client_factory=client_factory)
+    ref = HarnessSandboxRef(
+        tenant_id=TENANT_ID, sandbox_id=new_sandbox_id(), session_id=uuid4()
+    )
+    tenant_cache = get_cache_backend(tenant_id=TENANT_ID)
+    try:
+        sandbox.ensure_running(ref)
+        with node.agent.lock:
+            del node.agent.vms[str(ref.sandbox_id)]
+
+        set_variant(variant)
+        with pytest.raises(SandboxTurnedOffError):
+            sandbox.ensure_running(ref)
+        assert str(ref.sandbox_id) not in node.agent.vms
+    finally:
+        tenant_cache.delete(fair_use._TENANT_SET_KEY)
+
+
+def test_a_container_tenant_gets_no_new_firecracker_vm(
+    set_variant: SetVariant,
+    add_node: AddNode,
+    client_factory: InsecureClientFactory,
+    new_sandbox_id: NewSandboxId,
+) -> None:
+    """Firecracker alone (no selection), as file previews and resumed runs
+    use it."""
+    node = add_node(f"fcc-{uuid4().hex[:6]}")
+    sandbox = FirecrackerHarnessSandbox(template="tpl-1", client_factory=client_factory)
+    ref = HarnessSandboxRef(
+        tenant_id=TENANT_ID, sandbox_id=new_sandbox_id(), session_id=uuid4()
+    )
+    set_variant("container")
+    with pytest.raises(SandboxTurnedOffError):
+        sandbox.ensure_running(ref)
+    assert str(ref.sandbox_id) not in node.agent.vms
+
+
 def _fake() -> MagicMock:
     return create_autospec(HarnessSandbox, instance=True)
 
@@ -173,6 +229,8 @@ def test_a_container_tenant_starts_on_the_container_backend(
         assert selector.backend_for(on_ref) is firecracker
         set_variant("container")
         assert selector.backend_for(container_ref) is container
+        # A Firecracker choice from before the switch, with no VM placed yet.
+        assert selector.backend_for(on_ref) is container
     finally:
         for ref in (on_ref, container_ref):
             tenant_cache.delete_prefix(

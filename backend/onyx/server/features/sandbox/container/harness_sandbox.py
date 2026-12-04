@@ -30,7 +30,7 @@ from onyx.configs.sandbox_configs import (
 from onyx.microvm.agent_client import HostAgentError
 from onyx.microvm.configs import SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS
 from onyx.microvm.daemon_client import SandboxDaemonClient, SandboxDaemonError
-from onyx.microvm.models import DaemonHealth
+from onyx.microvm.models import DaemonHealth, HarnessBackend
 from onyx.microvm.registry import (
     clear_sandbox_daemon_key,
     get_sandbox_daemon_key,
@@ -336,6 +336,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             with sandbox_start_admission(
                 sandbox.tenant_id,
                 sandbox_id,
+                backend=HarnessBackend.CONTAINER,
                 start_may_run=lambda: (
                     get_container_record(tenant_cache, sandbox_id) is not None
                 ),
