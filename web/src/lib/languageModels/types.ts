@@ -273,6 +273,7 @@ export interface BedrockFetchParams {
   aws_role_name?: string;
   aws_external_id?: string;
   provider_id?: number;
+  signal?: AbortSignal;
 }
 
 export interface OllamaFetchParams {
@@ -285,6 +286,7 @@ export interface OpenRouterFetchParams {
   api_base?: string;
   api_key?: string;
   provider_id?: number;
+  signal?: AbortSignal;
 }
 
 export interface LiteLLMProxyFetchParams {
@@ -554,6 +556,9 @@ export interface ProviderEntry {
   /** The product name in the Voice group of AI Providers, when the provider
    *  also serves chat or decisions under another name. */
   voiceProductName?: string;
+  /** The product name in the Decisions group of AI Providers, when the
+   *  provider also serves chat or voice under another name. */
+  decisionProductName?: string;
   copyKey?: ProviderCopyKey;
   /** Links and options for the provider's voice settings. */
   voice?: VoiceSettingsEntry;

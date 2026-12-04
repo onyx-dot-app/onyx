@@ -226,7 +226,12 @@ choice, score) with probabilities, through
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`, which creates or edits only
 decision rows. It stores the selected models with only the DECISION
-capability, hidden, and removes a deselected model. For OpenRouter and Vercel
+capability, hidden, with their admin names (`custom_display_names`), and
+removes a deselected model. On the web,
+`web/src/sections/modals/languageModels/DecisionProviderModal.tsx` is the
+standard provider modal (`ModalWrapper` with `purpose="decision"`). Its form
+selects models with `is_visible`, and `submitProvider` sends the selection
+to the decision API through `decisionProviderRequests`. For OpenRouter and Vercel
 AI Gateway it lists the decision models from the vendor's catalog
 (`server/manage/llm/api.py:_decision_provider_catalog`). Model discovery
 (`sync_model_configurations`) writes to chat rows only and never adds a

@@ -24,6 +24,16 @@ export type Capability =
 /** The capabilities a provider's models are filtered by. */
 export type ModelCapability = Capability;
 
+/** The order capabilities are listed in, as a model row's tags read. */
+export const CAPABILITY_ORDER: readonly Capability[] = [
+  "chat",
+  "vision",
+  "image",
+  "decision",
+  "stt",
+  "tts",
+];
+
 /** A capability badge's props, for a `tag` or `badge` slot: a grey tag whose
  *  label is the capability's key under `common.badges.capabilities`. */
 export function useCapabilityBadge(capability: Capability): BadgeProps {
@@ -83,6 +93,9 @@ export function DefaultCapabilities({
   capabilities,
 }: DefaultCapabilitiesProps) {
   if (capabilities.length === 0) return null;
+  const ordered = CAPABILITY_ORDER.filter((capability) =>
+    capabilities.includes(capability)
+  );
   return (
     <ContentIndent font="main-ui-action">
       <Section
@@ -97,7 +110,7 @@ export function DefaultCapabilities({
         <Text font="secondary-body" color="text-03">
           {label}
         </Text>
-        {capabilities.map((capability) => (
+        {ordered.map((capability) => (
           <CapabilityBadge key={capability} capability={capability} />
         ))}
       </Section>

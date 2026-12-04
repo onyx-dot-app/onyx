@@ -325,11 +325,6 @@
     "decisionModels": {
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI 决策 (GPT-6 Luna)"
-      },
-      "providers": {
-        "title": "决策提供商",
-        "description": "连接提供商或管理其决策模型。",
-        "connect": "连接"
       }
     },
     "addConnector": {
@@ -6158,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "粘贴来自 Azure OpenAI 的端点目标 URI（包括 API 端点基址、部署名称和 API 版本）。",
-            "title": "目标 URI"
+            "description": "粘贴来自 Azure OpenAI 的端点目标 URI（包括 API 端点基址、部署名称和 API 版本）。"
           },
           "toasts": {
             "targetUriParseFailed": "无法解析目标 URI — 将使用原始值。"
           },
           "validation": {
-            "targetUriInvalid": "目标 URI 必须是有效的 URL：/openai/v1/ URL，或带有 api-version 查询参数且路径中包含部署名称或 /openai/responses 的 URL",
-            "targetUriRequired": "目标 URI 为必填项"
+            "targetUriInvalid": "目标 URI 必须是有效的 URL：/openai/v1/ URL，或带有 api-version 查询参数且路径中包含部署名称或 /openai/responses 的 URL"
           }
         },
         "bedrock": {
@@ -6233,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "添加模型"
-          },
           "apiKeyField": {
             "description": "如果您的模型提供商需要身份验证，请粘贴您的 API 密钥。"
           },
@@ -6278,13 +6268,6 @@
             "name": {
               "header": "模型名称"
             }
-          },
-          "models": {
-            "description": "列出您要为此提供商使用的 LLM 模型及其配置。完整的模型列表请参见 LiteLLM。",
-            "empty": {
-              "title": "尚未添加模型。"
-            },
-            "title": "模型"
           },
           "providerField": {
             "description": "支持的 LLM 提供商完整列表请参见 [LiteLLM](https://docs.litellm.ai/docs/providers)。",
@@ -6361,7 +6344,8 @@
           },
           "empty": {
             "description": "输入提供商的信息以加载其模型。",
-            "filteredDescription": "没有与所选筛选条件匹配的模型。"
+            "filteredDescription": "没有与所选筛选条件匹配的模型。",
+            "addDescription": "在下方按名称添加模型。"
           },
           "item": "模型",
           "field": {
@@ -6512,7 +6496,8 @@
           "submitButton": {
             "invalidTooltip": "请填写所有必填字段。",
             "pristineTooltip": "没有需要保存的更改。",
-            "noModelsTooltip": "请至少选择一个聊天模型或图像模型"
+            "noModelsTooltip": "请至少选择一个聊天模型或图像模型",
+            "noModelSelectedTooltip": "请至少选择一个模型。"
           },
           "title": {
             "configure": "配置 *{provider}*",
@@ -6520,6 +6505,9 @@
           },
           "updateButton": {
             "label": "更新"
+          },
+          "targetUriField": {
+            "title": "目标 URI"
           }
         },
         "toasts": {
@@ -6532,7 +6520,9 @@
         "validation": {
           "apiBaseRequired": "API 基础 URL 为必填项",
           "apiKeyRequired": "API 密钥为必填项",
-          "modelNameRequired": "模型名称为必填项"
+          "modelNameRequired": "模型名称为必填项",
+          "targetUriRequired": "目标 URI 为必填项",
+          "apiSecretRequired": "API 机密为必填项"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6597,7 +6587,7 @@
         "editButton": {
           "ariaLabel": "编辑 {provider}"
         },
-        "defaultsFor": "包含以下用途的默认项："
+        "defaultsFor": "以下用途的默认提供商："
       },
       "toasts": {
         "providerDeleteFailed": "删除提供商失败：{message}",
@@ -9145,8 +9135,7 @@
         "apiSecret": {
           "description": "粘贴来自 {provider} 的 [API 密钥机密]({url}) 以访问 Zoom AI Services。",
           "label": "API 机密",
-          "placeholder": "API 机密",
-          "required": "API 机密为必填项"
+          "placeholder": "API 机密"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure 最多支持 {cap} 种语音语言",
@@ -9162,15 +9151,13 @@
           "required": "语音语言为必填项"
         },
         "targetUri": {
-          "description": "粘贴 [Azure Portal（密钥和终结点）]({portalUrl}) 中显示的终结点。{appName} 会从该 URL 中提取语音区域。示例：`https://westus.api.cognitive.microsoft.com/` 或 `https://westus.tts.speech.microsoft.com/`。",
-          "label": "目标 URI",
-          "required": "目标 URI 为必填项"
+          "description": "粘贴 [Azure Portal（密钥和终结点）]({portalUrl}) 中显示的终结点。{appName} 会从该 URL 中提取语音区域。示例：`https://westus.api.cognitive.microsoft.com/` 或 `https://westus.tts.speech.microsoft.com/`。"
         },
         "voice": {
           "description": "此音色将用于语音回复。请在 [{docsLabel}]({docsUrl}) 查看支持的语言和音色的完整列表。",
           "label": "音色",
           "loadingPlaceholder": "正在加载音色...",
-          "placeholder": "选择音色或输入音色 ID"
+          "placeholder": "选择音色"
         }
       },
       "placeholders": {

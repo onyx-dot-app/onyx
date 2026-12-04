@@ -287,6 +287,24 @@ export function providerPurpose(provider: {
 }
 
 /**
+ * The product name a provider shows in a section: its voice or decision
+ * product, else `productName` (the main one).
+ */
+export function sectionProductName(
+  entry: ProviderEntry,
+  productName: string,
+  purpose: LLMProviderPurpose
+): string {
+  const sectionName =
+    purpose === "voice"
+      ? entry.voiceProductName
+      : purpose === "decision"
+        ? entry.decisionProductName
+        : undefined;
+  return sectionName || productName;
+}
+
+/**
  * The modal that edits a provider row, or adds one, for its section: the
  * type's decision or voice modal for those sections, else its own modal
  * (which a custom-config row overrides with CustomModal).

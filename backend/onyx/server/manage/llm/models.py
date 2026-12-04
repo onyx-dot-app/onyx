@@ -250,6 +250,9 @@ class DecisionProviderConnection(BaseModel):
 
 class DecisionProviderUpsertRequest(DecisionProviderConnection):
     selected_model_names: list[str]
+    # Admin names of selected models, by model name. None clears a name. A
+    # selected model left out keeps its stored name.
+    custom_display_names: dict[str, str | None] = {}
 
 
 class TestDecisionProviderRequest(DecisionProviderConnection):
