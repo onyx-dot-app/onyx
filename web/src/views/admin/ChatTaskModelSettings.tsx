@@ -22,27 +22,35 @@ import {
   deleteDefaultChatNamingModel,
   deleteDefaultSearchSelectionModel,
   saveDecisionModel,
+  saveMemoryDreamingModel,
   setDefaultChatNamingModel,
   setDefaultSearchSelectionModel,
 } from "@/lib/languageModels/svc";
 
 // Background tasks with their own language model. Each row reads and writes
 // one designation; the Global Default row leaves it unset.
-type TaskModel = "chatNaming";
+type TaskModel = "chatNaming" | "memoryDreaming";
 
 const TASK_COPY = {
   chatNaming: {
     section: "chatNaming",
     updateFailed: "toasts.chatNamingUpdateFailed",
   },
+  memoryDreaming: {
+    section: "memoryDreamingModel",
+    updateFailed: "toasts.memoryDreamingModelUpdateFailed",
+  },
 } as const;
 
 const SAVE_TASK_MODEL = {
-  chatNaming: setDefaultChatNamingModel,
+  chatNaming: (model: DefaultModel) =>
+    setDefaultChatNamingModel(model.provider_id, model.model_name),
+  memoryDreaming: saveMemoryDreamingModel,
 } as const;
 
 const CLEAR_TASK_MODEL = {
   chatNaming: deleteDefaultChatNamingModel,
+  memoryDreaming: () => saveMemoryDreamingModel(null),
 } as const;
 
 interface TaskModelSettingProps {
@@ -53,10 +61,17 @@ function TaskModelSetting({ task }: TaskModelSettingProps) {
   const t = useTranslations("admin.chatPreferences");
   const settings = useSettings();
   const [isPending, setIsPending] = useState(false);
-  const { llmProviders, defaultChatNaming, modelPaging, refetch, error } =
-    useAdminLanguageModels();
+  const {
+    llmProviders,
+    defaultChatNaming,
+    defaultMemoryDreaming,
+    modelPaging,
+    refetch,
+    error,
+  } = useAdminLanguageModels();
   const copy = TASK_COPY[task];
-  const current = defaultChatNaming;
+  const current =
+    task === "chatNaming" ? defaultChatNaming : defaultMemoryDreaming;
 
   const modelConfigId = useMemo(() => {
     if (!current || !llmProviders) return null;
@@ -72,7 +87,7 @@ function TaskModelSetting({ task }: TaskModelSettingProps) {
     setIsPending(true);
     try {
       if (model) {
-        await SAVE_TASK_MODEL[task](model.provider_id, model.model_name);
+        await SAVE_TASK_MODEL[task](model);
       } else {
         await CLEAR_TASK_MODEL[task]();
       }
@@ -164,6 +179,11 @@ function TaskModelSetting({ task }: TaskModelSettingProps) {
 /** Model that names chat sessions. */
 export function ChatNamingModelSetting() {
   return <TaskModelSetting task="chatNaming" />;
+}
+
+/** Model for nightly memory dreaming. */
+export function MemoryDreamingModelSetting() {
+  return <TaskModelSetting task="memoryDreaming" />;
 }
 
 function modelConfigurationId(

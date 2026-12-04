@@ -1445,7 +1445,8 @@
         "settingsUpdateFailed": "設定の更新に失敗しました",
         "systemPromptUpdateFailed": "システムプロンプトの更新に失敗しました",
         "toolsUpdateFailed": "ツールの更新に失敗しました",
-        "unknownError": "不明なエラーが発生しました"
+        "unknownError": "不明なエラーが発生しました",
+        "memoryDreamingModelUpdateFailed": "ドリーミングモデルを更新できませんでした"
       },
       "tools": {
         "description": "チャットで使用できるツールと機能です。エージェントには適用されません。",
@@ -1472,6 +1473,14 @@
       "browser": {
         "title": "ブラウザー",
         "description": "エージェントがサンドボックス内でウェブブラウザーを使えるようにします。ユーザーはチャットパネルでその様子を見たり、操作を引き継いだりできます。"
+      },
+      "memoryDreaming": {
+        "description": "毎晩、各ユーザーのその日のチャットを確認して記憶を整理します。漏れた事実を追加し、重複をまとめ、古いメモを削除します。ユーザーは各ドリームを元に戻せます。",
+        "title": "メモリードリーミング"
+      },
+      "memoryDreamingModel": {
+        "description": "チャットした各ユーザーに対して毎晩実行されます。Haiku や Luna などの小型モデルを使用してください。フロンティアモデルは40〜80倍のコストがかかります。",
+        "title": "ドリーミングモデル"
       }
     },
     "connector": {

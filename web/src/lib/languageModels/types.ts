@@ -214,6 +214,7 @@ export interface LLMProviderResponse<T> {
   default_vision: DefaultModel | null;
   default_search_selection: DefaultModel | null;
   default_chat_naming: DefaultModel | null;
+  default_memory_dreaming: DefaultModel | null;
 }
 
 export type LLMModalVariant = "onboarding" | "llm-configuration";

@@ -1445,7 +1445,8 @@
         "settingsUpdateFailed": "Échec de la mise à jour des paramètres",
         "systemPromptUpdateFailed": "Échec de la mise à jour du prompt système",
         "toolsUpdateFailed": "Échec de la mise à jour des outils",
-        "unknownError": "Une erreur inconnue est survenue"
+        "unknownError": "Une erreur inconnue est survenue",
+        "memoryDreamingModelUpdateFailed": "Échec de la mise à jour du modèle de dreaming"
       },
       "tools": {
         "description": "Outils et fonctionnalités que la discussion peut utiliser. Cela ne s'applique pas aux agents.",
@@ -1472,6 +1473,14 @@
       "browser": {
         "title": "Navigateur",
         "description": "Autorisez l'agent à utiliser un navigateur web dans son bac à sable. Les utilisateurs peuvent le regarder et en prendre le contrôle dans le panneau du chat."
+      },
+      "memoryDreaming": {
+        "description": "Chaque nuit, examine les chats du jour de chaque utilisateur et range sa mémoire : ajoute les faits manquants, fusionne les doublons et supprime les notes obsolètes. Les utilisateurs peuvent annuler chaque rêve.",
+        "title": "Memory Dreaming"
+      },
+      "memoryDreamingModel": {
+        "description": "S'exécute chaque nuit pour chaque utilisateur ayant discuté. Utilisez un petit modèle comme Haiku ou Luna : un modèle de pointe coûte 40 à 80 fois plus.",
+        "title": "Modèle de Dreaming"
       }
     },
     "connector": {

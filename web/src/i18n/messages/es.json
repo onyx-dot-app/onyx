@@ -1445,7 +1445,8 @@
         "settingsUpdateFailed": "No se pudo actualizar la configuración",
         "systemPromptUpdateFailed": "No se pudo actualizar el prompt del sistema",
         "toolsUpdateFailed": "No se pudieron actualizar las herramientas",
-        "unknownError": "Ocurrió un error desconocido"
+        "unknownError": "Ocurrió un error desconocido",
+        "memoryDreamingModelUpdateFailed": "No se pudo actualizar el modelo de dreaming"
       },
       "tools": {
         "description": "Herramientas y capacidades que el chat puede usar. Esto no se aplica a los agentes.",
@@ -1472,6 +1473,14 @@
       "browser": {
         "title": "Navegador",
         "description": "Permite que el agente use un navegador web en su sandbox. Los usuarios pueden verlo y tomar el control en el panel del chat."
+      },
+      "memoryDreaming": {
+        "description": "Cada noche revisa los chats del día de cada usuario y ordena su memoria: añade datos que faltan, combina duplicados y elimina notas obsoletas. Los usuarios pueden deshacer cada sueño.",
+        "title": "Memory Dreaming"
+      },
+      "memoryDreamingModel": {
+        "description": "Se ejecuta cada noche para cada usuario que chateó. Use un modelo pequeño como Haiku o Luna: un modelo de frontera cuesta de 40 a 80 veces más.",
+        "title": "Modelo de Dreaming"
       }
     },
     "connector": {

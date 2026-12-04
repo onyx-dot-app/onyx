@@ -47,6 +47,19 @@ CLOUD_DOC_PERMISSION_SYNC_MULTIPLIER_DEFAULT = 1.0
 # tasks that run in either self-hosted on cloud
 beat_task_templates: list[dict] = [
     {
+        "name": "check-for-memory-dreaming",
+        "task": OnyxCeleryTask.CHECK_FOR_MEMORY_DREAMING,
+        # Nightly, at 09:00 UTC (early morning in the Americas).
+        "schedule": crontab(hour=9, minute=0),
+        "options": {
+            "queue": OnyxCeleryQueues.MEMORY_DREAMING,
+            "priority": OnyxCeleryPriority.LOW,
+            "expires": BEAT_EXPIRES_DEFAULT,
+            "skip_gated": False,
+            "work_gated": True,
+        },
+    },
+    {
         "name": "cleanup-oauth-provider-grants",
         "task": OnyxCeleryTask.CLEANUP_OAUTH_PROVIDER_GRANTS,
         "schedule": timedelta(days=1),
