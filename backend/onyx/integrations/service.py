@@ -182,6 +182,7 @@ from onyx.server.features.integrations.models import (
 )
 from onyx.server.features.mcp.client import discover_mcp_tools
 from onyx.server.features.mcp.ssrf import validate_mcp_url
+from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
@@ -1013,9 +1014,9 @@ def _save_mcp_actions(
         return
     first_line = next(
         (
-            line.strip()
+            plain
             for line in (listing.instructions or "").splitlines()
-            if line.strip()
+            if (plain := strip_markdown_for_tts(line))
         ),
         None,
     )

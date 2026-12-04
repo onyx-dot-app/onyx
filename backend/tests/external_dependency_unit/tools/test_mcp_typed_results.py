@@ -99,6 +99,14 @@ RESULTS: dict[str, dict[str, Any]] = {
         "structuredContent": {"city": "Oslo"},
     },
     "remote_ref": {"content": [], "structuredContent": {"city": "Oslo"}},
+    # FastMCP wraps a non-object return value and marks the schema.
+    "wrapped": {
+        "content": [{"type": "text", "text": "[1, 2]"}],
+        "structuredContent": {"result": [1, 2]},
+    },
+    "voice": {
+        "content": [{"type": "audio", "mimeType": "audio/wav", "data": _b64(MP3)}]
+    },
 }
 
 SCHEMAS: dict[str, dict[str, JsonValue]] = {
@@ -110,6 +118,12 @@ SCHEMAS: dict[str, dict[str, JsonValue]] = {
     # Validation must not fetch this.
     "remote_ref": {"$ref": "https://schemas.example.com/forecast.json"},
     "rows": {"type": "array", "items": {"type": "object"}},
+    "wrapped": {
+        "type": "object",
+        "properties": {"result": {"type": "array", "items": {"type": "integer"}}},
+        "required": ["result"],
+        "x-fastmcp-wrap-result": True,
+    },
 }
 
 
@@ -259,6 +273,20 @@ def test_media_become_chat_files_that_only_the_chats_readers_open(
             {"structured_content": {"city": "Oslo"}},
             id="remote-ref-not-fetched",
         ),
+        pytest.param(
+            "wrapped", {"structured_content": [1, 2]}, id="fastmcp-wrapped-value"
+        ),
+        pytest.param(
+            "voice",
+            {
+                "tool_result": "",
+                "media": [
+                    "audio audio/wav saved as the file 'voice-1.wav', which the "
+                    "user can open"
+                ],
+            },
+            id="audio-file-extension",
+        ),
     ],
 )
 def test_structured_content_reaches_the_model_once(
@@ -301,7 +329,7 @@ def test_a_program_gets_structured_content_of_any_json_type(
 ) -> None:
     user = make_test_user("typed-program")
     persona, namespace = _persona(
-        db_session, user, server_url, ["rows", "nothing", "bad_forecast"]
+        db_session, user, server_url, ["rows", "nothing", "bad_forecast", "media"]
     )
     chat_session = create_chat_session_from_request(
         chat_session_request=ChatSessionCreationRequest(persona_id=persona.id),
@@ -315,12 +343,16 @@ def test_a_program_gets_structured_content_of_any_json_type(
         "print('structuredContent' in nothing, nothing['structuredContent'])\n"
         f"bad = await tools.{namespace}__bad_forecast(name='q2')\n"
         "print(bad['isError'], bad['content'][0]['text'])\n"
+        f"media = await tools.{namespace}__media(name='q2')\n"
+        "print('meta seen:', 'secret-trace-id' in str(media))\n"
     )
     llm = ChatLLM([code_step(OPENAI_CODE_MODE, "code", program), Delta(content="Ok.")])
 
     assert final_answer(send(chat_session.id, user, llm, "Read rows.")) == "Ok."
     output = last_tool_text(llm, "code")
     assert "list 2\nTrue None" in output
+    # Host-only metadata stays out of what the program can print.
+    assert "meta seen: False" in output
     # The schema failure reaches the program as an error result.
     assert (
         "True raw returned an invalid result for bad_forecast. The structured "

@@ -1058,9 +1058,10 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
     assert json.loads(last_tool_text(direct, "direct")) == {
         "error": f"{DENIED} for onyx"
     }
-    # The text only repeats the structured content, so the model reads it once.
+    # The text only repeats the structured content, so the model reads it
+    # once, without FastMCP's {"result": ...} wrapper.
     assert json.loads(last_tool_text(direct, "greet")) == {
-        "structured_content": {"result": "Hello, onyx!"}
+        "structured_content": "Hello, onyx!"
     }
 
     rows = {
