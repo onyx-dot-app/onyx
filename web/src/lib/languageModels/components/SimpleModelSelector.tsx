@@ -1,6 +1,6 @@
 "use client";
 
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { SvgSparkle } from "@opal/icons";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -67,7 +67,7 @@ export interface GlobalDefaultRow {
   /** The row's title, when "Global Default" is not the right name. */
   label?: string;
   /** The model null resolves to, shown under the row's title. */
-  description?: string | null;
+  description?: string | RichStr | null;
   /**
    * The row's icon. A null that turns a feature off uses `SvgSlash` with a
    * "Disable {feature}" label and no description.
@@ -87,8 +87,9 @@ function wrapLoose(options: SelectOptions): SelectOptions {
 export interface AutoOptionRow {
   /** The router model the row stands for; picking it emits this id. */
   modelConfigurationId: number;
+  /** Plain text: it is also the closed select's value and a search key. */
   label: string;
-  description?: string;
+  description?: string | RichStr;
 }
 
 export interface DecisionSection {
