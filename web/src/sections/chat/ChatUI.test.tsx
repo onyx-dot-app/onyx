@@ -19,6 +19,25 @@ jest.mock("@/providers/VoiceModeProvider", () => ({
   }),
 }));
 
+// An answer's toolbar reads speech, model and settings data; none is set up
+jest.mock("@/hooks/useVoiceStatus", () => ({
+  useVoiceStatus: () => ({
+    sttEnabled: false,
+    ttsEnabled: false,
+    isLoading: false,
+    error: undefined,
+  }),
+}));
+jest.mock("@/lib/languageModels/hooks", () => ({
+  ...jest.requireActual("@/lib/languageModels/hooks"),
+  useLanguageModels: () => ({ llmProviders: [] }),
+  useLanguageModelsForAgent: () => ({ llmProviders: [] }),
+}));
+jest.mock("@/lib/settings/hooks", () => ({
+  ...jest.requireActual("@/lib/settings/hooks"),
+  useSettings: () => ({}),
+}));
+
 const props: ChatUIProps = {
   activeAgent: {
     id: 0,

@@ -10,6 +10,10 @@ jest.mock("@/lib/languageModels/hooks", () => ({
   useLanguageModels: () => ({ llmProviders: [] }),
   useLanguageModelsForAgent: () => ({ llmProviders: [], isLoading: false }),
 }));
+jest.mock("@/lib/settings/hooks", () => ({
+  ...jest.requireActual("@/lib/settings/hooks"),
+  useSettings: () => ({}),
+}));
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
     resetTTS: jest.fn(),

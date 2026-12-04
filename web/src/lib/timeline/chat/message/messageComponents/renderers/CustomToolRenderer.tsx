@@ -276,8 +276,12 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   const showData = hasResult && !isEcho(dataFields, argFields);
   // The response shows once it arrives, and as "waiting" while the tool runs.
   const showResponse = !!error || hasFiles || showData || isRunning;
-  const argsLines = useCodeLines(toolArgsJson, "json");
-  const dataLines = useCodeLines(dataJson ?? "", "json");
+  // Fields show as a list; only JSON shown as lines loads the highlighter.
+  const argsLines = useCodeLines(toolArgsJson, argFields ? undefined : "json");
+  const dataLines = useCodeLines(
+    dataJson ?? "",
+    dataFields ? undefined : "json"
+  );
 
   const content = useMemo(
     () =>

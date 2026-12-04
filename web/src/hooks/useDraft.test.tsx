@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { useLayoutEffect } from "react";
 import { useDraft, type DraftStorage } from "@/hooks/useDraft";
 
@@ -22,7 +22,7 @@ test("a page unload writes the pending draft", () => {
 test("a page unload does not restore a cleared draft", () => {
   const { result } = renderHook(() => useDraft<string>({ key: "draft" }));
   result.current.save("Sent message");
-  result.current.clear();
+  act(() => result.current.clear());
 
   window.dispatchEvent(new Event("pagehide"));
 

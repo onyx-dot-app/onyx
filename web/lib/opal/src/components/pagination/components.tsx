@@ -386,11 +386,12 @@ function PaginationCount({
     : totalItems;
   const summaryFont = size === "sm" ? "secondary-body" : "main-ui-body";
   // One text run, so words keep normal spacing. The range is an LTR isolate
-  // so "1–10" keeps its digit order in RTL copy.
+  // so "1–10" keeps its digit order in RTL copy; its key lets the strings
+  // place it in an array.
   const summary = richNodes(
     Children.toArray(
       strings.rangeOfTotal(
-        <bdi dir="ltr">
+        <bdi key="range" dir="ltr">
           {`${strings.formatNumber(rangeStart)}–${strings.formatNumber(rangeEnd)}`}
         </bdi>,
         strings.formatNumber(totalItems)

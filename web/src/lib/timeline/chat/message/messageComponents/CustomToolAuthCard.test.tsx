@@ -25,8 +25,13 @@ const tool: ToolSnapshot = {
   integration_id: 4,
 };
 
-test("links the sign-in to the integration that the tool list gives", () => {
+test("links the sign-in to the integration that the tool list gives", async () => {
   mockTools.current = [tool];
+  const fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([{ id: 4, name: "GitHub" }]))
+    );
   render(
     <CustomToolAuthCard toolName="Example" toolId={1} integrationId={null} />
   );
@@ -34,25 +39,45 @@ test("links the sign-in to the integration that the tool list gives", () => {
     "href",
     "/app/customize/integrations/4"
   );
+  expect(await screen.findByText("GitHub not connected")).toBeInTheDocument();
+  fetchMock.mockRestore();
 });
 
-test("links the sign-in to the integration that an app tool names", () => {
+test("links the sign-in to the integration that an app tool names", async () => {
   mockTools.current = [];
+  const fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([{ id: 9, name: "Linear" }]))
+    );
   render(
-    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+    <CustomToolAuthCard
+      toolName="list_issues"
+      toolId={null}
+      integrationId={9}
+    />
   );
   expect(screen.getByRole("link", { name: /connect/i })).toHaveAttribute(
     "href",
     "/app/customize/integrations/9"
   );
+  expect(await screen.findByText("Linear not connected")).toBeInTheDocument();
+  fetchMock.mockRestore();
 });
 
-test("shows nothing for a tool with no integration", () => {
+test("shows nothing for a tool with no integration", async () => {
   mockTools.current = [{ ...tool, integration_id: null }];
+  const fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([{ id: 4, name: "GitHub" }]))
+    );
   const { container } = render(
     <CustomToolAuthCard toolName="Example" toolId={1} integrationId={null} />
   );
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   expect(container).toBeEmptyDOMElement();
+  fetchMock.mockRestore();
 });
 
 test("names the integration, not the tool, once the list loads", async () => {

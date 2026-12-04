@@ -37,6 +37,11 @@ jest.mock(
   })
 );
 
+// Tool calls in these runs belong to no integration.
+jest.mock("@/lib/integrations/hooks", () => ({
+  useToolIntegration: () => ({ integrationId: null, integration: null }),
+}));
+
 const SESSION_ID = "session-1";
 const USER_NODE_ID = 1;
 const OLD_ANSWER_NODE_ID = 2;
