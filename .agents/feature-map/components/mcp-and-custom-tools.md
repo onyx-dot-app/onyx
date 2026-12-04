@@ -1185,7 +1185,14 @@ default agent, is Blocked.
     request, and the model reads it after the server's result; a Stop or a
     deleted row ends the call with that answer, with no server call. The
     answers route checks a form's values against the server's schema
-    (`tools/tool_implementations/mcp/elicitation.py:elicitation_card_answer`).
+    (`tools/tool_implementations/mcp/elicitation.py:elicitation_card_answer`)
+    with the checker of tools/call results
+    (`tools/tool_implementations/mcp/results.py:checked_validator`): an
+    empty `referencing.Registry`, so no `$ref` is ever fetched, and size
+    bounds. A form whose schema is too large, uses a regex or refers to
+    another document is not shown; the call fails. The card sends only the
+    fields that the user set, and a link counts as accepted only after its
+    own Open click opened it.
     JSONB does not keep the schema's property order, so `field_order` keeps it.
     Progress notifications reach the call's step as `MCPCallProgress` and the
     `custom_tool_progress` packet, at most one per 0.25 s, and stop when the
