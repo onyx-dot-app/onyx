@@ -17,6 +17,7 @@ from onyx.agents.tools import (
 )
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.configs.constants import MessageType
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import Message, ToolDefinition, ToolResult
 from onyx.tools.argument_overrides import (
     inline_root_ref,
@@ -41,6 +42,8 @@ from onyx.tools.models import (
     ToolPreference,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_hooks.models import ResolvedToolHook
+from onyx.tools.tool_hooks.step import run_tool_hook
 from onyx.tracing.framework.create import function_span
 from onyx.tracing.framework.spans import SpanError
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
@@ -263,6 +266,9 @@ class Tool(abc.ABC):
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
+    # The script that the agent runs before each call of this tool; the model
+    # does not see the arguments that it sets. See onyx/tools/tool_hooks.
+    argument_hook: ResolvedToolHook | None = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -367,12 +373,12 @@ class Tool(abc.ABC):
 
     @final
     def model_tool_definition(self) -> ToolDefinition:
-        """The definition that the model sees: without the overridden
-        arguments."""
+        """The definition that the model sees: without the arguments that
+        the agent's overrides and hook set."""
         definition = self.tool_definition()
-        if self.argument_overrides is None:
+        names = self.agent_argument_names
+        if not names:
             return definition
-        names = self.argument_overrides.argument_names
         # The note names the arguments, never their values, so the model
         # does not ask the user for them.
         note = (
@@ -386,12 +392,43 @@ class Tool(abc.ABC):
             }
         )
 
-    def _with_argument_overrides(self, invocation: ToolInvocation) -> ToolInvocation:
-        """The invocation with the agent's argument values in place of the
+    @property
+    def agent_argument_names(self) -> set[str]:
+        """The arguments that the agent sets; the model does not see them."""
+        names: set[str] = set()
+        if self.argument_overrides is not None:
+            names |= self.argument_overrides.argument_names
+        if self.argument_hook is not None:
+            names |= self.argument_hook.sets_arguments
+        return names
+
+    @property
+    def prepares_arguments(self) -> bool:
+        """Whether the agent changes the model's arguments before a call."""
+        return self.argument_overrides is not None or self.argument_hook is not None
+
+    @final
+    def prepare_arguments(
+        self, arguments: dict[str, JsonValue], cancellation: CancellationSignal
+    ) -> dict[str, JsonValue]:
+        """The arguments that a call runs with, for the model's ``arguments``:
+        the agent's override values replace the model's, then the agent's
+        hook gets the result. This step runs before the user's approval, so
+        the approval shows these arguments. Raise ToolCallException when a
+        value is not available, or the hook fails or denies the call."""
+        arguments = self._with_argument_overrides(arguments)
+        if self.argument_hook is None:
+            return arguments
+        return run_tool_hook(self.argument_hook, arguments, cancellation)
+
+    def _with_argument_overrides(
+        self, model_arguments: dict[str, JsonValue]
+    ) -> dict[str, JsonValue]:
+        """The arguments with the agent's override values in place of the
         model's. Raise ToolCallException when a value is not available."""
         overrides = self.argument_overrides
         if overrides is None:
-            return invocation
+            return model_arguments
         if overrides.missing_headers:
             argument, header = min(overrides.missing_headers.items())
             raise ToolCallException(
@@ -402,7 +439,7 @@ class Tool(abc.ABC):
         parameters = inline_root_ref(self.tool_definition().parameters)
         properties = parameters.get("properties")
         schemas = properties if isinstance(properties, dict) else {}
-        arguments = dict(invocation.arguments)
+        arguments = dict(model_arguments)
         for argument, value in overrides.values.items():
             try:
                 arguments[argument] = override_value(
@@ -414,9 +451,20 @@ class Tool(abc.ABC):
                     f"This tool cannot run: the agent's value for the "
                     f"{argument!r} argument does not match its type.",
                 ) from error
-        overridden = copy.copy(invocation)
-        overridden.arguments = arguments
-        return overridden
+        return arguments
+
+    def _prepared(self, invocation: ToolInvocation) -> ToolInvocation:
+        """The invocation with the arguments that the call runs with. The
+        run's hook step prepares them before the approval; a caller without
+        that step gets them here."""
+        if invocation.arguments_prepared or not self.prepares_arguments:
+            return invocation
+        prepared = copy.copy(invocation)
+        prepared.arguments = self.prepare_arguments(
+            invocation.arguments, invocation.cancellation
+        )
+        prepared.arguments_prepared = True
+        return prepared
 
     @final
     def run(self, invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
@@ -428,7 +476,7 @@ class Tool(abc.ABC):
         def execute() -> ToolOutcome:
             if observation:
                 observation.tool_started(kind)
-            return self._run(self._with_argument_overrides(invocation), context)
+            return self._run(self._prepared(invocation), context)
 
         result = _invoke_tool(self.name, invocation, execute)
         if observation and isinstance(result, ToolResult) and result.is_error:
@@ -481,9 +529,22 @@ class Tool(abc.ABC):
             ) -> Collection[str]:
                 return take_open_input(invocation, get_context(), answers)
 
+        prepare_arguments = None
+        if self.prepares_arguments:
+
+            def prepare_arguments(
+                arguments: dict[str, JsonValue], cancellation: CancellationSignal
+            ) -> dict[str, JsonValue] | ToolResult:
+                try:
+                    return self.prepare_arguments(arguments, cancellation)
+                except ToolCallException as error:
+                    logger.warning("Tool call rejected by %s: %s", self.name, error)
+                    return ToolResult(content=error.llm_facing_message, is_error=True)
+
         return AgentTool(
             definition=definition,
             execute=lambda invocation: self.run(invocation, get_context()),
+            prepare_arguments=prepare_arguments,
             execution_mode=self.execution_mode,
             sequence_group=self.sequence_group,
             merge_arguments=partial(

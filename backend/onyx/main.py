@@ -120,6 +120,9 @@ from onyx.server.features.password.api import router as password_router
 from onyx.server.features.persona.api import admin_agents_router, agents_router
 from onyx.server.features.persona.api import admin_router as admin_persona_router
 from onyx.server.features.persona.api import basic_router as persona_router
+from onyx.server.features.persona.tool_hooks_api import (
+    admin_router as admin_tool_hooks_router,
+)
 from onyx.server.features.projects.api import router as projects_router
 from onyx.server.features.scheduled_tasks.api import (
     router as scheduled_tasks_router,
@@ -636,6 +639,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, discord_bot_router)
     include_router_with_global_prefix_prepended(application, persona_router)
     include_router_with_global_prefix_prepended(application, admin_persona_router)
+    include_router_with_global_prefix_prepended(application, admin_tool_hooks_router)
     include_router_with_global_prefix_prepended(application, agents_router)
     include_router_with_global_prefix_prepended(application, admin_agents_router)
     include_router_with_global_prefix_prepended(application, default_assistant_router)

@@ -41,8 +41,9 @@ adds group shares, group ownership and per-agent usage stats.
   tool's `Tool.argument_overrides`. `Tool.model_tool_definition`
   (`backend/onyx/tools/interface.py`) removes the arguments from the schema
   and names them in the description as preset by the agent, never with their
-  values. `Tool.run` replaces the model's values. A missing header fails the
-  call. `chat_session.tool_argument_headers` keeps the values of the headers
+  values. `Tool.prepare_arguments` replaces the model's values before the
+  approval decision (`backend/onyx/agents/tool_execution.py`), so the approval
+  card shows them. A missing header fails the call. `chat_session.tool_argument_headers` keeps the values of the headers
   that the overrides read (`backend/onyx/chat/argument_headers.py`), so turns
   the server starts, such as a turn after an approval, reuse them. A queued
   message keeps the header values of its own request in
@@ -52,6 +53,23 @@ adds group shares, group ownership and per-agent usage stats.
   it cannot replace the arguments of a sandbox request. Tool options and
   scheduled-task links keep the agent's overrides
   (`backend/onyx/integrations/policy.py`).
+- **Pre-tool hooks** (`tool_hook` table, one row per agent, integration and
+  action) hold a Python script that an admin saves with
+  `/admin/persona/{id}/tool-hooks`
+  (`backend/onyx/server/features/persona/tool_hooks_api.py`). The hooks are
+  not part of the agent save. `_integration_tools` sets `Tool.argument_hook`.
+  `Tool.prepare_arguments` applies the overrides, then runs the script in
+  Monty on the API server (`backend/onyx/tools/tool_hooks/`), before the
+  approval decision. The script reads `hook_input()` and returns
+  `{"arguments": {...}}` or `{"deny": "reason"}`. The model does not see the
+  arguments in `sets_arguments`. A script failure fails the call. An approved
+  call uses the arguments that the card showed, without a second run of the
+  script. The message history keeps the model's arguments, and
+  `tool_call.executed_arguments` keeps the arguments of the call. A program
+  call in code mode gets the same step
+  (`backend/onyx/tools/tool_implementations/code_mode/cells.py`). The headers
+  in `reads_headers` are saved with the override headers. The sandbox proxy
+  gate denies a hooked action. A removed integration link deletes its hooks.
 - **In chat**, picking an agent applies its instructions, scopes search to its
   knowledge, and offers only its tools. An edit applies to the next turn of
   every session that uses the agent. Old messages do not change.
