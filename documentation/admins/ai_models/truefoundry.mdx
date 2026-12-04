@@ -38,18 +38,18 @@ Configure Onyx to use models served through the [TrueFoundry AI Gateway](https:/
 
     <img className="rounded-image" src="/assets/admins/ai_models/truefoundry_connect.webp" alt="Set up TrueFoundry dialog with API Base URL, API Key, Display Name, and Models"/>
 
-    <Warning>
-      Do not add `/v1` to the TrueFoundry base URL. Onyx calls the gateway on the URL that you enter.
-    </Warning>
+    <Note>
+      Enter the TrueFoundry base URL without `/v1`.
+      Onyx does not add `/v1` and calls the gateway on the URL that you enter.
+    </Note>
   </Step>
 
   <Step title="Load Your Models">
     In the **Models** section, click **Refresh models**. Onyx lists the models that your token can access.
-
-    **Refresh models** is available only when **API Base URL** and **API Key** both have a value.
     TrueFoundry model names have the format `provider_account/model_name`.
 
-    If Onyx finds no models, make sure that the token is valid and has access to a minimum of one model.
+    If Onyx reports an authentication failure, make sure that the token is valid. If Onyx finds no models,
+    give the token access to a minimum of one chat model.
   </Step>
 
   <StandardAiModelConfigs />
