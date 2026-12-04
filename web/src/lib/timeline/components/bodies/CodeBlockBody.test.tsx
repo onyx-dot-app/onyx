@@ -93,10 +93,13 @@ test("code that grows while streaming ends highlighted like finished code", asyn
   expect(linesHtml(finished.container)).toHaveLength(6);
 });
 
-test("the header shows the file name in place of the language", () => {
-  render(<CodeBlockBody code="x" language="ts" fileName="src/a.ts" />);
+test("the header shows the file name in place of the language", async () => {
+  const { container } = render(
+    <CodeBlockBody code="x" language="ts" fileName="src/a.ts" />
+  );
   expect(screen.getByText("src/a.ts")).toBeInTheDocument();
   expect(screen.queryByText("ts")).toBeNull();
+  await waitFor(() => expect(shikiTokens(container).length).toBeGreaterThan(0));
 });
 
 test("an untagged block gets a header with copy and wrap controls", () => {

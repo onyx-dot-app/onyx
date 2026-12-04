@@ -1,4 +1,4 @@
-import { render, screen, within } from "@tests/setup/test-utils";
+import { render, screen, waitFor, within } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import {
   Packet,
@@ -143,6 +143,9 @@ describe("AgentTimeline's handover to the run card", () => {
     expect(
       commandStep().getByRole("button", { name: /Running npm/ })
     ).toHaveFocus();
+    await waitFor(() =>
+      expect(document.querySelector('span[style*="--shiki"]')).not.toBeNull()
+    );
   });
 
   it("moves the focus to the same step inside the run card", async () => {
@@ -164,6 +167,9 @@ describe("AgentTimeline's handover to the run card", () => {
     expect(
       commandStep().getByRole("button", { name: /^Fold Running npm/ })
     ).toHaveFocus();
+    await waitFor(() =>
+      expect(document.querySelector('span[style*="--shiki"]')).not.toBeNull()
+    );
   });
 });
 

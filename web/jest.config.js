@@ -160,6 +160,8 @@ const sharedConfig = {
 };
 
 module.exports = {
+  // The per-file table is in the uploaded HTML report; the console gets totals.
+  coverageReporters: ["clover", "json", "lcov", "text-summary"],
   projects: [
     {
       displayName: "unit",

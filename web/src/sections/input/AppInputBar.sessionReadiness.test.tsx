@@ -1012,21 +1012,20 @@ test("a queued message waits for the chat's tool selection to save", async () =>
   const saved = deferred<void>();
   const flush = jest.mocked(flushToolOptions);
   flush.mockReturnValueOnce(saved.promise);
-  const posted = jest.fn();
-  fetchSpy.mockImplementation(async (url, init) => {
-    if (init?.method === "POST") {
-      posted();
-      return new Response(JSON.stringify(pending[0]));
-    }
-    return readResponse(url);
-  });
+  const posts = () =>
+    fetchSpy.mock.calls.filter(([, init]) => init?.method === "POST");
   render(<ChatInput {...props("streaming")} />);
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("{Control>}{Enter}{/Control}");
   await waitFor(() => expect(flush).toHaveBeenCalledWith("session"));
-  expect(posted).not.toHaveBeenCalled();
+  expect(posts()).toHaveLength(0);
   await act(async () => saved.resolve());
-  await waitFor(() => expect(posted).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(posts()).toHaveLength(1));
+  expect(
+    await screen.findByRole("button", {
+      name: "Edit queued message: Keep this draft",
+    })
+  ).toBeVisible();
 });
 
 test("an accepted message cannot be edited into a duplicate instruction", async () => {
@@ -1243,6 +1242,7 @@ test("Stop stays while another model of the turn still runs", async () => {
   const { container } = render(
     <ChatInput {...props("streaming")} initialMessage="" />
   );
+  await screen.findByText("Queued follow-up");
   const send = container.querySelector<HTMLButtonElement>(
     "#onyx-chat-input-send-button"
   );

@@ -641,7 +641,7 @@ describe("tooltips and keyboard", () => {
     );
     expect(failed).toBeDefined();
 
-    failed!.focus();
+    act(() => failed!.focus());
 
     await waitFor(() =>
       expect(document.body.textContent).toContain("2 failures, 3 errors")

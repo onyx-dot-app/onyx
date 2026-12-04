@@ -49,9 +49,13 @@ describe("UsageSettings", () => {
   });
 
   it("shows the load error inside the usage card, without the other sections", () => {
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const error = new Error("boom");
     mockUseUserUsage.mockReturnValue({
       data: undefined,
-      error: new Error("boom"),
+      error,
       isLoading: false,
       isValidating: false,
       mutate: jest.fn(),
@@ -61,6 +65,8 @@ describe("UsageSettings", () => {
 
     expect(screen.getByText("Couldn't load usage")).toBeInTheDocument();
     expect(screen.queryByText("Budget")).not.toBeInTheDocument();
+    expect(consoleError).toHaveBeenCalledWith("Failed to load usage", error);
+    consoleError.mockRestore();
   });
 
   it("shows the fixed budget reset date", () => {

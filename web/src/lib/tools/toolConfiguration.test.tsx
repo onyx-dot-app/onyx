@@ -373,7 +373,7 @@ describe("useToolConfiguration: an existing chat", () => {
     expect(result.current.preferredToolId).toBe(1);
   });
 
-  test("editing sources never touches a preferred pin", () => {
+  test("editing sources never touches a preferred pin", async () => {
     openSavedChats();
     const { result } = renderHook(() => useToolConfiguration());
     act(() => result.current.toggleToolState(1, "preferred"));
@@ -391,9 +391,14 @@ describe("useToolConfiguration: an existing chat", () => {
     });
 
     expect(result.current.preferredToolId).toBe(1);
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
+      ).toBeUndefined()
+    );
   });
 
-  test("tool state changes never touch the source selection", () => {
+  test("tool state changes never touch the source selection", async () => {
     openSavedChats();
     const { result } = renderHook(() => useToolConfiguration());
     act(() => {
@@ -407,6 +412,11 @@ describe("useToolConfiguration: an existing chat", () => {
     act(() => result.current.toggleToolState(2, "disabled"));
 
     expect(result.current.filters.selectedSources).toEqual(["notion"]);
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
+      ).toBeUndefined()
+    );
   });
 });
 
@@ -423,7 +433,7 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
     expect(buildFilters(selected, [], null, []).source_type).toBeNull();
   });
 
-  test("an explicit selection narrows to those sources", () => {
+  test("an explicit selection narrows to those sources", async () => {
     const { result } = renderHook(() => useToolConfiguration());
     act(() => {
       result.current.setFilters((current) => ({
@@ -437,9 +447,14 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
     expect(buildFilters(selected, [], null, []).source_type).toEqual([
       ValidSources.Notion,
     ]);
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
+      ).toBeUndefined()
+    );
   });
 
-  test("selecting nothing sends an explicitly empty list", () => {
+  test("selecting nothing sends an explicitly empty list", async () => {
     const { result } = renderHook(() => useToolConfiguration());
     act(() => {
       result.current.setFilters((current) => ({
@@ -451,9 +466,14 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
 
     expect(selected).toEqual([]);
     expect(buildFilters(selected, [], null, []).source_type).toEqual([]);
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
+      ).toBeUndefined()
+    );
   });
 
-  test("a selection naming a removed connector drops it", () => {
+  test("a selection naming a removed connector drops it", async () => {
     const { result } = renderHook(() => useToolConfiguration());
     act(() => {
       result.current.setFilters((current) => ({
@@ -464,6 +484,11 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
     const selected = selectedSourcesFrom(result.current.filters, configured);
 
     expect(selected).toEqual([NOTION]);
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
+      ).toBeUndefined()
+    );
   });
 });
 
@@ -526,7 +551,7 @@ test("a send's chosen tools carry over to the chat it creates and are saved ther
   expect(reloaded.result.current.disabledToolIds).toEqual([2]);
 });
 
-test("Deep Research and a tool preference are mutually exclusive", () => {
+test("Deep Research and a tool preference are mutually exclusive", async () => {
   openSavedChats();
   const { result } = renderHook(() => {
     const configuration = useToolConfiguration();
@@ -544,6 +569,11 @@ test("Deep Research and a tool preference are mutually exclusive", () => {
   act(() => result.current.configuration.setToolState(2, () => "preferred"));
   expect(result.current.research.deepResearchEnabled).toBe(false);
   expect(result.current.configuration.preferredToolId).toBe(2);
+  await waitFor(() =>
+    expect(
+      useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
+    ).toBeUndefined()
+  );
 });
 
 test("incognito masks Deep Research and leaving incognito restores it", () => {
@@ -958,11 +988,15 @@ test("a failed tool-options save warns the user", async () => {
         : new Response(JSON.stringify([]))
     );
   const errorToast = jest.spyOn(toast, "error").mockReturnValue("toast-id");
-  jest.spyOn(console, "error").mockImplementation(() => {});
+  const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
   const { result } = renderHook(() => useToolConfiguration());
   act(() => result.current.toggleToolState(2, "disabled"));
   await waitFor(() =>
     expect(errorToast).toHaveBeenCalledWith("toolsPopover.selectionSaveFailed")
+  );
+  expect(errorLog).toHaveBeenCalledWith(
+    "Could not save the chat's tool options",
+    expect.any(Error)
   );
 });
 
