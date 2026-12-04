@@ -196,11 +196,16 @@ function PresenceRoot({
     }
   }
 
-  // Reduced motion turned on mid-animation removes it without an end event,
-  // so the phase ends at once, with no collapse.
-  function skipAnimation() {
-    if (phase === "entering") setPhase("shown");
-    else if (phase === "leaving") finishExit();
+  // A cancelled animation sends no end event: reduced motion turned on, or a
+  // hidden ancestor. When it is the current phase's own animation, the phase
+  // ends at once, with no collapse. A phase change also cancels the previous
+  // phase's animation, which does not end the new phase.
+  function skipAnimation(animationName: string) {
+    if (phase === "entering" && animationName === "opal-presence-in") {
+      setPhase("shown");
+    } else if (phase === "leaving" && animationName === "opal-presence-out") {
+      finishExit();
+    }
   }
 
   // React has no prop for `animationcancel`, so it is a native listener.
@@ -213,11 +218,9 @@ function PresenceRoot({
   );
   useEffect(() => {
     if (!motionElement) return;
-    // A phase change also cancels the running animation; that cancel is not
-    // the end of the new phase's animation.
     const onCancel = (event: AnimationEvent) => {
-      if (event.target === event.currentTarget && prefersReducedMotion()) {
-        skipAnimationRef.current();
+      if (event.target === event.currentTarget) {
+        skipAnimationRef.current(event.animationName);
       }
     };
     motionElement.addEventListener("animationcancel", onCancel);

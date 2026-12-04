@@ -3,6 +3,11 @@ import { Presence } from "@opal/components";
 
 afterEach(() => jest.restoreAllMocks());
 
+// jsdom has no AnimationEvent constructor.
+function animationCancel(animationName: string): Event {
+  return Object.assign(new Event("animationcancel"), { animationName });
+}
+
 test.each([false, true])(
   "a cancelled entry animation finishes the entry (grow=%s)",
   (grow) => {
@@ -16,7 +21,7 @@ test.each([false, true])(
     );
     expect(motion?.dataset.presencePhase).toBe("entering");
 
-    fireEvent(motion!, new Event("animationcancel"));
+    fireEvent(motion!, animationCancel("opal-presence-in"));
 
     expect(motion?.dataset.presencePhase).toBe("shown");
   }
@@ -40,7 +45,7 @@ test("a phase change that cancels the running animation still plays the next one
   const motion = container.querySelector<HTMLElement>(".opal-presence-motion");
   expect(motion?.dataset.presencePhase).toBe("leaving");
 
-  fireEvent(motion!, new Event("animationcancel"));
+  fireEvent(motion!, animationCancel("opal-presence-in"));
 
   expect(
     container.querySelector<HTMLElement>(".opal-presence-motion")?.dataset
@@ -71,7 +76,32 @@ test("reduced motion turned on during a grow exit finishes the exit with no coll
   jest
     .spyOn(window, "matchMedia")
     .mockReturnValue({ matches: true } as MediaQueryList);
-  fireEvent(motion!, new Event("animationcancel"));
+  fireEvent(motion!, animationCancel("opal-presence-out"));
+
+  expect(onExited).toHaveBeenCalledTimes(1);
+  expect(container).toBeEmptyDOMElement();
+});
+
+test("a cancelled exit animation finishes the exit without reduced motion", () => {
+  // SAFETY: Presence reads only `matches`.
+  jest
+    .spyOn(window, "matchMedia")
+    .mockReturnValue({ matches: false } as MediaQueryList);
+  const onExited = jest.fn();
+  const { container, rerender } = render(
+    <Presence show onExited={onExited}>
+      <span>Content</span>
+    </Presence>
+  );
+  rerender(
+    <Presence show={false} onExited={onExited}>
+      <span>Content</span>
+    </Presence>
+  );
+  const motion = container.querySelector<HTMLElement>(".opal-presence-motion");
+  expect(motion?.dataset.presencePhase).toBe("leaving");
+
+  fireEvent(motion!, animationCancel("opal-presence-out"));
 
   expect(onExited).toHaveBeenCalledTimes(1);
   expect(container).toBeEmptyDOMElement();
