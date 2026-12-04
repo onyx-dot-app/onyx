@@ -5,6 +5,8 @@ import { preserveFailedMessages } from "@/lib/chat/settleChatSession";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import type { BackendMessage, Message } from "@/app/app/types";
 import type { Packet } from "@/app/app/services/streamingModels";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
@@ -145,7 +147,21 @@ const saved: BackendMessage = {
   },
 };
 
+let fetchMock: jest.SpyInstance;
+
+afterEach(() => fetchMock.mockRestore());
+
 beforeEach(() => {
+  fetchMock = mockFetch({
+    [SWR_KEYS.llmProviders]: {
+      providers: [],
+      default_text: null,
+      default_vision: null,
+      default_search_selection: null,
+      default_chat_naming: null,
+    },
+    [SWR_KEYS.voiceStatus]: { stt_enabled: false, tts_enabled: false },
+  });
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
   const store = useChatSessionStore.getState();
   store.createSession("session", {

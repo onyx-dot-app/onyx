@@ -11,6 +11,8 @@ import {
 import { ChatFileType } from "@/app/app/types";
 import type { UploadFilesOptions } from "@/lib/projects/svc";
 import { cancelUpload } from "@/lib/projects/uploadProgress";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 
 const mockUploadFiles = jest.fn();
 const mockGetRecentFiles = jest.fn();
@@ -93,6 +95,14 @@ const wrapper = ({ children }: PropsWithChildren) => (
     <ProjectsProvider>{children}</ProjectsProvider>
   </NextIntlClientProvider>
 );
+
+let recentFilesFetch: jest.SpyInstance;
+
+beforeEach(() => {
+  recentFilesFetch = mockFetch({ [SWR_KEYS.recentFiles]: [] });
+});
+
+afterEach(() => recentFilesFetch.mockRestore());
 
 describe("ProjectsContext beginUpload size precheck", () => {
   beforeEach(() => {
@@ -417,7 +427,9 @@ describe("ProjectsContext attached file status polling", () => {
     });
     const fetchSpy = jest
       .spyOn(global, "fetch")
-      .mockImplementation(() => recentFiles);
+      .mockImplementation(() =>
+        recentFiles.then(() => new Response("[]", { status: 200 }))
+      );
     mockGetUserFileStatuses.mockImplementation(async (ids: string[]) =>
       completedStatuses(ids)
     );

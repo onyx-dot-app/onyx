@@ -8,6 +8,8 @@ import {
 } from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import en from "@/i18n/messages/en.json";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
@@ -131,7 +133,14 @@ async function openRun() {
   }
 }
 
+let fetchMock: jest.SpyInstance;
+
+beforeEach(() => {
+  fetchMock = mockFetch({ [SWR_KEYS.tools]: [], [SWR_KEYS.integrations]: [] });
+});
+
 afterEach(() => {
+  fetchMock.mockRestore();
   useChatSessionStore.setState({ currentSessionId: null, sessions: new Map() });
   jest.useRealTimers();
 });
