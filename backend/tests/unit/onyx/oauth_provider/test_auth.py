@@ -191,6 +191,8 @@ def test_conflicting_or_malformed_mcp_headers_fail_closed(
     [
         ("POST", "/api/search/postgres-query", True),
         ("POST", "/search/postgres-query", True),
+        ("GET", "/api/document/content", True),
+        ("GET", "/api/document/document-size-info", False),
         ("GET", "/api/chat/get-user-chat-sessions", False),
     ],
 )

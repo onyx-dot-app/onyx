@@ -199,6 +199,8 @@ Empty filter arrays do not restrict the search. An invalid `time_cutoff` returns
 
 The response is one JSON text block with a `results` array. It has no separate structured copy.
 Each result includes `title`, `url`, `source_type`, `content`, and `updated_at`.
+A result from an indexed document also includes `uri`, the [document resource](#resource-reference)
+that holds the whole document. A live Slack result has no `uri`.
 A result also includes `metadata` when its source supplies fields, such as a Jira reporter or assignee.
 Use these keys and values in `tags`. For a list value, such as `"labels": ["production", "urgent"]`,
 send one pair for each item. Results are ordered by relevance. `content` contains retrieved document text,
@@ -297,13 +299,19 @@ The response contains a `results` array with fetched page text and metadata.
 
 ## Resource reference
 
-Clients that support MCP resources can read these JSON resources to discover search filters:
+Clients that support MCP resources can read these JSON resources. The first three help you choose search filters:
 
 | Resource | Response | Use |
 | --- | --- | --- |
 | `resource://indexed_sources` | Array of source identifiers. It includes `ingestion_api` after documents are sent through the Ingestion API. An ingested document that sets its own `source` is indexed under that source, and this list can leave that source out. | Use identifiers in `source_types`. |
 | `resource://document_sets` | Array of accessible document sets with `name` and `description`. | Use names in `document_set_names`. |
 | `resource://agents` | Array of accessible agents with `id`, `name`, and `description`. | Use names in `agent`. |
+| `onyx://documents/{document_id}` | One document with `document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content`, and `truncated`. Text over 100,000 characters is cut, and `truncated` is `true`. | Read the whole document of a search result. Use the result's `uri`. |
+
+The document resource is a resource template. Clients do not list it with the other resources.
+It uses the same document permissions as search. A document that you cannot search returns a "resource not found" error,
+the same as an unknown document. Each read returns the current indexed text.
+The server does not send change notifications.
 
 Resource support varies by client. A resource lookup is not required before searching:
 named filters are resolved on the search call and return an error when they cannot be resolved.
