@@ -11,6 +11,7 @@ from onyx.configs.constants import (
 from onyx.db.chat_search import users_with_recent_chats
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType
+from onyx.db.user_preferences import fetch_user_preferences
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.factory import get_default_llm, get_default_utility_llm
@@ -32,37 +33,37 @@ logger = setup_logger()
 DREAM_TASK_EXPIRES = 12 * 60 * 60
 
 
-@shared_task(  # ty: ignore[invalid-argument-type]
-    name=OnyxCeleryTask.CHECK_FOR_MEMORY_DREAMING,
-    bind=True,
-    ignore_result=True,
-)
-def check_for_memory_dreaming(self: Task, *, tenant_id: str) -> None:
-    """Queue a dream for each user who chatted in the last day."""
-    if not load_settings().memory_dreaming_enabled:
-        return
+def _dreaming_enabled() -> bool:
+    """The admin's setting. Off when the settings cannot be read, since their
+    defaults turn dreaming on."""
+    try:
+        return load_settings(raise_on_error=True).memory_dreaming_enabled
+    except Exception:
+        logger.warning("Dreaming skipped: the settings could not be read")
+        return False
+
+
+def _users_to_dream() -> list[UUID]:
+    """Users who chatted in the last day, while dreaming is on."""
+    if not _dreaming_enabled():
+        return []
     since = datetime.now(timezone.utc) - DREAM_WINDOW
     with get_session_with_current_tenant() as db_session:
-        user_ids = users_with_recent_chats(since, db_session)
-    for user_id in user_ids:
-        self.app.send_task(
-            OnyxCeleryTask.DREAM_USER_MEMORY,
-            kwargs={"tenant_id": tenant_id, "user_id": str(user_id)},
-            queue=OnyxCeleryQueues.MEMORY_DREAMING,
-            priority=OnyxCeleryPriority.LOW,
-            expires=DREAM_TASK_EXPIRES,
-        )
-    logger.info("Dreaming: queued %s user(s)", len(user_ids))
+        return users_with_recent_chats(since, db_session)
 
 
-@shared_task(name=OnyxCeleryTask.DREAM_USER_MEMORY, ignore_result=True)
-def dream_user_memory_task(*, tenant_id: str, user_id: str) -> None:
+def run_user_dream(tenant_id: str, user_id: UUID) -> None:
+    """One user's dream, when dreaming and the user's memory tool are still on
+    and the user is within their budgets."""
     # An admin can turn dreaming off after the night's dreams were queued.
-    if not load_settings().memory_dreaming_enabled:
+    if not _dreaming_enabled():
         return
     with get_session_with_current_tenant() as db_session:
-        user = fetch_user_by_id(db_session, UUID(user_id))
+        user = fetch_user_by_id(db_session, user_id)
         if user is None:
+            return
+        # The user can turn the memory tool off after the dream was queued.
+        if not fetch_user_preferences(user, db_session).enable_memory_tool:
             return
         try:
             # The admin's dreaming model, else the chat model.
@@ -80,7 +81,7 @@ def dream_user_memory_task(*, tenant_id: str, user_id: str) -> None:
         except (OnyxError, ValueError) as error:
             logger.info("Dreaming for %s skipped: %s", user_id, error)
             return
-    result = dream_user_memory(UUID(user_id), llm)
+    result = dream_user_memory(user_id, llm)
     logger.info(
         "Dreaming for %s: %s change(s) applied, %s skipped %s",
         user_id,
@@ -88,3 +89,37 @@ def dream_user_memory_task(*, tenant_id: str, user_id: str) -> None:
         len(result.skipped),
         result.skipped,
     )
+
+
+def run_memory_dreaming_inline(tenant_id: str) -> None:
+    """The night's dreams one after another, for a deployment with no Celery
+    workers (Onyx Lite)."""
+    for user_id in _users_to_dream():
+        try:
+            run_user_dream(tenant_id, user_id)
+        except Exception:
+            logger.exception("Dreaming for %s failed", user_id)
+
+
+@shared_task(  # ty: ignore[invalid-argument-type]
+    name=OnyxCeleryTask.CHECK_FOR_MEMORY_DREAMING,
+    bind=True,
+    ignore_result=True,
+)
+def check_for_memory_dreaming(self: Task, *, tenant_id: str) -> None:
+    """Queue a dream for each user who chatted in the last day."""
+    user_ids = _users_to_dream()
+    for user_id in user_ids:
+        self.app.send_task(
+            OnyxCeleryTask.DREAM_USER_MEMORY,
+            kwargs={"tenant_id": tenant_id, "user_id": str(user_id)},
+            queue=OnyxCeleryQueues.MEMORY_DREAMING,
+            priority=OnyxCeleryPriority.LOW,
+            expires=DREAM_TASK_EXPIRES,
+        )
+    logger.info("Dreaming: queued %s user(s)", len(user_ids))
+
+
+@shared_task(name=OnyxCeleryTask.DREAM_USER_MEMORY, ignore_result=True)
+def dream_user_memory_task(*, tenant_id: str, user_id: str) -> None:
+    run_user_dream(tenant_id, UUID(user_id))

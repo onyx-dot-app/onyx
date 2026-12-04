@@ -30,10 +30,12 @@ The page is available in all editions.
   The switch is disabled until you add at least one [connector](/admins/connectors/overview).
 - **Auto-Detect Search Filters**: Applies source and time filters that Onyx infers from the query,
   for example "in Slack" or "last quarter".
-- **Memory Dreaming**: Each night, reviews the chats of each user who chatted that day.
+- **Memory Dreaming**: Each night, reviews the chats of each user who chatted that day with **Update Memories** on.
+  It skips a user who is over a usage limit.
   It adds facts that the chats missed to the user's memory and updates entries that are out of date.
   It also merges duplicate entries and removes stale ones. Each user can see every change to their memory,
   including each dream, in the memory history, and undo it. The cost counts against each user's usage limits.
+  Dreaming also runs on Onyx Lite, which has no background workers.
 - **Dreaming Model**: The model that dreaming uses. Choose **Chat Default** to use the default chat model.
   Choose a small model, such as Claude Haiku or GPT-6 Luna, to keep the cost low.
   Dreaming runs for every active user each night, and a frontier model costs 40 to 80 times more.

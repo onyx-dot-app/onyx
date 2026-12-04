@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from onyx.background.celery.tasks.memory_dreaming import tasks
+from onyx.background.periodic_poller import _build_periodic_tasks
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
@@ -23,6 +24,10 @@ def dream(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(f"{MODULE}.load_settings", MagicMock())
     monkeypatch.setattr(f"{MODULE}.get_session_with_current_tenant", _session)
     monkeypatch.setattr(f"{MODULE}.fetch_user_by_id", MagicMock())
+    monkeypatch.setattr(
+        f"{MODULE}.fetch_user_preferences",
+        MagicMock(return_value=MagicMock(enable_memory_tool=True)),
+    )
     for check in (
         "check_token_rate_limits",
         "check_model_spend_limits",
@@ -84,3 +89,44 @@ def test_without_a_dreaming_model_the_chat_model_dreams(
     monkeypatch.setattr(f"{MODULE}.get_default_llm", MagicMock(return_value=chat_llm))
     tasks.dream_user_memory_task(tenant_id="public", user_id=str(uuid4()))
     assert dream.call_args.args[1] is chat_llm
+
+
+def test_unreadable_settings_stop_dreams(
+    dream: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The settings' defaults turn dreaming on, so a read error must not."""
+    monkeypatch.setattr(
+        f"{MODULE}.load_settings", MagicMock(side_effect=RuntimeError("bad record"))
+    )
+    find_users = MagicMock()
+    monkeypatch.setattr(f"{MODULE}.users_with_recent_chats", find_users)
+    tasks.check_for_memory_dreaming.run(tenant_id="public")  # ty: ignore[invalid-argument-type]
+    find_users.assert_not_called()
+    tasks.dream_user_memory_task(tenant_id="public", user_id=str(uuid4()))
+    dream.assert_not_called()
+
+
+def test_a_user_who_turned_off_the_memory_tool_after_queueing_is_not_dreamed(
+    dream: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        f"{MODULE}.fetch_user_preferences",
+        MagicMock(return_value=MagicMock(enable_memory_tool=False)),
+    )
+    tasks.dream_user_memory_task(tenant_id="public", user_id=str(uuid4()))
+    dream.assert_not_called()
+
+
+def test_lite_runs_each_dream_without_celery(
+    dream: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    users = [uuid4(), uuid4()]
+    monkeypatch.setattr(
+        f"{MODULE}.users_with_recent_chats", MagicMock(return_value=users)
+    )
+    tasks.run_memory_dreaming_inline("public")
+    assert [call.args[0] for call in dream.call_args_list] == users
+
+
+def test_the_lite_poller_runs_dreaming() -> None:
+    assert "memory-dreaming" in [task.name for task in _build_periodic_tasks()]

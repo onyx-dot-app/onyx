@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from onyx.db.chat_search import users_with_recent_chats
 from onyx.db.enums import FileRevisionSource, IncognitoRecordMode
 from onyx.db.memory import (
+    MAX_MEMORY_INDEX_CHARS,
     list_memory_files,
     list_memory_revisions,
     undo_memory_revision,
@@ -87,6 +88,48 @@ def test_dream_adds_and_updates(user: User, db_session: Session) -> None:
     assert [f.path for f in list_memory_files(user.id, db_session)] == ["MEMORY.md"]
     prompt = llm.invoke.call_args.args[0].messages[1].content
     assert "I'm vegetarian" in prompt and "Going to Singapore" in prompt
+
+
+def test_a_dream_removes_exact_duplicate_entries(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(
+        user.id,
+        "MEMORY.md",
+        "- Likes tea\n- Uses bun\n- Likes tea\n- Likes tea",
+        None,
+        db_session,
+    )
+    create_chat(db_session, user.id, "Thanks!")
+    result = dream_user_memory(user.id, _llm([]))
+    assert result.duplicates_removed == {"MEMORY.md": 2}
+    assert memory_content(user.id, "MEMORY.md", db_session) == "- Likes tea\n- Uses bun"
+
+
+def test_a_merge_fits_a_file_near_its_limit(user: User, db_session: Session) -> None:
+    filler = "- " + "x" * (MAX_MEMORY_INDEX_CHARS - 52)
+    first, second = "- Uses bun", "- Prefers bun over npm"
+    write_memory_file(
+        user.id, "MEMORY.md", f"{filler}\n{first}\n{second}", None, db_session
+    )
+    create_chat(db_session, user.id, "Thanks!")
+    merged = "- Uses bun, not npm, for every project here"
+    assert len(f"{filler}\n{merged}\n{second}") > MAX_MEMORY_INDEX_CHARS
+    result = dream_user_memory(
+        user.id,
+        _llm(
+            [
+                {
+                    "op": "merge",
+                    "path": "MEMORY.md",
+                    "old": [first, second],
+                    "new": merged,
+                }
+            ]
+        ),
+    )
+    assert result.skipped == []
+    assert memory_content(user.id, "MEMORY.md", db_session) == f"{filler}\n{merged}"
 
 
 def test_dream_merges_duplicates_and_removes_stale_entries(

@@ -1429,7 +1429,7 @@ def clear_default_memory_dreaming(
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    """Clear the override; dreaming uses a small model of its own choice."""
+    """Clear the override; dreaming then uses the default chat model."""
     clear_default_memory_dreaming_model(db_session=db_session)
     invalidate_provider_listing_cache()
 

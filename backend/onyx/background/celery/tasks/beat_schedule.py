@@ -49,8 +49,8 @@ beat_task_templates: list[dict] = [
     {
         "name": "check-for-memory-dreaming",
         "task": OnyxCeleryTask.CHECK_FOR_MEMORY_DREAMING,
-        # Nightly, at 09:00 UTC (early morning in the Americas).
-        "schedule": crontab(hour=9, minute=0),
+        # Daily. A timedelta, since the cloud schedule multiplies each one.
+        "schedule": timedelta(days=1),
         "options": {
             "queue": OnyxCeleryQueues.MEMORY_DREAMING,
             "priority": OnyxCeleryPriority.LOW,

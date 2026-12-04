@@ -1475,7 +1475,7 @@
         "description": "Let the agent use a web browser in its sandbox. Users can watch it and take control in the chat panel."
       },
       "memoryDreaming": {
-        "description": "Each night, reviews the day's chats of each user and tidies their memory: adds missed facts, merges duplicates and removes stale notes. Users can undo each dream.",
+        "description": "Each night, reviews the day's chats of each user who chatted with Update Memories on, within their usage limits, and tidies their memory: adds missed facts, merges duplicates and removes stale notes. Users can undo each dream.",
         "title": "Memory Dreaming"
       },
       "memoryDreamingModel": {
@@ -15404,7 +15404,7 @@
       },
       "history": {
         "title": "History",
-        "description": "Every change your chats made to your memory. Undo a change to take it back; later changes stay.",
+        "description": "Every change to your memory, from your chats and from the nightly pass that merges duplicates and removes stale notes. Undo a change to take it back; later changes stay.",
         "empty": "No changes yet. {appName} saves your preferences and corrections as you chat.",
         "heading": "{source, select, chat {From a chat} dream {Nightly tidy-up} other {Undo}} · {date}",
         "loadFailed": "Could not load the history.",

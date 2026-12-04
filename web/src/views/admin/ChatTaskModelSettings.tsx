@@ -104,7 +104,8 @@ function TaskModelSetting({ task }: TaskModelSettingProps) {
   }
 
   useErrorToast(error, {
-    id: "task-models-load-failed",
+    // One per row, so a row that unmounts closes only its own toast.
+    id: `task-models-load-failed-${task}`,
     message: t("taskModels.loadFailed"),
     retry: {
       label: t("taskModels.retry.label"),

@@ -127,6 +127,15 @@ def _run_oauth_provider_cleanup() -> None:
     cleanup_oauth_provider_clients.run()
 
 
+def _run_memory_dreaming() -> None:
+    from onyx.background.celery.tasks.memory_dreaming.tasks import (
+        run_memory_dreaming_inline,
+    )
+    from shared_configs.contextvars import get_current_tenant_id
+
+    run_memory_dreaming_inline(get_current_tenant_id())
+
+
 def _run_fleet_telemetry() -> None:
     from onyx.utils.fleet_telemetry_collector import collect_snapshots
     from shared_configs.contextvars import get_current_tenant_id
@@ -136,6 +145,7 @@ def _run_fleet_telemetry() -> None:
 
 _CACHE_CLEANUP_INTERVAL_SECONDS = 300
 _OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS = 24 * 3600
+_MEMORY_DREAMING_INTERVAL_SECONDS = 24 * 3600
 # The lead-up reclaim rate. No beat runs here, so this thread sets the cadence.
 _LICENSE_RECLAIM_INTERVAL_SECONDS = 6 * 3600
 
@@ -197,6 +207,14 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             interval_seconds=_OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS,
             lock_id=PERIODIC_TASK_LOCK_BASE + 4,
             run_fn=_run_oauth_provider_cleanup,
+        )
+    )
+    tasks.append(
+        _PeriodicTaskDef(
+            name="memory-dreaming",
+            interval_seconds=_MEMORY_DREAMING_INTERVAL_SECONDS,
+            lock_id=PERIODIC_TASK_LOCK_BASE + 6,
+            run_fn=_run_memory_dreaming,
         )
     )
     if not DISABLE_TELEMETRY:

@@ -7,10 +7,9 @@ through the memory tool's own write path, so the size limits, path rules and
 other checks apply."""
 
 from datetime import datetime, timedelta, timezone
-from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from onyx.configs.constants import MessageType
 from onyx.db.chat_search import OwnChatMessage, recent_chat_messages
@@ -33,6 +32,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.prompts.memory_dreaming import DREAMING_SYSTEM_PROMPT, DREAMING_USER_PROMPT
+from onyx.secondary_llm_flows.models import DreamOperation, DreamPlan, DreamResult
 from onyx.tools.models import MemoryArguments
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryToolError,
@@ -56,31 +56,13 @@ MAX_DREAM_OPERATIONS = 15
 MAX_USER_MESSAGE_CHARS = 2_000
 MAX_ASSISTANT_MESSAGE_CHARS = 600
 MAX_CHAT_CHARS = 60_000
+# The newest messages the dream loads; the prompt keeps the newest that fit
+# MAX_CHAT_CHARS.
+MAX_CHAT_MESSAGES = 1_000
 # MEMORY.md always, then the most recently updated topic files up to this
 # size; the rest are listed by path.
 MAX_MEMORY_CHARS = 40_000
 DREAM_LLM_TIMEOUT_S = 180
-
-
-class DreamOperation(BaseModel):
-    op: Literal["add", "update", "merge", "remove"]
-    path: str
-    entry: str | None = None
-    # update and remove: one line; merge: two or more lines.
-    old: str | list[str] | None = None
-    new: str | None = None
-
-
-class DreamPlan(BaseModel):
-    operations: list[DreamOperation]
-
-
-class DreamResult(BaseModel):
-    applied: list[DreamOperation] = []
-    # Each operation that was not applied, with why.
-    skipped: list[str] = []
-    input_tokens: int = 0
-    output_tokens: int = 0
 
 
 def _clip(text: str, limit: int) -> str:
@@ -183,10 +165,27 @@ def _commands(
         raise ValueError("an update names one entry")
     if operation.op == "merge" and len(olds) < 2:
         raise ValueError("a merge names two or more entries")
-    # The first entry becomes the new one; the others go.
+    # The others go first, so a file near its limit has room for the merged
+    # entry; the first entry becomes the new one.
     return [
+        MemoryArguments(command="str_replace", path=path, old_str=o) for o in olds[1:]
+    ] + [
         MemoryArguments(command="str_replace", path=path, old_str=olds[0], new_str=new)
-    ] + [MemoryArguments(command="str_replace", path=path, old_str=o) for o in olds[1:]]
+    ]
+
+
+def _without_duplicate_entries(text: str) -> tuple[str, int]:
+    """`text` with each repeat of an exact bullet line removed, and how many.
+    The memory tool cannot remove one copy of a line that appears twice."""
+    seen: set[str] = set()
+    kept: list[str] = []
+    for line in text.splitlines():
+        entry = line.strip()
+        if entry.startswith("- ") and entry in seen:
+            continue
+        seen.add(entry)
+        kept.append(line)
+    return "\n".join(kept), len(text.splitlines()) - len(kept)
 
 
 def _apply(
@@ -222,7 +221,14 @@ def dream_user_memory(
     now = now or datetime.now(timezone.utc)
     since = now - DREAM_WINDOW
     with get_session_with_current_tenant() as db_session:
-        messages = recent_chat_messages(user_id, since, db_session)
+        messages = recent_chat_messages(
+            user_id,
+            since,
+            limit=MAX_CHAT_MESSAGES,
+            # One more character than a message shows, so it is still cut.
+            max_chars=MAX_USER_MESSAGE_CHARS + 1,
+            db_session=db_session,
+        )
         memory_files = list(list_memory_files(user_id, db_session))
         read = {f.path: f.revision for f in memory_files}
         memory = _memory_text(memory_files)
@@ -258,6 +264,12 @@ def dream_user_memory(
 
     # One revision for the whole dream, so the user can undo it at once.
     with edit_memory(user_id, FileRevisionSource.DREAM, None) as edit:
+        for path, text in list(edit.files.items()):
+            if edit.revisions.get(path) != read.get(path) or text is None:
+                continue
+            edit.files[path], removed = _without_duplicate_entries(text)
+            if removed:
+                result.duplicates_removed[path] = removed
         for operation in plan.operations[:MAX_DREAM_OPERATIONS]:
             reason = _apply(operation, edit, read)
             if reason is None:

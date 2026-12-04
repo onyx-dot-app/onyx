@@ -325,13 +325,18 @@ paths read it; find them with `git grep -n load_settings backend`.
 - **Dreaming tidies memory without approval, and the user can undo it.** Each night
   `background/celery/tasks/memory_dreaming/tasks.py:check_for_memory_dreaming` queues a
   `dream_user_memory` for each user who chatted in the last 25 hours with the
-  memory tool on, while the admin's `memory_dreaming_enabled` setting is on
-  (both tasks check it). One model call reads the day's
+  memory tool on, while the admin's `memory_dreaming_enabled` setting is on.
+  Both tasks check the setting, and stop when it cannot be read, since its
+  default is on; the dream also checks the user's memory tool again. The beat
+  entry is a `timedelta`, because the cloud schedule multiplies each entry.
+  Onyx Lite has no Celery, so `background/periodic_poller.py` runs
+  `run_memory_dreaming_inline` once a day. One model call reads the day's
   chats next to the memory files
   (`secondary_llm_flows/memory_dreaming.py:dream_user_memory`) and returns
   `add`, `update`, `merge` and `remove` operations on whole bullet lines,
   applied in one locked edit through `apply_memory_command`, so every write
-  check applies and the dream is one revision. It skips each operation on a
+  check applies and the dream is one revision. It first drops repeats of an
+  exact bullet line, which `str_replace` cannot remove. It skips each operation on a
   file whose revision changed after it read the files. As in
   Devin, it catches facts the chat missed, rewrites entries that time or a
   newer chat made wrong, merges duplicates and removes stale or transient
