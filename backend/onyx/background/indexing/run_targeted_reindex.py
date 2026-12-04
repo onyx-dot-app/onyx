@@ -19,7 +19,6 @@ import datetime
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 
-from more_itertools import chunked
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE, SKIP_SPREADSHEET_CONTENT
@@ -308,54 +307,79 @@ def process_targets_for_cc_pair(
     )
     connector.set_raw_file_callback(staging_callback)
 
-    docs: list[Document] = []
     connector_failures: dict[str, ConnectorFailure] = {}
     landed_overall: set[str] = set()
     pipeline_failures: dict[str, ConnectorFailure] = {}
-    try:
-        # Materialize the connector output once. MAX_TARGETS_PER_REQUEST caps
-        # the universe at 100 docs total per job, so this is bounded.
-        hierarchy_nodes: list[HierarchyNode] = []
-        for item in connector.reindex(
-            errors=failures, include_permissions=include_permissions
-        ):
-            if isinstance(item, ConnectorFailure):
-                if item.failed_document is not None:
-                    connector_failures[item.failed_document.document_id] = item
-                continue
-            if isinstance(item, Document):
-                docs.append(item)
-                continue
-            if isinstance(item, HierarchyNode):
-                hierarchy_nodes.append(item)
-                continue
+    yielded_doc_ids: set[str] = set()
+    connector_error: Exception | None = None
+    pending_docs: list[Document] = []
+    pending_nodes: list[HierarchyNode] = []
+    batch_num = 0
 
-        if hierarchy_nodes:
+    def flush() -> None:
+        """Indexes the documents the connector yielded so far, into every
+        attempt's index, after the folders they may sit in."""
+        nonlocal batch_num
+        if pending_nodes:
             _persist_hierarchy_nodes(
-                nodes=hierarchy_nodes,
+                nodes=pending_nodes,
                 cc_pair=cc_pair,
                 tenant_id=tenant_id,
                 db_session=db_session,
             )
-            logger.debug(
-                "Persisted and cached %s hierarchy nodes for cc_pair_id=%s",
-                len(hierarchy_nodes),
-                cc_pair_id,
-            )
-
-        # Per-attempt pipeline run. Each attempt commits to its own
-        # search_settings.s document index.
+            pending_nodes.clear()
+        if not pending_docs:
+            return
         for attempt in cc_pair_attempts:
-            for batch_num, batch in enumerate(chunked(docs, INDEX_BATCH_SIZE)):
-                landed, batch_failures = _flush_batch(
-                    documents=list(batch),
-                    attempt=attempt,
-                    tenant_id=tenant_id,
-                    db_session=db_session,
-                    batch_num=batch_num,
+            landed, batch_failures = _flush_batch(
+                documents=list(pending_docs),
+                attempt=attempt,
+                tenant_id=tenant_id,
+                db_session=db_session,
+                batch_num=batch_num,
+            )
+            landed_overall.update(landed)
+            pipeline_failures.update(batch_failures)
+        batch_num += 1
+        pending_docs.clear()
+
+    try:
+        # Documents are indexed as the connector yields them, so a connector
+        # that reads for a long time keeps what it already found, and each
+        # flush records progress on the attempts. Only the connector's own
+        # errors are caught here: a pipeline error in a flush propagates.
+        items = iter(
+            connector.reindex(errors=failures, include_permissions=include_permissions)
+        )
+        while True:
+            try:
+                item = next(items)
+            except StopIteration:
+                break
+            except Exception as e:
+                if not yielded_doc_ids:
+                    # Nothing to keep: the pair fails with the full trace.
+                    raise
+                # The documents already yielded still land. The targets not
+                # yielded fail with this error.
+                logger.exception(
+                    "Connector reindex raised for cc_pair_id=%s; keeping %s documents",
+                    cc_pair_id,
+                    len(yielded_doc_ids),
                 )
-                landed_overall |= landed
-                pipeline_failures.update(batch_failures)
+                connector_error = e
+                break
+            if isinstance(item, ConnectorFailure):
+                if item.failed_document is not None:
+                    connector_failures[item.failed_document.document_id] = item
+            elif isinstance(item, Document):
+                yielded_doc_ids.add(item.id)
+                pending_docs.append(item)
+                if len(pending_docs) >= INDEX_BATCH_SIZE:
+                    flush()
+            elif isinstance(item, HierarchyNode):
+                pending_nodes.append(item)
+        flush()
     finally:
         delete_files_best_effort(
             staged_csv_ids,
@@ -374,11 +398,17 @@ def process_targets_for_cc_pair(
     # attempts to land independently.
     # A target the connector never returned keeps its link but has no new
     # failure of its own.
-    yielded = {d.id for d in docs} | connector_failures.keys()
+    yielded = yielded_doc_ids | connector_failures.keys()
+    not_returned = (
+        {
+            "failure_message": f"The connector failed: {connector_error}",
+            "exception": connector_error,
+        }
+        if connector_error is not None
+        else {"failure_message": "The connector did not return this document."}
+    )
     doc_failures: dict[str, ConnectorFailure] = {
-        failure.failed_document.document_id: failure.model_copy(
-            update={"failure_message": "The connector did not return this document."}
-        )
+        failure.failed_document.document_id: failure.model_copy(update=not_returned)
         for failure in failures
         if failure.failed_document is not None
         and failure.failed_document.document_id not in yielded

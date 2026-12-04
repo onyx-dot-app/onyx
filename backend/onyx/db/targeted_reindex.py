@@ -518,8 +518,19 @@ def targets_to_connector_failures(
 
 
 def fail_stale_targeted_reindex_jobs(db_session: Session) -> None:
-    started_at = (
-        select(func.max(IndexAttempt.time_started))
+    """Fails a job that did not start before its task expired, or one in
+    progress whose attempts showed no activity for the task timeout: no
+    start and no indexed batch. A pair can take longer than the timeout
+    while its batches keep landing."""
+    # GREATEST ignores NULL, so an attempt with no batch yet counts its start.
+    last_activity = (
+        select(
+            func.max(
+                func.greatest(
+                    IndexAttempt.time_started, IndexAttempt.last_progress_time
+                )
+            )
+        )
         .where(IndexAttempt.targeted_reindex_job_id == TargetedReindexJob.id)
         .correlate(TargetedReindexJob)
         .scalar_subquery()
@@ -538,7 +549,7 @@ def fail_stale_targeted_reindex_jobs(db_session: Session) -> None:
                 ),
                 and_(
                     TargetedReindexJob.status == IndexingStatus.IN_PROGRESS,
-                    func.coalesce(started_at, TargetedReindexJob.requested_at)
+                    func.coalesce(last_activity, TargetedReindexJob.requested_at)
                     < func.now() - timedelta(seconds=TARGETED_REINDEX_TIMEOUT) - grace,
                 ),
             )
