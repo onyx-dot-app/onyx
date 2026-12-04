@@ -1,6 +1,7 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { makeAction, mockFetch } from "@tests/setup/integrationTestUtils";
 import { makeMemberAction } from "@tests/setup/memberIntegrationTestUtils";
+import { markdown } from "@opal/utils";
 import McpCapabilities from "@/sections/integrations/McpCapabilities";
 import type { McpContext } from "@/lib/integrations/types";
 
@@ -219,4 +220,23 @@ test("a changed server or connection reads the server again", async () => {
   rerender(capabilities("member", "v2"));
   expect(await screen.findByText("greet")).toBeInTheDocument();
   expect(calls).toBe(2);
+});
+
+test("a formatted connect description renders as markdown", async () => {
+  mockServer({
+    [MEMBER_URL]: new Response(
+      JSON.stringify({ error_code: "CREDENTIAL_INVALID", detail: "x" }),
+      { status: 401 }
+    ),
+  });
+  render(
+    <McpCapabilities
+      integrationId={7}
+      serverName="Everything"
+      scope="member"
+      version="v1"
+      connectDescription={markdown("Ask **your admin**.")}
+    />
+  );
+  expect(await screen.findByText("your admin")).toBeInTheDocument();
 });

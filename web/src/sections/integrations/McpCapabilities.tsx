@@ -6,6 +6,7 @@ import { Badge, Button, Card, MessageCard, Text } from "@opal/components";
 import { ContentAction, Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import type { RichStr } from "@opal/types";
+import { markdown } from "@opal/utils";
 import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
 import {
   useAdminIntegrationActions,
@@ -225,7 +226,7 @@ function promptRow(prompt: McpPrompt, index: number): CapabilityRow {
 }
 
 interface CapabilityListProps {
-  title: string;
+  title: string | RichStr;
   rows: CapabilityRow[];
 }
 
@@ -239,7 +240,13 @@ function CapabilityList({ title, rows }: CapabilityListProps) {
       <Section gap={2} alignItems="stretch" height="auto">
         <ContentAction
           font="main-ui-action"
-          title={t("groupTitle", { title, count: rows.length })}
+          title={
+            typeof title === "string"
+              ? t("groupTitle", { title, count: rows.length })
+              : markdown(
+                  t("groupTitle", { title: title.raw, count: rows.length })
+                )
+          }
           padding={0}
         />
         <Section role="list" gap={2} alignItems="stretch" height="auto">
