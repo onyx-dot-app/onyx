@@ -13,9 +13,9 @@ import {
 import type {
   DefaultModel,
   LLMProviderView,
-  ModelCapability,
   ModelConfiguration,
 } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import { useSettings } from "@/lib/settings/hooks";
 import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";

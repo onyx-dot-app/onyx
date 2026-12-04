@@ -118,7 +118,7 @@ import {
 } from "@/lib/searchSettings/hooks";
 import { useLlmDefaults } from "@/lib/languageModels/hooks";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
-import type { ModelCapability } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import {
   filterModelConfigurations,
   findLlmOptionById,

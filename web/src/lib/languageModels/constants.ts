@@ -1,7 +1,8 @@
 import type { IconFunctionComponent } from "@opal/types";
-import { SvgCpu, SvgPlug, SvgServer } from "@opal/icons";
+import { SvgCpu, SvgMicrophone, SvgPlug, SvgServer } from "@opal/icons";
 import {
   SvgBifrost,
+  SvgElevenLabs,
   SvgOpenAI,
   SvgClaude,
   SvgOllama,
@@ -41,7 +42,10 @@ import OpenAICompatibleModal from "@/sections/modals/languageModels/OpenAICompat
 import NebiusTokenfactoryModal from "@/sections/modals/languageModels/NebiusTokenfactoryModal";
 import PortkeyModal from "@/sections/modals/languageModels/PortkeyModal";
 import VercelAIGatewayModal from "@/sections/modals/languageModels/VercelAIGatewayModal";
-import type { ProviderEntry } from "@/lib/languageModels/types";
+import type {
+  ProviderEntry,
+  VoiceProviderEntry,
+} from "@/lib/languageModels/types";
 
 // ─── Text (LLM) providers ────────────────────────────────────────────────────
 
@@ -165,6 +169,89 @@ export const DEFAULT_ENTRY: ProviderEntry = {
   productName: "",
   companyName: "",
   Modal: CustomModal,
+};
+
+// ─── Voice providers ─────────────────────────────────────────────────────────
+// Keyed by the voice provider's provider_type.
+
+export const VOICE_PROVIDERS: Record<string, VoiceProviderEntry> = {
+  openai: {
+    icon: SvgOpenAI,
+    productName: "Whisper & TTS",
+    companyName: "OpenAI",
+    savedName: "OpenAI",
+    apiKeyUrl: "https://platform.openai.com/api-keys",
+    docsUrl: "https://platform.openai.com/docs/guides/text-to-speech",
+    voiceDocsUrl: {
+      url: "https://platform.openai.com/docs/guides/text-to-speech#voice-options",
+      label: "OpenAI",
+    },
+    sttModels: [{ id: "whisper-1", name: "Whisper v1" }],
+    ttsModels: [
+      { id: "tts-1", name: "TTS-1" },
+      { id: "tts-1-hd", name: "TTS-1 HD" },
+    ],
+  },
+  azure: {
+    icon: SvgAzure,
+    productName: "Azure Speech",
+    companyName: "Microsoft Azure",
+    savedName: "Azure Speech Services",
+    apiKeyUrl: "https://portal.azure.com/",
+    docsUrl:
+      "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/",
+    voiceDocsUrl: {
+      url: "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts",
+      label: "Azure",
+    },
+    sttLanguages: {
+      docsUrl:
+        "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=stt",
+    },
+  },
+  elevenlabs: {
+    icon: SvgElevenLabs,
+    productName: "ElevenLabs",
+    companyName: "ElevenLabs",
+    savedName: "ElevenLabs",
+    apiKeyUrl: "https://elevenlabs.io/app/settings/api-keys",
+    docsUrl: "https://elevenlabs.io/docs",
+    voiceDocsUrl: {
+      url: "https://elevenlabs.io/docs/voices/premade-voices",
+      label: "ElevenLabs",
+    },
+  },
+  zoom: {
+    icon: SvgZoom,
+    productName: "Zoom Scribe",
+    companyName: "Zoom",
+    // Shared with Zoom AI Decisions, which reads the same row.
+    savedName: "Zoom AI Services",
+    apiKeyUrl: "https://developers.zoom.us/docs/ai-services/",
+    docsUrl: "https://developers.zoom.us/docs/ai-services/",
+    sttModels: [{ id: "scribe-live", name: "Scribe Live" }],
+    requiresApiSecret: true,
+    sttLanguageOptions: [
+      { id: "en-US", name: "en-US" },
+      { id: "zh-CN", name: "zh-CN" },
+      { id: "ja-JP", name: "ja-JP" },
+      { id: "es-ES", name: "es-ES" },
+      { id: "it-IT", name: "it-IT" },
+      { id: "fr-FR", name: "fr-FR" },
+      { id: "de-DE", name: "de-DE" },
+      { id: "ar-SA", name: "ar-SA" },
+      { id: "ar-AE", name: "ar-AE" },
+      { id: "pt-BR", name: "pt-BR" },
+      { id: "pt-PT", name: "pt-PT" },
+    ],
+  },
+};
+
+export const DEFAULT_VOICE_ENTRY: VoiceProviderEntry = {
+  icon: SvgMicrophone,
+  productName: "",
+  companyName: "",
+  savedName: "",
 };
 
 // Providers that don't use custom_config themselves, so a non-empty

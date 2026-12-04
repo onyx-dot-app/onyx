@@ -9244,6 +9244,9 @@
           "label": "ボイス",
           "loadingPlaceholder": "ボイスを読み込んでいます...",
           "placeholder": "ボイスを選択するか、ボイス ID を入力"
+        },
+        "models": {
+          "label": "モデル"
         }
       },
       "unexpectedError": {
@@ -9271,11 +9274,7 @@
         }
       },
       "providerCard": {
-        "ariaLabel": "{provider} 音声プロバイダー",
-        "capabilities": {
-          "stt": "音声認識",
-          "tts": "音声合成"
-        }
+        "ariaLabel": "{provider} 音声プロバイダー"
       }
     },
     "webSearch": {
@@ -14310,11 +14309,13 @@
         "chatNaming": "デフォルトのチャット命名",
         "searchSelection": "デフォルトの検索選択"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "チャット",
         "decision": "判断",
         "image": "画像",
-        "vision": "画像対応"
+        "vision": "画像対応",
+        "stt": "音声認識",
+        "tts": "音声合成"
       }
     },
     "payloadView": {

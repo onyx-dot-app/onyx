@@ -9244,6 +9244,9 @@
           "label": "Voix",
           "loadingPlaceholder": "Chargement des voix...",
           "placeholder": "Sélectionnez une voix ou saisissez un ID de voix"
+        },
+        "models": {
+          "label": "Modèles"
         }
       },
       "unexpectedError": {
@@ -9271,11 +9274,7 @@
         }
       },
       "providerCard": {
-        "ariaLabel": "Fournisseur vocal {provider}",
-        "capabilities": {
-          "stt": "Parole en texte",
-          "tts": "Texte en parole"
-        }
+        "ariaLabel": "Fournisseur vocal {provider}"
       }
     },
     "webSearch": {
@@ -14310,11 +14309,13 @@
         "chatNaming": "Nommage des chats par défaut",
         "searchSelection": "Sélection de recherche par défaut"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "Chat",
         "decision": "Décision",
         "image": "Image",
-        "vision": "Vision"
+        "vision": "Vision",
+        "stt": "Parole en texte",
+        "tts": "Texte en parole"
       }
     },
     "payloadView": {
