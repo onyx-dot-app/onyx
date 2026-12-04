@@ -255,7 +255,11 @@ def test_voice_providers_move_into_llm_providers(engine: Engine, suffix: str) ->
         elevenlabs_row = _provider(conn, elevenlabs)
         assert elevenlabs_row.provider == "elevenlabs"
         assert elevenlabs_row.voice_config is None
-        assert _models(conn, elevenlabs_row.id) == {"eleven_v3": (True, {"TTS"})}
+        assert _models(conn, elevenlabs_row.id) == {
+            "eleven_v3": (True, {"TTS"}),
+            # No STT model named: the client used scribe_v1.
+            "scribe_v1": (True, {"STT"}),
+        }
 
         # The Zoom row joins its Zoom Decisions provider; no second row is made.
         assert (
