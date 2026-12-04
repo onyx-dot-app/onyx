@@ -1549,13 +1549,17 @@ describe("Indexing card document types", () => {
     await user.hover(segments(card)[1]!);
     expect(segments(card)[0]).toHaveClass("opacity-50");
     // The keyboard folds and unfolds while the pointer still rests where the segment was, so no leave fires.
-    within(card)
-      .getByRole("button", { name: copy(KEYS.hideDetails) })
-      .focus();
+    act(() =>
+      within(card)
+        .getByRole("button", { name: copy(KEYS.hideDetails) })
+        .focus()
+    );
     await user.keyboard("{Enter}");
-    within(card)
-      .getByRole("button", { name: copy(KEYS.viewDetails) })
-      .focus();
+    act(() =>
+      within(card)
+        .getByRole("button", { name: copy(KEYS.viewDetails) })
+        .focus()
+    );
     await user.keyboard("{Enter}");
 
     for (const segment of segments(card)) {
