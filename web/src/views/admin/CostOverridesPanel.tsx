@@ -476,8 +476,20 @@ export default function CostOverridesPanel() {
   const t = useTranslations("admin.costOverrides");
   const { costOverrides, isLoading, error } = useCostOverrides();
   const { llmProviders } = useAdminLanguageModels();
-  // While loading, the button stays enabled rather than flash disabled.
-  const hasModels = llmProviders?.length !== 0;
+  // A model the add form can offer: listed in the picker, with no override
+  // yet. While loading, the button stays enabled rather than flash disabled.
+  const takenIds = new Set(
+    (costOverrides ?? []).map((o) => o.model_configuration_id)
+  );
+  const hasModels =
+    llmProviders === undefined ||
+    filterModelConfigurations(llmProviders, {
+      capabilities: CHAT_AND_DECISION,
+    }).some((provider) =>
+      provider.model_configurations.some(
+        (mc) => mc.id == null || !takenIds.has(mc.id)
+      )
+    );
   const addModal = useCreateModal();
 
   return (

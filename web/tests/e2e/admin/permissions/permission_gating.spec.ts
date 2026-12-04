@@ -220,11 +220,11 @@ test.describe("Permission gating: MANAGE_LLMS", () => {
       const languageModelsPage = new AdminLanguageModelsPage(page);
 
       // Providers have their own page, gated the same way.
-      await page.goto(ADMIN_ROUTES.AI_PROVIDERS.path);
+      await languageModelsPage.gotoAiProviders();
       await expect(languageModelsPage.providerCard(providerName)).toBeVisible({
         timeout: 10000,
       });
-      await page.goto(ADMIN_ROUTES.LLM_MODELS.path);
+      await languageModelsPage.gotoDefaultModels();
 
       // Cost overrides are gated separately from the page, so reaching the page
       // is not evidence the panel loaded — assert the row, not just the heading.
