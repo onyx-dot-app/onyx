@@ -1172,6 +1172,39 @@ def test_a_sign_in_to_a_server_that_does_not_answer_leaves_no_actions(
     assert list_integration_actions(integration.id, db_session) == []
 
 
+def test_a_member_key_save_loads_the_actions_of_a_server_that_has_none(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    integration = admin_api.create_integration(
+        IntegrationCreate(
+            name=f"mcp-{uuid4().hex[:8]}",
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"Authorization": "Bearer {api_key}"},
+            config=McpServerConfigInput(server_url="https://mcp.example.com/mcp"),
+        ),
+        admin,
+        db_session,
+    )
+    created.add(integration.id)
+    assert list_integration_actions(integration.id, db_session) == []
+
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=[MCPLibTool(name="search", inputSchema={})],
+    ):
+        api.save_member_connection(
+            integration.id,
+            ConnectionFieldsRequest(fields={"api_key": "member-key"}),
+            admin,
+            db_session,
+        )
+
+    assert [
+        action.key for action in list_integration_actions(integration.id, db_session)
+    ] == ["search"]
+
+
 def test_refresh_refuses_actions_of_a_server_url_that_changed_meanwhile(
     db_session: Session, admin: User, created: Created
 ) -> None:

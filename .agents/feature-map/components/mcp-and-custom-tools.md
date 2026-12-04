@@ -493,8 +493,13 @@ is the user's only way to make an agent's Allow ask again.
   with the acting user's credential, the update saves no actions until a
   refresh, so the old server's actions do not stay. Their admin policies stay
   and apply again when a refresh finds the actions. A refresh that the server
-  answers without an action deletes the policy of that action. No code reads MCP `tool`
-  rows.
+  answers without an action deletes the policy of that action. A sign-in to a
+  server that has no actions also loads them
+  (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): the OAuth
+  callback, a member's key and the organization key. It keeps the policies and
+  never replaces actions that are there. Until then the chat offers such a
+  server's connect tool unless its default policy is Blocked. No code reads MCP
+  `tool` rows.
 - Agents: `PersonaUpsertRequest.integrations` replaces the
   `persona__integration` links (null keeps them). An editor adds only an
   integration that the editor has access to. An old custom or MCP id in

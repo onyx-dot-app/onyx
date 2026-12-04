@@ -417,9 +417,12 @@ def test_an_mcp_server_with_no_loaded_actions_asks_the_user_to_connect(
     )
     _access(db_session, [server])
 
-    tools = _build(db_session, user, _configuration({server.id: {}}))
-
-    assert set(tools) == {f"app__{server.id}__connect"}
+    assert set(_build(db_session, user, _configuration({server.id: {}}))) == {
+        f"app__{server.id}__connect"
+    }
+    # A Blocked default would block every action that a sign-in loads.
+    blocked = _configuration({server.id: {"default": "blocked"}})
+    assert _build(db_session, user, blocked) == {}
 
 
 def test_each_user_calls_with_their_own_key_and_everyone_with_the_org_key(

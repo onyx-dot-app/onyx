@@ -1971,8 +1971,10 @@ def load_unloaded_mcp_actions(
         or list_integration_actions(integration_id, db_session)
     ):
         return
+    target = _mcp_target(integration_id, db_session)
     try:
-        refresh_actions__no_commit(user, integration, db_session)
+        with _reaching(integration.name):
+            actions = fetch_mcp_actions(integration, user, db_session)
     except OnyxError as error:
         db_session.rollback()
         logger.info(
@@ -1981,6 +1983,21 @@ def load_unloaded_mcp_actions(
             error.detail,
         )
         return
+    # Discovery ran before the lock. Under it, another sign-in that loaded
+    # the actions meanwhile, or a changed server, keeps what is stored.
+    lock_integration__no_commit(integration_id, db_session)
+    if _mcp_target(
+        integration_id, db_session
+    ) == target and not list_integration_actions(integration_id, db_session):
+        # A member's server can list fewer tools than the admin's, so the
+        # admin policies of the missing ones stay.
+        replace_integration_actions__no_commit(
+            integration_id,
+            IntegrationActionSource.MCP,
+            actions,
+            db_session,
+            keep_policies=True,
+        )
     db_session.commit()
 
 
