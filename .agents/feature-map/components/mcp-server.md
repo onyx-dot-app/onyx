@@ -22,8 +22,8 @@
   results from the knowledge base, and `search_web` and `open_urls` for the
   web. It can read resources that list the indexed sources, the document sets
   and the agents that the user can use, so it can narrow a search before it
-  runs one. Each search result has a `uri` for the `onyx://documents/{document_id}`
-  resource template (`mcp_server/resources/documents.py`), which reads the
+  runs one. Each search result from an indexed document has a `uri` for the
+  `onyx://documents/{document_id}` resource template (live Slack results have none) (`mcp_server/resources/documents.py`), which reads the
   whole document through `GET /document/content`
   (`server/documents/document.py:get_document_content`), with the same ACL
   filters as search. Results contain only documents the user can see in Onyx. The
