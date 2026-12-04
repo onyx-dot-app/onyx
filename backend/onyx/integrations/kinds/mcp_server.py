@@ -276,6 +276,7 @@ class McpServerKindHandler(IntegrationKindHandler):
                 server_url=server.server_url,
                 transport=server.transport,
                 tool_name=action.key,
+                display_name=action.display_name,
                 tool_description=action.description or "",
                 tool_definition=action.input_schema or {},
                 output_schema=action.output_schema,

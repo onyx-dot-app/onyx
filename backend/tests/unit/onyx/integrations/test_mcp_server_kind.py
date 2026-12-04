@@ -329,6 +329,7 @@ def test_build_chat_tools_sets_approval_and_schemas(
         IntegrationAction(
             id=11,
             key="search",
+            display_name="Search tickets",
             description="Find",
             input_schema={"type": "object", "properties": {"q": {"type": "string"}}},
             output_schema={"type": "object"},
@@ -353,6 +354,9 @@ def test_build_chat_tools_sets_approval_and_schemas(
     search, create = tools
     assert search.approval is None
     assert create.approval == scope
+    # The approval card and the stream name a tool by its action's display name.
+    assert search.display_name == "Search tickets"
+    assert create.display_name == "create"
     # An integration action has no tool row; its name has the integration id.
     assert search.id is None
     assert search.name.startswith(f"mcp__{integration.id}__")
