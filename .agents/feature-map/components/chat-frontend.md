@@ -273,7 +273,9 @@
   files are dragged over the chat page, an overlay says "Drop files to
   attach" (`sections/input/FileDropOverlay.tsx`). If the
   active model has no vision support, an upload that contains an image is
-  refused with a message, and none of its files attach.
+  refused with a message, and none of its files attach. The attach menu also
+  adds an MCP server's resources and prompts (`sections/input/McpContextMenu.tsx`,
+  see [[mcp-and-custom-tools]]); a resource goes through the same upload.
 - **A user reloads during an answer.** The buffered part appears at once,
   without animation, and the rest streams live. With several models, each
   answer gets its own part. If the stream drops while the run continues, the
