@@ -1,4 +1,4 @@
-import { render, screen, within } from "@tests/setup/test-utils";
+import { act, render, screen, within } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import {
   Packet,
