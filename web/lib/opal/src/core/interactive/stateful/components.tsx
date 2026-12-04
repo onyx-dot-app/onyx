@@ -5,7 +5,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cn } from "@opal/utils";
 import { guardPortalClick } from "@opal/core/interactive/utils";
 import type { ButtonType, WithoutStyles } from "@opal/types";
-import { useAncestorDims } from "@opal/core/disabled/components";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types

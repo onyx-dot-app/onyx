@@ -8,7 +8,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { SvgHandle } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { Interactive } from "@opal/core";
-import { useAncestorDims } from "@opal/core/disabled/components";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types

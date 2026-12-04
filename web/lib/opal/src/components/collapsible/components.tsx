@@ -16,7 +16,7 @@ import { Fold } from "@opal/components/fold/components";
 import { SvgExpand, SvgFold } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
-import { useAncestorDims } from "@opal/core/disabled/components";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 interface CollapsibleProps {
   title: string | RichStr;

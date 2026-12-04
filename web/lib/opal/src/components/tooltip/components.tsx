@@ -7,6 +7,7 @@ import type { RichStr } from "@opal/types";
 import { Text } from "@opal/components";
 import { isRichStr } from "@opal/components/text/InlineMarkdown";
 import { cn } from "@opal/utils";
+import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -238,7 +239,7 @@ function Tooltip({
             }
             sideOffset={sideOffset}
           >
-            {content}
+            <AncestorDimsBoundary>{content}</AncestorDimsBoundary>
           </TooltipPrimitive.Content>
         </TooltipPrimitive.Portal>
       )}

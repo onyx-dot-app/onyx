@@ -2,7 +2,7 @@ import "@opal/components/buttons/link-button/styles.css";
 import type { RichStr } from "@opal/types";
 import { Tooltip, type TooltipSide } from "@opal/components/tooltip/components";
 import SvgExternalLink from "@opal/icons/external-link";
-import { useAncestorDims } from "@opal/core/disabled/components";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types

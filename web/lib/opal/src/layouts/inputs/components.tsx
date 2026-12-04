@@ -17,7 +17,7 @@ import {
   InputRowProvider,
   useRowHover,
 } from "@opal/components/inputs/disabled";
-import { useAncestorDims } from "@opal/core/disabled/components";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Label
