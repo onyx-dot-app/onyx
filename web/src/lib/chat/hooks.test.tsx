@@ -138,6 +138,8 @@ describe("useToolRequests", () => {
         {
           kind: "approval",
           turnIndex: 1,
+          tabIndex: 0,
+          subTurnIndex: null,
           request: requestObj(first),
           status: "approved",
         },

@@ -47,7 +47,11 @@ import {
   useAuthErrors,
 } from "@/lib/timeline/chat/message/messageComponents/hooks/useAuthErrors";
 import { useToolRequests } from "@/lib/chat/hooks";
-import type { ToolRequestRecord } from "@/lib/chat/toolApprovals";
+import { useRunStepOpenState } from "@/lib/timeline/components/RunStep";
+import type {
+  ToolCallPlacement,
+  ToolRequestRecord,
+} from "@/lib/chat/toolApprovals";
 import { getMessageSwitching } from "@/lib/timeline/chat/message/messageComponents/messageSwitching";
 import { RendererComponent } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import { GeneratedImageGrid } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
@@ -250,6 +254,9 @@ const AgentMessage = React.memo(function AgentMessage({
 
   const authErrors = useAuthErrors(rawPackets);
   const toolRequests = useToolRequests(rawPackets);
+  // One set for all runs: an image or a record can move an open step to a
+  // new run.
+  const stepOpenState = useRunStepOpenState();
 
   const sections = useMemo(() => {
     const sections: ResponseSection[] = [
@@ -761,9 +768,9 @@ const AgentMessage = React.memo(function AgentMessage({
                               ) === index;
                             if (!isLiveRun) {
                               // A run that text follows has settled. A run that
-                              // an image split off can still have a running
-                              // parallel step, which keeps its own status; only
-                              // the live run's header works.
+                              // an image or a record split off can still have a
+                              // running parallel step, which keeps its own
+                              // status. Only the live run's header works.
                               const settled =
                                 !isLastSection ||
                                 segments
@@ -777,8 +784,14 @@ const AgentMessage = React.memo(function AgentMessage({
                                     turnGroups={segment.turnGroups}
                                     chatState={effectiveChatState}
                                     stopPacketSeen={stopPacketSeen || settled}
+                                    // A stop also ends the split-off run's
+                                    // unfinished steps.
+                                    stopReason={
+                                      settled ? undefined : stopReason
+                                    }
                                     hasDisplayContent
                                     finalAnswerComing
+                                    stepOpenState={stepOpenState}
                                   />
                                 ),
                               };
@@ -816,6 +829,7 @@ const AgentMessage = React.memo(function AgentMessage({
                                     isLastSection && codeModeWorking
                                   }
                                   awaitingUser={awaitingUser}
+                                  stepOpenState={stepOpenState}
                                   isFirstRun={
                                     sectionIndex === 0 &&
                                     !segments
@@ -968,17 +982,18 @@ function packetTurn(group: TurnGroup): number {
 /** The key of a section's first run, and of its waiting card before that. */
 const LIVE_RUN_KEY = "live";
 
+/** The key of the step that shows a call, direct or made by a program. */
+function callStepKey(call: ToolCallPlacement): string {
+  const callKey = getToolKey(call.turnIndex, call.tabIndex);
+  return call.subTurnIndex === null
+    ? callKey
+    : `${callKey}-${call.subTurnIndex}`;
+}
+
 /**
- * Lays out one response section as a turn: steps, text,
- * generated images, and approval and question cards in arrival (turn) order.
- * Consecutive steps form one run; an image ends its step's run, so it shows
- * exactly where it was generated. Text between steps shows once every earlier step of the
- * section is revealed, so it never appears ahead of the steps before it; an
- * earlier section's steps never gate it. The last run holds the live header;
- * a section with no run gets an empty one, which shows the cursor while the
- * response works, and a card while a program runs or it waits for the user.
- * The files that the section published show last, once it `ended`: its
- * response stopped and its answer rendered, or a later section began.
+ * Lays out one response section in turn order: steps, generated images, text,
+ * and approval and question records. Consecutive steps form one run, and an
+ * image or an approval record ends the run of its step to show right after it.
  */
 function buildSectionSegments(
   section: ResponseSection,
@@ -988,6 +1003,8 @@ function buildSectionSegments(
   const revealed = new Set(
     section.toolGroups.flatMap((group) => group.steps.map((step) => step.key))
   );
+  // Text between steps shows once every earlier step of the section is
+  // revealed. An earlier section's steps never gate it.
   const interim = section.interimGroups.filter((text) =>
     allTurnGroups.every(
       (group) =>
@@ -1007,11 +1024,7 @@ function buildSectionSegments(
   const imagesByStep = new Map<string, GeneratedImage[]>();
   const imagesByTurn = new Map<number, GeneratedImage[]>();
   for (const image of section.images) {
-    const callKey = getToolKey(image.turnIndex, image.tabIndex);
-    const stepKey =
-      image.subTurnIndex === null
-        ? callKey
-        : `${callKey}-${image.subTurnIndex}`;
+    const stepKey = callStepKey(image);
     if (stepKeys.has(stepKey)) {
       imagesByStep.set(stepKey, [...(imagesByStep.get(stepKey) ?? []), image]);
     } else {
@@ -1021,9 +1034,24 @@ function buildSectionSegments(
       ]);
     }
   }
+  // An approval record follows the step of its call the same way. A question
+  // call has no step, so its record always follows its turn.
+  const recordsByStep = new Map<string, ToolRequestRecord[]>();
+  const recordsByTurn: ToolRequestRecord[] = [];
+  for (const record of section.toolRequests) {
+    const stepKey = record.kind === "approval" ? callStepKey(record) : null;
+    if (stepKey !== null && stepKeys.has(stepKey)) {
+      recordsByStep.set(stepKey, [
+        ...(recordsByStep.get(stepKey) ?? []),
+        record,
+      ]);
+    } else {
+      recordsByTurn.push(record);
+    }
+  }
 
-  // At one turn, a step comes before its images, then its text, then its
-  // card.
+  // At one turn, the steps come first, each with its images and records, then
+  // the turn's other images, its text, and its other records.
   type Item =
     | { turn: number; rank: 0; group: TurnGroup }
     | { turn: number; rank: 1; images: GeneratedImage[] }
@@ -1045,7 +1073,7 @@ function buildSectionSegments(
       rank: 2 as const,
       text,
     })),
-    ...section.toolRequests.map((record) => ({
+    ...recordsByTurn.map((record) => ({
       turn: record.turnIndex,
       rank: 3 as const,
       record,
@@ -1084,15 +1112,19 @@ function buildSectionSegments(
             turnGroups: [group],
           });
       };
-      // A step that made images ends its run there: its images follow it,
+      // A step with images or records ends its run there: they follow it,
       // and the group's later steps start a new run.
       let steps: TransformedStep[] = [];
       for (const step of item.group.steps) {
         steps.push(step);
         const images = imagesByStep.get(step.key);
-        if (images === undefined) continue;
+        const records = recordsByStep.get(step.key);
+        if (images === undefined && records === undefined) continue;
         pushRun({ ...item.group, steps });
-        segments.push({ kind: "images", key: `images-${step.key}`, images });
+        if (images !== undefined)
+          segments.push({ kind: "images", key: `images-${step.key}`, images });
+        for (const record of records ?? [])
+          segments.push({ kind: "record", record });
         steps = [];
       }
       if (steps.length > 0) pushRun({ ...item.group, steps });
@@ -1109,9 +1141,14 @@ function buildSectionSegments(
       kind: "extras",
     });
   }
+  // The last run holds the live header. Without a run, an empty one shows the
+  // cursor while the response works, and a card while a program runs or the
+  // response waits for the user.
   if (!segments.some((s) => s.kind === "run")) {
     segments.push({ kind: "run", key: LIVE_RUN_KEY, turnGroups: [] });
   }
+  // `ended`: the response stopped and its answer rendered, or a later section
+  // began.
   if (ended && section.publishedFiles.length > 0) {
     segments.push({ kind: "files" });
   }

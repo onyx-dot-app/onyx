@@ -82,6 +82,40 @@ describe("MemoizedAnchor", () => {
   });
 });
 
+describe("MemoizedAnchor citation labels", () => {
+  test("a citation with no document shows nothing", () => {
+    const { container } = render(
+      <MemoizedAnchor
+        href="https://docs.example.com/missing"
+        updatePresentingDocument={jest.fn()}
+        docs={[citedDoc]}
+        citations={{ 2: "doc_missing" }}
+      >
+        [2]
+      </MemoizedAnchor>
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  test("a link whose bracketed label holds a number stays a link", () => {
+    render(
+      <MemoizedAnchor
+        href="https://example.com/paper"
+        updatePresentingDocument={jest.fn()}
+        docs={[]}
+        citations={{}}
+      >
+        [1] Smith et al. [PDF]
+      </MemoizedAnchor>
+    );
+
+    expect(
+      screen.getByRole("link", { name: "[1] Smith et al. [PDF]" })
+    ).toHaveAttribute("href", "https://example.com/paper");
+  });
+});
+
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 
 // Version 1 of the artifact, in chat "a", while the chat lists only version 1

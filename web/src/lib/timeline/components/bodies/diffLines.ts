@@ -282,6 +282,17 @@ const MAX_PATCH_FILES = 100;
 const HEREDOC_OPEN = /^<<['"]?(\w+)['"]?\s*$/;
 
 /**
+ * How many files a patch targets, by the backend's rule: a header may be
+ * indented. `parseApplyPatch` reads only headers that start their line.
+ */
+export function patchTargetCount(patch: string): number {
+  return patch
+    .split(/\r?\n/)
+    .filter((line) => /^\*\*\* (Add|Update|Delete) File: /.test(line.trim()))
+    .length;
+}
+
+/**
  * An apply_patch patch split by file. Its `@@` headers carry no line
  * offsets, so only a new file's lines are numbered. A hunk header with
  * context becomes a note; a bare `@@` is dropped. The totals are the one
