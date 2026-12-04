@@ -150,7 +150,9 @@ def downgrade() -> None:
         lambda: op.drop_column("user_preferences", "search_past_chats"),
         "Dropping user_preferences.search_past_chats",
     )
-    op.drop_table("file_revision")
+    with_bounded_lock_wait(
+        bind, lambda: op.drop_table("file_revision"), "Dropping file_revision"
+    )
     with_bounded_lock_wait(
         bind, lambda: _set_tool_name("Add Memory"), "Renaming the memory tool"
     )

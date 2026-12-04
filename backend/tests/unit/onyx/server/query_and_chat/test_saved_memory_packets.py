@@ -121,3 +121,24 @@ def test_a_call_of_the_earlier_tool_replays_what_it_saved() -> None:
 def test_a_revision_shows_an_added_copy_of_a_repeated_line() -> None:
     change = MemoryRevisionChange.from_texts("MEMORY.md", "- a", "- a\n- a\n- b")
     assert (change.removed, change.added) == ([], ["- a", "- b"])
+
+
+def test_a_saved_result_of_the_earlier_tool_replays_what_it_saved() -> None:
+    call = _call({"memory": "likes tea"}, "")
+    call.result = StoredToolResult.model_validate(
+        {
+            "tool_call_id": "call-1",
+            "tool_name": "add_memory",
+            "content": "",
+            "details": {
+                "type": "memory_result",
+                "memory_text": "Prefers tea",
+                "operation": "add",
+                "memory_id": 3,
+                "index": None,
+            },
+        }
+    )
+    assert _saved_memory_delta(call) == MemoryToolDelta(
+        command="append", path="MEMORY.md", added="Prefers tea"
+    )
