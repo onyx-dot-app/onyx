@@ -258,7 +258,11 @@ rollback but have no model (`backend/alembic/env.py` notes it). The models that
 remain for old tables are `OAuthConfig` and `MCPConnectionConfig` (the targets
 of `Tool.oauth_config_id` and `MCPServer.admin_connection_config_id`),
 `GatedApp` (the rollback key on approval rows) and `MCPServer__UserGroup` (a
-group delete and the community downgrade remove its rows).
+group delete and the community downgrade remove its rows). The old sign-in
+columns of `MCPServer` and `ExternalApp.organization_credentials` are mapped
+with `deferred_raiseload`, so a read raises.
+`backend/tests/unit/onyx/db/test_old_sign_in_tables_are_not_read.py` checks
+that, and fails when `onyx/` or `ee/` names an old sign-in table.
 
 **Access.** `backend/onyx/db/integration_access.py` holds the rule, and its
 module docstring states it. `_user_integration_pairs` is the one query that
@@ -855,15 +859,16 @@ default agent, is Blocked.
     reload: `{"tool_result": text}`, or `{"structured_content": value}` with
     `"text"` only when the text says more than the value. A text block that
     is the value's JSON, or the text of a `{"result": value}` wrapper, is
-    left out. Image, audio and blob blocks become chat files
+    left out. When the output schema has `x-fastmcp-wrap-result`, the model
+    reads the wrapped value, not FastMCP's `{"result": value}` object. Image, audio and blob blocks become chat files
     (`file_store/utils.py:save_chat_output_file`, stamped with the chat
     session, so only the chat's readers open them); `"media"` tells the model
     which file each became, and `CustomToolCallSummary.files` lists them.
     The tool already ran, so a media problem never fails the call: a file
     store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
     or more than `MAX_MCP_RESULT_FILES` files
-    omits the file with a note. Result `_meta` stays out of the model's
-    context. A successful result is checked against the saved `output_schema`
+    omits the file with a note. Result and block `_meta` stays out of the
+    model's context and out of a code mode program's CallToolResult. A successful result is checked against the saved `output_schema`
     (`tools/tool_implementations/mcp/results.py:output_schema_error`): no
     catalog fetch, `$ref` resolves only inside the schema, and a schema that
     is too large, self-referencing or invalid is not checked. Nor is a

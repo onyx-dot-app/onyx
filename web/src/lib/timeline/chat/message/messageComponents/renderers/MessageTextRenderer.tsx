@@ -398,8 +398,11 @@ export const MessageTextRenderer: MessageRenderer<
         (!stopPacketSeen || displayedContent.length < content.length)) ||
       (shouldUseAutoPlaybackSync && content.length < fullContent.length));
 
-  // In a response, an empty answer marks the response's one cursor.
+  // In a response, an empty answer marks the response's one cursor. Text
+  // keeps its marker while the turn works, so the cursor stays at the end of
+  // the text and not where the text ended when it was last placed.
   const inResponse = useInResponse();
+  const showCursor = shouldShowCursor || (inResponse && !stopPacketSeen);
 
   return children([
     {
@@ -423,7 +426,7 @@ export const MessageTextRenderer: MessageRenderer<
             <AnswerMarkdown
               content={processedContent}
               streaming={!streamFullyDisplayed}
-              cursor={shouldShowCursor}
+              cursor={showCursor}
               components={markdownComponents}
             />
           </div>

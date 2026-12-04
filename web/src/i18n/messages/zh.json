@@ -12998,6 +12998,7 @@
           "minLength": "请至少输入 {limit} 个字符。",
           "maxLength": "最多输入 {limit} 个字符。",
           "choose": "选择一个选项",
+          "date": "请输入 YYYY-MM-DD 格式的有效日期。",
           "datePlaceholder": "YYYY-MM-DD",
           "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
           "number": "请输入数字。",
