@@ -16,7 +16,7 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.mcp_server.api import create_mcp_fastapi_app
 from onyx.mcp_server.auth import OnyxTokenVerifier
 from onyx.mcp_server.tools import search
-from onyx.server.features.mcp.client import MCPCallResult
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.metrics import mcp_client, metrics_auth
 from onyx.server.metrics.mcp_common import MCPToolCallStatus

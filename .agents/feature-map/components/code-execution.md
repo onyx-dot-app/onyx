@@ -1308,7 +1308,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `structuredContent` and `isError`. A server-reported failure (`isError`)
     returns that result and does not raise; auth and transport failures still
     raise. `structuredContent` can be any JSON value; a null stays and an
-    absent one stays out (`server/features/mcp/client.py:MCPCallResult`).
+    absent one stays out (`server/features/mcp/models.py:MCPCallResult`).
     The model reads the typed result view in direct tool calls
     (`tools/tool_implementations/mcp/results.py:result_view`, see
     [[mcp-and-custom-tools]]).

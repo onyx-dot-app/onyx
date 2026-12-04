@@ -25,7 +25,7 @@ from onyx.db.enums import IntegrationAuthMethod
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.models import ToolCall, ToolResult, ToolResultMessage
-from onyx.server.features.mcp.client import MCPCallResult
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.metrics.mcp_common import MCPToolCallStatus
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import CustomToolDelta
@@ -540,3 +540,18 @@ def test_media_past_the_file_count_are_not_saved() -> None:
         "image image/png saved as the file 'chart-2.png', which the user can open",
         "image image/png omitted: more files than the limit",
     ]
+
+
+def test_text_with_other_data_than_the_structured_content_stays() -> None:
+    # As Python values True == 1, but they are different JSON.
+    result = MCPCallResult(
+        content=[TextContent(type="text", text='{"count": 1}')],
+        structuredContent={"count": True},
+    )
+
+    response, _ = _run_with_server_result(result)
+
+    assert json.loads(response.text) == {
+        "structured_content": {"count": True},
+        "text": '{"count": 1}',
+    }

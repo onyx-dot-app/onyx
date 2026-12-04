@@ -24,14 +24,15 @@ from mcp.types import (
     TextContent,
     TextResourceContents,
 )
-from pydantic import BaseModel, JsonValue
+from pydantic import JsonValue
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
 from onyx.file_store.serving import ensure_filename_extension
 from onyx.file_store.utils import save_chat_output_file
-from onyx.server.features.mcp.client import MCPCallResult
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.tools.models import ToolResultFile
+from onyx.tools.tool_implementations.mcp.models import MCPResultView
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -46,17 +47,6 @@ MAX_MCP_RESULT_FILES = 20
 MAX_VALIDATED_SCHEMA_CHARS = 200_000
 MAX_VALIDATED_VALUE_CHARS = 2_000_000
 _MAX_SCHEMA_ERROR_CHARS = 500
-
-
-class MCPResultView(BaseModel):
-    """What the model reads and the chat shows, and the files of the media."""
-
-    # Without structured content: {"tool_result": text}. With it:
-    # {"structured_content": value}, plus "text" when the text says more
-    # than the value's own JSON. "media" lists the media blocks in order:
-    # the file each one became, or why it has none.
-    payload: dict[str, JsonValue]
-    files: list[ToolResultFile]
 
 
 def _reject_non_finite_number(constant: str) -> float:
@@ -82,9 +72,27 @@ def _repeats(text: str, structured: JsonValue) -> bool:
         if text == (wrapped if isinstance(wrapped, str) else json.dumps(wrapped)):
             return True
     try:
-        return json.loads(text, parse_constant=_reject_non_finite_number) == structured
+        parsed = json.loads(text, parse_constant=_reject_non_finite_number)
     except (ValueError, RecursionError):
         return False
+    return _same_json(parsed, structured)
+
+
+def _same_json(left: Any, right: Any) -> bool:
+    """JSON equality: unlike Python's, ``true`` is not ``1``."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return type(left) is type(right) and left == right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            _same_json(value, right[key]) for key, value in left.items()
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _same_json(a, b) for a, b in zip(left, right, strict=True)
+        )
+    if isinstance(left, dict | list) or isinstance(right, dict | list):
+        return False
+    return left == right
 
 
 def _file_name(tool_name: str, index: int, uri: str | None, mime_type: str) -> str:

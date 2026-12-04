@@ -18,20 +18,19 @@ from mcp.shared._httpx_utils import McpHttpClientFactory
 from mcp.types import (
     CallToolRequest,
     CallToolRequestParams,
-    CallToolResult,
     ClientRequest,
     InitializeResult,
     PaginatedRequestParams,
 )
 from mcp.types import Tool as MCPLibTool
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel
 
 from onyx.configs.app_configs import MCP_TOOL_CALL_TIMEOUT_SECONDS
 from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
-from onyx.server.features.mcp.models import MCPToolListing
+from onyx.server.features.mcp.models import MCPCallResult, MCPToolListing
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure, error_category
 from onyx.utils.logger import setup_logger
@@ -258,18 +257,6 @@ async def call_mcp_client_function_async(
         **kwargs,
     )
     return await run_client_function()
-
-
-class MCPCallResult(CallToolResult):
-    """A ``tools/call`` result. The current protocol lets ``structuredContent``
-    be any JSON value, also an array, a scalar or null, and a null differs
-    from no value: ``has_structured_content`` tells them apart."""
-
-    structuredContent: JsonValue = None
-
-    @property
-    def has_structured_content(self) -> bool:
-        return "structuredContent" in self.model_fields_set
 
 
 def _call_mcp_tool(

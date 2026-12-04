@@ -810,12 +810,17 @@ default agent, is Blocked.
     session, so only the chat's readers open them); `"media"` tells the model
     which file each became, and `CustomToolCallSummary.files` lists them.
     The tool already ran, so a media problem never fails the call: a file
-    store error, invalid base64, or a total above `MAX_MCP_RESULT_FILE_BYTES`
+    store error, invalid base64, a total above `MAX_MCP_RESULT_FILE_BYTES`,
+    or more than `MAX_MCP_RESULT_FILES` files
     omits the file with a note. Result `_meta` stays out of the model's
     context. A successful result is checked against the saved `output_schema`
     (`tools/tool_implementations/mcp/results.py:output_schema_error`): no
     catalog fetch, `$ref` resolves only inside the schema, and a schema that
-    is too large, self-referencing or invalid is not checked. A mismatch, or
+    is too large, self-referencing or invalid is not checked. The keywords
+    that run a server's regex (`pattern`, `patternProperties`,
+    `unevaluatedProperties`, `format`) are never checked: Python `re` has no
+    time limit. A hard chat delete deletes the media files through the saved
+    tool calls that list them (`db/chat.py:_tool_result_file_ids`). A mismatch, or
     no structured content for a tool with a schema, is an error result that
     keeps the view under `"result"`; a code mode program gets `isError: true`
     with the message as its first content block.
