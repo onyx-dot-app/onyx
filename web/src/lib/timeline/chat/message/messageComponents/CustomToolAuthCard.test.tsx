@@ -2,12 +2,27 @@ import { render, screen, waitFor } from "@tests/setup/test-utils";
 import CustomToolAuthCard from "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { ToolSnapshot } from "@/lib/tools/types";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 
 const mockTools: { current: ToolSnapshot[] } = { current: [] };
 
 jest.mock("@/lib/tools/hooks", () => ({
   useAvailableTools: () => ({ tools: mockTools.current }),
 }));
+
+let integrationsFetch: jest.SpyInstance;
+
+beforeEach(() => {
+  integrationsFetch = mockFetch({ [SWR_KEYS.integrations]: [] });
+});
+
+afterEach(() => integrationsFetch.mockRestore());
+
+// Matches the mocked read, so revalidation does not update the card.
+const loadedIntegrations = {
+  swrConfig: { fallback: { [SWR_KEYS.integrations]: [] } },
+};
 
 const tool: ToolSnapshot = {
   id: 1,
@@ -28,7 +43,8 @@ const tool: ToolSnapshot = {
 test("links the sign-in to the integration that the tool list gives", () => {
   mockTools.current = [tool];
   render(
-    <CustomToolAuthCard toolName="Example" toolId={1} integrationId={null} />
+    <CustomToolAuthCard toolName="Example" toolId={1} integrationId={null} />,
+    loadedIntegrations
   );
   expect(screen.getByRole("link", { name: /connect/i })).toHaveAttribute(
     "href",
@@ -39,7 +55,8 @@ test("links the sign-in to the integration that the tool list gives", () => {
 test("links the sign-in to the integration that an app tool names", () => {
   mockTools.current = [];
   render(
-    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />,
+    loadedIntegrations
   );
   expect(screen.getByRole("link", { name: /connect/i })).toHaveAttribute(
     "href",
@@ -50,7 +67,8 @@ test("links the sign-in to the integration that an app tool names", () => {
 test("shows nothing for a tool with no integration", () => {
   mockTools.current = [{ ...tool, integration_id: null }];
   const { container } = render(
-    <CustomToolAuthCard toolName="Example" toolId={1} integrationId={null} />
+    <CustomToolAuthCard toolName="Example" toolId={1} integrationId={null} />,
+    loadedIntegrations
   );
   expect(container).toBeEmptyDOMElement();
 });

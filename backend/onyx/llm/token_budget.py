@@ -22,10 +22,13 @@ class TokenBudget(BaseModel):
     safety_tokens: int
 
     def output_allowance(self, estimated_input_tokens: int) -> int | None:
-        if self.max_output_tokens is None or self.context_tokens is None:
+        if self.max_output_tokens is None:
             return None
         if estimated_input_tokens < 0:
             raise ValueError("estimated_input_tokens must be non-negative")
+
+        if self.context_tokens is None:
+            return self.max_output_tokens
 
         available_output_tokens = (
             self.context_tokens - self.safety_tokens - estimated_input_tokens
@@ -63,7 +66,7 @@ def resolve_token_budget(llm: LLM) -> TokenBudget:
             return TokenBudget(
                 max_output_tokens=model_output,
                 context_tokens=_positive_int(model_obj.get("max_context_tokens"))
-                or model_input,
+                or _positive_int(model_obj.get("max_tokens", model_input)),
                 safety_tokens=safety_tokens,
             )
     return TokenBudget(

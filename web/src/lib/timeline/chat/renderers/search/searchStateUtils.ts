@@ -53,38 +53,38 @@ const MAX_HEADER_SOURCES = 3;
 
 // The bounds are day-granularity UTC dates. Format in UTC so a midnight start
 // doesn't render as the previous day in western timezones.
-const formatFilterDate = (iso: string, locale: string): string =>
-  new Date(iso).toLocaleDateString(locale, {
+const formatFilterDate = (
+  iso: string | null,
+  locale: string
+): string | null => {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(locale, {
     year: "numeric",
     month: "short",
     day: "numeric",
     timeZone: "UTC",
   });
+};
 
-// Phrases a window with the timeWindow catalog entries: since, before, or between.
+// Phrases a window with the timeWindow catalog entries. A bound that is not a
+// date is treated as open, and a window inside one day names that day.
 export const formatTimeWindow = (
   timeFilter: TimeFilter | null,
   t: TimelineTranslate,
   locale: string
 ): string | null => {
   if (!timeFilter) return null;
-  const { start, end } = timeFilter;
+  const start = formatFilterDate(timeFilter.start, locale);
+  const end = formatFilterDate(timeFilter.end, locale);
   if (start && end) {
-    return t("internalSearch.timeWindow.between", {
-      start: formatFilterDate(start, locale),
-      end: formatFilterDate(end, locale),
-    });
+    return start === end
+      ? t("internalSearch.timeWindow.on", { date: start })
+      : t("internalSearch.timeWindow.between", { start, end });
   }
-  if (start) {
-    return t("internalSearch.timeWindow.since", {
-      date: formatFilterDate(start, locale),
-    });
-  }
-  if (end) {
-    return t("internalSearch.timeWindow.before", {
-      date: formatFilterDate(end, locale),
-    });
-  }
+  if (start) return t("internalSearch.timeWindow.since", { date: start });
+  if (end) return t("internalSearch.timeWindow.before", { date: end });
   return null;
 };
 
