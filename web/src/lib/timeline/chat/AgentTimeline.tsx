@@ -12,10 +12,7 @@ import { Presence } from "@opal/components";
 import { SvgListTree } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { prefersReducedMotion } from "@opal/utils";
-import { type Packet, StopReason } from "@/app/app/services/streamingModels";
-import { constructCurrentMemoryState } from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
-import { isMemoryToolPackets } from "@/lib/timeline/chat/packetHelpers";
-import { MemoryTagWithTooltip } from "@/lib/timeline/components/headers/MemoryTagWithTooltip";
+import { StopReason } from "@/app/app/services/streamingModels";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import {
   TurnGroup,
@@ -114,21 +111,6 @@ interface ChatRunStep {
   step: TransformedStep;
 }
 
-/** A memory step's tag, from the step's own packets. */
-function memoryStepTag(packets: Packet[]): React.ReactNode {
-  if (!isMemoryToolPackets(packets)) return undefined;
-  const memory = constructCurrentMemoryState(packets);
-  if (memory.operation === null) return undefined;
-  return (
-    <MemoryTagWithTooltip
-      memoryText={memory.memoryText}
-      memoryOperation={memory.operation}
-      memoryId={memory.memoryId}
-      memoryIndex={memory.index}
-    />
-  );
-}
-
 /** One run of a chat response's steps, on the shared run card. */
 export const AgentTimeline = React.memo(function AgentTimeline({
   turnGroups,
@@ -149,8 +131,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     codeModeWorking,
     awaitingUser
   );
-  const { memoryText, memoryOperation, memoryId, memoryIndex } =
-    useTimelineStepState(turnGroups);
+  const memoryChanges = useTimelineStepState(turnGroups);
   const streamingStartTime = useStreamingStartTime();
 
   const steps: ChatRunStep[] = groupSpawnSteps(
@@ -325,13 +306,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                 chatState={chatState}
                 stopPacketSeen={stopPacketSeen}
                 stopReason={stopReason}
-                // A finished memory step keeps its tag in its header, as the
-                // collapsed run card does.
-                headerAccessory={
-                  runStep.status === "done"
-                    ? memoryStepTag(runStep.step.packets)
-                    : undefined
-                }
               />
             </Presence>
           ))}
@@ -379,10 +353,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                   : undefined) ?? localDurationSeconds
               }
               summary={{
-                memoryText,
-                memoryOperation,
-                memoryId,
-                memoryIndex,
+                memoryChanges,
               }}
               renderStep={(runStep, position) => (
                 <ChatStep

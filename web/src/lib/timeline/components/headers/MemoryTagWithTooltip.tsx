@@ -1,51 +1,60 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { SvgAddLines, SvgMaximize2 } from "@opal/icons";
-import { Button, Text } from "@opal/components";
-import Tag from "@/refresh-components/buttons/Tag";
-import { Tooltip } from "@opal/components";
+import { SvgBrain, SvgMaximize2 } from "@opal/icons";
+import { Button, Text, Tooltip, useCreateModal } from "@opal/components";
 import { ContentAction, Section } from "@opal/layouts";
+import Tag from "@/refresh-components/buttons/Tag";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
-import { useCreateModal } from "@opal/components";
-
-// =============================================================================
-// MemoryTagWithTooltip
-// =============================================================================
+import type { MemoryChange } from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 
 interface MemoryTagWithTooltipProps {
-  memoryText: string | null;
-  memoryOperation: "add" | "update" | null;
-  memoryId: number | null;
-  memoryIndex: number | null;
+  /** The memory changes a response saved. */
+  changes: MemoryChange[];
 }
 
-export function MemoryTagWithTooltip({
-  memoryText,
-  memoryOperation,
-  memoryId,
-  memoryIndex,
-}: MemoryTagWithTooltipProps) {
-  const t = useTranslations("chat.messages.timeline");
+interface MemoryChangeLineProps {
+  change: MemoryChange;
+}
+
+function MemoryChangeLine({ change }: MemoryChangeLineProps) {
+  const t = useTranslations("chat.messages.timeline.memoryTag");
+  const path = change.path ?? "MEMORY.md";
+  return (
+    <Section gap={0.25} alignItems="start" height="auto">
+      <Text font="secondary-mono" color="text-03" maxLines={1}>
+        {path}
+      </Text>
+      <Text
+        as="p"
+        font="secondary-body"
+        color="text-04"
+        maxLines={3}
+        wordWrap="wrap-break-word"
+      >
+        {change.command === "delete"
+          ? t("deleted.text")
+          : (change.added ?? t("removed.text"))}
+      </Text>
+    </Section>
+  );
+}
+
+/** "Updated memory", with the saved changes in a tooltip and a button that
+ * opens the memory viewer at the changed file. */
+export function MemoryTagWithTooltip({ changes }: MemoryTagWithTooltipProps) {
+  const t = useTranslations("chat.messages.timeline.memoryTag");
   const memoriesModal = useCreateModal();
+  const first = changes[0];
+  if (!first) return null;
 
-  const operationLabel =
-    memoryOperation === "add"
-      ? t("memoryTag.added.label")
-      : t("memoryTag.updated.label");
-
-  const tag = <Tag icon={SvgAddLines} label={operationLabel} />;
-
-  if (!memoryText) return tag;
+  const label = t("updated.label", { count: changes.length });
+  const tag = <Tag icon={SvgBrain} label={label} />;
 
   return (
     <>
       <memoriesModal.Provider>
-        <MemoriesModal
-          initialTargetMemoryId={memoryId}
-          initialTargetIndex={memoryIndex}
-          highlightOnOpen
-        />
+        <MemoriesModal initialPath={first.path ?? undefined} />
       </memoriesModal.Provider>
       {memoriesModal.isOpen ? (
         <span>{tag}</span>
@@ -55,28 +64,28 @@ export function MemoryTagWithTooltip({
           side="bottom"
           tooltip={
             <Section
-              flexDirection="column"
-              alignItems="start"
+              alignItems="stretch"
               padding={1}
               gap={1}
               height="auto"
+              width="fit"
             >
-              <div className="p-1">
-                <Text as="p" font="secondary-body" color="text-03">
-                  {memoryText}
-                </Text>
-              </div>
+              {changes.map((change, index) => (
+                <MemoryChangeLine key={index} change={change} />
+              ))}
               <ContentAction
                 font="secondary-body"
-                icon={SvgAddLines}
-                title={operationLabel}
-                padding={1}
+                icon={SvgBrain}
+                title={label}
+                padding={0}
                 titleColor="text-03"
                 rightChildren={
                   <Button
                     prominence="tertiary"
                     size="sm"
                     icon={SvgMaximize2}
+                    tooltip={t("view.tooltip")}
+                    aria-label={t("view.tooltip")}
                     onClick={(e) => {
                       e.stopPropagation();
                       memoriesModal.toggle(true);

@@ -17,6 +17,7 @@ import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 import { Section } from "@opal/layouts";
 import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot";
 import { MemoryTagWithTooltip } from "@/lib/timeline/components/headers/MemoryTagWithTooltip";
+import type { MemoryChange } from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
 import {
   findRunStepRow,
@@ -36,10 +37,7 @@ export interface RunCardStep {
 
 /** What the finished card adds on its right side: a memory change. */
 export interface RunCardSummary {
-  memoryText?: string | null;
-  memoryOperation?: "add" | "update" | null;
-  memoryId?: number | null;
-  memoryIndex?: number | null;
+  memoryChanges?: MemoryChange[];
 }
 
 export interface RunCardProps<S extends RunCardStep> {
@@ -298,14 +296,9 @@ export function RunCard<S extends RunCardStep>({
               <>
                 {/* A saved memory's tag, on the right so it never swaps the
                     summary. Shown on a finished card while it is folded. */}
-                {summary?.memoryOperation && (
+                {!!summary?.memoryChanges?.length && (
                   <Presence show={!isRunning && !isOpen} from="end" width="fit">
-                    <MemoryTagWithTooltip
-                      memoryText={summary.memoryText ?? null}
-                      memoryOperation={summary.memoryOperation}
-                      memoryId={summary.memoryId ?? null}
-                      memoryIndex={summary.memoryIndex ?? null}
-                    />
+                    <MemoryTagWithTooltip changes={summary.memoryChanges} />
                   </Presence>
                 )}
                 {/* The timer is plain text beside the button: a button label

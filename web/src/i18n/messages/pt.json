@@ -221,7 +221,7 @@
         "label": "Leitor de arquivos"
       },
       "addMemory": {
-        "label": "Adicionar à memória"
+        "label": "Memória"
       }
     },
     "toolsPopover": {
@@ -12423,6 +12423,9 @@
           "thinking": {
             "label": "Pensando..."
           },
+          "readingMemory": {
+            "label": "Lendo memória..."
+          },
           "updatingMemory": {
             "label": "Atualizando memória..."
           },
@@ -12455,6 +12458,9 @@
           },
           "browsing": {
             "label": "Navegando em páginas web..."
+          },
+          "searchingChats": {
+            "label": "Pesquisando chats anteriores..."
           }
         },
         "internalSearch": {
@@ -12484,34 +12490,61 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "Memória"
+          "checking": {
+            "status": "Verificando memória"
+          },
+          "checked": {
+            "status": "Memória verificada"
+          },
+          "reading": {
+            "status": "Lendo {path}"
+          },
+          "read": {
+            "status": "{path} lido"
+          },
+          "missing": {
+            "status": "{path} não encontrado"
+          },
+          "updating": {
+            "status": "Atualizando {path}"
+          },
+          "updated": {
+            "status": "{path} atualizado"
+          },
+          "deleting": {
+            "status": "Excluindo {path}"
+          },
+          "deleted": {
+            "status": "{path} excluído"
+          },
+          "failed": {
+            "status": "Memória não salva"
           },
           "disabled": {
             "text": "Ferramenta de memória desativada"
           },
-          "updating": {
-            "status": "Atualizando memória..."
+          "searching": {
+            "status": "Pesquisando “{query}” em chats anteriores"
           },
-          "updated": {
-            "status": "Memória atualizada"
+          "searched": {
+            "status": "Pesquisou “{query}” em chats anteriores"
           },
-          "viewMemoriesButton": {
-            "tooltip": "Ver memórias"
-          },
-          "failed": {
-            "status": "Não foi possível atualizar a memória"
-          },
-          "notUpdated": {
-            "status": "Memória não atualizada"
+          "searchFailed": {
+            "status": "Não foi possível pesquisar chats anteriores"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "Adicionado às memórias"
-          },
           "updated": {
-            "label": "Memória atualizada"
+            "label": "{count, plural, one {Memória atualizada} other {Memória atualizada (#)}}"
+          },
+          "deleted": {
+            "text": "Este arquivo foi excluído"
+          },
+          "removed": {
+            "text": "Uma entrada foi removida"
+          },
+          "view": {
+            "tooltip": "Ver memória"
           }
         },
         "postgres": {
@@ -15320,34 +15353,28 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "Adicionar linha",
-        "maxReached": "Máximo de {count} memórias atingido"
+      "editButton": {
+        "label": "Editar memória"
+      },
+      "editPrompt": {
+        "any": "Atualize minha memória: ",
+        "file": "No meu arquivo de memória {path}, altere: "
       },
       "empty": {
-        "addButton": {
-          "ariaLabel": "Adicionar memória"
-        },
-        "description": "Adicione uma nota pessoal ou memória que o {appName} deve lembrar.",
-        "getStarted": "Ainda não há memórias. Clique em \"Adicionar linha\" para começar.",
-        "noMatches": "Nenhuma memória corresponde à sua pesquisa."
-      },
-      "item": {
-        "placeholder": "Digite ou cole uma nota ou memória pessoal"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {Linha} other {Linhas}}"
+        "description": "O {appName} ainda não tem memórias. Ele salva suas preferências e correções enquanto você conversa.",
+        "title": "Nenhuma memória ainda"
       },
       "modal": {
-        "description": "Permita que o {appName} faça referência a estas notas e memórias armazenadas nos chats.",
-        "searchPlaceholder": "Pesquisar..."
+        "description": "O que o {appName} lembra sobre você. Para alterar, peça ao {appName} em um chat.",
+        "updated": "Atualizado em {date}"
       },
       "referenceStoredMemories": {
         "description": "Permita que o {appName} faça referência a memórias armazenadas nos chats.",
         "title": "Referenciar memórias armazenadas"
       },
-      "removeLineButton": {
-        "label": "Remover linha"
+      "searchPastChats": {
+        "description": "Permita que o {appName} pesquise seus chats anteriores quando você perguntar sobre eles.",
+        "title": "Pesquisar chats anteriores"
       },
       "title": "Memória",
       "toasts": {
@@ -15355,12 +15382,27 @@
         "saved": "Preferências salvas"
       },
       "updateMemories": {
-        "description": "Permita que o {appName} gere e atualize memórias armazenadas.",
+        "description": "Permita que o {appName} salve e atualize memórias enquanto você conversa.",
         "title": "Atualizar memórias"
       },
       "viewAll": {
-        "description": "Todas as memórias",
-        "title": "Ver/Adicionar"
+        "description": "{count, plural, one {# arquivo} other {# arquivos}}",
+        "title": "Ver tudo"
+      },
+      "history": {
+        "title": "Histórico",
+        "description": "Cada mudança na sua memória, dos seus chats e da revisão noturna que mescla duplicatas e remove notas obsoletas. Desfaça uma mudança para revertê-la; as mudanças posteriores permanecem.",
+        "empty": "Ainda não há mudanças. {appName} salva suas preferências e correções enquanto você conversa.",
+        "heading": "{source, select, chat {De um chat} dream {Organização noturna} other {Desfazer}} · {date}",
+        "loadFailed": "Não foi possível carregar o histórico.",
+        "undone": "Desfeito",
+        "undoButton": {
+          "label": "Desfazer"
+        },
+        "toasts": {
+          "undoFailed": "Não foi possível desfazer a mudança",
+          "undone": "Mudança desfeita"
+        }
       }
     },
     "personalPreferences": {

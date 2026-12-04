@@ -221,7 +221,7 @@
         "label": "文件读取器"
       },
       "addMemory": {
-        "label": "添加到记忆"
+        "label": "记忆"
       }
     },
     "toolsPopover": {
@@ -12423,6 +12423,9 @@
           "thinking": {
             "label": "思考中..."
           },
+          "readingMemory": {
+            "label": "正在读取记忆..."
+          },
           "updatingMemory": {
             "label": "正在更新记忆..."
           },
@@ -12455,6 +12458,9 @@
           },
           "browsing": {
             "label": "正在浏览网页..."
+          },
+          "searchingChats": {
+            "label": "正在搜索过往对话..."
           }
         },
         "internalSearch": {
@@ -12484,34 +12490,61 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "记忆"
+          "checking": {
+            "status": "正在检查记忆"
+          },
+          "checked": {
+            "status": "已检查记忆"
+          },
+          "reading": {
+            "status": "正在读取 {path}"
+          },
+          "read": {
+            "status": "已读取 {path}"
+          },
+          "missing": {
+            "status": "未找到 {path}"
+          },
+          "updating": {
+            "status": "正在更新 {path}"
+          },
+          "updated": {
+            "status": "已更新 {path}"
+          },
+          "deleting": {
+            "status": "正在删除 {path}"
+          },
+          "deleted": {
+            "status": "已删除 {path}"
+          },
+          "failed": {
+            "status": "记忆未保存"
           },
           "disabled": {
             "text": "记忆工具已禁用"
           },
-          "updating": {
-            "status": "正在更新记忆..."
+          "searching": {
+            "status": "正在过往对话中搜索“{query}”"
           },
-          "updated": {
-            "status": "已更新记忆"
+          "searched": {
+            "status": "已在过往对话中搜索“{query}”"
           },
-          "viewMemoriesButton": {
-            "tooltip": "查看记忆"
-          },
-          "failed": {
-            "status": "无法更新记忆"
-          },
-          "notUpdated": {
-            "status": "未更新记忆"
+          "searchFailed": {
+            "status": "无法搜索过往对话"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "已添加到记忆"
-          },
           "updated": {
-            "label": "已更新记忆"
+            "label": "{count, plural, =1 {已更新记忆} other {已更新记忆 (#)}}"
+          },
+          "deleted": {
+            "text": "已删除此文件"
+          },
+          "removed": {
+            "text": "已移除一个条目"
+          },
+          "view": {
+            "tooltip": "查看记忆"
           }
         },
         "postgres": {
@@ -15320,34 +15353,28 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "添加行",
-        "maxReached": "已达到 {count} 条记忆的上限"
+      "editButton": {
+        "label": "编辑记忆"
+      },
+      "editPrompt": {
+        "any": "更新我的记忆：",
+        "file": "在我的记忆文件 {path} 中，修改："
       },
       "empty": {
-        "addButton": {
-          "ariaLabel": "添加记忆"
-        },
-        "description": "添加希望 {appName} 记住的个人笔记或记忆。",
-        "getStarted": "还没有记忆。点击“添加行”开始。",
-        "noMatches": "没有与搜索匹配的记忆。"
-      },
-      "item": {
-        "placeholder": "输入或粘贴个人笔记或记忆"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {行} other {行}}"
+        "description": "{appName} 还没有任何记忆。它会在你聊天时保存你的偏好和更正。",
+        "title": "暂无记忆"
       },
       "modal": {
-        "description": "让 {appName} 在聊天中引用这些存储的笔记和记忆。",
-        "searchPlaceholder": "搜索..."
+        "description": "{appName} 记住的关于你的内容。如需更改，请在聊天中告诉 {appName}。",
+        "updated": "更新于 {date}"
       },
       "referenceStoredMemories": {
         "description": "允许 {appName} 在对话中引用已存储的记忆。",
         "title": "引用已存储的记忆"
       },
-      "removeLineButton": {
-        "label": "移除行"
+      "searchPastChats": {
+        "description": "当你询问过往对话时，允许 {appName} 搜索它们。",
+        "title": "搜索过往对话"
       },
       "title": "记忆",
       "toasts": {
@@ -15355,12 +15382,27 @@
         "saved": "偏好设置已保存"
       },
       "updateMemories": {
-        "description": "允许 {appName} 生成并更新已存储的记忆。",
+        "description": "允许 {appName} 在你聊天时保存并更新记忆。",
         "title": "更新记忆"
       },
       "viewAll": {
-        "description": "全部记忆",
-        "title": "查看/添加"
+        "description": "{count, plural, one {# 个文件} other {# 个文件}}",
+        "title": "查看全部"
+      },
+      "history": {
+        "title": "历史记录",
+        "description": "你记忆的每一次更改，来自你的聊天，以及每晚合并重复项并删除过时笔记的整理。撤销某次更改即可恢复；之后的更改会保留。",
+        "empty": "还没有更改。{appName} 会在你聊天时保存你的偏好和更正。",
+        "heading": "{source, select, chat {来自聊天} dream {夜间整理} other {撤销}} · {date}",
+        "loadFailed": "无法加载历史记录。",
+        "undone": "已撤销",
+        "undoButton": {
+          "label": "撤销"
+        },
+        "toasts": {
+          "undoFailed": "无法撤销该更改",
+          "undone": "已撤销更改"
+        }
       }
     },
     "personalPreferences": {
