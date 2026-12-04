@@ -46,9 +46,10 @@ _FIXES = {
         "'# migration-design: allow blocking-index - <expected table size and its writers>'."
     ),
     "reflect-columns": (
-        "Use column_names from onyx.db.engine.migration_catalog. Column and table "
-        "reflection loads every domain and enum in the database from pg_type, once "
-        "per tenant schema."
+        "Read column names with column_names from onyx.db.engine.migration_catalog. "
+        "To read one enum or domain, query pg_type or pg_enum for that type name. "
+        "Column, enum, domain and table reflection loads every domain and enum in "
+        "the database from pg_type, once per tenant schema."
     ),
 }
 _ALLOW = re.compile(r"# migration-design: allow ([a-z-]+) - (\S.*)")
