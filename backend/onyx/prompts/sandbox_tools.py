@@ -44,6 +44,8 @@ ENVIRONMENT_SECTION = f"""
 - Working directory: {{workdir}}
 - Saved across turns: the files in the working directory, except dependency and cache folders such as node_modules and .venv.
 - Lost when the VM stops after a while without use: running commands, installed packages and files outside the working directory.
+- Python: has pandas, numpy, matplotlib, pillow, openpyxl, python-docx, python-pptx, pdfplumber and requests. Python variables end when the command that runs Python ends; files stay.
+- Fonts: none for Chinese, Japanese or Korean. That text shows as boxes in rendered images, such as charts.
 - Chat files: {CHAT_FILES_LAYOUT}
 - Long tool results: the result shows part of the text and the path of a file in the VM that holds the text.
 """.strip()

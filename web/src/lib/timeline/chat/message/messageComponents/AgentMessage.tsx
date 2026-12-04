@@ -951,12 +951,11 @@ function endsWithRun(segments: SectionSegment[]): boolean {
     (s) =>
       s.kind !== "extras" && !(s.kind === "run" && s.turnGroups.length === 0)
   );
+  // A record ends its run: a decided approval is a step row of its own, and
+  // a question is a tool call with no step. A pending one hides the cursor.
   return (
     last?.kind === "images" ||
-    // A question is a tool call with no step of its own, so its record
-    // ends the run; without a slot under it, the cursor stays on the text
-    // above the card.
-    (last?.kind === "record" && last.record.kind === "question") ||
+    last?.kind === "record" ||
     (last?.kind === "run" && last.turnGroups.length > 0)
   );
 }
