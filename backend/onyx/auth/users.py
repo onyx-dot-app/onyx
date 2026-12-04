@@ -190,10 +190,19 @@ from onyx.server.playground import (
     PlaygroundRestrictedFeature,
     is_restricted_in_playground,
 )
-from onyx.server.security.store import get_security_settings
+from onyx.server.security.store import (
+    apply_default_password_lockdown,
+    get_security_settings,
+)
 from onyx.server.settings.store import load_settings
 from onyx.server.utils import BasicAuthenticationError
-from onyx.utils.audit import AuditAction, AuditActor, AuditOutcome, emit_audit_event
+from onyx.utils.audit import (
+    AuditAction,
+    AuditActor,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
 from onyx.utils.fleet_telemetry import (
     LoginFailure,
     count_failure,
@@ -3165,6 +3174,17 @@ def decode_and_validate_oauth_state(
     return state_data
 
 
+async def apply_default_password_lockdown_on_sso_login(user: User) -> None:
+    """Run after a successful sign-in through an SSO provider. Never raises:
+    a failure leaves password login on and must not fail the sign-in."""
+    if not has_global_permission(user, Permission.FULL_ADMIN_PANEL_ACCESS):
+        return
+    try:
+        await asyncio.to_thread(apply_default_password_lockdown, actor_from_user(user))
+    except Exception:
+        logger.exception("Default password lockdown failed, password login stays on")
+
+
 async def complete_login_flow(
     *,
     oauth_client: BaseOAuth2[Any],
@@ -3255,6 +3275,9 @@ async def complete_login_flow(
             OnyxErrorCode.VALIDATION_ERROR,
             ErrorCode.LOGIN_BAD_CREDENTIALS,
         )
+
+    if sso_provider_id is not None:
+        await apply_default_password_lockdown_on_sso_login(user)
 
     # Mobile SSO returns a one-time PKCE code over a deep link instead of a web
     # session cookie. Gated on the signed-state marker so only mobile clients
