@@ -53,11 +53,15 @@ adds group shares, group ownership and per-agent usage stats.
   it cannot replace the arguments of a sandbox request. Tool options and
   scheduled-task links keep the agent's overrides
   (`backend/onyx/integrations/policy.py`).
-- **Pre-tool hooks** (`tool_hook` table, one row per agent, integration and
-  action) hold a Python script that an admin saves with
-  `/admin/persona/{id}/tool-hooks`
+- **Pre-tool hooks** (Advanced Options,
+  `web/src/sections/agents/ToolHooksSection.tsx`, on a saved agent;
+  `tool_hook` table, one row per agent, integration and action) hold a Python
+  script that an admin saves with `/admin/persona/{id}/tool-hooks`
   (`backend/onyx/server/features/persona/tool_hooks_api.py`). The hooks are
-  not part of the agent save. `_integration_tools` sets `Tool.argument_hook`.
+  not part of the agent save. `POST /admin/tool-hooks/test` runs a script on
+  a sample input and stores nothing. A user who can edit the agent reads its
+  hooks with `GET /persona/{id}/tool-hooks`, and the section is read only for
+  a user who is not an admin. `_integration_tools` sets `Tool.argument_hook`.
   `Tool.prepare_arguments` applies the overrides, then runs the script in
   Monty on the API server (`backend/onyx/tools/tool_hooks/`), before the
   approval decision. The script reads `hook_input()` and returns

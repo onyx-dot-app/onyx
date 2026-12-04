@@ -10780,6 +10780,60 @@
         },
         "invalid": "请修正工具参数覆盖。"
       },
+      "toolHooks": {
+        "title": "工具前置钩子",
+        "description": "在每次调用操作之前运行 Python 脚本。脚本可以设置模型看不到的参数、更改其他参数或拒绝调用。钩子单独保存,不随智能体保存。",
+        "readOnlyDescription": "管理员设置了这些脚本。它们在每次调用操作之前运行。只有管理员可以更改。",
+        "add": {
+          "label": "添加钩子",
+          "disabledTooltip": "请先保存带有集成的智能体。每个操作可以有一个钩子。"
+        },
+        "action": {
+          "title": "操作",
+          "placeholder": "选择操作",
+          "option": "{integration} · {action}"
+        },
+        "script": {
+          "title": "脚本",
+          "description": "Python。使用 hook_input() 读取调用。以包含 arguments 或 deny 的 dict 结束。"
+        },
+        "setsArguments": {
+          "title": "脚本设置的参数",
+          "description": "模型看不到这些参数。脚本必须返回每一个参数。",
+          "placeholder": "选择参数"
+        },
+        "readsHeaders": {
+          "title": "脚本读取的请求标头",
+          "description": "脚本只会收到聊天请求的这些标头。",
+          "placeholder": "输入标头名称(例如 {example}),然后按 Enter"
+        },
+        "sample": {
+          "title": "示例输入",
+          "description": "用于测试运行的参数和标头的 JSON。测试不保存任何内容,也不调用工具。",
+          "invalid": "请输入包含 arguments 和 headers 的 JSON 对象。"
+        },
+        "result": {
+          "arguments": "工具使用这些参数运行:",
+          "deny": "脚本拒绝了调用:",
+          "error": "脚本失败:",
+          "printed": "打印输出:"
+        },
+        "test": {
+          "label": "测试"
+        },
+        "save": {
+          "label": "保存钩子"
+        },
+        "delete": {
+          "label": "删除钩子"
+        },
+        "cancel": {
+          "label": "取消"
+        },
+        "saved": "钩子已保存。",
+        "deleted": "钩子已删除。",
+        "failed": "请求失败。"
+      },
       "avatar": {
         "edit": {
           "label": "编辑"

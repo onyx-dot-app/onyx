@@ -160,6 +160,59 @@ export class AgentEditorPage {
     await this.page.keyboard.press("Escape");
   }
 
+  // ---------------------------------------------------------------------------
+  // Pre-tool hooks (Advanced Options, saved agents only)
+  // ---------------------------------------------------------------------------
+
+  /** The section is in Advanced Options, which the editor shows open. */
+  private async openToolHooks(): Promise<void> {
+    const title = this.page.getByText("Pre-Tool Hooks", { exact: true });
+    await title.scrollIntoViewIfNeeded();
+    await expect(title).toBeVisible();
+  }
+
+  /** Adds a hook for the first action that has none. */
+  async addToolHook(): Promise<void> {
+    await this.openToolHooks();
+    const add = this.page.getByRole("button", { name: "Add hook" });
+    await add.scrollIntoViewIfNeeded();
+    await add.click();
+    await expect(this.toolHookScript).toBeVisible();
+  }
+
+  get toolHookScript(): Locator {
+    return this.page.getByRole("textbox", { name: "Script", exact: true });
+  }
+
+  async fillToolHook(script: string, sample: string): Promise<void> {
+    await this.toolHookScript.fill(script);
+    await this.page
+      .getByRole("textbox", { name: "Sample Input", exact: true })
+      .fill(sample);
+  }
+
+  async testToolHook(): Promise<void> {
+    await this.page.getByRole("button", { name: "Test", exact: true }).click();
+  }
+
+  async expectToolHookResult(heading: string, text: string): Promise<void> {
+    await expect(this.page.getByText(heading, { exact: true })).toBeVisible();
+    await expect(this.page.getByText(text, { exact: true })).toBeVisible();
+  }
+
+  async saveToolHook(): Promise<void> {
+    await this.page.getByRole("button", { name: "Save hook" }).click();
+    await expect(this.page.getByText("Hook saved.")).toBeVisible();
+  }
+
+  async expectToolHook(script: string): Promise<void> {
+    await this.openToolHooks();
+    await expect(this.toolHookScript).toHaveValue(script);
+    await expect(
+      this.page.getByRole("button", { name: "Delete hook" })
+    ).toBeVisible();
+  }
+
   /** Submit the form and return the new agent's id (from the resulting URL). */
   async create(): Promise<number> {
     await this.createButton.click();

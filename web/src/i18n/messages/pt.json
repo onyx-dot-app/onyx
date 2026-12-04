@@ -10780,6 +10780,60 @@
         },
         "invalid": "Corrija as substituições de argumentos de ferramentas."
       },
+      "toolHooks": {
+        "title": "Hooks pré-ferramenta",
+        "description": "Execute um script Python antes de cada chamada de uma ação. O script pode definir argumentos que o modelo não vê, alterar outros argumentos ou negar a chamada. Um hook é salvo à parte, não com o agente.",
+        "readOnlyDescription": "Um administrador definiu estes scripts. Eles são executados antes de cada chamada de uma ação. Somente um administrador pode alterá-los.",
+        "add": {
+          "label": "Adicionar hook",
+          "disabledTooltip": "Salve primeiro o agente com uma integração. Cada ação pode ter um hook."
+        },
+        "action": {
+          "title": "Ação",
+          "placeholder": "Selecione uma ação",
+          "option": "{integration} · {action}"
+        },
+        "script": {
+          "title": "Script",
+          "description": "Python. Leia a chamada com hook_input(). Termine com um dict que tenha arguments ou deny."
+        },
+        "setsArguments": {
+          "title": "Argumentos que o script define",
+          "description": "O modelo não vê estes argumentos. O script deve retornar cada um.",
+          "placeholder": "Selecione argumentos"
+        },
+        "readsHeaders": {
+          "title": "Cabeçalhos da requisição que o script lê",
+          "description": "O script recebe somente estes cabeçalhos da requisição de chat.",
+          "placeholder": "Digite um nome de cabeçalho como {example} e pressione Enter"
+        },
+        "sample": {
+          "title": "Entrada de exemplo",
+          "description": "JSON com os argumentos e cabeçalhos para um teste. Um teste não salva nada e não chama nenhuma ferramenta.",
+          "invalid": "Insira um objeto JSON com arguments e headers."
+        },
+        "result": {
+          "arguments": "A ferramenta é executada com estes argumentos:",
+          "deny": "O script negou a chamada:",
+          "error": "O script falhou:",
+          "printed": "Saída impressa:"
+        },
+        "test": {
+          "label": "Testar"
+        },
+        "save": {
+          "label": "Salvar hook"
+        },
+        "delete": {
+          "label": "Excluir hook"
+        },
+        "cancel": {
+          "label": "Cancelar"
+        },
+        "saved": "Hook salvo.",
+        "deleted": "Hook excluído.",
+        "failed": "A requisição falhou."
+      },
       "avatar": {
         "edit": {
           "label": "Editar"

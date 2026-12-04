@@ -10780,6 +10780,60 @@
         },
         "invalid": "Corrige los valores fijos de los argumentos de herramientas."
       },
+      "toolHooks": {
+        "title": "Hooks previos a la herramienta",
+        "description": "Ejecuta un script de Python antes de cada llamada de una acción. El script puede fijar argumentos que el modelo no ve, cambiar otros argumentos o denegar la llamada. Un hook se guarda aparte, no con el agente.",
+        "readOnlyDescription": "Un administrador definió estos scripts. Se ejecutan antes de cada llamada de una acción. Solo un administrador puede cambiarlos.",
+        "add": {
+          "label": "Añadir hook",
+          "disabledTooltip": "Guarda primero el agente con una integración. Cada acción puede tener un hook."
+        },
+        "action": {
+          "title": "Acción",
+          "placeholder": "Selecciona una acción",
+          "option": "{integration} · {action}"
+        },
+        "script": {
+          "title": "Script",
+          "description": "Python. Lee la llamada con hook_input(). Termina con un dict que tenga arguments o deny."
+        },
+        "setsArguments": {
+          "title": "Argumentos que fija el script",
+          "description": "El modelo no ve estos argumentos. El script debe devolver cada uno.",
+          "placeholder": "Selecciona argumentos"
+        },
+        "readsHeaders": {
+          "title": "Cabeceras de la solicitud que lee el script",
+          "description": "El script recibe solo estas cabeceras de la solicitud de chat.",
+          "placeholder": "Escribe un nombre de cabecera como {example} y pulsa Intro"
+        },
+        "sample": {
+          "title": "Entrada de ejemplo",
+          "description": "JSON con los argumentos y las cabeceras para una prueba. Una prueba no guarda nada y no llama a ninguna herramienta.",
+          "invalid": "Introduce un objeto JSON con arguments y headers."
+        },
+        "result": {
+          "arguments": "La herramienta se ejecuta con estos argumentos:",
+          "deny": "El script denegó la llamada:",
+          "error": "El script falló:",
+          "printed": "Salida impresa:"
+        },
+        "test": {
+          "label": "Probar"
+        },
+        "save": {
+          "label": "Guardar hook"
+        },
+        "delete": {
+          "label": "Eliminar hook"
+        },
+        "cancel": {
+          "label": "Cancelar"
+        },
+        "saved": "Hook guardado.",
+        "deleted": "Hook eliminado.",
+        "failed": "La solicitud falló."
+      },
       "avatar": {
         "edit": {
           "label": "Editar"

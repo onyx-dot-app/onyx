@@ -1,6 +1,6 @@
 """The hook step of a tool call: run the tool's hook and check its output."""
 
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 
 from onyx.llm.cancellation import CancellationSignal
 from onyx.tools.models import ToolCallException
@@ -19,11 +19,39 @@ HOOK_FAILED_MESSAGE = (
 MAX_DENY_REASON_CHARS = 2_000
 
 
-def _failed(hook: ResolvedToolHook, cause: str) -> ToolCallException:
-    return ToolCallException(
-        f"The tool hook of {hook.integration}/{hook.action} failed: {cause}",
-        HOOK_FAILED_MESSAGE,
-    )
+class ToolHookFailed(ToolCallException):
+    """The hook did not give arguments or a denial. `cause` is for the log and
+    the hook's author."""
+
+    def __init__(self, hook: ResolvedToolHook, cause: str, printed: str = "") -> None:
+        super().__init__(
+            f"The tool hook of {hook.integration}/{hook.action} failed: {cause}",
+            HOOK_FAILED_MESSAGE,
+        )
+        self.cause = cause
+        self.printed = printed
+
+
+class ToolHookDenied(ToolCallException):
+    """The hook denied the call. The model gets `reason`."""
+
+    def __init__(self, hook: ResolvedToolHook, reason: str, printed: str) -> None:
+        super().__init__(
+            f"The tool hook of {hook.integration}/{hook.action} denied the call: "
+            f"{reason}",
+            reason,
+        )
+        self.reason = reason
+        self.printed = printed
+
+
+class ToolHookTrial(BaseModel):
+    """What a hook does with a sample input. One of the three is set."""
+
+    arguments: dict[str, JsonValue] | None = None
+    deny: str | None = None
+    error: str | None = None
+    printed: str = ""
 
 
 def run_tool_hook(
@@ -39,6 +67,28 @@ def run_tool_hook(
     its output is not exactly one of ``arguments`` and ``deny``, or lacks an
     argument that the hook declares. A cancelled run raises AgentCancelled.
     """
+    return _run(hook, arguments, cancellation)[0]
+
+
+def try_tool_hook(
+    hook: ResolvedToolHook, arguments: dict[str, JsonValue]
+) -> ToolHookTrial:
+    """Run the hook on a sample input, as a call does, for the hook's author."""
+    try:
+        result, printed = _run(hook, arguments, CancellationSignal())
+    except ToolHookDenied as denied:
+        return ToolHookTrial(deny=denied.reason, printed=denied.printed)
+    except ToolHookFailed as failed:
+        return ToolHookTrial(error=failed.cause, printed=failed.printed)
+    return ToolHookTrial(arguments=result, printed=printed)
+
+
+def _run(
+    hook: ResolvedToolHook,
+    arguments: dict[str, JsonValue],
+    cancellation: CancellationSignal,
+) -> tuple[dict[str, JsonValue], str]:
+    """The arguments that the tool runs with, and what the script printed."""
     event: dict[str, JsonValue] = {
         "tool": {"integration": hook.integration, "action": hook.action},
         # The model does not choose an argument that the hook sets, so a
@@ -51,33 +101,31 @@ def run_tool_hook(
         "headers": dict(hook.headers),
     }
     try:
-        output = run_hook_script(hook.script, event, cancellation=cancellation).output
+        run = run_hook_script(hook.script, event, cancellation=cancellation)
     except HookScriptError as error:
         cancellation.check()
-        raise _failed(hook, str(error)) from error
+        raise ToolHookFailed(hook, str(error)) from error
+    output, printed = run.output, run.printed
+
+    def failed(cause: str) -> ToolHookFailed:
+        return ToolHookFailed(hook, cause, printed)
+
     if not isinstance(output, dict) or len(output.keys() & {"arguments", "deny"}) != 1:
-        raise _failed(
-            hook, "the output must be a dict with exactly one of `arguments` and `deny`"
+        raise failed(
+            "the output must be a dict with exactly one of `arguments` and `deny`"
         )
     unknown = sorted(output.keys() - {"arguments", "deny"})
     if unknown:
-        raise _failed(hook, f"the output has unknown keys: {', '.join(unknown)}")
+        raise failed(f"the output has unknown keys: {', '.join(unknown)}")
     if "deny" in output:
         reason = output["deny"]
         if not isinstance(reason, str) or not reason.strip():
-            raise _failed(hook, "`deny` must be a reason that is not empty")
-        reason = reason.strip()[:MAX_DENY_REASON_CHARS]
-        raise ToolCallException(
-            f"The tool hook of {hook.integration}/{hook.action} denied the call: "
-            f"{reason}",
-            reason,
-        )
+            raise failed("`deny` must be a reason that is not empty")
+        raise ToolHookDenied(hook, reason.strip()[:MAX_DENY_REASON_CHARS], printed)
     result = output["arguments"]
     if not isinstance(result, dict):
-        raise _failed(hook, "`arguments` must be a dict")
+        raise failed("`arguments` must be a dict")
     missing = sorted(hook.sets_arguments - result.keys())
     if missing:
-        raise _failed(
-            hook, f"the output does not set the arguments: {', '.join(missing)}"
-        )
-    return result
+        raise failed(f"the output does not set the arguments: {', '.join(missing)}")
+    return result, printed

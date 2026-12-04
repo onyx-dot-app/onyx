@@ -10780,6 +10780,60 @@
         },
         "invalid": "Fix the tool argument overrides."
       },
+      "toolHooks": {
+        "title": "Pre-Tool Hooks",
+        "description": "Run a Python script before each call of an action. The script can set arguments that the model does not see, change other arguments, or deny the call. A hook is saved on its own, not with the agent.",
+        "readOnlyDescription": "An admin set these scripts. They run before each call of an action. Only an admin can change them.",
+        "add": {
+          "label": "Add hook",
+          "disabledTooltip": "Save the agent with an integration first. Each action can have one hook."
+        },
+        "action": {
+          "title": "Action",
+          "placeholder": "Select an action",
+          "option": "{integration} · {action}"
+        },
+        "script": {
+          "title": "Script",
+          "description": "Python. Read the call with hook_input(). End with a dict that has arguments or deny."
+        },
+        "setsArguments": {
+          "title": "Arguments the Script Sets",
+          "description": "The model does not see these arguments. The script must return each one.",
+          "placeholder": "Select arguments"
+        },
+        "readsHeaders": {
+          "title": "Request Headers the Script Reads",
+          "description": "The script gets only these headers of the chat request.",
+          "placeholder": "Type a header name such as {example}, then press Enter"
+        },
+        "sample": {
+          "title": "Sample Input",
+          "description": "JSON with the arguments and headers for a test run. A test stores nothing and calls no tool.",
+          "invalid": "Enter a JSON object with arguments and headers."
+        },
+        "result": {
+          "arguments": "The tool runs with these arguments:",
+          "deny": "The script denied the call:",
+          "error": "The script failed:",
+          "printed": "Printed output:"
+        },
+        "test": {
+          "label": "Test"
+        },
+        "save": {
+          "label": "Save hook"
+        },
+        "delete": {
+          "label": "Delete hook"
+        },
+        "cancel": {
+          "label": "Cancel"
+        },
+        "saved": "Hook saved.",
+        "deleted": "Hook deleted.",
+        "failed": "The request failed."
+      },
       "avatar": {
         "edit": {
           "label": "Edit"
