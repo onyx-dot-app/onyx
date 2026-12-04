@@ -12,6 +12,7 @@ that runs from the API server process.  Two responsibilities:
    lock deduplication across multiple API server instances.
 """
 
+import contextvars
 import threading
 import time
 from collections.abc import Callable
@@ -127,13 +128,29 @@ def _run_oauth_provider_cleanup() -> None:
     cleanup_oauth_provider_clients.run()
 
 
+# The thread of the night's dreams, so the next start waits for it to end.
+_DREAMING_THREADS: list[threading.Thread] = []
+
+
 def _run_memory_dreaming() -> None:
+    """Start the night's dreams on their own thread: they make one model call
+    for each user, and the recovery loop must keep running meanwhile."""
     from onyx.background.celery.tasks.memory_dreaming.tasks import (
         run_memory_dreaming_inline,
     )
     from shared_configs.contextvars import get_current_tenant_id
 
-    run_memory_dreaming_inline(get_current_tenant_id())
+    if any(thread.is_alive() for thread in _DREAMING_THREADS):
+        return
+    _DREAMING_THREADS.clear()
+    thread = threading.Thread(
+        target=contextvars.copy_context().run,
+        args=(run_memory_dreaming_inline, get_current_tenant_id()),
+        name="memory-dreaming",
+        daemon=True,
+    )
+    _DREAMING_THREADS.append(thread)
+    thread.start()
 
 
 def _run_fleet_telemetry() -> None:

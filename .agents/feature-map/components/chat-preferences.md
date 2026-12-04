@@ -327,10 +327,13 @@ paths read it; find them with `git grep -n load_settings backend`.
   `dream_user_memory` for each user who chatted in the last 25 hours with the
   memory tool on, while the admin's `memory_dreaming_enabled` setting is on.
   Both tasks check the setting, and stop when it cannot be read, since its
-  default is on; the dream also checks the user's memory tool again. The beat
-  entry is a `timedelta`, because the cloud schedule multiplies each entry.
-  Onyx Lite has no Celery, so `background/periodic_poller.py` runs
-  `run_memory_dreaming_inline` once a day. One model call reads the day's
+  default is on; the dream also checks the user's memory tool again. Beat runs
+  the checker hourly and a cache key (`_LAST_RUN_KEY`, 23 hours) lets one run
+  a day queue dreams: cloud multiplies each beat interval, so a daily entry
+  would dream only every few days and miss the chats between. Onyx Lite has
+  no Celery, so `background/periodic_poller.py` starts
+  `run_memory_dreaming_inline` once a day on its own thread, off the
+  recovery loop. One model call reads the day's
   chats next to the memory files
   (`secondary_llm_flows/memory_dreaming.py:dream_user_memory`) and returns
   `add`, `update`, `merge` and `remove` operations on whole bullet lines,

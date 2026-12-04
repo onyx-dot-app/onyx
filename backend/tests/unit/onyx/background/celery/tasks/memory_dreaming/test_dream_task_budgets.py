@@ -1,3 +1,4 @@
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from unittest.mock import MagicMock
@@ -23,6 +24,7 @@ def dream(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(f"{MODULE}.get_default_utility_llm", MagicMock())
     monkeypatch.setattr(f"{MODULE}.load_settings", MagicMock())
     monkeypatch.setattr(f"{MODULE}.get_session_with_current_tenant", _session)
+    monkeypatch.setattr(f"{MODULE}.get_cache_backend", MagicMock())
     monkeypatch.setattr(f"{MODULE}.fetch_user_by_id", MagicMock())
     monkeypatch.setattr(
         f"{MODULE}.fetch_user_preferences",
@@ -130,3 +132,50 @@ def test_lite_runs_each_dream_without_celery(
 
 def test_the_lite_poller_runs_dreaming() -> None:
     assert "memory-dreaming" in [task.name for task in _build_periodic_tasks()]
+
+
+def test_the_checker_queues_dreams_once_a_day(
+    dream: MagicMock,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Beat runs the checker hourly (cloud stretches that); a cache key with a
+    day's expiry lets only the first run of the day queue dreams."""
+    started: set[str] = set()
+
+    def set_if_absent(key: str, _value: int, ex: int) -> bool:  # noqa: ARG001
+        if key in started:
+            return False
+        started.add(key)
+        return True
+
+    monkeypatch.setattr(
+        f"{MODULE}.get_cache_backend",
+        MagicMock(return_value=MagicMock(set_if_absent=set_if_absent)),
+    )
+    find_users = MagicMock(return_value=[])
+    monkeypatch.setattr(f"{MODULE}.users_with_recent_chats", find_users)
+    for _ in range(3):
+        tasks.check_for_memory_dreaming.run(tenant_id="public")  # ty: ignore[invalid-argument-type]
+    assert find_users.call_count == 1
+
+
+def test_the_lite_poller_dreams_off_its_own_thread(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from onyx.background import periodic_poller
+
+    release = threading.Event()
+    calls: list[str] = []
+
+    def slow_dreams(tenant_id: str) -> None:
+        calls.append(tenant_id)
+        release.wait(5)
+
+    monkeypatch.setattr(f"{MODULE}.run_memory_dreaming_inline", slow_dreams)
+    periodic_poller._run_memory_dreaming()
+    # The poller returns at once, and a second start waits for the first.
+    periodic_poller._run_memory_dreaming()
+    release.set()
+    for thread in periodic_poller._DREAMING_THREADS:
+        thread.join(5)
+    assert len(calls) == 1

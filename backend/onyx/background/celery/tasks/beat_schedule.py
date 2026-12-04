@@ -49,8 +49,9 @@ beat_task_templates: list[dict] = [
     {
         "name": "check-for-memory-dreaming",
         "task": OnyxCeleryTask.CHECK_FOR_MEMORY_DREAMING,
-        # Daily. A timedelta, since the cloud schedule multiplies each one.
-        "schedule": timedelta(days=1),
+        # Hourly; the task runs the dreams once a day. Cloud multiplies each
+        # interval, so a daily entry would dream only every few days.
+        "schedule": timedelta(hours=1),
         "options": {
             "queue": OnyxCeleryQueues.MEMORY_DREAMING,
             "priority": OnyxCeleryPriority.LOW,

@@ -3,6 +3,7 @@ from uuid import UUID
 
 from celery import Task, shared_task
 
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import (
     OnyxCeleryPriority,
     OnyxCeleryQueues,
@@ -31,6 +32,10 @@ logger = setup_logger()
 
 # A dream left in the queue this long is skipped; the next night covers it.
 DREAM_TASK_EXPIRES = 12 * 60 * 60
+# The checker runs often and queues dreams once in this time. A little under a
+# day, so the run does not drift later each night.
+DREAM_RUN_INTERVAL_SECONDS = 23 * 60 * 60
+_LAST_RUN_KEY = "memory_dreaming:last_run"
 
 
 def _dreaming_enabled() -> bool:
@@ -107,7 +112,13 @@ def run_memory_dreaming_inline(tenant_id: str) -> None:
     ignore_result=True,
 )
 def check_for_memory_dreaming(self: Task, *, tenant_id: str) -> None:
-    """Queue a dream for each user who chatted in the last day."""
+    """Queue a dream for each user who chatted in the last day, once a day."""
+    if not _dreaming_enabled():
+        return
+    if not get_cache_backend().set_if_absent(
+        _LAST_RUN_KEY, 1, ex=DREAM_RUN_INTERVAL_SECONDS
+    ):
+        return
     user_ids = _users_to_dream()
     for user_id in user_ids:
         self.app.send_task(
