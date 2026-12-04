@@ -3,6 +3,7 @@ import { Interactive, type InteractiveStatefulProps } from "@opal/core";
 import type {
   ExtremaSizeVariants,
   IconFunctionComponent,
+  RichNodes,
   RichStr,
   Rounding,
 } from "@opal/types";
@@ -44,13 +45,12 @@ type RowContentProps = {
   icon?: IconFunctionComponent;
 
   /** Secondary line under the title. */
-  description?: string | RichStr;
+  description?: string | RichStr | RichNodes;
 
   /** Muted text beside the title, like "(Default)". */
   suffix?: string;
 
-  /** Badge beside the title, like a plan badge. */
-  badge?: BadgeProps;
+  badge?: BadgeProps | BadgeProps[];
 
   /**
    * Cap the description at N lines and truncate the rest. Unset wraps without

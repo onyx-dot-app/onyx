@@ -1,6 +1,10 @@
 import pytest
 
-from onyx.utils.url import mcp_server_url_problem, normalize_mcp_server_url
+from onyx.utils.url import (
+    mcp_server_match_key,
+    mcp_server_url_problem,
+    normalize_mcp_server_url,
+)
 
 
 @pytest.mark.parametrize(
@@ -42,6 +46,7 @@ def test_refuses_what_cannot_match(url: str) -> None:
     ("url", "problem"),
     [
         ("https://${HOST}/mcp", "variable"),
+        ("https://example.com/$\n{HOST}/mcp", "variable"),
         ("ftp://mcp.example.com/mcp", "invalid"),
         ("https://mcp.example.com:99999/mcp", "invalid"),
         ("https://user:secret@mcp.example.com/mcp", "credential"),
@@ -61,3 +66,43 @@ def test_refuses_what_cannot_match(url: str) -> None:
 def test_names_why_a_url_is_refused(url: str, problem: str | None) -> None:
     assert mcp_server_url_problem(url) == problem
     assert (normalize_mcp_server_url(url) is None) == (problem is not None)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        (
+            "https://mcp.context7.com/mcp?client=claude-code-plugin",
+            "https://mcp.context7.com/mcp",
+        ),
+        ("https://mcp.example.com/mcp/", "https://MCP.example.com/mcp"),
+        (
+            "https://mcp.example.com:443/mcp?a=1&b=2",
+            "https://mcp.example.com/mcp?b=2&a=1",
+        ),
+        (
+            "https://mcp.example.com/mcp?w=1&client=x",
+            "https://mcp.example.com/mcp?w=1#top",
+        ),
+    ],
+)
+def test_match_key_ignores_client_tags_order_and_fragment(a: str, b: str) -> None:
+    assert mcp_server_match_key(a) == mcp_server_match_key(b) is not None
+
+
+def test_match_key_keeps_a_workspace_selector() -> None:
+    assert mcp_server_match_key(
+        "https://mcp.example.com/mcp?workspace=finance"
+    ) != mcp_server_match_key("https://mcp.example.com/mcp?workspace=support")
+
+
+def test_match_key_keeps_the_path() -> None:
+    assert mcp_server_match_key("https://mcp.example.com/a") != mcp_server_match_key(
+        "https://mcp.example.com/b"
+    )
+
+
+def test_normalizing_twice_changes_nothing() -> None:
+    once = normalize_mcp_server_url("https://mcp.example.com/mcp//")
+    assert once == "https://mcp.example.com/mcp"
+    assert once is not None and normalize_mcp_server_url(once) == once

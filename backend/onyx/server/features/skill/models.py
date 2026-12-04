@@ -81,6 +81,7 @@ class SkillResponse(BaseModel):
     kind: Literal["skill", "plugin"] = "skill"
     available_count: int = 0
     needed_count: int = 0
+    integration_ids: list[int] = []
     plugin: PluginDetail | None = None
 
     is_available: bool | None = None
@@ -193,6 +194,7 @@ class SkillResponse(BaseModel):
             kind="skill" if access.is_skill else "plugin",
             available_count=counts.available_count if counts is not None else 0,
             needed_count=counts.needed_count if counts is not None else 0,
+            integration_ids=counts.integration_ids if counts is not None else [],
             plugin=plugin_detail,
             is_valid=access.is_valid,
             installation_policy=access.installation_policy,

@@ -7,7 +7,7 @@ import json
 import threading
 import time
 import zipfile
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
 
@@ -962,29 +962,6 @@ def test_shared_chat_does_not_show_the_owners_skills(
 
     assert mentions(admin_user, is_shared=False) == [[], [skill.name], [skill.name]]
     assert mentions(viewer, is_shared=True) == [[], [], []]
-
-
-@pytest.fixture
-def usage_only_incognito(admin_user: DATestUser) -> Generator[None, None, None]:
-    security_url = f"{API_SERVER_URL}/admin/security"
-    response = client.get(security_url, headers=admin_user.headers)
-    response.raise_for_status()
-    previous = {
-        key: response.json()[key]
-        for key in ("incognito_availability", "incognito_record_mode")
-    }
-    client.put(
-        security_url,
-        json={
-            "incognito_availability": "everyone",
-            "incognito_record_mode": "usage_only",
-        },
-        headers=admin_user.headers,
-    ).raise_for_status()
-    yield
-    client.put(
-        security_url, json=previous, headers=admin_user.headers
-    ).raise_for_status()
 
 
 def test_usage_only_incognito_keeps_skill_text_in_temporary_history(

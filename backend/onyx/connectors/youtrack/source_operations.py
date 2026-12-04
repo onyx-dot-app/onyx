@@ -26,6 +26,10 @@ from onyx.connectors.exceptions import (
     InsufficientPermissionsError,
 )
 from onyx.connectors.models import ConnectorMissingCredentialError
+from onyx.connectors.outbound_http import (
+    connector_http_session,
+    validate_connector_url,
+)
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -43,10 +47,8 @@ from onyx.connectors.youtrack.models import (
     YouTrackSlimIssue,
     YouTrackUser,
 )
-from onyx.server.security.models import connector_ssrf_enforced
-from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -121,16 +123,8 @@ def validate_base_url(base_url: str) -> None:
     """The SSRF protection level decides how strict this is, through the
     shared connector policy: private hosts are reachable only when an admin relaxed it, and
     cloud metadata stays blocked either way."""
-    enforced: bool = connector_ssrf_enforced(
-        get_security_settings().ssrf_protection_level
-    )
     try:
-        validate_outbound_http_url(
-            base_url,
-            https_only=True,
-            allow_private_network=not enforced,
-            block_link_local_only=not enforced,
-        )
+        validate_connector_url(base_url, https_only=True)
     except (SSRFException, ValueError) as e:
         raise ConnectorValidationError(f"Invalid YouTrack URL '{base_url}': {e}") from e
 
@@ -175,6 +169,7 @@ class YouTrackSourceOperations(SourceOperations):
         )
         # Mounted on the API root only, so a redirect elsewhere gets no retries.
         session.mount(api_root, HTTPAdapter(max_retries=_RETRY))
+        connector_http_session(session)
         self._session_cache = (session, api_root)
         return self._session_cache
 

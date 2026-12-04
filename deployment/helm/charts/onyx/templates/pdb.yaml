@@ -21,7 +21,11 @@
 {{- $replicas = int ($v.autoscaling.minReplicas | default 1) }}
 {{- end }}
 {{- /* A PDB on a single replica either blocks node drains or permits nothing, so skip it. */}}
-{{- if and $pdb.enabled (gt $replicas 1) (or (not $c.needsVectorDB) $.Values.vectorDB.enabled) }}
+{{- $deployed := or (not $c.needsVectorDB) $.Values.vectorDB.enabled }}
+{{- if eq $c.key "celery_worker_docconversion" }}
+{{- $deployed = eq (include "onyx.docconversion.deployed" $) "true" }}
+{{- end }}
+{{- if and $pdb.enabled (gt $replicas 1) $deployed }}
 {{- $blocksEvictions := false }}
 {{- if hasKey $pdb "minAvailable" }}
 {{- $min := toString $pdb.minAvailable }}

@@ -1085,6 +1085,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
    `PythonToolStart` and `PythonToolDelta`. Legacy replay
    (`server/query_and_chat/session_loading.py:create_python_tool_packets`) draws a
    call without a tool row the same way when its saved response has `stdout` and `stderr`.
+   `PythonToolDelta.exit_code` carries the saved exit code, and the web step
+   reads as failed and shows it when it is not zero. Legacy replay forwards
+   the saved `exit_code` when the saved response has one, else `None`.
    `db/chat_response.py:_extract_referenced_file_descriptors` takes the file
    ID from the last segment of `file_link`.
 13. `code-mode-sandbox-is-language-level` **The code mode sandbox is Monty,

@@ -16,6 +16,7 @@ import httpx
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from ee.onyx.server.gateway.stream_bridge import (
+    _BLOCKED_DESTINATION_ERROR,
     _put_stream_item,
     _sse_response,
     _stream_worker_guard,
@@ -42,10 +43,12 @@ from onyx.server.gateway.models import (
 )
 from onyx.server.gateway.tracing import llm_gateway_trace
 from onyx.server.manage.llm.models import LLMProviderView, ModelConfigurationView
+from onyx.server.security.models import configured_server_ssrf_params
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import llm_generation_span, record_llm_span_output
 from onyx.utils.headers import build_llm_extra_headers
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException, SSRFGuardClient
 
 logger = setup_logger()
 
@@ -298,8 +301,16 @@ def handle_openai_responses_passthrough(
         ) as span,
     ):
         try:
-            with httpx.Client(timeout=_timeout()) as client:
+            with SSRFGuardClient(
+                configured_server_ssrf_params(allow_loopback=True), timeout=_timeout()
+            ) as client:
                 response = client.post(url, json=body, headers=headers)
+        except SSRFException as e:
+            if span is not None:
+                span.set_error({"message": type(e).__name__, "data": None})
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR, _BLOCKED_DESTINATION_ERROR
+            ) from e
         except httpx.TimeoutException as e:
             if span is not None:
                 span.set_error({"message": f"{type(e).__name__}: {e}", "data": None})
@@ -438,7 +449,12 @@ def _openai_passthrough_stream_worker(
             # close both the response and the client via one .close() call.
             stack = ExitStack()
             state.upstream = stack
-            client = stack.enter_context(httpx.Client(timeout=_timeout()))
+            client = stack.enter_context(
+                SSRFGuardClient(
+                    configured_server_ssrf_params(allow_loopback=True),
+                    timeout=_timeout(),
+                )
+            )
             response = stack.enter_context(
                 client.stream("POST", url, json=body, headers=headers)
             )

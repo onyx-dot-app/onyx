@@ -241,7 +241,7 @@ def test_a_construction_error_is_returned_before_the_checks(
 def test_sources_without_pairing_validation_pass(
     db_session: Session, harness: _Harness, slack_pair: ConnectorCredentialPair
 ) -> None:
-    result = _validate(db_session, slack_pair, source=DocumentSource.MOCK_CONNECTOR)
+    result = _validate(db_session, slack_pair, source=DocumentSource.INGESTION_API)
 
     assert result == ProposedPairingValidation()
     assert harness.configs == []

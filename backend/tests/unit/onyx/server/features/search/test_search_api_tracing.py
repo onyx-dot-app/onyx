@@ -58,6 +58,7 @@ def search_dependencies() -> Generator[MagicMock, None, None]:
     search_tool_cls.NAME = SearchTool.NAME
 
     with (
+        patch(f"{_API}.get_session_with_current_tenant"),
         patch(f"{_API}.get_default_llm"),
         patch(f"{_API}.check_llm_cost_limit_for_provider"),
         patch(f"{_API}.check_model_spend_limits"),
@@ -74,7 +75,6 @@ def _run_search(user: MagicMock, persona_id: int | None = None) -> Any:
     return search(
         request=SearchRequest(query=_QUERY, persona_id=persona_id),
         user=user,
-        db_session=MagicMock(),
     )
 
 

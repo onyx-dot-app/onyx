@@ -21,6 +21,7 @@ from tenacity.wait import wait_base
 
 from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import HostnameResolutionError, SSRFException
 
 logger = setup_logger()
 
@@ -66,11 +67,20 @@ def retry_builder(
         # `before_sleep_log` warnings name the real call site instead of
         # `wrapped_func`. Final metadata is correct either way (tenacity
         # applies `functools.wraps` to whatever it wraps).
+        # A refused destination stays refused, so it is never retried. A
+        # name that does not resolve may resolve on a later try.
+        retryable = retry_if_exception_type(exceptions) & retry_if_exception(
+            lambda error: (
+                not isinstance(error, SSRFException)
+                or isinstance(error, HostnameResolutionError)
+            )
+        )
+
         @tenacity_retry(
             retry=(
-                retry_if_exception_type(exceptions) & retry_if_exception(retry_if)
+                retryable & retry_if_exception(retry_if)
                 if retry_if is not None
-                else retry_if_exception_type(exceptions)
+                else retryable
             ),
             wait=wait,
             stop=stop,

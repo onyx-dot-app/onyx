@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 
@@ -13,8 +13,21 @@ interface Route {
   permanent?: boolean;
 }
 
-const hasPage = (route: string): boolean =>
-  existsSync(path.join(APP_DIR, route, "page.tsx"));
+/** Whether a page serves `route`, also from a route group such as
+ * `(list)`, which Next.js leaves out of the URL. */
+function hasPage(route: string, dir: string = APP_DIR): boolean {
+  const [segment, ...rest] = route.split("/").filter(Boolean);
+  if (segment === undefined && existsSync(path.join(dir, "page.tsx")))
+    return true;
+  if (segment !== undefined && existsSync(path.join(dir, segment)))
+    if (hasPage(rest.join("/"), path.join(dir, segment))) return true;
+  return readdirSync(dir, { withFileTypes: true }).some(
+    (entry) =>
+      entry.isDirectory() &&
+      /^\(.+\)$/.test(entry.name) &&
+      hasPage(route, path.join(dir, entry.name))
+  );
+}
 
 async function loadConfig(): Promise<{
   rewrites: () => Promise<Route[]>;

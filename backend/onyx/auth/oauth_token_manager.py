@@ -11,7 +11,7 @@ from onyx.oauth.protocol import (
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import validate_outbound_http_url
+from onyx.utils.url import mount_ssrf_guard, validate_outbound_http_url
 
 
 def validate_oauth_endpoint_url(url: str, *, resolve_dns: bool = True) -> None:
@@ -58,15 +58,18 @@ def exchange_oauth_code_for_token(
 
 
 def _post_oauth_token_request(token_url: str, data: dict[str, str]) -> dict[str, Any]:
-    """Validate the endpoint and token response before callers persist tokens."""
-    validate_oauth_endpoint_url(token_url)
-    response = requests.post(
-        token_url,
-        data=data,
-        headers={"Accept": "application/json"},
-        timeout=30,
-        allow_redirects=False,
-    )
+    """Validate the endpoint and token response before callers persist tokens.
+    The request connects only to an address the SSRF setting allows."""
+    validate_oauth_endpoint_url(token_url, resolve_dns=False)
+    policy = outbound_ssrf_params(get_security_settings().ssrf_protection_level)
+    with mount_ssrf_guard(requests.Session(), policy) as session:
+        response = session.post(
+            token_url,
+            data=data,
+            headers={"Accept": "application/json"},
+            timeout=30,
+            allow_redirects=False,
+        )
     response.raise_for_status()
     if 300 <= response.status_code < 400:
         raise ValueError("OAuth token endpoint must not redirect")

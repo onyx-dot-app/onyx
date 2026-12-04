@@ -68,7 +68,8 @@ test("Share closes when a sync removes every selected plugin", async () => {
   const user = setupUser();
   const { rerender } = render(<Harness items={[toggling, target]} />);
   await user.click(screen.getByRole("button", { name: "select target" }));
-  await user.click(screen.getByRole("button", { name: /share/i }));
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
   expect(mockSharingOpen).toBe(true);
 
   rerender(<Harness items={[toggling]} />);
@@ -76,26 +77,66 @@ test("Share closes when a sync removes every selected plugin", async () => {
   expect(mockSharingOpen).toBe(false);
 });
 
-test("a single delete confirm names the plugin", async () => {
+test("a single uninstall confirm names the plugin", async () => {
   const user = setupUser();
   render(<Harness items={[toggling, target]} />);
   await user.click(screen.getByRole("button", { name: "delete target" }));
 
   const dialog = await screen.findByRole("dialog");
-  expect(dialog).toHaveTextContent("Delete target?");
+  expect(dialog).toHaveTextContent("Uninstall target?");
   expect(dialog).toHaveTextContent(
-    "This deletes the plugin for everyone who has access. This cannot be undone."
+    "This removes the plugin for everyone who has access. This cannot be undone."
   );
   expect(dialog).not.toHaveTextContent(/selected/);
   expect(within(dialog).getByRole("list")).toHaveTextContent("target");
 });
 
-test("a delete confirm for many plugins counts them", async () => {
+test("an uninstall confirm for many plugins counts them", async () => {
   const user = setupUser();
   render(<Harness items={[toggling, target]} />);
   await user.click(screen.getByRole("button", { name: "delete both" }));
 
   const dialog = await screen.findByRole("dialog");
-  expect(dialog).toHaveTextContent("Delete 2 plugins?");
+  expect(dialog).toHaveTextContent("Uninstall 2 plugins?");
   expect(within(dialog).getByRole("list")).toHaveTextContent("toggling");
+});
+
+test("the selection's actions are one menu that is disabled until rows are selected", async () => {
+  const user = setupUser();
+  const locked = customFixture({
+    id: "locked",
+    name: "locked",
+    can_delete: false,
+  });
+  function Selecting({ ids }: { ids: string[] }) {
+    const bulk = usePluginBulkActions({
+      items: [target, locked],
+      noun: "plugin",
+      enablement: { isPending: () => false, enabledOf: () => false },
+    });
+    return (
+      <>
+        <button onClick={() => bulk.select(new Set(ids))}>select</button>
+        {bulk.toolbarActions}
+      </>
+    );
+  }
+  const { unmount } = render(<Selecting ids={[target.id]} />);
+  expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "select" }));
+  expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  expect(
+    screen.getByRole("menuitem", { name: "Uninstall" })
+  ).not.toHaveAttribute("aria-disabled", "true");
+  unmount();
+
+  // One selected plugin the user cannot delete disables Uninstall.
+  render(<Selecting ids={[target.id, locked.id]} />);
+  await user.click(screen.getByRole("button", { name: "select" }));
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  expect(screen.getByRole("menuitem", { name: "Uninstall" })).toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
 });

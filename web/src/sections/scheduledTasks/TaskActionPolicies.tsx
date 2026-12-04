@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import { Text, useCreateModal } from "@opal/components";
@@ -86,7 +86,9 @@ function IntegrationGrid({
   const [editingId, setEditingId] = useState<number | null>(null);
   // The settings of an integration the user turned off, so turning it on
   // again restores them.
-  const turnedOff = useRef<Record<number, TaskActionSettings>>({});
+  const [turnedOff, setTurnedOff] = useState<
+    Record<number, TaskActionSettings>
+  >({});
   const actionsModal = useCreateModal();
   if (!integrations) return <Text font="secondary-body">{t("loading")}</Text>;
   if (integrations.length === 0)
@@ -122,13 +124,16 @@ function IntegrationGrid({
                   save(
                     integration.id,
                     link?.action_settings ??
-                      turnedOff.current[integration.id] ??
+                      turnedOff[integration.id] ??
                       INHERIT_ALL
                   );
                   return;
                 }
                 if (link)
-                  turnedOff.current[integration.id] = link.action_settings;
+                  setTurnedOff((prev) => ({
+                    ...prev,
+                    [integration.id]: link.action_settings,
+                  }));
                 onChange(
                   value.filter((item) => item.integration_id !== integration.id)
                 );
@@ -144,7 +149,7 @@ function IntegrationGrid({
             integration={editing}
             settings={
               linkFor(editing.id)?.action_settings ??
-              turnedOff.current[editing.id] ??
+              turnedOff[editing.id] ??
               INHERIT_ALL
             }
             onClose={() => actionsModal.toggle(false)}

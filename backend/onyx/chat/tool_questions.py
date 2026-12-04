@@ -10,6 +10,10 @@ answers API saves the answer, and dispatch resumes the run on any pod
 row (`question_answer`). The user's Stop of a live turn cancels the questions
 that the turn's root run waits on (`ChatRunStore.reject_waiting_inputs`), and
 the store cancels the questions of a run that ends when it releases the run.
+
+A connect request is a question that the server writes (`open_connect_request`)
+for a call that needs an integration the user has not connected. Its answer
+continues the run with that integration's tools.
 """
 
 import json
@@ -30,13 +34,19 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import ToolResult
 from onyx.tools.tool_implementations.question.models import (
+    ConnectTarget,
     QuestionToolDetails,
     ToolQuestion,
     ToolQuestionAnswer,
+    ToolQuestionOption,
 )
 from onyx.utils.postgres_sanitization import sanitize_string
 
 CANCELLED_QUESTION_MESSAGE = "The user stopped the response before answering."
+CONNECT_QUESTION_ID = "connect"
+# The card sends one of these labels: the user connected, or chose not to.
+CONNECTED_LABEL = "Connect"
+NOT_CONNECTED_LABEL = "Not now"
 
 
 def open_tool_question(
@@ -47,8 +57,11 @@ def open_tool_question(
     tool_call_id: str,
     display_name: str,
     questions: list[ToolQuestion],
+    shown: bool = False,
 ) -> PendingToolInput:
-    """Save the call's questions; the call waits for their answers."""
+    """Save the call's questions; the call waits for their answers. `shown`
+    carries the questions on the request, for a call whose arguments do not
+    hold them."""
     question_request_id = uuid4()
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         create_question_request__no_commit(
@@ -65,6 +78,76 @@ def open_tool_question(
         prompt="\n".join(question.question for question in questions),
         mode=InputMode.RESULT,
         display_name=display_name,
+        display_arguments={
+            "questions": [question.model_dump(mode="json") for question in questions]
+        }
+        if shown
+        else None,
+    )
+
+
+def open_connect_request(
+    tool_call_id: str,
+    integration_id: int,
+    integration_name: str,
+    *,
+    tenant_id: str,
+    chat_session_id: UUID,
+    response_id: int,
+) -> PendingToolInput:
+    """Ask the user to connect the integration that the call needs. The call
+    waits for the answer."""
+    return open_tool_question(
+        tenant_id=tenant_id,
+        chat_session_id=chat_session_id,
+        response_id=response_id,
+        tool_call_id=tool_call_id,
+        display_name=integration_name,
+        questions=[
+            ToolQuestion(
+                id=CONNECT_QUESTION_ID,
+                header="Connect",
+                question=f"Connect {integration_name} to continue.",
+                options=[
+                    ToolQuestionOption(
+                        label=CONNECTED_LABEL,
+                        description=f"Sign in to {integration_name}.",
+                    ),
+                    ToolQuestionOption(
+                        label=NOT_CONNECTED_LABEL,
+                        description=f"Continue without {integration_name}.",
+                    ),
+                ],
+                connect=ConnectTarget(
+                    integration_id=integration_id, name=integration_name
+                ),
+            )
+        ],
+        shown=True,
+    )
+
+
+def connect_target(questions: list[ToolQuestion]) -> ConnectTarget | None:
+    """The integration of a connect request, or None for the model's questions."""
+    return questions[0].connect if len(questions) == 1 else None
+
+
+def connected(answers: list[ToolQuestionAnswer] | None) -> bool:
+    """Whether a connect request's card answer says the user connected."""
+    return any(CONNECTED_LABEL in answer.option_labels for answer in answers or [])
+
+
+def _connect_result(target: ConnectTarget, answers: list[ToolQuestionAnswer]) -> str:
+    """What the model reads once the user answered a connect request's card."""
+    if connected(answers):
+        return (
+            f"{target.name} is connected now, and its tools are available to "
+            f"you. Continue with the user's request: call the {target.name} "
+            "tools that it needs, and call again a call that failed to sign in."
+        )
+    return (
+        f"The user chose not to connect {target.name}. Continue without it, "
+        "and say what you could not do."
     )
 
 
@@ -131,6 +214,8 @@ def question_answer(
     elif question.answered_via == QuestionAnsweredVia.MESSAGE:
         # The model reads what the user typed, as the user typed it.
         content = question.message or ""
+    elif (target := connect_target(question.questions)) is not None:
+        content = _connect_result(target, question.answers or [])
     else:
         content = json.dumps(
             {

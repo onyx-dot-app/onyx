@@ -34,10 +34,10 @@ afterEach(() => {
 });
 
 function Table() {
-  return <MarketplacesTable list={useMarketplaces()} />;
+  return <MarketplacesTable list={useMarketplaces()} onOpen={jest.fn()} />;
 }
 
-test("lists each marketplace with its source, plugins and sync", async () => {
+test("lists each marketplace with its source, plugin count and sync", async () => {
   mockFetch({
     "/api/marketplaces": {
       marketplaces: [
@@ -51,10 +51,8 @@ test("lists each marketplace with its source, plugins and sync", async () => {
   expect(
     within(table).getByText("acme/plugins/catalog@v2")
   ).toBeInTheDocument();
-  expect(within(table).getByText("Company")).toBeInTheDocument();
   expect(within(table).getByText("2 plugins")).toBeInTheDocument();
   expect(within(table).getByText("Synced")).toBeInTheDocument();
-  expect(within(table).getByText(/^Last sync /)).toBeInTheDocument();
 });
 
 test("a marketplace named after its repository shows no source line", async () => {
@@ -128,7 +126,7 @@ test("a marketplace that never synced offers Sync now", async () => {
   ).not.toHaveAttribute("aria-disabled", "true");
 });
 
-test("Remove names the plugins that it deletes before it asks to confirm", async () => {
+test("Uninstall names the plugins that it uninstalls before it asks to confirm", async () => {
   const fetchMock = mockFetch({
     "/api/marketplaces": { marketplaces: [summaryFixture()] },
     [DETAIL_URL]: detailFixture(),
@@ -139,14 +137,18 @@ test("Remove names the plugins that it deletes before it asks to confirm", async
   await user().click(
     await screen.findByRole("button", { name: "Actions for acme/plugins" })
   );
-  await user().click(await screen.findByRole("menuitem", { name: /Remove/ }));
+  await user().click(
+    await screen.findByRole("menuitem", { name: /Uninstall/ })
+  );
 
-  const list = await screen.findByRole("list", { name: "Plugins to delete" });
+  const list = await screen.findByRole("list", {
+    name: "Plugins to uninstall",
+  });
   expect(within(list).getByText("review-kit")).toBeInTheDocument();
   expect(within(list).getByText("plan-kit")).toBeInTheDocument();
   expect(within(list).queryByText("npm-kit")).not.toBeInTheDocument();
 
-  await user().click(screen.getByRole("button", { name: "Remove" }));
+  await user().click(screen.getByRole("button", { name: "Uninstall" }));
   await waitFor(() =>
     expect(
       fetchMock.mock.calls.some(
@@ -156,7 +158,7 @@ test("Remove names the plugins that it deletes before it asks to confirm", async
   );
 });
 
-test("Remove stays disabled when the plugin list does not load", async () => {
+test("Uninstall stays disabled when the plugin list does not load", async () => {
   mockFetch({
     "/api/marketplaces": { marketplaces: [summaryFixture()] },
     [DETAIL_URL]: new Response(JSON.stringify({ detail: "boom" }), {
@@ -168,13 +170,15 @@ test("Remove stays disabled when the plugin list does not load", async () => {
   await user().click(
     await screen.findByRole("button", { name: "Actions for acme/plugins" })
   );
-  await user().click(await screen.findByRole("menuitem", { name: /Remove/ }));
+  await user().click(
+    await screen.findByRole("menuitem", { name: /Uninstall/ })
+  );
 
   expect(
     await screen.findByText("Could not load the plugins of this marketplace.")
   ).toBeInTheDocument();
   expect(screen.queryByText("This marketplace has no plugins.")).toBeNull();
-  expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Uninstall" })).toBeDisabled();
 });
 
 test("the default access item shows only for a company marketplace", async () => {
@@ -218,8 +222,7 @@ test("a member sees a company marketplace with no actions", async () => {
   });
   render(<Table />);
 
-  const table = await screen.findByRole("table", { name: "Marketplaces" });
-  expect(within(table).getByText("Company")).toBeInTheDocument();
+  await screen.findByRole("table", { name: "Marketplaces" });
   expect(
     screen.queryByRole("button", { name: "Actions for acme/plugins" })
   ).not.toBeInTheDocument();

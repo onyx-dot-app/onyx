@@ -1,88 +1,96 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown } from "@opal/components";
-import { SvgBookOpen, SvgCodeFile, SvgPlus, SvgServer } from "@opal/icons";
-import { useNavigation, useSearchParams } from "@opal/navigation";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
-  customizeTabHref,
-  parseNewIntegrationPrefill,
-} from "@/lib/customize/paths";
-import AddIntegrationModal, {
-  type AddIntegrationStart,
-} from "@/sections/integrations/AddIntegrationModal";
+  Button,
+  Dropdown,
+  type DropdownMenuItem,
+  type DropdownViews,
+} from "@opal/components";
+import {
+  SvgChevronLeft,
+  SvgCodeFile,
+  SvgBookOpen,
+  SvgPlus,
+  SvgServer,
+} from "@opal/icons";
+import { useNavigation } from "@opal/navigation";
+import { addIntegrationHref } from "@/lib/customize/paths";
+import { useIntegrationCatalog } from "@/sections/integrations/useIntegrationCatalog";
 
 interface AddIntegrationMenuProps {
   from: "admin" | "customize";
-  /** The `/new` route: the modal opens at once, filled from the URL. */
-  openOnLoad?: boolean;
 }
 
-/** The Add button of an integrations list: MCP server, custom API or the
- * catalog, each in the add modal. */
-export default function AddIntegrationMenu({
-  from,
-  openOnLoad = false,
-}: AddIntegrationMenuProps) {
+/** The Add button of an integrations list: MCP server, custom API or a
+ * catalog app that is not added yet, each on its add page. */
+export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
   const t = useTranslations("admin.integrations.add");
   const navigation = useNavigation();
-  const prefill = parseNewIntegrationPrefill(useSearchParams());
-  const [start, setStart] = useState<AddIntegrationStart | null>(
-    openOnLoad
-      ? prefill
-        ? { kind: "prefill", prefill }
-        : { kind: "mcp_server" }
-      : null
-  );
+  const catalog = useIntegrationCatalog(true);
 
-  function close() {
-    setStart(null);
-    if (openOnLoad)
-      navigation.go(
-        from === "admin"
-          ? ADMIN_ROUTES.INTEGRATIONS.path
-          : customizeTabHref("integrations")
-      );
-  }
+  const go = (start: Parameters<typeof addIntegrationHref>[0]) =>
+    navigation.go(addIntegrationHref(start, from));
 
   return (
-    <>
-      <Dropdown align="end" width={60}>
-        <Dropdown.Trigger asChild>
-          <Button icon={SvgPlus}>{t("label")}</Button>
-        </Dropdown.Trigger>
-        <Dropdown.Data
-          label={t("label")}
-          items={[
-            {
-              kind: "action",
-              id: "mcp_server",
-              icon: SvgServer,
-              title: t("menu.mcpServer"),
-              onSelect: () => setStart({ kind: "mcp_server" }),
-            },
-            {
-              kind: "action",
-              id: "api",
-              icon: SvgCodeFile,
-              title: t("menu.customApi"),
-              onSelect: () => setStart({ kind: "api" }),
-            },
-            {
-              kind: "action",
-              id: "catalog",
-              icon: SvgBookOpen,
-              title: t("menu.fromCatalog"),
-              onSelect: () => setStart({ kind: "catalog" }),
-            },
-          ]}
-        />
-      </Dropdown>
-      {start && (
-        <AddIntegrationModal from={from} start={start} onClose={close} />
-      )}
-    </>
+    <Dropdown align="end" width={60}>
+      <Dropdown.Trigger asChild>
+        <Button icon={SvgPlus}>{t("label")}</Button>
+      </Dropdown.Trigger>
+      <Dropdown.Data
+        label={t("label")}
+        items={[
+          {
+            kind: "action",
+            id: "mcp_server",
+            icon: SvgServer,
+            title: t("menu.mcpServer"),
+            onSelect: () => go({ kind: "mcp_server" }),
+          },
+          {
+            kind: "action",
+            id: "api",
+            icon: SvgCodeFile,
+            title: t("menu.customApi"),
+            onSelect: () => go({ kind: "api" }),
+          },
+          ...(catalog.items.length > 0
+            ? [
+                {
+                  kind: "action" as const,
+                  id: "catalog",
+                  icon: SvgBookOpen,
+                  title: t("menu.fromCatalog"),
+                  onSelect: (views: DropdownViews) => views.push("catalog"),
+                },
+              ]
+            : []),
+        ]}
+        views={{
+          catalog: {
+            search: { placeholder: t("menu.searchCatalog") },
+            items: [
+              {
+                kind: "action",
+                id: "back",
+                pinned: true,
+                icon: SvgChevronLeft,
+                title: t("menu.fromCatalog"),
+                onSelect: (views) => views.pop(),
+              },
+              ...catalog.items.map(
+                (item): DropdownMenuItem => ({
+                  kind: "action",
+                  id: `preset-${item.id}`,
+                  icon: item.icon,
+                  title: item.name,
+                  onSelect: () => go({ kind: "preset", id: item.id }),
+                })
+              ),
+            ],
+          },
+        }}
+      />
+    </Dropdown>
   );
 }

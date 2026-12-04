@@ -4,8 +4,8 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
+  useState,
 } from "react";
 import { Message } from "@/app/app/types";
 import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
@@ -57,6 +57,15 @@ const PINNED_ROWS = 2;
  * mount until their cached heights cover the viewport.
  */
 const SAVED_ROW_NEIGHBORS = 4;
+
+// Stable fallbacks to avoid changing prop identities on each render
+const EMPTY_DOCS: OnyxDocument[] = [];
+const EMPTY_CHILDREN_IDS: number[] = [];
+
+// The scroll root comes from context, which the compiler treats as frozen.
+function setScrollTop(root: HTMLElement, top: number) {
+  root.scrollTop = top;
+}
 
 export interface ChatUIProps {
   activeAgent: MinimalAgent;
@@ -117,23 +126,20 @@ const ChatUI = React.memo(
     const error = useUncaughtError();
     const loadError = useLoadingError();
     const chatState = useCurrentChatState();
-    // Stable fallbacks to avoid changing prop identities on each render
-    const emptyDocs = useMemo<OnyxDocument[]>(() => [], []);
-    const emptyChildrenIds = useMemo<number[]>(() => [], []);
     const hasOlderMessages = useHasOlderMessages();
     const scrollContainer = useOptionalScrollContainer();
     const scrollContainerRef = scrollContainer?.scrollContainerRef;
     // Kept per chat, so a chat opened again lays out its windowed rows at
     // their real heights and its saved position lands exactly. This component
     // remounts per chat, so the first render's chat is the one shown.
-    const fallbackRowHeights = useRef(new Map<string, number>()).current;
+    const [fallbackRowHeights] = useState(() => new Map<string, number>());
     const scrollMemory = scrollContainer?.sessionId
       ? getChatScrollMemory(scrollContainer.sessionId)
       : null;
     const rowHeightCache = scrollMemory?.rowHeights ?? fallbackRowHeights;
     // The rows around a saved position mount on the first render, so a chat
     // opened there paints no blank placeholders.
-    const savedRowRef = useRef(
+    const [savedRow] = useState(() =>
       scrollMemory?.position?.kind === "row" ? scrollMemory.position : null
     );
 
@@ -171,7 +177,7 @@ const ChatUI = React.memo(
           // A no-op where the browser's anchoring already moved it.
           const target =
             lastScrollTopRef.current + previousRow.offsetTop - previous.top;
-          if (Math.abs(root.scrollTop - target) > 1) root.scrollTop = target;
+          if (Math.abs(root.scrollTop - target) > 1) setScrollTop(root, target);
         }
       }
 
@@ -185,9 +191,8 @@ const ChatUI = React.memo(
     const msgWidth = CHAT_COLUMN_WIDTH;
 
     // Lookup: model identifier → provider slug (for icon resolution).
-    const modelProviderLookup = useMemo(
-      () => buildModelProviderLookup(llmManager.llmProviders),
-      [llmManager.llmProviders]
+    const modelProviderLookup = buildModelProviderLookup(
+      llmManager.llmProviders
     );
 
     // Use refs to keep callbacks stable while always using latest values
@@ -217,22 +222,15 @@ const ChatUI = React.memo(
     );
 
     // Group a user message's sibling assistant responses into multi-model
-    // panels. Memoized on the tree + provider lookup so identity is stable
-    // across renders. The grouping itself lives in the shared util so the
+    // panels. The grouping itself lives in the shared util so the
     // read-only shared view can reuse it.
-    const getMultiModelResponsesForMessage = useCallback(
-      (userMessage: Message): MultiModelResponse[] | null =>
-        messageTree
-          ? getMultiModelResponses(
-              userMessage,
-              messageTree,
-              modelProviderLookup
-            )
-          : null,
-      [messageTree, modelProviderLookup]
-    );
+    const getMultiModelResponsesForMessage = (
+      userMessage: Message
+    ): MultiModelResponse[] | null =>
+      messageTree
+        ? getMultiModelResponses(userMessage, messageTree, modelProviderLookup)
+        : null;
 
-    const savedRow = savedRowRef.current;
     const savedRowIndex = savedRow
       ? messages.findIndex(
           (message) => messageRowId(message) === savedRow.rowId
@@ -314,7 +312,7 @@ const ChatUI = React.memo(
                 nodeId={message.nodeId}
                 onEdit={chatState === "input" ? onEditMessage : undefined}
                 otherMessagesCanSwitchTo={
-                  parentMessage?.childrenNodeIds ?? emptyChildrenIds
+                  parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
                 }
                 onMessageSelection={onMessageSelection}
               />
@@ -326,7 +324,7 @@ const ChatUI = React.memo(
                 responses={multiModelResponses}
                 chatState={{
                   agent: activeAgent,
-                  docs: emptyDocs,
+                  docs: EMPTY_DOCS,
                   citations: undefined,
                   setPresentingDocument,
                   overriddenModel: llmManager.currentLlm?.modelName,
@@ -335,7 +333,7 @@ const ChatUI = React.memo(
                 onRegenerate={createRegenerator}
                 parentMessage={message}
                 otherMessagesCanSwitchTo={
-                  parentMessage?.childrenNodeIds ?? emptyChildrenIds
+                  parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
                 }
                 onMessageSelection={onMessageSelection}
                 selectionDisabled={chatState !== "input"}
@@ -374,7 +372,7 @@ const ChatUI = React.memo(
 
         const chatStateData = {
           agent: activeAgent,
-          docs: message.documents ?? emptyDocs,
+          docs: message.documents ?? EMPTY_DOCS,
           citations: message.citations,
           setPresentingDocument,
           overriddenModel: llmManager.currentLlm?.modelName,
@@ -406,7 +404,7 @@ const ChatUI = React.memo(
                 currentFeedback={message.currentFeedback}
                 llmManager={llmManager}
                 otherMessagesCanSwitchTo={
-                  parentMessage?.childrenNodeIds ?? emptyChildrenIds
+                  parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
                 }
                 onMessageSelection={onMessageSelection}
                 onRegenerate={createRegenerator}

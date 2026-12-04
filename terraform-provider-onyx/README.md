@@ -346,13 +346,14 @@ container name follows your compose project, so adjust it if yours differs):
 docker exec onyx-relational_db-1 psql -U postgres -c "CREATE DATABASE onyx_tf_acc;"
 cd backend && POSTGRES_DB=onyx_tf_acc uv run alembic upgrade head
 POSTGRES_DB=onyx_tf_acc uv run python -m scripts.seed_dev_license
-POSTGRES_DB=onyx_tf_acc AUTH_TYPE=basic \
+POSTGRES_DB=onyx_tf_acc AUTH_TYPE=basic INTEGRATION_TESTS_MODE=true \
   USER_AUTH_SECRET="$(openssl rand -hex 32)" \
   uv run uvicorn onyx.main:app --port 8081
 ```
 
 Each step earns its place. `AUTH_TYPE=basic` gives the harness a login to bootstrap its
-key with. The seed step installs the license in `ONYX_DEV_LICENSE`: without one, API key
+key with. `INTEGRATION_TESTS_MODE=true` registers the `mock_connector` test fixture that the
+pair tests use. The seed step installs the license in `ONYX_DEV_LICENSE`: without one, API key
 creation answers 402 and so do the user-group routes, which the harness reads to find the
 Admin group its key needs.
 
@@ -381,10 +382,10 @@ beat-scheduled `check-for-vespa-sync` (every 20 seconds) clears that state. The 
 alone never run it, so without beat every group rename, membership change and destroy
 waits until it times out.
 
-The pair tests use the `mock_connector` source on purpose. Creating a pair runs the
-connector's real `validate_connector_settings`, which reaches the source system; Onyx
-short-circuits that check for `mock_connector` and `ingestion_api`, so the tests cover the
-whole lifecycle without any live source or credentials.
+The pair tests use the `mock_connector` source on purpose. Outside test mode, creating a
+pair runs the connector's real `validate_connector_settings`, which reaches the source
+system. Test mode skips that check, so the tests cover the whole lifecycle without any live
+source or credentials.
 
 ### Docs
 

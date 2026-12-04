@@ -159,7 +159,7 @@ group with the same raw ID and the domain roster.
 
 **The lease.** The open attempt row is the per-pair lock. Partial unique indexes
 allow one `NOT_STARTED` or `IN_PROGRESS` row per cc-pair for each sync kind.
-`background/celery/tasks/shared/lease_heartbeat.py:LeaseHeartbeat` renews
+`utils/lease_heartbeat.py:LeaseHeartbeat` renews
 `heartbeat_at` and the progress counts while the row is `IN_PROGRESS`. The beat
 reaper fails a row whose lease expired, and a doc sync row with no progress for
 `PERMISSION_SYNC_STALL_TIMEOUT`. A worker whose renewal finds no row, or that

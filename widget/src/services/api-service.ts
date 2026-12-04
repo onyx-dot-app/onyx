@@ -204,6 +204,7 @@ export class ApiService {
       parent_message_id: params.parentMessageId ?? null,
       origin: "widget",
       include_citations: params.includeCitations ?? false,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     };
 
     const response = await this.fetchWithRetry(

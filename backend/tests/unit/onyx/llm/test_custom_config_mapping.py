@@ -274,3 +274,15 @@ def test_bedrock_assume_role_lowercase_keys_not_mapped() -> None:
         api_base=None,
     )
     assert mapping.model_kwargs == {}
+
+
+def test_a_blank_alias_leaves_the_api_base_to_the_next_alias() -> None:
+    """Saving drops blank values, so a blank alias must not hide the alias
+    that becomes the endpoint."""
+    mapping = map_custom_config_to_model_kwargs(
+        model_provider="openai",
+        custom_config={"OPENAI_API_BASE": "", "openai_api_base": "http://10.0.0.5"},
+        api_key=None,
+        api_base=None,
+    )
+    assert mapping.model_kwargs == {"api_base": "http://10.0.0.5"}

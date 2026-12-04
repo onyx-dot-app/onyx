@@ -189,6 +189,7 @@ export default function SkillReviewRequests({
             <Modal.Body>
               <Section alignItems="stretch" height="auto">
                 <Table
+                  appearance="list"
                   label={t("title")}
                   items={requests}
                   columns={columns}

@@ -1,14 +1,21 @@
 import ipaddress
 from enum import Enum
-from typing import NamedTuple
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing_extensions import Self
 
 from onyx.db.enums import IncognitoRecordMode
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.audit import AuditEventCategory
-from onyx.utils.url import BLOCKED_HOSTNAMES
+from onyx.utils.url import (
+    BLOCKED_HOSTNAMES,
+    OutboundSSRFParams,
+    SSRFException,
+    validate_outbound_http_url,
+)
+from shared_configs.configs import MULTI_TENANT
 
 
 class SSRFProtectionLevel(str, Enum):
@@ -31,15 +38,6 @@ class SSRFProtectionLevel(str, Enum):
     ALLOW_PRIVATE_NETWORK = "allow_private_network"
     # Allow all outbound requests (trusted networks / local LLM backends).
     DISABLED = "disabled"
-
-
-class OutboundSSRFParams(NamedTuple):
-    """Translated kwargs for ``validate_outbound_http_url`` on LLM-initiated /
-    admin-endpoint paths (MCP, OAuth, open_url)."""
-
-    allow_private_network: bool
-    block_loopback_and_link_local: bool
-    block_link_local_only: bool
 
 
 def outbound_ssrf_params(level: SSRFProtectionLevel) -> OutboundSSRFParams:
@@ -69,8 +67,8 @@ def outbound_ssrf_params(level: SSRFProtectionLevel) -> OutboundSSRFParams:
 
 
 _SSRF_HINT_NEVER_ALLOWED = (
-    " localhost, unspecified, and link-local/cloud-metadata addresses are never "
-    "permitted; use a loopback or private-network address instead."
+    " Cloud-metadata, cluster-internal, unspecified, and link-local addresses are "
+    "never permitted; use a loopback or private-network address instead."
 )
 _SSRF_HINT_SET_ALLOW_PRIVATE = (
     " To reach a private-network server, set SSRF Protection to Allow Private "
@@ -86,16 +84,18 @@ _SSRF_HINT_SET_DISABLED = (
 def ssrf_error_hint(url: str, error: Exception) -> str:
     """Suffix steering the operator to the remedy for a blocked host. A private
     LAN target is reachable at Allow Private Network (or Disabled); loopback needs
-    Disabled (it hits the app host itself). Link-local/metadata, unspecified, and
-    BLOCKED_HOSTNAMES (e.g. localhost) are never reachable, so suggest a different
-    address; scheme errors get no hint. Only literal IPs are classified —
-    a bare hostname is not resolved here."""
+    Disabled (it hits the app host itself), and so does the name localhost.
+    Link-local/metadata, unspecified, and the other BLOCKED_HOSTNAMES are never
+    reachable, so suggest a different address; scheme errors get no hint. Only
+    literal IPs and those names are classified — a hostname is not resolved here."""
     if "scheme" in str(error).lower():
         return ""
     try:
         host = (urlparse(url).hostname or "").lower()
     except ValueError:
         return ""
+    if host == "localhost":
+        return _SSRF_HINT_SET_DISABLED
     if host in BLOCKED_HOSTNAMES:
         return _SSRF_HINT_NEVER_ALLOWED
     try:
@@ -111,6 +111,40 @@ def ssrf_error_hint(url: str, error: Exception) -> str:
     if not ip.is_global:
         return _SSRF_HINT_SET_ALLOW_PRIVATE
     return ""
+
+
+def configured_server_ssrf_params(*, allow_loopback: bool) -> OutboundSSRFParams:
+    """Policy for servers an admin configures by URL: custom tools and the base
+    URLs of LLM, embedding, rerank, decision, image generation, voice, tracing
+    and web search providers. Multi-tenant blocks every internal target.
+    Self-hosted allows private hosts, allows loopback when ``allow_loopback``,
+    and always blocks link-local and cloud metadata."""
+    if MULTI_TENANT:
+        return OutboundSSRFParams(
+            allow_private_network=False,
+            block_loopback_and_link_local=True,
+            block_link_local_only=False,
+        )
+    return OutboundSSRFParams(
+        allow_private_network=True,
+        block_loopback_and_link_local=not allow_loopback,
+        block_link_local_only=allow_loopback,
+    )
+
+
+def validate_provider_base_url(url: str | None, *, field: str) -> str | None:
+    """Return the stripped provider base URL, or refuse one that
+    ``configured_server_ssrf_params`` does not allow as a field error. For
+    providers whose SDK cannot take an SSRF-guarded client, so the URL is
+    checked when it is saved and tested."""
+    if not url:
+        return url
+    try:
+        return validate_outbound_http_url(
+            url, **configured_server_ssrf_params(allow_loopback=True)._asdict()
+        )
+    except (SSRFException, ValueError) as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid {field}: {e}")
 
 
 def outbound_allow_private_network(level: SSRFProtectionLevel) -> bool:

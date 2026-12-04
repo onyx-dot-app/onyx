@@ -3,6 +3,8 @@ import math
 import os
 from enum import Enum
 
+from shared_configs.configs import MULTI_TENANT
+
 _logger = logging.getLogger(__name__)
 
 
@@ -276,6 +278,66 @@ SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS = _env_number(
     900,
     int,
 )
+# Fair-use limits on harness sandbox starts (`sandbox/fair_use.py`). On by
+# default only on multi-tenant cloud. A non-paying tenant is a trial or a
+# tenant with no subscription; a paying tenant gets a cap per seat.
+SANDBOX_FAIR_USE_LIMITS_ENABLED = (
+    os.environ.get(
+        "SANDBOX_FAIR_USE_LIMITS_ENABLED", "true" if MULTI_TENANT else "false"
+    ).lower()
+    == "true"
+)
+SANDBOX_NON_PAYING_MAX_PER_TENANT = _env_number(
+    "SANDBOX_NON_PAYING_MAX_PER_TENANT",
+    os.environ.get("SANDBOX_NON_PAYING_MAX_PER_TENANT"),
+    5,
+    int,
+)
+# The share of the cluster's sandbox capacity that all non-paying tenants
+# together may use. 0 (the default) turns the share off: no capacity read,
+# and a full cluster refuses no start because of it.
+SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT = _env_number(
+    "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT",
+    os.environ.get("SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT"),
+    0.0,
+    float,
+)
+if SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT > 100:
+    _logger.error(
+        "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT=%s is over 100. Using 100.",
+        SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT,
+    )
+    SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT = 100.0
+# Non-paying sandboxes stop after this long idle; a longer backend idle
+# timeout applies to paying tenants only.
+SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS = _env_number(
+    "SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS",
+    os.environ.get("SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS"),
+    600,
+    int,
+)
+SANDBOX_PAID_MAX_PER_SEAT = _env_number(
+    "SANDBOX_PAID_MAX_PER_SEAT",
+    os.environ.get("SANDBOX_PAID_MAX_PER_SEAT"),
+    1.0,
+    float,
+)
+SANDBOX_PAID_MAX_PER_TENANT = _env_number(
+    "SANDBOX_PAID_MAX_PER_TENANT",
+    os.environ.get("SANDBOX_PAID_MAX_PER_TENANT"),
+    50,
+    int,
+)
+# The container backend's sandbox capacity, for the non-paying share (used
+# only while the share is on). Firecracker capacity comes from the nodes' VM
+# caps. 0: unknown.
+SANDBOX_FAIR_USE_CONTAINER_CAPACITY = _env_number(
+    "SANDBOX_FAIR_USE_CONTAINER_CAPACITY",
+    os.environ.get("SANDBOX_FAIR_USE_CONTAINER_CAPACITY"),
+    0,
+    int,
+)
+
 # Harness pod sizes. The defaults match the Craft sandbox PodTemplate.
 SANDBOX_POD_CPU_REQUEST = os.environ.get("SANDBOX_POD_CPU_REQUEST", "1000m")
 SANDBOX_POD_CPU_LIMIT = os.environ.get("SANDBOX_POD_CPU_LIMIT", "2000m")

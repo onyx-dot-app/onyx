@@ -323,7 +323,7 @@ async def test_upsert_rejects_target_uri_for_provider_without_support(
         lambda _: mock_voice_provider,
     )
     monkeypatch.setattr(
-        "onyx.server.manage.voice.api.validate_outbound_http_url",
+        "onyx.server.manage.voice.api.validate_provider_base_url",
         lambda url, **_kwargs: url,
     )
 

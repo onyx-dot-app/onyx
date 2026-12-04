@@ -291,7 +291,7 @@ def test_credential_selects_the_api_family(
 def test_scoped_api_url_keeps_a_non_json_answer_apart(
     monkeypatch: pytest.MonkeyPatch, error: Exception, expected: type[Exception]
 ) -> None:
-    def fail(_url: str, _product: str) -> str:
+    def fail(_url: str, _product: str, _session: requests.Session) -> str:
         raise error
 
     monkeypatch.setattr(source_operations, "scoped_url", fail)

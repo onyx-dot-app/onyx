@@ -6,6 +6,8 @@ report show the same row.
 Import-light, like the recorder: no registry, runner or factory imports.
 """
 
+from collections.abc import Iterator
+
 import requests
 
 from onyx.connectors.exceptions import (
@@ -20,6 +22,7 @@ from onyx.connectors.exceptions import (
     ValidationError,
 )
 from onyx.connectors.models import CheckRowText
+from onyx.utils.url import HostnameResolutionError, SSRFException
 
 GENERIC_CHECK_NAME = "Test connection"
 GENERIC_PASS_LINE = "Connected"
@@ -78,6 +81,13 @@ _UNREACHABLE_ROW = CheckRowText(
         "Check the address in the settings, then re-run."
     ),
 )
+_BLOCKED_ROW = CheckRowText(
+    summary="Address blocked by security settings",
+    description=(
+        "The SSRF Protection setting does not let Onyx connect to this address.\n"
+        "Use a public address, or ask an admin to change SSRF Protection."
+    ),
+)
 _UNEXPECTED_ROW = CheckRowText(
     summary="Unexpected response from the source",
     description=(
@@ -87,16 +97,25 @@ _UNEXPECTED_ROW = CheckRowText(
 )
 
 
-def http_response_in_chain(
-    error: BaseException,
-) -> SourceApiError | requests.Response | None:
-    """The first source error with response data, or HTTP response, in the
-    chain. The chain follows the cause, else the context the traceback would
-    show."""
+def _exception_chain(error: BaseException) -> Iterator[BaseException]:
+    """``error`` and the exceptions behind it. The chain follows the cause,
+    else the context the traceback would show, and stops at a cycle."""
     seen: set[int] = set()
     current: BaseException | None = error
     while current is not None and id(current) not in seen:
         seen.add(id(current))
+        yield current
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+
+
+def http_response_in_chain(
+    error: BaseException,
+) -> SourceApiError | requests.Response | None:
+    """The first source error with response data, or HTTP response, in the
+    chain."""
+    for current in _exception_chain(error):
         # A source error without response data can wrap the HTTP error.
         if isinstance(current, SourceApiError) and (
             current.status_code is not None or current.url is not None or current.body
@@ -104,10 +123,17 @@ def http_response_in_chain(
             return current
         if isinstance(current, requests.HTTPError) and current.response is not None:
             return current.response
-        current = current.__cause__ or (
-            None if current.__suppress_context__ else current.__context__
-        )
     return None
+
+
+def ssrf_refusal_in_chain(error: BaseException) -> bool:
+    """Whether the security settings refused a destination anywhere in the
+    chain. A name that does not resolve is not a refusal."""
+    return any(
+        isinstance(current, SSRFException)
+        and not isinstance(current, HostnameResolutionError)
+        for current in _exception_chain(error)
+    )
 
 
 def _http_status(error: BaseException) -> int | None:
@@ -150,6 +176,8 @@ def _typed(
     status can only narrow it to a subclass, so the blocking validation that
     raises it reaches the same outcome. An untyped error gets its class from
     its HTTP status."""
+    if ssrf_refusal_in_chain(error):
+        return ConnectorValidationError, _BLOCKED_ROW
     if isinstance(error, ValidationError):
         for typed_class, row in _ROW_BY_TYPED_CLASS:
             if isinstance(error, typed_class):

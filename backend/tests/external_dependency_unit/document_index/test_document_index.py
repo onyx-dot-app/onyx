@@ -255,6 +255,48 @@ class TestDocumentIndex:
         assert result_map[existing_doc] is True
         assert result_map[new_doc] is False
 
+    def test_delete_removes_chunks_written_just_before(
+        self,
+        opensearch_document_index: OpenSearchDocumentIndex,
+        tenant_context: None,  # noqa: ARG002
+    ) -> None:
+        """
+        Tests that a delete right after a write, before the index refreshes on
+        its own, still removes the new chunks.
+        """
+        # Precondition.
+        doc_id = f"test_delete_unrefreshed_{uuid.uuid4().hex[:8]}"
+        chunks = [make_chunk(doc_id, chunk_id=0), make_chunk(doc_id, chunk_id=1)]
+        metadata = make_indexing_metadata([doc_id], old_counts=[0], new_counts=[2])
+        opensearch_document_index.index(chunks=chunks, indexing_metadata=metadata)
+
+        # Under test.
+        opensearch_document_index.delete(doc_id)
+
+        # Postcondition.
+        assert opensearch_document_index.get_documents_with_any_chunk([doc_id]) == set()
+
+    def test_delete_documents_removes_chunks_written_just_before(
+        self,
+        opensearch_document_index: OpenSearchDocumentIndex,
+        tenant_context: None,  # noqa: ARG002
+    ) -> None:
+        """
+        Tests that a batch delete right after a write, before the index
+        refreshes on its own, still removes the new chunks.
+        """
+        # Precondition.
+        doc_id = f"test_delete_documents_unrefreshed_{uuid.uuid4().hex[:8]}"
+        chunks = [make_chunk(doc_id, chunk_id=0), make_chunk(doc_id, chunk_id=1)]
+        metadata = make_indexing_metadata([doc_id], old_counts=[0], new_counts=[2])
+        opensearch_document_index.index(chunks=chunks, indexing_metadata=metadata)
+
+        # Under test.
+        opensearch_document_index.delete_documents([doc_id])
+
+        # Postcondition.
+        assert opensearch_document_index.get_documents_with_any_chunk([doc_id]) == set()
+
     def test_index_accepts_generator(
         self,
         document_index: DocumentIndex,

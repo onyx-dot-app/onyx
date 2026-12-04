@@ -120,12 +120,23 @@ indexing adapter counts the extracted text, and the no-index path counts it
 with the default LLM tokenizer. [[projects]] reads the count for its fit check.
 
 **The indexing adapter.** `indexing/adapters/user_file_indexing_adapter.py`
-locks `UserFile` rows with `NOWAIT` and retries
-(`_acquire_user_file_locks`). It raises `UserFileDeletingSkip`, a
-`ConnectorStopSignal`, for a file that is being deleted, so a write cannot
-bring back a document that the delete path removes. On a secondary-index write
-its `post_index` changes no status and sends no notification; the primary pass
-does them ([[indexing-pipeline]]).
+holds the file's document write lock
+([[indexing-pipeline#no-transaction-across-index-write]]) for the whole
+batch. The delete task and the project sync take the same lock, so while it
+holds, they run before or after an indexing write, not during it. The adapter also locks
+`UserFile` rows with `NOWAIT` and retries (`_acquire_user_file_locks`), each
+time in a new short session. Its `lock_context` yields an opener that takes
+the row lock in a fresh transaction for each step: the pipeline takes it for
+the enrichment reads, releases it for the index write, the token count and the
+plaintext store (`after_index_write`), and takes it again for `post_index`.
+The pipeline and the task hold no session during the LLM, embedding, index or
+file-store calls. The row lock raises `UserFileDeletingSkip`, a
+`ConnectorStopSignal`, for a file that is gone or being deleted. A status
+change to `DELETING` does not wait for the write lock, so after the pipeline
+the task re-reads the file and, if it is gone or `DELETING`, deletes its
+chunks (and, on the primary pass, its plaintext) again. This re-read also
+recovers most writes that landed after a lost lock. On a secondary-index write `post_index` changes no status and sends
+no notification; the primary pass does them ([[indexing-pipeline]]).
 
 **Generated files.** The image tool (through
 `file_store/utils.py:save_files`) saves blobs with
@@ -356,7 +367,11 @@ own id, so `/chat/file/{preview id}` is a 404.
    `project_ids`, `persona_ids` and the ACL in place, with no new embedding.
    The beat task picks up only `COMPLETED` files. A file linked during
    processing gets its ids from the indexing adapter
-   (`db/user_file.py:fetch_user_project_ids_for_user_files`).
+   (`db/user_file.py:fetch_user_project_ids_for_user_files`). With a vector
+   DB, the sync clears the flags under the row lock only when the file's
+   projects, personas and access still match what it wrote. A change during
+   its index update keeps the flags up for the next run. With
+   `DISABLE_VECTOR_DB`, it clears them at once.
 9. `no-session-across-file-reads` **Do not hold an ORM session across file
    reads.** `db/user_file.py:capture_user_file_metadata` copies context file
    fields into `UserFileMetadata`, and `db/user_file.py:prepare_chat_file_inputs`

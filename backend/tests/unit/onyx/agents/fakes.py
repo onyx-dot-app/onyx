@@ -224,7 +224,8 @@ class ScriptedLLM(LitellmLLM):
     def __init__(
         self,
         steps: list[Delta],
-        max_input_tokens: int = 4096,
+        # A real model's window; a test of context limits sets its own.
+        max_input_tokens: int = 200_000,
         family: ToolFamily = ToolFamily.OPENAI,
     ) -> None:
         self.max_input_tokens = max_input_tokens

@@ -152,6 +152,7 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
 from onyx.tools.tool_implementations.subagents.shapes import (
     SPAWN_TOOL_NAMES,
 )
+from onyx.tools.tool_name import can_ask_to_connect
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -371,13 +372,21 @@ def agent_result_message(
 
 
 def _is_question(request: PendingToolInput) -> bool:
-    """Only the question tool requests a result in chat; the run's
-    ToolApprovals opens every request that gates execution."""
+    """The question tool, and a call that waits for the user to connect an
+    integration, request a result in chat. The run's ToolApprovals opens
+    every request that gates execution."""
     return request.mode == InputMode.RESULT and not request.approval
 
 
 def _waits_on_user(request: PendingToolInput) -> bool:
     return request.approval or _is_question(request)
+
+
+def _is_connect_request(request: PendingToolInput) -> bool:
+    """A question that the server wrote to ask the user to connect an
+    integration (tool_questions.py:open_connect_request). Only such a
+    question carries what it shows."""
+    return _is_question(request) and request.display_arguments is not None
 
 
 def _saved_answers(
@@ -524,11 +533,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._has_running_children = True
         self._next_input_poll = 0.0
         # The tools whose calls can wait for approval, with their gated actions.
-        self._gated_tools: dict[str, tuple[Tool, ToolApprovalScope]] = {
-            tool.name: (tool, scope)
-            for tool in tools
-            if (scope := tool.approval) is not None
-        }
+        self._gated_tools: dict[str, tuple[Tool, ToolApprovalScope]] = {}
+        self.add_gated_tools(tools)
         # Whether a run of this store can have open approval requests: one
         # opened here, or a resumed run's from an earlier process. Without
         # one, releasing a run closes none.
@@ -1428,13 +1434,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             owned.stream.close()
         with owned.lease.lock:
             owned.lease.released = True
-        # Only the root asks, and only a run that called the question tool
-        # can leave a question open.
+        # Only the root asks, and only a run that called the question tool,
+        # or a tool that can ask the user to connect, can leave a question open.
         asked = (
             owned.run.status.is_terminal
             and not is_child
             and any(
-                call.name in QUESTION_TOOL_NAMES
+                call.name in QUESTION_TOOL_NAMES or can_ask_to_connect(call.name)
                 for step in owned.run.snapshot(include_children=False).steps
                 for call in step.message.tool_calls
             )
@@ -1571,12 +1577,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     def _submit_saved_answers(self, runs: Sequence[Run]) -> None:
         """Give live runs the answers saved for their waiting requests, so a
         decision applies without a park. A deleted row waits for the run to
-        park; its resume ends the call."""
+        park; its resume ends the call. So does a connect request: its answer
+        changes the run's tools, and only a resume builds them again."""
         waits = [
             (run, request)
             for run in runs
             for request in run.pending_inputs
-            if _waits_on_user(request)
+            if _waits_on_user(request) and not _is_connect_request(request)
         ]
         if not waits:
             return
@@ -1631,6 +1638,15 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         return bool(requests or waited) and all(
             status == RunStatus.SUSPENDED or status.is_terminal for status in waited
         )
+
+    def add_gated_tools(self, tools: Sequence[Tool]) -> None:
+        """Gate the calls of `tools` that wait for approval: the configured
+        tools, and the tools that only a root agent offers."""
+        self._gated_tools |= {
+            tool.name: (tool, scope)
+            for tool in tools
+            if (scope := tool.approval) is not None
+        }
 
     def request_approval(
         self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None

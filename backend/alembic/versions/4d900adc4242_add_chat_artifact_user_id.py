@@ -10,11 +10,26 @@ reads. The upgrade fills it from the chat. An artifact of a chat without an
 owner can never be listed: the upgrade deletes it with the file records of
 its versions and their thumbnails. Their stored objects stay in the file
 store.
+
+The whole upgrade runs in the schema's migration transaction. chat_artifact
+holds one row per published chat file, so it is small. Chat file publishes,
+renames and deletes, chat deletes and background artifact indexing write it. The
+foreign key is added valid, because its check reads only these rows, and the
+index is built plainly, with no concurrent build, in milliseconds. Readers and
+writers of chat_artifact, and writers of "user", wait until the schema's
+migration transaction commits.
+
+The upgrade and the downgrade run in with_bounded_lock_wait. It keeps each
+lock wait short and retries after a lock timeout, so a transaction that holds
+a table for a few seconds delays the schema and does not fail it. Each attempt
+runs in a savepoint, so a retry starts from the state before the revision.
 """
 
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -25,19 +40,10 @@ depends_on = None
 
 INDEX_NAME = "ix_chat_artifact_user_id_updated_at"
 FK_NAME = "chat_artifact_user_id_fkey"
-# Match the existing concurrent-index migrations; a retry repairs an invalid
-# index.
-LOCK_TIMEOUT = "60s"
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    # The column marks a retry after the first phase committed.
-    if "user_id" not in {
-        column["name"]
-        for column in sa.inspect(bind).get_columns("chat_artifact", schema=schema)
-    }:
+    def add_user_id() -> None:
         op.add_column(
             "chat_artifact",
             sa.Column("user_id", postgresql.UUID(as_uuid=True), nullable=True),
@@ -46,8 +52,7 @@ def upgrade() -> None:
             "UPDATE chat_artifact SET user_id = chat_session.user_id FROM "
             "chat_session WHERE chat_session.id = chat_artifact.chat_session_id"
         )
-        # The version rows cascade from their file records; the artifacts go
-        # next.
+        # The version rows cascade from their file records; the artifacts go next.
         op.execute(
             "DELETE FROM file_record WHERE file_id IN ("
             "SELECT version.file_id FROM chat_artifact_version version "
@@ -61,50 +66,29 @@ def upgrade() -> None:
         )
         op.execute("DELETE FROM chat_artifact WHERE user_id IS NULL")
         op.alter_column("chat_artifact", "user_id", nullable=False)
-        op.create_foreign_key(
+        op.create_foreign_key(  # migration-design: allow not-valid - chat_artifact is small per schema and written by chat file publishes, renames and deletes, chat deletes and background artifact indexing; the check reads its rows in this transaction
             FK_NAME,
             "chat_artifact",
             "user",
             ["user_id"],
             ["id"],
             ondelete="CASCADE",
-            postgresql_not_valid=True,
         )
-    # Release the DDL locks before the concurrent index build and the
-    # validation. env.py owns the transaction, so Alembic's autocommit_block
-    # cannot be used.
-    bind.commit()
-    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.exec_driver_sql(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
-        # A plain SET outlives the transaction on this connection; reset it so
-        # a pooled connection does not keep it.
-        try:
-            quoted_schema = conn.dialect.identifier_preparer.quote_identifier(schema)
-            qualified_name = f'{quoted_schema}."{INDEX_NAME}"'
-            # An interrupted concurrent build can leave an invalid index.
-            valid = conn.execute(
-                sa.text(
-                    "SELECT i.indisvalid FROM pg_index i "
-                    "WHERE i.indexrelid = to_regclass(:qualified_name)"
-                ),
-                {"qualified_name": qualified_name},
-            ).scalar_one_or_none()
-            if valid is False:
-                conn.exec_driver_sql(f"DROP INDEX CONCURRENTLY {qualified_name}")
-            if valid is not True:
-                conn.exec_driver_sql(
-                    f'CREATE INDEX CONCURRENTLY "{INDEX_NAME}" '
-                    f"ON {quoted_schema}.chat_artifact (user_id, updated_at DESC)"
-                )
-            conn.exec_driver_sql(
-                f"ALTER TABLE {quoted_schema}.chat_artifact "
-                f"VALIDATE CONSTRAINT {FK_NAME}"
-            )
-        finally:
-            conn.exec_driver_sql("RESET lock_timeout")
+        op.create_index(  # migration-design: allow blocking-index - chat_artifact is small per schema and written by chat file publishes, renames and deletes, chat deletes and background artifact indexing; the lock lasts until this schema's migration commits
+            INDEX_NAME,
+            "chat_artifact",
+            ["user_id", sa.text("updated_at DESC")],
+        )
+
+    with_bounded_lock_wait(op.get_bind(), add_user_id, "Adding chat_artifact.user_id")
 
 
 def downgrade() -> None:
-    op.drop_index(INDEX_NAME, table_name="chat_artifact")
-    op.drop_constraint(FK_NAME, "chat_artifact", type_="foreignkey")
-    op.drop_column("chat_artifact", "user_id")
+    def drop_user_id() -> None:
+        op.drop_index(INDEX_NAME, table_name="chat_artifact")
+        op.drop_constraint(FK_NAME, "chat_artifact", type_="foreignkey")
+        op.drop_column("chat_artifact", "user_id")
+
+    with_bounded_lock_wait(
+        op.get_bind(), drop_user_id, "Dropping chat_artifact.user_id"
+    )

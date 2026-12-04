@@ -8,20 +8,6 @@ link here from **Known issues** and do not restate the entry.
 
 ---
 
-## Linear and Notion presets hidden from the catalog
-
-- **What:** The add catalog does not show a preset when a suggested MCP server
-  covers the same service. The Linear and Notion presets, their providers,
-  built-in skills and existing integrations stay and keep working.
-- **Why:** On a self-hosted deployment a preset needs an OAuth app of the
-  admin's own. The hosted MCP server needs none, so the catalog shows one tile
-  for the service.
-- **Where:** `web/src/lib/plugins/catalog.ts:hasSuggestedMcpServer`,
-  `web/src/sections/integrations/AddIntegrationModal.tsx`.
-- **Ends when:** A decision removes the Linear and Notion presets (providers,
-  built-in skills, tests and rows) or brings them back to the catalog.
-- **Owner:** rohoswagger. **Added:** 2026-11-24.
-
 ## Dual write of OpenAPI apps to `tool`
 
 - **What:** Each create and spec change of an OpenAPI app writes the

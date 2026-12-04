@@ -136,8 +136,8 @@ interface HumanMessageProps {
   // Content and display
   content: string;
   files?: FileDescriptor[];
-  // Opens an attached file's preview; without it, a modal shows it
-  setPresentingDocument?: (document: MinimalOnyxDocument) => void;
+  // Opens an attached file's preview
+  setPresentingDocument: (document: MinimalOnyxDocument) => void;
   mentions?: ComposedMention[];
   timeSent?: string;
 

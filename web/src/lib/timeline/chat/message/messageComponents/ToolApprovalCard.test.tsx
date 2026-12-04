@@ -5,6 +5,7 @@ import {
   screen,
   setupUser,
   waitFor,
+  within,
 } from "@tests/setup/test-utils";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
 import { type ToolApproval, useToolRequestUi } from "@/lib/chat/toolApprovals";
@@ -25,6 +26,8 @@ import type { BackendChatSession, Message } from "@/app/app/types";
 import type { ChatSessionStatus } from "@/lib/chat/types";
 import type { ChatStream } from "@/app/app/types";
 import messages from "@/i18n/messages/en.json";
+import type { ScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
+import { SvgBlocks } from "@opal/icons";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
@@ -595,5 +598,417 @@ describe("A command's app request", () => {
     expect(
       screen.queryByRole("button", { name: copy.approveChat.tooltip })
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("A scheduled task's creation request", () => {
+  const taskCopy = messages.scheduledTasks.approval;
+  const zone = "America/New_York";
+  const runs = ["2026-12-07T14:00:00Z"];
+  const prompt = "Summarize the open escalations.\n\nGroup them by customer.";
+  const task: ScheduledTaskApproval = {
+    kind: "scheduled_task_create",
+    name: "Escalations digest",
+    prompt,
+    schedule: "Every 2 hours",
+    timezone: zone,
+    next_runs: runs,
+    integrations: [
+      {
+        id: 7,
+        name: "Slack",
+        app_type: "SLACK",
+        needs_sign_in: false,
+      },
+      {
+        id: 8,
+        name: "Linear",
+        app_type: "LINEAR",
+        needs_sign_in: true,
+      },
+    ],
+    skills: [
+      {
+        id: "skill-1",
+        name: "weekly-report",
+        description: "Writes the weekly report",
+        source: "custom",
+      },
+    ],
+  };
+  const taskRequest: ToolApprovalRequest = {
+    ...request,
+    tool_name: "CronCreate",
+    display_name: "Create scheduled task: Escalations digest",
+    arguments: { ...task },
+    can_approve_for_chat: false,
+  };
+  const header = /^Approval requested: Create scheduled task/;
+
+  function renderTask(
+    args: Record<string, unknown> = { ...task },
+    toolName = "CronCreate"
+  ) {
+    return render(
+      <ToolApprovalCard
+        approval={{
+          ...approval,
+          request: { ...taskRequest, tool_name: toolName, arguments: args },
+        }}
+      />
+    );
+  }
+
+  const taskId = "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
+  const resumeTask = {
+    ...task,
+    kind: "scheduled_task_resume",
+    task_id: taskId,
+  };
+
+  it("shows the headline and the schedule at all times", () => {
+    renderTask();
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Approval requested: Create scheduled task"
+    );
+    expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
+    // The headline stays on one line; a cut one shows in a tooltip.
+    expect(screen.getByText("Create scheduled task")).toHaveClass("truncate");
+    // The subtitle has the headline's style, in a quieter colour.
+    expect(screen.getByText("Every 2 hours · America/New_York")).toHaveClass(
+      "font-main-ui-muted"
+    );
+    // The card does not fold: no header button hides the details.
+    expect(screen.queryByRole("button", { name: header })).toBeNull();
+    expect(screen.getByText(/^Summarize the open escalations\./)).toBeVisible();
+  });
+
+  it.each([
+    ["a new task", task, "CronCreate", ""],
+    [
+      "a paused task",
+      resumeTask,
+      "automations_update",
+      "Escalations digest · ",
+    ],
+  ])(
+    "describes the schedule of %s in the server's words",
+    (_case, args, toolName, namePrefix) => {
+      const schedule = "Every week on Monday, Wednesday and Friday at 8:30 AM";
+      renderTask(
+        {
+          ...args,
+          schedule,
+          editor_state: {
+            mode: "daily_weekly",
+            payload: { time_of_day: "08:30", weekdays: [1, 3, 5] },
+          },
+        },
+        toolName
+      );
+      expect(
+        screen.getByText(`${namePrefix}${schedule} · America/New_York`)
+      ).toBeVisible();
+    }
+  );
+
+  it("sums up the integrations and skills on one line", () => {
+    renderTask();
+
+    expect(
+      screen.getByRole("button", { name: "2 integrations, some need sign-in" })
+    ).toHaveTextContent("2 integrations");
+    expect(screen.getByRole("button", { name: "1 skill" })).toBeVisible();
+    // The summary shares the footer row with the decisions.
+    const decisions = screen.getByRole("button", {
+      name: taskCopy.approve.create.ariaLabel,
+    }).parentElement;
+    expect(decisions?.parentElement).toContainElement(
+      screen.getByRole("button", { name: "1 skill" })
+    );
+    // The items show only in the popovers.
+    expect(screen.queryByText("Slack")).not.toBeInTheDocument();
+    expect(screen.queryByText("weekly-report")).not.toBeInTheDocument();
+  });
+
+  it("names the integrations without a warning when none needs sign-in", () => {
+    renderTask({
+      ...task,
+      integrations: task.integrations?.map((integration) => ({
+        ...integration,
+        needs_sign_in: false,
+      })),
+    });
+    expect(
+      screen.getByRole("button", { name: "2 integrations" })
+    ).toBeVisible();
+  });
+
+  it("opens the integrations with their logos and sign-in state from the keyboard", async () => {
+    const user = setupUser();
+    renderTask();
+
+    screen.getByRole("button", { name: /^2 integrations/ }).focus();
+    await user.keyboard("{Enter}");
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Slack")).toBeVisible();
+    expect(within(dialog).getByText("Linear")).toBeVisible();
+    expect(within(dialog).getByText("Linear needs sign-in.")).toBeVisible();
+    // Each row is the logo and the name; the action policies stay on the
+    // task page.
+    expect(within(dialog).queryByText(/ allow · /)).not.toBeInTheDocument();
+  });
+
+  it("opens the skills with their descriptions on click", async () => {
+    renderTask();
+
+    await setupUser().click(screen.getByRole("button", { name: "1 skill" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("weekly-report")).toBeVisible();
+    expect(within(dialog).getByText("Writes the weekly report")).toBeVisible();
+  });
+
+  it("shows two lines of a long prompt until Show more, and expands only the prompt", async () => {
+    jest.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(200);
+    const user = setupUser();
+    renderTask();
+    const text = screen.getByText(/^Summarize the open escalations\./);
+    // The prompt keeps its line breaks.
+    expect(text.textContent).toBe(prompt);
+    expect(text).toHaveClass("overflow-hidden");
+    expect(text).toHaveStyle({ WebkitLineClamp: "2" });
+    // The preview keeps the line breaks too.
+    expect(text.parentElement).toHaveClass("whitespace-pre-wrap");
+
+    const showMore = screen.getByRole("button", {
+      name: messages.common.payloadView.showMore.button,
+    });
+    expect(showMore).toHaveAttribute("aria-expanded", "false");
+    await user.click(showMore);
+
+    expect(text).not.toHaveClass("overflow-hidden");
+    expect(text.parentElement).toHaveClass("whitespace-pre-wrap");
+    expect(
+      screen.getByRole("button", {
+        name: messages.common.payloadView.showLess.button,
+      })
+    ).toHaveAttribute("aria-expanded", "true");
+    // The rest of the card stays as it is.
+    expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
+    expect(screen.getByRole("button", { name: "1 skill" })).toBeVisible();
+  });
+
+  it("leaves out empty lists", () => {
+    renderTask({ ...task, integrations: [], skills: [] });
+    expect(
+      screen.queryByRole("button", { name: /integration/ })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /skill/ })
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a new task", task],
+    ["a paused task", resumeTask],
+  ])(
+    "says that the integrations and skills of %s could not load",
+    (_case, args) => {
+      renderTask(
+        { ...args, integrations: null, skills: null },
+        args === task ? "CronCreate" : "automations_update"
+      );
+      // Each failure is one inline item of the summary row, as a count is.
+      const integrationsFailed = screen.getByText(
+        taskCopy.integrations.loadFailed
+      );
+      const skillsFailed = screen.getByText(taskCopy.skills.loadFailed);
+      expect(integrationsFailed).toBeVisible();
+      expect(skillsFailed.parentElement).toBe(integrationsFailed.parentElement);
+      expect(
+        screen.queryByRole("button", { name: /skill/ })
+      ).not.toBeInTheDocument();
+    }
+  );
+
+  it("leaves a record that opens onto the schedule, the prompt and the summary", async () => {
+    render(
+      <ToolApprovalCard
+        approval={{ ...approval, request: taskRequest, status: "approved" }}
+      />
+    );
+    const recordText = "Approved: Create scheduled task";
+    expect(screen.getByRole("status")).toHaveTextContent(recordText);
+    // The visible title, not the live region's copy.
+    const recordTitle = screen
+      .getAllByText(recordText)
+      .find((element) => !element.closest('[role="status"]'));
+    expect(recordTitle).toHaveClass("truncate");
+
+    await setupUser().click(
+      screen.getByRole("button", { name: `Expand ${recordText}` })
+    );
+
+    expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
+    expect(screen.getByText(/^Summarize the open escalations\./)).toBeVisible();
+    expect(screen.getByRole("button", { name: "1 skill" })).toBeVisible();
+  });
+
+  it("keeps the task link in the record of a resume request", async () => {
+    render(
+      <ToolApprovalCard
+        approval={{
+          ...approval,
+          request: {
+            ...taskRequest,
+            tool_name: "automations_update",
+            arguments: resumeTask,
+          },
+          status: "approved",
+        }}
+      />
+    );
+    await setupUser().click(
+      screen.getByRole("button", {
+        name: "Expand Approved: Resume scheduled task",
+      })
+    );
+
+    expect(
+      screen.getByRole("link", { name: taskCopy.openTask })
+    ).toHaveAttribute("href", `/app/scheduled-tasks/${taskId}`);
+  });
+
+  it("gives a built-in skill the icon that the Customize page shows", async () => {
+    renderTask({
+      ...task,
+      skills: [
+        {
+          id: "builtin-1",
+          name: "weekly-report",
+          description: null,
+          source: "builtin",
+        },
+      ],
+    });
+    await setupUser().click(screen.getByRole("button", { name: "1 skill" }));
+    const dialog = await screen.findByRole("dialog");
+    const skillPaths = Array.from(dialog.querySelectorAll("svg path")).map(
+      (path) => path.getAttribute("d")
+    );
+    const { container } = render(<SvgBlocks />);
+    const blockPaths = Array.from(container.querySelectorAll("path")).map(
+      (path) => path.getAttribute("d")
+    );
+    expect(skillPaths).toEqual(blockPaths);
+  });
+
+  it("asks to resume a paused task, with a link to its page", async () => {
+    const fetchMock = respond(200, decided("APPROVED"));
+    renderTask(resumeTask, "automations_update");
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Approval requested: Resume scheduled task"
+    );
+    // A paused task is named before its schedule.
+    expect(
+      screen.getByText("Escalations digest · Every 2 hours · America/New_York")
+    ).toBeVisible();
+    const taskLink = screen.getByRole("link", { name: taskCopy.openTask });
+    expect(taskLink).toHaveAttribute("href", `/app/scheduled-tasks/${taskId}`);
+    expect(
+      screen.queryByRole("button", { name: copy.approveChat.tooltip })
+    ).not.toBeInTheDocument();
+
+    const resume = screen.getByRole("button", {
+      name: taskCopy.approve.resume.ariaLabel,
+    });
+    expect(resume).toHaveTextContent(taskCopy.approve.resume.button);
+    await setupUser().click(resume);
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/chat/approvals/approval-1/decision",
+        expect.objectContaining({
+          body: JSON.stringify({ decision: "approve_once" }),
+        })
+      )
+    );
+  });
+
+  it.each([
+    [
+      "an integration without a sign-in state",
+      { ...task, integrations: [{ id: 7, name: "Slack" }] },
+      "CronCreate",
+    ],
+    [
+      "a resume request without a task id",
+      { ...task, kind: "scheduled_task_resume" },
+      "automations_update",
+    ],
+    [
+      "a resume request whose task id is not a UUID",
+      { ...resumeTask, task_id: "../admin" },
+      "automations_update",
+    ],
+    [
+      "a skill without a source",
+      {
+        ...task,
+        skills: [{ id: "skill-1", name: "weekly-report", description: null }],
+      },
+      "CronCreate",
+    ],
+    [
+      "a task payload of an integration tool",
+      task,
+      "mcp__3__github__create_issue",
+    ],
+    ["a resume payload of a create tool", resumeTask, "CronCreate"],
+    ["a create payload of the update tool", task, "automations_update"],
+  ])("shows the generic payload for %s", (_case, args, toolName) => {
+    renderTask(args, toolName);
+
+    expect(
+      screen.getByRole("button", {
+        name: /^Approval requested: Create scheduled task: Escalations digest/,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("kind")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
+    ).toBeVisible();
+  });
+
+  it("creates the task with a one-time approval and offers no approval for the chat", async () => {
+    const fetchMock = respond(200, decided("APPROVED"));
+    renderTask();
+
+    expect(
+      screen.queryByRole("button", { name: copy.approveChat.tooltip })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: taskCopy.openTask })).toBeNull();
+    const create = screen.getByRole("button", {
+      name: taskCopy.approve.create.ariaLabel,
+    });
+    expect(create).toHaveTextContent(taskCopy.approve.create.button);
+    await setupUser().click(create);
+
+    await waitFor(() =>
+      expect(useToolRequestUi.getState().localStatuses.get("approval-1")).toBe(
+        "approved"
+      )
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/chat/approvals/approval-1/decision",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ decision: "approve_once" }),
+      })
+    );
   });
 });

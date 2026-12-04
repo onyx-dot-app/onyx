@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import { documentFileId } from "@/lib/search/utils";
 import { Modal, type ModalContentProps } from "@opal/components";
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { useChatFilePreview } from "@/lib/filePreview/hooks";
 import { resolveFilePreviewFormat } from "@/lib/filePreview/format";

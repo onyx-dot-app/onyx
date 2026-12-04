@@ -354,3 +354,32 @@ async def test_plain_authorize_endpoint_unchanged() -> None:
 
     assert url.startswith(f"{_ISSUER}/auth?")
     assert httpx.URL(url).params["state"] == "s"
+
+
+@pytest.mark.asyncio
+async def test_a_refused_userinfo_endpoint_is_a_controlled_rejection() -> None:
+    from onyx.utils.url import SSRFException
+
+    class _RefusingClient(_FakeAsyncClient):
+        async def get(self, *_args: Any, **_kwargs: Any) -> _FakeResponse:
+            raise SSRFException("refused")
+
+    client = _build_client(_discovery())
+    client.get_httpx_client = MagicMock(return_value=_RefusingClient(_FakeResponse({})))
+    with pytest.raises(GetIdEmailError):
+        await client.get_id_email("tok")
+
+
+@pytest.mark.asyncio
+async def test_a_refused_token_endpoint_is_a_token_exchange_error() -> None:
+    from onyx.utils.url import SSRFException
+
+    client = _build_client(_discovery())
+    with (
+        patch(
+            "httpx_oauth.oauth2.BaseOAuth2.get_access_token",
+            side_effect=SSRFException("refused"),
+        ),
+        pytest.raises(GetAccessTokenError),
+    ):
+        await client.get_access_token("code", "https://onyx.example/callback")

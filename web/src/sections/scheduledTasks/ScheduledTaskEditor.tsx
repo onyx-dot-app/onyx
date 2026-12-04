@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
+  Card,
   Divider,
   InputTextArea,
   InputTypeIn,
@@ -15,18 +16,18 @@ import { SvgClock } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import TaskActionPolicies from "@/sections/scheduledTasks/TaskActionPolicies";
-import {
-  compileLocalPayloadToUtcCron,
-  decodeUtcCronToLocalPayload,
-  localPayloadToUtcPayload,
-} from "@/lib/scheduledTasks/schedule";
+import { scheduleError } from "@/lib/scheduledTasks/schedule";
 import type {
   EditorMode,
   EditorPayload,
   TaskIntegrationLink,
 } from "@/lib/scheduledTasks/taskTypes";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { revalidateScheduledRunViews } from "@/lib/scheduledTasks/hooks";
+import {
+  revalidateScheduledRunViews,
+  useBrowserTimeZone,
+  useScheduledTaskFormat,
+} from "@/lib/scheduledTasks/hooks";
 import {
   SCHEDULED_TASKS_PATH,
   scheduledTaskHref,
@@ -58,6 +59,11 @@ interface ScheduledTaskEditorProps {
 function charCount(text: string): number {
   return Array.from(text.trim()).length;
 }
+
+const DEFAULT_SCHEDULE: { mode: EditorMode; payload: EditorPayload } = {
+  mode: "interval",
+  payload: { unit: "hours", every: 1 },
+};
 
 /** A new task's starting values, from a suggestion. */
 interface TaskDraft {
@@ -115,23 +121,22 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tScheduleEditor = useTranslations("scheduledTasks.scheduleEditor");
   const navigation = useNavigation();
-  // Daylight saving moves the local time of a stored UTC time. Read and
-  // write it at the date of the next fire, so a save keeps the schedule.
-  const [referenceDate] = useState(() =>
-    task?.next_run_at ? new Date(task.next_run_at) : new Date()
+  const format = useFormatter();
+  const timeFormat = useScheduledTaskFormat();
+  // A new task, or a save that changes the schedule, takes the browser's time zone.
+  const timeZone = useBrowserTimeZone();
+  // Null: the editor cannot show the stored rule.
+  const [decoded] = useState(() =>
+    task
+      ? task.editor_state
+      : draft
+        ? { mode: draft.mode, payload: draft.payload }
+        : DEFAULT_SCHEDULE
   );
-  const [initial] = useState<{ mode: EditorMode; payload: EditorPayload }>(
-    () =>
-      task
-        ? decodeUtcCronToLocalPayload(
-            task.editor_mode,
-            task.cron_expression,
-            referenceDate
-          )
-        : draft
-          ? { mode: draft.mode, payload: draft.payload }
-          : { mode: "interval", payload: { unit: "hours", every: 1 } }
-  );
+  // A completed task keeps its schedule.
+  const scheduleReadOnly =
+    task !== undefined && (decoded === null || task.status === "COMPLETED");
+  const initial = decoded ?? DEFAULT_SCHEDULE;
   // The values a save would change, as the form mounted; a suggestion's
   // are not edits yet.
   const [baseName] = useState(() => task?.name ?? draft?.name ?? "");
@@ -160,7 +165,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // in the same frame from sending a second save.
   const savingRef = useRef(false);
 
-  const compiled = compileLocalPayloadToUtcCron(mode, payload, referenceDate);
+  const scheduleProblem = scheduleReadOnly
+    ? null
+    : scheduleError(mode, payload);
   const nameError = !name.trim()
     ? t("errors.nameRequired")
     : charCount(name) > NAME_MAX_CHARS
@@ -172,11 +179,16 @@ function TaskForm({ task, draft }: TaskFormProps) {
         prompt.trim() !== task?.prompt.trim()
       ? t("errors.tooLong", { max: PROMPT_MAX_CHARS })
       : null;
+  // A save sends the schedule only when the user changed it, so other edits
+  // keep the stored rule and its time zone.
+  const scheduleChanged =
+    !scheduleReadOnly &&
+    (mode !== initial.mode ||
+      JSON.stringify(payload) !== JSON.stringify(initial.payload));
   const dirty =
     name !== baseName ||
     prompt !== basePrompt ||
-    mode !== initial.mode ||
-    JSON.stringify(payload) !== JSON.stringify(initial.payload) ||
+    scheduleChanged ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const unsaved = useUnsavedChangesGuard({ isDirty: dirty && !saving });
 
@@ -206,7 +218,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const canSave =
     !nameError &&
     !promptError &&
-    compiled.ok &&
+    !scheduleProblem &&
     integrations !== null &&
     !saving;
 
@@ -214,17 +226,23 @@ function TaskForm({ task, draft }: TaskFormProps) {
     if (!canSave || integrations === null || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
-    const fields = {
-      name: name.trim(),
-      prompt: prompt.trim(),
+    const fields = { name: name.trim(), prompt: prompt.trim(), integrations };
+    const schedule = {
       editor_mode: mode,
-      editor_payload: localPayloadToUtcPayload(mode, payload, referenceDate),
-      integrations,
+      editor_payload: payload,
+      timezone: timeZone,
     };
     try {
       const saved = task
-        ? await updateScheduledTask(task.id, fields)
-        : await createScheduledTask({ ...fields, run_immediately: runNow });
+        ? await updateScheduledTask(
+            task.id,
+            scheduleChanged ? { ...fields, ...schedule } : fields
+          )
+        : await createScheduledTask({
+            ...fields,
+            ...schedule,
+            run_immediately: runNow,
+          });
       await Promise.all([
         mutate(SWR_KEYS.chatScheduledTask(saved.id), saved, {
           revalidate: false,
@@ -325,17 +343,70 @@ function TaskForm({ task, draft }: TaskFormProps) {
         </Section>
         <Divider paddingParallel={0} paddingPerpendicular={0} />
         <InputVertical title={t("fields.schedule.label")}>
-          <ScheduleEditor
-            mode={mode}
-            onModeChange={changeMode}
-            payload={payload}
-            onPayloadChange={changePayload}
-            error={
-              compiled.ok ? null : tScheduleEditor(`errors.${compiled.error}`)
-            }
-            allowAdvanced
-            referenceDate={referenceDate}
-          />
+          {scheduleReadOnly ? (
+            <Card padding={5} border="solid" rounding={4}>
+              <Section height="auto" alignItems="start" gap={2}>
+                <Text
+                  as="p"
+                  font="main-ui-body"
+                  data-testid="read-only-schedule"
+                >
+                  {timeFormat.schedule(task)}
+                </Text>
+                <Text as="p" font="secondary-body" color="text-03">
+                  {task.status === "COMPLETED"
+                    ? t("fields.schedule.completed")
+                    : t("fields.schedule.readOnly")}
+                </Text>
+                {task.next_runs.length > 0 && (
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {t("fields.schedule.nextRuns", {
+                      timeZone: task.timezone,
+                      runs: format.list(
+                        task.next_runs.map((run) =>
+                          timeFormat.absolute(run, task.timezone)
+                        )
+                      ),
+                    })}
+                  </Text>
+                )}
+              </Section>
+            </Card>
+          ) : (
+            <ScheduleEditor
+              mode={mode}
+              onModeChange={changeMode}
+              payload={payload}
+              onPayloadChange={changePayload}
+              error={
+                scheduleProblem
+                  ? tScheduleEditor(`errors.${scheduleProblem}`)
+                  : null
+              }
+              allowAdvanced
+              timeZone={task && !scheduleChanged ? task.timezone : timeZone}
+            />
+          )}
+          {/* The editor names the zone of its times; this line covers a
+              save that moves the task, and a schedule without an editor. */}
+          {(scheduleReadOnly ||
+            (task && scheduleChanged && task.timezone !== timeZone)) && (
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              data-testid="schedule-time-zone"
+            >
+              {task && !scheduleReadOnly
+                ? t("fields.schedule.timeZoneChange", {
+                    timeZone,
+                    taskTimeZone: task.timezone,
+                  })
+                : t("fields.schedule.timeZone", {
+                    timeZone: task?.timezone ?? timeZone,
+                  })}
+            </Text>
+          )}
         </InputVertical>
         <Divider paddingParallel={0} paddingPerpendicular={0} />
         <TaskActionPolicies

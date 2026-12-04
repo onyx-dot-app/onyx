@@ -5,13 +5,17 @@ never changes the admin's selection or the global defaults.
 """
 
 from collections.abc import Generator
+from typing import cast
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
 
+from onyx.background.celery.tasks.llm_model_update import tasks as llm_update_tasks
+from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.enums import LLMModelFlowType
 from onyx.db.llm import (
     fetch_default_model,
@@ -33,6 +37,7 @@ from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
 )
+from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 
 
 def _cleanup_provider(db_session: Session, name: str) -> None:
@@ -114,9 +119,9 @@ def provider_name(db_session: Session) -> Generator[str, None, None]:
 _CATALOG_PATH = "onyx.llm.well_known_providers.llm_provider_options.fetch_latest_models_for_provider"
 
 
-def _sync_with_catalog(db_session: Session, catalog: list[str]) -> dict[str, int]:
+def _sync_with_catalog(catalog: list[str]) -> dict[str, int]:
     with patch(_CATALOG_PATH, return_value=catalog):
-        return sync_auto_update_providers(db_session)
+        return sync_auto_update_providers()
 
 
 def test_sync_applies_releases_and_retirements_after_setup(
@@ -131,7 +136,7 @@ def test_sync_applies_releases_and_retirements_after_setup(
     )
 
     # The first sync only records the catalog the admin set up against.
-    _sync_with_catalog(db_session, ["gpt-a", "gpt-b", "gpt-old", "gpt-unpicked"])
+    _sync_with_catalog(["gpt-a", "gpt-b", "gpt-old", "gpt-unpicked"])
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
         "gpt-b": False,
@@ -140,7 +145,7 @@ def test_sync_applies_releases_and_retirements_after_setup(
     }
 
     catalog = ["gpt-a", "gpt-b", "gpt-unpicked", "gpt-new"]
-    results = _sync_with_catalog(db_session, catalog)
+    results = _sync_with_catalog(catalog)
 
     assert results[str(provider.id)] == 2
     assert _visibility(db_session, provider_name) == {
@@ -149,7 +154,7 @@ def test_sync_applies_releases_and_retirements_after_setup(
         "gpt-new": True,
         "my-finetune": True,
     }
-    assert str(provider.id) not in _sync_with_catalog(db_session, catalog)
+    assert str(provider.id) not in _sync_with_catalog(catalog)
 
 
 @pytest.mark.usefixtures("restore_chat_default")
@@ -255,7 +260,7 @@ def test_turning_auto_update_on_records_a_new_baseline(
         is_auto_mode=True,
         models={"gpt-a": True},
     )
-    _sync_with_catalog(db_session, ["gpt-a"])
+    _sync_with_catalog(["gpt-a"])
 
     for is_auto_mode in (False, True):
         put_llm_provider(
@@ -274,8 +279,8 @@ def test_turning_auto_update_on_records_a_new_baseline(
         )
 
     # Released while auto-update was off, so the admin has already seen it.
-    _sync_with_catalog(db_session, ["gpt-a", "gpt-while-off"])
-    _sync_with_catalog(db_session, ["gpt-a", "gpt-while-off"])
+    _sync_with_catalog(["gpt-a", "gpt-while-off"])
+    _sync_with_catalog(["gpt-a", "gpt-while-off"])
     assert _visibility(db_session, provider_name) == {"gpt-a": True}
 
 
@@ -360,8 +365,8 @@ def test_aggregators_do_not_get_auto_update(
     provider.is_auto_mode = True
     db_session.commit()
 
-    _sync_with_catalog(db_session, ["z-ai/glm-5.3"])
-    results = _sync_with_catalog(db_session, ["other/model"])
+    _sync_with_catalog(["z-ai/glm-5.3"])
+    results = _sync_with_catalog(["other/model"])
 
     assert str(provider.id) not in results
     assert _visibility(db_session, provider_name) == {"z-ai/glm-5.3": True}
@@ -390,7 +395,6 @@ def restore_chat_default(db_session: Session) -> Generator[None, None, None]:
 
 
 def _sync_on_playground(
-    db_session: Session,
     catalog: list[str],
     offered: set[str],
     default: str | None,
@@ -405,7 +409,7 @@ def _sync_on_playground(
         ),
         patch(f"{_SERVICE}.playground_default_model", return_value=default),
     ):
-        _sync_with_catalog(db_session, catalog)
+        _sync_with_catalog(catalog)
 
 
 def test_playground_sync_shows_exactly_the_models_its_price_rule_offers(
@@ -420,11 +424,11 @@ def test_playground_sync_shows_exactly_the_models_its_price_rule_offers(
         is_auto_mode=True,
         models={"gpt-a": True, "gpt-b": True},
     )
-    _sync_with_catalog(db_session, ["gpt-a", "gpt-b"])
+    _sync_with_catalog(["gpt-a", "gpt-b"])
     catalog = ["gpt-a", "gpt-b", "gpt-new"]
 
     # Released before the recommended list includes it: hidden.
-    _sync_on_playground(db_session, catalog, {"gpt-a", "gpt-b"}, None)
+    _sync_on_playground(catalog, {"gpt-a", "gpt-b"}, None)
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
         "gpt-b": True,
@@ -432,7 +436,7 @@ def test_playground_sync_shows_exactly_the_models_its_price_rule_offers(
     }
 
     # The list now includes it, and gpt-b stops qualifying.
-    _sync_on_playground(db_session, catalog, {"gpt-a", "gpt-new"}, None)
+    _sync_on_playground(catalog, {"gpt-a", "gpt-new"}, None)
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
         "gpt-b": False,
@@ -457,11 +461,9 @@ def test_playground_sync_replaces_a_chat_default_the_rule_no_longer_offers(
         model="gpt-pricey",
         flow_type=LLMModelFlowType.CHAT,
     )
-    _sync_with_catalog(db_session, ["gpt-pricey", "gpt-cheap"])
+    _sync_with_catalog(["gpt-pricey", "gpt-cheap"])
 
-    _sync_on_playground(
-        db_session, ["gpt-pricey", "gpt-cheap"], {"gpt-cheap"}, "gpt-cheap"
-    )
+    _sync_on_playground(["gpt-pricey", "gpt-cheap"], {"gpt-cheap"}, "gpt-cheap")
 
     default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
     assert default_model is not None
@@ -483,9 +485,9 @@ def test_cloud_sync_does_not_apply_the_playground_rule(
         is_auto_mode=True,
         models={"gpt-a": True},
     )
-    _sync_with_catalog(db_session, ["gpt-a"])
+    _sync_with_catalog(["gpt-a"])
     with patch(f"{_SERVICE}.is_offered_on_playground", return_value=False) as offered:
-        _sync_with_catalog(db_session, ["gpt-a", "gpt-new"])
+        _sync_with_catalog(["gpt-a", "gpt-new"])
 
     offered.assert_not_called()
     assert _visibility(db_session, provider_name) == {"gpt-a": True, "gpt-new": True}
@@ -511,9 +513,9 @@ def test_playground_sync_keeps_a_retired_model_hidden(
         model="gpt-retired",
         flow_type=LLMModelFlowType.CHAT,
     )
-    _sync_with_catalog(db_session, ["gpt-a", "gpt-retired"])
+    _sync_with_catalog(["gpt-a", "gpt-retired"])
 
-    _sync_on_playground(db_session, ["gpt-a"], {"gpt-a", "gpt-retired"}, "gpt-a")
+    _sync_on_playground(["gpt-a"], {"gpt-a", "gpt-retired"}, "gpt-a")
 
     default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
     assert default_model is not None
@@ -557,7 +559,7 @@ def test_playground_sync_takes_a_replacement_default_from_another_provider(
             LlmProviderNames.ANTHROPIC: ["claude-cheap"],
         }
         with patch(_CATALOG_PATH, side_effect=lambda name: catalogs[name]):
-            sync_auto_update_providers(db_session)
+            sync_auto_update_providers()
         with (
             patch(_CATALOG_PATH, side_effect=lambda name: catalogs[name]),
             patch(f"{_SERVICE}.IS_PLAYGROUND", True),
@@ -573,7 +575,7 @@ def test_playground_sync_takes_a_replacement_default_from_another_provider(
                 ),
             ),
         ):
-            sync_auto_update_providers(db_session)
+            sync_auto_update_providers()
 
         default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
         assert default_model is not None
@@ -595,11 +597,9 @@ def test_playground_sync_leaves_a_provider_on_the_tenants_own_key_alone(
         is_auto_mode=True,
         models={"gpt-a": True, "gpt-pricey": True},
     )
-    _sync_with_catalog(db_session, ["gpt-a", "gpt-pricey"])
+    _sync_with_catalog(["gpt-a", "gpt-pricey"])
 
-    _sync_on_playground(
-        db_session, ["gpt-a", "gpt-pricey"], {"gpt-a"}, "gpt-a", onyx_key=False
-    )
+    _sync_on_playground(["gpt-a", "gpt-pricey"], {"gpt-a"}, "gpt-a", onyx_key=False)
 
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
@@ -648,7 +648,7 @@ def test_playground_sync_replaces_a_chat_default_only_with_a_chat_model(
             LlmProviderNames.ANTHROPIC: ["a-image-model", "claude-cheap"],
         }
         with patch(_CATALOG_PATH, side_effect=lambda name: catalogs[name]):
-            sync_auto_update_providers(db_session)
+            sync_auto_update_providers()
         with (
             patch(_CATALOG_PATH, side_effect=lambda name: catalogs[name]),
             patch(f"{_SERVICE}.IS_PLAYGROUND", True),
@@ -664,7 +664,7 @@ def test_playground_sync_replaces_a_chat_default_only_with_a_chat_model(
                 ),
             ),
         ):
-            sync_auto_update_providers(db_session)
+            sync_auto_update_providers()
 
         default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
         assert default_model is not None
@@ -675,3 +675,47 @@ def test_playground_sync_replaces_a_chat_default_only_with_a_chat_model(
     finally:
         db_session.rollback()
         _cleanup_provider(db_session, other_name)
+
+
+def test_sync_task_holds_no_connection_during_catalog_fetch(
+    db_session: Session, provider_name: str
+) -> None:
+    """The task reads the providers and writes each provider's changes in
+    short sessions, so the catalog fetch holds no database connection."""
+    _create_provider(
+        db_session,
+        provider_name,
+        LlmProviderNames.OPENAI,
+        is_auto_mode=True,
+        models={"gpt-a": True},
+    )
+    db_session.commit()
+    pool = cast(QueuePool, SqlEngine.get_engine().pool)
+    baseline = pool.checkedout()
+    fetches: list[int] = []
+
+    current_catalog: list[str] = []
+
+    def fetch_catalog(_provider: str) -> list[str]:
+        fetches.append(pool.checkedout() - baseline)
+        return list(current_catalog)
+
+    with (
+        patch(_CATALOG_PATH, side_effect=fetch_catalog),
+        patch.object(
+            llm_update_tasks, "AUTO_LLM_CONFIG_URL", "https://example.com/llm.json"
+        ),
+    ):
+        # The first run records the catalog; the second applies the release.
+        results = []
+        for catalog in (["gpt-a"], ["gpt-a", "gpt-new"]):
+            current_catalog[:] = catalog
+            results.append(
+                llm_update_tasks.check_for_auto_llm_updates.apply(
+                    kwargs={"tenant_id": POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE}
+                ).get()
+            )
+
+    assert results == [True, True]
+    assert fetches and all(count == 0 for count in fetches)
+    assert _visibility(db_session, provider_name) == {"gpt-a": True, "gpt-new": True}

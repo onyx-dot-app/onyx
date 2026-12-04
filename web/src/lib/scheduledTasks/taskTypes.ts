@@ -12,7 +12,7 @@ import type {
  * ``backend/onyx/server/features/scheduled_tasks/api.py``.
  */
 
-export type ScheduledTaskStatus = "ACTIVE" | "PAUSED";
+export type ScheduledTaskStatus = "ACTIVE" | "PAUSED" | "COMPLETED";
 
 export type ScheduledTaskRunStatus =
   | "QUEUED"
@@ -50,6 +50,11 @@ export type EditorPayload =
   | DailyWeeklyPayload
   | AdvancedPayload;
 
+export interface EditorState {
+  mode: EditorMode;
+  payload: EditorPayload;
+}
+
 export interface ScheduledRunSummary {
   id: string;
   status: ScheduledTaskRunStatus;
@@ -67,9 +72,18 @@ export interface ScheduledRunSummary {
 export interface ScheduledTaskListItem {
   id: string;
   name: string;
+  /** The schedule in words, in the task time zone. */
   human_readable_schedule: string;
-  cron_expression: string;
+  /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
+  rrule: string;
+  /** IANA name of the time zone of the rule's local times. */
+  timezone: string;
+  /** Null when the rule has no cron form. */
+  cron_expression: string | null;
   editor_mode: EditorMode;
+  /** The editor mode and payload of the rule; null when the editor cannot
+   * show it. */
+  editor_state: EditorState | null;
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   last_run: ScheduledRunSummary | null;
@@ -82,9 +96,18 @@ export interface ScheduledTaskDetail {
   id: string;
   name: string;
   prompt: string;
+  /** The schedule in words, in the task time zone. */
   human_readable_schedule: string;
-  cron_expression: string;
+  /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
+  rrule: string;
+  /** IANA name of the time zone of the rule's local times. */
+  timezone: string;
+  /** Null when the rule has no cron form. */
+  cron_expression: string | null;
   editor_mode: EditorMode;
+  /** The editor mode and payload of the rule; null when the editor cannot
+   * show it. */
+  editor_state: EditorState | null;
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   next_runs: string[];
@@ -99,7 +122,8 @@ export interface ScheduledTaskCreateBody {
   prompt: string;
   editor_mode: EditorMode;
   editor_payload: EditorPayload;
-  status?: ScheduledTaskStatus;
+  timezone: string;
+  status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
   run_immediately?: boolean;
   integrations?: TaskIntegrationLink[];
 }
@@ -109,7 +133,8 @@ export interface ScheduledTaskPatchBody {
   prompt?: string;
   editor_mode?: EditorMode;
   editor_payload?: EditorPayload;
-  status?: ScheduledTaskStatus;
+  timezone?: string;
+  status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
   integrations?: TaskIntegrationLink[];
 }
 

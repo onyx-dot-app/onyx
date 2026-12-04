@@ -498,6 +498,10 @@ class FileStoreType(str, Enum):
 # artifact's (ChatArtifact).
 CHAT_SESSION_ID_FILE_METADATA_KEY = "chat_session_id"
 
+# Display name of each image the chat image tool saves. Code interpreter
+# outputs share FileOrigin.CHAT_IMAGE_GEN but keep their own file names.
+GENERATED_IMAGE_DISPLAY_NAME = "GeneratedImage"
+
 
 class FileOrigin(str, Enum):
     CHAT_UPLOAD = "chat_upload"
@@ -934,6 +938,7 @@ class OnyxCeleryTask:
     PURGE_EXPIRED_HARNESS_SESSIONS = "purge_expired_harness_sessions"
     SWEEP_HARNESS_CONTAINERS = "sweep_harness_containers"
     STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
+    SCALE_SANDBOX_FC_NODE_DEMAND = "scale_sandbox_fc_node_demand"
     SYNC_MARKETPLACE = "sync_marketplace"
 
     # Scheduled tasks (Craft)

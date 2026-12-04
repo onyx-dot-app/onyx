@@ -33,7 +33,7 @@ from onyx.context.search.models import (
     SearchDocsResponse,
     TimeRange,
 )
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.llm import (
     can_user_access_llm_provider,
@@ -115,7 +115,6 @@ router = APIRouter(prefix="/search")
 def search(
     request: SearchRequest,
     user: User = Depends(require_permission(Permission.READ_SEARCH)),
-    db_session: Session = Depends(get_session),
 ) -> SearchResponse:
     """
     Search the Onyx index and get back ranked document sections.
@@ -126,80 +125,86 @@ def search(
     relevant first and are always filtered by the calling user's document
     permissions. For results with no LLM calls, use `POST /search/raw`.
     """
-    persona, persona_search_info = _load_persona(request.persona_id, user, db_session)
-
-    if request.provider:
-        provider_model = fetch_existing_llm_provider(
-            request.provider, db_session, include_model_configurations=False
+    # Read the setup data in a short session. Search runs LLM, embedding and
+    # index calls that can take minutes, and must not hold a transaction open
+    # while they run. SearchTool opens its own short sessions.
+    with get_session_with_current_tenant() as db_session:
+        persona, persona_search_info = _load_persona(
+            request.persona_id, user, db_session
         )
-        if not provider_model:
-            raise OnyxError(
-                OnyxErrorCode.NOT_FOUND,
-                f"LLM provider '{request.provider}' not found",
+
+        if request.provider:
+            provider_model = fetch_existing_llm_provider(
+                request.provider, db_session, include_model_configurations=False
             )
-        user_group_ids = fetch_user_group_ids(db_session, user)
-        if not can_user_access_llm_provider(
-            provider_model,
-            user_group_ids,
-            persona,
-            has_global_permission(user, Permission.MANAGE_LLMS),
-        ):
-            raise OnyxError(OnyxErrorCode.UNAUTHORIZED)
-
-        model_name = cast(str, request.model)
-        model_config = fetch_model_configuration_by_provider_id_and_name(
-            db_session, provider_model.id, model_name
-        )
-        llm = llm_from_provider(
-            model_name=model_name,
-            llm_provider=LLMProviderView.from_model(
+            if not provider_model:
+                raise OnyxError(
+                    OnyxErrorCode.NOT_FOUND,
+                    f"LLM provider '{request.provider}' not found",
+                )
+            user_group_ids = fetch_user_group_ids(db_session, user)
+            if not can_user_access_llm_provider(
                 provider_model,
-                model_configurations=[model_config] if model_config else [],
+                user_group_ids,
+                persona,
+                has_global_permission(user, Permission.MANAGE_LLMS),
+            ):
+                raise OnyxError(OnyxErrorCode.UNAUTHORIZED)
+
+            model_name = cast(str, request.model)
+            model_config = fetch_model_configuration_by_provider_id_and_name(
+                db_session, provider_model.id, model_name
+            )
+            llm = llm_from_provider(
+                model_name=model_name,
+                llm_provider=LLMProviderView.from_model(
+                    provider_model,
+                    model_configurations=[model_config] if model_config else [],
+                ),
+            )
+        elif persona is not None:
+            llm = get_llm_for_persona(
+                persona, user, fetch_user_preferences(user, db_session).chat_defaults
+            )
+        else:
+            llm = get_default_llm()
+
+        auto_detect_filters = load_settings().auto_detect_search_filters is not False
+        primary_provider_checked = (
+            bool(request.provider)
+            or not request.skip_query_expansion
+            or auto_detect_filters
+        )
+        if primary_provider_checked:
+            check_llm_cost_limit_for_provider(
+                db_session=db_session,
+                tenant_id=get_current_tenant_id(),
+                llm_provider_api_key=llm.config.api_key,
+            )
+            check_model_spend_limits(user, llm.config.model_configuration_id)
+
+        search_tool = SearchTool(
+            tool_id=_search_tool_id(db_session),
+            user=user,
+            persona_search_info=persona_search_info,
+            llm=llm,
+            selection_llm_factory=(
+                partial(get_search_selection_llm, fallback=llm)
+                if not request.provider
+                else None
             ),
+            primary_llm_cost_checked=primary_provider_checked,
+            document_index=get_default_document_index(
+                get_current_search_settings(db_session), None
+            ),
+            user_selected_filters=_base_filters(request),
+            project_id_filter=None,
+            persona_id_filter=None,
+            slack_context=None,
+            enable_slack_search=True,
+            include_link=True,
+            auto_detect_filters=auto_detect_filters,
         )
-    elif persona is not None:
-        llm = get_llm_for_persona(
-            persona, user, fetch_user_preferences(user, db_session).chat_defaults
-        )
-    else:
-        llm = get_default_llm()
-
-    auto_detect_filters = load_settings().auto_detect_search_filters is not False
-    primary_provider_checked = (
-        bool(request.provider)
-        or not request.skip_query_expansion
-        or auto_detect_filters
-    )
-    if primary_provider_checked:
-        check_llm_cost_limit_for_provider(
-            db_session=db_session,
-            tenant_id=get_current_tenant_id(),
-            llm_provider_api_key=llm.config.api_key,
-        )
-        check_model_spend_limits(user, llm.config.model_configuration_id)
-
-    search_tool = SearchTool(
-        tool_id=_search_tool_id(db_session),
-        user=user,
-        persona_search_info=persona_search_info,
-        llm=llm,
-        selection_llm_factory=(
-            partial(get_search_selection_llm, fallback=llm)
-            if not request.provider
-            else None
-        ),
-        primary_llm_cost_checked=primary_provider_checked,
-        document_index=get_default_document_index(
-            get_current_search_settings(db_session), None
-        ),
-        user_selected_filters=_base_filters(request),
-        project_id_filter=None,
-        persona_id_filter=None,
-        slack_context=None,
-        enable_slack_search=True,
-        include_link=True,
-        auto_detect_filters=auto_detect_filters,
-    )
     return _run_search(
         search_tool,
         request,
@@ -220,7 +225,6 @@ def search(
 def raw_search(
     request: RawSearchRequest,
     user: User = Depends(require_permission(Permission.READ_SEARCH)),
-    db_session: Session = Depends(get_session),
 ) -> SearchResponse:
     """
     Search the Onyx index with no LLM calls and get back document sections.
@@ -231,27 +235,29 @@ def raw_search(
     neighboring chunks on each side. Results are always filtered by the calling
     user's document permissions.
     """
-    _, persona_search_info = _load_persona(request.persona_id, user, db_session)
-    search_tool = SearchTool(
-        tool_id=_search_tool_id(db_session),
-        user=user,
-        persona_search_info=persona_search_info,
-        # SearchTool needs a model object, but retrieval-only never calls it.
-        llm=get_default_llm(),
-        primary_llm_cost_checked=False,
-        document_index=get_default_document_index(
-            get_current_search_settings(db_session), None
-        ),
-        user_selected_filters=_base_filters(request),
-        project_id_filter=None,
-        persona_id_filter=None,
-        slack_context=None,
-        enable_slack_search=False,
-        include_link=True,
-        auto_detect_filters=False,
-        retrieval_only=True,
-        retrieval_context_chunks=request.context_chunks,
-    )
+    # Retrieval can be slow: close the setup session before it starts.
+    with get_session_with_current_tenant() as db_session:
+        _, persona_search_info = _load_persona(request.persona_id, user, db_session)
+        search_tool = SearchTool(
+            tool_id=_search_tool_id(db_session),
+            user=user,
+            persona_search_info=persona_search_info,
+            # SearchTool needs a model object, but retrieval-only never calls it.
+            llm=get_default_llm(),
+            primary_llm_cost_checked=False,
+            document_index=get_default_document_index(
+                get_current_search_settings(db_session), None
+            ),
+            user_selected_filters=_base_filters(request),
+            project_id_filter=None,
+            persona_id_filter=None,
+            slack_context=None,
+            enable_slack_search=False,
+            include_link=True,
+            auto_detect_filters=False,
+            retrieval_only=True,
+            retrieval_context_chunks=request.context_chunks,
+        )
     return _run_search(
         search_tool,
         request,
