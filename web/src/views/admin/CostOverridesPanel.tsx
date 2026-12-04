@@ -475,14 +475,16 @@ function OverrideRow({ override }: OverrideRowProps) {
 export default function CostOverridesPanel() {
   const t = useTranslations("admin.costOverrides");
   const { costOverrides, isLoading, error } = useCostOverrides();
-  const { llmProviders } = useAdminLanguageModels();
+  const { llmProviders, modelPaging } = useAdminLanguageModels();
   // A model the add form can offer: listed in the picker, with no override
-  // yet. While loading, the button stays enabled rather than flash disabled.
+  // yet. While loading, or while the picker can page in more models, the
+  // button stays enabled.
   const takenIds = new Set(
     (costOverrides ?? []).map((o) => o.model_configuration_id)
   );
   const hasModels =
     llmProviders === undefined ||
+    modelPaging.hasMore ||
     filterModelConfigurations(llmProviders, {
       capabilities: CHAT_AND_DECISION,
     }).some((provider) =>
