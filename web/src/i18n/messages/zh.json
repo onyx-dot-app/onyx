@@ -6587,7 +6587,8 @@
         },
         "editButton": {
           "ariaLabel": "编辑 {provider}"
-        }
+        },
+        "defaultsFor": "包含以下用途的默认项："
       },
       "toasts": {
         "providerDeleteFailed": "删除提供商失败：{message}",
@@ -14203,9 +14204,7 @@
         "legacy": "旧版"
       },
       "labels": {
-        "default": "默认",
-        "defaultChat": "默认聊天",
-        "defaultImage": "默认图像"
+        "default": "默认"
       },
       "defaultRoles": {
         "chat": "默认聊天",

@@ -6587,7 +6587,8 @@
         },
         "editButton": {
           "ariaLabel": "Edit {provider}"
-        }
+        },
+        "defaultsFor": "Contains defaults for:"
       },
       "toasts": {
         "providerDeleteFailed": "Failed to delete provider: {message}",
@@ -14203,9 +14204,7 @@
         "legacy": "legacy"
       },
       "labels": {
-        "default": "Default",
-        "defaultChat": "Default Chat",
-        "defaultImage": "Default Image"
+        "default": "Default"
       },
       "defaultRoles": {
         "chat": "Default Chat",

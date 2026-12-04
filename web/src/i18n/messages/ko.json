@@ -6587,7 +6587,8 @@
         },
         "editButton": {
           "ariaLabel": "{provider} 편집"
-        }
+        },
+        "defaultsFor": "다음의 기본값을 포함합니다:"
       },
       "toasts": {
         "providerDeleteFailed": "제공자를 삭제하지 못했습니다: {message}",
@@ -14203,9 +14204,7 @@
         "legacy": "레거시"
       },
       "labels": {
-        "default": "기본",
-        "defaultChat": "기본 채팅",
-        "defaultImage": "기본 이미지"
+        "default": "기본"
       },
       "defaultRoles": {
         "chat": "기본 채팅",

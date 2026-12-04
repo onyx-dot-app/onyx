@@ -76,12 +76,7 @@ import {
   SvgX,
 } from "@opal/icons";
 import SvgOnyxLogo from "@opal/logos/onyx-logo";
-import {
-  Card,
-  ShadowDiv,
-  useCreateModal,
-  type BadgeProps,
-} from "@opal/components";
+import { Card, useCreateModal, type BadgeProps } from "@opal/components";
 import {
   useDefaultRoleBadges,
   type ModelRoleName,
@@ -1094,31 +1089,17 @@ export function ModelSelectionField({
           </>
         }
       >
-        {/* The shadows span the card's full width; the rows keep the card's
-            inset inside the scroll area. */}
-        <ShadowDiv
-          containerClassName="-mx-2"
-          className="max-h-[32rem] px-2"
-          variant={{ top: "shadow", bottom: "mask" }}
-        >
-          <Section gap={1} alignItems="stretch" height="auto">
-            {shownModels.map((model) => (
-              <ModelRow
-                key={model.name}
-                model={model}
-                onToggleVisibility={(visible) =>
-                  setVisibility(model.name, visible)
-                }
-                onRename={(value) => setCustomDisplayName(model.name, value)}
-                onSettingsChange={(patch) =>
-                  setModelSettings(model.name, patch)
-                }
-                defaultRoles={rolesOf(model.name, false)}
-              />
-            ))}
-            <ImageModelRows models={shownImageModels} />
-          </Section>
-        </ShadowDiv>
+        {shownModels.map((model) => (
+          <ModelRow
+            key={model.name}
+            model={model}
+            onToggleVisibility={(visible) => setVisibility(model.name, visible)}
+            onRename={(value) => setCustomDisplayName(model.name, value)}
+            onSettingsChange={(patch) => setModelSettings(model.name, patch)}
+            defaultRoles={rolesOf(model.name, false)}
+          />
+        ))}
+        <ImageModelRows models={shownImageModels} />
       </ModelsCard>
     </>
   );

@@ -205,34 +205,30 @@ function DecisionProviderFields({
               hasModels={models.length > 0}
               hasMatches={shownModels.length > 0}
             >
-              <Section gap={1} alignItems="stretch" height="auto">
-                {shownModels.map((model) => {
-                  const title = model.effectiveDisplayName || model.name;
-                  return (
-                    <SelectableModelRow
-                      key={model.name}
-                      checked={selectedNames.has(model.name)}
-                      onCheckedChange={(checked) =>
-                        setFieldValue(
-                          "selected_model_names",
-                          checked
-                            ? [...values.selected_model_names, model.name]
-                            : values.selected_model_names.filter(
-                                (name) => name !== model.name
-                              )
-                        )
-                      }
-                      title={title}
-                      description={
-                        title === model.name ? undefined : model.name
-                      }
-                      tags={[decisionBadge]}
-                      hoverGroup="decision-model-row"
-                      modelName={model.name}
-                    />
-                  );
-                })}
-              </Section>
+              {shownModels.map((model) => {
+                const title = model.effectiveDisplayName || model.name;
+                return (
+                  <SelectableModelRow
+                    key={model.name}
+                    checked={selectedNames.has(model.name)}
+                    onCheckedChange={(checked) =>
+                      setFieldValue(
+                        "selected_model_names",
+                        checked
+                          ? [...values.selected_model_names, model.name]
+                          : values.selected_model_names.filter(
+                              (name) => name !== model.name
+                            )
+                      )
+                    }
+                    title={title}
+                    description={title === model.name ? undefined : model.name}
+                    tags={[decisionBadge]}
+                    hoverGroup="decision-model-row"
+                    modelName={model.name}
+                  />
+                );
+              })}
             </ModelsCard>
           </Modal.Body>
           <Modal.Footer>
