@@ -26,9 +26,10 @@
 }
 
 /* An enclosing disabled region already dims this one: stacked regions dim
-   once, not 0.5^n. Components that draw their own disabled look skip it the
+   once, not 0.5^n. Only a region that dims (not an Interactive element)
+   counts as the enclosing one. Components that draw their own disabled look skip it the
    same way, through useAncestorDims(). */
-[data-opal-disabled] [data-opal-disabled]:not(.interactive) {
+[data-opal-disabled]:not(.interactive) [data-opal-disabled]:not(.interactive) {
   opacity: 1;
 }
 

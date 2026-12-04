@@ -10,7 +10,7 @@ import type {
   InteractiveVariant,
   InteractiveProminence,
 } from "@onyx-ai/shared/contracts";
-import { useAncestorDims } from "@opal/core/disabled/components";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types
