@@ -174,10 +174,13 @@ def apply_memory_command(
                 f"`old_str` appears {count} times in {path}; it must appear "
                 "exactly once. View the file and copy the text exactly."
             )
-        # Removing a whole line removes its line break too.
-        whole_line = current.startswith(f"{old_str}\n") or f"\n{old_str}\n" in current
-        if not new_str and whole_line:
-            old_str = f"{old_str}\n"
+        # Removing a whole line removes its line break too: the one after
+        # it, or before it for the last line.
+        if not new_str:
+            if current.startswith(f"{old_str}\n") or f"\n{old_str}\n" in current:
+                old_str = f"{old_str}\n"
+            elif current.endswith(f"\n{old_str}"):
+                old_str = f"\n{old_str}"
         new = current.replace(old_str, new_str)
         removed, added = args.old_str, new_str or None
     else:
