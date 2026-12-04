@@ -152,10 +152,13 @@ with `in_connector_scope` is read as another user: a retry can name any
 document id, and a file outside the connector's scope must not be read as an
 arbitrary user. Targeted re-index sets the flag when the cc-pair links the
 document or a normal indexing run of the cc-pair failed on it; an error of a
-targeted reindex attempt does not count. It then sets the hints from the document's
-stored `external_user_emails`
-(`db/targeted_reindex.py:targets_to_connector_failures`), so with no stored ACL
-only the admin reads the file.
+targeted reindex attempt does not count. A conversion failure names the users
+that listed the file
+(`connectors/google_drive/doc_conversion.py:_with_reader_hints`), and
+`index_attempt_errors.reader_hints` stores them. Targeted re-index sets the
+hints to those users, then the document's stored `external_user_emails`
+(`db/targeted_reindex.py:targets_to_connector_failures`). A pipeline failure
+records no users, so with no stored ACL only the admin reads its file.
 
 A checkpoint with no listing state starts the listing again from the window
 start. A checkpoint of the serial crawl that came before (`phase_progress`,

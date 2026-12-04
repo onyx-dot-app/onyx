@@ -334,7 +334,10 @@ def _is_complete(
 
 
 def _permission_read_failure(
-    target: ResolveTarget, drive_file: GoogleDriveFileType, error: Exception | None
+    target: ResolveTarget,
+    drive_file: GoogleDriveFileType,
+    error: Exception | None,
+    readers: list[str],
 ) -> ConnectorFailure:
     """The failure of a file whose permissions could not all be read. The file
     is not indexed with less access than it has. A later attempt reads it
@@ -343,6 +346,7 @@ def _permission_read_failure(
         failed_document=DocumentFailure(
             document_id=target.document_id,
             document_link=drive_file.get(WEB_VIEW_LINK_KEY) or target.document_link,
+            reader_hints=list(dict.fromkeys(readers)),
         ),
         failure_message=(
             f"Could not read every permission of {drive_file.get('name')}"
@@ -1627,6 +1631,9 @@ class GoogleDriveConnector(
                     document_id=target.document_id,
                     document_link=drive_file.get(WEB_VIEW_LINK_KEY)
                     or target.document_link,
+                    reader_hints=list(
+                        dict.fromkeys([payload.retriever_email, *readers])
+                    ),
                 ),
                 failure_message=(
                     f"Error converting Drive file {drive_file.get('name')}: {e}"
@@ -1647,14 +1654,13 @@ class GoogleDriveConnector(
         if (
             permission_sync_context is not None or self.exclude_domain_link_only
         ) and not _has_every_permission(drive_file):
+            file_readers = [payload.retriever_email, *readers]
             try:
-                completed = self._read_file_permissions(
-                    drive_file, [payload.retriever_email, *readers]
-                )
+                completed = self._read_file_permissions(drive_file, file_readers)
             except Exception as e:
-                return _permission_read_failure(target, drive_file, e)
+                return _permission_read_failure(target, drive_file, e, file_readers)
             if completed is None:
-                return _permission_read_failure(target, drive_file, None)
+                return _permission_read_failure(target, drive_file, None, file_readers)
             drive_file = completed
         if self.exclude_domain_link_only and has_link_only_permission(drive_file):
             return None

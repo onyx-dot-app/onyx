@@ -1303,6 +1303,9 @@ def _index_attempt_error(
         failure_message=cap_failure_message(failure.failure_message),
         is_resolved=False,
         error_type=type(exc).__name__ if exc else None,
+        reader_hints=(
+            failure.failed_document.reader_hints if failure.failed_document else None
+        ),
     )
 
 
