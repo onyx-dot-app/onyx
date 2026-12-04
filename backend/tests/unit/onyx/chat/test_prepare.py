@@ -951,6 +951,15 @@ def test_a_typed_deep_research_pick_has_no_chat_mode_rule(
     mode: str,
 ) -> None:
     _set_chat_mode(chat_session, mode)
+    # An incognito chat keeps its history in the cache, which a unit test lacks.
+    monkeypatch.setattr(
+        "onyx.chat.history_store.load_incognito_context",
+        lambda *_args, **_kwargs: IncognitoState(messages=[]),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.history_store.save_incognito_user_messages",
+        lambda *_args, **_kwargs: None,
+    )
 
     setup, _ = _prepare_deep_research(
         monkeypatch, chat_session, listed=True, mentions=[_DEEP_RESEARCH_PICK]
