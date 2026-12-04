@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { Button, InputSingleSelect, InputTypeIn, Text } from "@opal/components";
 import { Content, InputPadder, Section } from "@opal/layouts";
@@ -87,6 +88,8 @@ function OverrideRowEditor({
     ),
   ].map((name) => ({ value: name, title: name }));
   const error = argumentOverrideError(row);
+  const errorId = useId();
+  const valueInvalid = error === "invalidPlaceholder";
   const warning = !catalogLoaded
     ? null
     : !action
@@ -133,8 +136,10 @@ function OverrideRowEditor({
         <Section height="auto" alignItems="stretch" grow={2} basis={12}>
           <InputTypeIn
             aria-label={t("value.ariaLabel")}
+            aria-invalid={valueInvalid || undefined}
+            aria-describedby={valueInvalid ? errorId : undefined}
             placeholder={t("value.placeholder", { example: VALUE_EXAMPLE })}
-            variant={error === "invalidPlaceholder" ? "error" : "primary"}
+            variant={valueInvalid ? "error" : "primary"}
             value={row.value}
             onChange={(event) =>
               onChange({ ...row, value: event.target.value })
@@ -150,7 +155,7 @@ function OverrideRowEditor({
         />
       </Section>
       {error && (
-        <Text as="p" font="secondary-body" color="status-error-05">
+        <Text as="p" id={errorId} font="secondary-body" color="status-error-05">
           {t(`error.${error}`, { example: HEADER_EXAMPLE })}
         </Text>
       )}
