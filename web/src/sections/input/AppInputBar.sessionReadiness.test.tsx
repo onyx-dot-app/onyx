@@ -1016,7 +1016,7 @@ test("a queued message waits for the chat's tool selection to save", async () =>
   fetchSpy.mockImplementation(async (url, init) => {
     if (init?.method === "POST") {
       posted();
-      return new Response(JSON.stringify(pending[0]));
+      return new Response(JSON.stringify({ ...pending[0], id: "sent" }));
     }
     return readResponse(url);
   });

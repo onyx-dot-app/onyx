@@ -1,5 +1,5 @@
 import React, { ReactElement } from "react";
-import { render, RenderOptions } from "@testing-library/react";
+import { act, render, RenderOptions } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
@@ -104,6 +104,17 @@ export { userEvent };
 
 // Override render with our custom render
 export { customRender as render };
+
+/** Loads the code highlighter for `language` inside act, so the update that
+ *  colors a rendered block lands before the test ends. */
+export async function waitForHighlightedCode(language: string): Promise<void> {
+  const { loadCodeHighlighter } =
+    await import("@/lib/codeHighlight/highlighter");
+  await act(async () => {
+    await loadCodeHighlighter(language);
+  });
+  await act(async () => {});
+}
 
 export function deferred<T>() {
   let resolve!: (value: T) => void;

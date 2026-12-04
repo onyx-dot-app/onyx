@@ -1,7 +1,7 @@
 /** The throughput chart: local-time labels, a bin count from its width, a y floor of 100, three status lines per bar from each slice's runs, and a brush that narrows the activity feed. */
 import { useState } from "react";
 import { createFormatter } from "next-intl";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { act, render, setupUser } from "@tests/setup/test-utils";
 import type { CCPairThroughputResponse } from "@/lib/connectors/types/ccPair";
 import ThroughputChart, {
