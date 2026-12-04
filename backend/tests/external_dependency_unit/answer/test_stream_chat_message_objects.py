@@ -24,8 +24,8 @@ def test_stream_chat_message_objects_without_web_search(
     mock_external_deps: None,  # noqa: ARG001
     code_mode: bool,  # noqa: ARG001 - runs the turn in both modes
 ) -> None:
-    """An assistant without web search excludes it from model requests, also from
-    the functions of `execute_code` programs."""
+    """An assistant without web search excludes it from model requests. With
+    no tool that programs call, code mode offers no `execute_code`."""
 
     test_user: User = create_test_user(db_session, email_prefix="test_web_search")
 
