@@ -312,6 +312,25 @@ def uses_keywords(schema: Any, keywords: frozenset[str]) -> bool:
 REGEX_KEYWORDS = frozenset({"pattern", "patternProperties"})
 
 
+def uses_regex(schema: Any) -> bool:
+    """Whether any object anywhere in the schema document has a string
+    ``pattern`` or an object ``patternProperties``. The scan covers every
+    place, not only keyword positions, because a local ``$ref`` can point
+    anywhere in the document. A property named ``pattern`` has an object
+    value, so it is not a regex; one named ``patternProperties`` counts,
+    which only skips a check. Raises RecursionError for a document nested
+    too deeply."""
+    if isinstance(schema, dict):
+        return (
+            isinstance(schema.get("pattern"), str)
+            or isinstance(schema.get("patternProperties"), dict)
+            or any(uses_regex(value) for value in schema.values())
+        )
+    if isinstance(schema, list):
+        return any(uses_regex(item) for item in schema)
+    return False
+
+
 @cache
 def _decimal_validator(base: type[Validator]) -> type[Validator]:
     """``base`` with ``multipleOf`` in decimal arithmetic. No format checker
@@ -340,10 +359,10 @@ def output_schema_error(
     # the call. Skipping only the pattern keywords would be wrong too: a
     # skipped pattern passes, which changes the result of oneOf, not and if.
     try:
-        uses_regex = uses_keywords(output_schema, REGEX_KEYWORDS)
+        regex = uses_regex(output_schema)
     except RecursionError:
-        uses_regex = True
-    if uses_regex:
+        regex = True
+    if regex:
         logger.info("MCP output schema check skipped: the schema uses a regex")
         return None
     try:
