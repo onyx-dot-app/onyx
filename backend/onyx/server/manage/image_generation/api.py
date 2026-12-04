@@ -8,12 +8,16 @@ from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.image_generation import (
+    add_image_generation_flow__no_commit,
     create_image_generation_config__no_commit,
     delete_image_generation_config__no_commit,
+    fetch_default_image_model_configuration_id,
     get_all_image_generation_configs,
     get_image_generation_config,
+    is_model_used_for_image_generation,
     is_usable_for_image_generation,
     link_image_generation_model__no_commit,
+    move_default_image_model__no_commit,
     set_default_image_generation_config,
     unlink_image_generation_model__no_commit,
     unset_default_image_generation_config,
@@ -301,7 +305,9 @@ def create_config(
         db_session.commit()
         invalidate_provider_listing_cache()
         db_session.refresh(config)
-        return ImageGenerationConfigView.from_model(config)
+        return ImageGenerationConfigView.from_model(
+            config, fetch_default_image_model_configuration_id(db_session)
+        )
     except (HTTPException, OnyxError):
         raise
     except Exception as e:
@@ -395,7 +401,9 @@ def link_config(
         )
 
     image_provider_id = _linked_image_provider_id(llm_provider.id, model_name)
-    if get_image_generation_config(db_session, image_provider_id):
+    if get_image_generation_config(
+        db_session, image_provider_id
+    ) or is_model_used_for_image_generation(db_session, llm_provider.id, model_name):
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             f"{model_name} is already connected for image generation",
@@ -411,7 +419,9 @@ def link_config(
     db_session.commit()
     invalidate_provider_listing_cache()
     db_session.refresh(config)
-    return ImageGenerationConfigView.from_model(config)
+    return ImageGenerationConfigView.from_model(
+        config, fetch_default_image_model_configuration_id(db_session)
+    )
 
 
 @admin_router.get("/config")
@@ -421,7 +431,13 @@ def get_all_configs(
 ) -> list[ImageGenerationConfigView]:
     """Get all image generation configurations."""
     configs = get_all_image_generation_configs(db_session)
-    return [ImageGenerationConfigView.from_model(config) for config in configs]
+    default_model_configuration_id = fetch_default_image_model_configuration_id(
+        db_session
+    )
+    return [
+        ImageGenerationConfigView.from_model(config, default_model_configuration_id)
+        for config in configs
+    ]
 
 
 @admin_router.get("/config/{image_provider_id}/credentials")
@@ -533,8 +549,14 @@ def update_config(
             model_name=config_update.model_name,
         )
 
-        # 4. Update the ImageGenerationConfig to point to new model config
+        # 4. Update the ImageGenerationConfig to point to new model config.
+        # The default moves with it; deleting the old model would clear it.
+        old_model_config_id = existing_config.model_configuration_id
         existing_config.model_configuration_id = new_model_config_id
+        add_image_generation_flow__no_commit(db_session, new_model_config_id)
+        move_default_image_model__no_commit(
+            db_session, old_model_config_id, new_model_config_id
+        )
 
         # 5. Delete old LLM provider (safe now - nothing references it)
         remove_llm_provider(db_session, old_llm_provider_id, commit=False)
@@ -542,7 +564,9 @@ def update_config(
         db_session.commit()
         invalidate_provider_listing_cache()
         db_session.refresh(existing_config)
-        return ImageGenerationConfigView.from_model(existing_config)
+        return ImageGenerationConfigView.from_model(
+            existing_config, fetch_default_image_model_configuration_id(db_session)
+        )
 
     except (HTTPException, OnyxError):
         raise
