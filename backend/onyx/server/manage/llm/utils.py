@@ -290,6 +290,9 @@ def should_filter_as_dated_duplicate(
     return False
 
 
+_VOICE_FLOWS = frozenset({LLMModelFlowType.STT, LLMModelFlowType.TTS})
+
+
 def filter_model_configurations(
     model_configurations: list,
     provider: str,
@@ -317,6 +320,13 @@ def filter_model_configurations(
         List of ModelConfigurationView objects with duplicate models removed
     """
     from onyx.server.manage.llm.models import ModelConfigurationView
+
+    def is_voice_only(mc: ModelConfiguration) -> bool:
+        flows = set(mc.llm_model_flow_types)
+        return bool(flows & _VOICE_FLOWS) and not flows - _VOICE_FLOWS
+
+    # Voice models are managed from the voice settings, never as LLM models.
+    model_configurations = [mc for mc in model_configurations if not is_voice_only(mc)]
 
     def is_image_only(mc: ModelConfiguration) -> bool:
         flows = mc.llm_model_flow_types

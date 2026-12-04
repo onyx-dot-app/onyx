@@ -1,7 +1,7 @@
 from enum import Enum, auto
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, load_only, selectinload
 
@@ -44,6 +44,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import (
     LLM_PROVIDER_MODEL_PAGE_SIZE,
     SOURCE_API_CONTEXT_LIMIT_PROVIDERS,
+    VOICE_ONLY_PROVIDER_NAMES,
     LlmProviderNames,
 )
 from onyx.llm.model_capabilities import get_max_input_tokens
@@ -80,11 +81,52 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
     ModelRole.CHAT_NAMING: (frozenset({LLMModelFlowType.CHAT}),),
     ModelRole.SEARCH_SELECTION: (frozenset({LLMModelFlowType.CHAT}),),
     ModelRole.IMAGE_GENERATION: (frozenset({LLMModelFlowType.IMAGE_GENERATION}),),
+    ModelRole.STT: (frozenset({LLMModelFlowType.STT}),),
+    ModelRole.TTS: (frozenset({LLMModelFlowType.TTS}),),
 }
 
 # Roles whose model users pick from chat model lists, so holding one makes the
 # model visible. The others run in the background or are image models.
 _VISIBLE_ROLES = frozenset({ModelRole.CHAT, ModelRole.IMAGE_PROCESSING})
+
+
+# Speech to text and text to speech. Models with only these never show as
+# chat models, and LLM provider saves and syncs never remove or hide them.
+VOICE_FLOW_TYPES: tuple[LLMModelFlowType, ...] = (
+    LLMModelFlowType.STT,
+    LLMModelFlowType.TTS,
+)
+
+
+def model_has_voice_flow() -> ColumnElement[bool]:
+    """A model_configuration with an STT or TTS capability."""
+    return ModelConfiguration.llm_model_flows.any(
+        LLMModelFlow.llm_model_flow_type.in_(VOICE_FLOW_TYPES)
+    )
+
+
+def voice_only_provider_clause() -> ColumnElement[bool]:
+    """An llm_provider that serves only voice, so LLM listings leave it out:
+    a voice-only type, or a provider with no LLM model that holds STT / TTS
+    models or the Zoom credentials.
+
+    Any model without a voice capability counts as an LLM model, even with no
+    capability rows: deselecting a decision model drops its DECISION row but
+    keeps the model, and its provider must stay on the Decisions page."""
+    has_llm_model = LLMProviderModel.model_configurations.any(~model_has_voice_flow())
+    return or_(
+        LLMProviderModel.provider.in_(VOICE_ONLY_PROVIDER_NAMES),
+        and_(
+            ~has_llm_model,
+            or_(
+                LLMProviderModel.model_configurations.any(model_has_voice_flow()),
+                and_(
+                    LLMProviderModel.provider == LlmProviderNames.ZOOM_AI.value,
+                    LLMProviderModel.api_key.is_not(None),
+                ),
+            ),
+        ),
+    )
 
 
 def model_can_hold_role(
@@ -593,11 +635,12 @@ def upsert_decision_provider(
     existing = {model.name: model for model in provider.model_configurations}
     if "name" in request.model_fields_set:
         provider.name = request.name
-    provider.api_key = request.api_key  # ty: ignore[invalid-assignment]
+    # Zoom's key and secret are the Zoom connection's, set by the voice API.
+    if request.provider != LlmProviderNames.ZOOM_AI:
+        provider.api_key = request.api_key  # ty: ignore[invalid-assignment]
     provider.api_base = request.api_base
     provider.api_version = request.api_version
     provider.custom_config = request.custom_config
-    provider.zoom_voice_provider_id = request.zoom_voice_provider_id
     for name, model in existing.items():
         has_decision = LLMModelFlowType.DECISION in model.llm_model_flow_types
         if has_decision and name not in selected_names:
@@ -680,19 +723,14 @@ def upsert_llm_provider(
     if "name" in llm_provider_upsert_request.model_fields_set:
         existing_llm_provider.name = llm_provider_upsert_request.name
     existing_llm_provider.provider = llm_provider_upsert_request.provider
-    # EncryptedString accepts str for writes, returns SensitiveValue for reads
-    existing_llm_provider.api_key = (  # ty: ignore[invalid-assignment]
-        llm_provider_upsert_request.api_key
-    )
+    # EncryptedString accepts str for writes, returns SensitiveValue for reads.
+    # Zoom's key and secret are the Zoom connection's, set by the voice API.
+    if llm_provider_upsert_request.provider != LlmProviderNames.ZOOM_AI:
+        existing_llm_provider.api_key = (  # ty: ignore[invalid-assignment]
+            llm_provider_upsert_request.api_key
+        )
     existing_llm_provider.api_base = api_base
     existing_llm_provider.api_version = llm_provider_upsert_request.api_version
-    if (
-        "zoom_voice_provider_id" in llm_provider_upsert_request.model_fields_set
-        or existing_llm_provider.id is None
-    ):
-        existing_llm_provider.zoom_voice_provider_id = (
-            llm_provider_upsert_request.zoom_voice_provider_id
-        )
     existing_llm_provider.custom_config = custom_config
 
     existing_llm_provider.is_public = llm_provider_upsert_request.is_public
@@ -716,6 +754,13 @@ def upsert_llm_provider(
         llm_provider_upsert_request, existing_by_name
     )
 
+    # Voice models are managed from the voice settings, never by this save.
+    voice_model_ids = {
+        mc.id
+        for mc in existing_by_name.values()
+        if set(mc.llm_model_flow_types) & set(VOICE_FLOW_TYPES)
+    }
+
     # Delete removed models, unless the caller asked to keep what it did not send.
     # Image generation models are managed from the image generation page.
     image_gen_model_ids = (
@@ -735,7 +780,9 @@ def upsert_llm_provider(
         else [
             mc.id
             for name, mc in existing_by_name.items()
-            if name not in models_to_exist and mc.id not in image_gen_model_ids
+            if name not in models_to_exist
+            and mc.id not in image_gen_model_ids
+            and mc.id not in voice_model_ids
         ]
     )
 
@@ -1105,7 +1152,7 @@ def fetch_existing_llm_providers(
             unloaded. A provider can hold tens of thousands of rows, so callers
             that only need a page use fetch_model_configurations_page instead.
     """
-    stmt = select(LLMProviderModel)
+    stmt = select(LLMProviderModel).where(~voice_only_provider_clause())
 
     if flow_type_filter:
         providers_with_flows = (
@@ -1234,7 +1281,10 @@ def fetch_first_accessible_llm_provider_by_type(
     """
     providers = db_session.scalars(
         select(LLMProviderModel)
-        .where(LLMProviderModel.provider == provider_type)
+        .where(
+            LLMProviderModel.provider == provider_type,
+            ~voice_only_provider_clause(),
+        )
         .options(
             load_only(
                 LLMProviderModel.id,
@@ -1273,7 +1323,7 @@ def fetch_first_llm_provider(
     for one user."""
     return db_session.scalars(
         select(LLMProviderModel)
-        .where(LLMProviderModel.provider == provider)
+        .where(LLMProviderModel.provider == provider, ~voice_only_provider_clause())
         .order_by(LLMProviderModel.id.asc())
         .limit(1)
     ).first()
@@ -1287,6 +1337,7 @@ def fetch_all_accessible_llm_providers(
     specific personas is intentionally excluded even when otherwise public."""
     provider_models = db_session.scalars(
         select(LLMProviderModel)
+        .where(~voice_only_provider_clause())
         .order_by(LLMProviderModel.id.asc())
         .options(
             selectinload(LLMProviderModel.model_configurations),
@@ -1363,16 +1414,6 @@ def fetch_existing_llm_provider(
     return db_session.scalar(stmt)
 
 
-def fetch_llm_provider_by_zoom_voice_provider_id(
-    db_session: Session, zoom_voice_provider_id: int
-) -> LLMProviderModel | None:
-    return db_session.scalar(
-        select(LLMProviderModel).where(
-            LLMProviderModel.zoom_voice_provider_id == zoom_voice_provider_id
-        )
-    )
-
-
 def fetch_existing_llm_provider_by_id(
     id: int, db_session: Session, include_model_configurations: bool = True
 ) -> LLMProviderModel | None:
@@ -1447,6 +1488,7 @@ def fetch_existing_llm_provider_by_name_and_type(
             .where(
                 LLMProviderModel.name == name,
                 LLMProviderModel.provider == provider_type,
+                ~voice_only_provider_clause(),
             )
             .options(
                 selectinload(LLMProviderModel.model_configurations),
@@ -1480,6 +1522,7 @@ def fetch_existing_llm_provider_by_type_nameless(
             .where(
                 LLMProviderModel.provider == provider_type,
                 LLMProviderModel.name.is_(None),
+                ~voice_only_provider_clause(),
             )
             .options(
                 selectinload(LLMProviderModel.model_configurations),
@@ -1732,6 +1775,7 @@ def set_model_visibility(
             ModelConfiguration.llm_provider_id == provider.id,
             ModelConfiguration.name.not_in(visible_names),
             ModelConfiguration.is_visible == True,  # noqa: E712
+            ~model_has_voice_flow(),
         )
         .values(is_visible=False)
         .execution_options(synchronize_session="fetch")
@@ -1816,6 +1860,7 @@ def sync_auto_mode_models(
             ModelConfiguration.name.in_(retired_names),
             ~holds_a_role,
             ~backs_image_generation,
+            ~model_has_voice_flow(),
         )
         # A model an agent or contextual RAG still uses is hidden, not removed.
         hidden = db_session.execute(

@@ -24,7 +24,6 @@ from onyx.db.llm import (
     fetch_existing_llm_provider_by_id,
     fetch_existing_llm_providers,
     fetch_existing_models,
-    fetch_llm_provider_by_zoom_voice_provider_id,
     fetch_llm_providers_with_router_models,
     fetch_model_configuration_by_id,
     fetch_model_configurations_page,
@@ -556,6 +555,18 @@ def fetch_llm_provider_options(
     raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Provider {provider_name} not found")
 
 
+def _zoom_connection_id(provider: LLMProviderModel | None) -> int | None:
+    """The Zoom connection a saved provider uses: a Zoom provider holds its own
+    key and secret, so the connection is the provider itself."""
+    if (
+        provider is not None
+        and provider.provider == LlmProviderNames.ZOOM_AI
+        and provider.api_key is not None
+    ):
+        return provider.id
+    return None
+
+
 def _validate_zoom_decision_connection(
     *,
     provider: str,
@@ -567,18 +578,13 @@ def _validate_zoom_decision_connection(
     user: User,
     db_session: Session,
 ) -> None:
-    has_existing_link = (
-        existing_provider is not None
-        and existing_provider.zoom_voice_provider_id is not None
-    )
-    if zoom_voice_provider_id is not None or has_existing_link:
+    """`zoom_voice_provider_id` is the id of the Zoom provider that holds the
+    Zoom key and secret."""
+    existing_link = _zoom_connection_id(existing_provider)
+    if zoom_voice_provider_id is not None or existing_link is not None:
         if not has_global_permission(user, Permission.FULL_ADMIN_PANEL_ACCESS):
             raise OnyxError(OnyxErrorCode.INSUFFICIENT_PERMISSIONS)
-    if (
-        has_existing_link
-        and existing_provider is not None
-        and zoom_voice_provider_id != existing_provider.zoom_voice_provider_id
-    ):
+    if existing_link is not None and zoom_voice_provider_id != existing_link:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             "A linked Zoom provider cannot change its Zoom Scribe connection",
@@ -610,11 +616,9 @@ def _validate_zoom_decision_connection(
             )
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(error)) from error
-        linked = fetch_llm_provider_by_zoom_voice_provider_id(
-            db_session, zoom_voice_provider_id
-        )
-        if linked is not None and (
-            existing_provider is None or linked.id != existing_provider.id
+        if (
+            existing_provider is not None
+            and existing_provider.id != zoom_voice_provider_id
         ):
             raise OnyxError(
                 OnyxErrorCode.CONFLICT,
@@ -652,8 +656,13 @@ def test_llm_configuration(
                 existing_custom_config=existing_provider.custom_config,
                 new_custom_config=test_custom_config,
             )
-        # if an API key is not provided, use the existing provider's API key
-        if existing_provider and not test_llm_request.api_key_changed:
+        # if an API key is not provided, use the existing provider's API key.
+        # A Zoom provider's key belongs to its Zoom connection.
+        if (
+            existing_provider
+            and not test_llm_request.api_key_changed
+            and existing_provider.provider != LlmProviderNames.ZOOM_AI
+        ):
             _validate_llm_provider_change(
                 existing_api_base=existing_provider.api_base,
                 existing_custom_config=existing_provider.custom_config,
@@ -674,7 +683,7 @@ def test_llm_configuration(
         existing_provider
         and "zoom_voice_provider_id" not in test_llm_request.model_fields_set
     ):
-        zoom_voice_provider_id = existing_provider.zoom_voice_provider_id
+        zoom_voice_provider_id = _zoom_connection_id(existing_provider)
     _validate_zoom_decision_connection(
         provider=test_llm_request.provider,
         zoom_voice_provider_id=zoom_voice_provider_id,
@@ -895,6 +904,13 @@ def _resolve_decision_connection(
 ) -> None:
     if request.provider not in DecisionProvider:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, "Unsupported decision provider")
+    # Zoom Decisions lives on the Zoom provider that holds the connection.
+    if (
+        request.provider == LlmProviderNames.ZOOM_AI
+        and request.id is None
+        and request.zoom_voice_provider_id is not None
+    ):
+        request.id = request.zoom_voice_provider_id
     existing = (
         fetch_existing_llm_provider_by_id(request.id, db_session)
         if request.id is not None
@@ -913,7 +929,7 @@ def _resolve_decision_connection(
         if "api_version" not in request.model_fields_set:
             request.api_version = existing.api_version
         if "zoom_voice_provider_id" not in request.model_fields_set:
-            request.zoom_voice_provider_id = existing.zoom_voice_provider_id
+            request.zoom_voice_provider_id = _zoom_connection_id(existing)
         request.custom_config = _restore_masked_custom_config_values(
             existing_custom_config=existing.custom_config,
             new_custom_config=request.custom_config,
@@ -927,7 +943,11 @@ def _resolve_decision_connection(
             new_custom_config=request.custom_config,
             api_key_changed=request.api_key_changed,
         )
-        if not request.api_key_changed:
+        # A Zoom provider's key belongs to its Zoom connection.
+        if (
+            not request.api_key_changed
+            and existing.provider != LlmProviderNames.ZOOM_AI
+        ):
             request.api_key = (
                 existing.api_key.get_value(apply_mask=False)
                 if existing.api_key
@@ -1110,6 +1130,17 @@ def put_llm_provider(
     # validate request (e.g. if we're intending to create but the name already exists we should throw an error)
     # NOTE: may involve duplicate fetching to Postgres, but we're assuming SQLAlchemy is smart enough to cache
     # the result
+    # Zoom Decisions lives on the Zoom provider that holds the connection.
+    if (
+        llm_provider_upsert_request.provider == LlmProviderNames.ZOOM_AI
+        and not llm_provider_upsert_request.id
+        and llm_provider_upsert_request.zoom_voice_provider_id is not None
+    ):
+        llm_provider_upsert_request.id = (
+            llm_provider_upsert_request.zoom_voice_provider_id
+        )
+        is_creation = False
+
     existing_provider = None
     if llm_provider_upsert_request.id:
         existing_provider = fetch_existing_llm_provider_by_id(
@@ -1131,8 +1162,8 @@ def put_llm_provider(
         existing_provider
         and "zoom_voice_provider_id" not in llm_provider_upsert_request.model_fields_set
     ):
-        llm_provider_upsert_request.zoom_voice_provider_id = (
-            existing_provider.zoom_voice_provider_id
+        llm_provider_upsert_request.zoom_voice_provider_id = _zoom_connection_id(
+            existing_provider
         )
     _validate_zoom_decision_connection(
         provider=llm_provider_upsert_request.provider,

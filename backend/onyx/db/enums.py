@@ -795,6 +795,8 @@ class LLMModelFlowType(str, PyEnum):
     REASONING = "reasoning"
     DECISION = "decision"
     IMAGE_GENERATION = "image_generation"
+    STT = "stt"
+    TTS = "tts"
 
 
 class ModelRole(str, PyEnum):
@@ -807,6 +809,8 @@ class ModelRole(str, PyEnum):
     CHAT_NAMING = "chat_naming"
     SEARCH_SELECTION = "search_selection"
     IMAGE_GENERATION = "image_generation"
+    STT = "stt"
+    TTS = "tts"
 
 
 class HookPoint(str, PyEnum):
