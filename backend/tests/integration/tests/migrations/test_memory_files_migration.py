@@ -112,7 +112,8 @@ def test_downgrade_splits_memory_md_back_into_rows(
 ) -> None:
     first, _ = user_ids
     _add_memory(engine, first, "Keeps bees", "2026-03-01T10:00:00+00:00")
-    _add_memory(engine, first, "Works on billing", "2026-01-15T10:00:00+00:00")
+    # A memory that spans lines keeps all its text through the round trip.
+    _add_memory(engine, first, "Works on billing\nand payments", "2026-01-15")
     upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
     with engine.begin() as conn:
         conn.execute(
@@ -132,4 +133,4 @@ def test_downgrade_splits_memory_md_back_into_rows(
             text("SELECT memory_text FROM memory WHERE user_id = :id ORDER BY id"),
             {"id": first},
         ).scalars()
-        assert list(memories) == ["Keeps bees", "Works on billing"]
+        assert list(memories) == ["Keeps bees", "Works on billing and payments"]

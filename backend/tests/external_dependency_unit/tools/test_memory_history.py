@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from onyx.db.enums import FileRevisionSource
 from onyx.db.file_revision import MAX_KEPT_REVISIONS
 from onyx.db.memory import (
+    MAX_MEMORY_FILES,
     MAX_MEMORY_INDEX_CHARS,
     MemoryUndoError,
     edit_memory,
@@ -116,6 +117,56 @@ def test_undo_refuses_to_go_over_the_size_limit(
         undo_memory_revision(user.id, removal.id)
     assert memory_content(user.id, "MEMORY.md", db_session) == before
     assert len(before or "") <= MAX_MEMORY_INDEX_CHARS
+
+
+def test_undo_refuses_to_revive_an_entry_a_later_change_replaced(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    _replace(user, "- Lives in Berlin", "- Lives in Munich", _seen(user, db_session))
+    _replace(user, "- Lives in Munich", "- Lives in Paris", _seen(user, db_session))
+    to_munich = list_memory_revisions(user.id, db_session)[-1]
+    before = memory_content(user.id, "MEMORY.md", db_session)
+
+    with pytest.raises(MemoryUndoError):
+        undo_memory_revision(user.id, to_munich.id)
+    assert memory_content(user.id, "MEMORY.md", db_session) == before
+
+
+def test_undo_refuses_to_revive_a_file_a_later_change_deleted(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "pets.md", "- Has a cat", None, db_session)
+    seen: SeenRevisions = {}
+    run_memory_command(
+        MemoryArguments(command="view", path="pets.md"), user.id, None, seen
+    )
+    _append(user, "- Has a dog", seen, path="pets.md")
+    run_memory_command(
+        MemoryArguments(command="delete", path="pets.md"), user.id, None, seen
+    )
+    add_dog = list_memory_revisions(user.id, db_session)[-1]
+
+    with pytest.raises(MemoryUndoError):
+        undo_memory_revision(user.id, add_dog.id)
+    assert memory_content(user.id, "pets.md", db_session) is None
+
+
+def test_undo_refuses_to_go_over_the_file_limit(
+    user: User, db_session: Session
+) -> None:
+    with edit_memory(user.id, FileRevisionSource.CHAT, None) as edit:
+        edit.files["extra.md"] = "- x"
+    with edit_memory(user.id, FileRevisionSource.CHAT, None) as edit:
+        del edit.files["extra.md"]
+    deletion = list_memory_revisions(user.id, db_session)[0]
+    with edit_memory(user.id, FileRevisionSource.CHAT, None) as edit:
+        for i in range(MAX_MEMORY_FILES):
+            edit.files[f"topic-{i}.md"] = "- x"
+
+    with pytest.raises(MemoryUndoError):
+        undo_memory_revision(user.id, deletion.id)
+    assert memory_content(user.id, "extra.md", db_session) is None
 
 
 def test_a_write_to_a_file_another_chat_changed_is_refused_with_its_latest_text(

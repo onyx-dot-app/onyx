@@ -103,8 +103,10 @@ SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
 }
 # Rows a later migration deletes on purpose; the comparison skips them.
 SNAPSHOT_EXCLUDED_ROWS: dict[str, str] = {
-    # 78c400af5cba retires the Python tool with the Code Interpreter.
-    "tool": "in_code_tool_id IS DISTINCT FROM 'PythonTool'",
+    # 78c400af5cba retires the Python tool with the Code Interpreter, and
+    # 6f3e2a9c1b7d renames the memory tool.
+    "tool": "in_code_tool_id IS NULL OR in_code_tool_id NOT IN "
+    "('PythonTool', 'MemoryTool')",
 }
 
 

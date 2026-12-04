@@ -161,6 +161,14 @@ class MemoryResult(BaseModel):
     query: str | None = None
 
 
+class LegacyMemoryResult(BaseModel):
+    """A call of the earlier single-entry memory tool inside a saved code mode
+    program, so the program's saved result still loads. The step is rebuilt
+    from the call's arguments."""
+
+    type: Literal["memory_result"] = "memory_result"
+
+
 class ToolConfiguration(BaseModel):
     """A built-in tool of the agent. Integration actions come from
     ``integration_links``."""
@@ -482,6 +490,14 @@ class ChatFile(BaseModel):
         return object.__getattribute__(self, name)
 
 
+class MemorySeenRevisions(BaseModel):
+    """The memory file revisions a model has seen, by path; None means it saw
+    that the file does not exist. A model, not a dict, so a ToolContext holds
+    the agent's instance and not a copy."""
+
+    by_path: dict[str, int | None] = Field(default_factory=dict)
+
+
 class ToolContext(BaseModel):
     """Application data available to each tool in an agent step."""
 
@@ -500,6 +516,11 @@ class ToolContext(BaseModel):
     # When False, don't pass memory context to search tools for query expansion
     # (but still pass it to the memory tool for persistence)
     inject_memories_in_prompt: bool = True
+    # What this agent's model has seen of memory. The agent owns it; the
+    # memory tool updates it in place.
+    memory_seen: "MemorySeenRevisions" = Field(
+        default_factory=lambda: MemorySeenRevisions(), exclude=True
+    )
     # A code mode program made the call: its full value stays in the program's
     # memory, so a tool with a large full value keeps less.
     program_call: bool = False

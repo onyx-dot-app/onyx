@@ -175,7 +175,8 @@ def apply_memory_command(
                 "exactly once. View the file and copy the text exactly."
             )
         # Removing a whole line removes its line break too.
-        if not new_str and current.count(f"{old_str}\n") == 1:
+        whole_line = current.startswith(f"{old_str}\n") or f"\n{old_str}\n" in current
+        if not new_str and whole_line:
             old_str = f"{old_str}\n"
         new = current.replace(old_str, new_str)
         removed, added = args.old_str, new_str or None
@@ -278,15 +279,11 @@ class MemoryTool(Tool):
         user_id: UUID,
         chat_session_id: UUID | None,
         removals: MemoryRemovals,
-        seen_revisions: SeenRevisions | None = None,
     ) -> None:
         self._id = tool_id
         self._user_id = user_id
         self._chat_session_id = chat_session_id
         self._removals = removals
-        # What the model has seen this turn: MEMORY.md as the prompt loaded
-        # it, then what it views and writes. Child agents share it.
-        self._seen: SeenRevisions = dict(seen_revisions or {})
         self.approval = MEMORY_REMOVE_APPROVAL if removals == "ask" else None
 
     @property
@@ -366,7 +363,7 @@ class MemoryTool(Tool):
                 args,
                 self._user_id,
                 self._chat_session_id,
-                self._seen,
+                context.memory_seen.by_path,
                 can_read=context.inject_memories_in_prompt,
             )
         except MemoryToolError as error:

@@ -247,7 +247,9 @@ paths read it; find them with `git grep -n load_settings backend`.
    text. The memory tool refuses a write to a file whose `memory.revision`
    changed after its model saw it (MEMORY.md in the prompt, a view, or its own
    write) and returns the latest text, so one retry succeeds. With reading off
-   it allows only appends.
+   it allows only appends. Each agent keeps what its model saw in
+   `chat/agent.py:ChatFeature.memory_seen`, passed in `ToolContext`; the tool
+   object is shared by child and restored agents, so it must hold none.
 4. `no-memory-write-in-incognito` **Never write a memory in incognito.** The
    check in `tools/tool_implementations/memory/memory_tool.py:MemoryTool._run`
    must run before `run_memory_command` writes. It reads the
@@ -313,7 +315,8 @@ paths read it; find them with `git grep -n load_settings backend`.
 - **Memory history is a shared Postgres layer, not git.** `db/file_revision.py`
   keeps each change's file text before and after (the latest
   `MAX_KEPT_REVISIONS`), the per-owner write lock, and line-based undo
-  (`revert_lines`, which keeps later changes). Memory is its first user; the
+  (`revert_lines`, which keeps later changes and refuses when a later change
+  replaced the lines it would revert). Memory is its first user; the
   Projects library can use it. `memory.revision` comes from one sequence, so a
   re-created file never repeats a revision ([[#memory-edit-by-text]]).
 - **Memories are written without a confirmation**, as in Devin. The answer
