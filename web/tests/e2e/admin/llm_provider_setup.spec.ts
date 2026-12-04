@@ -393,7 +393,7 @@ test.describe("LLM Provider Setup @exclusive", () => {
     try {
       await apiClient.setProviderAsDefault(firstProviderId, firstModelName);
 
-      // The default model select lives on AI Models, not AI Providers.
+      // The default model select lives on Default Models, not AI Providers.
       await page.goto(ADMIN_ROUTES.LLM_MODELS.path);
       await page.waitForLoadState("networkidle");
 

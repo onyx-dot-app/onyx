@@ -25,7 +25,7 @@ import {
   Text,
   useCreateModal,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { Disabled, Hoverable } from "@opal/core";
 import { SvgPlus, SvgSettings, SvgTrash, SvgWallet, SvgX } from "@opal/icons";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import type { CurrencyPrecision } from "@opal/types";
@@ -475,6 +475,9 @@ function OverrideRow({ override }: OverrideRowProps) {
 export default function CostOverridesPanel() {
   const t = useTranslations("admin.costOverrides");
   const { costOverrides, isLoading, error } = useCostOverrides();
+  const { llmProviders } = useAdminLanguageModels();
+  // While loading, the button stays enabled rather than flash disabled.
+  const hasModels = llmProviders?.length !== 0;
   const addModal = useCreateModal();
 
   return (
@@ -486,13 +489,19 @@ export default function CostOverridesPanel() {
         padding={0}
         center
         rightChildren={
-          <Button
-            icon={SvgPlus}
-            prominence="secondary"
-            onClick={() => addModal.toggle(true)}
+          <Disabled
+            disabled={!hasModels}
+            tooltip={t("panel.addButton.disabledTooltip")}
+            tooltipAlign="follow"
           >
-            {t("panel.addButton.label")}
-          </Button>
+            <Button
+              icon={SvgPlus}
+              prominence="secondary"
+              onClick={() => addModal.toggle(true)}
+            >
+              {t("panel.addButton.label")}
+            </Button>
+          </Disabled>
         }
       />
 

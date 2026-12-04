@@ -92,7 +92,7 @@ it.each(["openai", "vercel_ai_gateway"])(
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", {
-        name: "Manage chat settings in AI Models",
+        name: "Manage chat settings in Default Models",
       })
     ).toHaveAttribute("href", "/admin/ai-providers");
     await user.clear(screen.getByLabelText(/display name/i));
