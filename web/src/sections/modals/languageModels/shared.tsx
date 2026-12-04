@@ -509,6 +509,8 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
   return (
     <Button
       prominence="tertiary"
+      // The Models header's buttons share one size.
+      size="md"
       icon={isFetching ? IconLoader : SvgRefreshCw}
       aria-label={t("models.refetch.label")}
       tooltip={t("models.refetch.label")}
@@ -997,7 +999,7 @@ export function ModelSelectionField({
         title={t("models.field.title")}
         description={t("models.field.description")}
         actions={
-          <Section flexDirection="row" gap={0} alignItems="start">
+          <Section flexDirection="row" gap={0}>
             <Button
               disabled={!hasAnyModel}
               prominence="tertiary"

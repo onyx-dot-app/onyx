@@ -169,14 +169,10 @@ function DecisionProviderFields({
               title={t("models.field.title")}
               description={t("models.field.description")}
               actions={
-                <Section
-                  flexDirection="row"
-                  gap={0}
-                  width="fit"
-                  alignItems="start"
-                >
+                <Section flexDirection="row" gap={0} width="fit">
                   <Button
                     prominence="tertiary"
+                    size="md"
                     disabled={!models.length || isSubmitting}
                     onClick={() =>
                       setFieldValue(
