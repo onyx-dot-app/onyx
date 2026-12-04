@@ -334,7 +334,7 @@ def submit_human_message__no_commit(
         deep_research=deep_research,
         llm_override=llm_override,
         mentions=mentions,
-        argument_headers=argument_headers or None,
+        argument_headers=argument_headers,
     )
     session.add(row)
     session.flush()

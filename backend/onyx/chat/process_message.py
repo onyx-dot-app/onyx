@@ -406,6 +406,7 @@ def prepare_chat_turn(
                 chat_session,
                 request_headers if queued_headers is None else queued_headers,
                 save=record_mode_persists_content(chat_session.incognito_record_mode),
+                complete=queued_headers is not None,
             )
             parked_response_id = (
                 resumed_response_id
