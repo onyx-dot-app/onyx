@@ -75,6 +75,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolQuestionRequest,
 )
+from onyx.skills.models import AgentDefinition
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles, SavedLoadedFile
 from onyx.tools.models import (
     ChatFile,
@@ -989,6 +990,8 @@ class ChatFeatureState(BaseModel):
     search_context: SearchContext
     # Cells whose observations wait for the user's input.
     code_cells: list[SavedCodeCell] = Field(default_factory=list)
+    # The definition of a typed subagent.
+    agent_definition: AgentDefinition | None = None
 
 
 class ReservedChatResponse(BaseModel):
@@ -1061,6 +1064,9 @@ class ChatTurnSetup(BaseModel):
     # The turn offers the skill tools when the user had custom skills as it
     # started; the tools and each agent's catalog read the current skills.
     has_chat_skills: bool
+    # The agent definitions the turn's agents can start, by name: those of
+    # the built-ins whose skills the user had as the turn started.
+    agent_definitions: tuple[AgentDefinition, ...] = ()
     cache: CacheBackend
     admission: ChatTurnAdmission
     # Execution params forwarded to per-model tool construction

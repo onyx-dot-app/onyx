@@ -502,6 +502,8 @@ class RunHooks(BaseModel):
     # The feature's tools for this run, bound to its live state; the agent's
     # own tools come first.
     tools: tuple[AgentTool, ...] = ()
+    # The most steps a run of this agent gets, whatever its starter asks for.
+    step_limit: int | None = Field(default=None, ge=1)
     prepare_step: Callable[[StepInput], PreparedStep] | None = None
     after_step: Callable[[StepResult], bool] | None = None
     before_tool_call: (

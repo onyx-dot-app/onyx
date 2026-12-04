@@ -1,6 +1,14 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+)
 
 from onyx.agents.models import MessageDelivery
 
@@ -10,6 +18,18 @@ class ChatConfiguration(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     kind: Literal["chat"]
+    # The name of the child's agent definition. None: a child like its parent.
+    agent_type: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_no_type(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, JsonValue]:
+        # An untyped child saves without the field, as code before it reads.
+        saved: dict[str, JsonValue] = handler(self)
+        if self.agent_type is None:
+            del saved["agent_type"]
+        return saved
 
 
 class AgentWaitDetails(BaseModel):

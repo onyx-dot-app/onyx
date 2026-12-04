@@ -26,6 +26,7 @@ from onyx.cache.interface import CacheLockLostError
 from onyx.chat.agent import (
     ChatFeature,
     build_chat_agent,
+    chat_agent_types,
     chat_max_steps,
     chat_subagent_factory,
 )
@@ -1014,6 +1015,13 @@ def bind_run_store(
             ),
             schedule_tools=_schedule_tools(setup, user),
             subagent_factory=lambda depth: chat_subagent_factory(
+                setup=setup,
+                llm=llm,
+                tools=tools,
+                inject_memories=setup.use_memories,
+                depth=depth,
+            ),
+            agent_types=lambda depth: chat_agent_types(
                 setup=setup,
                 llm=llm,
                 tools=tools,

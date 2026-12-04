@@ -37,6 +37,17 @@ document does not repeat it.
   completing; `RunOwnership.delegated_runs` lists the unread ones. `WAIT_CHILDREN` releases its execution thread while results are pending and reserves
   the last model step for synthesis. Dependencies belong to the current run, not the
   agent's entire history. Failure and cancellation remain terminal outcomes.
+- **Typed children.** A chat's spawn tool can name an agent definition
+  (`skills/models.py:AgentDefinition`), which a built-in ships as
+  `agents/<name>.md` ([[skills]]). The turn's definitions are
+  `ChatTurnSetup.agent_definitions`. The spawn call names one by its address
+  (`agent_type`, or `subagent_type` in the Claude shape), and the tool lists
+  them only in a chat that has some. The child's `ChatFeature` gets the
+  definition: it keeps only the tools the definition offers, also among the
+  agent and skill tools, takes the definition's body as its role prompt, and
+  binds `RunHooks.step_limit` from `maxTurns`, which caps every run of the
+  child. The address is saved in the child's `ChatConfiguration.agent_type`,
+  and a suspended run saves the whole definition in its `ChatFeatureState`.
   Later turns use the branch-scoped directory and run store to access children. Before a model
   call the runtime reads submitted messages and finished child results through
   `RunOwnership.receive_inputs`; chat reads both with one query and formats results with
@@ -228,7 +239,8 @@ under the run's execution lock. `chat/run_store.py:ChatRunStore.restore_agent`
 loads a saved child for a new run, and `chat/restoration.py:restore_subagent`
 rebuilds it with the current request's tools and settings. It rebuilds chat
 children only, and raises `ValueError` for a research agent of a saved deep
-research response. Product saves lock
+research response, and for a typed child whose definition the turn no longer
+has. Product saves lock
 the response, check the checkpoint owner and delete any row at a terminal
 status.
 To check again, run

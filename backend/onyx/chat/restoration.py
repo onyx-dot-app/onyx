@@ -1,7 +1,7 @@
 """Rebuild chat agents and persist file resources needed to resume them."""
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from io import BytesIO
 from uuid import UUID, uuid4
@@ -39,7 +39,10 @@ from onyx.tools.tool_implementations.scheduled_tasks.shapes import (
     ScheduleShape,
 )
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
-from onyx.tools.tool_implementations.subagents.subagent_tools import ListAgentsTool
+from onyx.tools.tool_implementations.subagents.subagent_tools import (
+    AgentType,
+    ListAgentsTool,
+)
 
 _JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
@@ -56,6 +59,16 @@ def restore_subagent(
     """Rebuild a saved child conversation with this request's authorized resources."""
     configuration = history.configuration
     if isinstance(configuration, ChatConfiguration):
+        definition = next(
+            (
+                definition
+                for definition in setup.agent_definitions
+                if definition.address == configuration.agent_type
+            ),
+            None,
+        )
+        if configuration.agent_type is not None and definition is None:
+            raise ValueError("This agent's type is no longer available")
         if history.sources:
             for message in reversed(history.messages):
                 if isinstance(message, AssistantMessage):
@@ -72,6 +85,7 @@ def restore_subagent(
             with_subagents=True,
             is_subagent=True,
             depth=depth,
+            definition=definition,
         )[0]
     raise ValueError("This agent's external resources are no longer available")
 
@@ -84,6 +98,7 @@ def restore_chat_agent(
     tools: list[Tool],
     user_identity: LLMUserIdentity | None,
     subagent_factory: Callable[[int], Callable[[], Agent]],
+    agent_types: Callable[[int], Sequence[AgentType]] = lambda _depth: (),
     on_root_drained: Callable[[], None] | None = None,
     on_root_restored: Callable[[ChatFeature], None] | None = None,
     question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
@@ -93,8 +108,9 @@ def restore_chat_agent(
 
     `depth` counts the agent's levels below the root. A chat agent gets the
     agent tools when it had them: every subagent, and a root whose saved step
-    declared them. Its children are one level deeper (`subagent_factory`); an
-    agent at `MAX_CHILD_DEPTH` cannot start agents. A root chat agent gets
+    declared them. Its children are one level deeper (`subagent_factory`, and
+    `agent_types` for the typed ones); an agent at `MAX_CHILD_DEPTH` cannot
+    start agents. A typed subagent keeps the definition it was saved with. A root chat agent gets
     `on_root_drained` as its on_drained hook, and the question tool
     (`question_tool(response_id, shape)`) when its saved step declared one,
     and the scheduled task tools (`schedule_tools(response_id, shape,
@@ -144,6 +160,8 @@ def restore_chat_agent(
         if depth > 0
         or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)
         else None,
+        agent_types=agent_types(depth + 1),
+        definition=state.agent_definition,
         can_spawn=depth < MAX_CHILD_DEPTH,
         question_tool=partial(question_tool, int(snapshot.run_id))
         if question_tool is not None
