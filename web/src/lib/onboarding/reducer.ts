@@ -99,6 +99,8 @@ export function onboardingReducer(
             steps: action.steps,
             currentStep: OnboardingStep.PreStep,
             stepIndex: 0,
+            // The intro asks nothing, so Next starts enabled, as in RESET.
+            isButtonActive: true,
           };
 
     case OnboardingActionType.RESET:
