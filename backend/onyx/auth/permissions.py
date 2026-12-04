@@ -171,8 +171,8 @@ PERMISSION_REGISTRY: list[PermissionRegistryEntry] = [
     # Group 0 — System Configuration
     PermissionRegistryEntry(
         id="manage_llms",
-        display_name="Manage LLMs",
-        description="Add and update configurations for language models (LLMs).",
+        display_name="Manage Providers",
+        description="Set up AI providers (chat, decisions and voice) and pick the default models.",
         permissions=[Permission.MANAGE_LLMS],
         group=0,
     ),
