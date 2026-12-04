@@ -9272,9 +9272,9 @@
       },
       "providerCard": {
         "ariaLabel": "{provider} 음성 제공자",
-        "description": {
-          "both": "음성-텍스트 변환 및 텍스트-음성 변환",
-          "stt": "음성-텍스트 변환"
+        "capabilities": {
+          "stt": "음성-텍스트 변환",
+          "tts": "텍스트-음성 변환"
         }
       }
     },

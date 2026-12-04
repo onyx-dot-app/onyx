@@ -9272,9 +9272,9 @@
       },
       "providerCard": {
         "ariaLabel": "Proveedor de voz {provider}",
-        "description": {
-          "both": "Voz a texto y texto a voz",
-          "stt": "Voz a texto"
+        "capabilities": {
+          "stt": "Voz a texto",
+          "tts": "Texto a voz"
         }
       }
     },

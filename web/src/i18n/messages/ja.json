@@ -9272,9 +9272,9 @@
       },
       "providerCard": {
         "ariaLabel": "{provider} 音声プロバイダー",
-        "description": {
-          "both": "音声認識と音声合成",
-          "stt": "音声認識"
+        "capabilities": {
+          "stt": "音声認識",
+          "tts": "音声合成"
         }
       }
     },

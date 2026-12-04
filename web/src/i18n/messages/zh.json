@@ -9272,9 +9272,9 @@
       },
       "providerCard": {
         "ariaLabel": "{provider} 语音提供商",
-        "description": {
-          "both": "语音转文本和文本转语音",
-          "stt": "语音转文本"
+        "capabilities": {
+          "stt": "语音转文本",
+          "tts": "文本转语音"
         }
       }
     },
