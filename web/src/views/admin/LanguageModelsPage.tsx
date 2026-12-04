@@ -356,7 +356,9 @@ export default function LanguageModelsPage() {
                             : undefined
                         }
                         value={routingEnabled ? routingTargetId : null}
-                        disabled={autoModeLocked || !!routerProvidersError}
+                        // A router list error still leaves "Disable Auto Mode";
+                        // without the list there is nothing else to pick.
+                        disabled={autoModeLocked}
                         grouped={
                           !(
                             pendingHideGrouping ??

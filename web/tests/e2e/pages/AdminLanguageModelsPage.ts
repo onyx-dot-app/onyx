@@ -31,6 +31,20 @@ export class AdminLanguageModelsPage {
     await this.page.goto(ADMIN_ROUTES.LLM_MODELS.path);
   }
 
+  /** A Default Models select, by its row title. */
+  defaultModelSelect(title: string): Locator {
+    return this.page.getByRole("combobox", { name: title });
+  }
+
+  /** Picks an option in a Default Models select. */
+  async pickDefaultModel(
+    title: string,
+    option: string | RegExp
+  ): Promise<void> {
+    await this.defaultModelSelect(title).click();
+    await this.page.getByRole("option", { name: option }).click();
+  }
+
   /** The configured provider's card. */
   providerCard(providerName: string): Locator {
     return this.page.getByLabel(providerName, { exact: true });
