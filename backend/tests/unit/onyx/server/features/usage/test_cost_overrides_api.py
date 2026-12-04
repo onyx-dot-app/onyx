@@ -33,7 +33,6 @@ from onyx.db.models import (
     LLMProvider,
     ModelConfiguration,
     ModelCostOverride,
-    VoiceProvider,
 )
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.server.features.usage.api import router as cost_override_router
@@ -74,10 +73,7 @@ def db_session() -> Generator[Session, None, None]:
     def _enable_foreign_keys(dbapi_connection: object, _: object) -> None:
         cast(sqlite3.Connection, dbapi_connection).execute("PRAGMA foreign_keys=ON")
 
-    # voice_provider only because llm_provider references it; with foreign
-    # keys on, SQLite needs every referenced table to exist.
     for model in (
-        VoiceProvider,
         LLMProvider,
         ModelConfiguration,
         LLMModelFlow,

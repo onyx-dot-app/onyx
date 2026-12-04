@@ -79,9 +79,7 @@ maps the voice types (`openai`, `azure`, `elevenlabs`, `zoom`) to
 with `is_visible`. The defaults are the `STT` and `TTS` rows of `model_role`.
 Voice settings (`language`, `stt_languages`, `speech_region`, `default_voice`)
 are in `llm_provider.voice_config`, not in `custom_config`, which goes to
-LiteLLM. Zoom's secret is in the encrypted `llm_provider.api_secret`. The
-`voice_provider` table and `llm_provider.zoom_voice_provider_id` are unused,
-and a later revision drops them.
+LiteLLM. Zoom's secret is in the encrypted `llm_provider.api_secret`.
 
 **Admin API.** Voice providers save, test and list voices through the LLM
 provider API ([[llm-providers]]). `server/manage/llm/api.py:test_llm_configuration`
