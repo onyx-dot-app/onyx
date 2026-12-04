@@ -244,7 +244,9 @@ test("a sign-in that lands while Not now is sent does not send Connect", async (
   );
 });
 
-test("a request that ended shows no card", () => {
+test("a request that ended shows no card", async () => {
   const { container } = render(<Harness ended={{ kind: "cancelled" }} />);
   expect(container).toBeEmptyDOMElement();
+  // The card still reads the integration statuses once
+  await act(async () => {});
 });

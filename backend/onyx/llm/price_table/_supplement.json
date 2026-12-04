@@ -92,6 +92,18 @@
   },
   "bedrock": {
     "models": {
+      "amazon.titan-image-generator-v1": {
+        "status": "deprecated"
+      },
+      "stability.sd3-large-v1:0": {
+        "status": "deprecated"
+      },
+      "stability.stable-image-core-v1:0": {
+        "status": "deprecated"
+      },
+      "stability.stable-image-ultra-v1:0": {
+        "status": "deprecated"
+      },
       "anthropic.claude-sonnet-4-20250514-v1:0": {
         "name": "Claude Sonnet 4",
         "cost": {"input": 3.0, "output": 15.0, "cache_read": 0.3, "cache_write": 3.75},

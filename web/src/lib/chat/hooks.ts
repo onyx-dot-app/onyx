@@ -212,6 +212,8 @@ export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
         records.push({
           kind: "approval",
           turnIndex: entry.turnIndex,
+          tabIndex: entry.tabIndex,
+          subTurnIndex: entry.subTurnIndex,
           request: entry.request,
           status,
         });

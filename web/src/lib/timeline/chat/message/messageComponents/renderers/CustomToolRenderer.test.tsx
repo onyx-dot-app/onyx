@@ -1,4 +1,8 @@
-import { render, screen } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  waitForHighlightedCode,
+} from "@tests/setup/test-utils";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import {
   CustomToolErrorInfo,
@@ -150,17 +154,19 @@ describe("CustomToolRenderer", () => {
     expect(screen.getByText("Executed get_meta_data")).toBeInTheDocument();
   });
 
-  test("a response shows without the envelope the backend sends it in", () => {
+  test("a response shows without the envelope the backend sends it in", async () => {
     renderPackets(withData("json", { tool_result: { plan: "team" } }));
     expect(screen.getByText("plan:")).toBeInTheDocument();
     expect(screen.queryByText(/tool_result/)).not.toBeInTheDocument();
+    await waitForHighlightedCode("json");
   });
 
-  test("an API tool's response keeps a field named like the envelope", () => {
+  test("an API tool's response keeps a field named like the envelope", async () => {
     renderPackets(
       withData("json", { tool_result: "kept" }, "custom__4__get_meta_data")
     );
     expect(screen.getByText("tool_result:")).toBeInTheDocument();
+    await waitForHighlightedCode("json");
   });
 
   test("a title drops the bidi controls of its names", () => {
