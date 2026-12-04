@@ -12,6 +12,21 @@ import {
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { routeWithQuery } from "@/lib/routes";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+
+let newSessionNavigation = 0;
+const newSessionListeners = new Set<() => void>();
+
+export function subscribeNewSessionNavigation(listener: () => void) {
+  newSessionListeners.add(listener);
+  return () => {
+    newSessionListeners.delete(listener);
+  };
+}
+
+export function getNewSessionNavigation(): number {
+  return newSessionNavigation;
+}
 
 // "AppPosition" is where in the main application the user currently is. It is
 // derived from the URL and nothing else, so any flow that needs to put the user
@@ -20,7 +35,7 @@ import { routeWithQuery } from "@/lib/routes";
 
 type AppPositionType =
   // Chat ids are opaque; agent and project ids are rows.
-  | { location: "chat"; id: string }
+  | { location: "chat"; id: string; scheduledTaskId?: string }
   | { location: "agent" | "project"; id: number }
   | {
       location:
@@ -51,6 +66,7 @@ function hrefFor(value: AppPositionType): Route {
     case "chat":
       return routeWithQuery("/app", {
         [SEARCH_PARAM_NAMES.CHAT_ID]: value.id,
+        [SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID]: value.scheduledTaskId,
       });
     case "agent":
       return routeWithQuery("/app", {
@@ -103,6 +119,15 @@ class AppPosition {
     this.go({ location: "chat", id: chatSessionId }, options);
   }
 
+  /** A scheduled run's chat, shown in the Scheduled window. */
+  openScheduledRun(
+    scheduledTaskId: string,
+    chatSessionId: string,
+    options?: AppNavigationOptions
+  ) {
+    this.go({ location: "chat", id: chatSessionId, scheduledTaskId }, options);
+  }
+
   openAgent(agentId: number, options?: AppNavigationOptions) {
     this.go({ location: "agent", id: agentId }, options);
   }
@@ -112,6 +137,7 @@ class AppPosition {
   }
 
   openNewSession(options?: AppNavigationOptions) {
+    this.leaveSentChat();
     this.go({ location: "new-session" }, options);
   }
 
@@ -135,7 +161,27 @@ class AppPosition {
   }
 
   linkToNewSession(): AppLinkProps {
-    return this.linkTo({ location: "new-session" });
+    const link = this.linkTo({ location: "new-session" });
+    return {
+      href: link.href,
+      onClick: (event) => {
+        const handledBefore = event.defaultPrevented;
+        link.onClick(event);
+        if (!handledBefore && event.defaultPrevented) this.leaveSentChat();
+      },
+    };
+  }
+
+  /**
+   * A send from a new session makes its chat current before the page renders
+   * the chat's URL. A switch back to a new session in that gap renders no
+   * change, so the page never clears the chat; this clears it.
+   */
+  private leaveSentChat() {
+    newSessionNavigation++;
+    for (const listener of newSessionListeners) listener();
+    if (this.isNewSession() || this.isProject())
+      useChatSessionStore.getState().setCurrentSession(null);
   }
 
   private linkTo(value: AppPositionType): AppLinkProps {
@@ -168,6 +214,13 @@ class AppPosition {
     return this.value.location === "chat" ? this.value.id : null;
   }
 
+  /** The scheduled task whose run the open chat is, or null. */
+  scheduledRunTask(): string | null {
+    return this.value.location === "chat"
+      ? (this.value.scheduledTaskId ?? null)
+      : null;
+  }
+
   isAgent(): boolean {
     return this.agent() !== null;
   }
@@ -194,10 +247,6 @@ class AppPosition {
 
   isCustomize(): boolean {
     return this.value.location === "customize";
-  }
-
-  isScheduledTasks(): boolean {
-    return this.value.location === "scheduled-tasks";
   }
 
   isUserSettings(): boolean {
@@ -255,6 +304,8 @@ export function useAppPosition(): AppPosition {
   const navigation = useNavigation();
 
   const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
+  const scheduledTaskId =
+    searchParams.get(SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID) ?? undefined;
   // Parsed here so every reader gets the id as what it is. Text that is not a
   // row id names nothing, and reads the same as the parameter being absent.
   const agentId = rowId(searchParams.get(SEARCH_PARAM_NAMES.AGENT_ID));
@@ -285,7 +336,10 @@ export function useAppPosition(): AppPosition {
       return new AppPosition({ location: "more-agents" }, navigation);
     }
     if (chatId)
-      return new AppPosition({ location: "chat", id: chatId }, navigation);
+      return new AppPosition(
+        { location: "chat", id: chatId, scheduledTaskId },
+        navigation
+      );
     if (agentId)
       return new AppPosition({ location: "agent", id: agentId }, navigation);
     if (projectId) {
@@ -295,5 +349,5 @@ export function useAppPosition(): AppPosition {
       );
     }
     return new AppPosition({ location: "new-session" }, navigation);
-  }, [pathname, chatId, agentId, projectId, navigation]);
+  }, [pathname, chatId, scheduledTaskId, agentId, projectId, navigation]);
 }

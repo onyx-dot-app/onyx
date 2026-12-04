@@ -1,8 +1,7 @@
 """Chat's v2 wire: the v1 packet stream as ACP updates.
 
 A client that sends ``protocol_version=2`` gets each streamed object as an
-ACP-shaped update instead of a v1 packet, the shape Craft already sends (see
-``server/features/build/sandbox/opencode/serve_client.py``):
+ACP-shaped update instead of a v1 packet:
 
 - Answer text is an ``agent_message_chunk``; reasoning is an
   ``agent_thought_chunk``.
@@ -26,6 +25,9 @@ from collections.abc import Iterator
 from typing import Any
 
 from onyx.chat.renderer import CODE_ARGUMENT_TOOLS
+from onyx.tools.tool_implementations.images.image_generation_tool import (
+    ImageGenerationTool,
+)
 
 ONYX_CHAT_WIRE_VERSION = 2
 
@@ -57,6 +59,10 @@ _PRE_STARTS: dict[str, tuple[str, str]] = {
     "file_tool_progress": ("edit", "Editing files"),
 }
 _CODE_ARGUMENTS = ("execute", "Writing code")
+# The calls whose streamed arguments open them with their own start's title.
+_ARGUMENT_STARTS: dict[str, tuple[str, str]] = {
+    ImageGenerationTool.NAME: _TOOL_STARTS["image_generation_start"],
+}
 
 _MESSAGE_TYPES = {"message_start", "message_delta"}
 _REASONING_TYPES = {"reasoning_start", "reasoning_delta", "reasoning_done"}
@@ -80,6 +86,12 @@ def _reports_failure(packet_type: str, packet: dict[str, Any]) -> bool:
         return True
     if packet_type == "code_mode_delta":
         return packet.get("status") == "failed" or bool(packet.get("error"))
+    if packet_type == "postgres_tool_documents":
+        # An empty error is a failure whose text is withheld.
+        return packet.get("error") is not None
+    if packet_type == "python_tool_delta":
+        exit_code = packet.get("exit_code")
+        return type(exit_code) is int and exit_code != 0
     if packet_type in (
         "exec_end",
         "apply_patch_end",
@@ -139,11 +151,15 @@ class ChatAcpTranslator:
         call_id = _call_id(placement)
         opening = _TOOL_STARTS.get(packet_type) or _PRE_STARTS.get(packet_type)
         if call_id not in self._open and opening is not None:
+            tool_type = (
+                packet.get("tool_type")
+                if packet_type == "tool_call_argument_delta"
+                else None
+            )
             kind, title = (
                 _CODE_ARGUMENTS
-                if packet_type == "tool_call_argument_delta"
-                and packet.get("tool_type") in CODE_ARGUMENT_TOOLS
-                else opening
+                if tool_type in CODE_ARGUMENT_TOOLS
+                else _ARGUMENT_STARTS.get(str(tool_type), opening)
             )
             self._open[call_id] = False
             yield {

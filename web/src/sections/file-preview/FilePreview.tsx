@@ -1,48 +1,44 @@
 "use client";
 
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { SWRConfig } from "swr";
 import { useTranslations } from "next-intl";
-import { CopyButton, OnyxLoader, Text } from "@opal/components";
+import { Button, CopyButton, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
+import { SvgCode, SvgEye } from "@opal/icons";
+import type { RichStr } from "@opal/types";
 import type { ChatFilePreviewState } from "@/lib/filePreview/hooks";
+import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
 import FloatingFooter from "@/sections/file-preview/FloatingFooter";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
 import { PreviewUnavailable } from "@/sections/file-preview/PreviewUnavailable";
-import {
-  CodeFilePreview,
-  MAX_HIGHLIGHTED_CHARACTERS,
-} from "@/sections/file-preview/CodeFilePreview";
+import { FilePreviewLoading } from "@/sections/file-preview/FilePreviewLoading";
+import { CodeFilePreview } from "@/sections/file-preview/CodeFilePreview";
 import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
 import { SpreadsheetPreview } from "@/sections/file-preview/SpreadsheetPreview";
-import { DocxPreview } from "@/sections/file-preview/DocxPreview";
-import { PptxPreview } from "@/sections/file-preview/PptxPreview";
 import { ImagePreview } from "@/sections/file-preview/ImagePreview";
 
-// A fast load shows nothing; a slower one shows the loader
-const LOADER_DELAY_MS = 300;
+// An HTML preview is a static page: its inline styles and its data or blob
+// images, fonts and media. No script runs and nothing loads from the network,
+// so a page cannot send its contents to another site. Without scripts the
+// sandbox also refuses a meta refresh, the one way a static page navigates
+// itself without a click.
+const HTML_PREVIEW_POLICY =
+  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'";
 
-function Loading() {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(true), LOADER_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
-  return <Section>{visible && <OnyxLoader size={32} />}</Section>;
-}
+// A fixed prologue, so no text in the file can move the policy: before any
+// of the file's content, the parser puts the meta in the document's head.
+// Its own doctype keeps the page out of quirks mode; a later doctype in the
+// file is ignored.
+const HTML_PREVIEW_PROLOGUE = `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_POLICY}">`;
+
+const MAX_RENDERED_MARKDOWN_CHARACTERS = 200_000;
 
 // PDF.js loads only when a PDF opens
 const PdfViewer = dynamic(() => import("@/sections/file-preview/PdfViewer"), {
   ssr: false,
-  loading: Loading,
+  loading: () => <FilePreviewLoading />,
 });
 
 /**
@@ -57,32 +53,41 @@ export function FilePreviewScope({ children }: { children: ReactNode }) {
 interface FilePreviewBodyProps {
   preview: ChatFilePreviewState;
   fileName: string;
-  // Copy, download and the counts over the content's bottom. A host with its
-  // own download, as the chat's right panel in its URL bar, leaves them out.
-  actions: boolean;
 }
 
 /**
  * A chat file's preview, below a header that the host draws: the content for
- * its format, with copy and download actions over its bottom when the host
- * asks for them. The chat's right panel and the preview modal both show
- * files through it. A file that does not load or render shows one card with
- * its download instead.
+ * its format, with its actions over its bottom or in a slot the host gives
+ * (`PreviewActionsSlotContext`). Markdown, CSV, HTML and SVG
+ * show rendered, with a toggle to their source. The chat's right panel and
+ * the preview modal both show files through it. A file that does not load or
+ * render shows one card with its download instead.
  */
 export const FilePreviewBody = memo(function FilePreviewBody({
   preview,
   fileName,
-  actions,
 }: FilePreviewBodyProps) {
   const t = useTranslations("chat.filePreview");
   const { data, error, isLoading, retry } = preview;
   const [renderFailed, setRenderFailed] = useState(false);
+  const [showSource, setShowSource] = useState(false);
   const failRender = useCallback(() => setRenderFailed(true), []);
 
   let content: ReactNode;
   let footer: ReactNode = null;
   if (isLoading || (!data && !error)) {
-    content = <Loading />;
+    // The server converts a Word or PowerPoint file on its first preview,
+    // which can take much longer than a download
+    content = (
+      <FilePreviewLoading
+        status={
+          resolveFilePreviewFormat(fileName, "application/octet-stream")
+            .kind === "office"
+            ? t("preparing.status")
+            : undefined
+        }
+      />
+    );
   } else if (!data) {
     content = (
       <PreviewUnavailable
@@ -91,6 +96,15 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         title={t("error.title")}
         description={t("error.description")}
         onRetry={retry}
+      />
+    );
+  } else if (data.kind === "unavailable") {
+    content = (
+      <PreviewUnavailable
+        fileName={data.name}
+        fileUrl={preview.url}
+        title={t("unavailable.title")}
+        description={t("unavailable.description")}
       />
     );
   } else if (renderFailed) {
@@ -106,10 +120,24 @@ export const FilePreviewBody = memo(function FilePreviewBody({
     const download = (
       <DownloadButton fileUrl={preview.url} fileName={data.name} />
     );
-    const textActions = (text: string) => (
+    const switchLabel = t(
+      showSource ? "previewButton.tooltip" : "sourceButton.tooltip"
+    );
+    const textActions = (text: string, rendered = false) => (
       <Section flexDirection="row" width="fit" gap={0}>
+        {rendered && (
+          // Names the view it switches to: the source, or back to the preview
+          <Button
+            icon={showSource ? SvgEye : SvgCode}
+            prominence="tertiary"
+            size="md"
+            tooltip={switchLabel}
+            aria-label={switchLabel}
+            onClick={() => setShowSource((value) => !value)}
+          />
+        )}
         <CopyButton
-          size="sm"
+          size="md"
           tooltip={t("copyButton.tooltip")}
           aria-label={t("copyButton.tooltip")}
           getCopyText={() => text}
@@ -118,40 +146,71 @@ export const FilePreviewBody = memo(function FilePreviewBody({
       </Section>
     );
     switch (data.kind) {
-      case "code":
-        content = <CodeFilePreview text={data.text} language={data.language} />;
-        footer = (
-          <FloatingFooter
-            codeBackground
-            left={
-              <Text as="p" font="main-ui-body" color="text-03">
-                {t("lineCount.label", { count: data.lineCount })}
-              </Text>
-            }
-            right={textActions(data.text)}
-          />
-        );
+      case "code": {
+        const actions = textActions(data.text, data.render !== undefined);
+        if (data.render === "svg" && !showSource) {
+          content = (
+            <ImagePreview
+              src={svgDataUrl(data.text)}
+              fileName={data.name}
+              actions={actions}
+              // A drawing the browser cannot render still shows its source
+              onError={() => setShowSource(true)}
+            />
+          );
+        } else if (data.render === "html" && !showSource) {
+          // An empty sandbox: an opaque origin, no scripts, no forms, popups
+          // or navigation of the chat page
+          content = (
+            <iframe
+              title={data.name}
+              srcDoc={HTML_PREVIEW_PROLOGUE + data.text}
+              sandbox=""
+              referrerPolicy="no-referrer"
+              className="h-full w-full border-0 bg-background-neutral-00"
+            />
+          );
+          footer = <FloatingFooter right={actions} />;
+        } else {
+          content = (
+            <CodeFilePreview text={data.text} language={data.language} />
+          );
+          footer = (
+            <FloatingFooter
+              codeBackground={data.language !== "plaintext"}
+              left={
+                <Text as="p" font="main-ui-body" color="text-03">
+                  {t("lineCount.label", { count: data.lineCount })}
+                </Text>
+              }
+              right={actions}
+            />
+          );
+        }
         break;
+      }
       case "markdown": {
         // Long markdown shows as source, which renders in linear time
-        const source = data.text.length > MAX_HIGHLIGHTED_CHARACTERS;
+        const tooLong = data.text.length > MAX_RENDERED_MARKDOWN_CHARACTERS;
+        const source = tooLong || showSource;
         content = source ? (
           <CodeFilePreview text={data.text} language="plaintext" />
         ) : (
           <MarkdownFilePreview text={data.text} />
         );
-        footer = (
-          <FloatingFooter
-            codeBackground={source}
-            right={textActions(data.text)}
-          />
-        );
+        footer = <FloatingFooter right={textActions(data.text, !tooLong)} />;
         break;
       }
-      case "csv":
-        content = <SpreadsheetPreview sheets={data.sheets} />;
-        footer = <FloatingFooter right={textActions(data.sheets[0].csv)} />;
+      case "csv": {
+        const csv = data.sheets[0].csv;
+        content = showSource ? (
+          <CodeFilePreview text={csv} language="plaintext" />
+        ) : (
+          <SpreadsheetPreview sheets={data.sheets} />
+        );
+        footer = <FloatingFooter right={textActions(csv, true)} />;
         break;
+      }
       case "spreadsheet":
         content = <SpreadsheetPreview sheets={data.sheets} />;
         footer = <FloatingFooter right={download} />;
@@ -160,25 +219,12 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         content = <PdfViewer blob={data.blob} onError={failRender} />;
         footer = <FloatingFooter right={download} />;
         break;
-      case "docx":
-        content = (
-          <DocxPreview
-            bytes={data.bytes}
-            actions={actions ? { download, textActions } : undefined}
-            onError={failRender}
-          />
-        );
-        break;
-      case "pptx":
-        content = <PptxPreview bytes={data.bytes} onError={failRender} />;
-        footer = <FloatingFooter right={download} />;
-        break;
       case "image":
         content = (
           <ImagePreview
             src={preview.url}
             fileName={data.name}
-            actions={actions ? download : undefined}
+            actions={download}
             onError={failRender}
           />
         );
@@ -216,7 +262,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
       className="relative isolate min-h-0 flex-1 overflow-hidden"
     >
       {content}
-      {actions && footer}
+      {footer}
     </Section>
   );
 });

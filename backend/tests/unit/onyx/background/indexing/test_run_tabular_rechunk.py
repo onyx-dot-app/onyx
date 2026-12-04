@@ -203,6 +203,7 @@ def _lock_against(live: list[DbDocument], live_index: str = "idx-a") -> None:
     module = "onyx.background.indexing.run_tabular_rechunk"
     with (
         patch(f"{module}.DocumentIndexingBatchAdapter.lock_context", lock),
+        patch(f"{module}.get_session_with_current_tenant", return_value=MagicMock()),
         patch(f"{module}.get_documents_by_ids", return_value=live),
         patch(
             f"{module}.get_current_search_settings",

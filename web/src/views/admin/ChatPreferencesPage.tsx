@@ -26,14 +26,13 @@ import {
 } from "@opal/layouts";
 import { useSettings } from "@/lib/settings/hooks";
 import useCCPairs from "@/hooks/useCCPairs";
-import { Settings, toSettings } from "@/lib/settings/types";
+import type { Settings } from "@/lib/settings/types";
 import { LanguageSelect } from "@/lib/app/components";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import {
   SEARCH_TOOL_ID,
   IMAGE_GENERATION_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
-  PYTHON_TOOL_ID,
   OPEN_URL_TOOL_ID,
 } from "@/lib/tools/constants";
 import {
@@ -297,9 +296,6 @@ export default function ChatPreferencesPage() {
   const openURLTool = availableTools.find(
     (t) => t.in_code_tool_id === OPEN_URL_TOOL_ID
   );
-  const codeInterpreterTool = availableTools.find(
-    (t) => t.in_code_tool_id === PYTHON_TOOL_ID
-  );
 
   // Connectors
   const { ccPairs } = useCCPairs();
@@ -329,19 +325,13 @@ export default function ChatPreferencesPage() {
 
   const saveSettings = useCallback(
     async (updates: Partial<Settings>) => {
-      const currentSettings = settings;
-      if (!currentSettings) return;
-
-      const newSettings: Settings = {
-        ...toSettings(currentSettings),
-        ...updates,
-      };
-
+      // Only the changed fields: the server keeps the rest, so overlapping
+      // saves do not write back each other's old values
       try {
         const response = await fetch("/api/admin/settings", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(newSettings),
+          body: JSON.stringify(updates),
         });
 
         if (!response.ok) {
@@ -356,7 +346,7 @@ export default function ChatPreferencesPage() {
         toast.error(t("toasts.settingsUpdateFailed"));
       }
     },
-    [settings, navigation, t]
+    [navigation, t]
   );
 
   return (
@@ -408,6 +398,18 @@ export default function ChatPreferencesPage() {
                   checked={s.deep_research_enabled ?? true}
                   onCheckedChange={(checked) => {
                     void saveSettings({ deep_research_enabled: checked });
+                  }}
+                />
+              </InputHorizontal>
+              <InputHorizontal
+                title={t("browser.title")}
+                description={t("browser.description")}
+                withLabel
+              >
+                <InputSwitch
+                  checked={s.browser_enabled ?? true}
+                  onCheckedChange={(checked) => {
+                    void saveSettings({ browser_enabled: checked });
                   }}
                 />
               </InputHorizontal>
@@ -677,27 +679,6 @@ export default function ChatPreferencesPage() {
                             onCheckedChange={(checked) =>
                               openURLTool &&
                               void toggleTool(openURLTool.id, checked)
-                            }
-                          />
-                        </InputHorizontal>
-                      </Card>
-
-                      <Card border="solid" rounding={4}>
-                        <InputHorizontal
-                          title={t("tools.codeInterpreter.title")}
-                          description={t("tools.codeInterpreter.description")}
-                          disabled={!codeInterpreterTool}
-                          withLabel
-                        >
-                          <InputSwitch
-                            checked={
-                              codeInterpreterTool
-                                ? isToolEnabled(codeInterpreterTool.id)
-                                : false
-                            }
-                            onCheckedChange={(checked) =>
-                              codeInterpreterTool &&
-                              void toggleTool(codeInterpreterTool.id, checked)
                             }
                           />
                         </InputHorizontal>

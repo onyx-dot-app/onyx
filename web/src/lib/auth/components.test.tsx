@@ -16,6 +16,16 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: jest.fn(), refresh: jest.fn() }),
 }));
 
+const mockLoad = jest.fn();
+jest.mock("@opal/navigation", () => {
+  const actual =
+    jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation");
+  return {
+    ...actual,
+    useNavigation: () => ({ ...actual.useNavigation(), load: mockLoad }),
+  };
+});
+
 jest.mock("@opal/layouts/toast/store", () => ({
   toast: { error: jest.fn(), success: jest.fn() },
 }));
@@ -90,6 +100,7 @@ describe("Email/Password Login Workflow", () => {
     const body = fetchSpy.mock.calls[0][1].body;
     expect(body.toString()).toContain("username=test%40example.com");
     expect(body.toString()).toContain("password=password123");
+    await waitFor(() => expect(mockLoad).toHaveBeenCalledWith("/app"));
   });
 
   test("submits with a password that would fail signup constraints", async () => {
@@ -118,6 +129,7 @@ describe("Email/Password Login Workflow", () => {
         expect.anything()
       );
     });
+    await waitFor(() => expect(mockLoad).toHaveBeenCalledWith("/app"));
   });
 
   test("shows error toast when login fails", async () => {
@@ -196,6 +208,9 @@ describe("Email/Password Signup Workflow", () => {
         expect.objectContaining({ method: "POST" })
       );
     });
+    await waitFor(() =>
+      expect(mockLoad).toHaveBeenCalledWith("/app?new_team=true")
+    );
   });
 
   test("rejects a password that fails signup constraints", async () => {

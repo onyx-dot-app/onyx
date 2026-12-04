@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Annotated, NamedTuple
 from uuid import UUID
 
@@ -17,22 +17,29 @@ from onyx.db.plugin import (
     ORGANIZATION_LIBRARY_ID,
     check_sharing_allowed,
     find_upload_target,
-    free_plugin_name,
     get_organization_library_default,
     get_plugin_current_version_id,
     get_plugin_version,
     get_stored_version_content,
     get_user_uploads_id,
+    get_versions_manifests,
     get_versions_needs,
     list_plugin_versions,
     lock_plugin,
     next_version_number,
+    plugin_name_taken,
+    refuse_if_synced,
     set_marketplace_default__no_commit,
+    unchanged_current_version,
     version_is_skill,
 )
-from onyx.db.plugin_access import affected_user_ids_for_plugins, get_version_user_runs
+from onyx.db.plugin_access import (
+    get_version_user_runs,
+    get_versions_user_runs,
+)
 from onyx.db.skill import (
     SkillSharingChange,
+    StoredSkill,
     add_uploaded_plugin_version__no_commit,
     approve_skill_review__no_commit,
     bulk_share_skills__no_commit,
@@ -42,12 +49,11 @@ from onyx.db.skill import (
     create_uploaded_plugin__no_commit,
     delete_skill_for_user__no_commit,
     deny_skill_review__no_commit,
-    enable_new_skill_if_name_available__no_commit,
+    enable_new_skill__no_commit,
     ensure_can_edit_org_visibility,
     fetch_editable_skill,
     fetch_new_skill_owner,
     fetch_skill,
-    is_published,
     list_chat_skills,
     list_review_requests,
     list_skills,
@@ -58,7 +64,6 @@ from onyx.db.skill import (
     set_skill_enabled_for_user,
     share_skill__no_commit,
     skill_enabled_for_user,
-    skill_name_conflicts,
     transfer_skill_ownership,
 )
 from onyx.db.skill_limit import lock_user_skill_preferences, users_past_write_limit
@@ -73,8 +78,7 @@ from onyx.integrations.plugin_needs import (
     needs_of_versions,
     turn_on_needed_integrations__no_commit,
 )
-from onyx.integrations.service import reload_craft_sessions
-from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
+from onyx.microvm.availability import sandbox_tools_available
 from onyx.server.features.skill.models import (
     GitHubImportedSkill,
     GitHubSkillNotImported,
@@ -119,6 +123,7 @@ from onyx.skills.bundle import (
     bundle_files_from_manifest,
     check_skill_md_size,
     compute_bundle_manifest,
+    compute_bundle_sha256,
     inspect_custom_bundle,
     normalize_custom_bundle,
     open_bundle_zip,
@@ -149,14 +154,10 @@ from onyx.skills.models import (
     PluginManifest,
     SkillBundleFile,
 )
+from onyx.skills.naming import name_error
 from onyx.skills.plugin_bundle import read_plugin_bundle
-from onyx.skills.push import (
-    commit_push_state,
-    push_skill_to_affected_sandboxes,
-    push_skills_and_commit,
-)
 
-user_router = APIRouter(prefix="/skills")
+plugin_router = APIRouter(prefix="/plugins")
 
 _BUNDLE_CLEANUP = "skill bundle cleanup"
 
@@ -184,12 +185,11 @@ def _import_skill_bundles(
     user: User,
     db_session: Session,
 ) -> GitHubSkillsImportResponse:
-    """Store each bundle and create its skill in its own savepoint, commit once,
-    then push to the affected sandboxes. A rejected skill drops its blob and
-    lands in not_imported; a failed commit drops every blob."""
+    """Store each bundle and create its skill in its own savepoint, then
+    commit once. A rejected skill drops its blob and lands in not_imported; a
+    failed commit drops every blob."""
     file_store = get_default_file_store()
-    created: list[tuple[Plugin, bool]] = []
-    affected: set[UUID] = set()
+    created: list[Plugin] = []
     bundle_file_ids: list[str] = []
     try:
         for source in sources:
@@ -204,7 +204,7 @@ def _import_skill_bundles(
                 continue
             bundle_file_ids.append(ingested.bundle_file_id)
             try:
-                skill, enabled, item_affected = create_skill_from_bundle__no_commit(
+                skill = create_skill_from_bundle__no_commit(
                     ingested, change, auto_enable, user, db_session
                 )
             except OnyxError as exc:
@@ -215,45 +215,29 @@ def _import_skill_bundles(
                     )
                 )
                 continue
-            created.append((skill, enabled))
-            affected |= item_affected
+            created.append(skill)
         db_session.commit()
     except Exception:
         # Nothing references the stored blobs once the import fails.
         for file_id in bundle_file_ids:
             delete_bundle_blob(file_store, file_id)
         raise
-    push_skills_and_commit(affected, db_session)
-    return _import_response(created, not_imported, auto_enable, user, db_session)
-
-
-def _import_response(
-    created: list[tuple[Plugin, bool]],
-    not_imported: list[GitHubSkillNotImported],
-    auto_enable: bool,
-    user: User,
-    db_session: Session,
-) -> GitHubSkillsImportResponse:
-    imported: list[GitHubImportedSkill] = []
-    for skill, enabled in created:
-        response = skill_response_for_user(
-            skill, user, db_session, include_share_details=True
-        )
-        imported.append(
+    return GitHubSkillsImportResponse(
+        imported=[
             GitHubImportedSkill(
-                skill=response,
-                disabled_reason=(
-                    f"Another skill named “{response.name}” is already enabled."
-                    if auto_enable and not enabled
-                    else None
-                ),
+                skill=skill_response_for_user(
+                    skill, user, db_session, include_share_details=True
+                )
             )
-        )
-    return GitHubSkillsImportResponse(imported=imported, not_imported=not_imported)
+            for skill in created
+        ],
+        not_imported=not_imported,
+    )
 
 
 def _skill_name(skill: Plugin, db_session: Session) -> str:
-    """A skill name never changes, so the current version holds it."""
+    """The name in the current version's SKILL.md. A rename changes only
+    ``Plugin.name``, so a renamed skill keeps its former name here."""
     name = get_stored_version_content(skill.current_version_id, db_session).name
     if name is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
@@ -349,12 +333,10 @@ def _replace_skill_bundle_from_editor(
         delete_bundle_blob(file_store, ingested.bundle_file_id)
         return _editable_skill_response(skill, user, db_session, base_version_id)
     db_session.expire(skill)
-    push_skill_to_affected_sandboxes(skill, db_session)
-    commit_push_state(db_session)
     return _editable_skill_response(skill, user, db_session, created_version_id)
 
 
-@user_router.get("")
+@plugin_router.get("")
 def list_skills_for_current_user(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
@@ -363,17 +345,17 @@ def list_skills_for_current_user(
     return skills_list_response_for_user(rows, user, db_session)
 
 
-@user_router.get("/chat")
+@plugin_router.get("/chat-skills")
 def list_chat_skills_for_current_user(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[ChatSkill]:
     """The skills that the user's chat agents get, for the `@` picker. Built-ins
     are in it when the deployment has chat VMs."""
-    return list_chat_skills(db_session, user, built_ins=HARNESS_SANDBOX_ENABLED)
+    return list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available())
 
 
-@user_router.post("/bulk")
+@plugin_router.post("/bulk")
 def bulk_update_skills(
     request: Annotated[
         SkillBulkShareRequest | SkillBulkActionRequest,
@@ -384,9 +366,7 @@ def bulk_update_skills(
 ) -> SkillBulkResponse:
     succeeded: list[UUID] = []
     failed: list[SkillBulkFailure] = []
-    affected: set[UUID] = set()
     deleted_file_ids: list[str] = []
-    integrations_changed = False
     if isinstance(request, SkillBulkShareRequest):
         shared = bulk_share_skills__no_commit(
             request.skill_ids, request.sharing.to_change(), user, db_session
@@ -396,71 +376,64 @@ def bulk_update_skills(
             SkillBulkFailure(skill_id=skill_id, detail=detail)
             for skill_id, detail in shared.failed
         ]
-        affected = shared.affected_user_ids
     else:
         for skill_id in sorted(set(request.skill_ids)):
             try:
                 with db_session.begin_nested():
-                    item_affected, item_file_ids = bulk_update_skill__no_commit(
+                    item_file_ids = bulk_update_skill__no_commit(
                         skill_id, request.action, user, db_session
-                    )
-                    turned_on = (
-                        request.action == "enable"
-                        and _turn_on_needs__no_commit(skill_id, user, db_session)
                     )
             except OnyxError as exc:
                 failed.append(SkillBulkFailure(skill_id=skill_id, detail=exc.detail))
                 continue
             succeeded.append(skill_id)
-            affected |= item_affected
             deleted_file_ids.extend(item_file_ids)
-            integrations_changed |= turned_on
+        if request.action == "enable":
+            _turn_on_needs__no_commit(succeeded, user, db_session)
     db_session.commit()
-    push_skills_and_commit(affected, db_session)
-    if integrations_changed:
-        reload_craft_sessions({user.id}, db_session)
     delete_files_best_effort(deleted_file_ids, context=_BUNDLE_CLEANUP)
     return SkillBulkResponse(succeeded=succeeded, failed=failed)
 
 
-@user_router.put("/{skill_id}/enabled")
+@plugin_router.put("/{plugin_id}/enabled")
 def set_skill_enabled_for_current_user(
-    skill_id: UUID,
+    plugin_id: UUID,
     request: SkillEnableRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
     skill = set_skill_enabled_for_user(
-        skill_id=skill_id,
+        skill_id=plugin_id,
         enabled=request.enabled,
-        replace_conflict=request.replace_conflict,
         user=user,
         db_session=db_session,
     )
-    integrations_changed = request.enabled and _turn_on_needs__no_commit(
-        skill.id, user, db_session
-    )
+    if request.enabled:
+        _turn_on_needs__no_commit([skill.id], user, db_session)
     db_session.commit()
-    push_skills_and_commit({user.id}, db_session)
-    if integrations_changed:
-        reload_craft_sessions({user.id}, db_session)
     return skill_response_for_user(
         skill, user, db_session, include_plugin_detail=isinstance(skill, Plugin)
     )
 
 
-def _turn_on_needs__no_commit(skill_id: UUID, user: User, db_session: Session) -> bool:
-    version_id = get_version_user_runs(skill_id, user.id, db_session)
-    if version_id is None:
-        return False
+def _turn_on_needs__no_commit(
+    skill_ids: Iterable[UUID], user: User, db_session: Session
+) -> bool:
+    """Turn on the connected integrations that the plugin versions the user
+    runs need."""
+    version_ids = get_versions_user_runs(skill_ids, user.id, db_session)
     return turn_on_needed_integrations__no_commit(
         user,
-        get_versions_needs([version_id], db_session).get(version_id, []),
+        [
+            need
+            for needs in get_versions_needs(version_ids, db_session).values()
+            for need in needs
+        ],
         db_session,
     )
 
 
-@user_router.get("/review-requests")
+@plugin_router.get("/review-requests")
 def list_skill_review_requests(
     _: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
     db_session: Session = Depends(get_session),
@@ -471,7 +444,7 @@ def list_skill_review_requests(
     ]
 
 
-@user_router.get("/organization-library/default-access")
+@plugin_router.get("/organization-library/default-access")
 def get_organization_library_default_access(
     _: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
     db_session: Session = Depends(get_session),
@@ -481,23 +454,22 @@ def get_organization_library_default_access(
     )
 
 
-@user_router.put("/organization-library/default-access")
+@plugin_router.put("/organization-library/default-access")
 def set_organization_library_default_access(
     request: OrganizationLibraryDefaultAccess,
     _: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
     db_session: Session = Depends(get_session),
 ) -> OrganizationLibraryDefaultAccess:
-    affected = set_marketplace_default__no_commit(
+    set_marketplace_default__no_commit(
         ORGANIZATION_LIBRARY_ID, request.installation_policy, db_session
     )
     db_session.commit()
-    push_skills_and_commit(affected, db_session)
     return OrganizationLibraryDefaultAccess(
         installation_policy=request.installation_policy
     )
 
 
-@user_router.get("/users-over-limit")
+@plugin_router.get("/users-over-limit")
 def list_users_over_skill_limit(
     _: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
     db_session: Session = Depends(get_session),
@@ -511,42 +483,38 @@ def list_users_over_skill_limit(
     )
 
 
-@user_router.get("/{skill_id}")
+@plugin_router.get("/{plugin_id}")
 def fetch_skill_for_current_user(
-    skill_id: UUID,
+    plugin_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
-    skill = fetch_skill(skill_id, user=user, db_session=db_session)
-    if skill is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    skill = _visible_skill(plugin_id, user, db_session)
     return skill_response_for_user(
         skill, user, db_session, include_plugin_detail=isinstance(skill, Plugin)
     )
 
 
-@user_router.get("/{skill_id}/preview")
+@plugin_router.get("/{plugin_id}/preview")
 def preview_skill_for_current_user(
-    skill_id: UUID,
+    plugin_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillPreviewResponse:
-    skill = fetch_skill(skill_id, user=user, db_session=db_session)
-    if skill is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    skill = _visible_skill(plugin_id, user, db_session)
     return skill_preview_response(skill, user, db_session)
 
 
-@user_router.get("/{skill_id}/plugin-skill")
+@plugin_router.get("/{plugin_id}/skill")
 def read_plugin_skill_for_current_user(
-    skill_id: UUID,
+    plugin_id: UUID,
     path: str,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> PluginSkillInstructions:
     """The SKILL.md instructions of one skill in the plugin version the user
     runs."""
-    skill = fetch_skill(skill_id, user=user, db_session=db_session)
+    skill = fetch_skill(plugin_id, user=user, db_session=db_session)
     if not isinstance(skill, Plugin):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
     version_id = get_version_user_runs(skill.id, user.id, db_session)
@@ -561,7 +529,7 @@ def read_plugin_skill_for_current_user(
     )
 
 
-@user_router.post("/custom")
+@plugin_router.post("/skill-bundle")
 def create_custom_skill(
     bundle: UploadFile = File(...),
     auto_enable: Annotated[bool, Form()] = True,
@@ -574,19 +542,10 @@ def create_custom_skill(
         bundle.filename,
         file_store,
     ) as ingested:
-        skill, _ = create_custom_skill__no_commit(ingested, user, db_session)
-        if auto_enable and not enable_new_skill_if_name_available__no_commit(
-            skill, user.id, db_session
-        ):
-            raise OnyxError(
-                OnyxErrorCode.SKILL_NAME_CONFLICT,
-                f"A skill named '{ingested.canonical_name}' is already enabled.",
-            )
+        skill = create_custom_skill__no_commit(ingested, user, db_session)
+        if auto_enable:
+            enable_new_skill__no_commit(skill.id, user.id, db_session)
         db_session.commit()
-
-    if auto_enable:
-        push_skill_to_affected_sandboxes(skill, db_session)
-        commit_push_state(db_session)
 
     return skill_response_for_user(
         skill,
@@ -596,7 +555,7 @@ def create_custom_skill(
     )
 
 
-@user_router.post("/custom/batch")
+@plugin_router.post("/skill-bundles")
 def create_custom_skills_batch(
     bundles: Annotated[list[UploadFile], File()],
     auto_enable: Annotated[bool, Form()] = True,
@@ -638,11 +597,57 @@ def _read_plugin_upload(upload: UploadFile) -> PluginBundle:
     return read_plugin_bundle(read_bundle_file(upload.file, filename=upload.filename))
 
 
+def _bound_upload_target(
+    plugin_id: UUID, name: str, user: User, db_session: Session
+) -> Plugin:
+    plugin = fetch_editable_skill(
+        plugin_id, user=user, db_session=db_session, any_plugin=True
+    )
+    if plugin is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Plugin not found.")
+    refuse_if_synced(plugin)
+    # Save as new and ownership transfer rename the plugin, not its plugin.json.
+    version_id = plugin.current_version_id
+    manifest = (
+        get_versions_manifests([version_id], db_session).get(version_id)
+        if version_id is not None
+        else None
+    )
+    if name not in {plugin.name, manifest.name if manifest is not None else None}:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"This file holds the plugin {name}, not {plugin.name}. "
+            f"Upload a file of {plugin.name}.",
+        )
+    return plugin
+
+
+def _requested_name(name: str | None) -> str | None:
+    if name is None:
+        return None
+    if (error := name_error(name, f"name '{name}'")) is not None:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, error)
+    return name
+
+
 def _upload_target(
-    bundle: PluginBundle, save_as_new: bool, user: User, db_session: Session
+    bundle: PluginBundle,
+    save_as_new: bool,
+    plugin_id: UUID | None,
+    new_name: str | None,
+    user: User,
+    db_session: Session,
 ) -> PluginUploadTarget:
+    """``plugin_id`` binds the upload to that plugin: a new version of it.
+    Without it, the manifest name picks the plugin (``find_upload_target``).
+    ``new_name`` names a new plugin. A new version keeps the plugin name."""
     name = bundle.manifest.name
-    target = None if save_as_new else find_upload_target(name, user.id, db_session)
+    if save_as_new:
+        target = None
+    elif plugin_id is not None:
+        target = _bound_upload_target(plugin_id, name, user, db_session)
+    else:
+        target = find_upload_target(name, user, db_session)
     if target is not None:
         return PluginUploadTarget(
             kind="new_version",
@@ -650,38 +655,47 @@ def _upload_target(
             plugin_name=target.name,
             version_number=next_version_number(target.id, db_session),
         )
+    name = new_name or bundle.manifest.name
     uploads_id = get_user_uploads_id(user.id, db_session)
     return PluginUploadTarget(
         kind="new_plugin",
         plugin_id=None,
-        plugin_name=(
-            free_plugin_name(uploads_id, name, db_session)
-            if uploads_id is not None
-            else name
-        ),
+        plugin_name=name,
         version_number=1,
+        name_taken=uploads_id is not None
+        and plugin_name_taken(uploads_id, name, db_session),
     )
 
 
-@user_router.post("/plugins/inspect")
+@plugin_router.post("/upload/inspect")
 def inspect_plugin_upload(
     bundle: UploadFile = File(...),
     save_as_new: Annotated[bool, Form()] = False,
+    plugin_id: Annotated[UUID | None, Form()] = None,
+    name: Annotated[str | None, Form()] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> PluginUploadPreview:
+    new_name = _requested_name(name)
     plugin_bundle = _read_plugin_upload(bundle)
-    target = _upload_target(plugin_bundle, save_as_new, user, db_session)
-    name_conflicts = (
-        []
-        if target.plugin_id is not None
-        else skill_name_conflicts(
-            [skill.content.name for skill in plugin_bundle.skills],
-            None,
-            user,
+    target = _upload_target(
+        plugin_bundle, save_as_new, plugin_id, new_name, user, db_session
+    )
+    current_version = (
+        unchanged_current_version(
+            target.plugin_id,
+            compute_bundle_manifest(plugin_bundle.content),
+            compute_bundle_sha256(plugin_bundle.content),
+            [skill.content.path for skill in plugin_bundle.skills],
             db_session,
         )
+        if target.plugin_id is not None
+        else None
     )
+    if current_version is not None:
+        target = target.model_copy(
+            update={"version_number": current_version.version_number}
+        )
     return PluginUploadPreview(
         manifest=plugin_bundle.manifest,
         skills=[
@@ -699,29 +713,33 @@ def inspect_plugin_upload(
         will_enable=(
             skill_enabled_for_user(target.plugin_id, user, db_session)
             if target.plugin_id is not None
-            else not name_conflicts
+            else True
         ),
-        name_conflicts=name_conflicts,
+        unchanged=current_version is not None,
     )
 
 
-@user_router.post("/plugins")
+@plugin_router.post("/upload")
 def save_plugin_upload(
     bundle: UploadFile = File(...),
     save_as_new: Annotated[bool, Form()] = False,
     auto_enable: Annotated[bool, Form()] = True,
+    plugin_id: Annotated[UUID | None, Form()] = None,
+    name: Annotated[str | None, Form()] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> PluginUploadResponse:
+    new_name = _requested_name(name)
     plugin_bundle = _read_plugin_upload(bundle)
     file_store = get_default_file_store()
     added = True
-    name_conflicts: list[str] = []
     with stored_plugin_bundle(plugin_bundle, file_store) as content:
         # Two uploads of one new name at the same time make one plugin with
         # two versions: the second one finds the first under the lock.
         lock_user_skill_preferences(user.id, db_session)
-        target = _upload_target(plugin_bundle, save_as_new, user, db_session)
+        target = _upload_target(
+            plugin_bundle, save_as_new, plugin_id, new_name, user, db_session
+        )
         if target.plugin_id is not None:
             plugin, version, added = add_uploaded_plugin_version__no_commit(
                 target.plugin_id, content, user, db_session
@@ -731,34 +749,17 @@ def save_plugin_upload(
             )
             enabled = skill_enabled_for_user(plugin.id, user, db_session)
         else:
-            plugin, enabled = create_uploaded_plugin__no_commit(
-                content, auto_enable, user, db_session
+            plugin = create_uploaded_plugin__no_commit(
+                content, auto_enable, user, db_session, target.plugin_name
             )
-            target = target.model_copy(update={"plugin_name": plugin.name})
-            if auto_enable and not enabled:
-                name_conflicts = skill_name_conflicts(
-                    [skill.content.name for skill in plugin_bundle.skills],
-                    plugin.id,
-                    user,
-                    db_session,
-                )
-        integrations_changed = (
-            added
-            and enabled
-            and turn_on_needed_integrations__no_commit(
-                user, content.needs or [], db_session
-            )
-        )
+            enabled = auto_enable
+        if added and enabled:
+            _turn_on_needs__no_commit([plugin.id], user, db_session)
         db_session.commit()
     if not added:
         delete_bundle_blob(file_store, content.bundle_file_id)
 
     db_session.expire(plugin)
-    if added:
-        push_skill_to_affected_sandboxes(plugin, db_session)
-        commit_push_state(db_session)
-    if integrations_changed:
-        reload_craft_sessions({user.id}, db_session)
     return PluginUploadResponse(
         target=target,
         plugin=skill_response_for_user(
@@ -770,11 +771,10 @@ def save_plugin_upload(
         ),
         enabled=enabled,
         unchanged=not added,
-        name_conflicts=name_conflicts,
     )
 
 
-@user_router.post("/custom/editor")
+@plugin_router.post("/editor")
 def create_custom_skill_from_editor(
     name: Annotated[str, Form(min_length=1)],
     description: Annotated[str, Form(min_length=1)],
@@ -826,42 +826,31 @@ def create_custom_skill_from_editor(
         file_store,
         expected_name=canonical_name,
     ) as ingested:
-        skill, _ = create_custom_skill__no_commit(
+        skill = create_custom_skill__no_commit(
             ingested,
             user,
             db_session,
             change=share_request.to_change() if share_request is not None else None,
         )
-        if auto_enable and not enable_new_skill_if_name_available__no_commit(
-            skill, user.id, db_session
-        ):
-            raise OnyxError(
-                OnyxErrorCode.SKILL_NAME_CONFLICT,
-                f"A skill named '{ingested.canonical_name}' is already enabled.",
-            )
+        if auto_enable:
+            enable_new_skill__no_commit(skill.id, user.id, db_session)
         db_session.commit()
-
-    if auto_enable or share_request is not None:
-        push_skill_to_affected_sandboxes(skill, db_session)
-        commit_push_state(db_session)
 
     return _editable_skill_response(skill, user, db_session)
 
 
-@user_router.get("/custom/{skill_id}/edit")
+@plugin_router.get("/{plugin_id}/edit")
 def fetch_custom_skill_for_edit(
-    skill_id: UUID,
+    plugin_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillEditableDetailResponse:
-    skill = fetch_editable_skill(skill_id, user=user, db_session=db_session)
-    if skill is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    skill = _editable_skill(plugin_id, user, db_session)
 
     return _editable_skill_response(skill, user, db_session)
 
 
-@user_router.post("/custom/bundle/inspect")
+@plugin_router.post("/skill-bundle/inspect")
 def inspect_custom_skill_bundle_upload(
     upload: UploadFile = File(...),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),  # noqa: ARG001
@@ -895,38 +884,47 @@ def inspect_custom_skill_bundle_upload(
     )
 
 
-def _editable_skill(
-    skill_id: UUID,
-    user: User,
-    db_session: Session,
-    *,
-    lock_for_update: bool,
-    any_plugin: bool = False,
-) -> Plugin:
-    skill = fetch_editable_skill(
-        skill_id,
-        user=user,
-        db_session=db_session,
-        lock_for_update=lock_for_update,
-        any_plugin=any_plugin,
-    )
+def _visible_skill(skill_id: UUID, user: User, db_session: Session) -> StoredSkill:
+    skill = fetch_skill(skill_id, user=user, db_session=db_session)
     if skill is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
     return skill
 
 
-@user_router.get("/custom/{skill_id}/versions")
-def list_custom_skill_versions(
+def _editable_skill(
     skill_id: UUID,
+    user: User,
+    db_session: Session,
+    *,
+    lock_for_update: bool = False,
+    any_plugin: bool = False,
+) -> Plugin:
+    """``any_plugin`` as in ``fetch_editable_skill``. Without it, a plugin
+    synced from GitHub is refused with 400 instead of 404."""
+    skill = fetch_editable_skill(
+        skill_id,
+        user=user,
+        db_session=db_session,
+        lock_for_update=lock_for_update,
+        any_plugin=True,
+    )
+    if skill is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    if not any_plugin:
+        refuse_if_synced(skill)
+        if not version_is_skill(skill.current_version_id, db_session):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    return skill
+
+
+@plugin_router.get("/{plugin_id}/versions")
+def list_custom_skill_versions(
+    plugin_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[SkillVersionResponse]:
     """Every version, newest first."""
-    skill = fetch_editable_skill(
-        skill_id, user=user, db_session=db_session, any_plugin=True
-    )
-    if skill is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     return [
         SkillVersionResponse(
             id=version.id,
@@ -949,18 +947,14 @@ def list_custom_skill_versions(
     ]
 
 
-@user_router.get("/custom/{skill_id}/versions/{version_id}")
+@plugin_router.get("/{plugin_id}/versions/{version_id}")
 def preview_custom_skill_version(
-    skill_id: UUID,
+    plugin_id: UUID,
     version_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillVersionPreviewResponse:
-    skill = fetch_editable_skill(
-        skill_id, user=user, db_session=db_session, any_plugin=True
-    )
-    if skill is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     get_plugin_version(skill.id, version_id, db_session)
     if not version_is_skill(version_id, db_session):
         detail = plugin_version_detail(
@@ -985,9 +979,9 @@ def preview_custom_skill_version(
     )
 
 
-@user_router.post("/custom/{skill_id}/versions/{version_id}/restore")
+@plugin_router.post("/{plugin_id}/versions/{version_id}/restore")
 def restore_custom_skill_version(
-    skill_id: UUID,
+    plugin_id: UUID,
     version_id: UUID,
     request: SkillVersionRestoreRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
@@ -995,9 +989,7 @@ def restore_custom_skill_version(
 ) -> SkillEditableDetailResponse:
     """Copy an old version's files into a new version. Content equal to the
     current version adds no version."""
-    skill = _editable_skill(
-        skill_id, user, db_session, lock_for_update=False, any_plugin=True
-    )
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     get_plugin_version(skill.id, version_id, db_session)
     stored = get_stored_version_content(version_id, db_session)
     if not version_is_skill(version_id, db_session):
@@ -1035,14 +1027,12 @@ def _restore_plugin_version(
         delete_bundle_blob(file_store, content.bundle_file_id)
         return _editable_skill_response(plugin, user, db_session, base_version_id)
     db_session.expire(plugin)
-    push_skill_to_affected_sandboxes(plugin, db_session)
-    commit_push_state(db_session)
     return _editable_skill_response(plugin, user, db_session, created_version_id)
 
 
-@user_router.post("/custom/{skill_id}/publish")
+@plugin_router.post("/{plugin_id}/publish")
 def publish_current_user_skill(
-    skill_id: UUID,
+    plugin_id: UUID,
     request: SkillPublishRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
@@ -1051,58 +1041,54 @@ def publish_current_user_skill(
     as a publish update for a published one. The Publishing setting can make
     this a review request or refuse it."""
     skill = _editable_skill(
-        skill_id, user, db_session, lock_for_update=True, any_plugin=True
+        plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
-    affected = publish_skill__no_commit(
-        skill, request.base_version_id, user, db_session
-    )
+    publish_skill__no_commit(skill, request.base_version_id, user, db_session)
     db_session.commit()
     db_session.expire(skill)
-    push_skills_and_commit(affected, db_session)
     return skill_response_for_user(skill, user, db_session, include_share_details=True)
 
 
-@user_router.post("/custom/{skill_id}/versions/{version_id}/approve")
+@plugin_router.post("/{plugin_id}/versions/{version_id}/approve")
 def approve_skill_review(
-    skill_id: UUID,
+    plugin_id: UUID,
     version_id: UUID,
     user: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
     skill = _editable_skill(
-        skill_id, user, db_session, lock_for_update=True, any_plugin=True
+        plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
-    affected = approve_skill_review__no_commit(skill, version_id, db_session)
+    approve_skill_review__no_commit(skill, version_id, db_session)
     db_session.commit()
     db_session.expire(skill)
-    push_skills_and_commit(affected, db_session)
     return skill_response_for_user(skill, user, db_session, include_share_details=True)
 
 
-@user_router.post("/custom/{skill_id}/versions/{version_id}/deny")
+@plugin_router.post("/{plugin_id}/versions/{version_id}/deny")
 def deny_skill_review(
-    skill_id: UUID,
+    plugin_id: UUID,
     version_id: UUID,
     user: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
     skill = _editable_skill(
-        skill_id, user, db_session, lock_for_update=True, any_plugin=True
+        plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
     deny_skill_review__no_commit(skill, version_id, db_session)
     db_session.commit()
     return skill_response_for_user(skill, user, db_session, include_share_details=True)
 
 
-@user_router.put("/custom/{skill_id}/bundle")
+@plugin_router.put("/{plugin_id}/bundle")
 def replace_current_user_skill_bundle(
-    skill_id: UUID,
+    plugin_id: UUID,
     bundle: UploadFile = File(...),
     base_version_id: Annotated[UUID | None, Form()] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
-    skill = _editable_skill(skill_id, user, db_session, lock_for_update=False)
+    skill = _editable_skill(plugin_id, user, db_session)
 
     file_store = get_default_file_store()
     with ingested_skill_bundle(
@@ -1110,6 +1096,7 @@ def replace_current_user_skill_bundle(
         bundle.filename,
         file_store,
         expected_name=_skill_name(skill, db_session),
+        public_name=skill.name,
     ) as ingested:
         # An upload always adds a version, also for the same zip.
         replace_skill_bundle(
@@ -1123,8 +1110,6 @@ def replace_current_user_skill_bundle(
         db_session.commit()
 
     db_session.expire(skill)
-    push_skill_to_affected_sandboxes(skill, db_session)
-    commit_push_state(db_session)
     return skill_response_for_user(
         skill,
         user,
@@ -1133,15 +1118,15 @@ def replace_current_user_skill_bundle(
     )
 
 
-@user_router.post("/custom/{skill_id}/files")
+@plugin_router.post("/{plugin_id}/files")
 def upload_current_user_skill_files(
-    skill_id: UUID,
+    plugin_id: UUID,
     upload: UploadFile = File(...),
     base_version_id: Annotated[UUID | None, Form()] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillEditableDetailResponse:
-    skill = _editable_skill(skill_id, user, db_session, lock_for_update=False)
+    skill = _editable_skill(plugin_id, user, db_session)
 
     updated_bundle_bytes = update_custom_bundle_files(
         lambda: _bundle_to_edit(skill, user, db_session),
@@ -1153,15 +1138,15 @@ def upload_current_user_skill_files(
     )
 
 
-@user_router.delete("/custom/{skill_id}/files")
+@plugin_router.delete("/{plugin_id}/files")
 def remove_current_user_skill_file(
-    skill_id: UUID,
+    plugin_id: UUID,
     path: str,
     base_version_id: Annotated[UUID | None, Query()] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillEditableDetailResponse:
-    skill = _editable_skill(skill_id, user, db_session, lock_for_update=False)
+    skill = _editable_skill(plugin_id, user, db_session)
     if not path:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Skill file path cannot be empty")
 
@@ -1174,14 +1159,14 @@ def remove_current_user_skill_file(
     )
 
 
-@user_router.patch("/custom/{skill_id}")
+@plugin_router.patch("/{plugin_id}")
 def patch_current_user_skill(
-    skill_id: UUID,
+    plugin_id: UUID,
     patch_req: SkillPatchRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
-    skill = _editable_skill(skill_id, user, db_session, lock_for_update=False)
+    skill = _editable_skill(plugin_id, user, db_session)
     if "public_permission" in patch_req.model_fields_set:
         ensure_can_edit_org_visibility(skill, user)
     if not (patch_req.has_details_update or patch_req.has_db_field_update):
@@ -1192,8 +1177,6 @@ def patch_current_user_skill(
             include_share_details=True,
         )
 
-    was_published = is_published(skill, db_session)
-    before_affected = affected_user_ids_for_plugins([skill.id], db_session)
     file_store = get_default_file_store() if patch_req.has_details_update else None
     new_bundle_file_id: str | None = None
     files_changed = False
@@ -1268,11 +1251,6 @@ def patch_current_user_skill(
         delete_bundle_blob(file_store, new_bundle_file_id)
 
     db_session.expire(skill)
-    visibility_changed = was_published != is_published(skill, db_session)
-    if files_changed or visibility_changed:
-        after_affected = affected_user_ids_for_plugins([skill.id], db_session)
-        push_skills_and_commit(before_affected | after_affected, db_session)
-
     return skill_response_for_user(
         skill,
         user,
@@ -1282,36 +1260,26 @@ def patch_current_user_skill(
     )
 
 
-@user_router.get("/custom/{skill_id}/share")
+@plugin_router.get("/{plugin_id}/share")
 def fetch_custom_skill_sharing(
-    skill_id: UUID,
+    plugin_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
-    skill = fetch_editable_skill(
-        skill_id, user=user, db_session=db_session, any_plugin=True
-    )
-    if skill is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     return skill_response_for_user(skill, user, db_session, include_share_details=True)
 
 
-@user_router.patch("/custom/{skill_id}/share")
+@plugin_router.patch("/{plugin_id}/share")
 def share_current_user_skill(
-    skill_id: UUID,
+    plugin_id: UUID,
     share_req: SkillShareRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
-    skill = fetch_editable_skill(
-        skill_id,
-        user=user,
-        db_session=db_session,
-        lock_for_update=True,
-        any_plugin=True,
+    skill = _editable_skill(
+        plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
-    if skill is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
     if (
         share_req.user_shares is None
         and share_req.group_shares is None
@@ -1326,10 +1294,9 @@ def share_current_user_skill(
             include_share_details=True,
         )
 
-    affected = share_skill__no_commit(skill, share_req.to_change(), user, db_session)
+    share_skill__no_commit(skill, share_req.to_change(), user, db_session)
     db_session.commit()
     db_session.expire(skill)
-    push_skills_and_commit(affected, db_session)
     return skill_response_for_user(
         skill,
         user,
@@ -1338,14 +1305,14 @@ def share_current_user_skill(
     )
 
 
-@user_router.post("/custom/{skill_id}/transfer-ownership")
+@plugin_router.post("/{plugin_id}/transfer-ownership")
 def transfer_current_user_skill_ownership(
-    skill_id: UUID,
+    plugin_id: UUID,
     transfer_req: TransferSkillOwnershipRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillResponse:
-    visible = fetch_skill(skill_id, user=user, db_session=db_session)
+    visible = fetch_skill(plugin_id, user=user, db_session=db_session)
     if visible is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
     if isinstance(visible, Skill):
@@ -1381,17 +1348,15 @@ def transfer_current_user_skill_ownership(
     if not has_global_permission(user, Permission.MANAGE_PLUGINS):
         check_sharing_allowed()
 
-    before_affected = affected_user_ids_for_plugins([skill.id], db_session)
     transfer_skill_ownership(
         skill=skill,
         new_owner_user_id=target.id,
         db_session=db_session,
+        name=_requested_name(transfer_req.name),
     )
 
-    after_affected = affected_user_ids_for_plugins([skill.id], db_session)
     db_session.commit()
     db_session.expire(skill)
-    push_skills_and_commit(before_affected | after_affected, db_session)
     return skill_response_for_user(
         skill,
         user,
@@ -1400,24 +1365,17 @@ def transfer_current_user_skill_ownership(
     )
 
 
-@user_router.delete("/custom/{skill_id}")
+@plugin_router.delete("/{plugin_id}")
 def delete_current_user_skill(
-    skill_id: UUID,
+    plugin_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    skill = fetch_editable_skill(
-        skill_id,
-        user=user,
-        db_session=db_session,
-        lock_for_update=True,
-        any_plugin=True,
+    skill = _editable_skill(
+        plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
-    if skill is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
 
-    affected, file_ids = delete_skill_for_user__no_commit(skill, user, db_session)
+    file_ids = delete_skill_for_user__no_commit(skill, user, db_session)
     db_session.commit()
 
-    push_skills_and_commit(affected, db_session)
     delete_files_best_effort(file_ids, context=_BUNDLE_CLEANUP)

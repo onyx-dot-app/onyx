@@ -1,6 +1,6 @@
+from typing import Any
 from uuid import UUID
 
-import puremagic
 from fastapi import (
     APIRouter,
     Depends,
@@ -27,7 +27,7 @@ from onyx.auth.users import (
 )
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import PUBLIC_API_TAGS, FileOrigin, MilestoneRecordType
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import Permission, PermissionAuthority, PersonaSharePermission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
@@ -51,6 +51,7 @@ from onyx.db.persona import (
     get_persona_count_for_user,
     get_persona_snapshots_for_user,
     get_persona_snapshots_paginated,
+    get_personas_by_ids,
     is_persona_editable_by_user,
     mark_persona_as_deleted,
     mark_persona_as_not_deleted,
@@ -95,12 +96,63 @@ from onyx.server.manage.llm.api import get_valid_model_configuration_ids_for_per
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from onyx.server.models import DisplayPriorityRequest
 from onyx.server.settings.store import load_settings
+from onyx.utils.audit import (
+    AuditAction,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
+from onyx.utils.file import sniff_mime_type
 from onyx.utils.logger import setup_logger
 from onyx.utils.telemetry import mt_cloud_telemetry
 from onyx.utils.variable_functionality import fetch_versioned_implementation
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
+
+
+def _persona_sharing_state(db_session: Session, persona_id: int) -> dict[str, Any]:
+    """Who can reach the agent after a change, as saved. Events use it instead
+    of the request, because helpers drop the changes a caller may not make."""
+    try:
+        personas = get_personas_by_ids([persona_id], db_session)
+        if not personas:
+            return {}
+        persona = personas[0]
+        return {
+            "is_public": persona.is_public,
+            "public_permission": persona.public_permission.value,
+            "owner_user_id": str(persona.user_id) if persona.user_id else None,
+            "owner_group_id": persona.owner_group_id,
+            "user_shares": [
+                {"user_id": str(share.user_id), "permission": share.permission.value}
+                for share in persona.user_shares
+            ],
+            "group_shares": [
+                {"group_id": share.user_group_id, "permission": share.permission.value}
+                for share in persona.group_shares
+            ],
+        }
+    except Exception:
+        # The change is already saved; the audit detail must not fail it.
+        logger.warning("Failed to read agent sharing state for audit", exc_info=True)
+        return {}
+
+
+def _emit_persona_event(
+    action: AuditAction,
+    user: User,
+    persona_id: int,
+    extra: dict[str, Any] | None = None,
+) -> None:
+    emit_audit_event(
+        action,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="persona",
+        resource_id=persona_id,
+        extra=extra,
+    )
 
 
 def _validate_user_knowledge_enabled(
@@ -204,6 +256,15 @@ def patch_user_persona_public_status(
     except ValueError as e:
         logger.exception("Failed to update persona public status")
         raise OnyxError(OnyxErrorCode.UNAUTHORIZED, str(e))
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE,
+        user,
+        persona_id,
+        {
+            "change": "public_status",
+            **_persona_sharing_state(db_session, persona_id),
+        },
+    )
 
 
 @admin_router.patch("/{persona_id}/featured")
@@ -325,6 +386,12 @@ def undelete_persona(
         user=user,
         db_session=db_session,
     )
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE,
+        user,
+        persona_id,
+        {"change": "undelete", **_persona_sharing_state(db_session, persona_id)},
+    )
 
 
 # Every allowlisted image type is identified by its first few bytes.
@@ -340,7 +407,7 @@ def upload_file(
     # Store the type sniffed from the bytes, never the client-declared one.
     header: bytes = file.file.read(_AVATAR_SNIFF_BYTES)
     file.file.seek(0)
-    file_type: str | None = _sniff_avatar_mime_type(header)
+    file_type: str | None = sniff_mime_type(header, INLINE_SAFE_IMAGE_MIME_TYPES)
     if file_type is None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -354,19 +421,6 @@ def upload_file(
         file_type=file_type,
     )
     return {"file_id": file_id}
-
-
-def _sniff_avatar_mime_type(header: bytes) -> str | None:
-    try:
-        matches: list[puremagic.PureMagicWithConfidence] = puremagic.magic_string(
-            header
-        )
-    except (puremagic.PureError, ValueError):
-        return None
-    mime_type: str | None = matches[0].mime_type if matches else None
-    if mime_type not in INLINE_SAFE_IMAGE_MIME_TYPES:
-        return None
-    return mime_type
 
 
 """Endpoints for all"""
@@ -388,6 +442,15 @@ def create_persona(
         create_persona_request=persona_upsert_request,
         user=user,
         db_session=db_session,
+    )
+    _emit_persona_event(
+        AuditAction.PERSONA_CREATE,
+        user,
+        persona_snapshot.id,
+        {
+            "name": persona_upsert_request.name,
+            **_persona_sharing_state(db_session, persona_snapshot.id),
+        },
     )
     mt_cloud_telemetry(
         tenant_id=tenant_id,
@@ -422,6 +485,16 @@ def update_persona(
     # The persona's default model is baked into the cached LLM provider listing
     # (see onyx/server/manage/llm/provider_cache.py), so edits must drop it.
     invalidate_provider_listing_cache()
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE,
+        user,
+        persona_snapshot.id,
+        {
+            "change": "config",
+            "name": persona_upsert_request.name,
+            **_persona_sharing_state(db_session, persona_snapshot.id),
+        },
+    )
     return get_persona(persona_snapshot.id, user, db_session)
 
 
@@ -557,6 +630,15 @@ def share_persona(
     except ValueError as e:
         logger.exception("Failed to share persona")
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE,
+        user,
+        persona_id,
+        {
+            "change": "share",
+            **_persona_sharing_state(db_session, persona_id),
+        },
+    )
 
 
 class TransferPersonaOwnershipRequest(BaseModel):
@@ -588,6 +670,15 @@ def transfer_persona_ownership_endpoint(
     except (ValueError, NotImplementedError) as e:
         logger.exception("Failed to transfer persona ownership")
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE,
+        user,
+        persona_id,
+        {
+            "change": "transfer_ownership",
+            **_persona_sharing_state(db_session, persona_id),
+        },
+    )
 
 
 @basic_router.delete("/{persona_id}/share/me")
@@ -658,6 +749,7 @@ def delete_persona(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "You can only delete agents you created.",
         ) from e
+    _emit_persona_event(AuditAction.PERSONA_DELETE, user, persona_id)
 
 
 # scope_exempt: the auth dependency below carries no require_permission marker,
@@ -760,7 +852,8 @@ def get_persona(
     snapshot.integrations = list_persona_integration_snapshots(persona.id, db_session)
     # Old custom and MCP tool ids come from the integration links, so they
     # round-trip through tool_ids. A tool of an integration that the viewer
-    # has no access to keeps its id and gives nothing else of the tool.
+    # has no access to keeps its id and gives nothing else of the tool. Each
+    # reader of the agent gets no header values: they can hold shared secrets.
     visible_integrations = (
         None
         if has_global_permission(user, Permission.MANAGE_ACTIONS)
@@ -776,7 +869,7 @@ def get_persona(
 
     def viewer_snapshot(integration_id: int, tool: ToolSnapshot) -> ToolSnapshot:
         if visible_integrations is None or integration_id in visible_integrations:
-            return tool
+            return tool.model_copy(update={"custom_headers": None})
         return tool.model_copy(
             update={
                 "description": "",
@@ -858,28 +951,30 @@ def get_persona_avatar(
     persona_id: int,
     request: Request,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-    db_session: Session = Depends(get_session),
 ) -> Response:
     # Mirror `fetch_chat_file`: return 404 (not 403) for any failure so
     # callers cannot probe persona existence or avatar ownership.
-    try:
-        persona = get_persona_by_id(
-            persona_id=persona_id,
-            user=user,
-            db_session=db_session,
-            is_for_edit=False,
-        )
-    except ValueError:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
+    # A short session: the file store read and the response stream hold no
+    # database connection.
+    with get_session_with_current_tenant() as db_session:
+        try:
+            persona = get_persona_by_id(
+                persona_id=persona_id,
+                user=user,
+                db_session=db_session,
+                is_for_edit=False,
+            )
+        except ValueError:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
 
-    file_id = persona.uploaded_image_id
-    if not file_id:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
+        file_id = persona.uploaded_image_id
+        if not file_id:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
 
-    # Defense-in-depth: reject file_ids that weren't produced by the
-    # avatar upload endpoint, so a crafted PATCH cannot rebind a persona
-    # to another user's USER_FILE / CHAT_IMAGE_GEN asset.
-    file_record = get_filerecord_by_file_id_optional(file_id, db_session)
+        # Defense-in-depth: reject file_ids that weren't produced by the
+        # avatar upload endpoint, so a crafted PATCH cannot rebind a persona
+        # to another user's USER_FILE / CHAT_IMAGE_GEN asset.
+        file_record = get_filerecord_by_file_id_optional(file_id, db_session)
     if not file_record:
         logger.warning(
             "Persona %s references avatar file %s with no matching FileRecord; rejecting.",

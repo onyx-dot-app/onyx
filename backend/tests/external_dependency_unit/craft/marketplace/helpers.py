@@ -40,8 +40,10 @@ def plugin_files(*names: str, body: str = "") -> dict[str, bytes]:
     return files
 
 
-def catalog_with(plugins: list[dict[str, JsonValue]]) -> bytes:
-    return json.dumps({"name": "acme-tools", "plugins": plugins}).encode()
+def catalog_with(
+    plugins: list[dict[str, JsonValue]], name: str = "acme-tools"
+) -> bytes:
+    return json.dumps({"name": name, "plugins": plugins}).encode()
 
 
 class Connections:
@@ -78,6 +80,7 @@ def make_marketplace(
         login_user_id=login.id,
         default_installation_policy=default,
         db_session=db_session,
+        default_branch="main",
     )
     db_session.commit()
     marketplace_ids.append(marketplace.id)

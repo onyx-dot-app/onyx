@@ -6,34 +6,28 @@ updates are tested rather than inferred from mocked session calls.
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from collections.abc import Generator
 from typing import Any
-from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
-from mitmproxy import http
 from redis.exceptions import RedisError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
-from onyx.configs.constants import NotificationType
+from onyx.db.chat import create_chat_session
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
     ActionPolicy,
-    ApprovalDecidedVia,
     ApprovalDecision,
-    BuildSessionStatus,
-    IntegrationActionPolicyValue,
     IntegrationKind,
-    PluginInstallationPolicy,
 )
 from onyx.db.models import (
     ActionApproval,
-    BuildSession,
-    Integration,
+    ChatSession,
     Notification,
     Skill,
 )
@@ -42,6 +36,7 @@ from onyx.external_apps.matching.engine import (
     GatedTarget,
     MatchedAction,
 )
+from onyx.integrations.models import ApiShape
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
@@ -59,36 +54,27 @@ from tests.external_dependency_unit.craft.db_helpers import (
 )
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
-    give_access,
-    make_mcp_integration,
-    set_policy,
 )
 
 
-def _seed_build_session(db_session: Session) -> UUID:
-    """Insert a fresh user + BuildSession (FK target for action_approval);
-    return the session id."""
+def _seed_chat_session(db_session: Session) -> ChatSession:
+    """Insert a fresh user and a chat of that user (FK target for
+    action_approval)."""
     user = create_test_user(db_session, "gate_claim_arbiter")
-    bs = BuildSession(
-        id=uuid4(),
-        user_id=user.id,
-        status=BuildSessionStatus.ACTIVE,
-        last_activity_at=dt.datetime.now(dt.timezone.utc),
-    )
-    db_session.add(bs)
-    db_session.commit()
-    return bs.id
+    return create_chat_session(db_session, "gate claim arbiter", user.id, None)
 
 
 def _seed_action_approval(
     db_session: Session,
     *,
-    session_id: UUID,
+    chat_session_id: UUID,
     decision: ApprovalDecision | None = None,
 ) -> ActionApproval:
-    """Insert one action_approval row with optional pre-recorded decision."""
+    """Insert one chat command's action_approval row with optional
+    pre-recorded decision."""
     row = ActionApproval(
-        session_id=session_id,
+        chat_session_id=chat_session_id,
+        command_id=uuid4(),
         actions=[
             action_entry(
                 "slack.messages.write",
@@ -113,13 +99,13 @@ class _UnusedResolver(SandboxIdentityResolver):
     def resolve_sandbox(self, src_ip: str) -> ResolvedSandbox | None:  # noqa: ARG002
         raise AssertionError("identity.resolve_sandbox unexpectedly used")
 
-    def resolve_session_by_id(
+    def resolve_chat_session(
         self,
         session_id: UUID,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002
         tenant_id: str,  # noqa: ARG002
     ) -> UUID | None:
-        raise AssertionError("identity.resolve_session_by_id unexpectedly used")
+        raise AssertionError("identity.resolve_chat_session unexpectedly used")
 
 
 class _UnusedMatcher(RequestEvaluator):
@@ -128,6 +114,7 @@ class _UnusedMatcher(RequestEvaluator):
         request: Any,  # noqa: ARG002
         tenant_id: str,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002
+        session_tag: UUID | None = None,  # noqa: ARG002
     ) -> Any:
         raise AssertionError("request_evaluator.evaluate unexpectedly used")
 
@@ -149,7 +136,7 @@ def _build_addon(cache_factory: Any | None = None) -> GateAddon:
 
 
 @pytest.mark.parametrize("announce_fails", [False, True], ids=["success", "failure"])
-def test_persist_approval_row_commits_before_announce_and_notifies(
+def test_save_parked_approval_commits_before_announce_and_notifies(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
     monkeypatch: pytest.MonkeyPatch,
@@ -159,11 +146,11 @@ def test_persist_approval_row_commits_before_announce_and_notifies(
 ) -> None:
     """The approval is visible before announce, and a Redis failure does not
     undo persistence or prevent the notification side effect."""
-    session_id = _seed_build_session(db_session)
-    build_session = db_session.get(BuildSession, session_id)
-    assert build_session is not None
-    assert build_session.user_id is not None
-    user_id = build_session.user_id
+    chat_session = _seed_chat_session(db_session)
+    session_id = chat_session.id
+    assert chat_session.user_id is not None
+    user_id = chat_session.user_id
+    command_id = uuid4()
 
     skill = make_skill(db_session, author_user_id=user_id)
     external_app = make_external_app(db_session, skill=skill, auth_template={})
@@ -184,11 +171,13 @@ def test_persist_approval_row_commits_before_announce_and_notifies(
             integration_id=app_integration_id(db_session, external_app),
             kind=IntegrationKind.API,
             app_name=external_app.name,
+            api_shape=ApiShape.PRESET,
         ),
         payload={"text": "hi"},
     )
     ctx = SessionContext(
         session_id=session_id,
+        chat_command_id=command_id,
         user_id=user_id,
         sandbox_id=uuid4(),
         tenant_id=POSTGRES_DEFAULT_SCHEMA,
@@ -207,7 +196,8 @@ def test_persist_approval_row_commits_before_announce_and_notifies(
         with get_session_with_tenant(tenant_id=POSTGRES_DEFAULT_SCHEMA) as probe:
             persisted = probe.get(ActionApproval, approval_id)
             assert persisted is not None
-            assert persisted.session_id == session_id
+            assert persisted.chat_session_id == session_id
+            assert persisted.command_id == command_id
             assert persisted.payload == matched_actions.payload
         announced.append((approval_id, announced_session_id))
         if announce_fails:
@@ -217,12 +207,15 @@ def test_persist_approval_row_commits_before_announce_and_notifies(
     monkeypatch.setattr(approval_cache, "announce_approval", _announce)
     addon = _build_addon(cache_factory=lambda _tenant_id: cache)
 
-    approval_id = addon._persist_approval_row(ctx, matched_actions)
+    approval_id = asyncio.run(
+        addon._save_parked_approval(ctx, matched_actions, matched_actions.payload)
+    )
 
-    assert announced == [(approval_id, session_id)]
+    # A command's row is announced to the call that waits on the command.
+    assert announced == [(approval_id, command_id)]
     if not announce_fails:
         assert (
-            approval_cache.pop_announcement(session_id, timeout_s=1, cache=cache)
+            approval_cache.pop_announcement(command_id, timeout_s=1, cache=cache)
             == approval_id
         )
     assert dict(addon._parked.snapshot()) == {POSTGRES_DEFAULT_SCHEMA: {approval_id}}
@@ -237,22 +230,10 @@ def test_persist_approval_row_commits_before_announce_and_notifies(
     assert persisted.payload == matched_actions.payload
     assert persisted.integration_id == app_integration_id(db_session, external_app)
 
-    notification = db_session.scalar(
-        select(Notification).where(
-            Notification.user_id == user_id,
-            Notification.notif_type == NotificationType.APPROVAL_REQUESTED,
-        )
+    assert (
+        db_session.scalar(select(Notification).where(Notification.user_id == user_id))
+        is None
     )
-    assert notification is not None
-    assert notification.title == "Craft is requesting approval"
-    assert notification.additional_data == {
-        "approval_id": str(approval_id),
-        "session_id": str(session_id),
-        "action_type": matched_actions.governing_action.action_type,
-        "action_count": len(matched_actions.actions),
-        "app_name": external_app.name,
-        "link": f"/craft/v1?sessionId={session_id}",
-    }
 
 
 def test_claim_succeeds_when_pending(
@@ -261,8 +242,8 @@ def test_claim_succeeds_when_pending(
 ) -> None:
     """`decision IS NULL` row → conditional UPDATE wins → EXPIRED, with
     `decided_at` populated in Postgres."""
-    bs_id = _seed_build_session(db_session)
-    row = _seed_action_approval(db_session, session_id=bs_id)
+    chat_id = _seed_chat_session(db_session).id
+    row = _seed_action_approval(db_session, chat_session_id=chat_id)
     assert row.decision is None
 
     addon = _build_addon()
@@ -285,9 +266,9 @@ def test_claim_reads_winning_decision(
 ) -> None:
     """Row already APPROVED → conditional UPDATE no-ops → existing decision is
     read back with `decided_at` preserved."""
-    bs_id = _seed_build_session(db_session)
+    chat_id = _seed_chat_session(db_session).id
     row = _seed_action_approval(
-        db_session, session_id=bs_id, decision=ApprovalDecision.APPROVED
+        db_session, chat_session_id=chat_id, decision=ApprovalDecision.APPROVED
     )
     decided_at_initial = row.decided_at
 
@@ -331,9 +312,9 @@ def test_claim_arbiter_does_not_overwrite_decided_at(
 ) -> None:
     """Losing the race must not touch ``decided_at`` on the winning row: the
     ``WHERE decision IS NULL`` clause affects zero rows when already decided."""
-    bs_id = _seed_build_session(db_session)
+    chat_id = _seed_chat_session(db_session).id
     row = _seed_action_approval(
-        db_session, session_id=bs_id, decision=ApprovalDecision.REJECTED
+        db_session, chat_session_id=chat_id, decision=ApprovalDecision.REJECTED
     )
     decided_at_original = row.decided_at
     assert decided_at_original is not None
@@ -376,100 +357,3 @@ def integration_ids(
         yield created
     finally:
         delete_integrations(db_session, created)
-
-
-def _session_ctx(db_session: Session) -> SessionContext:
-    session_id = _seed_build_session(db_session)
-    session = db_session.get(BuildSession, session_id)
-    assert session is not None and session.user_id is not None
-    return SessionContext(
-        session_id=session_id,
-        user_id=session.user_id,
-        sandbox_id=uuid4(),
-        tenant_id=POSTGRES_DEFAULT_SCHEMA,
-        sandbox_name="sandbox-permissions",
-        sandbox_ip="10.0.0.1",
-    )
-
-
-def _recognized(integration: Integration, *actions: MatchedAction) -> AllMatchedActions:
-    return AllMatchedActions(
-        target=GatedTarget(
-            integration_id=integration.id,
-            kind=integration.kind,
-            app_name=integration.name,
-        ),
-        actions=actions,
-    )
-
-
-def _action(action_type: str, policy: ActionPolicy = ActionPolicy.ASK) -> MatchedAction:
-    return MatchedAction(
-        action_type=action_type,
-        display_name=action_type,
-        description=action_type,
-        policy=policy,
-    )
-
-
-def _published(db_session: Session, integration: Integration) -> None:
-    give_access(
-        db_session,
-        [integration],
-        published=True,
-        installation_policy=PluginInstallationPolicy.DEFAULT,
-    )
-
-
-@pytest.mark.parametrize(
-    "source", [ApprovalDecidedVia.USER, ApprovalDecidedVia.SESSION_GRANT]
-)
-def test_woken_request_rechecks_persisted_approval_scope(
-    db_session: Session,
-    integration_ids: list[int],
-    monkeypatch: pytest.MonkeyPatch,
-    source: ApprovalDecidedVia,
-) -> None:
-    """A session-approved pending batch cannot gain another action during its wait."""
-    integration, _ = make_mcp_integration(
-        db_session,
-        server_url=f"https://{uuid4().hex[:8]}.example.com/mcp",
-        name="Batch MCP",
-        tools=("send", "read"),
-        read_only={"read": True},
-    )
-    integration_ids.append(integration.id)
-    _published(db_session, integration)
-    ctx = _session_ctx(db_session)
-    recognized = _recognized(
-        integration, _action("send"), _action("read", ActionPolicy.ALWAYS)
-    )
-    approval = ActionApproval(
-        session_id=ctx.session_id,
-        integration_id=integration.id,
-        actions=[action.model_dump(mode="json") for action in recognized.actions],
-        app_name=integration.name,
-        payload={},
-        decision=ApprovalDecision.APPROVED,
-        decided_via=source,
-    )
-    db_session.add(approval)
-    db_session.commit()
-    addon = _build_addon(
-        cache_factory=lambda tenant: get_cache_backend(tenant_id=tenant)
-    )
-    initial_actions = addon._resolve_request_policies(ctx, recognized)
-    set_policy(db_session, integration.id, "read", IntegrationActionPolicyValue.ASK)
-    monkeypatch.setattr(addon._request_evaluator, "evaluate", lambda *_args: recognized)
-    flow = MagicMock(spec=http.HTTPFlow)
-    flow.request = MagicMock()
-    flow.response = None
-    allowed = addon._recheck_approval(flow, ctx, initial_actions, approval.approval_id)
-    if source is ApprovalDecidedVia.SESSION_GRANT:
-        assert allowed is None
-        assert flow.response is not None
-        assert flow.response.status_code == 403
-        assert flow.response.json()["error"] == "not_authorized"
-    else:
-        assert allowed is not None
-        assert flow.response is None

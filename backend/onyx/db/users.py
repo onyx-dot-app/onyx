@@ -2,7 +2,7 @@ import datetime
 import hashlib
 import struct
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, TypedDict, Unpack
 from uuid import UUID
 
 from fastapi_users.password import PasswordHelper
@@ -23,8 +23,14 @@ from onyx.configs.constants import (
     NO_AUTH_PLACEHOLDER_USER_EMAIL,
     SLACK_SERVICE_ACCOUNT_EMAIL,
 )
-from onyx.db.enums import AccountType, MarketplaceKind, Permission
+from onyx.db.enums import (
+    AccountType,
+    ChatArtifactIndexStatus,
+    MarketplaceKind,
+    Permission,
+)
 from onyx.db.models import (
+    ChatArtifact,
     ChatMessage,
     ChatSession,
     DocumentSet,
@@ -45,16 +51,17 @@ from onyx.db.models import (
 from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.sandbox import (
     get_sandbox_purge_targets,
-    get_user_sandbox_blob_paths,
+    get_user_sandbox_blob_prefixes,
 )
 from onyx.db.utils import is_check_violation, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
 from onyx.file_store.staging import delete_files_best_effort
-from onyx.server.features.build.sandbox.firecracker.purge import (
+from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes_in_background,
 )
-from onyx.server.features.build.sandbox.snapshot_manager import (
+from onyx.server.features.sandbox.snapshot_manager import (
     delete_sandbox_blobs_best_effort,
 )
 from onyx.server.models import UserGroupInfo
@@ -680,6 +687,17 @@ def reconcile_user_email__no_commit(
         .where(MCPServer.owner == old_email)
         .values(owner=normalized_new_email)
     )
+    # The search documents of the user's published files carry the old email
+    # as their ACL; the indexing beat writes them again with the new one. The
+    # files of deleted chats (REMOVED) have no document.
+    db_session.execute(
+        update(ChatArtifact)
+        .where(
+            ChatArtifact.user_id == user_id,
+            ChatArtifact.index_status != ChatArtifactIndexStatus.REMOVED,
+        )
+        .values(index_status=ChatArtifactIndexStatus.PENDING, index_attempts=0)
+    )
     return old_email, prior_emails
 
 
@@ -981,25 +999,29 @@ class UserDeleteCleanup(BaseModel):
     """What the caller does after the user delete commits."""
 
     file_ids: list[str] = []
-    affected_user_ids: set[UUID] = set()
+    # Their search documents match the user's email, which a new account can
+    # take.
+    chat_artifact_ids: list[UUID] = []
 
 
-def finish_user_delete(cleanup: UserDeleteCleanup, db_session: Session) -> None:
-    # onyx.skills.push imports this module.
-    from onyx.skills.push import push_skills_and_commit
+def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
+    # The index module imports this module through onyx.db.connector_alerts.
+    from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 
-    delete_files_best_effort(cleanup.file_ids, "personal marketplace cleanup")
-    if cleanup.affected_user_ids:
-        push_skills_and_commit(cleanup.affected_user_ids, db_session)
+    delete_chat_artifacts_from_index(cleanup.chat_artifact_ids)
+    delete_files_best_effort(cleanup.file_ids, "user delete cleanup")
 
 
 def delete_user_from_db__no_commit(
     user_to_delete: User,
     db_session: Session,
 ) -> UserDeleteCleanup:
-    """Removes the user's personal marketplaces too. The caller runs
-    `finish_user_delete` after the commit."""
-    # onyx.db.plugin imports this module through onyx.db.user_group.
+    """Removes the user's personal marketplaces too, and queues their profile
+    photo for deletion. The caller runs `finish_user_delete` after the
+    commit."""
+    # onyx.db.plugin imports this module through onyx.db.user_group, and
+    # onyx.db.chat through onyx.db.connector_alerts.
+    from onyx.db.chat import lock_chat_artifact_version_files
     from onyx.db.marketplace import delete_github_marketplace__no_commit
     from onyx.db.plugin import private_plugins_blocking_user_delete
 
@@ -1020,8 +1042,36 @@ def delete_user_from_db__no_commit(
                 ],
             },
         )
+    # Lock order, as in every artifact delete: the artifact rows, then their
+    # version rows (db/chat.py:delete_chat_artifact). The cascade removes them
+    # in this transaction, which keeps them locked until then; the files go
+    # after the commit.
+    cleanup = UserDeleteCleanup(
+        chat_artifact_ids=list(
+            db_session.scalars(
+                select(ChatArtifact.id)
+                .where(ChatArtifact.user_id == user_to_delete.id)
+                .order_by(ChatArtifact.id)
+                .with_for_update()
+            )
+        )
+    )
+    for file_id, thumbnail_file_id, preview_file_id in lock_chat_artifact_version_files(
+        db_session, ChatArtifact.user_id == user_to_delete.id
+    ):
+        cleanup.file_ids.extend(
+            version_file_id
+            for version_file_id in (
+                thumbnail_file_id,
+                preview_file_id,
+                f"{ARTIFACT_TEXT_FILE_PREFIX}{file_id}",
+                file_id,
+            )
+            if version_file_id is not None
+        )
+    if user_to_delete.profile_image_file_id:
+        cleanup.file_ids.append(user_to_delete.profile_image_file_id)
     # A personal marketplace holds only copies of its repository.
-    cleanup = UserDeleteCleanup()
     for marketplace_id in db_session.scalars(
         select(Marketplace.id)
         .where(
@@ -1030,11 +1080,9 @@ def delete_user_from_db__no_commit(
         )
         .order_by(Marketplace.id)
     ).all():
-        affected, file_ids = delete_github_marketplace__no_commit(
-            marketplace_id, db_session
+        cleanup.file_ids.extend(
+            delete_github_marketplace__no_commit(marketplace_id, db_session)
         )
-        cleanup.file_ids.extend(file_ids)
-        cleanup.affected_user_ids |= affected - {user_to_delete.id}
     for oauth_account in user_to_delete.oauth_accounts:
         db_session.delete(oauth_account)
 
@@ -1083,12 +1131,14 @@ def delete_user_from_db(
     db_session: Session,
 ) -> None:
     # Collect before the cascade removes the rows; delete only after commit.
-    sandbox_blob_paths = get_user_sandbox_blob_paths(db_session, user_to_delete.id)
+    sandbox_blob_prefixes = get_user_sandbox_blob_prefixes(
+        db_session, user_to_delete.id
+    )
     purge_targets = get_sandbox_purge_targets(db_session, user_to_delete.id)
     cleanup = delete_user_from_db__no_commit(user_to_delete, db_session)
     db_session.commit()
-    finish_user_delete(cleanup, db_session)
-    delete_sandbox_blobs_best_effort(sandbox_blob_paths)
+    finish_user_delete(cleanup)
+    delete_sandbox_blobs_best_effort(sandbox_blob_prefixes)
     purge_harness_sandboxes_in_background(purge_targets)
 
     # NOTE: edge case may exist with race conditions
@@ -1222,3 +1272,45 @@ def fetch_scim_synced_user_ids(db_session: Session, user_ids: list[UUID]) -> set
             select(ScimUserMapping.user_id).where(ScimUserMapping.user_id.in_(user_ids))
         ).all()
     )
+
+
+class UserProfileValues(TypedDict, total=False):
+    """Profile columns of `User` to save. A missing key keeps the saved value;
+    None clears it."""
+
+    personal_name: str | None
+    preferred_name: str | None
+    personal_role: str | None
+
+
+def update_user_profile__no_commit(
+    db_session: Session, user_id: UUID, **values: Unpack[UserProfileValues]
+) -> None:
+    if not values:
+        return
+    db_session.execute(
+        update(User)
+        .where(User.id == user_id)  # ty: ignore[invalid-argument-type]
+        .values(**values)
+    )
+
+
+def replace_user_profile_image_file_id(
+    user_id: UUID,
+    profile_image_file_id: str | None,
+    db_session: Session,
+) -> str | None:
+    """Set the user's profile photo and return the file id it replaced. The row
+    lock makes concurrent replacements each see the file that they replace."""
+    previous_file_id = db_session.scalar(
+        select(User.profile_image_file_id)
+        .where(User.id == user_id)  # ty: ignore[invalid-argument-type]
+        .with_for_update()
+    )
+    db_session.execute(
+        update(User)
+        .where(User.id == user_id)  # ty: ignore[invalid-argument-type]
+        .values(profile_image_file_id=profile_image_file_id)
+    )
+    db_session.commit()
+    return previous_file_id

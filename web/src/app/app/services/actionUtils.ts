@@ -8,14 +8,12 @@ import {
   SvgLink,
   SvgSearch,
   SvgServer,
-  SvgTerminal,
 } from "@opal/icons";
 
 // Helper functions to identify specific tools
 const isSearchTool = (tool: ToolSnapshot): boolean => {
   return (
     tool.in_code_tool_id === "SearchTool" ||
-    tool.name === "run_search" ||
     tool.display_name?.toLowerCase().includes("search tool")
   );
 };
@@ -49,15 +47,6 @@ const isOpenUrlTool = (tool: ToolSnapshot): boolean => {
   );
 };
 
-const isCodeInterpreterTool = (tool: ToolSnapshot): boolean => {
-  return (
-    tool.in_code_tool_id === "PythonTool" ||
-    tool.name === "run_python" ||
-    tool.name === "python" ||
-    tool.display_name?.toLowerCase().includes("code interpreter")
-  );
-};
-
 export function getIconForAction(
   action: ToolSnapshot
 ): (props: IconProps) => JSX.Element {
@@ -66,7 +55,6 @@ export function getIconForAction(
   if (isImageGenerationTool(action)) return SvgImage;
   if (isKnowledgeGraphTool(action)) return SvgServer;
   if (isOpenUrlTool(action)) return SvgLink;
-  if (isCodeInterpreterTool(action)) return SvgTerminal;
   return SvgCpu;
 }
 

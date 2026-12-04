@@ -24,6 +24,8 @@ from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     PluginManifest,
     SkillBundleFile,
+    SkillName,
+    SkillNameInUse,
     UserPastWriteLimit,
 )
 
@@ -79,6 +81,7 @@ class SkillResponse(BaseModel):
     kind: Literal["skill", "plugin"] = "skill"
     available_count: int = 0
     needed_count: int = 0
+    integration_ids: list[int] = []
     plugin: PluginDetail | None = None
 
     is_available: bool | None = None
@@ -114,8 +117,8 @@ class SkillResponse(BaseModel):
     # False for a skill that an organization-wide manager sees only through
     # that permission. The member pages leave it out.
     member_visible: bool = True
-    # The user turned the skill on, but these skills hold one of its names.
-    name_held_by: list[str] = Field(default_factory=list)
+    # A skill of the plugin does not load: another skill keeps its name.
+    name_in_use: SkillNameInUse | None = None
     # The plugin version of a custom skill whose files this response shows.
     # Edits send it back as base_version_id. None for built-ins.
     current_version_id: UUID | None = None
@@ -158,7 +161,7 @@ class SkillResponse(BaseModel):
         enabled: bool,
         can_toggle: bool = True,
         required_for_user: bool = False,
-        name_held_by: list[str] | None = None,
+        name_in_use: SkillNameInUse | None = None,
         user_permission: SkillAccessLevel | None = None,
         can_delete: bool = False,
         include_share_details: bool = False,
@@ -186,18 +189,19 @@ class SkillResponse(BaseModel):
         return cls(
             source="custom",
             id=plugin.id,
-            name=access.name or plugin.name,
+            name=access.name,
             description=access.description,
             kind="skill" if access.is_skill else "plugin",
             available_count=counts.available_count if counts is not None else 0,
             needed_count=counts.needed_count if counts is not None else 0,
+            integration_ids=counts.integration_ids if counts is not None else [],
             plugin=plugin_detail,
             is_valid=access.is_valid,
             installation_policy=access.installation_policy,
             default_installation_policy=access.marketplace_default_policy,
             can_delete=can_delete,
             required_for_user=required_for_user,
-            name_held_by=name_held_by or [],
+            name_in_use=name_in_use,
             enabled=enabled,
             can_toggle=can_toggle,
             author_user_id=access.author_user_id,
@@ -274,7 +278,7 @@ class SkillPreviewResponse(BaseModel):
         return cls(
             source="custom",
             id=plugin.id,
-            name=access.name or plugin.name,
+            name=access.name,
             description=access.description,
             author_email=access.author_email,
             instructions_markdown=instructions_markdown,
@@ -348,6 +352,9 @@ class PluginUploadTarget(BaseModel):
     plugin_id: UUID | None
     plugin_name: str
     version_number: int
+    # A new plugin whose name the user's "My uploads" already holds. Saving
+    # it is refused until the user picks another name.
+    name_taken: bool = False
 
 
 class PluginUploadPreview(BaseModel):
@@ -358,9 +365,8 @@ class PluginUploadPreview(BaseModel):
     target: PluginUploadTarget
     # The plugin is on for the user after a save.
     will_enable: bool
-    # The skills and plugins that keep a new plugin off: they hold one of
-    # its skill names.
-    name_conflicts: list[str]
+    # The files equal the current version's files, so a save adds no version.
+    unchanged: bool
 
 
 class PluginUploadResponse(BaseModel):
@@ -369,7 +375,6 @@ class PluginUploadResponse(BaseModel):
     enabled: bool
     # The files equal the current version's files, so no version was added.
     unchanged: bool
-    name_conflicts: list[str]
 
 
 class SkillBundleInspectResponse(BaseModel):
@@ -381,7 +386,6 @@ class SkillBundleInspectResponse(BaseModel):
 
 class GitHubImportedSkill(BaseModel):
     skill: SkillResponse
-    disabled_reason: str | None = None
 
 
 class GitHubSkillNotImported(BaseModel):
@@ -411,7 +415,6 @@ class SkillLimitUsersResponse(BaseModel):
 
 class SkillEnableRequest(BaseModel):
     enabled: bool
-    replace_conflict: bool = False
 
 
 class SkillCreateRequest(BaseModel):
@@ -552,6 +555,8 @@ class SkillShareRequest(SkillBulkSharing):
 
 class TransferSkillOwnershipRequest(BaseModel):
     new_owner_user_id: UUID
+    # The name in the new owner's "My uploads". Omit to keep the current name.
+    name: SkillName | None = None
 
 
 class SkillBulkShareRequest(BaseModel):

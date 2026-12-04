@@ -48,6 +48,7 @@ from onyx.db.models import (
     ChatSession,
     Persona,
     User,
+    UserPreferences,
     UserProject,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -273,6 +274,16 @@ def _mock_chat_preparation(
     monkeypatch.setattr(
         "onyx.chat.process_message.resolve_context_user_files",
         lambda *_args: ContextUserFiles(project=[], agent=[]),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.fetch_user_preferences",
+        lambda user, _db_session: UserPreferences(
+            user_id=user.id, use_memories=True, enable_memory_tool=True
+        ),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_run_of_chat_session",
+        lambda *_args: None,
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.get_memories",
@@ -697,7 +708,8 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
     chat_session.incognito_record_mode = record_mode
     picks = _review_pick(token_count=40)
     monkeypatch.setattr(
-        "onyx.chat.process_message.accept_picked_skills", lambda *_args: [picks]
+        "onyx.chat.process_message.accept_picked_skills",
+        lambda *_args, **_kwargs: [picks],
     )
     created: list[ChatMessage] = []
 
@@ -764,7 +776,7 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
     # with the system prompt.
     assert [(message.id, message.text) for message in setup.input_messages][1:] == [
         (
-            f"chat:2:skill:{picks.mentions[0].version_id}",
+            f"chat:2:skill:{picks.mentions[0].version_id}:",
             picks.skill_messages[0].content,
         )
     ]
@@ -1200,6 +1212,7 @@ def test_project_instructions_supplement_agent_prompt(
         reminder_message=None,
         context_files=setup.extracted_context_files,
         token_counter=len,
+        search_passage_cache={},
     )
     text = "\n".join(message.text for message in history)
     assert text.count("Answer tersely.") == 1
@@ -1215,3 +1228,18 @@ def test_project_instructions_supplement_agent_prompt(
         assert isinstance(history[1], UserMessage)
     else:
         assert isinstance(history[0], SystemMessage)
+
+
+@pytest.mark.parametrize("mode", ["agent_host", "handed_admission"])
+def test_request_rebuild_starts_nothing_else(mode: str) -> None:
+    with pytest.raises(ValueError, match="request rebuild"):
+        prepare_chat_turn(
+            new_msg_req=SendMessageRequest(message="", chat_session_id=uuid4()),
+            user=MagicMock(spec=User),
+            llm_overrides=None,
+            request_rebuild=True,
+            agent_host=mode == "agent_host",
+            handed_admission=MagicMock(spec=ChatTurnAdmission)
+            if mode == "handed_admission"
+            else None,
+        )

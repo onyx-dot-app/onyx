@@ -3,18 +3,19 @@ import { useTranslations } from "next-intl";
 
 import {
   PacketType,
-  ReasoningDelta,
   ReasoningPacket,
 } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,
   FullChatState,
-} from "@/app/app/message/messageComponents/types";
-import {
-  ThinkingBody,
-  splitThinkingTitle,
-} from "@/lib/timeline/components/bodies/ThinkingBody";
+} from "@/lib/timeline/chat/message/messageComponents/types";
+import { ThinkingBody } from "@/lib/timeline/components/bodies/ThinkingBody";
 import { STEP_ICONS } from "@/lib/timeline/icons";
+import {
+  reasoningBody,
+  reasoningPreview,
+  reasoningText,
+} from "@/lib/timeline/chat/renderers/reasoning/reasoningPreview";
 
 const THINKING_MIN_DURATION_MS = 500; // 0.5 second minimum for "Thinking" state
 
@@ -26,20 +27,10 @@ function constructCurrentReasoningState(packets: ReasoningPacket[]) {
     (p) =>
       p.obj.type === PacketType.SECTION_END ||
       p.obj.type === PacketType.ERROR ||
-      // Support reasoning_done from backend
-      (p.obj as any).type === PacketType.REASONING_DONE
+      p.obj.type === PacketType.REASONING_DONE
   );
-  const deltas = packets
-    .filter((p) => p.obj.type === PacketType.REASONING_DELTA)
-    .map((p) => p.obj as ReasoningDelta);
 
-  const content = deltas.map((d) => d.reasoning).join("");
-
-  return {
-    hasStart,
-    hasEnd,
-    content,
-  };
+  return { hasStart, hasEnd, content: reasoningText(packets) };
 }
 
 export const ReasoningRenderer: MessageRenderer<
@@ -55,14 +46,14 @@ export const ReasoningRenderer: MessageRenderer<
     [packets]
   );
 
-  const { title, remainingContent } = useMemo(
-    () => splitThinkingTitle(content),
-    [content]
+  const title = useMemo(
+    () => reasoningPreview(content, hasEnd),
+    [content, hasEnd]
   );
-
-  // Use extracted title if available, otherwise default
-  const displayStatus = title || thinkingStatus;
-  const displayContent = title ? remainingContent : content;
+  const displayContent = useMemo(
+    () => reasoningBody(content, hasEnd),
+    [content, hasEnd]
+  );
 
   // Track reasoning timing for minimum display duration
   const [reasoningStartTime, setReasoningStartTime] = useState<number | null>(
@@ -112,7 +103,7 @@ export const ReasoningRenderer: MessageRenderer<
       {
         icon: STEP_ICONS.thinking,
         status: thinkingStatus,
-        content: <></>,
+        content: null,
       },
     ]);
   }
@@ -128,10 +119,12 @@ export const ReasoningRenderer: MessageRenderer<
   return children([
     {
       icon: STEP_ICONS.thinking,
-      status: displayStatus,
-      // A title from the reasoning itself stays; the default turns past tense.
+      status: title || thinkingStatus,
+      // A title from the reasoning itself stays. The default turns past tense.
       doneStatus: title || thoughtStatus,
-      content: reasoningContent,
+      // An opening title is the step's title, so there is nothing to open
+      // until body text arrives.
+      content: displayContent.trim() ? reasoningContent : null,
       expandedText: reasoningContent,
     },
   ]);

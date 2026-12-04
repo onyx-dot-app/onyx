@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from onyx.configs.sandbox_configs import SandboxRuntime
+
 
 class HostAgentErrorReason(str, Enum):
     """`ErrorReason` names from hostagent.proto."""
@@ -523,6 +525,18 @@ class ZipSummary(BaseModel):
     skipped: int
 
 
+class DaemonCaptureSummary(BaseModel):
+    """The end of a guest daemon CaptureSession stream."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Archive bytes and their hex SHA-256.
+    size_bytes: int
+    sha256: str
+    # Capture roots that are in the archive (what a restore replaces).
+    roots: list[str]
+
+
 # Host agent session saves and managed drive.
 
 
@@ -648,3 +662,75 @@ class ManagedSwapResult(BaseModel):
     ms: int
     # A guest process still has a file open on the old drive.
     previous_in_use: bool
+
+
+# Admin sandbox status (`microvm/availability.py`).
+
+
+class HarnessBackend(str, Enum):
+    """Where a harness sandbox runs."""
+
+    FIRECRACKER = "firecracker"
+    # A pod (SANDBOX_BACKEND=kubernetes) or a Docker container (docker).
+    CONTAINER = "container"
+
+
+class SandboxToolsOffReason(str, Enum):
+    # SANDBOX_RUNTIME is pod or off, or auto with SANDBOX_BACKEND=docker.
+    RUNTIME_WITHOUT_FIRECRACKER = "RUNTIME_WITHOUT_FIRECRACKER"
+    TEMPLATE_NOT_CONFIGURED = "TEMPLATE_NOT_CONFIGURED"
+    NO_REGISTERED_NODE = "NO_REGISTERED_NODE"
+    # Nodes registered, but none is live with a compatible template.
+    NO_LIVE_NODE_WITH_TEMPLATE = "NO_LIVE_NODE_WITH_TEMPLATE"
+    NODE_STATE_UNREADABLE = "NODE_STATE_UNREADABLE"
+
+
+class SandboxNodeStatus(BaseModel):
+    node_id: str
+    # False when the node's reports stopped.
+    live: bool
+    draining: bool
+    has_template: bool
+    last_report_age_seconds: int | None
+    # From the node's last report pass that read its info; None before one.
+    agent_version: str | None
+    templates: list[str]
+    vm_count: int | None
+    # 0 is no cap.
+    max_vms: int | None
+    # VM slots that count against max_vms, template builds included.
+    vm_slots_used: int | None = None
+
+
+class SandboxStatus(BaseModel):
+    runtime: SandboxRuntime
+    template: str
+    tools_offered: bool
+    # None while tools are offered.
+    tools_off_reason: SandboxToolsOffReason | None
+    # The container backend is on (SANDBOX_CONTAINER_HARNESS).
+    container_backend: bool
+    # Where a sandbox that starts now runs; None when tools are off. A
+    # running sandbox stays on its backend until it stops.
+    new_sandbox_backend: HarnessBackend | None
+    # Why Firecracker serves no new sandbox; None when it does.
+    firecracker_off_reason: SandboxToolsOffReason | None
+    nodes: list[SandboxNodeStatus]
+
+
+class NodeDemand(BaseModel):
+    """The KVM node count that VM demand needs (`microvm.node_demand`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # The pause pod replicas: KVM nodes that accept new VMs, plus held pods.
+    desired_nodes: int
+    # Registered nodes whose reports did not stop.
+    live_nodes: int
+    # Live nodes that accept new VMs and report VMs, or report no info yet.
+    nodes_with_vms: int
+    # Pause pods on nodes that take no new VM; each adds a replica.
+    held_pause_pods: int
+    # Over the live nodes that accept new VMs.
+    vm_slots_used: int
+    vm_slots_free: int

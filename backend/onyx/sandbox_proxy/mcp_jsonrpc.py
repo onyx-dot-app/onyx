@@ -50,7 +50,7 @@ _UNCLASSIFIABLE = McpRpcClassification(kind=McpRpcKind.UNCLASSIFIABLE)
 
 
 def classify_mcp_request(request: http.Request) -> McpRpcClassification:
-    """Classify one intercepted request to a matched craft MCP host.
+    """Classify one intercepted request to a matched MCP host.
 
     Bodyless ``GET`` (SSE stream) and ``DELETE`` (session termination) are the
     only non-POST plumbing; any other verb, or a body on those, is

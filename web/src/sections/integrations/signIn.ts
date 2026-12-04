@@ -3,6 +3,7 @@ import type {
   AuthMethod,
   AuthMode,
   IntegrationCreate,
+  IntegrationPreset,
   IntegrationShape,
   OAuthClientInput,
   OAuthProviderMode,
@@ -13,10 +14,37 @@ export const SIGN_IN_METHODS: Record<
   Exclude<IntegrationShape, "preset">,
   readonly AuthMethod[]
 > = {
-  mcp_server: ["oauth2", "api_key", "onyx_login"],
+  mcp_server: ["oauth2", "client_credentials", "api_key", "onyx_login"],
   openapi: ["oauth2", "api_key", "onyx_login"],
+  graphql: ["oauth2", "api_key", "onyx_login"],
   custom: ["api_key"],
 };
+
+/** The methods that fit a sign-in mode. Onyx login sends each user's own
+ * login, so the server accepts it only with `individual`. Client credentials
+ * are one Onyx sign-in, so only with `shared`. */
+export function methodsForMode(
+  methods: readonly AuthMethod[],
+  mode: AuthMode
+): AuthMethod[] {
+  if (mode === "none") return [];
+  const other: AuthMethod =
+    mode === "individual" ? "client_credentials" : "onyx_login";
+  return methods.filter((method) => method !== other);
+}
+
+/** The method uses the client fields: a manual OAuth client, or client
+ * credentials, which have no authorization URL. */
+export function usesClientFields(draft: SignInDraft): boolean {
+  return (
+    draft.authMethod === "client_credentials" ||
+    (draft.authMethod === "oauth2" && draft.providerMode === "manual")
+  );
+}
+
+export function presetAuthMethods(preset: IntegrationPreset): AuthMethod[] {
+  return preset.auth_methods.flatMap((method) => (method ? [method] : []));
+}
 
 export const PROVIDER_MODES: Record<
   IntegrationShape,
@@ -24,6 +52,7 @@ export const PROVIDER_MODES: Record<
 > = {
   mcp_server: ["manual", "discovery"],
   openapi: ["manual"],
+  graphql: ["manual"],
   custom: ["manual"],
   preset: ["preset"],
 };
@@ -60,7 +89,8 @@ export type SignInError =
   | "headerValue"
   | "authorizationUrl"
   | "tokenUrl"
-  | "clientId";
+  | "clientId"
+  | "clientSecret";
 
 export const DEFAULT_SIGN_IN: SignInDraft = {
   authMode: "none",
@@ -107,13 +137,6 @@ export function normalizedUrl(value: string): string | null {
   }
 }
 
-export function parseUrlPatterns(text: string): string[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
 export function signInErrors(draft: SignInDraft): SignInError[] {
   if (draft.authMode === "none") return [];
   const errors: SignInError[] = [];
@@ -130,19 +153,32 @@ export function signInErrors(draft: SignInDraft): SignInError[] {
   }
   if (draft.authMethod === "oauth2" && draft.providerMode === "manual") {
     if (!normalizedUrl(draft.authorizationUrl)) errors.push("authorizationUrl");
+  }
+  if (usesClientFields(draft)) {
     if (!normalizedUrl(draft.tokenUrl)) errors.push("tokenUrl");
     if (!draft.clientId.trim()) errors.push("clientId");
   }
+  // Onyx signs in with the secret, so it is required.
+  if (
+    draft.authMethod === "client_credentials" &&
+    !draft.clientSecret &&
+    !draft.hasClientSecret
+  )
+    errors.push("clientSecret");
   return errors;
 }
 
 export function signInPayload(draft: SignInDraft): SignInPayload {
   const method = draft.authMode === "none" ? null : draft.authMethod;
   const oauthClient: OAuthClientInput | null =
-    method === "oauth2"
+    method === "oauth2" || method === "client_credentials"
       ? {
-          provider_mode: draft.providerMode,
-          authorization_url: draft.authorizationUrl.trim(),
+          provider_mode:
+            method === "client_credentials" ? "manual" : draft.providerMode,
+          authorization_url:
+            method === "client_credentials"
+              ? ""
+              : draft.authorizationUrl.trim(),
           token_url: draft.tokenUrl.trim(),
           scopes: draft.scopes.trim()
             ? draft.scopes.split(/[\s,]+/).filter(Boolean)

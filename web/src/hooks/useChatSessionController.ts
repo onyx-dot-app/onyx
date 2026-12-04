@@ -1,5 +1,6 @@
 "use client";
 
+import { takeRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
 import { useEffect, useCallback, useState } from "react";
 import { useSWRConfig } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -10,6 +11,7 @@ import {
 } from "@/app/app/services/lib";
 import {
   getLatestMessageChain,
+  getMessageByMessageId,
   setMessageAsLatest,
   restoreIncognitoMessages,
 } from "@/app/app/services/messageTree";
@@ -19,7 +21,6 @@ import {
   shouldSubmitOnLoad,
 } from "@/app/app/services/searchParams";
 
-import { OnyxDocument } from "@/lib/search/types";
 import {
   useChatSessionStore,
   useCurrentMessageHistory,
@@ -52,7 +53,6 @@ interface UseChatSessionControllerProps {
   firstMessage?: string;
 
   // UI state setters
-  setSelectedDocuments: (documents: OnyxDocument[]) => void;
   setCurrentMessageFiles: (
     files: ProjectFile[] | ((prev: ProjectFile[]) => ProjectFile[])
   ) => void;
@@ -84,13 +84,12 @@ export default function useChatSessionController({
   existingChatSessionId,
   searchParams,
   firstMessage,
-  setSelectedDocuments,
   setCurrentMessageFiles,
   chatSessionIdRef,
   loadedIdSessionRef,
   chatInputBarRef,
   isInitialLoad,
-  submitOnLoadPerformed,
+  submitOnLoadPerformed: submitOnLoadPerformedRef,
   refreshChatSessions,
   onSubmit,
 }: UseChatSessionControllerProps) {
@@ -142,7 +141,9 @@ export default function useChatSessionController({
     chatSessionIdRef.current = existingChatSessionId;
     loadedIdSessionRef.current = existingChatSessionId;
 
-    chatInputBarRef.current?.focus();
+    if (!takeRecentChatShortcutTarget(existingChatSessionId)) {
+      chatInputBarRef.current?.focus();
+    }
 
     const isCreatingNewSession =
       priorChatSessionId === null && existingChatSessionId !== null;
@@ -150,25 +151,10 @@ export default function useChatSessionController({
       priorChatSessionId !== null &&
       existingChatSessionId !== priorChatSessionId;
 
-    // Clear uploaded files on any session change (they're already in context)
+    // Clear files on any session change; the composer restores the next
+    // chat's draft files.
     if (isCreatingNewSession || isSwitchingBetweenSessions) {
       setCurrentMessageFiles([]);
-    }
-
-    // Only reset selections when switching between existing sessions. The
-    // search filters need no reset: they live on the chat's tool
-    // configuration, so the next chat reads its own.
-    if (isSwitchingBetweenSessions) {
-      setSelectedDocuments([]);
-
-      // Remove uploaded files
-      setCurrentMessageFiles([]);
-
-      // If switching from one chat to another, then need to scroll again
-      // If we're creating a brand new chat, then don't need to scroll
-      if (priorChatSessionId !== null) {
-        setSelectedDocuments([]);
-      }
     }
 
     // Each run owns its load: cleanup cancels the request and stops the run.
@@ -186,9 +172,9 @@ export default function useChatSessionController({
         // If we're supposed to submit on initial load, then do that here
         if (
           shouldSubmitOnLoad(searchParams) &&
-          !submitOnLoadPerformed.current
+          !submitOnLoadPerformedRef.current
         ) {
-          submitOnLoadPerformed.current = true;
+          submitOnLoadPerformedRef.current = true;
           await onSubmit({
             message: firstMessage || "",
             mentions: [],
@@ -219,7 +205,10 @@ export default function useChatSessionController({
       const toolOptionsVersion =
         useChatSessionStore.getState().sessions.get(existingChatSessionId)
           ?.toolOptionsVersion ?? 0;
-      const loadSequence = startChatLoad();
+      const chatLoad = startChatLoad(
+        useChatSessionStore.getState().sessions.get(existingChatSessionId)
+          ?.messageTree
+      );
       let response: Response;
       try {
         response = await fetch(chatPageUrl(existingChatSessionId), {
@@ -358,8 +347,20 @@ export default function useChatSessionController({
           currentChatState == "cancelling"
         )
       ) {
+        // The answer the Sources showed stays, such as through a reload. A
+        // restored selection is already a message ID.
+        const selected = localSession?.selectedNodeIdForDocDisplay ?? null;
+        const selectedMessageId =
+          selected === null
+            ? undefined
+            : (localMessages?.get(selected)?.messageId ?? selected);
         updateCurrentSelectedNodeForDocDisplay(
-          newMessageHistory[newMessageHistory.length - 1]?.nodeId ?? null
+          (selectedMessageId === undefined
+            ? undefined
+            : getMessageByMessageId(newMessageMap, selectedMessageId)
+                ?.nodeId) ??
+            newMessageHistory[newMessageHistory.length - 1]?.nodeId ??
+            null
         );
 
         updateSessionAndMessageTree(chatSession.chat_session_id, newMessageMap);
@@ -368,7 +369,7 @@ export default function useChatSessionController({
           .applyLoadedSession(
             chatSession.chat_session_id,
             chatSession,
-            loadSequence,
+            chatLoad,
             {
               hasOlderMessages,
               olderMessagesFailed: false,
@@ -400,10 +401,10 @@ export default function useChatSessionController({
       // If this is a seeded chat, then kick off the AI message generation
       if (
         newMessageHistory.length === 1 &&
-        !submitOnLoadPerformed.current &&
+        !submitOnLoadPerformedRef.current &&
         searchParams?.get(SEARCH_PARAM_NAMES.SEEDED) === "true"
       ) {
-        submitOnLoadPerformed.current = true;
+        submitOnLoadPerformedRef.current = true;
 
         const seeded = newMessageHistory[0];
         if (!seeded?.message) {

@@ -1,6 +1,7 @@
 """Every route authorizes before any GitHub call."""
 
-from collections.abc import Callable
+from time import monotonic
+from typing import Final
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
@@ -46,22 +47,40 @@ from onyx.server.features.skill.marketplace_models import (
 )
 from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.marketplace.compare import entry_result
-from onyx.skills.marketplace.models import MarketplaceEntryResult, ReadyPlugin
+from onyx.skills.marketplace.models import (
+    CompleteMarketplace,
+    FailedMarketplace,
+    GitHubMarketplaceConfig,
+    LocalPlugin,
+    MarketplaceEntryResult,
+    MarketplaceEntryStatus,
+    ReadBudget,
+    ReadyPlugin,
+    RemotePlugin,
+)
 from onyx.skills.marketplace.provider import (
     GitHubMarketplaceAdapter,
     marketplace_config,
 )
+from onyx.skills.marketplace.reader import build_entries, read_marketplace_archive
 from onyx.skills.marketplace.sync import (
     marketplace_syncing,
-    read_marketplace_repository,
     request_marketplace_sync,
 )
-from onyx.skills.push import push_skills_and_commit
-from onyx.utils.github import GitHubRevision, GitHubSource, resolve_github_revision
+from onyx.skills.models import PluginNeed
+from onyx.utils.github import (
+    GitHubRevision,
+    GitHubSource,
+    github_default_branch,
+    resolve_github_revision,
+)
 
 router = APIRouter(prefix="/marketplaces")
 
 _MARKETPLACE_CLEANUP = "marketplace delete cleanup"
+# A catalog of many large local entries cannot hold a request for long; the
+# sync reads the entries past this.
+PREVIEW_BUDGET: Final = ReadBudget(max_bytes=64 * 1024 * 1024, seconds=20)
 
 
 def _is_manager(user: User, http_request: Request) -> bool:
@@ -101,14 +120,12 @@ def _authorized_marketplace(
 
 
 def _summary(
-    marketplace: Marketplace, plugin_count: int, manager: bool, db_session: Session
+    marketplace: Marketplace,
+    plugin_count: int,
+    login_email: str | None,
+    manager: bool,
 ) -> MarketplaceSummary:
     config = marketplace_config(marketplace)
-    login = (
-        fetch_user_by_id(db_session, marketplace.login_user_id)
-        if marketplace.login_user_id is not None
-        else None
-    )
     return MarketplaceSummary(
         id=marketplace.id,
         name=marketplace.name,
@@ -127,8 +144,8 @@ def _summary(
         ),
         can_manage=marketplace.owner_user_id is not None or manager,
         login_user=(
-            MinimalUserSnapshot(id=login.id, email=login.email)
-            if login is not None
+            MinimalUserSnapshot(id=marketplace.login_user_id, email=login_email)
+            if marketplace.login_user_id is not None and login_email is not None
             else None
         ),
         plugin_count=plugin_count,
@@ -148,11 +165,21 @@ def _detail(
         for plugin in list_marketplace_plugins(marketplace.id, db_session)
     }
     entries = [
-        MarketplaceEntryResult.model_validate(item)
+        MarketplaceEntryResult.from_stored(item)
         for item in marketplace.last_sync_result or []
     ]
+    login = (
+        fetch_user_by_id(db_session, marketplace.login_user_id)
+        if marketplace.login_user_id is not None
+        else None
+    )
     return MarketplaceDetail(
-        **_summary(marketplace, len(plugins), manager, db_session).model_dump(),
+        **_summary(
+            marketplace,
+            len(plugins),
+            login.email if login is not None else None,
+            manager,
+        ).model_dump(),
         login_has_github=marketplace.login_user_id is not None
         and github_authorization_for(marketplace.login_user_id, db_session) is not None,
         entries=[
@@ -162,6 +189,7 @@ def _detail(
                 status=entry.status,
                 reason=entry.reason,
                 reason_code=entry.reason_code,
+                unused_parts=entry.unused_parts,
                 plugin_id=plugins[entry.key].id if entry.key in plugins else None,
             )
             for entry in entries
@@ -180,13 +208,23 @@ def _request_sync(
     request_marketplace_sync(marketplace_id, background_tasks)
 
 
-def _tree_resolver(
-    authorization: str | None,
-) -> Callable[[GitHubSource], GitHubRevision]:
+def _source_config(
+    request: MarketplaceSourceRequest, authorization: str | None
+) -> tuple[GitHubMarketplaceConfig, str]:
+    """The source, and the repository's default branch. A ref that names the
+    default branch is stored as no ref, so that ``owner/repo`` and
+    ``.../tree/main`` are one source."""
+
     def resolve(source: GitHubSource) -> GitHubRevision:
         return resolve_github_revision(source, authorization)
 
-    return resolve
+    config = request.to_config(resolve)
+    default_branch = github_default_branch(
+        GitHubSource(owner=config.owner, repo=config.repo), authorization
+    )
+    if config.ref and config.ref == default_branch:
+        config = config.model_copy(update={"ref": None})
+    return config, default_branch
 
 
 @router.post("/preview")
@@ -198,32 +236,60 @@ def preview_marketplace(
     authorization = github_authorization_for(user.id, db_session)
     # End the read transaction before the GitHub calls.
     db_session.commit()
-    config = request.to_config(_tree_resolver(authorization))
-    read = read_marketplace_repository(
-        GitHubMarketplaceAdapter(config, authorization), config.folder
+    config, default_branch = _source_config(request, authorization)
+    adapter = GitHubMarketplaceAdapter(config, authorization)
+    revision, repository, read = read_marketplace_archive(adapter, config.folder)
+    catalog = read.entries if isinstance(read, CompleteMarketplace) else ()
+    # Other repositories are not read, so the preview stays fast; the sync
+    # reads them.
+    built_entries = build_entries(
+        catalog,
+        repository,
+        None,
+        PREVIEW_BUDGET,
+        lambda _names: {},
+        started=monotonic(),
     )
-    integrations = integrations_for_needs(user, db_session)
-    added_personal, added_company = source_added_for(config, user.id, db_session)
-    entries: list[MarketplacePreviewEntry] = []
-    for entry in read.entries:
-        result = entry_result(entry)
-        if not isinstance(entry, ReadyPlugin):
-            entries.append(
-                MarketplacePreviewEntry(
-                    key=result.key,
-                    path=result.path,
-                    status=result.status,
-                    reason=result.reason,
-                    reason_code=result.reason_code,
-                )
+    # The generator holds the marketplace files only for the local entries.
+    del repository
+    previews: dict[str, MarketplacePreviewEntry] = {}
+    # The needs of each ready entry, turned into views after the builds, so
+    # no transaction is open while they run.
+    needs_by_key: dict[str, list[PluginNeed]] = {}
+    for entry in built_entries:
+        if isinstance(entry, LocalPlugin | RemotePlugin):
+            # A remote entry, or one past the preview's budget; the preview
+            # shows what the marketplace file says about it.
+            description = entry.entry.get("description")
+            version = entry.entry.get("version")
+            previews[entry.entry_key] = MarketplacePreviewEntry(
+                key=entry.entry_key,
+                path=None,
+                status=MarketplaceEntryStatus.CHECKED_DURING_SYNC,
+                reason=None,
+                description=description if isinstance(description, str) else None,
+                version=version if isinstance(version, str) else None,
+                source=f"{entry.source.owner}/{entry.source.repo}"
+                if isinstance(entry, RemotePlugin)
+                else None,
             )
-            continue
-        manifest = entry.bundle.manifest
-        entries.append(
-            MarketplacePreviewEntry(
+        elif not isinstance(entry, ReadyPlugin):
+            result = entry_result(entry)
+            previews[entry.entry_key] = MarketplacePreviewEntry(
                 key=result.key,
                 path=result.path,
                 status=result.status,
+                reason=result.reason,
+                reason_code=result.reason_code,
+                unused_parts=result.unused_parts,
+            )
+        else:
+            manifest = entry.bundle.manifest
+            needs_by_key[entry.entry_key] = entry.bundle.needs
+            previews[entry.entry_key] = MarketplacePreviewEntry(
+                key=entry.entry_key,
+                path=entry.path,
+                status=MarketplaceEntryStatus.OK,
                 reason=None,
                 description=manifest.description,
                 version=manifest.version,
@@ -233,19 +299,23 @@ def preview_marketplace(
                     )
                     for skill in entry.bundle.skills
                 ],
-                needs=need_views(entry.bundle.needs, integrations),
                 warnings=entry.bundle.warnings,
             )
-        )
+    integrations = integrations_for_needs(user, db_session)
+    for key, needs in needs_by_key.items():
+        previews[key].needs = need_views(needs, integrations)
+    added_personal, added_company = source_added_for(
+        config, user.id, db_session, default_branch
+    )
     return MarketplacePreviewResponse(
         repository=config.repository,
         folder=config.folder,
         ref=config.ref,
-        revision=read.revision,
-        status="failed" if read.failure is not None else "complete",
-        name=read.name,
-        reason=read.failure,
-        entries=entries,
+        revision=revision,
+        status="complete" if isinstance(read, CompleteMarketplace) else "failed",
+        name=read.name if isinstance(read, CompleteMarketplace) else None,
+        reason=read.reason if isinstance(read, FailedMarketplace) else None,
+        entries=[previews[entry.entry_key] for entry in catalog],
         added_personal=added_personal,
         added_company=added_company,
     )
@@ -261,8 +331,8 @@ def create_marketplace(
 ) -> MarketplaceDetail:
     manager = _is_manager(user, http_request)
     _authorize_scope(request.scope, manager)
-    config = request.to_config(
-        _tree_resolver(github_authorization_for(user.id, db_session))
+    config, default_branch = _source_config(
+        request, github_authorization_for(user.id, db_session)
     )
     policy = request.default_installation_policy
     if request.scope == MarketplaceScope.PERSONAL and policy is not None:
@@ -277,6 +347,7 @@ def create_marketplace(
         login_user_id=user.id,
         default_installation_policy=policy or PluginInstallationPolicy.AVAILABLE,
         db_session=db_session,
+        default_branch=default_branch,
     )
     marketplace_id = marketplace.id
     _request_sync(marketplace_id, background_tasks, db_session)
@@ -296,8 +367,8 @@ def list_marketplaces(
     manager = _is_manager(user, http_request)
     return MarketplaceList(
         marketplaces=[
-            _summary(marketplace, plugin_count, manager, db_session)
-            for marketplace, plugin_count in list_github_marketplaces(
+            _summary(marketplace, plugin_count, login_email, manager)
+            for marketplace, plugin_count, login_email in list_github_marketplaces(
                 user.id, db_session
             )
         ]
@@ -354,11 +425,10 @@ def set_marketplace_default_access(
             OnyxErrorCode.INVALID_INPUT,
             "A personal marketplace has no default install setting.",
         )
-    affected = set_marketplace_default__no_commit(
+    set_marketplace_default__no_commit(
         marketplace_id, request.installation_policy, db_session
     )
     db_session.commit()
-    push_skills_and_commit(affected, db_session)
     return _detail(
         _authorized_marketplace(marketplace_id, user, manager, db_session),
         manager,
@@ -394,9 +464,6 @@ def delete_marketplace(
 ) -> None:
     manager = _is_manager(user, http_request)
     _authorized_marketplace(marketplace_id, user, manager, db_session)
-    affected, file_ids = delete_github_marketplace__no_commit(
-        marketplace_id, db_session
-    )
+    file_ids = delete_github_marketplace__no_commit(marketplace_id, db_session)
     db_session.commit()
-    push_skills_and_commit(affected, db_session)
     delete_files_best_effort(file_ids, _MARKETPLACE_CLEANUP)

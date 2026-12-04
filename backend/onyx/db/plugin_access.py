@@ -19,10 +19,8 @@ The rule, once:
 - Enabled: REQUIRED is on. DEFAULT is on unless the user turned it off.
   AVAILABLE is on only when the user turned it on. A hidden plugin is off; its
   saved choice stays.
-- Name order: when two enabled plugins of a user hold one skill name, a
-  built-in skill keeps it, then a plugin REQUIRED for the user, then a
-  published plugin, then the user's own, then a shared one. The older plugin
-  wins a tie.
+- Skill names: ``onyx.skills.naming`` names the skills of the plugins a user
+  can run.
 - Version a user runs: the author and share recipients run current_version_id.
   Users who see the plugin only through the organization run
   published_version_id, or current_version_id when it is empty.
@@ -32,7 +30,7 @@ aliases of them) and a user id, which can be a value or a column, so one query
 can compute access for many users or many plugins.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Iterable
 from datetime import datetime
 from enum import IntEnum
 from uuid import UUID
@@ -53,11 +51,13 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 from sqlalchemy.sql.elements import KeyedColumnElement
 from sqlalchemy.sql.selectable import Select, Subquery
 
+from onyx.auth.permissions import has_permission
 from onyx.db.enums import (
     AccountType,
     MarketplaceKind,
+    Permission,
+    PermissionAuthority,
     PluginInstallationPolicy,
-    SandboxStatus,
     SkillSharePermission,
 )
 from onyx.db.models import (
@@ -68,7 +68,6 @@ from onyx.db.models import (
     Plugin__UserGroup,
     PluginSkill,
     PluginVersion,
-    Sandbox,
     User,
     User__UserGroup,
     UserGroup,
@@ -201,13 +200,43 @@ def _version_for(
     )
 
 
-def plugin_editable_by_user(
-    plugin: type[Plugin], user_id: UserIdExpr
-) -> ColumnElement[bool]:
-    return or_(
-        plugin.author_user_id == user_id,
-        plugin_shared_with_user(plugin, user_id, SkillSharePermission.EDITOR),
+def not_others_personal_marketplace(user: User) -> ColumnElement[bool]:
+    """A manager reaches every plugin except those of another user's personal
+    GitHub marketplace: only its owner gets them."""
+    return Plugin.marketplace_id.not_in(
+        select(Marketplace.id).where(
+            Marketplace.kind == MarketplaceKind.GITHUB,
+            Marketplace.owner_user_id.is_not(None),
+            Marketplace.owner_user_id != user.id,
+        )
     )
+
+
+def plugin_editable_by_user(user: User) -> ColumnElement[bool]:
+    """The edit rule for every plugin change, new versions included. An
+    organization-wide MANAGE_PLUGINS holder edits every plugin but those of
+    another user's personal GitHub marketplace. Others edit as the author,
+    through an EDITOR share, or as a group manager in their managed scope."""
+    authority = has_permission(user, Permission.MANAGE_PLUGINS)
+    if authority is PermissionAuthority.GLOBAL:
+        return not_others_personal_marketplace(user)
+    editable = or_(
+        Plugin.author_user_id == user.id,
+        plugin_shared_with_user(Plugin, user.id, SkillSharePermission.EDITOR),
+    )
+    if authority is PermissionAuthority.SCOPED:
+        marketplace: type[Marketplace] = aliased(Marketplace)
+        editable = or_(
+            editable,
+            select(marketplace.id)
+            .where(
+                marketplace.id == Plugin.marketplace_id,
+                plugin_in_managed_scope(Plugin, marketplace, user),
+            )
+            .correlate_except(marketplace)
+            .exists(),
+        )
+    return editable
 
 
 def plugin_in_managed_scope(
@@ -217,13 +246,21 @@ def plugin_in_managed_scope(
     shared with a group they manage, and is shared with no other group and no
     user outside their groups. Fails closed for a user who manages no group."""
     managed = scoped_group_ids_subquery(manager)
-    group_share = select(Plugin__UserGroup.plugin_id).where(
-        Plugin__UserGroup.plugin_id == plugin.id,
-        Plugin__UserGroup.permission.is_not(None),
+    group_share = (
+        select(Plugin__UserGroup.plugin_id)
+        .where(
+            Plugin__UserGroup.plugin_id == plugin.id,
+            Plugin__UserGroup.permission.is_not(None),
+        )
+        .correlate(plugin)
     )
-    user_share_outside = select(Plugin__User.plugin_id).where(
-        Plugin__User.plugin_id == plugin.id,
-        Plugin__User.user_id.not_in(managed_group_member_ids_subquery(manager)),
+    user_share_outside = (
+        select(Plugin__User.plugin_id)
+        .where(
+            Plugin__User.plugin_id == plugin.id,
+            Plugin__User.user_id.not_in(managed_group_member_ids_subquery(manager)),
+        )
+        .correlate(plugin)
     )
     return and_(
         ~seen_by_organization(marketplace),
@@ -296,6 +333,21 @@ def get_version_user_runs(
     )
 
 
+def get_versions_user_runs(
+    plugin_ids: Iterable[UUID], user_id: UUID, db_session: Session
+) -> list[UUID]:
+    ids = sorted(set(plugin_ids))
+    if not ids:
+        return []
+    return [
+        version_id
+        for version_id in db_session.scalars(
+            select(version_user_runs(Plugin, user_id)).where(Plugin.id.in_(ids))
+        )
+        if version_id is not None
+    ]
+
+
 def frontmatter_in_version(
     key: str | tuple[str, ...], version_id: ColumnElement[UUID]
 ) -> ColumnElement[str]:
@@ -363,16 +415,6 @@ POLICY_OF_RANK: dict[int, PluginInstallationPolicy] = {
 }
 
 
-class SkillNameRank(IntEnum):
-    """Who keeps a skill name that two enabled skills of a user hold. Lower
-    wins."""
-
-    REQUIRED = 0
-    PUBLISHED = 1
-    OWN = 2
-    SHARED = 3
-
-
 class KeepGroup(IntEnum):
     """Run-time keep order: a lower group stays first."""
 
@@ -396,13 +438,19 @@ class UserPluginState(BaseModel):
     version_id: UUID
     bundle_file_id: str | None
     version_is_valid: bool | None
-    # The user's choice under the setting, before the name order.
+    # The user's choice under the setting.
     enabled: bool
     # Enabled and the version is not invalid. Only these plugins count for the
     # skill limits.
     can_run: bool
     created_at: datetime
     plugin_name: str
+    marketplace_kind: MarketplaceKind
+    marketplace_name: str
+    # The email of the user who owns the marketplace, such as the owner of a
+    # "My uploads". None for a company marketplace.
+    marketplace_owner_email: str | None
+    # The frontmatter names and paths of the version's skills, by path.
     skill_names: tuple[str, ...]
     skill_paths: tuple[str, ...]
     # Recorded size of the version the user runs; a NULL size or file count
@@ -415,16 +463,6 @@ class UserPluginState(BaseModel):
     # The latest share or group row the user gets the plugin through, else
     # when the plugin was created.
     shared_at: datetime
-
-    @property
-    def name_rank(self) -> SkillNameRank:
-        if self.installation_policy == PluginInstallationPolicy.REQUIRED:
-            return SkillNameRank.REQUIRED
-        if self.published:
-            return SkillNameRank.PUBLISHED
-        if self.is_author:
-            return SkillNameRank.OWN
-        return SkillNameRank.SHARED
 
     @property
     def keep_key(self) -> tuple[KeepGroup, float, UUID]:
@@ -643,6 +681,7 @@ def load_user_plugin_states(
         return []
     pairs = _user_plugin_pairs(user_filter, plugins)
     enabled = _enabled_in_pairs(pairs)
+    marketplace_owner = User.__table__.alias("marketplace_owner")
 
     def version_skills(
         column: ColumnElement[str] | InstrumentedAttribute[str],
@@ -667,6 +706,9 @@ def load_user_plugin_states(
             enabled.label("enabled"),
             pairs.c.created_at,
             Plugin.name.label("plugin_name"),
+            Marketplace.kind.label("marketplace_kind"),
+            Marketplace.name.label("marketplace_name"),
+            marketplace_owner.c.email.label("marketplace_owner_email"),
             version_skills(PluginSkill.frontmatter["name"].astext).label("skill_names"),
             version_skills(PluginSkill.path).label("skill_paths"),
             PluginVersion.unpacked_size_bytes,
@@ -677,6 +719,10 @@ def load_user_plugin_states(
         )
         .join(PluginVersion, PluginVersion.id == pairs.c.version_id)
         .join(Plugin, Plugin.id == pairs.c.plugin_id)
+        .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+        .outerjoin(
+            marketplace_owner, marketplace_owner.c.id == Marketplace.owner_user_id
+        )
         .outerjoin(
             UserPluginPreference,
             and_(
@@ -705,6 +751,9 @@ def load_user_plugin_states(
                 can_run=can_run,
                 created_at=row.created_at,
                 plugin_name=row.plugin_name,
+                marketplace_kind=row.marketplace_kind,
+                marketplace_name=row.marketplace_name,
+                marketplace_owner_email=row.marketplace_owner_email,
                 skill_names=tuple(row.skill_names or ()),
                 skill_paths=tuple(row.skill_paths or ()),
                 usage=(
@@ -722,25 +771,13 @@ def load_user_plugin_states(
     return states
 
 
-def skill_usage_by_user(states: Iterable[UserPluginState]) -> dict[UUID, SkillUsage]:
-    """Usage of the plugins each user can run, before the name order. A
-    version with no recorded size counts as 0. Built-in skills are not
-    plugins and are not counted."""
-    usage: dict[UUID, SkillUsage] = {}
-    for state in states:
-        if state.can_run:
-            usage[state.user_id] = usage.get(state.user_id, SkillUsage()) + (
-                state.usage or SkillUsage()
-            )
-    return usage
-
-
 def users_with_usage_past(
     user_filter: ColumnElement[bool], usage: SkillUsage
 ) -> Select[tuple[UUID]]:
     """Users whose enabled, not invalid plugins add up past ``usage`` in bytes
-    or files. It narrows the users that need the full read of
-    ``skill_usage_by_user``."""
+    or files, counting plugins that do not load. It narrows the users that
+    need the full read of ``onyx.db.skill_limit.skill_usage_by_user``, which can only count
+    less."""
     pairs = _user_plugin_pairs(user_filter, None)
     return (
         select(pairs.c.user_id)
@@ -784,47 +821,6 @@ def active_skill_user() -> ColumnElement[bool]:
     return and_(
         user.is_active.is_(True), user.account_type.not_in(_NO_SKILL_DISK_ACCOUNTS)
     )
-
-
-def affected_user_ids_for_plugins(
-    plugin_ids: Iterable[UUID], db_session: Session
-) -> set[UUID]:
-    """Users with a running sandbox who can see at least one of the plugins.
-    Ignores user choices, so a change that removes access still reaches the
-    users who had it (read it before and after the change)."""
-    ids = sorted(set(plugin_ids))
-    if not ids:
-        return set()
-    running = select(Sandbox.user_id).where(Sandbox.status == SandboxStatus.RUNNING)
-    pairs = _user_plugin_pairs(User.__table__.c.id.in_(running), ids)
-    return set(db_session.scalars(select(pairs.c.user_id).distinct()))
-
-
-def order_skill_names(
-    states: Iterable[UserPluginState],
-    reserved_names: Collection[str] = (),
-) -> frozenset[UUID]:
-    """The plugins that lose a skill name to another plugin one user can run,
-    or to one of ``reserved_names`` (the user's built-in skills, which always
-    win). A plugin that loses any of its names does not load, and shows as off.
-    Only plugins that can run take part."""
-    contenders: dict[str, list[UserPluginState]] = {}
-    for state in states:
-        if not state.can_run:
-            continue
-        for name in state.skill_names:
-            contenders.setdefault(name, []).append(state)
-
-    hidden: set[UUID] = set()
-    for name, named in contenders.items():
-        ordered = sorted(
-            named,
-            key=lambda state: (state.name_rank, state.created_at, state.plugin_id),
-        )
-        if name not in reserved_names:
-            ordered = ordered[1:]
-        hidden.update(state.plugin_id for state in ordered)
-    return frozenset(hidden)
 
 
 # --- Access of plugins for responses ----------------------------------------
@@ -878,7 +874,7 @@ class PluginAccess(BaseModel):
     # The version waiting for review, if any.
     pending_version_number: int | None
     version_user_runs: UUID
-    name: str | None
+    name: str
     description: str
     # Lazy validity of the version the user runs.
     is_valid: bool | None
@@ -942,7 +938,7 @@ def load_plugin_access(
             published.version_number,
             pending.version_number,
             runs,
-            case((holds_one_root_skill(runs), frontmatter_in_version("name", runs))),
+            Plugin.name,
             func.coalesce(
                 case(
                     (

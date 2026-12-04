@@ -6,6 +6,8 @@ import io
 import itertools
 import posixpath
 import shlex
+import socket
+import tarfile
 import threading
 import time
 import zipfile
@@ -15,6 +17,7 @@ from concurrent import futures
 from dataclasses import dataclass, field
 
 import grpc
+import grpc.aio
 from google.rpc import error_details_pb2, status_pb2
 
 from onyx.microvm.agent_client import (
@@ -24,6 +27,7 @@ from onyx.microvm.agent_client import (
     HostAgentClientFactory,
     HostAgentErrorReason,
 )
+from onyx.microvm.browser_protocol import BROWSER_SERVICE_PROTOCOL
 from onyx.microvm.daemon_client import (
     SANDBOX_ID_HEADER,
     SANDBOXD_ERROR_DOMAIN,
@@ -32,6 +36,7 @@ from onyx.microvm.daemon_client import (
 )
 from onyx.microvm.generated.hostagent.v1 import hostagent_pb2, hostagent_pb2_grpc
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2, sandboxd_pb2_grpc
+from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH
 
 _REASON_CODES: dict[HostAgentErrorReason, grpc.StatusCode] = {
     HostAgentErrorReason.CAPACITY_MEMORY: grpc.StatusCode.RESOURCE_EXHAUSTED,
@@ -162,6 +167,8 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
         # Each file's modification time in seconds since the epoch, set by a
         # write; a file with none lists no modified_at.
         self.file_times: dict[tuple[str, str, str], float] = {}
+        # InstallSkill calls that copied a skill: (sandbox_id, name).
+        self.skill_installs: list[tuple[str, str]] = []
         # (sandbox_id, session_id, path) -> target of a symlink, as stored.
         self.links: dict[tuple[str, str, str], str] = {}
         # StatFiles facts of a path, as the guest daemon's os.Root reports
@@ -233,9 +240,28 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
         self.drain_state = hostagent_pb2.DRAIN_STATE_ACTIVE
         # Seconds each guest daemon Init waits before it runs.
         self.init_delay_seconds = 0.0
+        # How soffice ends: (completion, exit code). Any end but (EXITED, 0)
+        # writes no PDF.
+        self.soffice_end: tuple[sandboxd_pb2.Completion, int] = (
+            sandboxd_pb2.EXITED,
+            0,
+        )
+        # False: soffice cannot load the source, so it writes no PDF and
+        # still ends as soffice_end says.
+        self.soffice_loads = True
         # Like grpc-go, the agent resets a stream with CANCELLED at its
         # deadline; this many seconds early models a reset that wins the race.
         self.stream_reset_lead_seconds: float | None = None
+        # Dial relays (sandbox_id, guest_port) to this TCP address; a port
+        # without one is unreachable.
+        self.dial_targets: dict[tuple[str, int], tuple[str, int]] = {}
+        # BrowserStart fails with this status code (None: it works).
+        self.browser_start_error: grpc.StatusCode | None = None
+        # The service protocol that BrowserStart reports.
+        self.browser_service_protocol = BROWSER_SERVICE_PROTOCOL
+        # Browser and session save calls in order: "browser_start:<profile>",
+        # "browser_stop", "capture:<session>".
+        self.events: list[str] = []
 
     def add_vm(
         self,
@@ -476,6 +502,7 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                 request.generation,
                 request.sandboxd_key,
             )
+            self.events.append(f"capture:{request.session_id}")
             roots = list(request.roots) or ["attachments"]
             exclude = set(request.exclude_names) or {"node_modules"}
             selected = {
@@ -521,6 +548,64 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
             )
             response.expires_at.GetCurrentTime()
             return response
+
+    def Dial(  # noqa: N802
+        self,
+        request_iterator: Iterator[hostagent_pb2.DialFrame],
+        context: grpc.ServicerContext,
+    ) -> Iterator[hostagent_pb2.DialFrame]:
+        """Like the agent: relay the stream to the guest port (here a TCP
+        address) until the guest closes; no half-close."""
+        first = next(request_iterator)
+        with self.lock:
+            vm = self.vms.get(first.sandbox_id)
+            if vm is None or vm.state != hostagent_pb2.VM_STATE_RUNNING:
+                abort_with_reason(
+                    context, HostAgentErrorReason.VM_NOT_RUNNING, "no running VM"
+                )
+                raise AssertionError("unreachable")
+            if first.generation and vm.generation != first.generation:
+                abort_with_reason(
+                    context, HostAgentErrorReason.INSTANCE_MISMATCH, "other instance"
+                )
+            target = self.dial_targets.get((first.sandbox_id, first.guest_port))
+        if target is None:
+            abort_with_reason(
+                context,
+                HostAgentErrorReason.GUEST_UNREACHABLE,
+                f"guest port {first.guest_port}: connection refused",
+            )
+            raise AssertionError("unreachable")
+        conn = socket.create_connection(target)
+
+        def hang_up() -> None:
+            # Wakes the blocked recv below; a close alone does not.
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        context.add_callback(hang_up)
+
+        def upload() -> None:
+            try:
+                if first.data:
+                    conn.sendall(first.data)
+                for frame in request_iterator:
+                    conn.sendall(frame.data)
+            except (OSError, grpc.RpcError):
+                # The relay loop below owns the socket and closes it. A close
+                # here would not wake its recv and would make hang_up fail.
+                hang_up()
+
+        threading.Thread(target=upload, daemon=True).start()
+        try:
+            while data := conn.recv(32 << 10):
+                yield hostagent_pb2.DialFrame(data=data)
+        except OSError:
+            return
+        finally:
+            conn.close()
 
     def UploadCapture(  # noqa: N802
         self, request: hostagent_pb2.UploadCaptureRequest, context: grpc.ServicerContext
@@ -807,7 +892,12 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             )
             raise AssertionError("unreachable")
         vm = self.agent.vms.get(sandbox_id)
-        if vm is None or vm.state != hostagent_pb2.VM_STATE_RUNNING:
+        if vm is None:
+            abort_with_reason(
+                context, HostAgentErrorReason.SANDBOX_NOT_FOUND, "no VM on this node"
+            )
+            raise AssertionError("unreachable")
+        if vm.state != hostagent_pb2.VM_STATE_RUNNING:
             abort_with_reason(
                 context, HostAgentErrorReason.VM_NOT_RUNNING, "no running VM"
             )
@@ -936,12 +1026,18 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             # Like LibreOffice: exit 0 even when the source does not load.
             outdir = argv[argv.index("--outdir") + 1]
             source = self.agent.files.get(_vm_file_key(sandbox_id, argv[-1]))
-            if source is not None:
+            if (
+                source is not None
+                and self.agent.soffice_loads
+                and self.agent.soffice_end == (sandboxd_pb2.EXITED, 0)
+            ):
                 stem = posixpath.splitext(posixpath.basename(argv[-1]))[0]
                 self.agent.files[(sandbox_id, "", f"{outdir}/{stem}.pdf")] = (
                     b"%PDF-" + source
                 )
-            execution.end(sandboxd_pb2.EXITED, 0)
+            else:
+                execution.stderr = b"Error: source file could not be loaded\n"
+            execution.end(*self.agent.soffice_end)
         elif argv[0] == "pdftoppm":
             source = self.agent.files.get(_vm_file_key(sandbox_id, argv[-2]))
             if source is None or not source.startswith(b"%PDF"):
@@ -1550,6 +1646,54 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             entries=listing[:limit], truncated=len(listing) > limit or depth_cut
         )
 
+    def InstallSkill(  # noqa: N802
+        self,
+        request_iterator: Iterator[sandboxd_pb2.InstallSkillRequest],
+        context: grpc.ServicerContext,
+    ) -> sandboxd_pb2.InstallSkillResponse:
+        """The daemon's skills folder is CHAT_SKILLS_PATH. It keeps the old
+        folder unless the whole tar is good."""
+        header = next(request_iterator).header
+        folder = f"{CHAT_SKILLS_PATH}/{header.name}"
+        with self.agent.lock:
+            sandbox_id = self._ready(context)
+            version_key = (sandbox_id, "", f"{folder}/.version")
+            if self.agent.files.get(version_key) == header.version.encode():
+                # As the daemon does: answer without reading the tar.
+                return sandboxd_pb2.InstallSkillResponse(installed=False)
+        data = b"".join(request.data for request in request_iterator)
+        if (
+            len(data) != header.size_bytes
+            or hashlib.sha256(data).hexdigest() != header.sha256
+        ):
+            abort_daemon(
+                context, SandboxDaemonErrorReason.ARCHIVE_INVALID, "size or sha256"
+            )
+        with self.agent.lock:
+            staged: dict[tuple[str, str, str], tuple[bytes, int]] = {}
+            with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+                for member in tar.getmembers():
+                    extracted = tar.extractfile(member)
+                    content = b"" if extracted is None else extracted.read()
+                    mode = 0o755 if member.mode & 0o111 else 0o644
+                    staged[(sandbox_id, "", f"{CHAT_SKILLS_PATH}/{member.name}")] = (
+                        content,
+                        mode,
+                    )
+            for key in [
+                k
+                for k in self.agent.files
+                if k[:2] == (sandbox_id, "") and k[2].startswith(folder + "/")
+            ]:
+                del self.agent.files[key]
+                self.agent.file_modes.pop(key, None)
+            for key, (content, mode) in staged.items():
+                self.agent.files[key] = content
+                self.agent.file_modes[key] = mode
+            self.agent.files[version_key] = header.version.encode()
+            self.agent.skill_installs.append((sandbox_id, header.name))
+            return sandboxd_pb2.InstallSkillResponse(installed=True)
+
     def DeleteFile(  # noqa: N802
         self, request: sandboxd_pb2.DeleteFileRequest, context: grpc.ServicerContext
     ) -> sandboxd_pb2.DeleteFileResponse:
@@ -1618,6 +1762,32 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             )
         )
 
+    def BrowserStart(  # noqa: N802
+        self,
+        request: sandboxd_pb2.BrowserStartRequest,
+        context: grpc.ServicerContext,
+    ) -> sandboxd_pb2.BrowserStartResponse:
+        with self.agent.lock:
+            sandbox_id, key = self._route(context)
+            self._check_key(context, sandbox_id, key)
+            if self.agent.browser_start_error is not None:
+                context.abort(self.agent.browser_start_error, "no browser")
+            self.agent.events.append(f"browser_start:{request.profile_session_id}")
+            return sandboxd_pb2.BrowserStartResponse(
+                service_protocol=self.agent.browser_service_protocol
+            )
+
+    def BrowserStop(  # noqa: N802
+        self,
+        request: sandboxd_pb2.BrowserStopRequest,  # noqa: ARG002
+        context: grpc.ServicerContext,
+    ) -> sandboxd_pb2.BrowserStopResponse:
+        with self.agent.lock:
+            sandbox_id, key = self._route(context)
+            self._check_key(context, sandbox_id, key)
+            self.agent.events.append("browser_stop")
+            return sandboxd_pb2.BrowserStopResponse()
+
 
 class RunningFakeAgent:
     def __init__(
@@ -1666,6 +1836,15 @@ class InsecureClientFactory(HostAgentClientFactory):
             )
             self._channels[address] = channel
         return _KeepOpenClient(channel)
+
+    def aio_channel(self, address: str) -> grpc.aio.Channel:
+        return grpc.aio.insecure_channel(
+            address,
+            [
+                ("grpc.max_receive_message_length", MAX_MESSAGE_BYTES),
+                ("grpc.max_send_message_length", MAX_MESSAGE_BYTES),
+            ],
+        )
 
     def close(self) -> None:
         for channel in self._channels.values():

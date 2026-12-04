@@ -34,10 +34,12 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
-from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
+from onyx.tools.tool_implementations.open_url.open_url_tool import (
+    OPEN_URL_SHAPES,
+    OpenURLTool,
+)
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.postgres.scope import build_document_scope
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.logger import setup_logger
@@ -175,6 +177,7 @@ def construct_tools(
     configuration: PersonaToolConfiguration,
     user: User,
     llm: LLM,
+    enable_memory_tool: bool,
     db_session: Session | None = None,
     search_tool_config: SearchToolConfig | None = None,
     custom_tool_config: CustomToolConfig | None = None,
@@ -194,6 +197,7 @@ def construct_tools(
             db_session=db_session,
             user=user,
             llm=llm,
+            enable_memory_tool=enable_memory_tool,
             selection_llm_factory=selection_llm_factory,
             search_tool_config=search_tool_config,
             custom_tool_config=custom_tool_config,
@@ -209,6 +213,7 @@ def _construct_tools_impl(
     db_session: Session,
     user: User,
     llm: LLM,
+    enable_memory_tool: bool,
     search_tool_config: SearchToolConfig | None = None,
     custom_tool_config: CustomToolConfig | None = None,
     file_reader_tool_config: FileReaderToolConfig | None = None,
@@ -311,6 +316,7 @@ def _construct_tools_impl(
                         chat_session_id=_require_chat_session_id(
                             custom_tool_config, ImageGenerationTool.__name__
                         ),
+                        user_id=user.id,
                     )
                 )
 
@@ -341,6 +347,7 @@ def _construct_tools_impl(
                             document_index=document_index,
                             user=user,
                             web_fetch_disabled=open_url_web_fetch_disabled,
+                            shape=OPEN_URL_SHAPES[llm.config.tool_family],
                         )
                     )
                 except RuntimeError as e:
@@ -348,17 +355,6 @@ def _construct_tools_impl(
                     raise ValueError(
                         "Open URL tool requires a web content provider, please contact your Onyx admin to get it configured!"
                     ) from e
-
-            # Handle Python/Code Interpreter Tool
-            elif tool_cls.__name__ == PythonTool.__name__:
-                tools.append(
-                    PythonTool(
-                        tool_id=db_tool_model.id,
-                        chat_session_id=_require_chat_session_id(
-                            custom_tool_config, PythonTool.__name__
-                        ),
-                    )
-                )
 
             # Handle File Reader Tool
             elif tool_cls.__name__ == FileReaderTool.__name__:
@@ -386,7 +382,7 @@ def _construct_tools_impl(
 
     # Always inject MemoryTool when the user has the memory tool enabled,
     # bypassing persona tool associations and the tool options
-    if user.enable_memory_tool:
+    if enable_memory_tool:
         try:
             memory_tool_db_model = get_builtin_tool(db_session, MemoryTool)
             memory_tool = MemoryTool(

@@ -26,6 +26,7 @@ from onyx.db.models import (
     User,
     User__UserGroup,
     UserGroup,
+    UserPreferences,
 )
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.db.models import Tool as ToolModel
@@ -1164,13 +1165,26 @@ def fetch_first_accessible_llm_provider_by_type(
     return provider
 
 
+def fetch_first_llm_provider(
+    db_session: Session, provider: str
+) -> LLMProviderModel | None:
+    """The tenant's lowest-ID setup of this provider (the `provider` column,
+    e.g. "openai"), for background work that runs for the whole tenant, not
+    for one user."""
+    return db_session.scalars(
+        select(LLMProviderModel)
+        .where(LLMProviderModel.provider == provider)
+        .order_by(LLMProviderModel.id.asc())
+        .limit(1)
+    ).first()
+
+
 def fetch_all_accessible_llm_providers(
     db_session: Session, user: User
 ) -> list[LLMProviderView]:
     """Every provider the ``user`` can access (is_public / group rules).
-    persona=None below: Craft has no persona context, so a provider restricted
-    to specific personas is intentionally excluded even when otherwise
-    public."""
+    persona=None below: with no persona context, a provider restricted to
+    specific personas is intentionally excluded even when otherwise public."""
     provider_models = db_session.scalars(
         select(LLMProviderModel)
         .order_by(LLMProviderModel.id.asc())
@@ -1400,13 +1414,18 @@ def fetch_default_flows_by_model_id(
     """Which deployment defaults each model configuration currently holds.
 
     One model commonly holds several — the chat default is very often the vision
-    default too — so the value is a set rather than a single flow.
+    default too — so the value is a set rather than a single flow. Stored
+    Craft defaults stay in the table but are left out: the Craft setting is
+    retired, so they do not block hiding or removing a model.
     """
     rows = db_session.execute(
         select(
             LLMModelFlow.model_configuration_id,
             LLMModelFlow.llm_model_flow_type,
-        ).where(LLMModelFlow.is_default == True)  # noqa: E712
+        ).where(
+            LLMModelFlow.is_default == True,  # noqa: E712
+            LLMModelFlow.llm_model_flow_type != LLMModelFlowType.CRAFT,
+        )
     ).all()
 
     defaults: dict[int, set[LLMModelFlowType]] = {}
@@ -1544,11 +1563,11 @@ def remove_llm_provider(
     # name or the provider id depending on the frontend writer, so match both.
     display_names = [provider.name] if provider.name else ["", str(provider.id)]
     db_session.execute(
-        update(User)
+        update(UserPreferences)
         .where(
             or_(
                 *(
-                    User.default_model.startswith(
+                    UserPreferences.default_model.startswith(
                         f"{display_name}__{provider.provider}__", autoescape=True
                     )
                     for display_name in display_names
@@ -1639,18 +1658,6 @@ def update_no_default_chat_naming_provider(
     db_session.commit()
 
 
-def update_no_default_craft_provider(db_session: Session) -> None:
-    db_session.execute(
-        update(LLMModelFlow)
-        .where(
-            LLMModelFlow.llm_model_flow_type == LLMModelFlowType.CRAFT,
-            LLMModelFlow.is_default == True,  # noqa: E712
-        )
-        .values(is_default=False)
-    )
-    db_session.commit()
-
-
 def update_no_default_contextual_rag_provider(
     db_session: Session,
 ) -> None:
@@ -1732,6 +1739,38 @@ def fetch_auto_mode_providers(db_session: Session) -> list[LLMProviderModel]:
     return list(db_session.scalars(query).all())
 
 
+def set_model_visibility(
+    db_session: Session, provider: LLMProviderModel, visible_names: set[str]
+) -> int:
+    """Make exactly ``visible_names`` visible among the provider's models, and
+    hide the rest. Returns the number of models changed."""
+    shown = db_session.execute(
+        update(ModelConfiguration)
+        .where(
+            ModelConfiguration.llm_provider_id == provider.id,
+            ModelConfiguration.name.in_(visible_names),
+            ModelConfiguration.is_visible == False,  # noqa: E712
+        )
+        .values(is_visible=True)
+        .execution_options(synchronize_session="fetch")
+    )
+    hidden = db_session.execute(
+        update(ModelConfiguration)
+        .where(
+            ModelConfiguration.llm_provider_id == provider.id,
+            ModelConfiguration.name.not_in(visible_names),
+            ModelConfiguration.is_visible == True,  # noqa: E712
+        )
+        .values(is_visible=False)
+        .execution_options(synchronize_session="fetch")
+    )
+    changes = int(shown.rowcount) + int(hidden.rowcount)  # ty: ignore[unresolved-attribute]
+    db_session.commit()
+    if changes:
+        db_session.refresh(provider)
+    return changes
+
+
 def sync_auto_mode_models(
     db_session: Session,
     provider: LLMProviderModel,
@@ -1782,6 +1821,8 @@ def sync_auto_mode_models(
             .where(
                 LLMModelFlow.model_configuration_id == ModelConfiguration.id,
                 LLMModelFlow.is_default == True,  # noqa: E712
+                # A stored Craft default is retired and does not keep a model.
+                LLMModelFlow.llm_model_flow_type != LLMModelFlowType.CRAFT,
             )
             .exists()
         )

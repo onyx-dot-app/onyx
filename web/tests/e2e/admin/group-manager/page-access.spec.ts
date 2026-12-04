@@ -103,9 +103,11 @@ test.describe("scoped manager admin surface", () => {
       // still on the page (not bounced to /chat or an access-denied route) and past
       // the loading state — a denied sub-fetch shows up as a permanent spinner
       await expect(page).toHaveURL(new RegExp(`${path}(\\?.*)?$`));
-      await expect(
-        page.getByText(PAGE_HEADINGS[path]!, { exact: true }).first()
-      ).toBeVisible({ timeout: 30000 });
+      // The page's own title, not a nav label of the same name.
+      await expect(page.getByLabel("admin-page-title")).toContainText(
+        PAGE_HEADINGS[path]!,
+        { timeout: 30000 }
+      );
       // a denied sub-fetch leaves the page on its loader rather than erroring
       await expect(page.getByText("Loading …")).toHaveCount(0);
       await expect(

@@ -62,6 +62,26 @@
       "mode": "image_generation",
       "name": "512-x-512/max-steps/stability.stable-diffusion-xl-v0"
     },
+    "amazon.ergo-1.0": {
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Amazon Ergo-1.0",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true,
+      "tool_call": true
+    },
     "amazon.nova-2-5-sonic": {
       "cost": {
         "input": 0.33,
@@ -78,11 +98,11 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.0825,
-        "cache_write": 0.33,
+        "cache_write": 0,
         "input": 0.33,
         "output": 2.75
       },
-      "family": "nova",
+      "family": "nova-lite",
       "limit": {
         "context": 1000000,
         "output": 65535
@@ -145,7 +165,7 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.015,
-        "cache_write": 0.06,
+        "cache_write": 0,
         "input": 0.06,
         "output": 0.24
       },
@@ -176,7 +196,7 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.00875,
-        "cache_write": 0.035,
+        "cache_write": 0,
         "input": 0.035,
         "output": 0.14
       },
@@ -204,7 +224,7 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.2,
-        "cache_write": 0.8,
+        "cache_write": 0,
         "input": 0.8,
         "output": 3.2
       },
@@ -317,10 +337,10 @@
     "anthropic.claude-fable-5": {
       "attachment": true,
       "cost": {
-        "cache_read": 1,
-        "cache_write": 12.5,
-        "input": 10,
-        "output": 50
+        "cache_read": 1.1,
+        "cache_write": 13.75,
+        "input": 11,
+        "output": 55
       },
       "family": "claude-fable",
       "limit": {
@@ -348,10 +368,10 @@
     "anthropic.claude-fable-5-1": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.25,
-        "cache_write": 12.5,
-        "input": 10,
-        "output": 50
+        "cache_read": 0.275,
+        "cache_write": 13.75,
+        "input": 11,
+        "output": 55
       },
       "family": "claude-fable",
       "limit": {
@@ -376,13 +396,72 @@
       "temperature": false,
       "tool_call": true
     },
+    "anthropic.claude-fable-5-2": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.22,
+        "cache_write": 11,
+        "input": 8.8,
+        "output": 44
+      },
+      "family": "claude-fable",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Fable 5.2",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "anthropic.claude-haiku-4-5": {
+      "cost": {
+        "cache_read": 0.11,
+        "cache_write": 1.375,
+        "cache_write_above_1hr": 2.2,
+        "input": 1.1,
+        "output": 5.5
+      },
+      "limit": {
+        "context": 200000,
+        "output": 64000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Haiku 4.5",
+      "reasoning": true,
+      "release_date": "2025-10-16",
+      "structured_output": true,
+      "tool_call": true
+    },
     "anthropic.claude-haiku-4-5-20251001-v1:0": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "cache_write": 1.25,
-        "input": 1,
-        "output": 5
+        "cache_read": 0.11,
+        "cache_write": 1.375,
+        "input": 1.1,
+        "output": 5.5
       },
       "family": "claude-haiku",
       "limit": {
@@ -410,16 +489,16 @@
     "anthropic.claude-haiku-5-5": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.01,
-        "cache_write": 0.125,
-        "input": 0.1,
-        "output": 0.5,
+        "cache_read": 0.011,
+        "cache_write": 0.1375,
+        "input": 0.11,
+        "output": 0.55,
         "tiers": [
           {
-            "cache_read": 0.05,
-            "cache_write": 0.625,
-            "input": 0.5,
-            "output": 2.5,
+            "cache_read": 0.055,
+            "cache_write": 0.6875,
+            "input": 0.55,
+            "output": 2.75,
             "tier": {
               "size": 100000,
               "type": "context"
@@ -448,6 +527,89 @@
       "release_date": "2026-10-07",
       "structured_output": true,
       "temperature": false,
+      "tool_call": true
+    },
+    "anthropic.claude-mythos-5": {
+      "cost": {
+        "cache_read": 1.1,
+        "cache_write": 13.75,
+        "cache_write_above_1hr": 22.0,
+        "input": 11.0,
+        "output": 55.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Mythos 5",
+      "reasoning": true,
+      "release_date": "2026-06-09",
+      "structured_output": true
+    },
+    "anthropic.claude-mythos-5-1": {
+      "cost": {
+        "cache_read": 0.25,
+        "cache_write": 12.5,
+        "cache_write_above_1hr": 20.0,
+        "input": 10.0,
+        "output": 50.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Mythos 5.1",
+      "reasoning": true,
+      "release_date": "2026-09-01",
+      "structured_output": true,
+      "tool_call": true
+    },
+    "anthropic.claude-mythos-5-2": {
+      "cost": {
+        "cache_read": 0.19999999999999998,
+        "cache_write": 10.0,
+        "cache_write_above_1hr": 16.0,
+        "input": 8.0,
+        "output": 40.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Mythos 5.2",
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "structured_output": true,
       "tool_call": true
     },
     "anthropic.claude-opus-4-1-20250805-v1:0": {
@@ -484,10 +646,10 @@
     "anthropic.claude-opus-4-5-20251101-v1:0": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.5,
-        "cache_write": 6.25,
-        "input": 5,
-        "output": 25
+        "cache_read": 0.55,
+        "cache_write": 6.875,
+        "input": 5.5,
+        "output": 27.5
       },
       "family": "claude-opus",
       "limit": {
@@ -508,6 +670,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-11-24",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -546,10 +709,10 @@
     "anthropic.claude-opus-4-7": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.5,
-        "cache_write": 6.25,
-        "input": 5,
-        "output": 25
+        "cache_read": 0.55,
+        "cache_write": 6.875,
+        "input": 5.5,
+        "output": 27.5
       },
       "family": "claude-opus",
       "limit": {
@@ -577,10 +740,10 @@
     "anthropic.claude-opus-4-8": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.5,
-        "cache_write": 6.25,
-        "input": 5,
-        "output": 25
+        "cache_read": 0.55,
+        "cache_write": 6.875,
+        "input": 5.5,
+        "output": 27.5
       },
       "family": "claude-opus",
       "limit": {
@@ -608,10 +771,10 @@
     "anthropic.claude-opus-5": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.5,
-        "cache_write": 6.25,
-        "input": 5,
-        "output": 25
+        "cache_read": 0.55,
+        "cache_write": 6.875,
+        "input": 5.5,
+        "output": 27.5
       },
       "family": "claude-opus",
       "limit": {
@@ -639,10 +802,10 @@
     "anthropic.claude-opus-5-5": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.2,
-        "cache_write": 5,
-        "input": 4,
-        "output": 20
+        "cache_read": 0.22,
+        "cache_write": 5.5,
+        "input": 4.4,
+        "output": 22
       },
       "family": "claude-opus",
       "limit": {
@@ -670,10 +833,10 @@
     "anthropic.claude-sonnet-4-5-20250929-v1:0": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.3,
-        "cache_write": 3.75,
-        "input": 3,
-        "output": 15
+        "cache_read": 0.33,
+        "cache_write": 4.125,
+        "input": 3.3,
+        "output": 16.5
       },
       "family": "claude-sonnet",
       "limit": {
@@ -733,10 +896,10 @@
     "anthropic.claude-sonnet-5": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.2,
-        "cache_write": 2.5,
-        "input": 2,
-        "output": 10
+        "cache_read": 0.22,
+        "cache_write": 2.75,
+        "input": 2.2,
+        "output": 11
       },
       "family": "claude-sonnet",
       "limit": {
@@ -764,10 +927,10 @@
     "anthropic.claude-sonnet-5-5": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "cache_write": 2.5,
-        "input": 2,
-        "output": 10
+        "cache_read": 0.11,
+        "cache_write": 2.75,
+        "input": 2.2,
+        "output": 11
       },
       "family": "claude-sonnet",
       "limit": {
@@ -791,6 +954,30 @@
       "structured_output": true,
       "temperature": false,
       "tool_call": true
+    },
+    "ap-northeast-1/amazon.nova-2-5-sonic": {
+      "cost": {
+        "input": 0.396,
+        "output": 3.311
+      },
+      "limit": {
+        "context": 256000,
+        "output": 64000
+      },
+      "mode": "realtime",
+      "name": "ap-northeast-1/amazon.nova-2-5-sonic"
+    },
+    "ap-northeast-1/amazon.nova-2-sonic-v1:0": {
+      "cost": {
+        "input": 0.396,
+        "output": 3.311
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 64000
+      },
+      "mode": "realtime",
+      "name": "ap-northeast-1/amazon.nova-2-sonic-v1:0"
     },
     "apac.amazon.nova-lite-v1:0": {
       "attachment": true,
@@ -915,6 +1102,26 @@
       "status": "deprecated",
       "temperature": true,
       "tool_call": true
+    },
+    "apac.twelvelabs.pegasus-1-2-v1:0": {
+      "limit": {
+        "input": 2000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Pegasus v1.2 (APAC)",
+      "release_date": "2025-02-11",
+      "status": "deprecated",
+      "structured_output": true
     },
     "au.anthropic.claude-haiku-4-5-20251001-v1:0": {
       "attachment": true,
@@ -1302,6 +1509,80 @@
       "temperature": true,
       "tool_call": true
     },
+    "ca.anthropic.claude-haiku-5-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.011,
+        "cache_write": 0.1375,
+        "input": 0.11,
+        "output": 0.55,
+        "tiers": [
+          {
+            "cache_read": 0.055,
+            "cache_write": 0.6875,
+            "input": 0.55,
+            "output": 2.75,
+            "tier": {
+              "size": 100000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "claude-haiku",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Haiku 5.5 (Canada)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-10-07",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "ca.anthropic.claude-sonnet-5-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.11,
+        "cache_write": 2.75,
+        "input": 2.2,
+        "output": 11
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.5 (Canada)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-28",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "cohere.embed-english-v3": {
       "cost": {
         "input": 0.09999999999999999,
@@ -1353,7 +1634,7 @@
         "input": 1.35,
         "output": 5.4
       },
-      "family": "deepseek-thinking",
+      "family": "deepseek-r",
       "limit": {
         "context": 128000,
         "output": 32768
@@ -1402,6 +1683,30 @@
       "temperature": true,
       "tool_call": true
     },
+    "deepseek.v3.1": {
+      "cost": {
+        "input": 0.58,
+        "output": 1.68
+      },
+      "limit": {
+        "context": 128000,
+        "output": 8000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek-V3.1",
+      "release_date": "2025-08-21",
+      "status": "deprecated",
+      "structured_output": true,
+      "tool_call": true
+    },
     "deepseek.v3.2": {
       "attachment": false,
       "cost": {
@@ -1429,6 +1734,30 @@
       "temperature": true,
       "tool_call": true
     },
+    "eu-north-1/amazon.nova-2-5-sonic": {
+      "cost": {
+        "input": 0.363,
+        "output": 2.992
+      },
+      "limit": {
+        "context": 256000,
+        "output": 64000
+      },
+      "mode": "realtime",
+      "name": "eu-north-1/amazon.nova-2-5-sonic"
+    },
+    "eu-north-1/amazon.nova-2-sonic-v1:0": {
+      "cost": {
+        "input": 0.363,
+        "output": 2.992
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 64000
+      },
+      "mode": "realtime",
+      "name": "eu-north-1/amazon.nova-2-sonic-v1:0"
+    },
     "eu.amazon.nova-2-lite-v1:0": {
       "attachment": true,
       "cost": {
@@ -1437,7 +1766,7 @@
         "input": 0.374,
         "output": 3.157
       },
-      "family": "nova",
+      "family": "nova-lite",
       "limit": {
         "context": 1000000,
         "output": 65535
@@ -1581,6 +1910,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-06-09",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -1686,6 +2016,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-11-24",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2001,13 +2332,24 @@
       "temperature": false,
       "tool_call": true
     },
+    "eu.cohere.embed-v4:0": {
+      "cost": {
+        "input": 0.12,
+        "output": 0.0
+      },
+      "limit": {
+        "context": 128000
+      },
+      "mode": "embedding",
+      "name": "eu.cohere.embed-v4:0"
+    },
     "eu.mistral.pixtral-large-2502-v1:0": {
       "attachment": true,
       "cost": {
         "input": 2,
         "output": 6
       },
-      "family": "pixtral",
+      "family": "pixtral-large",
       "limit": {
         "context": 128000,
         "output": 8192
@@ -2038,7 +2380,8 @@
         "context": 77
       },
       "mode": "embedding",
-      "name": "eu.twelvelabs.marengo-embed-2-7-v1:0"
+      "name": "eu.twelvelabs.marengo-embed-2-7-v1:0",
+      "status": "deprecated"
     },
     "eu.twelvelabs.marengo-embed-3-0-v1:0": {
       "cost": {
@@ -2051,15 +2394,64 @@
       "mode": "embedding",
       "name": "eu.twelvelabs.marengo-embed-3-0-v1:0"
     },
+    "eu.twelvelabs.pegasus-1-2-v1:0": {
+      "limit": {
+        "input": 2000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Pegasus v1.2 (EU)",
+      "release_date": "2025-02-11",
+      "status": "deprecated",
+      "structured_output": true
+    },
+    "global.amazon.ergo-1.0": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.03,
+        "cache_write": 1.25,
+        "input": 1,
+        "output": 3
+      },
+      "family": "ergo",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Ergo 1.0 (Global)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "global.amazon.nova-2-lite-v1:0": {
       "attachment": true,
       "cost": {
         "cache_read": 0.075,
-        "cache_write": 0.3,
+        "cache_write": 0,
         "input": 0.3,
         "output": 2.5
       },
-      "family": "nova",
+      "family": "nova-lite",
       "limit": {
         "context": 1000000,
         "output": 65535
@@ -2145,6 +2537,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "global.anthropic.claude-fable-5-2": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 10,
+        "input": 8,
+        "output": 40
+      },
+      "family": "claude-fable",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Fable 5.2 (Global)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "global.anthropic.claude-haiku-4-5-20251001-v1:0": {
       "attachment": true,
       "cost": {
@@ -2219,6 +2642,62 @@
       "temperature": false,
       "tool_call": true
     },
+    "global.anthropic.claude-mythos-5-1": {
+      "cost": {
+        "cache_read": 0.25,
+        "cache_write": 12.5,
+        "cache_write_above_1hr": 20.0,
+        "input": 10.0,
+        "output": 50.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Mythos 5.1 (Global)",
+      "reasoning": true,
+      "release_date": "2026-09-01",
+      "structured_output": true,
+      "tool_call": true
+    },
+    "global.anthropic.claude-mythos-5-2": {
+      "cost": {
+        "cache_read": 0.19999999999999998,
+        "cache_write": 10.0,
+        "cache_write_above_1hr": 16.0,
+        "input": 8.0,
+        "output": 40.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Mythos 5.2 (Global)",
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "structured_output": true,
+      "tool_call": true
+    },
     "global.anthropic.claude-opus-4-5-20251101-v1:0": {
       "attachment": true,
       "cost": {
@@ -2246,6 +2725,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-11-24",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2580,7 +3060,7 @@
         "input": 3,
         "output": 15
       },
-      "family": "kimi-k3",
+      "family": "kimi",
       "limit": {
         "context": 1048576,
         "output": 128000
@@ -2601,6 +3081,114 @@
       "structured_output": true,
       "temperature": false,
       "tool_call": true
+    },
+    "global.moonshotai.kimi-k3.1": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 5,
+        "input": 4,
+        "output": 20
+      },
+      "family": "kimi-pro",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Kimi K3.1 Pro Highspeed (Global)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "global.openai.gpt-5.4": {
+      "attachment": true,
+      "family": "gpt",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.4 (Global)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-03-05",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "global.openai.gpt-5.5": {
+      "attachment": true,
+      "family": "gpt",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.5 (Global)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-04-23",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "global.openai.gpt-5.6-cyber": {
+      "cost": {
+        "cache_read": 1.25,
+        "cache_write": 15.625,
+        "input": 12.5,
+        "output": 75.0
+      },
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Red: GPT-5.6 Cyber (Global)",
+      "reasoning": true,
+      "release_date": "2026-08-12"
     },
     "global.openai.gpt-5.6-luna": {
       "attachment": true,
@@ -2648,7 +3236,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "global.openai.gpt-5.6-sol": {
@@ -2697,7 +3285,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "global.openai.gpt-5.6-terra": {
@@ -2746,7 +3334,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "global.openai.gpt-6-astra": {
@@ -2798,6 +3386,27 @@
       "temperature": false,
       "tool_call": true
     },
+    "global.openai.gpt-6-cyber": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Red: GPT-6 Cyber (Global)",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true
+    },
     "global.openai.gpt-6-luna": {
       "attachment": true,
       "cost": {
@@ -2844,7 +3453,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "global.openai.gpt-6-sol": {
@@ -2893,7 +3502,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "global.openai.gpt-6.1-sol": {
@@ -2991,8 +3600,206 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "global.openai.gpt-6.2-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.4,
+        "cache_write": 10,
+        "context_over_200k": {
+          "cache_read": 0.8,
+          "cache_write": 20,
+          "input": 16,
+          "output": 60
+        },
+        "input": 8,
+        "output": 40,
+        "tiers": [
+          {
+            "cache_read": 0.8,
+            "cache_write": 20,
+            "input": 16,
+            "output": 60,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.2 Astra (Global)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-17",
+      "structured_output": true,
       "temperature": false,
       "tool_call": true
+    },
+    "global.openai.gpt-6.2-sol": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "cache_write": 2.5,
+        "context_over_200k": {
+          "cache_read": 0.2,
+          "cache_write": 5,
+          "input": 4,
+          "output": 15
+        },
+        "input": 2,
+        "output": 10,
+        "tiers": [
+          {
+            "cache_read": 0.2,
+            "cache_write": 5,
+            "input": 4,
+            "output": 15,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-sol",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.2 Sol (Global)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-17",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "global.openai.gpt-daybreak-blue-5.6-sol": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Blue: GPT-5.6 Sol (Global)",
+      "reasoning": true,
+      "release_date": "2026-08-12"
+    },
+    "global.openai.gpt-daybreak-blue-6-luna": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Blue: GPT-6 Luna (Global)",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true
+    },
+    "global.openai.gpt-daybreak-blue-6-sol": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Blue: GPT-6 Sol (Global)",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true
+    },
+    "global.twelvelabs.pegasus-1-2-v1:0": {
+      "limit": {
+        "input": 2000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Pegasus v1.2 (Global)",
+      "release_date": "2025-02-11",
+      "status": "deprecated",
+      "structured_output": true
+    },
+    "global.twelvelabs.pegasus-1-5-v1:0": {
+      "limit": {
+        "context": 261120,
+        "output": 98304
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Pegasus v1.5 (Global)",
+      "release_date": "2026-10-08"
     },
     "global.xai.grok-4.6": {
       "attachment": true,
@@ -3038,8 +3845,7 @@
       "modalities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
           "text"
@@ -3354,6 +4160,66 @@
       "temperature": false,
       "tool_call": true
     },
+    "in.moonshotai.kimi-k3": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.33,
+        "cache_write": 4.125,
+        "input": 3.3,
+        "output": 16.5
+      },
+      "family": "kimi",
+      "limit": {
+        "context": 1048576,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Kimi K3 (India)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-07-16",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "in.moonshotai.kimi-k3.1": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.22,
+        "cache_write": 5.5,
+        "input": 4.4,
+        "output": 22
+      },
+      "family": "kimi-pro",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Kimi K3.1 Pro Highspeed (India)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "in.openai.gpt-5.6-luna": {
       "attachment": true,
       "cost": {
@@ -3389,19 +4255,19 @@
       "modalities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
           "text"
         ]
       },
+      "mode": "responses",
       "name": "GPT-5.6 Luna (India)",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "in.openai.gpt-5.6-terra": {
@@ -3439,19 +4305,19 @@
       "modalities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
           "text"
         ]
       },
+      "mode": "responses",
       "name": "GPT-5.6 Terra (India)",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "jp.amazon.nova-2-lite-v1:0": {
@@ -3462,7 +4328,7 @@
         "input": 0.396,
         "output": 3.311
       },
-      "family": "nova",
+      "family": "nova-lite",
       "limit": {
         "context": 1000000,
         "output": 65535
@@ -3649,6 +4515,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-07-24",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -3774,9 +4641,24 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-06-30",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
+    },
+    "luma.ray-v2:0": {
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "video"
+        ]
+      },
+      "mode": "video_generation",
+      "name": "Ray2",
+      "release_date": "2025-01-23"
     },
     "max-x-max/50-steps/stability.stable-diffusion-xl-v0": {
       "cost": {
@@ -3884,6 +4766,50 @@
       "temperature": true,
       "tool_call": true
     },
+    "meta.llama3-70b-instruct-v1:0": {
+      "cost": {
+        "input": 2.65,
+        "output": 3.5
+      },
+      "limit": {
+        "context": 8192,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Llama 3 70B Instruct",
+      "release_date": "2024-04-18",
+      "status": "deprecated"
+    },
+    "meta.llama3-8b-instruct-v1:0": {
+      "cost": {
+        "input": 0.3,
+        "output": 0.6
+      },
+      "limit": {
+        "context": 8192,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Llama 3 8B Instruct",
+      "release_date": "2024-04-18",
+      "status": "deprecated"
+    },
     "meta.llama4-maverick-17b-instruct-v1:0": {
       "attachment": true,
       "cost": {
@@ -3948,7 +4874,7 @@
         "input": 0.3,
         "output": 1.2
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 204608,
         "output": 128000
@@ -3976,7 +4902,7 @@
         "input": 0.3,
         "output": 1.2
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 196608,
         "output": 131072
@@ -4004,7 +4930,7 @@
         "input": 0.3,
         "output": 1.2
       },
-      "family": "minimax",
+      "family": "minimax-m",
       "limit": {
         "context": 196608,
         "output": 98304
@@ -4059,7 +4985,7 @@
         "input": 0.5,
         "output": 1.5
       },
-      "family": "magistral",
+      "family": "magistral-small",
       "limit": {
         "context": 128000,
         "output": 40000
@@ -4165,6 +5091,50 @@
       "temperature": true,
       "tool_call": true
     },
+    "mistral.mistral-7b-instruct-v0:2": {
+      "cost": {
+        "input": 0.15,
+        "output": 0.19999999999999998
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Mistral 7B Instruct",
+      "release_date": "2023-09-28",
+      "status": "deprecated"
+    },
+    "mistral.mistral-large-2402-v1:0": {
+      "cost": {
+        "input": 4.0,
+        "output": 12.0
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Mistral Large",
+      "release_date": "2024-02-26",
+      "tool_call": true
+    },
     "mistral.mistral-large-3-675b-instruct": {
       "attachment": true,
       "cost": {
@@ -4193,13 +5163,57 @@
       "temperature": true,
       "tool_call": true
     },
+    "mistral.mistral-small-2402-v1:0": {
+      "cost": {
+        "input": 1.0,
+        "output": 3.0
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Mistral Small",
+      "release_date": "2025-12-16",
+      "tool_call": true
+    },
+    "mistral.mixtral-8x7b-instruct-v0:1": {
+      "cost": {
+        "input": 0.44999999999999996,
+        "output": 0.7
+      },
+      "limit": {
+        "context": 32000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Mixtral 8x7B Instruct",
+      "release_date": "2023-12-10",
+      "status": "deprecated"
+    },
     "mistral.pixtral-large-2502-v1:0": {
       "attachment": true,
       "cost": {
         "input": 2,
         "output": 6
       },
-      "family": "pixtral",
+      "family": "pixtral-large",
       "limit": {
         "context": 128000,
         "output": 8192
@@ -4227,7 +5241,7 @@
         "input": 0.04,
         "output": 0.04
       },
-      "family": "voxtral",
+      "family": "voxtral-mini",
       "limit": {
         "context": 32768,
         "output": 4096
@@ -4256,7 +5270,7 @@
         "input": 0.1,
         "output": 0.3
       },
-      "family": "voxtral",
+      "family": "voxtral-small",
       "limit": {
         "context": 32768,
         "output": 8192
@@ -4285,7 +5299,7 @@
         "input": 0.6,
         "output": 2.5
       },
-      "family": "kimi-thinking",
+      "family": "kimi",
       "limit": {
         "context": 262144,
         "output": 16000
@@ -4307,13 +5321,38 @@
       "temperature": true,
       "tool_call": true
     },
+    "moonshotai.kimi-k2-thinking": {
+      "cost": {
+        "input": 0.6,
+        "output": 2.5
+      },
+      "limit": {
+        "context": 262144,
+        "output": 16000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Kimi K2 Thinking",
+      "reasoning": true,
+      "release_date": "2025-11-06",
+      "status": "deprecated",
+      "structured_output": true,
+      "tool_call": true
+    },
     "moonshotai.kimi-k2.5": {
       "attachment": true,
       "cost": {
         "input": 0.6,
         "output": 3
       },
-      "family": "kimi-k2",
+      "family": "kimi",
       "limit": {
         "context": 262144,
         "output": 16384
@@ -4336,13 +5375,64 @@
       "temperature": true,
       "tool_call": true
     },
+    "moonshotai.kimi-k3": {
+      "cost": {
+        "cache_read": 0.33,
+        "cache_write": 4.125,
+        "input": 3.3000000000000003,
+        "output": 16.5
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Kimi K3",
+      "structured_output": true,
+      "tool_call": true
+    },
+    "moonshotai.kimi-k3.1": {
+      "cost": {
+        "cache_read": 0.22,
+        "cache_write": 5.5,
+        "input": 4.4,
+        "output": 22.0
+      },
+      "limit": {
+        "context": 1000000,
+        "input": 868928,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Kimi K3.1 Pro - Highspeed",
+      "structured_output": true,
+      "tool_call": true
+    },
     "nvidia.nemotron-nano-12b-v2": {
       "attachment": true,
       "cost": {
         "input": 0.2,
         "output": 0.6
       },
-      "family": "nemotron",
+      "family": "nemotron-nano",
       "limit": {
         "context": 131072,
         "output": 8192
@@ -4371,7 +5461,7 @@
         "input": 0.06,
         "output": 0.24
       },
-      "family": "nemotron",
+      "family": "nemotron-nano",
       "limit": {
         "context": 262144,
         "output": 8192
@@ -4398,7 +5488,7 @@
         "input": 0.06,
         "output": 0.23
       },
-      "family": "nemotron",
+      "family": "nemotron-nano",
       "limit": {
         "context": 131072,
         "output": 8192
@@ -4426,7 +5516,7 @@
         "input": 0.15,
         "output": 0.65
       },
-      "family": "nemotron",
+      "family": "nemotron-super",
       "limit": {
         "context": 262144,
         "output": 131072
@@ -4456,7 +5546,7 @@
       },
       "family": "gpt",
       "limit": {
-        "context": 1000000,
+        "context": 1050000,
         "output": 128000
       },
       "modalities": {
@@ -4486,7 +5576,7 @@
       },
       "family": "gpt",
       "limit": {
-        "context": 1000000,
+        "context": 1050000,
         "output": 128000
       },
       "modalities": {
@@ -4504,8 +5594,34 @@
       "reasoning": true,
       "release_date": "2026-04-23",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
+    },
+    "openai.gpt-5.6-cyber": {
+      "cost": {
+        "cache_read": 1.375,
+        "cache_write": 17.1875,
+        "input": 13.75,
+        "output": 82.5
+      },
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Red: GPT-5.6 Cyber",
+      "reasoning": true,
+      "release_date": "2026-08-12"
     },
     "openai.gpt-5.6-luna": {
       "attachment": true,
@@ -4554,7 +5670,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "openai.gpt-5.6-sol": {
@@ -4604,7 +5720,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "openai.gpt-5.6-terra": {
@@ -4654,7 +5770,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "openai.gpt-6-astra": {
@@ -4707,6 +5823,27 @@
       "temperature": false,
       "tool_call": true
     },
+    "openai.gpt-6-cyber": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Red: GPT-6 Cyber",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true
+    },
     "openai.gpt-6-luna": {
       "attachment": true,
       "cost": {
@@ -4754,7 +5891,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "openai.gpt-6-sol": {
@@ -4804,7 +5941,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "openai.gpt-6.1-sol": {
@@ -4904,8 +6041,168 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "openai.gpt-6.2-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.44,
+        "cache_write": 11,
+        "context_over_200k": {
+          "cache_read": 0.88,
+          "cache_write": 22,
+          "input": 17.6,
+          "output": 66
+        },
+        "input": 8.8,
+        "output": 44,
+        "tiers": [
+          {
+            "cache_read": 0.88,
+            "cache_write": 22,
+            "input": 17.6,
+            "output": 66,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.2 Astra",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-17",
+      "structured_output": true,
       "temperature": false,
       "tool_call": true
+    },
+    "openai.gpt-6.2-sol": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.11,
+        "cache_write": 2.75,
+        "context_over_200k": {
+          "cache_read": 0.22,
+          "cache_write": 5.5,
+          "input": 4.4,
+          "output": 16.5
+        },
+        "input": 2.2,
+        "output": 11,
+        "tiers": [
+          {
+            "cache_read": 0.22,
+            "cache_write": 5.5,
+            "input": 4.4,
+            "output": 16.5,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-sol",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.2 Sol",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-17",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "openai.gpt-daybreak-blue-5.6-sol": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Blue: GPT-5.6 Sol",
+      "reasoning": true,
+      "release_date": "2026-08-12"
+    },
+    "openai.gpt-daybreak-blue-6-luna": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Blue: GPT-6 Luna",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true
+    },
+    "openai.gpt-daybreak-blue-6-sol": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Blue: GPT-6 Sol",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true
     },
     "openai.gpt-oss-120b": {
       "attachment": false,
@@ -5021,7 +6318,7 @@
         "input": 0.15,
         "output": 0.6
       },
-      "family": "gpt-oss",
+      "family": "gpt-oss-safeguard",
       "limit": {
         "context": 128000,
         "output": 16384
@@ -5048,7 +6345,7 @@
         "input": 0.07,
         "output": 0.2
       },
-      "family": "gpt-oss",
+      "family": "gpt-oss-safeguard",
       "limit": {
         "context": 128000,
         "output": 16384
@@ -5123,13 +6420,38 @@
       "temperature": true,
       "tool_call": true
     },
+    "qwen.qwen3-coder-30b-a3b-instruct": {
+      "cost": {
+        "input": 0.15,
+        "output": 0.6
+      },
+      "limit": {
+        "context": 262144,
+        "input": 256000,
+        "output": 16000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Qwen3-Coder-30B-A3B-Instruct",
+      "release_date": "2025-07-31",
+      "status": "deprecated",
+      "structured_output": true,
+      "tool_call": true
+    },
     "qwen.qwen3-coder-30b-a3b-v1:0": {
       "attachment": false,
       "cost": {
         "input": 0.15,
         "output": 0.6
       },
-      "family": "qwen",
+      "family": "qwen-coder",
       "limit": {
         "context": 262144,
         "output": 131072
@@ -5151,13 +6473,37 @@
       "temperature": true,
       "tool_call": true
     },
+    "qwen.qwen3-coder-480b-a35b-instruct": {
+      "cost": {
+        "input": 0.44999999999999996,
+        "output": 1.7999999999999998
+      },
+      "limit": {
+        "context": 256000,
+        "output": 16000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Qwen3 Coder 480B A35B Instruct",
+      "release_date": "2025-07-23",
+      "status": "deprecated",
+      "structured_output": true,
+      "tool_call": true
+    },
     "qwen.qwen3-coder-480b-a35b-v1:0": {
       "attachment": false,
       "cost": {
         "input": 0.45,
         "output": 1.8
       },
-      "family": "qwen",
+      "family": "qwen-coder",
       "limit": {
         "context": 131072,
         "output": 65536
@@ -5185,7 +6531,7 @@
         "input": 0.5,
         "output": 1.2
       },
-      "family": "qwen",
+      "family": "qwen-coder",
       "limit": {
         "context": 262144,
         "output": 65536
@@ -5233,13 +6579,38 @@
       "temperature": true,
       "tool_call": true
     },
+    "qwen.qwen3-next-80b-a3b-instruct": {
+      "cost": {
+        "input": 0.14,
+        "output": 1.2
+      },
+      "limit": {
+        "context": 262144,
+        "input": 256000,
+        "output": 8000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Qwen3 Next 80B A3B",
+      "reasoning": true,
+      "release_date": "2025-09-11",
+      "structured_output": true,
+      "tool_call": true
+    },
     "qwen.qwen3-vl-235b-a22b": {
       "attachment": true,
       "cost": {
         "input": 0.53,
         "output": 2.66
       },
-      "family": "qwen",
+      "family": "qwen-vl",
       "limit": {
         "context": 262144,
         "output": 262000
@@ -5259,6 +6630,30 @@
       "release_date": "2025-09-23",
       "structured_output": true,
       "temperature": true,
+      "tool_call": true
+    },
+    "qwen.qwen3-vl-235b-a22b-instruct": {
+      "cost": {
+        "input": 0.53,
+        "output": 2.66
+      },
+      "limit": {
+        "context": 262144,
+        "input": 256000,
+        "output": 8000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Qwen3 VL 235B A22B",
+      "release_date": "2025-09-23",
       "tool_call": true
     },
     "stability.sd3-5-large-v1:0": {
@@ -5460,7 +6855,8 @@
         "context": 77
       },
       "mode": "embedding",
-      "name": "twelvelabs.marengo-embed-2-7-v1:0"
+      "name": "twelvelabs.marengo-embed-2-7-v1:0",
+      "status": "deprecated"
     },
     "twelvelabs.marengo-embed-3-0-v1:0": {
       "cost": {
@@ -5472,6 +6868,44 @@
       },
       "mode": "embedding",
       "name": "twelvelabs.marengo-embed-3-0-v1:0"
+    },
+    "twelvelabs.pegasus-1-2-v1:0": {
+      "limit": {
+        "input": 2000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Pegasus v1.2",
+      "release_date": "2025-02-11",
+      "status": "deprecated",
+      "structured_output": true
+    },
+    "twelvelabs.pegasus-1-5-v1:0": {
+      "limit": {
+        "context": 261120,
+        "output": 98304
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Pegasus v1.5",
+      "release_date": "2026-10-08"
     },
     "us-gov-east-1/amazon.titan-embed-text-v1": {
       "cost": {
@@ -5529,6 +6963,521 @@
       "mode": "embedding",
       "name": "us-gov-west-1/amazon.titan-embed-text-v2:0"
     },
+    "us-gov.anthropic.claude-fable-5-1": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.3,
+        "cache_write": 15.0,
+        "cache_write_above_1hr": 24.0,
+        "input": 12.0,
+        "output": 60.0
+      },
+      "family": "claude-fable",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Fable 5.1 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-01",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-fable-5-2": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.24,
+        "cache_write": 12.0,
+        "cache_write_above_1hr": 19.2,
+        "input": 9.6,
+        "output": 48.0
+      },
+      "family": "claude-fable",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Fable 5.2 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-haiku-4-5-20251001-v1:0": {
+      "attachment": true,
+      "family": "claude-haiku",
+      "limit": {
+        "context": 200000,
+        "output": 64000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Haiku 4.5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2025-10-15",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-haiku-5-5": {
+      "attachment": true,
+      "family": "claude-haiku",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Haiku 5.5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-10-07",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-mythos-5-2": {
+      "cost": {
+        "cache_read": 0.24,
+        "cache_write": 12.0,
+        "cache_write_above_1hr": 19.2,
+        "input": 9.6,
+        "output": 48.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Mythos 5.2 (GovCloud)",
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "structured_output": true,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-opus-4-8": {
+      "attachment": true,
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 4.8 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-05-28",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-opus-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.6,
+        "cache_write": 7.5,
+        "cache_write_above_1hr": 12.0,
+        "input": 6.0,
+        "output": 30.0
+      },
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-07-24",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-opus-5-5": {
+      "attachment": true,
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5.5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-22",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.36,
+        "cache_write": 4.5,
+        "cache_write_above_1hr": 7.2,
+        "input": 3.6,
+        "output": 18
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 200000,
+        "output": 64000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 4.5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2025-09-29",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-sonnet-5": {
+      "attachment": true,
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-06-30",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-sonnet-5-5": {
+      "attachment": true,
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-28",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.nvidia.nemotron-nano-12b-v2": {
+      "attachment": true,
+      "cost": {
+        "input": 0.24,
+        "output": 0.72
+      },
+      "family": "nemotron-nano",
+      "limit": {
+        "context": 131072,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "NVIDIA Nemotron Nano 12B v2 VL BF16 (GovCloud)",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2025-10-28",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.nvidia.nemotron-nano-3-30b": {
+      "attachment": false,
+      "cost": {
+        "input": 0.072,
+        "output": 0.288
+      },
+      "family": "nemotron-nano",
+      "limit": {
+        "context": 262144,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "NVIDIA Nemotron Nano 3 30B (GovCloud)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2025-12-15",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.nvidia.nemotron-nano-9b-v2": {
+      "attachment": false,
+      "cost": {
+        "input": 0.072,
+        "output": 0.276
+      },
+      "family": "nemotron-nano",
+      "limit": {
+        "context": 131072,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "NVIDIA Nemotron Nano 9B v2 (GovCloud)",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2025-08-18",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.nvidia.nemotron-super-3-120b": {
+      "attachment": false,
+      "cost": {
+        "input": 0.18,
+        "output": 0.78
+      },
+      "family": "nemotron-super",
+      "limit": {
+        "context": 262144,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "NVIDIA Nemotron 3 Super 120B A12B (GovCloud)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-03-11",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.openai.gpt-5.4": {
+      "attachment": true,
+      "family": "gpt",
+      "limit": {
+        "context": 1050000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.4 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-03-05",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.openai.gpt-5.6-cyber": {
+      "limit": {
+        "context": 1050000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-5.6 Cyber (GovCloud)",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "us-gov.openai.gpt-5.6-luna": {
+      "attachment": true,
+      "family": "gpt-luna",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.6 Luna (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-07-09",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.openai.gpt-5.6-terra": {
+      "attachment": true,
+      "family": "gpt-terra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.6 Terra (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-07-09",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "us-gov.openai.gpt-oss-120b-1:0": {
       "attachment": false,
       "cost": {
@@ -5583,15 +7532,68 @@
       "temperature": true,
       "tool_call": true
     },
+    "us-west-2/amazon.nova-2-5-sonic": {
+      "cost": {
+        "input": 0.319,
+        "output": 2.6510000000000002
+      },
+      "limit": {
+        "context": 256000,
+        "output": 64000
+      },
+      "mode": "realtime",
+      "name": "us-west-2/amazon.nova-2-5-sonic"
+    },
+    "us-west-2/amazon.nova-2-sonic-v1:0": {
+      "cost": {
+        "input": 0.319,
+        "output": 2.6510000000000002
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 64000
+      },
+      "mode": "realtime",
+      "name": "us-west-2/amazon.nova-2-sonic-v1:0"
+    },
+    "us.amazon.ergo-1.0": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.033,
+        "cache_write": 1.375,
+        "input": 1.1,
+        "output": 3.3
+      },
+      "family": "ergo",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Ergo 1.0 (US)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "us.amazon.nova-2-lite-v1:0": {
       "attachment": true,
       "cost": {
         "cache_read": 0.0825,
-        "cache_write": 0.33,
+        "cache_write": 0,
         "input": 0.33,
         "output": 2.75
       },
-      "family": "nova",
+      "family": "nova-lite",
       "limit": {
         "context": 1000000,
         "output": 65535
@@ -5630,7 +7632,7 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.015,
-        "cache_write": 0.06,
+        "cache_write": 0,
         "input": 0.06,
         "output": 0.24
       },
@@ -5662,7 +7664,7 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.00875,
-        "cache_write": 0.035,
+        "cache_write": 0,
         "input": 0.035,
         "output": 0.14
       },
@@ -5724,7 +7726,7 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.2,
-        "cache_write": 0.8,
+        "cache_write": 0,
         "input": 0.8,
         "output": 3.2
       },
@@ -5814,6 +7816,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "us.anthropic.claude-fable-5-2": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.22,
+        "cache_write": 11,
+        "input": 8.8,
+        "output": 44
+      },
+      "family": "claude-fable",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Fable 5.2 (US)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
       "attachment": true,
       "cost": {
@@ -5888,6 +7921,62 @@
       "temperature": false,
       "tool_call": true
     },
+    "us.anthropic.claude-mythos-5-1": {
+      "cost": {
+        "cache_read": 0.275,
+        "cache_write": 13.75,
+        "cache_write_above_1hr": 22.0,
+        "input": 11.0,
+        "output": 55.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Mythos 5.1 (US)",
+      "reasoning": true,
+      "release_date": "2026-09-01",
+      "structured_output": true,
+      "tool_call": true
+    },
+    "us.anthropic.claude-mythos-5-2": {
+      "cost": {
+        "cache_read": 0.22,
+        "cache_write": 11.0,
+        "cache_write_above_1hr": 17.6,
+        "input": 8.8,
+        "output": 44.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Claude Mythos 5.2 (US)",
+      "reasoning": true,
+      "release_date": "2026-11-09",
+      "structured_output": true,
+      "tool_call": true
+    },
     "us.anthropic.claude-opus-4-1-20250805-v1:0": {
       "attachment": true,
       "cost": {
@@ -5946,6 +8035,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-11-24",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -6278,7 +8368,7 @@
         "input": 1.35,
         "output": 5.4
       },
-      "family": "deepseek-thinking",
+      "family": "deepseek-r",
       "limit": {
         "context": 128000,
         "output": 32768
@@ -6450,7 +8540,7 @@
         "input": 2,
         "output": 6
       },
-      "family": "pixtral",
+      "family": "pixtral-large",
       "limit": {
         "context": 128000,
         "output": 8192
@@ -6480,7 +8570,7 @@
         "input": 3.3,
         "output": 16.5
       },
-      "family": "kimi-k3",
+      "family": "kimi",
       "limit": {
         "context": 1048576,
         "output": 128000
@@ -6501,6 +8591,114 @@
       "structured_output": true,
       "temperature": false,
       "tool_call": true
+    },
+    "us.moonshotai.kimi-k3.1": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.22,
+        "cache_write": 5.5,
+        "input": 4.4,
+        "output": 22
+      },
+      "family": "kimi-pro",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Kimi K3.1 Pro Highspeed (US)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us.openai.gpt-5.4": {
+      "attachment": true,
+      "family": "gpt",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.4 (US)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-03-05",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us.openai.gpt-5.5": {
+      "attachment": true,
+      "family": "gpt",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.5 (US)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-04-23",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us.openai.gpt-5.6-cyber": {
+      "cost": {
+        "cache_read": 1.375,
+        "cache_write": 17.1875,
+        "input": 13.75,
+        "output": 82.5
+      },
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Red: GPT-5.6 Cyber (US)",
+      "reasoning": true,
+      "release_date": "2026-08-12"
     },
     "us.openai.gpt-5.6-luna": {
       "attachment": true,
@@ -6548,7 +8746,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "us.openai.gpt-5.6-sol": {
@@ -6597,7 +8795,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "us.openai.gpt-5.6-terra": {
@@ -6646,7 +8844,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "us.openai.gpt-6-astra": {
@@ -6698,6 +8896,27 @@
       "temperature": false,
       "tool_call": true
     },
+    "us.openai.gpt-6-cyber": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Red: GPT-6 Cyber (US)",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true
+    },
     "us.openai.gpt-6-luna": {
       "attachment": true,
       "cost": {
@@ -6744,7 +8963,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "us.openai.gpt-6-sol": {
@@ -6793,7 +9012,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": false,
+      "temperature": true,
       "tool_call": true
     },
     "us.openai.gpt-6.1-sol": {
@@ -6891,8 +9110,168 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us.openai.gpt-6.2-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.44,
+        "cache_write": 11,
+        "context_over_200k": {
+          "cache_read": 0.88,
+          "cache_write": 22,
+          "input": 17.6,
+          "output": 66
+        },
+        "input": 8.8,
+        "output": 44,
+        "tiers": [
+          {
+            "cache_read": 0.88,
+            "cache_write": 22,
+            "input": 17.6,
+            "output": 66,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.2 Astra (US)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-17",
+      "structured_output": true,
       "temperature": false,
       "tool_call": true
+    },
+    "us.openai.gpt-6.2-sol": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.11,
+        "cache_write": 2.75,
+        "context_over_200k": {
+          "cache_read": 0.22,
+          "cache_write": 5.5,
+          "input": 4.4,
+          "output": 16.5
+        },
+        "input": 2.2,
+        "output": 11,
+        "tiers": [
+          {
+            "cache_read": 0.22,
+            "cache_write": 5.5,
+            "input": 4.4,
+            "output": 16.5,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-sol",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.2 Sol (US)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-17",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us.openai.gpt-daybreak-blue-5.6-sol": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Blue: GPT-5.6 Sol (US)",
+      "reasoning": true,
+      "release_date": "2026-08-12"
+    },
+    "us.openai.gpt-daybreak-blue-6-luna": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Blue: GPT-6 Luna (US)",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true
+    },
+    "us.openai.gpt-daybreak-blue-6-sol": {
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Daybreak Blue: GPT-6 Sol (US)",
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true
     },
     "us.stability.stable-conservative-upscale-v1:0": {
       "cost": {
@@ -7033,7 +9412,8 @@
         "context": 77
       },
       "mode": "embedding",
-      "name": "us.twelvelabs.marengo-embed-2-7-v1:0"
+      "name": "us.twelvelabs.marengo-embed-2-7-v1:0",
+      "status": "deprecated"
     },
     "us.twelvelabs.marengo-embed-3-0-v1:0": {
       "cost": {
@@ -7045,6 +9425,44 @@
       },
       "mode": "embedding",
       "name": "us.twelvelabs.marengo-embed-3-0-v1:0"
+    },
+    "us.twelvelabs.pegasus-1-2-v1:0": {
+      "limit": {
+        "input": 2000,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Pegasus v1.2 (US)",
+      "release_date": "2025-02-11",
+      "status": "deprecated",
+      "structured_output": true
+    },
+    "us.twelvelabs.pegasus-1-5-v1:0": {
+      "limit": {
+        "context": 261120,
+        "output": 98304
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Pegasus v1.5 (US)",
+      "release_date": "2026-10-08"
     },
     "us.writer.palmyra-x4-v1:0": {
       "attachment": false,
@@ -7147,8 +9565,7 @@
       "modalities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
           "text"
@@ -7190,6 +9607,34 @@
       "structured_output": true,
       "temperature": true,
       "tool_call": true
+    },
+    "writer.palmyra-vision-7b": {
+      "attachment": true,
+      "cost": {
+        "input": 0.15,
+        "output": 0.6
+      },
+      "family": "palmyra-vision",
+      "limit": {
+        "context": 4096,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Palmyra Vision 7B",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2026-03-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": false
     },
     "writer.palmyra-x4-v1:0": {
       "attachment": false,
@@ -7306,6 +9751,32 @@
       "temperature": true,
       "tool_call": true
     },
+    "xai.grok-4.7": {
+      "cost": {
+        "cache_read": 0.55,
+        "input": 2.2,
+        "output": 6.6000000000000005
+      },
+      "limit": {
+        "context": 524288,
+        "output": 524288
+      },
+      "modalities": {
+        "input": [
+          "image",
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Grok 4.7",
+      "reasoning": true,
+      "release_date": "2026-09-28",
+      "structured_output": true,
+      "tool_call": true
+    },
     "zai.glm-4.7": {
       "attachment": false,
       "cost": {
@@ -7387,6 +9858,26 @@
       "release_date": "2026-02-12",
       "structured_output": true,
       "temperature": true,
+      "tool_call": true
+    },
+    "zai.glm-5.3": {
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GLM 5.3",
+      "reasoning": true,
+      "release_date": "2026-10-05",
+      "structured_output": true,
       "tool_call": true
     }
   },

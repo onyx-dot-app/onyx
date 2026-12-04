@@ -35,6 +35,10 @@ inline when they are on.
 - **A user uploads a file** in chat or a project. It goes through the same
   chunk, embed and write steps with no fetch phase and no cc-pair
   (`UserFileIndexingAdapter`, [[file-store-and-user-files]]).
+- **The model publishes a file** in a sandbox chat. Its newest version goes
+  through the same steps, one document per artifact, with no document row and
+  no content hash (`ChatArtifactIndexingAdapter`,
+  [[file-store-and-user-files]] "Published file text and search").
 - **An embedding rate limit** slows indexing down, not search.
 
 ## Scope
@@ -43,7 +47,7 @@ This component owns the path from a connector's `Document` stream to chunks in
 the index: the two phases, staging, checkpoints, the dedup gate, chunking
 (text, image and tabular), contextual RAG, embedding, the write, the
 `IndexAttempt` lifecycle and its errors, heartbeats, the tabular re-chunk
-migration, and the user-file adapter.
+migration, and the user-file and published-file adapters.
 
 Its neighbours own:
 - [[connectors]]: how a connector reads a source and yields documents,
@@ -74,7 +78,7 @@ docprocessing_task, one per batch                  docprocessing/tasks.py
   -> run_indexing_pipeline                         indexing/indexing_pipeline.py
        prepare: upsert Document rows, dedup gate   get_docs_to_update
        chunk -> [contextual RAG] -> embed          ChunkBatchStore spills to local disk
-       lock rows -> enrich (ACL, sets, boost) -> write_chunks_to_vector_db_with_backoff
+       lock docs -> enrich (ACL, sets, boost) -> write_chunks_to_vector_db_with_backoff
   -> IndexingCoordination.update_batch_completion_and_docs   attempt row lock
   -> resolve_index_attempt_errors_for_documents              one UPDATE, no lock
 check_for_indexing (next tick): completed_batches >= total_batches -> mark done
@@ -108,8 +112,26 @@ stored batch is the durable record until docprocessing counts it complete. The
 docprocessing priority follows docfetching's rule
 (`background/indexing/run_docfetching.py:select_docprocessing_priority`), and a
 FUTURE attempt checks it again for each batch. `dispatch_stub_batches` keeps at
-most `DOCCONVERSION_WINDOW_BATCHES` batches in flight. With
-`ENABLE_CONVERSION_STAGE` on,
+most `DOCCONVERSION_WINDOW_BATCHES` batches in flight.
+`background/indexing/listing_backpressure.py:ListingBackpressure` pauses the
+listing between checkpoints, once a minute at most, when the attempt's backlog
+(stub batches stored minus converted, on the attempt row) needs more than 30
+minutes to drain at the conversion rate of the last 10 minutes (from the
+newest check at or before the window start, so a long step still has a rate).
+The listing pauses in steps of one minute and measures again after each step,
+so the pause ends when the drain time falls under 30 minutes, and lasts at most
+20 minutes in all. The paused seconds metric grows at each 10-second poll. There
+is no pause before conversion converted 15 batches of the attempt, and the rate
+counts only the batches converted after that point, so a slow start of
+conversion is not in the rate. There is no pause while conversion drains fewer
+than 100
+documents per minute: slow conversion usually means other connectors load the
+workers, and a pause would only make the run longer. The documents per batch
+are the change in the attempt's stored documents (listed minus dropped as
+unchanged) over the change in its stored batches since the first check, so the
+small batches of an incremental run count as small, and a resumed attempt's
+batch numbers and taken-over batches do not count. The heartbeat thread keeps the attempt alive during a pause, and the
+pause checks for a stop or a cancel every 10 seconds.
 `background/indexing/run_docfetching.py:connector_document_extraction` only
 lists a connector that can do it (`connector_uses_conversion_stage`): it stores
 stub batches and dispatches them. The listing takes the attempt's choice to
@@ -132,7 +154,10 @@ dispatcher is gone, it sends the lost batches again and counts that as a
 heartbeat. When every stub batch is converted but fewer batches are complete,
 it sends the stored document batches that have no docprocessing task. The watchdog fails the attempt only after two runs in a row in
 which a restart sent nothing. `indexing/chunk_batch_store.py:ChunkBatchStore` spills embedded chunks to
-local disk inside one docprocessing task, so a large batch is never in memory.
+local disk inside one docprocessing task, so the vectors of a large batch are never
+all in memory. The documents and, until the write starts, the chunk texts stay in
+memory. A batch file holds a reference to each source document, not a copy, and only
+the store that wrote the file can read it.
 
 **Dedup gate.** `indexing/indexing_pipeline.py:get_docs_to_update`
 decides which documents to re-chunk. Gate 1 skips a document whose
@@ -312,9 +337,10 @@ the error type on purpose in auth code.
    reindex on purpose.**
    `db/indexing_coordination.py:IndexingCoordination.try_create_index_attempt`
    ignores rows with `targeted_reindex_job_id`. A targeted reindex and a full
-   crawl run at the same time. The per-document row lock in
-   `backend/onyx/db/document.py:prepare_to_modify_documents` keeps their writes
-   apart. The heartbeat check and the primary worker startup orphan check
+   crawl run at the same time. The per-document write lock of
+   `indexing/adapters/document_indexing_adapter.py:DocumentIndexingBatchAdapter.lock_context`
+   keeps their writes apart while its leases hold
+   ([[#no-transaction-across-index-write]]). The heartbeat check and the primary worker startup orphan check
    (`IndexingCoordination.get_orphaned_index_attempt_ids`) skip these attempts
    too; the targeted-reindex job owns their lifecycle. The indexing validator fails a job and its open
    attempts if the job waits over 10 minutes or runs over 30 minutes, plus a
@@ -370,6 +396,30 @@ the error type on purpose in auth code.
     never assume a locale. Percentages and mixed currencies are never summed,
     and a clipped breakdown says how much it shows. The tests in
     `backend/tests/unit/onyx/indexing/test_workbook_chunks.py` hold the cases.
+16. `no-transaction-across-index-write` **No database transaction stays open
+    across the index write of a connector document or a user file.** `index_doc_batch` opens
+    one short transaction from `lock_context` for the enrichment reads and
+    another for the post-index updates. A slow index write must not hold row
+    locks or a connection for minutes.
+    `indexing/document_write_lock.py:document_write_lock` keeps the writers of
+    a document apart with a cache lease per document, taken in id order and
+    renewed by `utils/lease_heartbeat.py:LeaseHeartbeat`. A nested call
+    reuses the locks its context holds. The connector
+    adapter, the cleanup task (pruning and connector deletion) and the
+    ingestion API delete hold it across their index I/O. Each confirms its
+    leases just before a commit, and a lost lease raises `CacheLockLostError`
+    instead of the commit. A write already sent to the index still lands, so
+    the lock keeps writers apart only while its leases hold. Permission and
+    metadata changes do not wait for the write. The post-index transaction
+    sets `last_modified` after the write, and a batch that fails after its
+    enrichment read marks its documents modified. The metadata sync then
+    repairs chunks written with older access. Keep both. Work outside
+    Postgres between the two steps, such as a file-store write, goes in
+    `after_index_write`. The user-file adapter holds the same write lock,
+    which its delete and project sync also take, and takes its row lock
+    again for each step ([[file-store-and-user-files]]). The published-file
+    adapter keeps one transaction with a row lock across the write, because
+    its delete waits on that lock.
 
 ## Decisions
 
@@ -477,3 +527,7 @@ the error type on purpose in auth code.
 - External dependency tests: `backend/tests/external_dependency_unit/indexing/`
   and `backend/tests/external_dependency_unit/db/`.
 - Integration tests: `backend/tests/integration/tests/indexing/`.
+- Throughput and memory: `backend/scripts/benchmark_docprocessing.py` runs
+  `_docprocessing_task` over a synthetic corpus with a mock model server and
+  checks the index against golden digests
+  (`backend/scripts/docprocessing_bench/README.md`).

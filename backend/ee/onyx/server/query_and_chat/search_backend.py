@@ -46,6 +46,7 @@ from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.server.utils import get_json_line
 from onyx.server.utils_vector_db import require_vector_db
+from onyx.utils.audit import actor_from_user
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
@@ -58,7 +59,6 @@ router = APIRouter(prefix="/search")
 def search_flow_classification(
     request: SearchFlowClassificationRequest,
     _: User = Depends(require_permission(Permission.READ_SEARCH)),
-    db_session: Session = Depends(get_session),
 ) -> SearchFlowClassificationResponse:
     """
     Classify whether a query should be answered by search or by chat.
@@ -75,11 +75,13 @@ def search_flow_classification(
 
     llm = get_default_llm()
 
-    check_llm_cost_limit_for_provider(
-        db_session=db_session,
-        tenant_id=get_current_tenant_id(),
-        llm_provider_api_key=llm.config.api_key,
-    )
+    # A short session: the classification LLM call holds no connection.
+    with get_session_with_current_tenant() as db_session:
+        check_llm_cost_limit_for_provider(
+            db_session=db_session,
+            tenant_id=get_current_tenant_id(),
+            llm_provider_api_key=llm.config.api_key,
+        )
 
     try:
         is_search_flow = classify_is_search_flow(query=query, llm=llm)
@@ -126,7 +128,6 @@ def search_flow_classification(
 def handle_send_search_message(
     request: SendSearchQueryRequest,
     user: User = Depends(require_permission(Permission.READ_SEARCH)),
-    db_session: Session = Depends(get_session),
 ) -> StreamingResponse | SearchFullResponse:
     """
     Executes a search query with optional streaming.
@@ -149,23 +150,27 @@ def handle_send_search_message(
     if request.run_query_expansion or run_selection:
         check_token_rate_limits(user)
         primary_llm = get_default_llm()
+    # Each check uses a short session: the search's LLM, embedding and index
+    # calls hold no database connection.
     if request.run_query_expansion and primary_llm is not None:
-        check_llm_cost_limit_for_provider(
-            db_session=db_session,
-            tenant_id=get_current_tenant_id(),
-            llm_provider_api_key=primary_llm.config.api_key,
-        )
+        with get_session_with_current_tenant() as db_session:
+            check_llm_cost_limit_for_provider(
+                db_session=db_session,
+                tenant_id=get_current_tenant_id(),
+                llm_provider_api_key=primary_llm.config.api_key,
+            )
     if run_selection and primary_llm is not None:
         selection_fallback = primary_llm
 
         def resolve_selection_llm() -> LLM:
             selection_llm = get_search_selection_llm(fallback=selection_fallback)
             if selection_llm is selection_fallback and not request.run_query_expansion:
-                check_llm_cost_limit_for_provider(
-                    db_session=db_session,
-                    tenant_id=get_current_tenant_id(),
-                    llm_provider_api_key=selection_llm.config.api_key,
-                )
+                with get_session_with_current_tenant() as db_session:
+                    check_llm_cost_limit_for_provider(
+                        db_session=db_session,
+                        tenant_id=get_current_tenant_id(),
+                        llm_provider_api_key=selection_llm.config.api_key,
+                    )
             return selection_llm
 
         selection_llm_factory = resolve_selection_llm
@@ -176,7 +181,6 @@ def handle_send_search_message(
             packets = stream_search_query(
                 request,
                 user,
-                db_session,
                 primary_llm=primary_llm,
                 selection_llm_factory=selection_llm_factory,
             )
@@ -188,18 +192,20 @@ def handle_send_search_message(
                 error=str(e),
             )
 
-    # Streaming path
+    # Streaming path. The body can run after the request context ends, so
+    # build the audit actor now.
+    audit_actor = actor_from_user(user)
+
     def stream_generator() -> Generator[str, None, None]:
         try:
-            with get_session_with_current_tenant() as streaming_db_session:
-                for packet in stream_search_query(
-                    request,
-                    user,
-                    streaming_db_session,
-                    primary_llm=primary_llm,
-                    selection_llm_factory=selection_llm_factory,
-                ):
-                    yield get_json_line(packet.model_dump())
+            for packet in stream_search_query(
+                request,
+                user,
+                primary_llm=primary_llm,
+                selection_llm_factory=selection_llm_factory,
+                audit_actor=audit_actor,
+            ):
+                yield get_json_line(packet.model_dump())
         except NotImplementedError as e:
             yield get_json_line(SearchErrorPacket(error=str(e)).model_dump())
         except OnyxError as e:

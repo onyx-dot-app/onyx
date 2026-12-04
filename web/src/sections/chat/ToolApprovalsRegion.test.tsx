@@ -82,13 +82,32 @@ function answer(
   };
 }
 
+/** Shows these messages; a child that is not among them is dropped. */
 function showChat(messages: Message[]) {
-  useChatSessionStore
-    .getState()
-    .updateSessionMessageTree(
-      "s",
-      new Map(messages.map((message) => [message.nodeId, message]))
-    );
+  const ids = new Set(messages.map((message) => message.nodeId));
+  useChatSessionStore.getState().updateSessionMessageTree(
+    "s",
+    new Map(
+      messages.map((message) => {
+        const children = (message.childrenNodeIds ?? []).filter((id) =>
+          ids.has(id)
+        );
+        return [
+          message.nodeId,
+          {
+            ...message,
+            childrenNodeIds: children,
+            latestChildNodeId:
+              message.latestChildNodeId !== null &&
+              message.latestChildNodeId !== undefined &&
+              ids.has(message.latestChildNodeId)
+                ? message.latestChildNodeId
+                : null,
+          },
+        ];
+      })
+    )
+  );
 }
 
 /** The tools of the waiting cards, in the order the region shows them. */

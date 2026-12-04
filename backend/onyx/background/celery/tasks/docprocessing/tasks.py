@@ -1,5 +1,6 @@
 import gc
 import os
+import threading
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -158,6 +159,9 @@ from onyx.redis.redis_pool import (
 from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
 from onyx.redis.redis_utils import is_fence
 from onyx.redis.tenant_redis_client import TenantRedisClient
+from onyx.server.features.suggested_questions.scheduling import (
+    request_refresh_for_new_documents,
+)
 from onyx.server.metrics.connector_health_metrics import (
     on_connector_error_state_change,
     on_connector_indexing_success,
@@ -180,6 +184,34 @@ from shared_configs.contextvars import (
 )
 
 logger = setup_logger()
+
+# A collection scans every tracked object, and most of them are the modules and
+# mappers a worker loads once. Those stay frozen between full collections, so
+# the collection after each batch scans only what the batches made.
+FULL_GC_INTERVAL_SECONDS = 300.0
+_last_full_gc_at: float | None = None
+_full_gc_lock = threading.Lock()
+
+
+def _collect_batch_garbage() -> None:
+    global _last_full_gc_at
+    now = time.monotonic()
+    with _full_gc_lock:
+        full = (
+            _last_full_gc_at is None
+            or now - _last_full_gc_at >= FULL_GC_INTERVAL_SECONDS
+        )
+        if full:
+            _last_full_gc_at = now
+    if not full:
+        gc.collect()
+        return
+    # Objects of a batch that runs in another thread are frozen too. The next
+    # full collection takes them back, so no cycle outlives one interval.
+    gc.unfreeze()
+    gc.collect()
+    gc.freeze()
+
 
 # Heartbeat timeout: if no heartbeat received for 30 minutes, consider it dead.
 # This should be much longer than INDEXING_WORKER_HEARTBEAT_INTERVAL (30s).
@@ -754,6 +786,9 @@ def check_indexing_completion(
                 docs_indexed=attempt.new_docs_indexed or 0,
                 success_timestamp=attempt.time_updated.timestamp(),
             )
+            if attempt.new_docs_indexed:
+                # A safety net for the per-batch request above.
+                request_refresh_for_new_documents(tenant_id)
 
             # Clear repeated error state on success
             if cc_pair.in_repeated_error_state:
@@ -2216,13 +2251,15 @@ def _docprocessing_task(
         # Track chunk indexing usage for cloud usage limits
         if USAGE_LIMITS_ENABLED and index_pipeline_result.total_chunks > 0:
             try:
-                from onyx.db.usage import UsageType, increment_usage
+                from onyx.db.usage import UsageType
+                from onyx.server.usage_limits import record_usage
 
                 with get_session_with_current_tenant() as usage_db_session:
-                    increment_usage(
+                    record_usage(
                         db_session=usage_db_session,
                         usage_type=UsageType.CHUNKS_INDEXED,
                         amount=index_pipeline_result.total_chunks,
+                        tenant_id=tenant_id,
                     )
                     usage_db_session.commit()
             except Exception as e:
@@ -2282,6 +2319,9 @@ def _docprocessing_task(
 
         # Clean up this batch after successful processing
         storage.delete_batch_by_num(batch_num)
+        if index_pipeline_result.new_docs:
+            # Lets the first indexed batch start the first suggested questions.
+            request_refresh_for_new_documents(tenant_id)
         safe_record_single_event(
             IndexAttemptStage.FINALIZATION,
             index_attempt_id,
@@ -2296,7 +2336,7 @@ def _docprocessing_task(
         # the except block under PERSISTENT_INDEXING needs to safely inspect it.
         documents = None
         with time_stage(IndexAttemptStage.GC_COLLECT, index_attempt_id):
-            gc.collect()
+            _collect_batch_garbage()
 
         # FIX: Log final memory usage to track problematic tenants/CC pairs
         emit_process_memory(

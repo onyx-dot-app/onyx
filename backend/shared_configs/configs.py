@@ -1,6 +1,23 @@
+import logging
 import os
 from typing import Any, List
 from urllib.parse import urlparse
+
+
+def _int_env_or_default(name: str, default: int) -> int:
+    """Parse an int env var: ``default`` when unset or not an integer. A bad
+    value is logged, so it does not stop the import of this module."""
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        logging.getLogger(__name__).error(
+            "%s=%r is not an integer; using %d", name, raw, default
+        )
+        return default
+
 
 # Used for logging
 SLACK_CHANNEL_ID = "channel_id"
@@ -110,6 +127,15 @@ MODEL_SERVER_READ_TIMEOUT = int(os.environ.get("MODEL_SERVER_READ_TIMEOUT", "600
 # NOTE: increasing this value may lead to API errors due to token limit exhaustion per call.
 VERTEXAI_EMBEDDING_LOCAL_BATCH_SIZE = int(
     os.environ.get("VERTEXAI_EMBEDDING_LOCAL_BATCH_SIZE", "50")
+)
+
+# Gemini Embedding 2 requests in flight: the max is per process, and each
+# project and model starts at the initial value, then adapts to rate limits.
+VERTEXAI_EMBEDDING_MAX_CONCURRENCY = max(
+    1, _int_env_or_default("VERTEXAI_EMBEDDING_MAX_CONCURRENCY", 128)
+)
+VERTEXAI_EMBEDDING_INITIAL_CONCURRENCY = max(
+    1, _int_env_or_default("VERTEXAI_EMBEDDING_INITIAL_CONCURRENCY", 16)
 )
 
 # Only used for OpenAI
@@ -297,4 +323,28 @@ USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL = int(
 )
 USAGE_LIMIT_NON_STREAMING_CALLS_PAID = int(
     os.environ.get("USAGE_LIMIT_NON_STREAMING_CALLS_PAID", "160")
+)
+
+# Playground amounts (used only when IS_PLAYGROUND). Cost is per 7 days from the
+# tenant's trial start; chunks are for the whole trial.
+USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND", "5000")  # $50.00
+)
+USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND", "400000")
+)
+# Images each user may generate in chat for the whole trial.
+USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND", "5")
+)
+
+# Playground model price limits, in USD per million output tokens (used only
+# when IS_PLAYGROUND). The playground offers a recommended model only if it costs
+# at most the first; a provider's default may cost at most the second. Read at
+# startup, so a change takes effect after the pods restart.
+PLAYGROUND_MAX_OUTPUT_COST_PER_MTOK = float(
+    os.environ.get("PLAYGROUND_MAX_OUTPUT_COST_PER_MTOK", "20")
+)
+PLAYGROUND_DEFAULT_MAX_OUTPUT_COST_PER_MTOK = float(
+    os.environ.get("PLAYGROUND_DEFAULT_MAX_OUTPUT_COST_PER_MTOK", "10")
 )

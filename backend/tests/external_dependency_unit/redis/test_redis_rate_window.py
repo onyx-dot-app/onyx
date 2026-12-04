@@ -642,10 +642,10 @@ def test_the_factory_builds_the_drive_limiter_and_wires_the_stop_signal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Through `build_source_api_limiter`, as `instantiate_connector` calls
-    it: off by default, on for Google Drive only, with the budgets from the
+    it: off when a budget is not valid, on for Google Drive only, with the budgets from the
     configuration and the caller's stop signal."""
     credential_id = int(uuid4().int % 1_000_000_000)
-    monkeypatch.setattr(source_api_limiter, "ENABLE_SOURCE_API_LIMITER", False)
+    monkeypatch.setattr(source_api_limiter, "SOURCE_API_LIMITER_ENABLED", False)
     assert (
         source_api_limiter.build_source_api_limiter(
             DocumentSource.GOOGLE_DRIVE, credential_id
@@ -653,7 +653,7 @@ def test_the_factory_builds_the_drive_limiter_and_wires_the_stop_signal(
         is None
     )
 
-    monkeypatch.setattr(source_api_limiter, "ENABLE_SOURCE_API_LIMITER", True)
+    monkeypatch.setattr(source_api_limiter, "SOURCE_API_LIMITER_ENABLED", True)
     monkeypatch.setitem(
         source_api_limiter.GOOGLE_DRIVE_BUDGETS,
         "drive",

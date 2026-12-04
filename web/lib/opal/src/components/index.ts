@@ -12,6 +12,12 @@ export {
   type ButtonProps,
 } from "@opal/components/buttons/button/components";
 
+/* AvatarButton */
+export {
+  AvatarButton,
+  type AvatarButtonProps,
+} from "@opal/components/buttons/avatar-button/components";
+
 /* FilePickerButton */
 export {
   FilePickerButton,
@@ -162,7 +168,11 @@ export {
 } from "@opal/components/tag/components";
 
 /* Fold */
-export { Fold, type FoldProps } from "@opal/components/fold/components";
+export {
+  Fold,
+  FOLD_OPEN_MS,
+  type FoldProps,
+} from "@opal/components/fold/components";
 
 /* Presence */
 export {
@@ -256,6 +266,12 @@ export {
   type CollapsibleContentProps,
 } from "@opal/components/collapsible/components";
 
+/* ReadOnlyRegion */
+export {
+  ReadOnlyRegion,
+  type ReadOnlyRegionProps,
+} from "@opal/components/read-only-region/components";
+
 /* MessageCard */
 export {
   MessageCard,
@@ -291,6 +307,13 @@ export {
 /* Table */
 export { Table } from "@opal/components/table/components";
 export type { DataTableProps } from "@opal/components/table/components";
+
+/* SearchableTable */
+export {
+  SearchableTable,
+  type SearchableTableProps,
+  type SearchableTableSearch,
+} from "@opal/components/searchable-table/components";
 export type {
   TableColumn,
   TableQualifierColumn,

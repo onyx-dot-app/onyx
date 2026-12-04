@@ -4,18 +4,14 @@ import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import {
-  Badge,
   Button,
-  CopyButton,
-  Dropdown,
-  InputSwitch,
   MessageCard,
   useCreateModal,
   type DropdownMenuItem,
 } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
+import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgEdit, SvgMoreHorizontal, SvgShare, SvgTrash } from "@opal/icons";
+import { SvgEdit, SvgShare, SvgXCircle } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import {
@@ -26,27 +22,35 @@ import {
 } from "@/lib/customize/paths";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { deleteUserSkill } from "@/lib/skills/api";
 import { refreshSkillLists } from "@/lib/skills/cache";
-import { useRefreshSkillLists, useSkillEnablement } from "@/lib/skills/hooks";
+import {
+  useNameInUseCopy,
+  usePluginDelete,
+  usePluginEnablement,
+} from "@/lib/skills/hooks";
 import { canChangeOrganizationAccess } from "@/lib/skills/sharing";
 import type { SkillEditableDetail, SkillPreview } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
-import CustomizeDetailLayout, {
-  BackLink,
-  DetailOverview,
+import { FactsCard } from "@/sections/customize/CustomizeDetailLayout";
+import { useSkillAudience } from "@/sections/skills/useSkillAudience";
+import CustomizePanel, {
   type DetailTab,
-} from "@/sections/customize/CustomizeDetailLayout";
+} from "@/sections/customize/CustomizePanel";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
+import SkillInstallButton, {
+  useRequiredBadge,
+} from "@/sections/customize/SkillInstallButton";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 
 const TABS = ["overview", "contents", "versions"] as const;
 
@@ -58,7 +62,7 @@ function parseTab(value: string | null): SkillPageTab {
 
 interface CustomizeSkillPageProps {
   skillId: string;
-  /** The list the back link returns to. */
+  /** The panel whose skills list the page sits under. */
   from?: "customize" | "admin";
 }
 
@@ -69,6 +73,9 @@ export default function CustomizeSkillPage({
   from = "customize",
 }: CustomizeSkillPageProps) {
   const t = useTranslations("customize.skillPage");
+  const menuCopy = useTranslations("customize.skills.menu");
+  const nameInUseCopy = useNameInUseCopy();
+  const skillsCrumb = useListCrumb("skills");
   const skillCopy = useTranslations("skills");
   const format = useFormatter();
   const navigation = useNavigation();
@@ -77,9 +84,10 @@ export default function CustomizeSkillPage({
   const { mutate } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
   const list = useUserSkills();
-  const enablement = useSkillEnablement(list.data?.customs ?? [], list.refresh);
-  const refreshLists = useRefreshSkillLists();
+  const enablement = usePluginEnablement(list.refresh);
+  const deletion = usePluginDelete({ noun: "skill" });
   const listed = list.data?.customs.find((item) => item.id === skillId);
+  const requiredBadge = useRequiredBadge(listed);
   const isPlugin = listed?.kind === "plugin";
   const canEdit =
     !isPlugin &&
@@ -88,7 +96,7 @@ export default function CustomizeSkillPage({
   const locked = listed?.content_locked === true;
   const canChangeContent = canEdit && !locked;
   const detail = useSWR<SkillEditableDetail>(
-    canEdit ? SWR_KEYS.editableSkill(skillId) : null,
+    canEdit ? SWR_KEYS.editablePlugin(skillId) : null,
     errorHandlingFetcher
   );
   const preview = useSWR<SkillPreview>(
@@ -96,14 +104,15 @@ export default function CustomizeSkillPage({
     errorHandlingFetcher
   );
   useEffect(() => {
-    if (isPlugin) navigation.go(pluginHref(skillId), { replace: true });
-  }, [isPlugin, navigation, skillId]);
+    if (isPlugin)
+      navigation.go(pluginHref(skillId, undefined, from), { replace: true });
+  }, [from, isPlugin, navigation, skillId]);
   const [sharing, setSharing] = useState(false);
   const [contentsDirty, setContentsDirty] = useState(false);
   const removeModal = useCreateModal();
-  const [removing, setRemoving] = useState(false);
 
   const skill = detail.data ?? (canEdit ? undefined : listed);
+  const audience = useSkillAudience();
   const instructions =
     detail.data?.instructions_markdown ?? preview.data?.instructions_markdown;
   const files = detail.data?.files ?? preview.data?.files ?? null;
@@ -115,16 +124,6 @@ export default function CustomizeSkillPage({
   const pageHref =
     from === "admin" ? adminSkillHref(skillId) : skillHref(skillId);
   const mine = skill !== undefined && skill.owner?.id === user?.id;
-  const enabled = listed
-    ? enablement.enabledOf(listed)
-    : (skill?.enabled ?? false);
-  const notAdded =
-    skill !== undefined &&
-    !mine &&
-    !enabled &&
-    skill.can_toggle &&
-    skill.published_version_number !== null;
-
   /** Whether the newest detail loaded. SWR's revalidating `mutate` keeps
    * the cached detail when the request fails, so read it here instead. */
   async function refresh(): Promise<boolean> {
@@ -135,7 +134,7 @@ export default function CustomizeSkillPage({
     }
     try {
       const fresh = await errorHandlingFetcher<SkillEditableDetail>(
-        SWR_KEYS.editableSkill(skillId)
+        SWR_KEYS.editablePlugin(skillId)
       );
       await Promise.all([detail.mutate(fresh, { revalidate: false }), lists]);
       return true;
@@ -152,29 +151,9 @@ export default function CustomizeSkillPage({
     });
   }
 
-  async function setEnabled(next: boolean): Promise<void> {
-    if (!skill) return;
-    await enablement.setEnabled(listed ?? skill, next);
-    if (canEdit) await detail.mutate();
-  }
-
   async function remove(): Promise<void> {
-    if (!skill || removing) return;
-    setRemoving(true);
-    try {
-      await deleteUserSkill(skill.id);
-      refreshLists();
-      toast.success(skillCopy("editor.toasts.deleted", { name: skill.name }));
+    if (skill && (await deletion.remove(skill)))
       navigation.go(listHref, { replace: true });
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error
-          ? failure.message
-          : skillCopy("editor.toasts.deleteFailed")
-      );
-    } finally {
-      setRemoving(false);
-    }
   }
 
   const updated = skill?.updated_at ? new Date(skill.updated_at) : null;
@@ -184,8 +163,10 @@ export default function CustomizeSkillPage({
           ? t("ownerYou")
           : t("ownerEmail", { email: skill.owner?.email ?? "" }),
         version: skill.current_version_number ?? 1,
+        // The live version needs its own words only when it is not this one.
         published:
-          skill.published_version_number === null
+          skill.published_version_number === null ||
+          skill.published_version_number === skill.current_version_number
             ? "none"
             : String(skill.published_version_number),
         updated: updated
@@ -194,71 +175,74 @@ export default function CustomizeSkillPage({
       })
     : undefined;
 
-  const menu: DropdownMenuItem[] = skill
-    ? [
-        ...(canChangeContent
-          ? [
-              {
-                kind: "action" as const,
-                id: "edit",
-                icon: SvgEdit,
-                title: t("edit"),
-                onSelect: () => setEditing(true),
-              },
-            ]
-          : []),
-        ...(skill.can_delete
-          ? [
-              {
-                kind: "group" as const,
-                items: [
-                  {
-                    kind: "action" as const,
-                    id: "remove",
-                    icon: SvgTrash,
-                    title: t("remove"),
-                    danger: true,
-                    onSelect: () => removeModal.toggle(true),
-                  },
-                ],
-              },
-            ]
-          : []),
-      ]
-    : [];
+  // The header's Uninstall shows only for an installed skill the user can
+  // turn off; the menu offers it for every other skill the user can delete.
+  const shown = listed ?? skill;
+  const headerUninstalls =
+    shown !== undefined && shown.can_toggle && enablement.enabledOf(shown);
+  const menu: DropdownMenuItem[] = [
+    ...(skill && canChangeContent
+      ? [
+          {
+            kind: "action" as const,
+            id: "edit",
+            icon: SvgEdit,
+            title: t("edit"),
+            onSelect: () => setEditing(true),
+          },
+        ]
+      : []),
+    ...(skill?.can_delete && !headerUninstalls
+      ? [
+          {
+            kind: "action" as const,
+            id: "uninstall",
+            icon: SvgXCircle,
+            title: menuCopy("uninstall"),
+            danger: true,
+            onSelect: () => removeModal.toggle(true),
+          },
+        ]
+      : []),
+  ];
   const tabs: DetailTab<SkillPageTab>[] | null = skill
     ? [
         {
           value: "overview",
           label: t("tabs.overview"),
+          // Overview shows who gets the skill and its SKILL.md, after a
+          // warning when another skill keeps its name.
           content: (
-            <DetailOverview
-              descriptionLabel={t("overview.description")}
-              description={skill.description || t("overview.noDescription")}
-              facts={[
-                {
-                  label: t("overview.createdBy"),
-                  value: mine ? t("ownerYouTitle") : (skill.owner?.email ?? ""),
-                },
-                {
-                  label: t("overview.access"),
-                  value: t("overview.accessValue", {
-                    access:
-                      skill.public_permission !== null
-                        ? "organization"
-                        : !skill.is_personal
-                          ? "shared"
-                          : mine
-                            ? "personal"
-                            : "private",
-                  }),
-                },
-                {
-                  label: t("overview.tools"),
-                  value: t("overview.instructionsOnly"),
-                },
-              ]}
-            />
+            <Section gap={2} alignItems="stretch" height="auto">
+              {skill.name_in_use && (
+                <MessageCard
+                  variant="warning"
+                  title={nameInUseCopy(skill.name_in_use)}
+                />
+              )}
+              <FactsCard facts={audience.facts(skill)} />
+              {instructions === undefined ? (
+                preview.error ? (
+                  <MessageCard
+                    variant="error"
+                    title={t("contents.loadFailed")}
+                  />
+                ) : (
+                  <IconLoader />
+                )
+              ) : (
+                <SkillInstructionsPanel
+                  instructionsMarkdown={
+                    instructions || t("overview.noDescription")
+                  }
+                  frontmatter={{
+                    name: skill.name,
+                    description: skill.description,
+                  }}
+                  onEdit={canChangeContent ? () => setEditing(true) : undefined}
+                />
+              )}
+            </Section>
           ),
         },
         {
@@ -318,24 +302,12 @@ export default function CustomizeSkillPage({
     : null;
 
   return (
-    <CustomizeDetailLayout
-      back={
-        from === "admin" ? (
-          <BackLink to="/admin/skills" label={t("backAdmin")} />
-        ) : (
-          <BackLink to={customizeTabHref("skills")} label={t("back")} />
-        )
-      }
+    <CustomizePanel
+      trail={[skillsCrumb]}
       icon={skill ? skillIcon(skill) : undefined}
       title={skill?.name ?? t("title")}
       description={meta}
-      tags={
-        notAdded ? (
-          <Badge title={t("fromOrganization")} />
-        ) : listed?.required_for_user ? (
-          <Badge title={t("required.label")} tooltip={t("required.tooltip")} />
-        ) : undefined
-      }
+      badge={requiredBadge}
       loading={
         isPlugin ||
         list.isLoading ||
@@ -363,68 +335,32 @@ export default function CustomizeSkillPage({
         )
       }
       actions={
-        skill
-          ? [
-              <CopyButton
-                key="copy"
-                tooltip={t("copyLink")}
-                aria-label={t("copyLink")}
-                getCopyText={() =>
-                  new URL(skillHref(skill.id), window.location.origin).href
-                }
-              />,
-              ...(canEdit && !listed?.marketplace?.personal
-                ? [
-                    <Button
-                      key="share"
-                      prominence="secondary"
-                      icon={SvgShare}
-                      onClick={() => setSharing(true)}
-                    >
-                      {t("share")}
-                    </Button>,
-                  ]
-                : []),
-              ...(menu.length > 0
-                ? [
-                    <Dropdown key="menu" align="end">
-                      <Dropdown.Trigger asChild>
-                        <Button
-                          prominence="tertiary"
-                          icon={SvgMoreHorizontal}
-                          aria-label={t("menu")}
-                          tooltip={t("menu")}
-                        />
-                      </Dropdown.Trigger>
-                      <Dropdown.Data label={t("menu")} items={menu} />
-                    </Dropdown>,
-                  ]
-                : []),
-              notAdded ? (
-                <Button
-                  key="add"
-                  disabled={enablement.isPending(skill.id)}
-                  onClick={() => void setEnabled(true)}
-                >
-                  {t("add")}
-                </Button>
-              ) : (
-                <Section key="switch" width="auto" height="auto" padding={1}>
-                  <InputSwitch
-                    aria-label={t("switch", { name: skill.name })}
-                    checked={enabled}
-                    disabled={
-                      !skill.can_toggle || enablement.isPending(skill.id)
-                    }
-                    onCheckedChange={(checked) => void setEnabled(checked)}
-                  />
-                </Section>
-              ),
-            ]
-          : undefined
+        skill && (
+          <>
+            <SkillInstallButton
+              skill={listed ?? skill}
+              enablement={enablement}
+              // Uninstall deletes a skill the user can delete.
+              onUninstall={
+                skill.can_delete ? () => removeModal.toggle(true) : undefined
+              }
+            />
+            {canEdit && !listed?.marketplace?.personal && (
+              <Button
+                prominence="secondary"
+                icon={SvgShare}
+                onClick={() => setSharing(true)}
+              >
+                {t("share")}
+              </Button>
+            )}
+            {menu.length > 0 && (
+              <MoreMenu header label={t("menu")} items={menu} />
+            )}
+          </>
+        )
       }
     >
-      <SkillSwitchModal enablement={enablement} />
       <UnsavedChangesModal
         open={unsaved.confirmationOpen}
         onCancel={unsaved.cancelLeave}
@@ -448,17 +384,17 @@ export default function CustomizeSkillPage({
             entityName={skill.name}
             additionalDetails={skillCopy("editor.delete.description")}
             actionButtonText={skillCopy(
-              removing
+              deletion.deleting
                 ? "editor.deleteModal.pendingLabel"
                 : "editor.deleteModal.label"
             )}
             onClose={() => {
-              if (!removing) removeModal.toggle(false);
+              if (!deletion.deleting) removeModal.toggle(false);
             }}
             onSubmit={() => void remove()}
           />
         )}
       </removeModal.Provider>
-    </CustomizeDetailLayout>
+    </CustomizePanel>
   );
 }

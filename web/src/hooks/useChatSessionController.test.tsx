@@ -15,6 +15,7 @@ import { deferred } from "@tests/setup/test-utils";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ChatSessionStatus } from "@/lib/chat/types";
+import { RIGHT_PANEL_SOURCES_TAB } from "@/lib/chat/rightPanel";
 
 jest.mock("next-intl", () => ({
   ...jest.requireActual("next-intl"),
@@ -88,7 +89,6 @@ function mountController(wrapper?: typeof StrictMode) {
       useChatSessionController({
         existingChatSessionId: sessionId,
         searchParams: new ReadonlyURLSearchParams(),
-        setSelectedDocuments: jest.fn(),
         setCurrentMessageFiles: jest.fn(),
         chatSessionIdRef: { current: null },
         loadedIdSessionRef: { current: null },
@@ -416,6 +416,70 @@ test("a reload replays the current stream into the rows it names, from its start
     );
   } finally {
     await act(async () => finish.resolve());
+    mounted.unmount();
+  }
+});
+
+test("a reload keeps the Sources on the answer they showed", async () => {
+  window.sessionStorage.clear();
+  const answer = (
+    nodeId: number,
+    parentNodeId: number | null,
+    childNodeId: number | null = null
+  ): Message => ({
+    nodeId,
+    messageId: nodeId,
+    type: "assistant",
+    message: "",
+    files: [],
+    packets: [],
+    toolCall: null,
+    parentNodeId,
+    childrenNodeIds: childNodeId === null ? [] : [childNodeId],
+    latestChildNodeId: childNodeId,
+  });
+  jest.mocked(processRawChatHistory).mockImplementation(
+    () =>
+      new Map([
+        [1, answer(1, null, 2)],
+        [2, answer(2, 1)],
+      ])
+  );
+  const store = useChatSessionStore.getState();
+  store.createSession("session", { incognito: false });
+  store.setCurrentSession("session");
+  // An answer from this tab keeps its temporary node ID
+  store.updateSessionData("session", {
+    messageTree: new Map([[-5, { ...answer(-5, null), messageId: 1 }]]),
+  });
+  store.updateCurrentSelectedNodeForDocDisplay(-5);
+  store.updateCurrentRightPanel({
+    type: "showTab",
+    tabId: RIGHT_PANEL_SOURCES_TAB,
+  });
+  serveSession(backendSession(false));
+
+  // Each reload starts with an empty store
+  for (const _reload of [1, 2]) {
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: null,
+    });
+    const mounted = mountController();
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("session")?.messageTree.size
+      ).toBe(2)
+    );
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("session")
+          ?.isFetchingChatMessages
+      ).toBe(false)
+    );
+    const session = useChatSessionStore.getState().sessions.get("session");
+    expect(session?.rightPanel.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
+    expect(session?.selectedNodeIdForDocDisplay).toBe(1);
     mounted.unmount();
   }
 });
@@ -818,7 +882,10 @@ test("Stop targets a reloaded multi-model stream without replay", async () => {
   mountController();
   await waitFor(() => expect(waitForChatResponseEnd).toHaveBeenCalled());
   expect(resumeStream).not.toHaveBeenCalled();
-  const stopping = stopChatSession("session", "Check failed");
+  let stopping: ReturnType<typeof stopChatSession> | undefined;
+  act(() => {
+    stopping = stopChatSession("session", "Check failed");
+  });
   await waitFor(() =>
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/chat/stop-chat-session/session",
@@ -871,7 +938,10 @@ test("Stop targets the replay response and waits for its incognito tail", async 
   jest.mocked(waitForChatResponseEnd).mockResolvedValue(null);
   mountController();
   await waitFor(() => expect(resumeStream).toHaveBeenCalled());
-  const stopping = stopChatSession("session", "Check failed");
+  let stopping: ReturnType<typeof stopChatSession> | undefined;
+  act(() => {
+    stopping = stopChatSession("session", "Check failed");
+  });
   await waitFor(() =>
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/chat/stop-chat-session/session",

@@ -1,3 +1,4 @@
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 import { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
@@ -35,9 +36,9 @@ export async function navigateToAgentInHistorySidebar(
 export async function sendMessage(page: Page, message: string) {
   const chat = new ChatPage(page);
 
-  await page.locator("#onyx-chat-input-textbox").click();
-  await page.locator("#onyx-chat-input-textbox").fill(message);
-  await page.locator("#onyx-chat-input-send-button").click();
+  await chat.inputBar.textbox.click();
+  await chat.inputBar.fill(message);
+  await chat.inputBar.sendButton.click();
 
   // Wait on the latest turn, not on a count of AI messages: a long chat
   // mounts only the messages near the viewport.
@@ -59,6 +60,9 @@ export async function switchModel(page: Page, modelName: string) {
 }
 
 export async function startNewChat(page: Page) {
+  // An agent's page is in the Agents window; the Chats tab brings back the
+  // Chat sidebar, where New Session starts over.
+  await new AppShellPage(page).clickRailTab("chat");
   await page.getByTestId("AppSidebar/new-session").click();
   await expect(page.getByTestId("chat-intro")).toBeVisible();
 }

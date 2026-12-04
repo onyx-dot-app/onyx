@@ -2,11 +2,11 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, Field, JsonValue, PrivateAttr
 
 from onyx.chat.mention_models import RecordedMention
 from onyx.context.search.models import SearchDoc
-from onyx.server.features.build.sandbox.models import ExecCompletionName
+from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.models import CustomToolErrorInfo, GeneratedImage
 from onyx.tools.tool_implementations.code_mode.models import CodeModeStatus
@@ -30,6 +30,8 @@ class StreamingError(BaseModel):
     )
     is_retryable: bool = True  # Hint to frontend if retry might help
     details: dict | None = None  # Additional context (tool name, model name, etc.)
+    # True when classified from an LLM provider failure. Process-local: never serialized.
+    _from_llm: bool = PrivateAttr(default=False)
 
 
 class StreamCursor(BaseModel):
@@ -123,6 +125,8 @@ class SectionEnd(BaseObj):
 # The stop reason of a response whose run waits for the user: approval
 # decisions or answers to its questions. It continues in a new stream after them.
 AWAITING_USER = "awaiting_user"
+# A system cancel ended the response while its approval requests waited.
+APPROVAL_EXPIRED = "approval_expired"
 
 
 class OverallStop(BaseObj):
@@ -277,6 +281,8 @@ class OpenUrlDocuments(BaseObj):
     type: Literal["open_url_documents"] = StreamingType.OPEN_URL_DOCUMENTS.value
 
     documents: list[SearchDoc]
+    # The requested URLs (as in `open_url_urls`) that these documents answer.
+    urls: list[str] = Field(default_factory=list)
 
 
 # Image generation starting, needs to allocate a placeholder block for it on the UI
@@ -310,6 +316,8 @@ class PythonToolDelta(BaseObj):
     stdout: str = ""
     stderr: str = ""
     file_ids: list[str] = []
+    # None when the result holds no exit code.
+    exit_code: int | None = None
 
 
 # Custom tool being called, first allocate a placeholder block for it on the UI
@@ -336,6 +344,8 @@ class CustomToolDelta(BaseObj):
 
     tool_name: str
     tool_id: int | None = None
+    # Set for a tool with no tool row: the integration of the action.
+    integration_id: int | None = None
     response_type: str
     # For non-file responses
     data: dict | list | str | int | float | bool | None = None
@@ -420,6 +430,9 @@ class PostgresToolDocuments(BaseObj):
         StreamingType.POSTGRES_TOOL_DOCUMENTS.value
     )
     documents: list[SearchDoc]
+    # Set for a failed query, which has no documents: the tool's rejection
+    # text, or empty for a failure whose text is a raw exception.
+    error: str | None = None
 
 
 ################################################
@@ -477,14 +490,14 @@ class IntermediateReportCitedDocs(BaseObj):
 ################################################
 # Nested tool calls use their own packets at sub_turn_index = call index.
 class CodeModeStart(BaseObj):
-    """Starts one observation of a cell: `execute_code` or `wait_code`."""
+    """Starts one observation of a cell: a run or a wait call."""
 
     type: Literal["code_mode_start"] = StreamingType.CODE_MODE_START.value
-    # Empty for wait_code.
+    # Empty for a wait call.
     code: str
-    # From the call arguments: None for execute_code, whose cell gets its id when it runs.
+    # From the call arguments: None for a run call, whose cell gets its id when it runs.
     cell_id: int | None = None
-    # 0 starts a cell (execute_code); 1 continues one (wait_code). The final delta
+    # 0 starts a cell (a run call); 1 continues one (a wait call). The final delta
     # carries the exact observation number.
     observation: int = 0
 
@@ -526,7 +539,7 @@ class WriteStdinStart(BaseObj):
     chars: str
 
 
-# Live output of exec_command and write_stdin (stdout and stderr in arrival
+# Live output of the shell tools (stdout and stderr in arrival
 # order): a preview that exec_end's output replaces.
 class ExecOutputDelta(BaseObj):
     type: Literal["exec_output_delta"] = StreamingType.EXEC_OUTPUT_DELTA.value
@@ -565,7 +578,8 @@ class ApplyPatchEnd(BaseObj):
     error: str | None = None
 
 
-# The files that a publish_files call asks for, as the model wrote them.
+# The files that a publishing call asks for, as the model wrote them
+# (chat/renderer.py:publish_card_files).
 class PublishFilesStart(BaseObj):
     type: Literal["publish_files_start"] = StreamingType.PUBLISH_FILES_START.value
     # Empty when the arguments are not valid, for example cut off.
@@ -590,19 +604,35 @@ class ToolApprovalRequest(BaseObj):
     tool_name: str
     display_name: str
     arguments: dict[str, JsonValue]
+    # Whether the card offers "approve for this chat".
+    can_approve_for_chat: bool = True
     # The background agent that asks; its request shows in the reply's call
     # that started the agent and waits whether or not the reply ended. None for
     # the reply's own runs.
     agent_name: str | None = None
+    # An app request of the command that an exec_command or write_stdin call
+    # waits on: the card offers "approve for this command" in place of "approve
+    # for this chat", which it never offers.
+    can_approve_for_command: bool = False
+    # The integration of a chat tool call's request, or the app of a
+    # command's request. None when the integration is gone.
+    app_name: str | None = None
+    # When such a request expires.
+    expires_at: datetime | None = None
 
 
 # How a tool approval request ended: the user's decision, an approval of the
 # action for the rest of the chat session (approved_for_chat: this request's or
-# an earlier request's), an approval that the action policy blocked or a
-# request deleted with its tool's server (disabled), or the call stopped
-# waiting because its run or program stopped.
+# an earlier request's) or of a command (approved_for_command), an approval
+# that the action policy blocked or a request deleted with its tool's server
+# (disabled), or the call stopped waiting because its run or program stopped.
 ToolApprovalOutcome = Literal[
-    "approved", "approved_for_chat", "rejected", "disabled", "cancelled"
+    "approved",
+    "approved_for_chat",
+    "approved_for_command",
+    "rejected",
+    "disabled",
+    "cancelled",
 ]
 
 

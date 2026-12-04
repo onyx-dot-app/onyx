@@ -257,9 +257,10 @@ function buildMenuChildren({
           <SkillRow
             key={pickerEntryKey(entry)}
             {...rowProps}
-            title={`${trigger}${entry.slug}`}
-            slug={entry.slug}
+            title={`${trigger}${entry.name}`}
+            name={entry.name}
             description={entry.description}
+            source={entry.source ?? null}
           />
         ) : (
           <ConnectableRow
@@ -295,8 +296,10 @@ function SectionHeader({ label }: { label: string | RichStr }) {
 
 interface SkillRowProps {
   title: string | RichStr;
-  slug: string;
+  name: string;
   description: string | RichStr;
+  /** The source's display name, shown at the row's end. */
+  source: string | RichStr | null;
   selected: boolean;
   onHover: () => void;
   onPick: () => void;
@@ -305,8 +308,9 @@ interface SkillRowProps {
 
 function SkillRow({
   title,
-  slug,
+  name,
   description,
+  source,
   selected,
   onHover,
   onPick,
@@ -328,8 +332,19 @@ function SkillRow({
           e.preventDefault();
           onPick();
         }}
+        rightChildren={
+          source ? (
+            <Text
+              font="secondary-body"
+              color="text-03"
+              wordWrap="whitespace-nowrap"
+            >
+              {source}
+            </Text>
+          ) : undefined
+        }
         data-row-index={rowIndex}
-        data-testid={`skill-picker-row-${slug}`}
+        data-testid={`skill-picker-row-${name}`}
       />
     </div>
   );

@@ -1,46 +1,91 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { Text } from "@opal/components";
-import { ContentAction, Section } from "@opal/layouts";
+import { useFormatter, useTranslations } from "next-intl";
+import { MessageCard, Text } from "@opal/components";
+import { Section } from "@opal/layouts";
 import type { AdminIntegrationDetail } from "@/lib/integrations/types";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
-import IntegrationGroupAccess from "@/sections/integrations/IntegrationGroupAccess";
-import IntegrationInstallSetting from "@/sections/integrations/IntegrationInstallSetting";
+import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
+import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
+import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
 
 interface IntegrationOverviewTabProps {
   integration: AdminIntegrationDetail;
 }
 
-/** The description beside the facts of the integration, its company
- * install setting and its group settings. The page header edits, switches
- * and deletes it. */
+/** The description beside the facts of the integration and the plugins
+ * that use it. The header's Share holds its install setting and group
+ * settings. */
 export default function IntegrationOverviewTab({
   integration,
 }: IntegrationOverviewTabProps) {
   const t = useTranslations("admin.integrations.detail.overview");
-  const installation = useTranslations("admin.integrations.installation");
   const labels = useIntegrationLabels();
+  const installation = useTranslations("admin.integrations.installation");
+  const groupCopy = useTranslations("skills.groups");
+  const policyCopy = useInstallationPolicyCopy();
+  const format = useFormatter();
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
+      {integration.config.shape === "custom" && (
+        <MessageCard
+          variant="warning"
+          title={t("urlPatternApp.title")}
+          description={t("urlPatternApp.description")}
+          bottomChildren={
+            <div className="px-2">
+              {integration.config.upstream_url_patterns.map((pattern) => (
+                <Text key={pattern} as="p" font="secondary-mono">
+                  {pattern}
+                </Text>
+              ))}
+            </div>
+          }
+        />
+      )}
       {!integration.can_manage && (
         <Text as="p" font="secondary-body" color="text-03">
           {t("readOnly")}
         </Text>
       )}
       <DetailOverview
-        descriptionLabel={t("description")}
-        description={integration.description || t("noDescription")}
+        description={{
+          label: t("description"),
+          text: integration.description || t("noDescription"),
+        }}
         facts={[
-          { label: t("type"), value: labels.shape(integration) },
           { label: t("signIn"), value: labels.signIn(integration) },
-          ...(integration.created_by_email
+          ...(integration.created_by_email &&
+          integration.created_by_email !== integration.access.owner_email
             ? [{ label: t("createdBy"), value: integration.created_by_email }]
             : []),
           ...(integration.access.owner_email
             ? [{ label: t("owner"), value: integration.access.owner_email }]
+            : []),
+          {
+            label: installation("title"),
+            value: policyCopy.label(
+              integration.needs_setup
+                ? "NOT_AVAILABLE"
+                : integration.installation_policy
+            ),
+          },
+          ...(integration.group_settings.length > 0
+            ? [
+                {
+                  label: groupCopy("title"),
+                  value: format.list(
+                    integration.group_settings.map((setting) =>
+                      groupCopy("entry", {
+                        name: setting.group_name,
+                        policy: policyCopy.label(setting.installation_policy),
+                      })
+                    )
+                  ),
+                },
+              ]
             : []),
           ...(integration.needs_setup
             ? [
@@ -51,20 +96,9 @@ export default function IntegrationOverviewTab({
               ]
             : []),
         ]}
-        footer={
-          <ContentAction
-            font="main-ui-action"
-            title={installation("title")}
-            description={installation("description")}
-            padding={0}
-            fillRight
-            rightChildren={
-              <IntegrationInstallSetting integration={integration} />
-            }
-          />
-        }
       />
-      <IntegrationGroupAccess integration={integration} />
+      <UsedByPlugins integrationId={integration.id} panel="admin" />
+      <LinkedServerUrls integration={integration} />
     </Section>
   );
 }

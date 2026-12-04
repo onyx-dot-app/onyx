@@ -9,7 +9,8 @@ import {
 import {
   MessageRenderer,
   FullChatState,
-} from "@/app/app/message/messageComponents/types";
+} from "@/lib/timeline/chat/message/messageComponents/types";
+import { isToolComplete } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import MinimalMarkdown from "@/components/chat/MinimalMarkdown";
 import ExpandableTextDisplay from "@/refresh-components/texts/ExpandableTextDisplay";
 import {
@@ -26,7 +27,7 @@ export const DeepResearchPlanRenderer: MessageRenderer<
   FullChatState
 > = ({ packets, stopPacketSeen, children }) => {
   const t = useTranslations("chat.messages.timeline");
-  const isComplete = packets.some((p) => p.obj.type === PacketType.SECTION_END);
+  const isComplete = isToolComplete(packets);
 
   const fullContent = useMemo(
     () =>
@@ -63,7 +64,7 @@ export const DeepResearchPlanRenderer: MessageRenderer<
       title={t("deepResearchPlan.expandable.title")}
       content={fullContent}
       renderContent={renderMarkdown}
-      isStreaming={!isComplete}
+      isStreaming={!isComplete && !stopPacketSeen}
     />
   );
 
@@ -72,7 +73,8 @@ export const DeepResearchPlanRenderer: MessageRenderer<
       icon: STEP_ICONS.thinking,
       status: statusText,
       doneStatus: doneStatusText,
-      content: planContent,
+      // Nothing to open until the plan's first words arrive.
+      content: fullContent ? planContent : null,
     },
   ]);
 };

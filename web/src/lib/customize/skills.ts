@@ -1,7 +1,9 @@
+import type { PluginSkillSummary } from "@/lib/plugins/types";
 import type { Skill, SkillsList } from "@/lib/skills/types";
 
 export const SKILL_GROUPS = [
   "mine",
+  "plugins",
   "marketplace",
   "organization",
   "shared",
@@ -12,21 +14,24 @@ export type SkillGroup = (typeof SKILL_GROUPS)[number];
 
 export type SkillStatusFilter = "all" | "on" | "off";
 
-export type SkillSort = "updated" | "name";
+/** A row of the Skills page: a skill on its own, or one skill of a plugin.
+ * A plugin itself has no row; it is on the Plugins page. */
+export type SkillListItem =
+  | { type: "skill"; skill: Skill }
+  | { type: "pluginSkill"; plugin: Skill; entry: PluginSkillSummary };
 
-export type GroupedSkills = Record<SkillGroup, Skill[]>;
+type GroupedSkills = Record<SkillGroup, SkillListItem[]>;
 
 export interface SkillListOptions {
   userId: string | null;
-  /** Built-in skills need the Craft sandbox, as `list_chat_skills` says. */
-  craftEnabled: boolean;
+  /** The built-ins that chat offers (`useChatBuiltInSkillIds`). */
+  chatBuiltInIds: ReadonlySet<string>;
   query: string;
   status: SkillStatusFilter;
-  sort: SkillSort;
   locale: string;
 }
 
-export function skillGroup(skill: Skill, userId: string | null): SkillGroup {
+function skillGroup(skill: Skill, userId: string | null): SkillGroup {
   if (skill.source === "builtin") return "builtin";
   if (skill.marketplace?.kind === "github") return "marketplace";
   if (userId !== null && skill.owner?.id === userId) return "mine";
@@ -34,37 +39,45 @@ export function skillGroup(skill: Skill, userId: string | null): SkillGroup {
   return "shared";
 }
 
-function visible(skill: Skill, craftEnabled: boolean): boolean {
+function visible(skill: Skill, chatBuiltInIds: ReadonlySet<string>): boolean {
   return skill.source === "custom"
     ? skill.member_visible
-    : craftEnabled && skill.is_available !== null;
+    : chatBuiltInIds.has(skill.id);
 }
 
-function matches(skill: Skill, options: SkillListOptions): boolean {
-  const query = options.query.trim().toLocaleLowerCase(options.locale);
+function matchesStatus(skill: Skill, options: SkillListOptions): boolean {
   return (
-    (options.status === "all" || skill.enabled === (options.status === "on")) &&
-    (query === "" ||
-      `${skill.name} ${skill.description}`
-        .toLocaleLowerCase(options.locale)
-        .includes(query))
+    options.status === "all" || skill.enabled === (options.status === "on")
   );
 }
 
-function compare(a: Skill, b: Skill, options: SkillListOptions): number {
-  const byName = a.name.localeCompare(b.name, options.locale, {
-    sensitivity: "base",
-  });
-  if (options.sort === "name") return byName;
-  return (b.updated_at ?? "").localeCompare(a.updated_at ?? "") || byName;
+function matchesQuery(text: string, options: SkillListOptions): boolean {
+  const query = options.query.trim().toLocaleLowerCase(options.locale);
+  return query === "" || text.toLocaleLowerCase(options.locale).includes(query);
+}
+
+/** Most recently updated first, then by name. */
+function compare(a: Skill, b: Skill, locale: string): number {
+  return (
+    (b.updated_at ?? "").localeCompare(a.updated_at ?? "") ||
+    a.name.localeCompare(b.name, locale, { sensitivity: "base" })
+  );
+}
+
+function itemSkill(item: SkillListItem): Skill {
+  return item.type === "skill" ? item.skill : item.plugin;
+}
+
+function itemName(item: SkillListItem): string {
+  return item.type === "skill" ? item.skill.name : item.entry.name;
 }
 
 export function visibleSkills(
   list: SkillsList,
-  craftEnabled: boolean
+  chatBuiltInIds: ReadonlySet<string>
 ): Skill[] {
   return [...list.customs, ...list.builtins].filter((skill) =>
-    visible(skill, craftEnabled)
+    visible(skill, chatBuiltInIds)
   );
 }
 
@@ -74,16 +87,36 @@ export function groupSkills(
 ): GroupedSkills {
   const groups: GroupedSkills = {
     mine: [],
+    plugins: [],
     marketplace: [],
     organization: [],
     shared: [],
     builtin: [],
   };
-  for (const skill of visibleSkills(list, options.craftEnabled)) {
-    if (matches(skill, options))
-      groups[skillGroup(skill, options.userId)].push(skill);
+  for (const skill of visibleSkills(list, options.chatBuiltInIds)) {
+    if (!matchesStatus(skill, options)) continue;
+    if (skill.kind === "plugin" && skill.plugin) {
+      // An installed plugin's skills are "From plugins"; the skills of one
+      // to install are with the plugin's source, such as its marketplace.
+      const group = skill.enabled
+        ? "plugins"
+        : skillGroup(skill, options.userId);
+      for (const entry of skill.plugin.skills)
+        if (
+          matchesQuery(
+            `${entry.name} ${entry.description} ${skill.name}`,
+            options
+          )
+        )
+          groups[group].push({ type: "pluginSkill", plugin: skill, entry });
+    } else if (matchesQuery(`${skill.name} ${skill.description}`, options))
+      groups[skillGroup(skill, options.userId)].push({ type: "skill", skill });
   }
   for (const group of SKILL_GROUPS)
-    groups[group].sort((a, b) => compare(a, b, options));
+    groups[group].sort(
+      (a, b) =>
+        compare(itemSkill(a), itemSkill(b), options.locale) ||
+        itemName(a).localeCompare(itemName(b), options.locale)
+    );
   return groups;
 }

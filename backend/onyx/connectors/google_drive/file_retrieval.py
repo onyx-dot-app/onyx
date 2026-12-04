@@ -39,15 +39,15 @@ PERMISSION_FULL_DESCRIPTION = (
 )
 FILE_FIELDS = (
     "nextPageToken, files(mimeType, id, name, driveId, parents, "
-    "createdTime, modifiedTime, webViewLink, shortcutDetails, owners(emailAddress), size)"
+    "createdTime, modifiedTime, webViewLink, shortcutDetails, owners(emailAddress, displayName), size)"
 )
 FILE_FIELDS_WITH_PERMISSIONS = (
     f"nextPageToken, files(mimeType, id, name, driveId, parents, {PERMISSION_FULL_DESCRIPTION}, permissionIds, "
-    "createdTime, modifiedTime, webViewLink, shortcutDetails, owners(emailAddress), size)"
+    "createdTime, modifiedTime, webViewLink, shortcutDetails, owners(emailAddress, displayName), size)"
 )
 SLIM_FILE_FIELDS = (
     f"nextPageToken, files(mimeType, driveId, id, name, parents, {PERMISSION_FULL_DESCRIPTION}, "
-    "permissionIds, webViewLink, owners(emailAddress), createdTime, modifiedTime, size)"
+    "permissionIds, webViewLink, owners(emailAddress, displayName), createdTime, modifiedTime, size)"
 )
 SHORTCUT_FIELDS = (
     "id, name, mimeType, shortcutDetails(targetId,targetMimeType,targetResourceKey)"
@@ -113,7 +113,8 @@ def get_external_access_for_folder(
     google_domain: str,
     ops: GoogleDriveSourceOperations,
     user_email: str,
-) -> ExternalAccess:
+    admin_email: str | None = None,
+) -> ExternalAccess | None:
     """
     Extract ExternalAccess from a folder's permissions.
 
@@ -127,16 +128,18 @@ def get_external_access_for_folder(
         folder: The folder metadata from Google Drive API (must include permissionIds field)
         google_domain: The company's Google Workspace domain (e.g., "company.com")
         ops: The gateway that fetches the permission details
-        user_email: The user to read the permissions as
+        user_email: The user to read the permissions as first
+        admin_email: The user to read the permissions not found as ``user_email``
 
     Returns:
-        ExternalAccess with extracted permission info
+        ExternalAccess with extracted permission info, or None when no
+        permission could be read
     """
     # Try to get the EE implementation
     get_folder_access_fn = cast(
         Callable[
-            [GoogleDriveFileType, str, GoogleDriveSourceOperations, str],
-            ExternalAccess,
+            [GoogleDriveFileType, str, GoogleDriveSourceOperations, str, str | None],
+            ExternalAccess | None,
         ],
         fetch_versioned_implementation_with_fallback(
             "onyx.external_permissions.google_drive.doc_sync",
@@ -145,7 +148,7 @@ def get_external_access_for_folder(
         ),
     )
 
-    return get_folder_access_fn(folder, google_domain, ops, user_email)
+    return get_folder_access_fn(folder, google_domain, ops, user_email, admin_email)
 
 
 def get_fields_for_file_type(field_type: DriveFileFieldType) -> str:

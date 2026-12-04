@@ -1,13 +1,15 @@
+import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 import { type Locator, type Page, expect } from "@playwright/test";
 import type { UploadFile } from "@tests/e2e/utils/plugins";
 
 export class CustomizePluginPage {
   readonly page: Page;
+  /** The upload form, a page of its own. */
   readonly uploadDialog: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.uploadDialog = page.getByRole("dialog", { name: "Upload Plugin" });
+    this.uploadDialog = page.locator("[data-main-container]");
   }
 
   async openUploadDialog(): Promise<void> {
@@ -16,7 +18,10 @@ export class CustomizePluginPage {
     await this.page
       .getByRole("menuitem", { name: "Upload plugin", exact: true })
       .click();
-    await expect(this.uploadDialog).toBeVisible();
+    await expect(this.page).toHaveURL(/\/app\/customize\/plugins\?create=/);
+    await expect(
+      this.uploadDialog.getByTestId("skill-bundle-dropzone")
+    ).toBeVisible();
   }
 
   async chooseZip(file: UploadFile): Promise<void> {
@@ -45,7 +50,7 @@ export class CustomizePluginPage {
   async setSaveAsNew(checked: boolean): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
-        new URL(candidate.url()).pathname === "/api/skills/plugins/inspect"
+        new URL(candidate.url()).pathname === "/api/plugins/upload/inspect"
     );
     await this.uploadDialog
       .getByRole("checkbox", { name: "Save as a New Plugin" })
@@ -53,10 +58,16 @@ export class CustomizePluginPage {
     expect((await response).ok()).toBeTruthy();
   }
 
+  async expectSaveDisabled(): Promise<void> {
+    await expect(
+      this.uploadDialog.getByRole("button", { name: "Save", exact: true })
+    ).toBeDisabled();
+  }
+
   async saveUpload(): Promise<string> {
     const response = this.page.waitForResponse(
       (candidate) =>
-        new URL(candidate.url()).pathname === "/api/skills/plugins" &&
+        new URL(candidate.url()).pathname === "/api/plugins/upload" &&
         candidate.request().method() === "POST"
     );
     await this.uploadDialog
@@ -65,7 +76,6 @@ export class CustomizePluginPage {
     const saved = await response;
     expect(saved.ok(), await saved.text()).toBeTruthy();
     const body: { plugin: { id: string } } = await saved.json();
-    await expect(this.uploadDialog).toBeHidden();
     await expect(this.page).toHaveURL(
       new RegExp(`/app/customize/plugins/${body.plugin.id}`)
     );
@@ -90,8 +100,11 @@ export class CustomizePluginPage {
     ).toBeVisible();
   }
 
+  /** The row of the plugin's Integrations table whose name is `name`. */
   needRow(name: string): Locator {
-    return this.page.getByLabel(name, { exact: true });
+    return this.page
+      .getByRole("row")
+      .filter({ has: this.page.getByText(name, { exact: true }) });
   }
 
   async expectNeed(name: string, state: string, note?: string): Promise<void> {
@@ -130,18 +143,22 @@ export class CustomizePluginPage {
     );
   }
 
+  /** The add form, a page, checks the prefilled server at once; Back shows
+   * the prefilled name and URL. */
   async expectIntegrationPrefill(
     name: string,
     serverUrl: string
   ): Promise<void> {
+    const integrations = new AdminIntegrationsPage(this.page);
+    const form = integrations.addForm;
+    await expect(this.page).toHaveURL(/\/integrations\/new\?/);
+    await expect(form.getByText(name, { exact: true }).first()).toBeVisible();
+    await integrations.openAdvanced();
     await expect(
-      this.page.getByRole("textbox", { name: "Name", exact: true })
-    ).toHaveValue(name);
-    await expect(
-      this.page.getByRole("textbox", { name: "Server URL", exact: true })
-    ).toHaveValue(serverUrl);
-    await expect(
-      this.page.getByRole("combobox", { name: "Owner", exact: true })
+      form.getByRole("combobox", { name: "Owner", exact: true })
     ).toHaveValue("For the organization");
+    await form.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(integrations.nameInput).toHaveValue(name);
+    await expect(integrations.serverUrlInput).toHaveValue(serverUrl);
   }
 }

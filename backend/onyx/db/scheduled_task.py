@@ -13,10 +13,11 @@ that claimed the task so concurrent beat ticks don't double-fire.
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, case, desc, func, literal, select, update
+from sqlalchemy import and_, case, desc, exists, func, literal, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
@@ -28,20 +29,26 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
+from onyx.db.integration_policy import list_task_integration_links
 from onyx.db.models import (
+    ApprovalRequest,
     ChatMessage,
     ChatSession,
     ScheduledTask,
     ScheduledTaskRun,
     User,
 )
-from onyx.db.notification import create_notification
+from onyx.db.notification import (
+    create_notification,
+    dismiss_notifications_by_data_value,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.craft import replace_task_integrations__no_commit
-from onyx.server.features.build.scheduled_tasks.schedule import (
+from onyx.scheduled_tasks.schedule import (
     EditorMode,
     compute_next_dispatch_at,
+    validate_rrule,
 )
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.utils.logger import setup_logger
@@ -63,7 +70,8 @@ def create_scheduled_task(
     user_id: UUID,
     name: str,
     prompt: str,
-    cron_expression: str,
+    rrule: str,
+    timezone: str,
     editor_mode: EditorMode,
     status: ScheduledTaskStatus = ScheduledTaskStatus.ACTIVE,
     integrations: list[IntegrationLinkConfiguration] | None = None,
@@ -71,27 +79,31 @@ def create_scheduled_task(
 ) -> ScheduledTask:
     """Insert a new ``ScheduledTask``.
 
-    Computes the initial ``next_run_at`` from ``cron_expression`` if
-    ``status`` is ACTIVE; PAUSED tasks store NULL.
+    Computes the initial ``next_run_at`` if ``status`` is ACTIVE; PAUSED
+    tasks store NULL.
 
     Raises:
-        OnyxError(INVALID_INPUT): if the cron is invalid.
+        OnyxError(INVALID_INPUT): the rule is not valid or has no future
+            fire.
     """
-    now = now or datetime.now(tz=timezone.utc)
     task_id = uuid4()
-    next_run_at: datetime | None = None
-    if status == ScheduledTaskStatus.ACTIVE:
-        next_run_at = compute_next_dispatch_at(cron_expression, now, task_id)
+    now = now or datetime.now(tz=UTC)
+    try:
+        rrule = validate_rrule(rrule, timezone, now)
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    next_run_at = compute_next_dispatch_at(rrule, timezone, now, task_id)
 
     task = ScheduledTask(
         id=task_id,
         user_id=user_id,
         name=name,
         prompt=prompt,
-        cron_expression=cron_expression,
+        rrule=rrule,
+        timezone=timezone,
         editor_mode=editor_mode,
         status=status,
-        next_run_at=next_run_at,
+        next_run_at=next_run_at if status == ScheduledTaskStatus.ACTIVE else None,
     )
     db_session.add(task)
     db_session.flush()
@@ -122,7 +134,9 @@ def get_scheduled_task(
         ScheduledTask.deleted.is_(False),
     )
     if lock:
-        query = query.with_for_update()
+        # Refresh a task that the session already holds, so the caller reads
+        # the row that it locked.
+        query = query.with_for_update().execution_options(populate_existing=True)
     task = db_session.scalar(query)
     if task is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task not found")
@@ -150,64 +164,89 @@ def list_scheduled_tasks_for_user(
 def update_scheduled_task(
     *,
     db_session: Session,
-    task_id: UUID,
-    user_id: UUID,
+    task: ScheduledTask,
     name: str | None = None,
     prompt: str | None = None,
-    cron_expression: str | None = None,
+    rrule: str | None = None,
+    timezone: str | None = None,
     editor_mode: EditorMode | None = None,
     status: ScheduledTaskStatus | None = None,
     integrations: list[IntegrationLinkConfiguration] | None = None,
     now: datetime | None = None,
 ) -> ScheduledTask:
-    """Apply a partial update to a scheduled task.
+    """Apply a partial update to a task that the caller read for its owner
+    and locked (``get_scheduled_task(lock=True)``). New integrations are
+    checked against the access of the task's owner.
 
-    Recompute rules:
-      - If ``cron_expression`` changed and the task is (or becomes) ACTIVE,
-        ``next_run_at`` is recomputed from ``now``.
-      - If ``status`` transitions to PAUSED, ``next_run_at`` is set to NULL.
-      - If ``status`` transitions to ACTIVE, ``next_run_at`` is recomputed.
+    A schedule change, a pause or a resume recomputes ``next_run_at`` from ``now``. A resumed
+    task whose rule has no more fires becomes COMPLETED. A COMPLETED task
+    keeps its schedule and status.
 
     Raises:
-        OnyxError(NOT_FOUND): the task does not exist or is not owned by
-            the caller.
-        OnyxError(INVALID_INPUT): the new cron is invalid.
+        OnyxError(INVALID_INPUT): the new rule is not valid or has no future
+            fire, or the task is COMPLETED and the update changes its schedule or status.
     """
-    task = get_scheduled_task(
-        db_session=db_session, task_id=task_id, user_id=user_id, lock=True
-    )
-    now = now or datetime.now(tz=timezone.utc)
+    new_rrule = rrule if rrule != task.rrule else None
+    new_timezone = timezone if timezone != task.timezone else None
+    schedule_changed = new_rrule is not None or new_timezone is not None
+    status_changed = status is not None and status != task.status
+    if task.status == ScheduledTaskStatus.COMPLETED and (
+        schedule_changed or status_changed
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "This task is completed: its schedule has no more runs. "
+            "Create a new task to run it on a schedule again.",
+        )
 
-    schedule_changed = False
     if name is not None:
         task.name = name
     if prompt is not None:
         task.prompt = prompt
     if editor_mode is not None:
         task.editor_mode = editor_mode
-    if cron_expression is not None and cron_expression != task.cron_expression:
-        task.cron_expression = cron_expression
-        schedule_changed = True
-
-    if status is not None and status != task.status:
+    if new_rrule is not None:
+        task.rrule = new_rrule
+    if new_timezone is not None:
+        task.timezone = new_timezone
+    if status is not None:
         task.status = status
-        if status == ScheduledTaskStatus.PAUSED:
-            task.next_run_at = None
-        else:
-            # Becoming ACTIVE — recompute from now regardless of schedule change.
-            task.next_run_at = compute_next_dispatch_at(
-                task.cron_expression, now, task.id
-            )
-    elif schedule_changed and task.status == ScheduledTaskStatus.ACTIVE:
-        task.next_run_at = compute_next_dispatch_at(task.cron_expression, now, task.id)
+
+    now = now or datetime.now(tz=UTC)
+    if schedule_changed:
+        try:
+            task.rrule = validate_rrule(task.rrule, task.timezone, now)
+        except ValueError as e:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    if schedule_changed or status_changed:
+        next_run_at = compute_next_dispatch_at(task.rrule, task.timezone, now, task.id)
+        if task.status == ScheduledTaskStatus.ACTIVE and next_run_at is None:
+            task.status = ScheduledTaskStatus.COMPLETED
+        task.next_run_at = (
+            next_run_at if task.status == ScheduledTaskStatus.ACTIVE else None
+        )
 
     if integrations is not None:
-        user = db_session.get(User, user_id)
-        if user is None:
-            raise OnyxError(OnyxErrorCode.NOT_FOUND, "User not found")
-        replace_task_integrations__no_commit(db_session, user, task.id, integrations)
+        before = _stored_links(db_session, task.id)
+        replace_task_integrations__no_commit(
+            db_session, task.user, task.id, integrations
+        )
+        db_session.flush()
+        # A change of the integrations changes the task too, so an approval
+        # of the task from before the change no longer applies.
+        if _stored_links(db_session, task.id) != before:
+            task.updated_at = func.now()
     db_session.flush()
     return task
+
+
+def _stored_links(
+    db_session: Session, task_id: UUID
+) -> list[tuple[int, dict[str, Any]]]:
+    return [
+        (link.integration_id, link.action_settings)
+        for link in list_task_integration_links(db_session, task_id)
+    ]
 
 
 def soft_delete_scheduled_task(
@@ -216,7 +255,8 @@ def soft_delete_scheduled_task(
     task_id: UUID,
     user_id: UUID,
 ) -> None:
-    """Mark a task as deleted. Idempotent.
+    """Mark a task as deleted. Idempotent for the owner; raises
+    ``OnyxError(NOT_FOUND)`` when no task of ``user_id`` has this id.
 
     The row + its runs are retained so users can still open past runs from
     the task's run history; the dispatcher excludes deleted tasks from its
@@ -229,13 +269,26 @@ def soft_delete_scheduled_task(
         )
     ).scalar_one_or_none()
     if task is None:
-        # Idempotent — no-op if the row was never visible to this user.
-        return
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task not found")
     if task.deleted:
         return
     task.deleted = True
     task.next_run_at = None
     db_session.flush()
+
+
+def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> None:
+    """Pause an active task that cannot run, so it stops firing. A completed
+    task stays completed."""
+    db_session.execute(
+        update(ScheduledTask)
+        .where(
+            ScheduledTask.id == task_id,
+            ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
+        )
+        .values(status=ScheduledTaskStatus.PAUSED, next_run_at=None)
+        .execution_options(synchronize_session="fetch")
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -267,12 +320,12 @@ def claim_due_scheduled_tasks(
         db_session: An open SQLAlchemy session (must be a transactional
             session, not autocommit).
         now: Wall-clock time used for the ``next_run_at <= now`` comparison.
-            Always pass ``datetime.now(tz=timezone.utc)`` from the caller —
+            Always pass ``datetime.now(tz=UTC)`` from the caller —
             having the parameter explicit makes tests trivial.
         batch_size: Maximum number of tasks to claim in one tick.
 
     Returns:
-        The claimed task rows, newest-due first.
+        The claimed task rows, oldest-due first.
     """
     if batch_size <= 0:
         return []
@@ -298,15 +351,22 @@ def advance_next_run_at(
     db_session: Session,
     task: ScheduledTask,
     now: datetime,
-) -> datetime:
-    """Recompute ``task.next_run_at`` from ``now`` and persist.
+) -> datetime | None:
+    """Recompute ``task.next_run_at`` from ``now`` and persist. A rule with no
+    more fires makes the task COMPLETED.
 
-    Returns the new ``next_run_at`` (UTC).
+    Returns the new ``next_run_at`` (UTC), or None for a completed task.
     """
     next_run_at = compute_next_dispatch_at(
-        task.cron_expression, now, task.id, handled_dispatch_at=task.next_run_at
+        task.rrule,
+        task.timezone,
+        now,
+        task.id,
+        handled_dispatch_at=task.next_run_at,
     )
     task.next_run_at = next_run_at
+    if next_run_at is None:
+        task.status = ScheduledTaskStatus.COMPLETED
     db_session.flush()
     return next_run_at
 
@@ -324,8 +384,7 @@ def has_in_flight_run_for_task(
     """Return True if ``task_id`` has a run currently QUEUED or RUNNING.
 
     The dispatcher writes a ``skipped`` run row for a fire while a prior run
-    is RUNNING. A QUEUED prior run takes the fire instead
-    (``requeue_queued_run__no_commit``).
+    is in flight, and run-now refuses to start a second run.
     """
     stmt = (
         select(literal(1))
@@ -343,28 +402,6 @@ def has_in_flight_run_for_task(
     return db_session.execute(stmt).first() is not None
 
 
-def requeue_queued_run__no_commit(
-    db_session: Session, task_id: UUID, now: datetime
-) -> UUID | None:
-    """Give a new fire to the task's QUEUED run, if it has one: its queue age
-    starts again at ``now``. Returns the run id to send again."""
-    run = db_session.scalars(
-        select(ScheduledTaskRun)
-        .where(
-            ScheduledTaskRun.task_id == task_id,
-            ScheduledTaskRun.status == ScheduledTaskRunStatus.QUEUED,
-        )
-        .order_by(desc(ScheduledTaskRun.started_at))
-        .limit(1)
-        .with_for_update()
-    ).first()
-    if run is None:
-        return None
-    run.started_at = now
-    db_session.flush()
-    return run.id
-
-
 def insert_run(
     *,
     db_session: Session,
@@ -374,7 +411,7 @@ def insert_run(
     skip_reason: ScheduledTaskSkipReason | None = None,
 ) -> ScheduledTaskRun:
     """Insert a new run row. Returns the persisted row (with id)."""
-    started_at = datetime.now(tz=timezone.utc)
+    started_at = datetime.now(tz=UTC)
     run = ScheduledTaskRun(
         task_id=task_id,
         status=status,
@@ -401,6 +438,7 @@ def mark_run_status(
     error_detail: str | None = None,
     summary: str | None = None,
     started_at: datetime | None = None,
+    clear_chat_session: bool = False,
 ) -> ScheduledTaskRun:
     """Update a run row's status + optional fields.
 
@@ -420,8 +458,20 @@ def mark_run_status(
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task run not found")
     if status.has_results() and run.status != status:
         run.version += 1
+    if (
+        run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+        and status != ScheduledTaskRunStatus.AWAITING_APPROVAL
+    ):
+        dismiss_notifications_by_data_value(
+            NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL,
+            "run_id",
+            str(run.id),
+            db_session,
+        )
     run.status = status
-    if chat_session_id is not None:
+    if clear_chat_session:
+        run.chat_session_id = None
+    elif chat_session_id is not None:
         run.chat_session_id = chat_session_id
     if skip_reason is not None:
         run.skip_reason = skip_reason
@@ -434,9 +484,30 @@ def mark_run_status(
     if started_at is not None:
         run.started_at = started_at
     if status.is_terminal():
-        run.finished_at = datetime.now(tz=timezone.utc)
+        run.finished_at = datetime.now(tz=UTC)
     db_session.flush()
     return run
+
+
+def fail_queued_run__no_commit(
+    *, db_session: Session, run_id: UUID, error_detail: str
+) -> ScheduledTaskRun | None:
+    """Fail a run that is still QUEUED, under its row lock. None: the run
+    already left the queue, so an executor owns it."""
+    status = db_session.execute(
+        select(ScheduledTaskRun.status)
+        .where(ScheduledTaskRun.id == run_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if status != ScheduledTaskRunStatus.QUEUED:
+        return None
+    return mark_run_status(
+        db_session=db_session,
+        run_id=run_id,
+        status=ScheduledTaskRunStatus.FAILED,
+        error_class=ScheduledTaskErrorClass.AGENT_EXCEPTION,
+        error_detail=error_detail,
+    )
 
 
 def get_run(
@@ -466,16 +537,14 @@ def list_runs_for_task(
     db_session: Session,
     task_id: UUID,
     user_id: UUID,
-    cursor: datetime | None = None,
+    cursor: tuple[datetime, UUID] | None = None,
     limit: int = 50,
     unviewed_only: bool = False,
 ) -> list[ScheduledTaskRun]:
-    """List runs for a task, newest first, optionally paginated by ``started_at``.
+    """List runs for a task, newest first, keyset-paginated.
 
-    ``cursor`` is the ``started_at`` of the last seen row in the previous
-    page; only runs with ``started_at < cursor`` are returned. This matches
-    the ``ix_scheduled_task_run_task_started`` index, which is
-    ``(task_id, started_at DESC)``.
+    ``cursor`` is the ``(started_at, id)`` of the last row of the previous
+    page. The ``id`` breaks ties between runs with the same ``started_at``.
 
     Raises:
         OnyxError(NOT_FOUND): the task does not exist or is not owned by
@@ -487,7 +556,16 @@ def list_runs_for_task(
 
     conditions = [ScheduledTaskRun.task_id == task_id]
     if cursor is not None:
-        conditions.append(ScheduledTaskRun.started_at < cursor)
+        cursor_started_at, cursor_id = cursor
+        conditions.append(
+            or_(
+                ScheduledTaskRun.started_at < cursor_started_at,
+                and_(
+                    ScheduledTaskRun.started_at == cursor_started_at,
+                    ScheduledTaskRun.id < cursor_id,
+                ),
+            )
+        )
     if unviewed_only:
         conditions.append(
             func.coalesce(ScheduledTaskRun.viewed_revision, 0)
@@ -497,10 +575,29 @@ def list_runs_for_task(
     stmt = (
         select(ScheduledTaskRun)
         .where(and_(*conditions))
-        .order_by(desc(ScheduledTaskRun.started_at))
+        .order_by(desc(ScheduledTaskRun.started_at), desc(ScheduledTaskRun.id))
         .limit(limit)
     )
     return list(db_session.execute(stmt).scalars())
+
+
+def latest_runs_for_tasks(
+    db_session: Session, task_ids: list[UUID]
+) -> dict[UUID, ScheduledTaskRun]:
+    """The newest run of each task, in one query. Callers check ownership."""
+    if not task_ids:
+        return {}
+    stmt = (
+        select(ScheduledTaskRun)
+        .where(ScheduledTaskRun.task_id.in_(task_ids))
+        .distinct(ScheduledTaskRun.task_id)
+        .order_by(
+            ScheduledTaskRun.task_id,
+            desc(ScheduledTaskRun.started_at),
+            desc(ScheduledTaskRun.id),
+        )
+    )
+    return {run.task_id: run for run in db_session.execute(stmt).scalars()}
 
 
 def unread_run_counts_for_user(
@@ -576,7 +673,7 @@ def find_stuck_runs(
     dispatch and pick-up, or the message expired. Locked, so a dispatch tick
     cannot requeue a run between this read and its failure; a run that a tick
     holds is left for the next sweep."""
-    cutoff = (now or datetime.now(tz=timezone.utc)) - queued_older_than
+    cutoff = (now or datetime.now(tz=UTC)) - queued_older_than
     return list(
         db_session.scalars(
             select(ScheduledTaskRun)
@@ -594,9 +691,10 @@ def list_chat_runs_in_flight(
     db_session: Session,
     task_id: UUID | None = None,
     status: ScheduledTaskRunStatus | None = None,
-    started_before: datetime | None = None,
+    parked_before: datetime | None = None,
 ) -> list[ScheduledTaskRun]:
-    """Runs whose chat response has not ended."""
+    """Runs whose chat response has not ended. With ``parked_before``, only
+    runs that started and made their latest approval request before it."""
     stmt = select(ScheduledTaskRun).where(
         ScheduledTaskRun.chat_session_id.is_not(None),
         ScheduledTaskRun.status.in_(_CHAT_IN_FLIGHT),
@@ -605,8 +703,14 @@ def list_chat_runs_in_flight(
         stmt = stmt.where(ScheduledTaskRun.task_id == task_id)
     if status is not None:
         stmt = stmt.where(ScheduledTaskRun.status == status)
-    if started_before is not None:
-        stmt = stmt.where(ScheduledTaskRun.started_at < started_before)
+    if parked_before is not None:
+        stmt = stmt.where(
+            ScheduledTaskRun.started_at < parked_before,
+            ~exists().where(
+                ApprovalRequest.chat_session_id == ScheduledTaskRun.chat_session_id,
+                ApprovalRequest.created_at >= parked_before,
+            ),
+        )
     return list(db_session.scalars(stmt))
 
 
@@ -685,7 +789,7 @@ def notify_run_owner__no_commit(
     )
     try:
         with db_session.begin_nested():
-            create_notification(
+            notification = create_notification(
                 user_id=task.user_id,
                 notif_type=notif_type,
                 db_session=db_session,
@@ -698,13 +802,18 @@ def notify_run_owner__no_commit(
                     ),
                     # A run that failed before its chat opens its task.
                     "link": (
-                        f"/app?chatId={run.chat_session_id}"
+                        f"/app?chatId={run.chat_session_id}&scheduledTask={task.id}"
                         if run.chat_session_id
                         else f"/app/scheduled-tasks/{task.id}"
                     ),
                 },
                 autocommit=False,
             )
+            # The notification of an earlier approval wait of the same run
+            # was dismissed when that wait ended; show it again.
+            if notification.dismissed:
+                notification.dismissed = False
+                notification.last_shown = func.now()
     except Exception:
         logger.exception(
             "Failed to create scheduled-task notification (task=%s run=%s)",

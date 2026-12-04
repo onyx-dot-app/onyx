@@ -9,7 +9,7 @@ test.describe("GitHub marketplaces", () => {
     const api = await FakeMarketplacesApi.install(page);
     const marketplaces = new MarketplacesPage(page);
 
-    await marketplaces.openAddDialog();
+    await marketplaces.openAddForm();
     await marketplaces.enterSource({
       repository: "acme/plugins",
       folder: "catalog",
@@ -21,26 +21,28 @@ test.describe("GitHub marketplaces", () => {
       "main",
       "review-kit",
       "Will install",
-      "1 Ready · 0 Cannot install · 1 Not supported",
+      "remote-kit",
+      "From acme/remote-kit",
+      "acme-plugins: 2 plugins to add",
     ]);
     await marketplaces.showUnusable(1);
     await marketplaces.expectResolved([
       "npm-kit",
-      "Not supported",
+      "Not yet supported",
       "Onyx cannot install a plugin from a 'npm' source.",
     ]);
     await marketplaces.add();
 
-    await expect(page).toHaveURL(/\/app\/customize\/plugins\/marketplaces$/);
-    await marketplaces.expectRow("acme/plugins", [
-      "acme/plugins/catalog@main",
+    await marketplaces.expectDetail([
+      "acme/plugins",
+      "catalog",
+      "main",
       "Personal",
-      "1 plugin",
       "Synced",
     ]);
 
-    await marketplaces.syncNow("acme/plugins");
-    await marketplaces.expectRow("acme/plugins", ["2 plugins", "Synced"]);
-    expect(api.syncRequests).toHaveLength(1);
+    await marketplaces.syncNow();
+    await expect.poll(() => api.syncRequests.length).toBe(1);
+    await marketplaces.expectDetail(["Synced"]);
   });
 });

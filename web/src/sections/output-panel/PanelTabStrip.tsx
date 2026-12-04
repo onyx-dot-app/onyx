@@ -6,12 +6,14 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type SyntheticEvent,
 } from "react";
 import { useDirection } from "@radix-ui/react-direction";
 import { useReducedMotion } from "motion/react";
 import {
   DndContext,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   closestCenter,
   useSensor,
   useSensors,
@@ -54,8 +56,6 @@ export interface PanelTabItem {
   // Shown in place of `label` when parts of it need their own direction
   content?: RichNodes;
   icon: IconFunctionComponent;
-  // Shows a close button in place of the icon on hover
-  closable: boolean;
   // Moves by drag or Alt+arrow, only to the place of another movable tab
   movable: boolean;
 }
@@ -95,6 +95,10 @@ function SortableTab({
 }: SortableTabProps) {
   const reducedMotion = useReducedMotion();
   const direction = useDirection();
+  // The close button takes presses without starting a drag
+  const onCloseButton = (event: SyntheticEvent) =>
+    event.target instanceof Element &&
+    event.target.closest("[data-tab-close]") !== null;
   const { setNodeRef, listeners, transform, transition, isDragging } =
     useSortable({
       id,
@@ -114,7 +118,9 @@ function SortableTab({
           register(element);
         }}
         className={cn(
-          "group relative h-5.5 w-full max-w-[180px] touch-none select-none rounded-md",
+          // The height of the URL bar's md controls under the strip (28px);
+          // the icon sits 6px in, as in an md button
+          "group relative h-7 max-w-[180px] touch-pan-x select-none rounded-08 px-1",
           active ? "bg-background-neutral-02" : "bg-background-neutral-01",
           isDragging && "z-10 shadow-md"
         )}
@@ -122,13 +128,12 @@ function SortableTab({
         onClick={() => {
           if (!disabled) onSelect();
         }}
-        onPointerDown={(event) => {
-          if (
-            event.target instanceof Element &&
-            event.target.closest("[data-tab-close]")
-          )
-            return;
-          listeners?.onPointerDown?.(event);
+        onMouseDown={(event) => {
+          if (event.button === 0 && !onCloseButton(event))
+            listeners?.onMouseDown?.(event);
+        }}
+        onTouchStart={(event) => {
+          if (!onCloseButton(event)) listeners?.onTouchStart?.(event);
         }}
       >
         {/* Section takes no style, and the sortable node needs its transform */}
@@ -141,8 +146,7 @@ function SortableTab({
 }
 
 /**
- * The tab strip of an output panel: Craft's workspace panel and the chat's
- * right panel. Tabs can close and reorder, and a "+" menu can open more.
+ * The tab strip of an output panel such as the chat's right panel. Tabs can close and reorder, and a "+" menu can open more.
  */
 export function PanelTabStrip({
   tabs,
@@ -175,8 +179,12 @@ export function PanelTabStrip({
         ?.focus();
     else plus.current?.focus();
   }, [tabs, activeTabId]);
+  // A touch swipe scrolls the strip; a press and hold starts a drag
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 250, tolerance: 6 },
+    })
   );
   const [menu, setMenu] = useState({ mode: menuResetKey, open: false });
   if (menu.mode !== menuResetKey) setMenu({ mode: menuResetKey, open: false });
@@ -201,6 +209,8 @@ export function PanelTabStrip({
     const observer = new ResizeObserver(updateEdges);
     observer.observe(element);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
+    // An RTL row starts at the scroller's right end
+    if (direction === "rtl") element.scrollLeft = element.scrollWidth;
     updateEdges();
     return () => observer.disconnect();
   }, [direction]);
@@ -280,14 +290,17 @@ export function PanelTabStrip({
               }
             }}
           >
-            {/* Tabs shrink to a minimum before the strip scrolls */}
+            {/* Tabs fit their labels; the strip scrolls when they overflow.
+                The row grows with its tabs: a full-width row would overflow
+                at its left in RTL, which the LTR scroller cannot reach. */}
             <Section
               dir={direction}
               flexDirection="row"
               justifyContent="start"
+              width="fit"
               height="auto"
               gap={1}
-              className="min-w-full [&>*]:min-w-16 [&>*]:shrink"
+              className="min-w-full [&>*]:shrink-0"
             >
               <SortableContext
                 items={sortableIds}
@@ -305,7 +318,8 @@ export function PanelTabStrip({
                       className="text-text-03"
                       aria-hidden
                     >
-                      <Icon className="size-3" />
+                      {/* A button's icon size */}
+                      <Icon className="size-4" />
                     </Section>
                   );
                   return (
@@ -325,31 +339,27 @@ export function PanelTabStrip({
                           close button's focus ring */}
                       <div className="size-5 shrink-0">
                         <Section gap={0}>
-                          {tab.closable ? (
-                            <Hoverable.Item
-                              group="resource-tab"
-                              variant="replace-on-hover"
-                              resting={iconTile}
-                            >
-                              <Button
-                                data-tab-close
-                                disabled={disabled}
-                                icon={SvgX}
-                                size="2xs"
-                                prominence="tertiary"
-                                aria-label={t("close.label", {
-                                  name: tab.label,
-                                })}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  closedTab.current = id;
-                                  onClose(id);
-                                }}
-                              />
-                            </Hoverable.Item>
-                          ) : (
-                            iconTile
-                          )}
+                          <Hoverable.Item
+                            group="resource-tab"
+                            variant="replace-on-hover"
+                            resting={iconTile}
+                          >
+                            <Button
+                              data-tab-close
+                              disabled={disabled}
+                              icon={SvgX}
+                              size="2xs"
+                              prominence="tertiary"
+                              aria-label={t("close.label", {
+                                name: tab.label,
+                              })}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                closedTab.current = id;
+                                onClose(id);
+                              }}
+                            />
+                          </Hoverable.Item>
                         </Section>
                       </div>
                       <div className="min-w-0 overflow-hidden pe-2 [&_p]:truncate">
@@ -366,7 +376,7 @@ export function PanelTabStrip({
                           tabIndex={
                             active || (!activeTabId && index === 0) ? 0 : -1
                           }
-                          font="secondary-body"
+                          font="main-ui-body"
                           onKeyDown={(event) => {
                             if (disabled) return;
                             if (event.key === "Enter" || event.key === " ") {
@@ -387,9 +397,12 @@ export function PanelTabStrip({
                                   : 0;
                             if (event.altKey && delta) {
                               event.preventDefault();
-                              const destination = index + delta;
-                              if (!tab.movable || !tabs[destination]?.movable)
-                                return;
+                              // A move passes fixed tabs to the next movable
+                              // tab, as a drop on it does
+                              let destination = index + delta;
+                              while (tabs[destination]?.movable === false)
+                                destination += delta;
+                              if (!tab.movable || !tabs[destination]) return;
                               onReorder(id, destination);
                               setAnnouncement(
                                 t("reordered.label", {

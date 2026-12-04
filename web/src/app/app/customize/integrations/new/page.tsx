@@ -1,5 +1,4 @@
-import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
-
+// The list in the layout opens the add modal on this path.
 export default function Page() {
-  return <AddIntegrationPage from="customize" />;
+  return null;
 }

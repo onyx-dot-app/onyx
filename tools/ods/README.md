@@ -28,7 +28,7 @@ Some commands require external tools to be installed and configured:
 - **uv** - Required for `backend` commands
   - Install from [docs.astral.sh/uv](https://docs.astral.sh/uv/)
 
-- **GitHub CLI** (`gh`) - Required for `run-ci`, `cherry-pick`, and `trace` commands
+- **GitHub CLI** (`gh`) - Required for `stamp`, `run-ci`, `cherry-pick`, and `trace` commands
   - Install from [cli.github.com](https://cli.github.com/)
   - Authenticate with `gh auth login`
 
@@ -380,9 +380,12 @@ Services run in their own process groups with the shell, the launch
 configuration's `envFile` and `env`, and the stack's hosts and ports on top
 (`POSTGRES_HOST`, `REDIS_HOST`, `OPENSEARCH_HOST`, `MODEL_SERVER_HOST`,
 `PORT`, `WEB_DOMAIN`, `INTERNAL_URL`, `MCP_SERVER_PORT`, `MCP_INTERNAL_URL`,
-`MODEL_SERVER_PORT`). `stop` signals only the groups it started, checked by
-pid, group and start time, and waits for every descendant to exit before it
-forgets a service. `down` also stops the Compose containers; volumes are kept.
+`MODEL_SERVER_PORT`). Each stack also names its auth cookie
+`fastapiusersauth_<project>`, so logins to stacks on different ports of
+`localhost` do not replace each other. Export `AUTH_COOKIE_NAME` in the shell
+to choose another name for every service. `stop` signals only the groups it
+started, checked by pid, group and start time, and waits for every descendant
+to exit before it forgets a service. `down` also stops the Compose containers; volumes are kept.
 
 **Profiles** (`--profile`):
 
@@ -491,6 +494,11 @@ worktrees, so prune never stops them as idle. Idle stacks keep their volumes, al
 in the worktree starts the stack again with its data. To prune on a schedule,
 run `ods stack prune --idle 6h --yes` from cron or a systemd timer.
 
+`ods stack restart` clears the current worktree's `web/.next/dev` cache after
+stopping the services. It then starts the services against the running infrastructure.
+If the other stack mode runs a web server in this worktree, restart returns an
+error before stopping services.
+
 **Examples:**
 
 ```shell
@@ -500,7 +508,7 @@ ods stack up
 # The whole compound, as JSON for an agent
 ods stack up --profile full --json
 
-# Inspect, follow one service, restart the services only
+# Inspect, follow one service, and restart with a clean Next.js cache
 ods stack status --json
 ods stack logs api --follow
 ods stack restart
@@ -1088,18 +1096,20 @@ Docker must be available. Missing inventory, empty inventory, and scanner errors
 Use `--sbom-only` when a job checks only software from supplemental inventories.
 The same advisory exceptions, JSON/SARIF reports, and CVE alerts apply to both scanners.
 
-Deployment opts into update deadlines with `--update-policy s3://onyx-internal-tools/audit/updates.json`.
+Deployment applies update deadlines to the sandbox browser with `--update-policy s3://onyx-internal-tools/audit/updates.json`.
+The backend's Playwright Chromium has no update deadlines. Its critical findings block a release like other backend findings.
 PR audits and CVE collection scan vulnerabilities without reading update policy.
 Missing or invalid policy fails deployment audits.
 This state is separate from advisory exceptions. It records an emergency minimum and each release's first observation.
 Routine updates warn after 24 hours and block after 72 hours. Emergency minimums block immediately.
 Stale upstream observations warn without resetting recorded deadlines.
 Image scans leave freshness checks disabled unless `--update-policy` is supplied.
-`ods audit gate` includes freshness checks as part of its deployment checks.
+`ods audit gate` applies the same deadlines to the sandbox browser.
 
 CVE Tracking owns policy observation and S3 writes. Its manual `minimum` input raises Chrome's emergency minimum.
 It saves this minimum before upstream discovery, preserving release timestamps even if discovery fails.
-It checks main and supported release branches. Update Sandbox Browser opens or updates pin PRs for stale branches.
+It checks main and supported release branches. Update Browsers opens or updates pin PRs for stale branches.
+On the same branches, it updates the backend's Playwright pin when a newer Playwright release bundles a newer Chromium.
 CI builds the audit binary from source. Installed ODS commands receive these features through the normal devtools release.
 
 #### Audit the Craft Firecracker guest kernel and Firecracker
@@ -1125,7 +1135,9 @@ ods audit craft-fc --fail-on=high
 `ods audit gate` runs the deploy gate on the checked-out tree: the lockfiles,
 Dependabot alerts, pinned Actions, and the OS layer each shipped image carries
 (the pinned runtime base for web and model-server, the apt stages of backend
-and the sandbox built from their Dockerfiles). A critical here is the one that would fail the tag
+and the sandbox built from their Dockerfiles, with the browser each of them carries).
+The gate scans the backend's browser only when the branch's `backend/Dockerfile` writes its inventory.
+A critical here is the one that would fail the tag
 build, so run it on the release branch at the commit you are about to tag. It
 scans the same hardened bases CI ships, so it needs Docker, `docker login
 dhi.io`, and a signed-in `gh` for the Dependabot alerts; every scan is strict,
@@ -1195,6 +1207,23 @@ The allowlist is a JSON document of the form:
 
 `id` matches a finding's id or any of its aliases (case-insensitive); `ecosystem`
 and `expires` are optional (an expired entry stops suppressing).
+
+### `stamp` - Approve pull requests
+
+Run `ods stamp <pr-number> [pr-number...]` to approve PRs in `onyx-dot-app/onyx` with your authenticated GitHub CLI account.
+Use `-R onyx-internal` or `--repo onyx-internal` to approve PRs in `onyx-dot-app/onyx-internal`.
+By default, ODS approves PRs authored by Onyx organization members or the Devin, Dependabot, and Mintlify bots.
+Use `--allow-oss` to include external contributors for this invocation.
+You can stamp an open draft PR by number. ODS applies the same author checks to drafts.
+ODS skips approved, closed, and merged PRs. It also skips PRs you already approved at their current commit. If GitHub rejects an approval, ODS stops and reports the PR.
+
+Use `--stack` or `-s` to approve a full PR stack from one PR number or GitHub stack number, for example `ods stamp -s 18880`.
+For a GitHub stack number, ODS approves the PRs of that stack.
+For a PR number, ODS finds the stack from the base branches:
+ODS follows the base branches down. It stops at the default branch, or at a base branch that is not the head of an open PR, such as a release branch.
+It then adds every open PR whose base is the branch of a PR in the stack, including fork PRs.
+ODS stops with an error before any approval if two open PRs use the same branch below the given PR, or if more than 100 open PRs use one stack branch as their base.
+It prints the stack and approves the PRs from the bottom up. The same author and approval checks apply to each PR.
 
 ### `run-ci` - Run CI on Fork PRs
 

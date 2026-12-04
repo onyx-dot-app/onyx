@@ -1,29 +1,42 @@
 import {
   SvgActions,
   SvgAlertCircle,
+  SvgBookOpen,
   SvgCheckCircle,
-  SvgLightbulbSimple,
+  SvgBrain,
   SvgCpu,
   SvgEdit,
   SvgFileText,
   SvgGlobe,
   SvgImage,
-  SvgLoader,
+  SvgMessageCircle,
   SvgSearch,
-  SvgSparkle,
   SvgStop,
   SvgTerminal,
+  SvgTextLines,
 } from "@opal/icons";
+import { OnyxLoader } from "@opal/components";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
-import { cn } from "@opal/utils";
 
-function SpinningLoader({ className, ...props }: IconProps) {
-  return <SvgLoader {...props} className={cn(className, "animate-spin")} />;
+// The loader is sized in pixels, not by class: 16 fills the rail's icon box.
+function RunningMark({ size = 16 }: IconProps) {
+  return <OnyxLoader size={size} color="inherit" />;
 }
 
-/** The rail's step icons, one per kind of step, shared by chat and Craft. */
+// Red on its own: a failed step's row keeps the default colours. The colour
+// is inline because the row's icon box sets the glyph's colour by class.
+function FailedMark({ style, ...props }: IconProps) {
+  return (
+    <SvgAlertCircle
+      {...props}
+      style={{ ...style, color: "var(--status-error-05)" }}
+    />
+  );
+}
+
+/** The rail's step icons, one per kind of step. */
 export const STEP_ICONS = {
-  thinking: SvgLightbulbSimple,
+  thinking: SvgBrain,
   execute: SvgTerminal,
   search: SvgSearch,
   webSearch: SvgGlobe,
@@ -33,12 +46,15 @@ export const STEP_ICONS = {
   tool: SvgActions,
   image: SvgImage,
   agent: SvgCpu,
-  skill: SvgSparkle,
+  skill: SvgBookOpen,
+  skillList: SvgTextLines,
+  /** An approval or a question that waited for the user. */
+  request: SvgMessageCircle,
   done: SvgCheckCircle,
   /** Replaces the kind's icon while the step runs. */
-  running: SpinningLoader,
+  running: RunningMark,
   /** Replaces the kind's icon when the step failed. */
-  failed: SvgAlertCircle,
+  failed: FailedMark,
   /** Replaces the kind's icon when the user stopped the step. */
   stopped: SvgStop,
 } as const satisfies Record<string, IconFunctionComponent>;

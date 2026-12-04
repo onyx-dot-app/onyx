@@ -8,6 +8,7 @@ import {
 } from "@tests/setup/test-utils";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import { toast } from "@opal/layouts";
+import { useMarketplaces } from "@/lib/marketplaces/hooks";
 import MarketplacesTable from "@/sections/marketplaces/MarketplacesTable";
 import {
   MARKETPLACE_ID,
@@ -15,15 +16,28 @@ import {
   summaryFixture,
 } from "@/sections/marketplaces/__fixtures__/marketplace";
 
+let mockIsMobile = false;
+jest.mock("@/hooks/useScreenSize", () => ({
+  __esModule: true,
+  default: () => ({ isMobile: mockIsMobile }),
+}));
+
 const DETAIL_URL = `/api/marketplaces/${MARKETPLACE_ID}`;
 
 function user() {
   return setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 }
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  mockIsMobile = false;
+});
 
-test("lists each marketplace with its source, plugins and sync", async () => {
+function Table() {
+  return <MarketplacesTable list={useMarketplaces()} onOpen={jest.fn()} />;
+}
+
+test("lists each marketplace with its source, plugin count and sync", async () => {
   mockFetch({
     "/api/marketplaces": {
       marketplaces: [
@@ -31,16 +45,22 @@ test("lists each marketplace with its source, plugins and sync", async () => {
       ],
     },
   });
-  render(<MarketplacesTable />);
+  render(<Table />);
 
   const table = await screen.findByRole("table", { name: "Marketplaces" });
   expect(
     within(table).getByText("acme/plugins/catalog@v2")
   ).toBeInTheDocument();
-  expect(within(table).getByText("Company")).toBeInTheDocument();
   expect(within(table).getByText("2 plugins")).toBeInTheDocument();
   expect(within(table).getByText("Synced")).toBeInTheDocument();
-  expect(within(table).getByText(/^Last sync /)).toBeInTheDocument();
+});
+
+test("a marketplace named after its repository shows no source line", async () => {
+  mockFetch({ "/api/marketplaces": { marketplaces: [summaryFixture()] } });
+  render(<Table />);
+
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+  expect(within(table).getAllByText("acme/plugins")).toHaveLength(1);
 });
 
 test("a failed sync shows its reason and offers Sync now", async () => {
@@ -51,12 +71,13 @@ test("a failed sync shows its reason and offers Sync now", async () => {
     },
     [`POST ${DETAIL_URL}/sync`]: detailFixture({ syncing: true }),
   });
-  render(<MarketplacesTable />);
+  render(<Table />);
 
   expect(
     await screen.findByText("The last sync of acme/plugins failed")
   ).toBeInTheDocument();
-  expect(screen.getAllByText(error).length).toBeGreaterThan(0);
+  // The attention card gives the reason; the Sync cell gives the time.
+  expect(screen.getAllByText(error)).toHaveLength(1);
   expect(screen.getByText("Sync failed")).toBeInTheDocument();
 
   await user().click(screen.getByRole("button", { name: "Sync now" }));
@@ -73,7 +94,7 @@ test("a running sync disables Sync now", async () => {
   mockFetch({
     "/api/marketplaces": { marketplaces: [summaryFixture({ syncing: true })] },
   });
-  render(<MarketplacesTable />);
+  render(<Table />);
   const actor = user();
 
   expect(await screen.findByText("Syncing")).toBeInTheDocument();
@@ -93,7 +114,7 @@ test("a marketplace that never synced offers Sync now", async () => {
       ],
     },
   });
-  render(<MarketplacesTable />);
+  render(<Table />);
   const actor = user();
 
   expect(await screen.findByText("Not synced")).toBeInTheDocument();
@@ -105,25 +126,29 @@ test("a marketplace that never synced offers Sync now", async () => {
   ).not.toHaveAttribute("aria-disabled", "true");
 });
 
-test("Remove names the plugins that it deletes before it asks to confirm", async () => {
+test("Uninstall names the plugins that it uninstalls before it asks to confirm", async () => {
   const fetchMock = mockFetch({
     "/api/marketplaces": { marketplaces: [summaryFixture()] },
     [DETAIL_URL]: detailFixture(),
     [`DELETE ${DETAIL_URL}`]: new Response("null"),
   });
-  render(<MarketplacesTable />);
+  render(<Table />);
 
   await user().click(
     await screen.findByRole("button", { name: "Actions for acme/plugins" })
   );
-  await user().click(await screen.findByRole("menuitem", { name: /Remove/ }));
+  await user().click(
+    await screen.findByRole("menuitem", { name: /Uninstall/ })
+  );
 
-  const list = await screen.findByRole("list", { name: "Plugins to delete" });
+  const list = await screen.findByRole("list", {
+    name: "Plugins to uninstall",
+  });
   expect(within(list).getByText("review-kit")).toBeInTheDocument();
   expect(within(list).getByText("plan-kit")).toBeInTheDocument();
   expect(within(list).queryByText("npm-kit")).not.toBeInTheDocument();
 
-  await user().click(screen.getByRole("button", { name: "Remove" }));
+  await user().click(screen.getByRole("button", { name: "Uninstall" }));
   await waitFor(() =>
     expect(
       fetchMock.mock.calls.some(
@@ -133,25 +158,27 @@ test("Remove names the plugins that it deletes before it asks to confirm", async
   );
 });
 
-test("Remove stays disabled when the plugin list does not load", async () => {
+test("Uninstall stays disabled when the plugin list does not load", async () => {
   mockFetch({
     "/api/marketplaces": { marketplaces: [summaryFixture()] },
     [DETAIL_URL]: new Response(JSON.stringify({ detail: "boom" }), {
       status: 500,
     }),
   });
-  render(<MarketplacesTable />);
+  render(<Table />);
 
   await user().click(
     await screen.findByRole("button", { name: "Actions for acme/plugins" })
   );
-  await user().click(await screen.findByRole("menuitem", { name: /Remove/ }));
+  await user().click(
+    await screen.findByRole("menuitem", { name: /Uninstall/ })
+  );
 
   expect(
     await screen.findByText("Could not load the plugins of this marketplace.")
   ).toBeInTheDocument();
   expect(screen.queryByText("This marketplace has no plugins.")).toBeNull();
-  expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Uninstall" })).toBeDisabled();
 });
 
 test("the default access item shows only for a company marketplace", async () => {
@@ -164,7 +191,7 @@ test("the default access item shows only for a company marketplace", async () =>
       default_installation_policy: "DEFAULT",
     }),
   });
-  render(<MarketplacesTable />);
+  render(<Table />);
   const actor = user();
 
   await actor.click(
@@ -193,12 +220,33 @@ test("a member sees a company marketplace with no actions", async () => {
       marketplaces: [summaryFixture({ scope: "company", can_manage: false })],
     },
   });
-  render(<MarketplacesTable />);
+  render(<Table />);
 
-  const table = await screen.findByRole("table", { name: "Marketplaces" });
-  expect(within(table).getByText("Company")).toBeInTheDocument();
+  await screen.findByRole("table", { name: "Marketplaces" });
   expect(
     screen.queryByRole("button", { name: "Actions for acme/plugins" })
+  ).not.toBeInTheDocument();
+});
+
+test("a failed marketplace the user cannot manage shows its reason in the table", async () => {
+  const error = "The GitHub connection of admin@example.com is gone.";
+  mockFetch({
+    "/api/marketplaces": {
+      marketplaces: [
+        summaryFixture({
+          scope: "company",
+          can_manage: false,
+          last_error: error,
+        }),
+      ],
+    },
+  });
+  render(<Table />);
+
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+  expect(within(table).getByText(error)).toBeInTheDocument();
+  expect(
+    screen.queryByText("The last sync of acme/plugins failed")
   ).not.toBeInTheDocument();
 });
 
@@ -210,7 +258,7 @@ test("Replace login warns when the new login has no GitHub connection", async ()
     }),
   });
   const warning = jest.spyOn(toast, "warning").mockReturnValue("toast-id");
-  render(<MarketplacesTable />);
+  render(<Table />);
   const actor = user();
 
   await actor.click(
@@ -224,4 +272,24 @@ test("Replace login warns when the new login has no GitHub connection", async ()
       expect.stringContaining("you have not connected GitHub")
     )
   );
+});
+
+test("a failed marketplace the user cannot manage shows its reason at phone width", async () => {
+  mockIsMobile = true;
+  const error = "The GitHub connection of admin@example.com is gone.";
+  mockFetch({
+    "/api/marketplaces": {
+      marketplaces: [
+        summaryFixture({
+          scope: "company",
+          can_manage: false,
+          last_error: error,
+        }),
+      ],
+    },
+  });
+  render(<Table />);
+
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+  expect(within(table).getByText(error)).toBeInTheDocument();
 });

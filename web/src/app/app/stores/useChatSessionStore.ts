@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import {
   ChatState,
   RegenerationState,
@@ -22,15 +23,18 @@ import {
 import {
   CHAT_PANEL_STORAGE_PREFIX,
   INITIAL_RIGHT_PANEL,
+  parseStoredRightPanel,
+  RIGHT_PANEL_BROWSER_TAB,
   rightPanelReducer,
-  showsFiles,
   showsSources,
+  storedSourcesMessageSchema,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
 import type { ChatToolOptions } from "@/lib/tools/types";
 import {
   addLoadedPublishedFiles,
+  type ChatLoad,
   NO_LOADED_PUBLISHED_FILES,
   type LoadedPublishedFiles,
 } from "@/lib/chat/publishedFiles";
@@ -38,6 +42,7 @@ import {
 /** An error that belongs to the session, not to a saved message. */
 export interface SessionError {
   error: string;
+  affectsRunStatus?: false;
   errorCode?: string;
   isRetryable?: boolean;
   details?: Record<string, any>;
@@ -46,6 +51,7 @@ export interface SessionError {
 
 interface ChatSessionData {
   sessionId: string;
+  runMarkerSuppressed?: boolean;
   messageTree: MessageTreeState;
   chatState: ChatState;
   regenerationState: RegenerationState | null;
@@ -56,8 +62,8 @@ interface ChatSessionData {
   selectedNodeIdForDocDisplay: number | null; // should be the node ID, not the message ID
   abortController: AbortController;
   sendAcknowledged?: Promise<ChatStream | null>;
-  // Resolves after the reader applies its final packets and message state.
-  readerFinished?: Promise<void>;
+  // Resolves after the reader applies its final packets, with any send rejection.
+  readerFinished?: Promise<SessionError | void>;
   hasPerformedInitialScroll: boolean;
   // The chat's right panel (lib/chat/rightPanel.ts). It stays while the
   // panel is closed, so reopening it, or coming back to the chat, restores
@@ -116,6 +122,7 @@ interface ChatSessionStore {
 
   // Actions - Session Management
   setCurrentSession: (sessionId: string | null) => void;
+  suppressRunMarkers: (sessionId?: string) => void;
   createSession: (
     sessionId: string,
     initialData?: Partial<ChatSessionData>
@@ -125,14 +132,14 @@ interface ChatSessionStore {
     updates: Partial<ChatSessionData>
   ) => void;
   /**
-   * Applies a load of the chat from the server, of sequence `loadSequence`
+   * Applies the page of `chatLoad`, a load of the chat from the server
    * (`startChatLoad`): the load's approvals version and published files, with
    * `updates` for the rest.
    */
   applyLoadedSession: (
     sessionId: string,
     loaded: BackendChatSession,
-    loadSequence: number,
+    chatLoad: ChatLoad,
     updates: Partial<ChatSessionData>
   ) => void;
   updateSessionMessageTree: (
@@ -219,6 +226,28 @@ interface ChatSessionStore {
   cleanupOldSessions: (maxSessions?: number) => void;
 }
 
+// The browser's pages come from its stream, so the browser is not stored
+function saveRightPanel(
+  sessionId: string,
+  { rightPanel, selectedNodeIdForDocDisplay, messageTree }: ChatSessionData
+): void {
+  savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`, {
+    proportion: rightPanel.proportion,
+    mode: rightPanel.mode,
+    tabs: rightPanel.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
+    activeId: rightPanel.activeId,
+    history: rightPanel.history,
+    // An answer from this tab keeps a temporary node ID, so store its
+    // saved message ID. Before the chat loads, the selection is the restored
+    // message ID.
+    sourcesMessageId:
+      selectedNodeIdForDocDisplay === null ||
+      !messageTree.has(selectedNodeIdForDocDisplay)
+        ? selectedNodeIdForDocDisplay
+        : (messageTree.get(selectedNodeIdForDocDisplay)?.messageId ?? null),
+  });
+}
+
 const createInitialSessionData = (
   sessionId: string,
   initialData?: Partial<ChatSessionData>
@@ -231,26 +260,25 @@ const createInitialSessionData = (
   submittedMessage: "",
   maxTokens: 128_000,
   chatSessionSharedStatus: ChatSessionSharedStatus.Private,
-  selectedNodeIdForDocDisplay: null,
+  // A loaded chat keys its saved messages by message ID, and its load keeps
+  // this answer when the chat holds it
+  selectedNodeIdForDocDisplay:
+    readPanelPreferences(
+      `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
+      (stored) =>
+        storedSourcesMessageSchema.isValidSync(stored, { strict: true })
+          ? stored.sourcesMessageId
+          : undefined
+    ) ?? null,
   abortController: new AbortController(),
   hasPerformedInitialScroll: true,
   rightPanel: {
     ...INITIAL_RIGHT_PANEL,
-    // The chat's panel width from session storage, as Craft keeps its panel's
-    proportion:
-      readPanelPreferences(
-        `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
-        // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Parses untrusted browser storage at the I/O boundary.
-        (stored: unknown) =>
-          typeof stored === "object" &&
-          stored !== null &&
-          "proportion" in stored &&
-          typeof stored.proportion === "number" &&
-          stored.proportion > 0 &&
-          stored.proportion < 1
-            ? stored.proportion
-            : undefined
-      ) ?? INITIAL_RIGHT_PANEL.proportion,
+    // The browser's pages come from its stream, so the browser is not stored
+    ...readPanelPreferences(
+      `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
+      parseStoredRightPanel
+    ),
   },
   hasSentLocalUserMessage: false,
 
@@ -313,6 +341,18 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     get().cleanupOldSessions();
   },
 
+  suppressRunMarkers: (sessionId) => {
+    set((state) => {
+      const sessions = new Map(state.sessions);
+      for (const [id, session] of sessions) {
+        if (!sessionId || sessionId === id) {
+          sessions.set(id, { ...session, runMarkerSuppressed: true });
+        }
+      }
+      return { sessions };
+    });
+  },
+
   createSession: (
     sessionId: string,
     initialData?: Partial<ChatSessionData>
@@ -329,7 +369,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
   applyLoadedSession: (
     sessionId: string,
     loaded: BackendChatSession,
-    loadSequence: number,
+    chatLoad: ChatLoad,
     updates: Partial<ChatSessionData>
   ) => {
     get().updateSessionData(sessionId, {
@@ -338,7 +378,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         get().sessions.get(sessionId)?.loadedPublishedFiles ??
           NO_LOADED_PUBLISHED_FILES,
         loaded,
-        loadSequence
+        chatLoad
       ),
       ...updates,
     });
@@ -469,9 +509,27 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     sessionId: string,
     selectedMessageForDocDisplay: number | null
   ) => {
+    const session = get().sessions.get(sessionId);
+    // Another answer's sources start without the last answer's search and
+    // filters
+    const otherAnswer =
+      session !== undefined &&
+      selectedMessageForDocDisplay !== null &&
+      selectedMessageForDocDisplay !== session.selectedNodeIdForDocDisplay;
     get().updateSessionData(sessionId, {
       selectedNodeIdForDocDisplay: selectedMessageForDocDisplay,
+      ...(otherAnswer && {
+        rightPanel: rightPanelReducer(session.rightPanel, {
+          type: "resetSourcesFilters",
+        }),
+      }),
     });
+    const updated = get().sessions.get(sessionId);
+    if (
+      updated?.incognito === false &&
+      selectedMessageForDocDisplay !== session?.selectedNodeIdForDocDisplay
+    )
+      saveRightPanel(sessionId, updated);
   },
 
   updateHasPerformedInitialScroll: (
@@ -488,10 +546,17 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     const rightPanel = rightPanelReducer(session.rightPanel, action);
     if (rightPanel === session.rightPanel) return;
     get().updateSessionData(currentSessionId, { rightPanel });
-    if (rightPanel.proportion !== session.rightPanel.proportion)
-      savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${currentSessionId}`, {
-        proportion: rightPanel.proportion,
-      });
+    // An incognito chat ends once left, so nothing of it is stored. A chat
+    // still loading stores its panel once its load says it is not incognito.
+    if (
+      session.incognito === false &&
+      (rightPanel.proportion !== session.rightPanel.proportion ||
+        rightPanel.mode !== session.rightPanel.mode ||
+        rightPanel.tabs !== session.rightPanel.tabs ||
+        rightPanel.activeId !== session.rightPanel.activeId ||
+        rightPanel.history !== session.rightPanel.history)
+    )
+      saveRightPanel(currentSessionId, { ...session, rightPanel });
   },
 
   updateHasSentLocalUserMessage: (
@@ -658,6 +723,12 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
 
     if (existingSession) {
       get().updateSessionData(sessionId, initialData);
+      // Panel changes made while the chat loaded
+      if (
+        existingSession.incognito === undefined &&
+        initialData.incognito === false
+      )
+        saveRightPanel(sessionId, existingSession);
     } else {
       get().createSession(sessionId, initialData);
     }
@@ -788,6 +859,16 @@ export const useHasOlderMessages = () =>
     return currentSession?.hasOlderMessages ?? false;
   });
 
+/** An older page of the open chat failed to load, so older messages are missing. */
+export const useOlderMessagesFailed = () =>
+  useChatSessionStore((state) => {
+    const { currentSessionId, sessions } = state;
+    const currentSession = currentSessionId
+      ? sessions.get(currentSessionId)
+      : null;
+    return currentSession?.olderMessagesFailed ?? false;
+  });
+
 /** The open chat is loading a page of older messages. */
 export const useIsLoadingOlderMessages = () =>
   useChatSessionStore((state) => {
@@ -817,6 +898,21 @@ export const useCurrentRightPanelState = () =>
     return currentSession?.rightPanel ?? INITIAL_RIGHT_PANEL;
   });
 
+/** The open chat's Sources search and filters, and nothing else of its panel. */
+export const useCurrentSourcesFilters = () =>
+  useChatSessionStore(
+    useShallow((state) => {
+      const panel =
+        state.sessions.get(state.currentSessionId ?? "")?.rightPanel ??
+        INITIAL_RIGHT_PANEL;
+      return {
+        search: panel.sourcesSearch,
+        connectors: panel.sourcesConnectors,
+        updated: panel.sourcesUpdated,
+      };
+    })
+  );
+
 /** Whether the open chat's right panel shows Sources. */
 export const useSourcesShown = () =>
   useChatSessionStore((state) => {
@@ -827,15 +923,38 @@ export const useSourcesShown = () =>
     return currentSession ? showsSources(currentSession.rightPanel) : false;
   });
 
-/** Whether the open chat's right panel shows the Files list or a file. */
-export const useFilesShown = () =>
+/** Whether the open chat's right panel is open, on any tab. */
+export const useRightPanelShown = () =>
   useChatSessionStore((state) => {
     const { currentSessionId, sessions } = state;
     const currentSession = currentSessionId
       ? sessions.get(currentSessionId)
       : null;
-    return currentSession ? showsFiles(currentSession.rightPanel) : false;
+    return (
+      (currentSession?.rightPanel ?? INITIAL_RIGHT_PANEL).mode !== "closed"
+    );
   });
+
+/** Closes the open chat's right panel, or opens it on Files. */
+export function toggleRightPanelInChat(): void {
+  const store = useChatSessionStore.getState();
+  const { currentSessionId, sessions } = store;
+  const session =
+    currentSessionId !== null ? sessions.get(currentSessionId) : undefined;
+  if (!session) return;
+  store.updateCurrentRightPanel(
+    session.rightPanel.mode !== "closed"
+      ? { type: "closePanel" }
+      : { type: "showFiles" }
+  );
+}
+
+/** Opens the Browser tab when `sessionId` is the open chat. */
+export function openBrowserInChat(sessionId: string | null): void {
+  const store = useChatSessionStore.getState();
+  if (sessionId === null || store.currentSessionId !== sessionId) return;
+  store.updateCurrentRightPanel({ type: "openBrowser" });
+}
 
 /**
  * The agent the open session was created with, from the session the backend

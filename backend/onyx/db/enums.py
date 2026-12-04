@@ -415,10 +415,52 @@ class UserFileStatus(str, PyEnum):
     DELETING = "DELETING"
 
 
+class ChatArtifactIndexStatus(str, PyEnum):
+    """Where a published file's newest version stands in the search index.
+    INDEXED means its document holds that version. REMOVED means its chat is
+    deleted and it has no document; nothing indexes it again."""
+
+    PENDING = "PENDING"
+    INDEXED = "INDEXED"
+    FAILED = "FAILED"
+    REMOVED = "REMOVED"
+
+
 class ThemePreference(str, PyEnum):
     LIGHT = "light"
     DARK = "dark"
     SYSTEM = "system"
+
+
+class InterfaceFont(str, PyEnum):
+    """Font for interface text. Values match web/src/lib/appearance/preferences.ts."""
+
+    DEFAULT = "default"
+    SYSTEM = "system"
+    OPENDYSLEXIC = "opendyslexic"
+    ATKINSON = "atkinson"
+
+
+class ResponseFont(str, PyEnum):
+    """Font for chat response text: the interface font, or the default font."""
+
+    MATCH = "match"
+    DEFAULT = "default"
+
+
+class MotionPreference(str, PyEnum):
+    """Follow the OS reduced-motion setting, or always reduce motion. Values
+    match web/src/lib/appearance/preferences.ts."""
+
+    SYSTEM = "system"
+    REDUCED = "reduced"
+
+
+class PopupDismissal(str, PyEnum):
+    """Whether toasts close by themselves or stay until the user closes them."""
+
+    AUTO_DISMISS = "auto_dismiss"
+    STAY_ON_SCREEN = "stay_on_screen"
 
 
 class SupportedLanguage(str, PyEnum):
@@ -513,6 +555,8 @@ class ApprovalDecidedVia(str, PyEnum):
     SESSION_GRANT = "SESSION_GRANT"
     # The action policy blocked the action when the user approved it.
     POLICY = "POLICY"
+    # Approved for the rest of one chat VM command (`action_approval` only).
+    COMMAND_GRANT = "COMMAND_GRANT"
 
 
 class QuestionOutcome(str, PyEnum):
@@ -532,6 +576,8 @@ class QuestionAnsweredVia(str, PyEnum):
 class ScheduledTaskStatus(str, PyEnum):
     ACTIVE = "ACTIVE"
     PAUSED = "PAUSED"
+    # The rule has no more fires (COUNT or UNTIL). The task keeps its runs.
+    COMPLETED = "COMPLETED"
 
 
 class ScheduledTaskRunStatus(str, PyEnum):
@@ -579,6 +625,11 @@ class ScheduledTaskErrorClass(str, PyEnum):
     # CANCELLED runs: an approval that nobody answered, or a user Stop.
     SUPERSEDED_BY_NEXT_FIRE = "superseded_by_next_fire"
     APPROVAL_TIMEOUT = "approval_timeout"
+    # The owner hard-deleted the run's chat; the run keeps no chat id.
+    CHAT_DELETED = "chat_deleted"
+    # The owner is inactive or lost chat access; the task is paused.
+    OWNER_CANNOT_CHAT = "owner_cannot_chat"
+    RATE_LIMITED = "rate_limited"
     USER_CANCELLED = "user_cancelled"
 
 
@@ -602,10 +653,6 @@ class SandboxStatus(str, PyEnum):
     def is_terminal(self) -> bool:
         """Check if sandbox is in a terminal state."""
         return self in (SandboxStatus.TERMINATED, SandboxStatus.FAILED)
-
-    def is_sleeping(self) -> bool:
-        """Check if sandbox is sleeping (pod terminated but can be restored)."""
-        return self == SandboxStatus.SLEEPING
 
 
 class ExternalAppType(str, PyEnum):
@@ -671,7 +718,6 @@ class GatedAppKind(str, PyEnum):
 
 class PatType(str, PyEnum):
     USER = "USER"
-    CRAFT = "CRAFT"
 
 
 class ArtifactType(str, PyEnum):
@@ -1068,6 +1114,11 @@ class IntegrationKind(str, PyEnum):
     API = "api"
 
 
+class ApiAppType(str, PyEnum):
+    REST = "rest"
+    GRAPHQL = "graphql"
+
+
 class IntegrationAuthMode(str, PyEnum):
     NONE = "none"
     # One connection for the organization.
@@ -1082,6 +1133,8 @@ class IntegrationAuthMethod(str, PyEnum):
     # Onyx sends the user's own Onyx login token.
     ONYX_LOGIN = "onyx_login"
     MANAGED = "managed"
+    # Onyx gets its own token with the OAuth client credentials grant.
+    CLIENT_CREDENTIALS = "client_credentials"
 
 
 class IntegrationActionSource(str, PyEnum):
@@ -1092,6 +1145,8 @@ class IntegrationActionSource(str, PyEnum):
     MCP = "mcp"
     # An operation of an OpenAPI spec.
     OPENAPI = "openapi"
+    # A query or mutation root field of a GraphQL schema.
+    GRAPHQL = "graphql"
     # The action catalog of a built-in external app, in code.
     EXTERNAL_APP = "external_app"
 
@@ -1151,3 +1206,25 @@ class ConnectorEventStatus(str, PyEnum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+class UsageType(str, PyEnum):
+    """What a tenant usage limit counts."""
+
+    LLM_COST = "llm_cost_cents"
+    CHUNKS_INDEXED = "chunks_indexed"
+    API_CALLS = "api_calls"
+    NON_STREAMING_API_CALLS = "non_streaming_api_calls"
+    # Images the chat image tool generated for one user.
+    IMAGE_GENERATIONS = "image_generations"
+
+
+class WindowAnchor(str, PyEnum):
+    """What a limit's periods follow."""
+
+    # The same periods for every tenant. With the default
+    # USAGE_LIMIT_WINDOW_SECONDS, the calendar week from Monday 00:00 UTC.
+    CALENDAR = "calendar"
+    # Periods start at the tenant's trial start. With a 7-day length: days 1-7,
+    # then days 8-14, and so on. With no length: one period for the whole trial.
+    TENANT_START = "tenant_start"

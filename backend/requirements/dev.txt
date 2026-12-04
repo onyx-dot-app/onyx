@@ -1368,20 +1368,20 @@ numpy==2.4.1 \
     #   contourpy
     #   matplotlib
     #   voyageai
-onyx-devtools==0.13.16 \
-    --hash=sha256:7b03918aeab1ca6c924e58fb47a83b72d0c68db30c3a7c9772cc0fdd40aaa08c \
-    --hash=sha256:9968b7cb82c1d2d103eac5b0991d74c25d6aef4c1273bf55e176420a9034dd07 \
-    --hash=sha256:ce24f656ffd6aac0be3155df86e1eb71c07fa25891e5baff6ea6987967897a8c \
-    --hash=sha256:dd389cbf0ff5da17ab3a3348025439991d8fce57352eaacab4987849200b6a2a \
-    --hash=sha256:e69399c4657c44a65d2b50c85fcdf9cacb7b9d8c386472ebc85cea10c699be4d \
-    --hash=sha256:f63f224b1000167260524f7f4d1218fc8d7ede009406232db6b6b18c49f8ae41
-onyx-devtools-audit==0.13.16 \
-    --hash=sha256:0abc4be9306d98a18db5aa860d27f942b26d5d69439e9bf45d262d8f7691027f \
-    --hash=sha256:350a7044c40b4f9ad90a24d17fb34719ad0f2e38e8b96b31f0265295c34aad39 \
-    --hash=sha256:3eff8bb711ce609439de5d2be063b58426dc42651ff10cac01b3c3a926a1d872 \
-    --hash=sha256:c9d98372e9f876492a473afabceb75b98b727448c8b0fde3ad10d5f1cef1d361 \
-    --hash=sha256:d0bfda20cdd4c5161cc0ff0856db2c5ab61ac3a50b8315ca8b9badf851b6f702 \
-    --hash=sha256:f1c2b158d897183c64da1a75278c20ef9659f9375d42dbd849e398d717dcb265
+onyx-devtools==0.13.22 \
+    --hash=sha256:56d495543caef2fa3c323837d4765d31447abf436e106b3d7166f489fa6f05ce \
+    --hash=sha256:5ce16ce3c2fe3747103321c19800d284ad8d1a0c704f876802e4dc4c58cb3404 \
+    --hash=sha256:80e4019fbbdd6656ba6ae04bab2c9216698c37325afd302640602e1fba54a8ce \
+    --hash=sha256:8d6dbb58f098941c6e815a31e4a16f702002409508d828bd0a9c7f82507d6a06 \
+    --hash=sha256:bbc15c48b710b929adc19b4ce959da6de7bcd4a3df80033998e35be892aa6767 \
+    --hash=sha256:e29de5a082e7e8a7bd342e4df9538ebba6d24c295ce849377009c26768839c6e
+onyx-devtools-audit==0.13.22 \
+    --hash=sha256:0f331ca9856749a6ad0b671a6d65fab866bc6c12d37a49c11629e9003c81c223 \
+    --hash=sha256:1b9bd55dcce56568e4ffe6241db5205d092ff0d0278588c88b75b876cbc0e2e5 \
+    --hash=sha256:70aadd4b90f8b1e53467b785f54cad3a7e7cb5a90945752c67d973c957e9f735 \
+    --hash=sha256:8183423bdece8a906e7ce3a9efaa8bac060ba8750360725543a167b17a57c227 \
+    --hash=sha256:8fee58fa4630c09bafa8088d92b6cdd93e2bc5778c6576674f7e008bf004e4e9 \
+    --hash=sha256:d936a39270daf2b77923047c85e14e73ee75e788eb2e04814390320f4e054919
     # via onyx-devtools
 openai==2.38.0 \
     --hash=sha256:798694c6cf74145541fda94325b6f8f72d8e1fd0262cc137c8d728177a6a4ce3 \
@@ -1479,15 +1479,16 @@ platformdirs==4.5.0 \
     --hash=sha256:70ddccdd7c99fc5942e9fc25636a8b34d04c24b335100223152c2803e4063312 \
     --hash=sha256:e578a81bb873cbb89a41fcc904c7ef523cc18284b7e3b3ccf06aca1403b7ebd3
     # via jupyter-core
-playwright==1.64.1 \
-    --hash=sha256:29453ff76e25c17d0b45658cacd6b92e9eec46e8db21e134fb3b7143df50f013 \
-    --hash=sha256:577b8d88778c245cfbd145ae17cf53044f084b1b46c55c69081d4069d56057e2 \
-    --hash=sha256:59f7b041284ce8d1b72098ae50ca48a2d83692eec25154ab5ba79d4b6b4fe8a9 \
-    --hash=sha256:5e240a79464434c9260957b9ef59a5808e02e96e3fcabdc717fd7485260b9730 \
-    --hash=sha256:6a6f99adad1ae40e6ee62efe89785db861ce7ddd57651521cb31894183cc4ae3 \
-    --hash=sha256:983ccd085453ea5a7588193657fc349a6ffbf7bf7ba663fd58dc81e4aa3af9d9 \
-    --hash=sha256:a29fda44725e11b0b625c4bff6458a1f6dbee97b88c9788d12e18a8344458c2d \
-    --hash=sha256:d3c48b31da426c2f3562d0919cb9ea4e5415f6dbd29d7211fa4d66cca24fbd2f
+playwright==1.65.2 \
+    --hash=sha256:2e03da7fd7cd6ea92d22524be147e5803649ab0ae9b362b9a78efa869c2f57c7 \
+    --hash=sha256:33a224fba3fb72c5fa7eda49535b265c292f1fb87949c769754f9fcd0f5be2de \
+    --hash=sha256:3bb758e12b963bf32f7fba5c4b86994f060126feb32d47f236589f53fe09746f \
+    --hash=sha256:4476703bcdd1a2db06f5db5136af7c02552b1bb519d5fa4b94a8eead2a6a41ba \
+    --hash=sha256:58932d35f56767ab7ebcdd3d4a733bfb3e62a1a5bc43c08e28b9fa9b3e61cf33 \
+    --hash=sha256:8b031f81de9cdbe8550d8fe8b58dba47d96239e53177ee4cd47dab0fff07a87e \
+    --hash=sha256:99dd0de21173375cded45f4e26a9e19b862d748b06cbb11376313758cedc220e \
+    --hash=sha256:d0aec9e1c97b6f497f3d9f2ad6e1b7f299968e61239d71f100298b0690f3c776 \
+    --hash=sha256:dd3e54b6a926fc6510f272797eec0707dc34ae04d564e74a7056c4a813e53270
     # via pytest-playwright
 pluggy==1.6.0 \
     --hash=sha256:7dcc130b76258d33b90f61b658791dede3486c3e6bfb003ee5c9bfb396dd22f3 \
@@ -1650,7 +1651,7 @@ pyasn1-modules==0.4.2 \
     --hash=sha256:29253a9207ce32b64c3ac6600edc75368f98473906e8fd1043bd6b5b1de2c14a \
     --hash=sha256:677091de870a80aae844b1ca6134f54652fa2c8c5a52aa396440ac3106e941e6
     # via google-auth
-pycparser==2.23 ; (implementation_name != 'PyPy' and platform_python_implementation != 'PyPy') or (implementation_name == 'pypy' and platform_python_implementation == 'PyPy') \
+pycparser==2.23 ; implementation_name == 'pypy' or (implementation_name != 'PyPy' and implementation_name != 'pypy' and platform_python_implementation != 'PyPy') \
     --hash=sha256:78816d4f24add8f10a06d6f05b4d424ad9e96cfebf68a4ddc99c65c0720d00c2 \
     --hash=sha256:e5c6e8d3fbad53479cab09ac03729e0a9faf2bee3db8208a550daf5af81a5934
     # via cffi
@@ -1718,10 +1719,6 @@ pydantic-settings==2.15.0 \
     --hash=sha256:0ba092c291c94baceb5eff768aa0d56400a457585bc0175925a5a5510303da42 \
     --hash=sha256:694b793e84f766ba76a90ebdefc01d0a9a045dab0382bee70393da93712ad117
     # via litellm
-pyee==13.0.0 \
-    --hash=sha256:48195a3cddb3b1515ce0695ed76036b5ccc2ef3a9f963ff9f77aec0139845498 \
-    --hash=sha256:b391e3c5a434d1f5118a25615001dbc8f669cf410ab67d04c4d4e07c55481c37
-    # via playwright
 pygments==2.20.0 \
     --hash=sha256:6757cd03768053ff99f3039c1a36d6c0aa0b263438fcab17520b30a303a82b5f \
     --hash=sha256:81a9e26dd42fd28a23a2d169d86d7ac03b46e2f8b59ed4698fb4785f946d0176
@@ -2306,7 +2303,6 @@ typing-extensions==4.15.0 \
     #   power-pptx
     #   pydantic
     #   pydantic-core
-    #   pyee
     #   sqlalchemy
     #   typing-inspection
 typing-inspection==0.4.2 \

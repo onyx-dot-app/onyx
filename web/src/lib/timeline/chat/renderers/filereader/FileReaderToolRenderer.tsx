@@ -1,9 +1,12 @@
-import { Section } from "@opal/layouts";
 import { FileBody } from "@/lib/timeline/components/bodies/FileBody";
 import { useEffect } from "react";
 import { codeSpan, markdown } from "@opal/utils";
 import { useTranslations } from "next-intl";
 import { STEP_ICONS } from "@/lib/timeline/icons";
+import {
+  hasToolError,
+  isToolComplete,
+} from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import {
   PacketType,
   FileReaderToolPacket,
@@ -12,8 +15,7 @@ import {
 import {
   MessageRenderer,
   RenderType,
-} from "@/app/app/message/messageComponents/types";
-import { BlinkingBar } from "@/app/app/message/BlinkingBar";
+} from "@/lib/timeline/chat/message/messageComponents/types";
 
 interface FileReaderState {
   fileName: string | null;
@@ -37,10 +39,7 @@ function constructFileReaderState(
   const hasStart = packets.some(
     (p) => p.obj.type === PacketType.FILE_READER_START
   );
-  const hasEnd = packets.some(
-    (p) =>
-      p.obj.type === PacketType.SECTION_END || p.obj.type === PacketType.ERROR
-  );
+  const hasEnd = isToolComplete(packets);
 
   return {
     fileName: result?.file_name ?? null,
@@ -58,10 +57,9 @@ function constructFileReaderState(
 export const FileReaderToolRenderer: MessageRenderer<
   FileReaderToolPacket,
   {}
-> = ({ packets, onComplete, stopPacketSeen, renderType, children }) => {
+> = ({ packets, onComplete, renderType, children }) => {
   const t = useTranslations("chat.messages.timeline");
-  // The file preview shares Craft's read-step labels.
-  const tRead = useTranslations("craft.toolCards.read");
+  const tRead = useTranslations("chat.toolCards.read");
   const state = constructFileReaderState(packets);
 
   useEffect(() => {
@@ -77,6 +75,11 @@ export const FileReaderToolRenderer: MessageRenderer<
   };
 
   const statusText = t("fileReader.reading.status");
+  // A call that ended with no result was rejected or stopped: the packets
+  // do not tell which, so its title only says the file was not read.
+  const unreadStatusText = hasToolError(packets)
+    ? t("fileReader.failed.status")
+    : t("fileReader.notRead.status");
   // The file name reads as code.
   const doneStatusText = state.fileName
     ? markdown(
@@ -85,7 +88,7 @@ export const FileReaderToolRenderer: MessageRenderer<
           ...charRange,
         })
       )
-    : statusText;
+    : unreadStatusText;
 
   const isCompact = renderType === RenderType.COMPACT;
 
@@ -97,7 +100,7 @@ export const FileReaderToolRenderer: MessageRenderer<
         doneStatus: doneStatusText,
         supportsCollapsible: true,
         timelineLayout: "timeline",
-        content: <></>,
+        content: null,
       },
     ]);
   }
@@ -111,34 +114,24 @@ export const FileReaderToolRenderer: MessageRenderer<
       doneStatus: doneStatusText,
       supportsCollapsible: true,
       timelineLayout: "timeline",
-      content: (
-        <Section gap={1} alignItems="start" height="fit">
-          {state.fileName ? (
-            <>
-              {/* The panel's title row names the file; the step's title
-                  gives the character range. */}
-              {hasPreview && (
-                <FileBody
-                  content={
-                    state.previewEnd
-                      ? `${state.previewStart}\n\u2026\n${state.previewEnd}`
-                      : state.previewStart
-                  }
-                  path={state.fileName}
-                  emptyLabel={tRead("emptyFile.label")}
-                  moreLinesLabel={(count) =>
-                    tRead("moreLines.label", { count })
-                  }
-                  showAllLabel={tRead("showAll.button")}
-                  excerpt
-                />
-              )}
-            </>
-          ) : (
-            !stopPacketSeen && <BlinkingBar />
-          )}
-        </Section>
-      ),
+      // Nothing to show until the file's preview arrives; until then a
+      // running step shows a loading shimmer. The panel's title row names
+      // the file; the step's title gives the character range.
+      content:
+        state.fileName && hasPreview ? (
+          <FileBody
+            content={
+              state.previewEnd
+                ? `${state.previewStart}\n\u2026\n${state.previewEnd}`
+                : state.previewStart
+            }
+            path={state.fileName}
+            emptyLabel={tRead("emptyFile.label")}
+            moreLinesLabel={(count) => tRead("moreLines.label", { count })}
+            showAllLabel={tRead("showAll.button")}
+            excerpt
+          />
+        ) : null,
     },
   ]);
 };

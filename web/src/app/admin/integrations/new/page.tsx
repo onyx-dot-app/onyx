@@ -1,5 +1,4 @@
-import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
-
+// The page in the layout shows the add page on this path.
 export default function Page() {
-  return <AddIntegrationPage from="admin" />;
+  return null;
 }

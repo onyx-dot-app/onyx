@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import type { Route } from "next";
 import {
   usePathname,
@@ -166,6 +166,30 @@ function navigate<T extends string>(
   runQueryRequest(() => callRouter(router, "replace", href, scroll));
 }
 
+// A stand-in origin, so the check needs no window and runs on the server too.
+const APP_ORIGIN = "http://app.invalid";
+
+/**
+ * Whether `url` is a page of this app, written in canonical form: the URL
+ * parser reads it as a path on this origin and writes it back unchanged. The
+ * parser that navigation uses decides every case (a tab or backslash that
+ * hides a host, another scheme, an encoding), so there is no list of
+ * characters to keep, and a URL that passes is exactly the URL that runs.
+ * Use it to type a URL read at runtime (from storage, a query or the server)
+ * before `go` or `linkTo` instead of casting it.
+ */
+export function isAppRoute(url: string): url is Route {
+  try {
+    const parsed = new URL(url, APP_ORIGIN);
+    return (
+      parsed.origin === APP_ORIGIN &&
+      `${parsed.pathname}${parsed.search}${parsed.hash}` === url
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isOtherOrigin(href: string): boolean {
   return new URL(href, window.location.href).origin !== window.location.origin;
 }
@@ -198,7 +222,7 @@ export function loadPage(
  * Whether a click is a plain left click on a link that opens in this tab and
  * does not download, which a link may take over.
  */
-function isPlainClick(event: React.MouseEvent<HTMLElement>): boolean {
+export function isPlainClick(event: React.MouseEvent<HTMLElement>): boolean {
   const link = event.currentTarget;
   const target = link.getAttribute("target");
   return (
@@ -220,7 +244,7 @@ export class Navigation {
   ) {}
 
   // Generic like Next's `router.push`, so a dynamic path such as
-  // `/craft/v1/tasks/${id}` type-checks against its route.
+  // `/app/scheduled-tasks/${id}` type-checks against its route.
 
   /** Goes to a page of the app. */
   go<T extends string>(href: Route<T>, options?: NavigationOptions) {
@@ -291,33 +315,39 @@ export class Navigation {
   }
 }
 
+// One `useNavigation`'s query requests in `queryRequestsInFlight`.
+function createQueryRequestCounter() {
+  let pending = 0;
+  return {
+    start() {
+      pending += 1;
+      queryRequestsInFlight += 1;
+    },
+    settle() {
+      queryRequestsInFlight -= pending;
+      pending = 0;
+    },
+  };
+}
+
 export function useNavigation(): Navigation {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  // This hook's query requests still counted in `queryRequestsInFlight`.
-  const pendingQueryRequests = useRef(0);
+  const [queryRequests] = useState(createQueryRequestCounter);
   const navigation = useMemo(
     () =>
       new Navigation(router, (request) => {
-        pendingQueryRequests.current += 1;
-        queryRequestsInFlight += 1;
+        queryRequests.start();
         startTransition(request);
       }),
-    [router]
+    [router, queryRequests]
   );
   useEffect(() => {
     if (isPending) return;
-    queryRequestsInFlight -= pendingQueryRequests.current;
-    pendingQueryRequests.current = 0;
-  }, [isPending]);
+    queryRequests.settle();
+  }, [isPending, queryRequests]);
   // Unmounting mid-request stops counting it.
-  useEffect(
-    () => () => {
-      queryRequestsInFlight -= pendingQueryRequests.current;
-      pendingQueryRequests.current = 0;
-    },
-    []
-  );
+  useEffect(() => () => queryRequests.settle(), [queryRequests]);
   return navigation;
 }
 
@@ -341,19 +371,27 @@ function pathSegments(pathname: string): string {
 }
 
 /**
+ * The pathname of the page Next has rendered under `base`. It follows the
+ * router, not the URL: while `go()` has written the URL of a page that has
+ * not rendered yet, this still names the page on screen. Route groups name
+ * no URL segment. Call it in a component that the layout at `base` renders
+ * (e.g. the chrome), so the rendered segments are read below it.
+ */
+export function useRenderedPathname(base: string): string {
+  const segments = useSelectedLayoutSegments().filter(
+    (segment) => !segment.startsWith("(")
+  );
+  return segments.length > 0 ? `${base}/${segments.join("/")}` : base;
+}
+
+/**
  * Whether the URL is ahead of the route Next renders: `go()` wrote the URL of
  * a page that has not rendered yet. Call it in a component that the layout at
  * `base` renders (e.g. the chrome), so the rendered segments are read below it.
  */
 export function useRouteRendering(base: string): boolean {
   const pathname = usePathname();
-  // The rendered tree's segments, which follow the router, not the URL.
-  // Route groups name no URL segment.
-  const segments = useSelectedLayoutSegments().filter(
-    (segment) => !segment.startsWith("(")
-  );
-  const renderedPathname =
-    segments.length > 0 ? `${base}/${segments.join("/")}` : base;
+  const renderedPathname = useRenderedPathname(base);
   // Segments may come decoded while the URL keeps `%31`, so compare both
   // decoded, segment by segment.
   const rendering = pathSegments(renderedPathname) !== pathSegments(pathname);

@@ -737,10 +737,16 @@ def test_document_push_skipped_in_multi_tenant_mode() -> None:
 def test_document_push_config_sink_skipped_in_multi_tenant_mode() -> None:
     from onyx.indexing.indexing_pipeline import _maybe_push_documents
     from onyx.utils.external_endpoint import ExternalEndpointConfig
+    from onyx.utils.url import OutboundSSRFParams
 
     config = ExternalEndpointConfig(
         endpoint_url="https://push.example.com/docs",
         timeout_seconds=30.0,
+        ssrf_policy=OutboundSSRFParams(
+            allow_private_network=True,
+            block_loopback_and_link_local=False,
+            block_link_local_only=False,
+        ),
     )
     doc = _make_doc(doc_id="doc1")
     with (
@@ -817,10 +823,16 @@ def test_document_push_fires_execute_hook_for_public_doc() -> None:
 def test_document_push_config_wins_and_skips_hook() -> None:
     from onyx.indexing.indexing_pipeline import _maybe_push_documents
     from onyx.utils.external_endpoint import ExternalEndpointConfig
+    from onyx.utils.url import OutboundSSRFParams
 
     config = ExternalEndpointConfig(
         endpoint_url="https://push.example.com/docs",
         timeout_seconds=30.0,
+        ssrf_policy=OutboundSSRFParams(
+            allow_private_network=True,
+            block_loopback_and_link_local=False,
+            block_link_local_only=False,
+        ),
     )
     doc = _make_doc(doc_id="doc1")
     with (
@@ -1908,6 +1920,22 @@ def test_get_docs_to_update_added_bare_group_id_is_a_change() -> None:
 
     docs, _ = get_docs_to_update([doc], db_docs=[db_doc])
 
+    assert docs == [doc]
+
+
+def test_get_docs_to_update_skips_access_owned_elsewhere() -> None:
+    """A SharePoint document whose access OneDrive owns keeps OneDrive's stored
+    access, so SharePoint's different access is no change."""
+    doc, db_doc = _unchanged_box_doc_with_groups(
+        {"sharepoint-group"}, ["onedrive_onedrive-group"]
+    )
+
+    docs, _ = get_docs_to_update(
+        [doc], db_docs=[db_doc], access_owned_elsewhere=frozenset({doc.id})
+    )
+    assert docs == []
+
+    docs, _ = get_docs_to_update([doc], db_docs=[db_doc])
     assert docs == [doc]
 
 

@@ -1,10 +1,10 @@
 """Request and response shapes of the integration API."""
 
 from enum import Enum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from onyx.db.enums import (
     IntegrationAuthMethod,
@@ -23,6 +23,7 @@ from onyx.server.features.mcp.models import HeaderTemplate
 class IntegrationShape(str, Enum):
     MCP_SERVER = "mcp_server"
     OPENAPI = "openapi"
+    GRAPHQL = "graphql"
     PRESET = "preset"
     CUSTOM = "custom"
 
@@ -78,13 +79,13 @@ class IntegrationActionView(BaseModel):
     default_policy: EffectivePolicy
     admin_policy: EffectivePolicy | None
     effective_admin_policy: EffectivePolicy
-    # Craft asks before each call, whatever the policy is, unless Blocked.
+    # Onyx asks before each call, whatever the policy is, unless Blocked.
     always_asks: bool
 
 
 class MemberAction(IntegrationActionView):
-    # The user's saved Always allow.
-    user_policy: Literal["allow"] | None
+    # The user's own setting; None follows the admin.
+    user_policy: EffectivePolicy | None
 
 
 class MemberIntegration(BaseModel):
@@ -105,6 +106,8 @@ class MemberIntegration(BaseModel):
     service_urls: list[str]
     mcp_server_id: int | None
     server_url: str | None
+    # For matching plugin servers on the server only; members never see it.
+    extra_server_urls: list[str] = Field(default=[], exclude=True)
 
 
 class MemberIntegrationDetail(MemberIntegration):
@@ -141,8 +144,60 @@ class McpServerConfigInput(BaseModel):
 
 
 class OpenApiConfigInput(BaseModel):
+    """A full OpenAPI document, or a base URL and endpoint lines
+    (``METHOD /path?query1&query2 Name``). With both, the lines edit the
+    given document; with lines only, they edit the stored document, or a new
+    one on a create."""
+
     shape: Literal[IntegrationShape.OPENAPI] = IntegrationShape.OPENAPI
-    openapi_spec: dict[str, Any]
+    # JSON or YAML text.
+    openapi_document: str | None = None
+    base_url: str | None = None
+    endpoints: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _document_or_lines(self) -> "OpenApiConfigInput":
+        if self.endpoints is None:
+            if self.openapi_document is None:
+                raise ValueError("Send an OpenAPI document or endpoint lines.")
+        elif not (self.base_url or "").strip():
+            raise ValueError("Send a base URL with the endpoint lines.")
+        return self
+
+
+class OpenApiConfigView(BaseModel):
+    shape: Literal[IntegrationShape.OPENAPI] = IntegrationShape.OPENAPI
+    openapi_document: str
+    base_url: str
+    # One line per operation, read from the document.
+    endpoints: list[str]
+    # On import, one "METHOD /path: reason" line for each operation that was
+    # dropped because no tool can call it.
+    skipped: list[str] = []
+
+
+class OpenApiEndpointsRequest(BaseModel):
+    """A spec to import: its text, or a URL that Onyx fetches."""
+
+    openapi_document: str | None = None
+    spec_url: str | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "OpenApiEndpointsRequest":
+        if (self.openapi_document is None) == (self.spec_url is None):
+            raise ValueError("Send the spec text or a spec URL.")
+        return self
+
+
+class GraphQLConfigInput(BaseModel):
+    shape: Literal[IntegrationShape.GRAPHQL] = IntegrationShape.GRAPHQL
+    endpoint_url: str
+    # The schema as SDL.
+    graphql_schema: str
+
+
+class GraphQLIntrospectRequest(BaseModel):
+    endpoint_url: str
 
 
 class PresetConfigInput(BaseModel):
@@ -151,13 +206,13 @@ class PresetConfigInput(BaseModel):
     organization_credentials: dict[str, str] | None = None
 
 
-class CustomConfigInput(BaseModel):
+class CustomConfigView(BaseModel):
     shape: Literal[IntegrationShape.CUSTOM] = IntegrationShape.CUSTOM
     upstream_url_patterns: list[str]
 
 
 IntegrationConfigInput = Annotated[
-    McpServerConfigInput | OpenApiConfigInput | PresetConfigInput | CustomConfigInput,
+    McpServerConfigInput | OpenApiConfigInput | GraphQLConfigInput | PresetConfigInput,
     Field(discriminator="shape"),
 ]
 
@@ -168,7 +223,11 @@ class PresetConfigView(BaseModel):
 
 
 IntegrationConfigView = Annotated[
-    McpServerConfigInput | OpenApiConfigInput | PresetConfigView | CustomConfigInput,
+    McpServerConfigInput
+    | OpenApiConfigView
+    | GraphQLConfigInput
+    | PresetConfigView
+    | CustomConfigView,
     Field(discriminator="shape"),
 ]
 
@@ -193,6 +252,8 @@ class AdminIntegration(BaseModel):
     setup_reason: str | None
     organization_status: IntegrationStatus | None
     can_manage: bool
+    # False when the user cannot manage it, or when Onyx provides the app.
+    can_delete: bool
 
 
 class IntegrationGroupShare(BaseModel):
@@ -217,6 +278,16 @@ class IntegrationGroupSettingsUpdate(BaseModel):
 
     group_settings: list[IntegrationGroupSettingChange]
 
+    @field_validator("group_settings")
+    @classmethod
+    def _one_change_for_each_group(
+        cls, value: list[IntegrationGroupSettingChange]
+    ) -> list[IntegrationGroupSettingChange]:
+        group_ids = [change.group_id for change in value]
+        if len(group_ids) != len(set(group_ids)):
+            raise ValueError("Each group can appear only one time.")
+        return value
+
 
 class AdminIntegrationDetail(AdminIntegration):
     config: IntegrationConfigView
@@ -224,11 +295,11 @@ class AdminIntegrationDetail(AdminIntegration):
     header_template: dict[str, str] | None
     users_can_save_always_allow: bool
     oauth_client: OAuthClientView | None
-    # False when the user cannot manage it, or when Onyx provides the app.
-    can_delete: bool
     group_settings: list[IntegrationGroupSettingView]
     # The groups with a share. A shared group cannot be Not available.
     group_shares: list[IntegrationGroupShare]
+    # Plugin MCP server URLs linked to this integration.
+    extra_server_urls: list[str]
 
 
 class PresetView(BaseModel):
@@ -236,11 +307,19 @@ class PresetView(BaseModel):
     name: str
     auth_methods: list[IntegrationAuthMethod | None]
     required_org_credential_fields: list[CredentialField]
-    setup_instructions: str | None
+    setup_steps: list[str]
+    # The vendor page where the admin creates the OAuth app.
+    setup_url: str | None
+    # The redirect URI to register with the service. None without OAuth.
+    callback_url: str | None
+    # The scopes the sign-in asks for.
+    scopes: list[str]
 
 
 class IntegrationCreate(BaseModel):
     for_organization: bool = False
+    # None means Available.
+    installation_policy: PluginInstallationPolicy | None = None
     name: str
     description: str | None = None
     auth_mode: IntegrationAuthMode
@@ -278,6 +357,14 @@ class IntegrationActionsUpdate(BaseModel):
     actions: dict[str, EffectivePolicy | None] = {}
 
 
+# A linked server URL is a plain URL; this caps what one row stores.
+MAX_SERVER_URL_LENGTH = 2048
+
+
+class ServerUrlRequest(BaseModel):
+    url: str = Field(max_length=MAX_SERVER_URL_LENGTH)
+
+
 class ConnectionFieldsRequest(BaseModel):
     fields: dict[str, str]
 
@@ -288,7 +375,7 @@ class ActionGrantsResponse(BaseModel):
 
 
 class ActionGrantsUpdate(BaseModel):
-    actions: dict[str, Literal["allow"] | None]
+    actions: dict[str, EffectivePolicy | None]
 
 
 class AgentIntegrationOption(BaseModel):

@@ -63,11 +63,18 @@ from onyx.server.manage.llm.models import (
     ModelConfigurationUpsertRequest,
 )
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
+from onyx.server.security.models import validate_provider_base_url
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-admin_router = APIRouter(prefix="/admin/image-generation")
+admin_router = APIRouter(
+    prefix="/admin/image-generation",
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.LLM_PROVIDERS))
+    ],
+)
 
 
 def _get_test_quality_for_model(model_name: str) -> str | None:
@@ -104,6 +111,7 @@ def _build_llm_provider_request(
         )
 
     custom_config = _validate_and_normalize_vertex_auth(provider, custom_config)
+    validate_provider_base_url(api_base, field="API base URL")
 
     credentials = ImageGenerationProviderCredentials(
         api_key=api_key,
@@ -198,6 +206,7 @@ def test_image_generation(
     custom_config = _validate_and_normalize_vertex_auth(
         provider, test_request.custom_config
     )
+    validate_provider_base_url(test_request.api_base, field="API base URL")
 
     try:
         # Build image provider from credentials

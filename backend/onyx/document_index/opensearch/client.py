@@ -4,10 +4,12 @@ import time
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, nullcontext
+from datetime import datetime, timezone
 from http import HTTPStatus
 from typing import Any, Generic, NoReturn, TypeVar
 
 from opensearchpy import (
+    ConnectionTimeout,
     NotFoundError,
     OpenSearch,
     TransportError,
@@ -34,9 +36,11 @@ from onyx.configs.app_configs import (
     PIT_KEEP_ALIVE,
 )
 from onyx.configs.constants import OpenSearchAuthMethod
-from onyx.document_index.interfaces import TenantState
+from onyx.document_index.interfaces import ContentMatchKey, TenantState
 from onyx.document_index.opensearch.constants import (
     DEFAULT_MAX_CHUNK_SIZE,
+    DOCUMENT_ID_AGGREGATION_NAME,
+    DOCUMENT_ID_AGGREGATION_SOURCE,
     RESOURCE_CHECK_TIMEOUT_SECONDS,
     OpenSearchSearchType,
 )
@@ -89,6 +93,15 @@ def _file_size(sizes: dict[str, Any], ext: str) -> int:
     return int(sizes.get(ext, {}).get("size_in_bytes", 0))
 
 
+# What an AWS domain in Elasticsearch compatibility mode reports as its version.
+ELASTICSEARCH_COMPATIBILITY_VERSION = "7.10.2"
+
+
+def _major_minor(version: str) -> tuple[int, int]:
+    major, minor = version.split(".")[:2]
+    return int(major), int(minor)
+
+
 def vector_usage_percent(vector_bytes: int, file_cache_bytes: int) -> float:
     """Vector bytes as a share of the file cache.
 
@@ -126,6 +139,14 @@ def _report_written_chunks(written: int, failed: int, started: float) -> None:
         )
 
 
+def _raise_on_shard_failures(result: dict[str, Any]) -> None:
+    """OpenSearch returns partial results when a shard fails. Exhaustive
+    listings and counts must not take a partial result as complete."""
+    shards: dict[str, Any] = result.get("_shards", {})
+    if shards.get("failed", 0):
+        raise RuntimeError(f"Search hit shard failures ({shards}).")
+
+
 class SearchHit(BaseModel, Generic[SchemaDocumentModel]):
     """Represents a hit from OpenSearch in response to a query.
 
@@ -157,6 +178,15 @@ class ChunkKeySearchHit(BaseModel):
     chunk_index: int
     max_chunk_size: int
     score: float | None = None
+
+
+class DocumentIdPage(BaseModel):
+    """One page of a composite aggregation over document IDs."""
+
+    document_ids: list[str]
+    # The start of the next page. None after an empty page; a page shorter
+    # than the requested size is the last one.
+    after_document_id: str | None
 
 
 class IndexInfo(BaseModel):
@@ -287,6 +317,14 @@ class OpenSearchServerSideTimeout(Exception):
     """
     A server-side timeout occurred when searching an OpenSearch index.
     """
+
+
+# A search that ran out of time on the server, or that the client stopped
+# waiting for.
+SEARCH_TIMEOUT_ERRORS: tuple[type[Exception], ...] = (
+    OpenSearchServerSideTimeout,
+    ConnectionTimeout,
+)
 
 
 def _summarize_write_errors(errors: list[dict[str, Any]]) -> str:
@@ -840,15 +878,35 @@ class OpenSearchClient(AbstractContextManager):
     def get_opensearch_version(self) -> tuple[int, int] | None:
         """Returns the (major, minor) OpenSearch version of the cluster.
 
+        An AWS domain in Elasticsearch compatibility mode
+        (override_main_response_version) reports Elasticsearch 7.10.2 on its
+        main endpoint, so its version is read from the nodes instead: the
+        oldest node's, which limits what the cluster can index.
+
         Returns:
-            None if the cluster does not report an OpenSearch version, for
-                example an AWS domain in Elasticsearch compatibility mode.
+            None if the cluster does not report an OpenSearch version, or if a
+            node did not answer, since the oldest version is then unknown.
         """
         version_info: dict[str, Any] = self._client.info()["version"]
-        if version_info.get("distribution") != "opensearch":
+        if version_info.get("distribution") == "opensearch":
+            return _major_minor(version_info["number"])
+        if version_info.get("number") != ELASTICSEARCH_COMPATIBILITY_VERSION:
             return None
-        major, minor = version_info["number"].split(".")[:2]
-        return int(major), int(minor)
+        response: dict[str, Any] = self._client.nodes.info(
+            params={"filter_path": "_nodes.failed,nodes.*.version"}
+        )
+        if response.get("_nodes", {}).get("failed", 0):
+            return None
+        numbers: list[str] = [
+            node["version"]
+            for node in response.get("nodes", {}).values()
+            if node.get("version")
+        ]
+        # Nodes of a real Elasticsearch 7.10.2 cluster report 7.10.2 too;
+        # OpenSearch nodes report their own version.
+        if not numbers or ELASTICSEARCH_COMPATIBILITY_VERSION in numbers:
+            return None
+        return min(_major_minor(number) for number in numbers)
 
     def close(self) -> None:
         """Closes the client.
@@ -2110,6 +2168,88 @@ class OpenSearchIndexClient(OpenSearchClient):
                 ) from e
         return chunk_key_hits
 
+    def search_for_document_date_keys(
+        self,
+        body: dict[str, Any],
+        date_field_name: str,
+        search_type: OpenSearchSearchType,
+    ) -> list[ContentMatchKey]:
+        """Runs a search whose hits are collapsed to one per document and
+        returns each hit's document ID and date.
+
+        The body must request the document ID and `date_field_name` as doc
+        values, the date in epoch seconds (see
+        DocumentQuery.get_content_match_query).
+
+        Raises:
+            Exception: There was an error searching the index, a shard failed,
+                or a hit is missing its document ID.
+        """
+        result = self._run_search_request(
+            body=body,
+            search_pipeline_id=None,
+            search_type=search_type,
+            raise_on_shard_failures=True,
+        )
+        hits, *_ = self._get_hits_and_profile_from_search_result(result)
+        key_hits: list[ContentMatchKey] = []
+        for hit in hits:
+            fields: dict[str, list[Any]] = hit.get("fields", {})
+            try:
+                document_id = fields[DOCUMENT_ID_FIELD_NAME][0]
+            except (KeyError, IndexError) as e:
+                raise RuntimeError(
+                    f"Search hit is missing its document ID: {fields}."
+                ) from e
+            # A chunk without the date has no doc value for it.
+            dates = fields.get(date_field_name)
+            key_hits.append(
+                ContentMatchKey(
+                    document_id=document_id,
+                    date=(
+                        datetime.fromtimestamp(int(float(dates[0])), tz=timezone.utc)
+                        if dates
+                        else None
+                    ),
+                )
+            )
+        return key_hits
+
+    def search_for_document_id_page(
+        self, body: dict[str, Any], search_type: OpenSearchSearchType
+    ) -> DocumentIdPage:
+        """Runs a composite aggregation over document IDs and returns one page
+        of IDs (see DocumentQuery.get_content_count_query).
+
+        Raises:
+            Exception: There was an error searching the index, a shard failed,
+                or the result has no such aggregation.
+        """
+        result = self._run_search_request(
+            body=body,
+            search_pipeline_id=None,
+            search_type=search_type,
+            raise_on_shard_failures=True,
+        )
+        try:
+            aggregation = result["aggregations"][DOCUMENT_ID_AGGREGATION_NAME]
+        except KeyError as e:
+            raise RuntimeError(
+                f"Search result is missing the {DOCUMENT_ID_AGGREGATION_NAME} aggregation."
+            ) from e
+        buckets: list[dict[str, Any]] = aggregation.get("buckets", [])
+        after_key: dict[str, str] | None = aggregation.get("after_key")
+        return DocumentIdPage(
+            document_ids=[
+                bucket["key"][DOCUMENT_ID_AGGREGATION_SOURCE] for bucket in buckets
+            ],
+            after_document_id=(
+                after_key[DOCUMENT_ID_AGGREGATION_SOURCE]
+                if after_key is not None and buckets
+                else None
+            ),
+        )
+
     def _run_search(
         self,
         body: dict[str, Any],
@@ -2124,6 +2264,29 @@ class OpenSearchIndexClient(OpenSearchClient):
         Raises:
             Exception: There was an error searching the index, or the search
                 timed out.
+        """
+        result = self._run_search_request(
+            body=body,
+            search_pipeline_id=search_pipeline_id,
+            search_type=search_type,
+            preference=preference,
+        )
+        hits, *_ = self._get_hits_and_profile_from_search_result(result)
+        return hits
+
+    def _run_search_request(
+        self,
+        body: dict[str, Any],
+        search_pipeline_id: str | None,
+        search_type: OpenSearchSearchType,
+        preference: str | None = None,
+        raise_on_shard_failures: bool = False,
+    ) -> dict[str, Any]:
+        """Runs a search, records its metrics, and returns the whole result.
+
+        Raises:
+            Exception: There was an error searching the index, the search
+                timed out, or a shard failed and raise_on_shard_failures is set.
         """
         result: dict[str, Any]
         params = {"phase_took": "true"}
@@ -2140,7 +2303,7 @@ class OpenSearchIndexClient(OpenSearchClient):
                     params=params,
                 )
                 client_duration_s = time.perf_counter() - t0
-                hits, time_took, timed_out, phase_took, profile = (
+                _, time_took, timed_out, phase_took, profile = (
                     self._get_hits_and_profile_from_search_result(result)
                 )
                 # Inside the try/except so that server-side timeouts (which
@@ -2157,6 +2320,8 @@ class OpenSearchIndexClient(OpenSearchClient):
                     search_pipeline_id=search_pipeline_id,
                     raise_on_timeout=True,
                 )
+                if raise_on_shard_failures:
+                    _raise_on_shard_failures(result)
                 if self._emit_metrics:
                     observe_opensearch_search(search_type, client_duration_s, time_took)
             except Exception as e:
@@ -2168,7 +2333,7 @@ class OpenSearchIndexClient(OpenSearchClient):
                         else type(e).__name__,
                     )
                 raise
-        return hits
+        return result
 
     @log_function_time(debug_only=True)
     def search_for_document_ids(

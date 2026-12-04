@@ -16,6 +16,8 @@ Conventions:
 
 from __future__ import annotations
 
+import io
+import zipfile
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -35,14 +37,13 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationAuthMode,
     IntegrationOAuthProviderMode,
+    MarketplaceKind,
     PluginInstallationPolicy,
     SandboxStatus,
     SkillSharePermission,
 )
 from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.models import (
-    ActionApproval,
-    ActionReceipt,
     Connector,
     ConnectorCredentialPair,
     Credential,
@@ -51,6 +52,7 @@ from onyx.db.models import (
     Integration__User,
     IntegrationActionPolicy,
     IntegrationOAuthClient,
+    Marketplace,
     Plugin,
     Plugin__User,
     Plugin__UserGroup,
@@ -69,35 +71,15 @@ from onyx.db.plugin import (
     get_or_create_organization_library__no_commit,
     get_or_create_user_uploads__no_commit,
 )
+from onyx.db.skill import (
+    create_custom_skill__no_commit,
+    list_chat_skills,
+    set_skill_installation_policy,
+)
 from onyx.db.users import assign_user_to_default_groups__no_commit
-
-
-def force_approval_created_at(
-    db_session: Session,
-    approval_id: UUID,
-    when: datetime,
-) -> None:
-    """Force an ``ActionApproval`` row's ``created_at`` timestamp."""
-    db_session.execute(
-        update(ActionApproval)
-        .where(ActionApproval.approval_id == approval_id)
-        .values(created_at=when)
-    )
-    db_session.commit()
-
-
-def force_receipt_created_at(
-    db_session: Session,
-    receipt_id: UUID,
-    when: datetime,
-) -> None:
-    """Force an ``ActionReceipt`` row's ``created_at`` timestamp."""
-    db_session.execute(
-        update(ActionReceipt)
-        .where(ActionReceipt.id == receipt_id)
-        .values(created_at=when)
-    )
-    db_session.commit()
+from onyx.file_store.file_store import get_default_file_store
+from onyx.skills.ingest import ingest_skill_bundle
+from onyx.skills.models import ChatSkill
 
 
 def make_user(
@@ -196,24 +178,30 @@ def make_skill(
     description: str = "d",
     bundle_file_id: str | None = None,
     bundle_sha256: str = "0" * 64,
+    marketplace_id: UUID | None = None,
+    is_valid: bool | None = True,
 ) -> Plugin:
     """Create the plugin of a custom skill: version 1 with one skill at the
     root. A public skill is in the Organization library, published; others are
     in the author's "My uploads". A public skill may have no author.
+    ``marketplace_id`` puts it in another marketplace, such as one from
+    ``make_org_marketplace``.
 
     Without ``bundle_file_id`` the bundle fields hold placeholder values;
     tests that need a real bundle should use the ``seeded_skill`` fixture
-    from ``conftest.py`` instead.
+    from ``conftest.py`` instead. The version is valid, as an upload records
+    it; ``is_valid=None`` makes a version that was never validated.
     """
     if author_user_id is None and not is_public:
         author_user_id = make_user(db_session, standard_account=True).id
     skill_name = name or f"helper-skill-{uuid4().hex[:8]}"
-    if is_public or author_user_id is None:
-        marketplace_id = get_or_create_organization_library__no_commit(db_session)
-    else:
-        marketplace_id = get_or_create_user_uploads__no_commit(
-            author_user_id, db_session
-        )
+    if marketplace_id is None:
+        if is_public or author_user_id is None:
+            marketplace_id = get_or_create_organization_library__no_commit(db_session)
+        else:
+            marketplace_id = get_or_create_user_uploads__no_commit(
+                author_user_id, db_session
+            )
     plugin_id = uuid4()
     version_id = uuid4()
     plugin = Plugin(
@@ -234,6 +222,7 @@ def make_skill(
             version_number=1,
             bundle_file_id=bundle_file_id or f"bundle-{uuid4().hex[:8]}",
             bundle_sha256=bundle_sha256,
+            is_valid=is_valid,
         )
     )
     db_session.flush()
@@ -246,6 +235,21 @@ def make_skill(
     )
     db_session.flush()
     return plugin
+
+
+def make_org_marketplace(db_session: Session) -> UUID:
+    """A GitHub marketplace with no owner. The organization sees its plugins
+    as published, so a published skill there can share a name with one in the
+    Organization library."""
+    marketplace = Marketplace(
+        id=uuid4(),
+        kind=MarketplaceKind.GITHUB,
+        name=f"org-marketplace-{uuid4().hex[:8]}",
+        repository=f"acme/skills-{uuid4().hex[:8]}",
+    )
+    db_session.add(marketplace)
+    db_session.flush()
+    return marketplace.id
 
 
 def set_current_version_validity(
@@ -536,3 +540,28 @@ def make_cc_pair(
         db_session.flush()
 
     return cc_pair
+
+
+def make_chat_custom_skill(
+    db_session: Session, author: User, files: dict[str, str]
+) -> tuple[ChatSkill, Plugin, str]:
+    """A custom skill of ``author`` from ``files`` (with SKILL.md), installed
+    by default, as chat lists it, with its plugin and bundle file ID for
+    cleanup."""
+    name = files["SKILL.md"].split("name: ", 1)[1].split("\n", 1)[0]
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as bundle_zip:
+        for path, content in files.items():
+            bundle_zip.writestr(path, content)
+    ingested = ingest_skill_bundle(
+        output.getvalue(), f"{name}.zip", get_default_file_store(), expected_name=name
+    )
+    created = create_custom_skill__no_commit(ingested, author, db_session)
+    set_skill_installation_policy(created, PluginInstallationPolicy.DEFAULT, db_session)
+    db_session.commit()
+    skill = next(
+        skill
+        for skill in list_chat_skills(db_session, author, with_sandbox=True)
+        if skill.name == name
+    )
+    return skill, created, ingested.bundle_file_id

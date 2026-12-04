@@ -4,21 +4,20 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
+  useState,
 } from "react";
 import { Message } from "@/app/app/types";
-import type { ComposedMessage } from "@/lib/chat/types";
+import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
-import HumanMessage from "@/app/app/message/HumanMessage";
-import AgentResultsDivider from "@/app/app/message/AgentResultsDivider";
-import { ErrorBanner } from "@/app/app/message/Resubmit";
+import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
+import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
 import { MinimalAgent } from "@/lib/agents/types";
 import { LlmDescriptor, LlmManager } from "@/lib/hooks";
-import AgentMessage from "@/app/app/message/messageComponents/AgentMessage";
-import MultiModelResponseView from "@/app/app/message/MultiModelResponseView";
-import { MultiModelResponse } from "@/app/app/message/types";
-import { getMultiModelResponses } from "@/app/app/message/multiModel";
+import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
+import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelResponseView";
+import { MultiModelResponse } from "@/lib/timeline/chat/message/types";
+import { getMultiModelResponses } from "@/lib/timeline/chat/message/multiModel";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import {
@@ -59,10 +58,19 @@ const PINNED_ROWS = 2;
  */
 const SAVED_ROW_NEIGHBORS = 4;
 
+// Stable fallbacks to avoid changing prop identities on each render
+const EMPTY_DOCS: OnyxDocument[] = [];
+const EMPTY_CHILDREN_IDS: number[] = [];
+
+// The scroll root comes from context, which the compiler treats as frozen.
+function setScrollTop(root: HTMLElement, top: number) {
+  root.scrollTop = top;
+}
+
 export interface ChatUIProps {
   activeAgent: MinimalAgent;
   llmManager: LlmManager;
-  setPresentingDocument: (doc: MinimalOnyxDocument | null) => void;
+  setPresentingDocument: (doc: MinimalOnyxDocument) => void;
   onMessageSelection: (nodeId: number) => void;
   stopGenerating: () => void;
 
@@ -81,23 +89,21 @@ export interface ChatUIProps {
     }
   ) => Promise<void>;
   deepResearchEnabled: boolean;
-  currentMessageFiles: any[];
 
   onResubmit: () => void;
+
+  /** Starts an edit of a sent question in the composer. Stable identity. */
+  onEditMessage?: (edit: MessageEdit) => void;
 
   /** Node ID of the latest user message, the scroll anchor. Its row stays
    *  mounted. */
   anchorNodeId?: number;
 
-  /** Currently selected models for multi-model comparison. */
-  selectedModels?: SelectedModel[];
-
   /**
-   * When on, the chat is in full-width mode: messages use its padding layout.
-   * Their width comes from the page's `--app-chat-column-width`, not from
-   * this prop.
+   * When on, the chat uses the wide width's padding layout. The width itself
+   * comes from the page's `--app-chat-column-width`, not from this prop.
    */
-  fullWidthChat?: boolean;
+  wideChat?: boolean;
 }
 
 const ChatUI = React.memo(
@@ -109,11 +115,10 @@ const ChatUI = React.memo(
     stopGenerating,
     onSubmit,
     deepResearchEnabled,
-    currentMessageFiles,
     onResubmit,
     anchorNodeId,
-    selectedModels,
-    fullWidthChat,
+    wideChat,
+    onEditMessage,
   }: ChatUIProps) => {
     // Get messages and error state from store
     const messages = useCurrentMessageHistory();
@@ -121,23 +126,20 @@ const ChatUI = React.memo(
     const error = useUncaughtError();
     const loadError = useLoadingError();
     const chatState = useCurrentChatState();
-    // Stable fallbacks to avoid changing prop identities on each render
-    const emptyDocs = useMemo<OnyxDocument[]>(() => [], []);
-    const emptyChildrenIds = useMemo<number[]>(() => [], []);
     const hasOlderMessages = useHasOlderMessages();
     const scrollContainer = useOptionalScrollContainer();
     const scrollContainerRef = scrollContainer?.scrollContainerRef;
     // Kept per chat, so a chat opened again lays out its windowed rows at
     // their real heights and its saved position lands exactly. This component
     // remounts per chat, so the first render's chat is the one shown.
-    const fallbackRowHeights = useRef(new Map<string, number>()).current;
+    const [fallbackRowHeights] = useState(() => new Map<string, number>());
     const scrollMemory = scrollContainer?.sessionId
       ? getChatScrollMemory(scrollContainer.sessionId)
       : null;
     const rowHeightCache = scrollMemory?.rowHeights ?? fallbackRowHeights;
     // The rows around a saved position mount on the first render, so a chat
     // opened there paints no blank placeholders.
-    const savedRowRef = useRef(
+    const [savedRow] = useState(() =>
       scrollMemory?.position?.kind === "row" ? scrollMemory.position : null
     );
 
@@ -175,7 +177,7 @@ const ChatUI = React.memo(
           // A no-op where the browser's anchoring already moved it.
           const target =
             lastScrollTopRef.current + previousRow.offsetTop - previous.top;
-          if (Math.abs(root.scrollTop - target) > 1) root.scrollTop = target;
+          if (Math.abs(root.scrollTop - target) > 1) setScrollTop(root, target);
         }
       }
 
@@ -189,23 +191,18 @@ const ChatUI = React.memo(
     const msgWidth = CHAT_COLUMN_WIDTH;
 
     // Lookup: model identifier → provider slug (for icon resolution).
-    const modelProviderLookup = useMemo(
-      () => buildModelProviderLookup(llmManager.llmProviders),
-      [llmManager.llmProviders]
+    const modelProviderLookup = buildModelProviderLookup(
+      llmManager.llmProviders
     );
 
     // Use refs to keep callbacks stable while always using latest values
     const onSubmitRef = useRef(onSubmit);
     const deepResearchEnabledRef = useRef(deepResearchEnabled);
-    const currentMessageFilesRef = useRef(currentMessageFiles);
-    const selectedModelsRef = useRef(selectedModels);
 
     useEffect(() => {
       onSubmitRef.current = onSubmit;
       deepResearchEnabledRef.current = deepResearchEnabled;
-      currentMessageFilesRef.current = currentMessageFiles;
-      selectedModelsRef.current = selectedModels;
-    }, [onSubmit, deepResearchEnabled, currentMessageFiles, selectedModels]);
+    }, [onSubmit, deepResearchEnabled]);
 
     const createRegenerator = useCallback(
       (regenerationRequest: { messageId: number; parentMessage: Message }) => {
@@ -213,7 +210,7 @@ const ChatUI = React.memo(
           return await onSubmitRef.current({
             message: regenerationRequest.parentMessage.message,
             mentions: regenerationRequest.parentMessage.mentions ?? [],
-            currentMessageFiles: currentMessageFilesRef.current,
+            currentMessageFiles: [],
             deepResearch: deepResearchEnabledRef.current,
             modelOverride,
             messageIdToResend: regenerationRequest.parentMessage.messageId,
@@ -224,37 +221,16 @@ const ChatUI = React.memo(
       []
     );
 
-    const handleEditWithMessageId = useCallback(
-      (edited: ComposedMessage, msgId: number) => {
-        const models = selectedModelsRef.current;
-        onSubmitRef.current({
-          ...edited,
-          messageIdToResend: msgId,
-          currentMessageFiles: [],
-          deepResearch: deepResearchEnabledRef.current,
-          selectedModels: models && models.length >= 2 ? models : undefined,
-        });
-      },
-      []
-    );
-
     // Group a user message's sibling assistant responses into multi-model
-    // panels. Memoized on the tree + provider lookup so identity is stable
-    // across renders. The grouping itself lives in the shared util so the
+    // panels. The grouping itself lives in the shared util so the
     // read-only shared view can reuse it.
-    const getMultiModelResponsesForMessage = useCallback(
-      (userMessage: Message): MultiModelResponse[] | null =>
-        messageTree
-          ? getMultiModelResponses(
-              userMessage,
-              messageTree,
-              modelProviderLookup
-            )
-          : null,
-      [messageTree, modelProviderLookup]
-    );
+    const getMultiModelResponsesForMessage = (
+      userMessage: Message
+    ): MultiModelResponse[] | null =>
+      messageTree
+        ? getMultiModelResponses(userMessage, messageTree, modelProviderLookup)
+        : null;
 
-    const savedRow = savedRowRef.current;
     const savedRowIndex = savedRow
       ? messages.findIndex(
           (message) => messageRowId(message) === savedRow.rowId
@@ -288,6 +264,10 @@ const ChatUI = React.memo(
         savedRowMountEnd += 1;
       }
     }
+
+    // The latest answer shows its actions without hover: the last row, or
+    // every response of a multi-model turn after the last question.
+    const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
 
     const renderRow = (message: Message, i: number) => {
       const messageReactComponentKey = messageRowId(message);
@@ -325,12 +305,14 @@ const ChatUI = React.memo(
                 stopGenerating={stopGenerating}
                 content={message.message}
                 files={message.files}
+                setPresentingDocument={setPresentingDocument}
                 mentions={message.mentions}
+                timeSent={message.timeSent}
                 messageId={message.messageId}
                 nodeId={message.nodeId}
-                onEdit={handleEditWithMessageId}
+                onEdit={chatState === "input" ? onEditMessage : undefined}
                 otherMessagesCanSwitchTo={
-                  parentMessage?.childrenNodeIds ?? emptyChildrenIds
+                  parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
                 }
                 onMessageSelection={onMessageSelection}
               />
@@ -342,7 +324,7 @@ const ChatUI = React.memo(
                 responses={multiModelResponses}
                 chatState={{
                   agent: activeAgent,
-                  docs: emptyDocs,
+                  docs: EMPTY_DOCS,
                   citations: undefined,
                   setPresentingDocument,
                   overriddenModel: llmManager.currentLlm?.modelName,
@@ -351,29 +333,34 @@ const ChatUI = React.memo(
                 onRegenerate={createRegenerator}
                 parentMessage={message}
                 otherMessagesCanSwitchTo={
-                  parentMessage?.childrenNodeIds ?? emptyChildrenIds
+                  parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
                 }
                 onMessageSelection={onMessageSelection}
                 selectionDisabled={chatState !== "input"}
+                alwaysShowFooter={i === latestUserIndex}
               />
             )}
           </WindowedRow>
         );
       } else if (message.type === "agent_results") {
+        // The follow-up continues the turn, as T3 Code shows it: the hidden
+        // question takes no room, but keeps its row for the scroll anchor.
         return (
           <WindowedRow
             id={messageReactComponentKey}
             key={messageReactComponentKey}
-            className={cn("w-full self-center", msgWidth)}
+            className={cn("w-full self-center -mt-12", msgWidth)}
             pinned={pinned}
             initiallyMounted={initiallyMounted}
             heightCache={rowHeightCache}
           >
-            <AgentResultsDivider />
+            <div data-agent-results aria-hidden />
           </WindowedRow>
         );
       } else if (message.type === "assistant" || message.type === "error") {
         const previousMessage = i !== 0 ? messages[i - 1] : null;
+        // A turn's actions show once, under its last answer
+        const continued = messages[i + 1]?.type === "agent_results";
 
         // Skip assistant messages already rendered in MultiModelResponseView
         if (
@@ -385,7 +372,7 @@ const ChatUI = React.memo(
 
         const chatStateData = {
           agent: activeAgent,
-          docs: message.documents ?? emptyDocs,
+          docs: message.documents ?? EMPTY_DOCS,
           citations: message.citations,
           setPresentingDocument,
           overriddenModel: llmManager.currentLlm?.modelName,
@@ -396,7 +383,12 @@ const ChatUI = React.memo(
           <WindowedRow
             id={messageReactComponentKey}
             key={messageReactComponentKey}
-            className={cn("w-full self-center", msgWidth)}
+            className={cn(
+              "w-full self-center",
+              // The rest of the same turn
+              previousMessage?.type === "agent_results" && "-mt-8",
+              msgWidth
+            )}
             pinned={pinned}
             initiallyMounted={initiallyMounted}
             heightCache={rowHeightCache}
@@ -412,13 +404,15 @@ const ChatUI = React.memo(
                 currentFeedback={message.currentFeedback}
                 llmManager={llmManager}
                 otherMessagesCanSwitchTo={
-                  parentMessage?.childrenNodeIds ?? emptyChildrenIds
+                  parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
                 }
                 onMessageSelection={onMessageSelection}
                 onRegenerate={createRegenerator}
                 parentMessage={previousMessage}
                 processingDurationSeconds={message.processingDurationSeconds}
-                hideFooter={message.type === "error"}
+                timeSent={message.timeSent}
+                hideFooter={message.type === "error" || continued}
+                alwaysShowFooter={i === messages.length - 1}
                 disableTTS={message.type === "error"}
               />
             )}
@@ -482,7 +476,7 @@ const ChatUI = React.memo(
         <div
           className={cn(
             "flex flex-col w-full h-full pt-4 pb-8 gap-12",
-            !fullWidthChat && "md:pe-1"
+            !wideChat && "md:pe-1"
           )}
         >
           {hasOlderMessages && <OlderMessagesLoader className={msgWidth} />}
@@ -496,7 +490,10 @@ const ChatUI = React.memo(
                 justifyContent="start"
                 height="fit"
                 gap={12}
-                className={cn(latest && "min-h-[calc(100cqh-3rem)]")}
+                className={cn(
+                  latest &&
+                    "min-h-[calc(100cqh-3rem-var(--app-composer-height,0px))]"
+                )}
               >
                 {messages
                   .slice(turn.start, turn.end)
@@ -512,14 +509,14 @@ const ChatUI = React.memo(
                       className={cn(
                         "w-full self-center",
                         msgWidth,
-                        !fullWidthChat && "px-3"
+                        !wideChat && "px-3"
                       )}
                     />
                     <ToolQuestionsRegion
                       className={cn(
                         "w-full self-center",
                         msgWidth,
-                        !fullWidthChat && "px-3"
+                        !wideChat && "px-3"
                       )}
                     />
                     {errorBanner}

@@ -85,6 +85,8 @@ A picker on a type-in:
 
 Left to itself the list sizes from its anchor: the anchor's width plus 6px on each side so the rows line up under the anchor's content, floored at `--block-width-dropdown-min` (17.5rem). `width` fixes it instead, on the Tailwind scale, to a `--block-width-contextual-menu-*` step from `sizes.css` that includes the 6px reach; `align` picks which anchor edge it lines up with, and it reaches 6px past that edge.
 
+The list portals to the body. Inside a `Modal.Content` it portals into the dialog instead, so it stays inside the dialog's focus trap.
+
 | Prop            | Type                                                   | Default    | Description                                                                                                                                            |
 | --------------- | ------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `open`          | `boolean`                                              | —          | Controlled open state. Uncontrolled when left out.                                                                                                     |
@@ -92,7 +94,6 @@ Left to itself the list sizes from its anchor: the anchor's width plus 6px on ea
 | `disabled`      | `boolean`                                              | `false`    | Never opens; disabling an open one closes it                                                                                                           |
 | `id`            | `string`                                               | auto       | Prefix for the list's and the rows' element ids, so a field can tie into it                                                                            |
 | `virtualAnchor` | `{ getBoundingClientRect, contextElement? }`           | —          | A rectangle to position against instead of an element, like a text caret                                                                               |
-| `container`     | `HTMLElement \| null`                                  | body       | Where the list portals to, for a dropdown inside a modal                                                                                               |
 | `tabKey`        | `"walk" \| "leave"`                                    | by trigger | What Tab does while open: walk the rows, or close and move on. Default: walk for a type-in, leave otherwise                                            |
 | `width`         | `30 \| 40 \| 50 \| 60 \| 70 \| 80 \| 90 \| 120 \| 160` | —          | A fixed width on the Tailwind scale, the contextual-menu steps (30 is 7.5rem, 160 is 40rem), punch-out included; left out, the list matches its anchor |
 | `align`         | `"start" \| "end"`                                     | `"start"`  | The anchor edge the list lines up with                                                                                                                 |

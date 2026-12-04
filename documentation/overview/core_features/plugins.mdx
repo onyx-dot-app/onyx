@@ -1,6 +1,6 @@
 ---
 title: "Plugins"
-description: "Use MCP servers, OpenAPI plugins, and Craft Apps to work with live data and take actions"
+description: "Use MCP servers, OpenAPI plugins, and Apps to work with live data and take actions"
 icon: "plug"
 ---
 
@@ -14,7 +14,7 @@ Each integration has its own access: your admin makes it available to everyone, 
 You turn each integration on, and you connect your account to each integration that needs it.
 
 <Note>
-  MCP servers, OpenAPI apps and Craft Apps are integrations. Find them in **Customize → Integrations** in the sidebar,
+  MCP servers, OpenAPI apps and Apps are integrations. Find them in **Customize → Integrations** in the sidebar,
   and in Chat under **Actions → Integrations**.
 </Note>
 
@@ -22,11 +22,9 @@ You turn each integration on, and you connect your account to each integration t
 
 | Type | What it does | Where you can use it |
 | --- | --- | --- |
-| **MCP** | Connects to a [Model Context Protocol](https://modelcontextprotocol.io/) server, such as Linear, Notion, or Atlassian | Chat, custom agents, and Craft |
-| **OpenAPI** | Calls a REST API that your admin describes with an OpenAPI schema | Chat and custom agents |
-| **Craft App** | Lets Craft act as you in Slack, Gmail, Google Calendar, Google Drive, Notion, Linear, GitHub, HubSpot, or Zendesk | Craft only |
-
-For Craft Apps, see [Craft Apps](/overview/core_features/craft_apps).
+| **MCP** | Connects to a [Model Context Protocol](https://modelcontextprotocol.io/) server, such as Linear, Notion, or Atlassian | Chat, custom agents and Scheduled Tasks |
+| **OpenAPI** | Calls a REST API that your admin describes with an OpenAPI schema | Chat, custom agents and Scheduled Tasks |
+| **App** | Lets the agent act as you in Slack, Gmail, Google Calendar, Google Drive, Notion, Linear, GitHub, HubSpot, or Zendesk | Chat, custom agents and Scheduled Tasks |
 
 ### Integrations and Onyx knowledge
 
@@ -40,12 +38,29 @@ Integrations and [connectors](/overview/core_features/connectors) give agents di
 
 ## Find a plugin
 
-Select **Customize** in the Chat sidebar or the Craft sidebar. Customize has three tabs: **Skills**,
+Select **Customize** in the rail, the thin column at the far left. The Customize sidebar has three pages: **Skills**,
 **Integrations** and **Plugins**. It opens on **Skills**. A plugin packages skills that you turn on together.
 Each skill that you add comes in its own plugin. You can also [upload a plugin](#upload-a-plugin)
 from Claude Code or Codex, or [add a marketplace](#add-a-marketplace) from GitHub.
 A plugin can name the integrations that it needs, but it does not hold them.
-Integrations are on the **Integrations** tab. The **Plugins** tab shows each plugin that you can use, in these groups:
+Integrations are on the **Integrations** page.
+
+Each Customize page is a catalog of the items that you can install and did not install yet:
+
+- The pills under the title filter the catalog by source. **All** shows every source.
+  **Shared with you** comes next.
+  It holds the items that your organization published and the items that other people shared with you.
+  Each marketplace and each other source has its own pill after it.
+- On **All**, each source is a section with up to 9 items. Click the title of a section to see all its items.
+- Each item is a card with an icon, a name and a description. Click the card to open the item on its own page.
+  Click **+** on a plugin or a skill to install it. On an integration, **+** opens the integration.
+
+The sidebar lists the first 10 items that you installed from the open page. Click an item to open it.
+If you installed more, click **View all** at the end of the list. It opens the **Installed (N)** view,
+which shows all your installed items as cards, in groups. Use the search box and the filter to find one.
+An item opens on its own page. The path at the top, for example **Plugins > GitHub**, takes you back.
+
+The installed plugins are in these groups:
 
 | Group | Plugins |
 | --- | --- |
@@ -54,47 +69,49 @@ Integrations are on the **Integrations** tab. The **Plugins** tab shows each plu
 | **From your organization** | The plugins that your admin published for the organization |
 | **Shared with you** | The plugins that other people added and shared with you |
 
-Each row shows how many skills the plugin holds.
-The row of a plugin that needs integrations shows how many of them you can use,
-for example **3 of 5 integrations available**. Search by name,
-or use the filter to show only the plugins that are on or off.
-A plugin can be off because a plugin that is on has the same skill name. Its row then names that plugin.
+A plugin that holds only a `SKILL.md` at its root is not on this page. It is on the **Skills** page.
+Open a plugin that needs integrations to see how many of them you can use,
+for example **3 of 5 integrations available** on its **Overview** tab. Use the search box to find a plugin by name.
+Click **Manage marketplaces** (**Marketplaces** at the right end of the source pills) to see, sync,
+add or uninstall your marketplaces.
+An admin also has a settings button next to **Add** that opens **Admin Panel → Plugins**.
+Each skill of a plugin has the name `plugin:skill`, for example `review-kit:review`.
+When two plugins that you have on have the same name, each skill also gets its source in front,
+for example `acme-tools:review-kit:review`. If a plugin shows **Not loaded**, another plugin uses the same skill names.
+Its card names that plugin and its source.
 
-Admins see only the plugins that they can use here. The private plugins of other users are on the admin **Skills** page.
+Admins see only the plugins that they can use here. The private plugins of other users are on **Admin Panel → Plugins**.
 
-The **Skills** tab lists each skill, and the **Integrations** tab lists each integration with its state.
+The **Skills** page lists each skill, and the **Integrations** page lists each integration with its state.
 
-<img className="rounded-image" src="/assets/overview/core_features/plugins/member_plugins_directory.webp" alt="The Plugins tab of Customize, with an uploaded plugin that shows 3 of 5 integrations available and skills in the Created by you group"/>
+<img className="rounded-image" src="/assets/overview/core_features/plugins/member_plugins_directory.webp" alt="The Plugins page of Customize, with two uploaded plugins in the Created by you group, one of which shows 0 of 3 integrations available"/>
 
-Click a plugin to open it. A plugin that holds only one skill opens that skill. The plugin page has these tabs.
-A tab with nothing to show does not appear.
+Click a plugin to open it. The plugin page has these tabs. A tab with nothing to show does not appear.
 
 | Tab | What it shows |
 | --- | --- |
-| **Overview** | Whether the plugin is on and why, the description, the group, the owner, and for an uploaded plugin the version in `plugin.json`, the author, the license and the parts that Onyx does not use |
-| **Skills** | The skills of the plugin. Click **Read** to read the instructions of a skill. |
-| **Integrations** | The integrations that an uploaded plugin needs, each with your state and one action. The count in the tab counts only the integrations that Onyx supports. |
-| **Versions** | The versions of a plugin that you own or can edit, with the version in `plugin.json`. Click a version to see its skills and integrations. |
+| **Overview** | The group, the owner, and for an uploaded plugin the version in `plugin.json`, the author, the license and the parts that Onyx does not use. For a plugin from a marketplace, the marketplace replaces the group. |
+| **Skills** | The skills of the plugin. Click a skill to read its instructions. The path at the top, for example **Plugins > eng-onboarding > first-week-plan**, takes you back to the plugin. |
+| **Integrations** | The integrations that an uploaded plugin needs, each with your state and one action. The count in the tab counts each integration, also one that Onyx does not support. |
+| **Versions** | The versions of a plugin that you own or can edit, with the version in `plugin.json`, the author and the date. **Restore** copies an older version into a new version. |
 
 If you own or can edit the plugin, the page header has **Share** and a **...** menu with **Upload New Version**.
 If you can delete the plugin, the menu also has **Delete Plugin**. You can delete a plugin that you added,
-until it is published. Only an admin can delete a published plugin.
-
-A plugin from a marketplace shows **Synced from *owner/repo*** below its title.
+until it is published. Only a user with the organization-wide `manage:plugins` permission can delete a published plugin.
 
 ## Upload a plugin
 
 You can upload a Claude Code or Codex plugin. Onyx uses two parts of the plugin:
 
-- the skills in `skills/<name>/SKILL.md`,
+- the skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
 - the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`.
 
 Onyx does not use commands, agents, hooks, LSP servers, output styles, executables (`bin/`), themes or monitors.
 The upload shows these parts under **Not used in Onyx**. A plugin with no skill and no MCP server is refused.
 
 <Steps>
-  <Step title="Open the upload dialog">
-    Select **Customize → Plugins**, then click **Add → Upload plugin**.
+  <Step title="Open the upload form">
+    Select **Customize → Plugins**, then click **Add → Upload plugin**. The form opens on its own page.
   </Step>
 
   <Step title="Choose the plugin">
@@ -105,7 +122,7 @@ The upload shows these parts under **Not used in Onyx**. A plugin with no skill 
 
   <Step title="Check the preview">
     Onyx shows the name, the version, the skills, each integration that the plugin needs with your state,
-    the parts that Onyx does not use, and the warnings. If the zip is not valid, the dialog shows the reason.
+    the parts that Onyx does not use, and the warnings. If the zip is not valid, the form shows the reason.
   </Step>
 
   <Step title="Save">
@@ -113,8 +130,8 @@ The upload shows these parts under **Not used in Onyx**. A plugin with no skill 
   </Step>
 </Steps>
 
-A zip that holds a `SKILL.md` and no `plugin.json` is a skill. The dialog shows **This upload is a skill**.
-Click **Continue** to add it with the skill flow. See [Craft Skills](/overview/core_features/craft_skills).
+A zip that holds a `SKILL.md` and no `plugin.json` is a skill. The form shows **This upload is a skill**.
+Click **Continue** to add it with the skill flow. See [Skills](/overview/core_features/skills).
 
 ### Upload a new version
 
@@ -123,21 +140,24 @@ The name in `plugin.json` decides where the upload goes. The preview shows the r
 | Preview | Result |
 | --- | --- |
 | **Updates *name* to Onyx version *n*** | You own or can edit a plugin with the same name. The upload becomes its next version. Onyx numbers versions 1, 2, 3. The badge **plugin.json *x.y.z*** is the version that the plugin itself gives. |
-| **New plugin: *name*** | No plugin that you own or can edit has this name. Onyx adds a new plugin to your uploads and turns it on, unless another skill that is on has the name of one of its skills. |
+| **New plugin: *name*** | No plugin that you own or can edit has this name. Onyx adds a new plugin to your uploads and turns it on. |
 
 To add a version from the plugin page, click **...** → **Upload New Version**.
-An upload with the same files as the current version adds no version, and Onyx says **No changes**.
+An upload with the same files and skills as the current version adds no version, and Onyx says **No changes**.
 If two uploads of a new plugin run at the same time, the second one becomes a version of the first.
 
 To keep the plugin that has this name as it is, select **Save as a New Plugin**.
-Onyx then saves the upload as a new plugin with the next free name, for example `eng-toolkit-2`.
+If you already have a plugin with this name,
+Onyx asks for a different name and does not save until you enter a free name.
 A new version does not change whether the plugin is on.
 
 ### Integrations that a plugin needs
 
 A plugin never gives access to an integration. Each integration owns its access.
 Onyx matches each MCP server of the plugin to an integration by its URL. The scheme and the host are not case sensitive,
-and a trailing slash or a default port does not change the match.
+and a trailing slash, a default port, or a `client` parameter in the query does not change the match.
+Other query parameters must be the same. For example,
+`https://mcp.context7.com/mcp?client=claude-code-plugin` matches an integration with `https://mcp.context7.com/mcp`.
 The plugin works without the integrations that you cannot use.
 
 The **Integrations** tab of the plugin page shows one state and one action for each integration:
@@ -145,37 +165,34 @@ The **Integrations** tab of the plugin page shows one state and one action for e
 | State | What you see |
 | --- | --- |
 | **On** | Nothing to do. The agent can use the integration. |
-| **Off** | **Turn on** turns the integration on for you, everywhere. |
+| **Off** | **Turn on** turns the integration on for you in default Chat. A scheduled task needs it turned on separately. See [Scheduled Tasks](/overview/core_features/scheduled_tasks). |
 | **Not signed in** | **Connect** opens the sign-in of the integration. |
 | **No access** | **Ask an admin**. The integration is not shared with you. |
 | **Turned off** | **Turned off by your admin**. |
-| **Not added** | No integration has this URL. If you can add integrations, **Add integration** opens the **Add an Integration** page with the name and the URL filled in. For an admin, the page is the admin page and the owner is the organization. After you click **Add**, Onyx opens the plugin again. Other users see **Ask an admin**. |
-| **More than one match** | More than one integration has this URL, so Onyx cannot choose. Ask an admin. |
+| **Not added** | No integration has this URL. If you can add integrations, **Add integration** opens the **Add an Integration** page with the name and the URL filled in. For an admin, the page is the admin page and the owner is the organization. After you click **Add**, Onyx opens the plugin again. If you manage an integration for the same service, the page offers it instead: for the GitHub MCP server of a plugin, click **Use GitHub** to link the URL to the GitHub app. Other users see **Ask an admin**. |
 | **Not supported** | **Not supported in Onyx**. The server runs a local command, has no type, has a `${...}` variable in its URL, or has a user name or password in its URL. |
+
+A link applies to all plugins with that server URL, for all users of the integration. To remove a link,
+an admin opens the integration in **Admin Panel → Integrations** and clicks **x** next to the URL under **Linked plugin
+servers**.
 
 When you turn a plugin on, or save a new plugin, Onyx also turns on each needed integration that you can already use.
 Onyx does not sign you in. If an integration that the plugin needs is still not on,
 a dialog lists the integrations with their states and actions.
 
-### Turn a plugin on or off
+### Install or uninstall a plugin
 
-The plugin page has the **Use this plugin** switch in its header. The **Overview** tab shows whether the plugin is on.
-In the **Plugins** tab, a plugin that is off shows **Turn on**, and the row menu has **Turn on** or **Turn off**.
-The default agent uses only the plugins that you turn on.
+Click **+** on a plugin card to install the plugin. To open a plugin, click its card, or click it in the sidebar.
+The plugin page has **Install** or **Uninstall** in its header.
+The default agent uses only the plugins that you install.
 
-| Install setting | The switch |
+| Install setting | What you see |
 | --- | --- |
-| **Required** | Always on. You cannot turn it off. |
-| **Installed** | On until you turn it off. |
-| **Available** | Off until you turn it on. |
+| **Required** | **Required**. The plugin is always installed, and you cannot uninstall it. |
+| **Installed** | Installed until you uninstall it. |
+| **Available** | Not installed until you install it. |
 
 An admin sets the install setting of each plugin in the Organization library.
-
-Only one plugin that is on can have a given skill name.
-If you turn on a plugin with a skill name that another plugin uses, a dialog names the plugin that turns off.
-A published plugin keeps its skill name before your own plugins.
-So when an admin publishes a plugin with the name of a skill in your plugin, your plugin turns off,
-and its row and its page name the plugin that holds the skill name.
 
 ## Add a marketplace
 
@@ -183,8 +200,8 @@ A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` fi
 Each entry of the file becomes one plugin. A sync gets the changes from GitHub.
 
 <Steps>
-  <Step title="Open the dialog">
-    Select **Customize → Plugins**, then click **Add → Add marketplace**.
+  <Step title="Open the form">
+    Select **Customize → Plugins**, then click **Add → Add marketplace**. The form opens on its own page.
   </Step>
 
   <Step title="Add from a repository">
@@ -196,34 +213,44 @@ Each entry of the file becomes one plugin. A sync gets the changes from GitHub.
 
   <Step title="Confirm the source and the plugins">
     Onyx shows the source that it read: the repository, the folder, the branch, tag or commit, and the commit. Below it,
-    Onyx shows each entry with its name, description, version and state. For each entry that Onyx can add,
+    Onyx shows each entry with its name, and with its description and version when Onyx has them.
+    An entry that Onyx cannot add also shows a state. For each entry that Onyx can add,
     **Will install** lists its skills and the integrations that it needs. If Onyx cannot read the marketplace,
-    the dialog shows the reason. Click **Back** to change the source.
+    the form shows the reason. Click **Back** to change the source.
   </Step>
 
   <Step title="Add the marketplace">
-    Click **Add marketplace**. Onyx adds the marketplace and starts the first sync.
-    The plugins show on the **Plugins** tab when the sync is done.
+    Click **Add marketplace**. Onyx adds the marketplace, starts the first sync and opens the marketplace page.
+    The plugins show on the **Plugins** page when the sync is done.
   </Step>
 </Steps>
 
-Each entry has one state:
+An entry that Onyx can add shows no state. An entry that Onyx cannot add has one of these states:
 
 | State | What it means |
 | --- | --- |
-| **Ready** | Onyx adds the entry as a plugin. |
 | **Cannot install** | Onyx cannot add the entry, for example because its folder is missing or its plugin is not valid. The entry shows the reason. |
-| **Not supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only commands, agents or hooks. The entry says why. |
+| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run yet, such as commands, agents, hooks or LSP servers. The entry says why. |
 
-The confirm step counts the entries in each state and shows the ready entries first.
+The confirm step also lists entries that it did not build, without a state: entries from another GitHub repository, and,
+in a very large marketplace, the entries past what the confirm step builds.
+It shows what `marketplace.json` says about them. The sync reads them.
+
+The confirm step counts the plugins in the marketplace and shows them first.
 Click **Show N entries that Onyx cannot use** to see the others. If you already added the marketplace,
 or your organization already gets it, the confirm step says so and you cannot add it again.
 
 An entry can point to a folder of the same repository, or to another repository on github.com.
 Onyx reads the same plugin parts as for an [upload](#upload-a-plugin).
-A marketplace that syncs without a GitHub connection reads at most 20 other repositories. With a GitHub connection,
-it reads at most 200. Entries past the limit show **Cannot install**,
-and one note above the entries says how to raise the limit.
+Onyx follows symbolic links as a checkout of the repository does,
+if they point to a file or folder in the same repository. A plugin that keeps a link that Onyx cannot follow,
+or a file name that is not UTF-8 text, is blocked and shows the reason.
+One sync adds new or changed plugins up to the skill size limit of one user, and stops reading after a time limit.
+When a limit stops a sync after it read at least one plugin, Onyx starts the next sync on its own.
+If the marketplace has no new commit, the next sync reads only the plugins that the earlier syncs did not read.
+A new commit starts the next sync again from the first plugin. The marketplace shows **Syncing** while these syncs run.
+A plugin that is still not added shows the reason. **Sync now** reads every plugin of the marketplace again.
+If a sync fails, the marketplace shows the error, and the next sync starts when you click **Sync now**.
 
 Without a GitHub connection, GitHub also limits how often Onyx can read it. When GitHub refuses a read,
 Onyx shows when the limit resets. Connect GitHub to raise the limit.
@@ -245,13 +272,14 @@ An admin can change the setting of one plugin later.
 
 ### Manage your marketplaces
 
-Select **Customize → Plugins**, then click **Add → Manage marketplaces**.
-The page lists each marketplace with its source, its plugins and its sync:
+Select **Customize → Plugins**, then click **Manage marketplaces**,
+**Marketplaces** at the right end of the source pills. The button shows when you have a marketplace.
+The **Marketplaces** page lists each marketplace with its source, its plugins and its sync:
 
 | Column | What it shows |
 | --- | --- |
 | **Marketplace** | The name, the source as `owner/repo`, with the folder and `@ref` when you set them, and **Personal** or **Company** |
-| **Sync** | **Syncing**, **Synced**, **Sync failed** or **Not synced**, with the time of the last sync or the reason of the failure |
+| **Sync** | **Syncing**, **Synced**, **Sync failed** or **Not synced**, with the time of the last sync. A failed marketplace that you cannot manage also shows the reason of the failure |
 | **Items** | The number of plugins |
 
 Click a row to see the source, the GitHub login, the last commit and each entry with its state.
@@ -262,7 +290,7 @@ The **...** menu of a row has these actions:
 | **Sync now** | Reads the repository again and applies the changes. It is off while a sync runs. |
 | **Default Access** | Changes the install setting of the plugins of a company marketplace. |
 | **Replace login** | Makes you the login. Onyx reads the repository with your GitHub connection, or without one for a public repository. Use it when the login is gone. If you have not connected GitHub, Onyx warns you that it can read only a public repository. |
-| **Remove** | Deletes the marketplace and its plugins. The dialog names each plugin that it deletes before you confirm. |
+| **Uninstall** | Uninstalls the marketplace and its plugins. The dialog names each plugin that it uninstalls before you confirm. |
 
 Onyx syncs a marketplace only when you add it, when you click **Sync now**, and after you replace the login.
 One sync of a marketplace runs at a time. A sync applies these changes:
@@ -272,75 +300,84 @@ One sync of a marketplace runs at a time. A sync applies these changes:
 - An entry that is gone deletes its plugin, with its shares and settings.
 - A blocked or not supported entry keeps its plugin and its versions.
 
-If a sync fails, the page shows the reason above the list. The plugins stay as they are. Fix the cause,
-then click **Sync now**.
+If a sync of a marketplace that you manage fails, the page shows the reason above the list.
+The plugins stay as they are. Fix the cause, then click **Sync now**.
 
 ### Plugins from a marketplace
 
 The content of a plugin from a marketplace comes only from GitHub. To change a skill, change it in the repository,
 then sync the marketplace. Onyx refuses to edit, upload a version of, restore, publish or delete the plugin.
 The **Versions** tab shows **This plugin syncs from GitHub,
-so you change it in GitHub.** The **Overview** tab names the marketplace and links to **Marketplaces**.
+so you change it in GitHub.** The **Overview** tab names the marketplace. The path at the top,
+for example **Plugins > my-marketplace > github**, links to the marketplace page.
 You can still turn the plugin on or off. You can share a plugin of a company marketplace and change its install setting.
 A plugin of a personal marketplace is only for you: you cannot share it or change its install setting.
 Remove the marketplace to delete its plugins.
 
-## Turn an integration on or off
+## Install an integration
 
-Select **Customize → Integrations**. Each row shows one state:
+Select **Customize → Integrations**. The page is the catalog of the integrations that you can install.
+The sidebar lists your first 10 installed integrations under **Installed**.
+Click **View all** at the end of that list to see them all, with the search box and a filter by type: **MCP**, **API**,
+**GraphQL** or **App**. Each integration is installed or not installed:
 
-| State | What you see |
+| State | What it means |
 | --- | --- |
-| **On** | The switch is on. You can use the integration in Chat and in Craft. |
-| **Turn on** | The switch is off. Turn it on to use the integration. |
-| **Sign in** | The switch is on, and **Connect** shows. Connect your account to use the integration. |
-| **Turned off** | **Turned off by an admin.** Nobody can use the integration until an admin turns it on again. |
+| **Installed for you** | You installed it, or it is your own. You can use it in Chat. |
+| **Installed for your organization** | Your admin turned it on for everyone, and it needs no sign-in from you, or you signed in. |
+| **Not installed** | It is in the catalog. Click it, then click **Install**. |
 
-An integration that is on is on everywhere: in default Chat and in Craft.
-Your admin sets an install setting for each integration. A **Required** integration is always on,
-and its switch is locked. An **Installed** integration is on until you turn it off.
-An **Available** integration is off until you turn it on. A custom agent uses each integration that it links to,
-with the switch on or off, if you have access and are signed in.
+After an installed state, **Shared access** means that everyone uses one account of your organization.
+**Personal access** means that each person connects their own account. Required integrations show first.
 
-Click an integration to open its page, with the tabs **Overview** (the type, the sign-in, the owner, the state,
-and the **Use This Integration** switch), **Configuration** (your connection) and **Actions** (how each action runs).
+The catalog has these sources: **Shared with you** (the integrations of your organization and the ones shared with you),
+**Created by you**, and, if you can add integrations, **Onyx** (the apps built into Onyx).
+Click **+** on an Onyx app to open the **Add an Integration** page for that app.
+An integration that needs your own account and that you have not signed in to, or whose sign-in expired,
+is not installed, also when your admin turned it on for you. Integrations that an admin turned off,
+did not share with you, or has not finished setting up do not show.
 
-## Connect an integration
+Click an integration to open its page. The page shows its state, **Install** or **Uninstall**,
+the server URL under the name, the actions, the plugins that use it, and under **Advanced** the type,
+the sign-in and the owner. Click **Integrations** in the path at the top to go back.
 
-The **Configuration** tab of an integration page shows the status of your connection:
-
-| Status | What you see | Who fixes it |
-| --- | --- | --- |
-| **Connected** | A check mark | Nobody |
-| **Not connected** | **Connect** | You |
-| **Needs reconnect** | The reason, for example a change to the sign-in settings, and **Reconnect** | You |
-| **Not set up** | **Ask your admin** | An admin, or the owner of a personal integration |
-
-<img className="rounded-image" src="/assets/overview/core_features/plugins/member_plugin_mcp_detail.webp" alt="The Actions tab of the Weather API integration with one action set to Allow and one set to Ask with its Always allow switch"/>
-
-To connect:
-
-1. Click **Connect** or **Reconnect**.
-2. Do one of these steps:
-    - For an OAuth sign-in, sign in with the service in the new tab. The tab closes when the sign-in is done.
-      If your browser blocks the new tab, the sign-in continues in the same tab, then Onyx opens the integration again.
-    - For an API key, enter the values that the form asks for, then click **Connect**. Only you use these values.
+- **Install** turns the integration on. If it needs your own account, **Install** also signs you in.
+  For an OAuth sign-in, sign in with the service in the new tab. If your browser blocks the new tab,
+  the sign-in continues in the same tab. For an API key, enter the values that the form asks for.
+  If you cancel the sign-in, the integration stays not installed.
+- **Uninstall** turns the integration off and removes your own sign-in. To use it again, install it again.
 
 Sign in with the account that the agent should use. The agent acts as that account.
-An integration that is not connected gives the agent no actions until you connect it.
 
-### Always allow an action
+Your admin sets an install setting for each integration. You cannot uninstall a **Required** integration.
+To remove your own sign-in from a Required integration, click **...**, then **Disconnect**.
+A custom agent uses each integration that it links to, if you have access and are signed in.
+
+If you can add integrations, the settings button next to **Add** opens the admin **Integrations** page.
+
+<img className="rounded-image" src="/assets/overview/core_features/plugins/member_plugin_mcp_detail.webp" alt="The Actions section of the Support Desk integration, with Allow, Ask, and Blocked buttons on each action"/>
+
+### Choose how an action runs
 
 Your admin sets each action of an integration to **Allow**, **Ask**, or **Blocked**.
 An action set to **Ask** asks for your approval in chat.
-The **Actions** tab of the integration page lists each action with its setting. If your admin lets users save it,
-turn on **Always allow** for an action that asks, and it runs with no prompt. Some actions always ask,
-and their switch stays off with the reason. An action set to **Blocked** never runs.
+The **Actions** section of the integration page lists the read actions, then the write actions.
+Point to an action to see what it does. Each action has three buttons: **Allow** (a check), **Ask** (a question mark),
+and **Blocked** (a circle with a line). The selected button shows how the action runs for you.
 
-### Disconnect
+- Select **Blocked** to stop the action for you, or **Ask** to approve each use in chat.
+- If your admin lets users save it, select **Allow** on an action set to **Ask** and it runs with no prompt.
+  Some actions always ask, and you cannot allow them.
+- Select the admin's setting again to follow your admin. If your admin's setting is **Ask**, selecting **Ask**
+  keeps your own approval step, even if your admin later changes the action to **Allow**.
 
-Click **Disconnect** on an integration that you connected with your own account. Onyx deletes your connection.
-The integration stays available to you.
+The buttons next to the **Actions** title change each action at one time.
+The actions that your admin blocks are not in the list. A line under the list shows how many there are.
+
+### Remove your sign-in
+
+**Uninstall** removes your own sign-in. For a Required integration, or one that an admin turned off,
+click **...** on its page, then click **Disconnect**. Onyx deletes your connection.
 
 ## Add your own integration
 
@@ -350,7 +387,7 @@ Onyx makes a private integration. You are its owner. Only you can use it until y
 
 ### Share or publish your integration
 
-Click **...** on the row of a private integration that you own or manage, or on its page:
+Open a private integration that you own or manage, then click **...** on its page:
 
 - Click **Share** to give specific people access. On the Enterprise plan, you can also add groups.
   A share gives use of the integration only. If the integration uses one account for everybody,
@@ -375,12 +412,17 @@ For example: "Use DeepWiki to explain how the `onyx-dot-app/onyx` repository han
 If Chat shows **integrations need sign-in**, click it and connect the listed integrations.
 Until you connect an integration, the agent does not get its actions. You can continue chatting with other tools.
 
+If the agent needs an integration that is not connected, or whose sign-in stopped working,
+the answer waits and a card shows below it. Click **Connect** or **Reconnect** on the card and sign in.
+The answer then continues without a new message. Click **Not now** to let the answer continue without the integration.
+An integration that uses an organization account shows no card. Ask your admin to fix its sign-in.
+
 ### Approve tool calls
 
 Your admin sets an approval policy for each MCP tool. When the agent calls a tool with the **Ask** policy,
-the answer pauses. An approval card shows **Approval requested** with the tool name and the arguments of the call.
-The card shows below the last message of the chat. If more cards wait, they show in the order of the requests.
-When you compare models, each card names its model. Select one of these options:
+the answer pauses. An approval card shows the tool and its integration, for example **Create issue in GitHub**,
+and the arguments of the call. The card shows below the last message of the chat. If more cards wait,
+they show in the order of the requests. When you compare models, each card names its model. Select one of these options:
 
 | Option | Effect |
 | --- | --- |
@@ -406,6 +448,30 @@ The Slack and Discord bots cannot show approval requests, so they do not get too
 except the tools that their agent had before integrations were added. Incognito chats can block approvals,
 if your admin sets them to keep no content. There, a tool that needs approval does not run, and the agent is told why.
 
+#### Approve requests of a command
+
+The agent can run a command or script in the chat's sandbox that calls an app.
+When the command sends a request with the **Ask** policy, the request waits, and an approval card shows on the command.
+The card shows the app, the action, and the method, origin (for example `https://api.github.com`), path,
+and body of the request. For a Gmail message, the body shows the recipients, subject, and text,
+and also the HTML version when it differs. For a large body or a body that is not JSON, for example a file upload,
+the card shows only the size of the body. The command waits while the card waits.
+
+| Option | Effect |
+| --- | --- |
+| **Approve once** | The request continues. |
+| **Approve for this command** | The request continues. Later requests of the same action of the app in this command continue without a card, until the command ends. A process that the command leaves running does not get this approval. |
+| **Reject** | The request fails. The command gets an error. |
+
+**Approve for this command** is not available for an action that always asks. By default,
+a request waits for up to 3 minutes. If you do not decide in that time, the request fails.
+If the command ends or you stop the answer before you decide, the card closes and the request fails.
+
+Only a command that the answer waits on can ask. A command that runs in the background, a subagent,
+and a chat without a live answer, such as a chat through the API without streaming, cannot show a card. There,
+a request with the **Ask** policy fails, and the agent is told which tool of the app to call instead.
+A request that **Approve for this command** covers continues while its command runs.
+
 Tools with the **Allow** policy run without a card. By default, an OpenAPI `GET` operation runs without a card,
 and the OpenAPI plugins made before integrations were added keep running without a card.
 If your admin sets one of these tools to the **Ask** policy, its calls show a card.
@@ -430,7 +496,7 @@ Onyx also includes built-in actions that do not need a plugin:
     Add plugins and set workspace availability.
   </Card>
 
-  <Card title="Craft Apps" icon="hammer" href="/overview/core_features/craft_apps">
-    Let Craft act as you in Slack, Gmail, Notion, and more.
+  <Card title="Manage Apps" icon="hammer" href="/admins/plugins/apps">
+    Let agents act as each user in Slack, Gmail, Notion, and more.
   </Card>
 </CardGroup>

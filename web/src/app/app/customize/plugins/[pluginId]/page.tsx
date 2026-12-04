@@ -1,14 +1,13 @@
 import { notFound } from "@opal/navigation";
-import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
+import { isPluginId } from "@/lib/customize/paths";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export default async function Page({
-  params,
-}: {
+interface PageProps {
   params: Promise<{ pluginId: string }>;
-}) {
+}
+
+// The page in the layout shows this plugin.
+export default async function Page({ params }: PageProps) {
   const { pluginId } = await params;
-  if (!UUID.test(pluginId)) notFound();
-  return <MemberPluginDetailPage key={pluginId} pluginId={pluginId} />;
+  if (!isPluginId(pluginId)) notFound();
+  return null;
 }

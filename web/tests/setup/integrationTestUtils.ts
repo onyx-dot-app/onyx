@@ -26,6 +26,7 @@ export function makeIntegration(
     setup_reason: null,
     organization_status: null,
     can_manage: true,
+    can_delete: true,
     ...overrides,
   };
 }
@@ -53,9 +54,9 @@ export function makeDetail(
       client_id: "client-1",
       has_client_secret: true,
     },
-    can_delete: true,
     group_settings: [],
     group_shares: [],
+    extra_server_urls: [],
     ...overrides,
   };
 }

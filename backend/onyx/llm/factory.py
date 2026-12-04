@@ -12,6 +12,7 @@ from onyx.db.llm import (
     can_user_access_llm_provider,
     fetch_default_model,
     fetch_existing_llm_provider,
+    fetch_first_llm_provider,
     fetch_model_configuration_by_id,
     fetch_user_group_ids,
 )
@@ -29,6 +30,7 @@ from onyx.llm.interfaces import LLM, LlmRequestPolicy
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.llm.override_models import LLMOverride
+from onyx.llm.playground_models import is_offered_on_playground
 from onyx.llm.token_budget import TOKEN_COUNT_CACHE_SIZE
 from onyx.llm.utils import (
     get_max_input_tokens_from_llm_provider,
@@ -37,11 +39,16 @@ from onyx.llm.utils import (
 from onyx.llm.well_known_providers.constants import (
     PROVIDERS_WITH_SPECIAL_API_KEY_HANDLING,
 )
+from onyx.llm.well_known_providers.llm_provider_options import get_recommendations
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.server.manage.llm.models import LLMProviderView, ModelConfigurationView
-from onyx.server.usage_limits import check_llm_cost_limit_for_provider
+from onyx.server.usage_limits import (
+    check_llm_cost_limit_for_provider,
+    is_onyx_managed_api_key,
+)
 from onyx.utils.headers import build_llm_extra_headers
 from onyx.utils.logger import setup_logger
+from shared_configs.configs import IS_PLAYGROUND
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -183,6 +190,7 @@ def _resolve_provider_and_model(
 def get_llm_for_persona(
     persona: Persona | None,
     user: User,
+    user_defaults: UserChatDefaults | None,
     llm_override: LLMOverride | None = None,
     additional_headers: dict[str, str] | None = None,
     policy_fn: Callable[[str], LlmRequestPolicy] | None = None,
@@ -191,12 +199,10 @@ def get_llm_for_persona(
     1. LLM override (model configuration id, else provider + model version)
     2. Persona's model configuration override
     3. Default LLM
-    """
-    user_defaults = UserChatDefaults(
-        temperature_default=user.temperature_default,
-        reasoning_effort_default=user.reasoning_effort_default,
-    )
 
+    `user_defaults` are the user's own chat defaults
+    (`UserPreferences.chat_defaults`); None applies none.
+    """
     if persona is None:
         logger.warning("No persona provided, using default LLM")
         return get_default_llm(policy_fn=policy_fn, user_defaults=user_defaults)
@@ -328,6 +334,23 @@ def get_default_llm_with_vision(
         )
 
 
+def _refuse_models_the_playground_does_not_offer(
+    llm_provider: LLMProviderView, model_name: str
+) -> None:
+    """On the playground, refuse a model on Onyx's keys that its price rule
+    does not offer. Hidden models are not shown, but a request can still name
+    one directly."""
+    if not IS_PLAYGROUND or not is_onyx_managed_api_key(llm_provider.api_key):
+        return
+    if not is_offered_on_playground(
+        llm_provider.provider, model_name, get_recommendations()
+    ):
+        raise OnyxError(
+            OnyxErrorCode.PLAYGROUND_RESTRICTED,
+            "This model is not available on the playground.",
+        )
+
+
 def llm_from_provider(
     model_name: str,
     llm_provider: LLMProviderView,
@@ -341,6 +364,7 @@ def llm_from_provider(
     )
     if model_configuration is not None and not model_configuration.supports_chat:
         raise ValueError("This model does not support chat requests")
+    _refuse_models_the_playground_does_not_offer(llm_provider, model_name)
     configured_max_input_tokens = (
         model_configuration.max_input_tokens if model_configuration else None
     )
@@ -455,6 +479,24 @@ def get_default_llm(
         )
 
 
+def _provider_view_within_cost_limit(
+    db_session: Session,
+    llm_provider: LLMProviderModel,
+    model_configurations: list[ModelConfiguration] | None = None,
+) -> LLMProviderView:
+    """The provider as a view an LLM can be built from. Raises when the tenant
+    is over its LLM cost limit on this provider's key."""
+    provider_view = LLMProviderView.from_model(
+        llm_provider, model_configurations=model_configurations
+    )
+    check_llm_cost_limit_for_provider(
+        db_session=db_session,
+        tenant_id=get_current_tenant_id(),
+        llm_provider_api_key=provider_view.api_key,
+    )
+    return provider_view
+
+
 def get_default_utility_llm(
     flow_type: LLMModelFlowType,
     additional_headers: dict[str, str] | None = None,
@@ -464,15 +506,10 @@ def get_default_utility_llm(
         model = fetch_default_model(db_session, flow_type)
         if model is None:
             return None
-        provider = LLMProviderView.from_model(
-            model.llm_provider, model_configurations=[model]
+        provider = _provider_view_within_cost_limit(
+            db_session, model.llm_provider, model_configurations=[model]
         )
         model_name = model.name
-        check_llm_cost_limit_for_provider(
-            db_session=db_session,
-            tenant_id=get_current_tenant_id(),
-            llm_provider_api_key=provider.api_key,
-        )
 
     return llm_from_provider(
         model_name=model_name,
@@ -514,6 +551,17 @@ def get_decision_client(
             model_configuration_id=model.id,
             timeout=timeout,
         )
+
+
+def get_llm_for_provider(provider: str, model_name: str) -> LLM | None:
+    """An LLM on the tenant's setup of this provider (e.g. "openai"), with a
+    model the caller fixes in code instead of the admin's flow settings."""
+    with get_session_with_current_tenant() as db_session:
+        llm_provider = fetch_first_llm_provider(db_session, provider)
+        if llm_provider is None:
+            return None
+        provider_view = _provider_view_within_cost_limit(db_session, llm_provider)
+    return llm_from_provider(model_name=model_name, llm_provider=provider_view)
 
 
 def get_search_selection_llm(

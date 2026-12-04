@@ -26,7 +26,7 @@ from onyx.db.models import (
     User,
     UserPluginPreference,
 )
-from onyx.db.plugin_access import load_user_plugin_states, skill_usage_by_user
+from onyx.db.plugin_access import load_user_plugin_states
 from onyx.db.skill import (
     fetch_skill,
     list_chat_skills,
@@ -35,6 +35,7 @@ from onyx.db.skill import (
     set_skill_enabled_for_user,
     skill_user_states,
 )
+from onyx.db.skill_limit import skill_usage_by_user
 from onyx.server.features.skill.response_helpers import skills_list_response_for_user
 from onyx.skills.built_in import EXTERNAL_APP_BUILT_IN_SKILL_IDS
 from onyx.skills.models import SkillUsage
@@ -88,7 +89,7 @@ def test_custom_app_skill_runs_without_a_connection(session: Session) -> None:
     }
     assert states[skill.id].can_run
     assert skill.name in {
-        s.name for s in list_chat_skills(session, user, built_ins=False)
+        s.name for s in list_chat_skills(session, user, with_sandbox=False)
     }
     assert skill.id in {
         runtime.id

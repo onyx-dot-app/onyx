@@ -335,3 +335,15 @@ def test_oci_kwarg_format_keys_pass_through() -> None:
         "oci_key_file": "/run/secrets/oci_api_key.pem",
     }
     assert mapping.consumed_keys == {"oci_region", "oci_compartment_id", "oci_key_file"}
+
+
+def test_a_blank_alias_leaves_the_api_base_to_the_next_alias() -> None:
+    """Saving drops blank values, so a blank alias must not hide the alias
+    that becomes the endpoint."""
+    mapping = map_custom_config_to_model_kwargs(
+        model_provider="openai",
+        custom_config={"OPENAI_API_BASE": "", "openai_api_base": "http://10.0.0.5"},
+        api_key=None,
+        api_base=None,
+    )
+    assert mapping.model_kwargs == {"api_base": "http://10.0.0.5"}

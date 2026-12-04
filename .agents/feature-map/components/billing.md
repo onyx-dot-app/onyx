@@ -98,7 +98,8 @@ and `/api/admin/billing` on self-hosted
 `/tenants/*` billing routes or `/proxy/*`, and `backend/ee/onyx/main.py` does not
 mount `/admin/billing/*`, so they 404. The routes the control plane calls
 (`backend/ee/onyx/server/tenants/control_plane_api.py`: product gating, tier
-update) stay mounted. The admin sidebar hides Plans & Billing and Upgrade Plan
+update, and on the playground the usage-limit push from
+[[rate-and-usage-limits]]) stay mounted. The admin sidebar hides Plans & Billing and Upgrade Plan
 when `settings.is_playground` is set (`web/src/lib/admin-routes.ts`,
 `web/src/lib/admin-sidebar-utils.ts:buildItems`).
 
@@ -170,7 +171,8 @@ one commit (`backend/ee/onyx/db/community_downgrade.py`):
   turns off standard answers, sets every SCIM token inactive and removes API keys
   through `backend/onyx/db/api_key.py:remove_all_api_keys__no_commit`.
 
-Then `downgrade_to_community` clears the LLM provider listing cache (listings are
+After the commit, `downgrade_to_community` runs `finish_user_delete` for the
+removed API-key users. Then it clears the LLM provider listing cache (listings are
 cached per group set), resets the enterprise settings, clears chat retention and
 deletes the license. The enterprise settings reset
 (`backend/ee/onyx/server/enterprise_settings/store.py:reset_settings`) also

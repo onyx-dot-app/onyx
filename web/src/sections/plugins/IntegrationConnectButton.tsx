@@ -23,11 +23,16 @@ interface IntegrationConnectButtonProps {
   /** Where the OAuth callback returns when no waiting tab closes it. */
   returnPath: string;
   allowDisconnect?: boolean;
+  /** False: no Connect or Reconnect, and a broken connection offers Disconnect. */
+  allowConnect?: boolean;
   onConnected?: () => void;
-  /** Called when a connect attempt fails or is abandoned. */
-  onConnectFailed?: () => void;
+  /** Called when a connect attempt fails or is abandoned. The button stays
+   * busy until a returned promise settles. */
+  onConnectFailed?: () => void | Promise<void>;
   /** Called before a blocked popup moves the sign-in to this tab. */
   onRedirect?: () => void;
+  label?: { text: string; ariaLabel: string };
+  onBeforeConnect?: () => Promise<void>;
 }
 
 /** Connect, Reconnect, Disconnect or "Ask your admin" for one integration. */
@@ -35,9 +40,12 @@ export default function IntegrationConnectButton({
   integration,
   returnPath,
   allowDisconnect = false,
+  allowConnect = true,
   onConnected,
   onConnectFailed,
   onRedirect,
+  label,
+  onBeforeConnect,
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
   const { mutate } = useSWRConfig();
@@ -45,7 +53,14 @@ export default function IntegrationConnectButton({
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   const connectRef = useRef<HTMLSpanElement>(null);
   const { state } = integration.status;
-  const action = connectAction(integration);
+  const action = allowConnect ? connectAction(integration) : null;
+  const askAdmin = !action && allowConnect && needsAdmin(integration);
+  // A broken connection offers Disconnect beside Reconnect.
+  const canDisconnect =
+    !askAdmin &&
+    (state === "connected" || state === "needs_reconnect") &&
+    allowDisconnect &&
+    integration.auth_mode === "individual";
   const name = integration.name;
 
   async function refresh() {
@@ -60,13 +75,29 @@ export default function IntegrationConnectButton({
 
   async function connect() {
     if (integration.auth_method === "api_key") {
+      if (onBeforeConnect) {
+        setBusy(true);
+        try {
+          await onBeforeConnect();
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : t("failed"));
+          return;
+        } finally {
+          setBusy(false);
+        }
+      }
       setCredentialsOpen(true);
       return;
     }
     setBusy(true);
     try {
+      // The sign-in tab opens inside the click; the work before sign-in runs
+      // after it, so a popup blocker does not stop the tab.
       const result = await connectWithOAuth(
-        (path) => startUserOAuth(integration.id, path),
+        async (path) => {
+          await onBeforeConnect?.();
+          return startUserOAuth(integration.id, path);
+        },
         returnPath,
         onRedirect
       );
@@ -79,7 +110,7 @@ export default function IntegrationConnectButton({
               ? error.message
               : t("failed"))
         );
-      onConnectFailed?.();
+      await onConnectFailed?.();
       await refresh();
     } finally {
       setBusy(false);
@@ -107,26 +138,28 @@ export default function IntegrationConnectButton({
         <span ref={connectRef} className="contents">
           <Button
             key="connect"
-            size="md"
-            prominence={action === "reconnect" ? "primary" : "secondary"}
-            icon={busy ? IconLoader : SvgKey}
+            // As the Install button of a page it has the page buttons' size.
+            size={label ? undefined : "md"}
+            prominence={
+              label || action === "reconnect" ? "primary" : "secondary"
+            }
+            icon={busy ? IconLoader : label ? undefined : SvgKey}
             disabled={busy}
-            aria-label={t(`${action}.ariaLabel`, { name })}
+            aria-label={label?.ariaLabel ?? t(`${action}.ariaLabel`, { name })}
             onClick={(event) => {
               event.stopPropagation();
               void connect();
             }}
           >
-            {t(`${action}.label`)}
+            {label?.text ?? t(`${action}.label`)}
           </Button>
         </span>
-      ) : needsAdmin(integration) ? (
+      ) : askAdmin ? (
         <Text font="secondary-body" color="text-03">
           {t("askAdmin")}
         </Text>
-      ) : state === "connected" &&
-        allowDisconnect &&
-        integration.auth_mode === "individual" ? (
+      ) : null}
+      {canDisconnect && (
         <Button
           key="disconnect"
           size="md"
@@ -140,16 +173,20 @@ export default function IntegrationConnectButton({
         >
           {t("disconnect.label")}
         </Button>
-      ) : null}
+      )}
       {credentialsOpen && (
         <IntegrationCredentialsModal
           integration={integration}
           onClose={() => {
             setCredentialsOpen(false);
-            onConnectFailed?.();
-            window.requestAnimationFrame(() =>
-              connectRef.current?.querySelector("button")?.focus()
-            );
+            setBusy(true);
+            // Focus returns once the button is enabled again.
+            void Promise.resolve(onConnectFailed?.()).finally(() => {
+              setBusy(false);
+              window.requestAnimationFrame(() =>
+                connectRef.current?.querySelector("button")?.focus()
+              );
+            });
           }}
           onConnected={() => {
             setCredentialsOpen(false);

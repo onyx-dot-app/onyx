@@ -7,13 +7,24 @@ import type {
   BooleanOption,
   ConnectionConfiguration,
   ListOption,
+  NumberOption,
 } from "@/lib/connectors/types";
 import { OneDriveScope } from "@/lib/connectors/types";
+import {
+  splitAtCommas,
+  splitAtCommasBeforeUrls,
+} from "@/lib/connectors/commaSeparatedEntries";
 import { googleCredentialKind } from "@/lib/credentials/utils";
 import type { CredentialValues } from "@/lib/credentials/types";
 
 const DEFAULT_MICROSOFT_AUTHORITY_HOST = "https://login.microsoftonline.com";
 const DEFAULT_MICROSOFT_GRAPH_API_HOST = "https://graph.microsoft.com";
+/**
+ * The config field that sets a Microsoft connector's share of the app
+ * registration's rate limit. The form shows the other connectors' values
+ * under it.
+ */
+export const MICROSOFT_RU_PER_MINUTE_FIELD_NAME = "ru_per_minute";
 
 interface OneDriveConfigurationText {
   description: string;
@@ -51,6 +62,14 @@ const ONE_DRIVE_TRANSLATION_KEYS: OneDriveConfigurationText = {
   graphApiHostDescription: "oneDrive.graphApiHost.description",
 };
 
+const MICROSOFT_RU_PER_MINUTE_FIELD: NumberOption = {
+  type: "number",
+  label: "connectors.microsoft.fields.ru_per_minute.label",
+  name: MICROSOFT_RU_PER_MINUTE_FIELD_NAME,
+  optional: true,
+  description: "connectors.microsoft.fields.ru_per_minute.description",
+};
+
 function buildOneDriveConfiguration(
   text: OneDriveConfigurationText
 ): ConnectionConfiguration {
@@ -84,6 +103,7 @@ function buildOneDriveConfiguration(
                 type: "list",
                 label: text.usersLabel,
                 name: "users",
+                transform: splitAtCommas,
                 optional: true,
                 default: [],
                 description: text.usersDescription,
@@ -127,6 +147,7 @@ function buildOneDriveConfiguration(
         default: DEFAULT_MICROSOFT_GRAPH_API_HOST,
         description: text.graphApiHostDescription,
       },
+      MICROSOFT_RU_PER_MINUTE_FIELD,
     ],
   };
 }
@@ -293,6 +314,7 @@ const zoomMeetingIdsOption: ListOption = {
   type: "list",
   label: "connectors.zoom.fields.meeting_ids.label",
   name: "meeting_ids",
+  transform: splitAtCommas,
   optional: true,
   description: "connectors.zoom.fields.meeting_ids.description",
 };
@@ -301,6 +323,7 @@ const zoomWebinarIdsOption: ListOption = {
   type: "list",
   label: "connectors.zoom.fields.webinar_ids.label",
   name: "webinar_ids",
+  transform: splitAtCommas,
   optional: true,
   description: "connectors.zoom.fields.webinar_ids.description",
 };
@@ -427,6 +450,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.lumapps.fields.instance_ids.label",
         name: "instance_ids",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.lumapps.fields.instance_ids.description",
       },
@@ -856,7 +880,16 @@ export const connectorConfigs: Record<
   onedrive: buildOneDriveConfiguration(ONE_DRIVE_TRANSLATION_KEYS),
   gmail: {
     description: "connectors.gmail.description",
-    values: [],
+    values: [
+      {
+        type: "list",
+        label: "connectors.gmail.fields.collaborative_inbox_groups.label",
+        name: "collaborative_inbox_groups",
+        description:
+          "connectors.gmail.fields.collaborative_inbox_groups.description",
+        optional: true,
+      },
+    ],
     advanced_values: [],
   },
   bookstack: {
@@ -1159,6 +1192,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.sharepoint.fields.sites.label",
         name: "sites",
+        transform: splitAtCommasBeforeUrls,
         optional: true,
         description: "connectors.sharepoint.fields.sites.description",
       },
@@ -1196,6 +1230,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.sharepoint.fields.excluded_sites.label",
         name: "excluded_sites",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.sharepoint.fields.excluded_sites.description",
       },
@@ -1231,6 +1266,7 @@ export const connectorConfigs: Record<
         description:
           "connectors.sharepoint.fields.sharepoint_domain_suffix.description",
       },
+      MICROSOFT_RU_PER_MINUTE_FIELD,
     ],
   },
   teams: {
@@ -1275,6 +1311,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.teams.fields.meeting_organizers.label",
         name: "meeting_organizers",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.teams.fields.meeting_organizers.description",
       },
@@ -1296,6 +1333,7 @@ export const connectorConfigs: Record<
         default: "https://graph.microsoft.com",
         description: "connectors.teams.fields.graph_api_host.description",
       },
+      MICROSOFT_RU_PER_MINUTE_FIELD,
     ],
   },
   outlook: {
@@ -1305,6 +1343,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.outlook.fields.mailboxes.label",
         name: "mailboxes",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.outlook.fields.mailboxes.description",
       },
@@ -1368,6 +1407,7 @@ export const connectorConfigs: Record<
         default: "https://graph.microsoft.com",
         description: "connectors.outlook.fields.graph_api_host.description",
       },
+      MICROSOFT_RU_PER_MINUTE_FIELD,
     ],
   },
   discourse: {
@@ -1717,6 +1757,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.clickup.fields.connector_ids.label",
         name: "connector_ids",
+        transform: splitAtCommas,
         description: "connectors.clickup.fields.connector_ids.description",
         optional: true,
       },
@@ -1792,6 +1833,15 @@ export const connectorConfigs: Record<
         optional: true,
         description: "connectors.zendesk.fields.calls_per_minute.description",
       },
+      {
+        type: "checkbox",
+        label: "connectors.zendesk.fields.grant_end_users.label",
+        name: "grant_end_users",
+        optional: true,
+        description: "connectors.zendesk.fields.grant_end_users.description",
+        default: false,
+        visibleCondition: (values) => values.content_type === "tickets",
+      },
     ],
   },
   linear: buildLinearConfiguration(LINEAR_TRANSLATION_KEYS),
@@ -1802,6 +1852,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.box.fields.folder_ids.label",
         name: "folder_ids",
+        transform: splitAtCommas,
         description: "connectors.box.fields.folder_ids.description",
         optional: true,
       },
@@ -2097,6 +2148,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.discord.fields.server_ids.label",
         name: "server_ids",
+        transform: splitAtCommas,
         description: "connectors.discord.fields.server_ids.description",
         optional: true,
       },
@@ -2147,6 +2199,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.zoom.fields.host_emails.label",
         name: "host_emails",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.zoom.fields.host_emails.description",
       },

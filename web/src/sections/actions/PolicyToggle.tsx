@@ -1,8 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Button } from "@opal/components";
+import { Button, Card } from "@opal/components";
 import { Section } from "@opal/layouts";
+import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
 import type { PolicyValue } from "@/lib/integrations/types";
 
 interface PolicyToggleProps {
@@ -18,14 +20,15 @@ interface PolicyToggleProps {
 export interface PolicyOption {
   value: PolicyValue;
   label: string;
+  icon: IconFunctionComponent;
 }
 
 export function usePolicyOptions(): PolicyOption[] {
   const t = useTranslations("actions.policyToggle");
   return [
-    { value: "allow", label: t("always.label") },
-    { value: "ask", label: t("ask.label") },
-    { value: "blocked", label: t("deny.label") },
+    { value: "allow", label: t("always.label"), icon: SvgCheckCircle },
+    { value: "ask", label: t("ask.label"), icon: SvgHelpCircle },
+    { value: "blocked", label: t("deny.label"), icon: SvgSlash },
   ];
 }
 
@@ -39,27 +42,32 @@ export default function PolicyToggle({
   const policyOptions = usePolicyOptions();
 
   return (
-    <Section
-      flexDirection="row"
-      width="auto"
-      height="auto"
-      gap={1}
-      className="shrink-0"
-      role="group"
-      aria-label={label}
-    >
-      {policyOptions.map((option) => (
-        <Button
-          key={option.value}
-          disabled={disabled || disabledValues.includes(option.value)}
-          aria-pressed={value === option.value}
-          size="xs"
-          prominence={value === option.value ? "primary" : "tertiary"}
-          onClick={() => onChange(option.value)}
+    <div className="shrink-0">
+      <Card padding={0.5} rounding={3} color="background-tint-02">
+        <Section
+          flexDirection="row"
+          width="auto"
+          height="auto"
+          gap={0.25}
+          role="group"
+          aria-label={label}
         >
-          {option.label}
-        </Button>
-      ))}
-    </Section>
+          {policyOptions.map((option) => (
+            <Button
+              key={option.value}
+              icon={option.icon}
+              disabled={disabled || disabledValues.includes(option.value)}
+              aria-pressed={value === option.value}
+              aria-label={option.label}
+              tooltip={option.label}
+              size="sm"
+              prominence="tertiary"
+              interaction={value === option.value ? "hover" : undefined}
+              onClick={() => onChange(option.value)}
+            />
+          ))}
+        </Section>
+      </Card>
+    </div>
   );
 }

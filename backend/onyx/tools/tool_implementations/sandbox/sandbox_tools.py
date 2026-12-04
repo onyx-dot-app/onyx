@@ -1,63 +1,67 @@
 """Tools that run commands, edit files and publish files in the user's
-private sandbox (`server/features/build/sandbox/harness_base.py:HarnessSandbox`).
-`sandbox_tools_for_model` gives the set that a turn's model gets.
+private sandbox (`server/features/sandbox/harness_base.py:HarnessSandbox`).
+`SANDBOX_TOOLS` gives the set that a turn's model gets.
 
 They have no tool row: a chat turn builds them when it offers the sandbox
-(`chat/execution.py:create_chat_agent`), and they share a `SandboxTurn`. The
-sandbox is the isolation, so calls need no approval.
+(`chat/execution.py:construct_chat_tools`), and they share a `SandboxTurn`. The
+sandbox is the isolation, so calls need no approval; only a delete of a
+published file asks (ARTIFACTS_DELETE_APPROVAL).
 """
 
+import abc
 import posixpath
-import time
-from collections.abc import Callable, Generator, Hashable, Iterator, Sequence
-from contextlib import closing, contextmanager
+from collections.abc import Callable, Generator, Hashable, Mapping, Sequence
+from contextlib import closing
 from functools import partial
-from typing import Literal
+from typing import Literal, NamedTuple
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, JsonValue
 
 from onyx.agents.tools import (
     ToolExecutionMode,
     ToolInvocation,
     ToolProgress,
 )
-from onyx.db.chat import delete_unpublished_chat_artifacts, save_chat_artifact
-from onyx.file_store.utils import chat_output_file_type
-from onyx.llm.model_capabilities import is_claude_model
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.sandbox_tools import (
     APPLY_PATCH_DESCRIPTION,
-    APPLY_PATCH_USE,
+    ARTIFACT_DESCRIPTION,
+    ARTIFACT_RESULTS,
     ATTACHMENTS_NOT_SAVED_NOTE,
-    CHAT_FILES_LAYOUT,
     EDIT_DESCRIPTION,
-    EDIT_USE,
+    EXEC_CD_RULE,
     EXEC_COMMAND_DESCRIPTION,
-    EXEC_COMMAND_USE,
-    PUBLISH_FILES_DESCRIPTION,
-    SANDBOX_CODE_MODE_NOTE,
-    SANDBOX_GUIDANCE,
+    EXEC_WORKDIR_RULE,
+    LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION,
+    LIBRARY_FIND_DESCRIPTION,
+    LIBRARY_LIST_DESCRIPTION,
+    LIBRARY_MANAGE_LIBRARY_DESCRIPTION,
+    LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION,
+    LIBRARY_READ_DESCRIPTION,
+    LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION,
+    LIBRARY_SEARCH_DESCRIPTION,
     WRITE_DESCRIPTION,
     WRITE_STDIN_DESCRIPTION,
-    WRITE_STDIN_USE,
-    WRITE_USE,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     CHAT_FILES_DIR,
-    RENDER_FIRST_PAGE_BUDGET_SECONDS,
-    RENDER_FIRST_PAGE_MAX_INPUT_BYTES,
-    RENDER_FIRST_PAGE_SUFFIXES,
     HarnessSandbox,
-    HarnessSandboxError,
     SandboxPathError,
     session_relative_path,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
+    CHAT_SKILLS_PATH,
     ExecCommandResult,
     ExecEvent,
     HarnessSandboxRef,
     SandboxPathInfo,
-    session_workspace,
+    chat_skill_folder,
+)
+from onyx.skills.chat import SkillLoadError, load_chat_skill_files
+from onyx.tools.constants import (
+    LOAD_SKILL_TOOL_NAME,
+    WRITE_STDIN_TOOL_NAME,
 )
 from onyx.tools.interface import (
     Tool,
@@ -66,27 +70,48 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
+    CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
+    CustomToolCallSummary,
+    ToolApprovalDetails,
+    ToolApprovalScope,
     ToolCallException,
     ToolContext,
 )
+from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.sandbox import artifact_operations
+from onyx.tools.tool_implementations.sandbox.command_approvals import CommandApprovals
+from onyx.tools.tool_implementations.sandbox.errors import (
+    sandbox_errors_as_tool_errors,
+    tool_error,
+)
 from onyx.tools.tool_implementations.sandbox.models import (
-    PUBLISH_FILES_MAX_BYTES,
-    PUBLISH_FILES_MAX_TITLE_CHARS,
     ApplyPatchArguments,
     ApplyPatchFileChange,
     ApplyPatchResult,
+    ArtifactList,
+    ArtifactPublished,
+    ArtifactsFound,
+    ArtifactsRead,
+    ArtifactVersionConflict,
     EditArguments,
-    ExecCommandArguments,
     ExecCommandOutput,
     FileToolName,
-    PublishedFile,
-    PublishedFiles,
-    PublishFilesArguments,
+    LibraryCreateLibraryFileArguments,
+    LibraryFindArguments,
+    LibraryListArguments,
+    LibraryPrepareMaterializeArguments,
+    LibraryReadArguments,
+    LibraryReplaceLibraryFileArguments,
+    LibraryRequest,
+    LibrarySearchArguments,
+    LibrarySearchResult,
+    ManageLibraryArguments,
+    ManageResults,
+    MaterializedItems,
     SandboxExecResult,
     WriteArguments,
-    WriteStdinArguments,
 )
 from onyx.tools.tool_implementations.sandbox.patch import (
     APPLY_PATCH_MAX_STAGED_BYTES,
@@ -104,19 +129,24 @@ from onyx.tools.tool_implementations.sandbox.patch import (
     summarize,
     update_contents,
 )
+from onyx.tools.tool_implementations.sandbox.shapes import (
+    SHELL_SHAPES,
+    ArtifactArguments,
+    ShellShape,
+)
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
-from onyx.tools.tool_implementations.utils import cut_middle, output_chars
+from onyx.tools.tool_implementations.utils import cut_middle
 from onyx.utils.logger import setup_logger
-from onyx.utils.postgres_sanitization import sanitize_string
 
 logger = setup_logger()
 
 # The saved result of a call that a lost server left running; it is not run
-# again because its command or edit may have taken effect.
-INTERRUPTED_SANDBOX_RESULT = ToolResult(
-    content="The call was interrupted before it returned and was not run again. "
-    "Check the sandbox state with exec_command before you retry.",
-    is_error=True,
+# again because its command or edit may have taken effect. `{shell}` is the
+# shape's command tool, by its tool name: only a direct call gets this result,
+# since code mode never reruns a program's calls on their own.
+INTERRUPTED_SANDBOX_MESSAGE = (
+    "The call was interrupted before it returned and was not run again. "
+    "Check the sandbox state with {shell} before you retry."
 )
 
 _CHANGES: dict[type[PatchHunk], Literal["add", "update", "delete"]] = {
@@ -125,22 +155,20 @@ _CHANGES: dict[type[PatchHunk], Literal["add", "update", "delete"]] = {
     DeleteFile: "delete",
 }
 
+# The built-in action whose calls wait for the user's approval: a delete of a
+# published file, by either artifact tool family, so one chat grant covers
+# both. A turn that runs without asking builds the tools without it
+# (chat/execution.py).
+ARTIFACTS_DELETE_APPROVAL = ToolApprovalScope(
+    integration_id=None, action_id="onyx:artifacts.delete"
+)
+
 _EXEC_RESULT = CodeModeResultSpec(
     kind=CodeModeResultKind.DETAILS, model=ExecCommandOutput
 )
 _FILE_TOOL_RESULT = CodeModeResultSpec(
     kind=CodeModeResultKind.TEXT, annotation="str", returns="The result message."
 )
-
-
-@contextmanager
-def _sandbox_errors_as_tool_errors() -> Iterator[None]:
-    """Sandbox errors that the model can act on become tool errors with their
-    message."""
-    try:
-        yield
-    except HarnessSandboxError as error:
-        raise ToolCallException(str(error), str(error)) from error
 
 
 def _exec_tool_result(
@@ -152,7 +180,7 @@ def _exec_tool_result(
     streamed = 0
     # Closed at once when the progress callback raises for a Stop, so the
     # client kills the command before the call ends.
-    with _sandbox_errors_as_tool_errors(), closing(events):
+    with sandbox_errors_as_tool_errors(), closing(events):
         for event in events:
             if isinstance(event, ExecCommandResult):
                 result = event
@@ -170,6 +198,29 @@ def _exec_tool_result(
     if result is None:
         raise RuntimeError("The exec stream ended without a result")
     return _exec_result(result, max_chars)
+
+
+def _held_exec_result(
+    ref: HarnessSandboxRef,
+    invocation: ToolInvocation,
+    context: ToolContext,
+    max_chars: int,
+    start: Callable[[CommandApprovals | None], Generator[ExecEvent]],
+) -> ToolResult:
+    """`_exec_tool_result` of a call that shows the approvals of its
+    command's app requests (command_approvals.py). A call that no client
+    shows holds nothing, so the proxy refuses those requests."""
+    if not context.shows_command_approvals:
+        return _exec_tool_result(start(None), invocation, max_chars)
+    approvals = CommandApprovals(
+        tenant_id=ref.tenant_id,
+        chat_session_id=ref.session_id,
+        update=invocation.update,
+    )
+    try:
+        return _exec_tool_result(start(approvals), invocation, max_chars)
+    finally:
+        approvals.end(cancelled=invocation.cancellation.cancelled)
 
 
 def _exec_result(result: ExecCommandResult, max_chars: int) -> ToolResult:
@@ -224,32 +275,73 @@ def _exec_result(result: ExecCommandResult, max_chars: int) -> ToolResult:
 
 
 class SandboxTool(Tool):
-    """What the sandbox tools share: the turn, the crash rule, and the name,
-    description and arguments that each declares as class attributes."""
+    """What the sandbox tools share: the turn, whose shell shape names the
+    command tool, the crash rule, the name (`tool_name`: the NAME class
+    attribute, except for the command tool) and description that each
+    declares, and its arguments model. A description names other tools by
+    `{shell}` and the other fields of `describe`."""
 
     id = None
-    interrupted_result = INTERRUPTED_SANDBOX_RESULT
     NAME: str
     DESCRIPTION: str
-    ARGUMENTS: type[BaseModel]
-    # The tool's use in the system prompt's sandbox section; `{name}` is the
-    # name that the model calls. None: only the tool description names it.
-    USE: str | None
+    # True: a call that a lost server left running runs again, because it
+    # changes nothing.
+    RUNS_AGAIN = False
 
     def __init__(self, turn: SandboxTurn) -> None:
         self._turn = turn
+        self.interrupted_result = (
+            None
+            if self.RUNS_AGAIN
+            else ToolResult(
+                content=INTERRUPTED_SANDBOX_MESSAGE.format(shell=turn.shell.name),
+                is_error=True,
+            )
+        )
 
     @property
     def turn(self) -> SandboxTurn:
         return self._turn
 
     @property
+    @abc.abstractmethod
+    def arguments(self) -> type[BaseModel]:
+        """The model of the tool's arguments, which its definition shows."""
+        raise NotImplementedError
+
+    @classmethod
+    def tool_name(cls, shell: ShellShape) -> str:  # noqa: ARG003
+        """The tool's name in a turn of the given shell shape."""
+        return cls.NAME
+
+    @property
     def name(self) -> str:
-        return self.NAME
+        return self.tool_name(self._turn.shell)
 
     @property
     def description(self) -> str:
-        return self.DESCRIPTION
+        return self.describe(str)
+
+    def describe(self, called_name: Callable[[str], str]) -> str:
+        return self.describe_in(self._turn.shell, called_name)
+
+    @classmethod
+    def describe_in(cls, shell: ShellShape, called_name: Callable[[str], str]) -> str:
+        """The description in a turn of the `shell` shape, naming each tool
+        as `called_name` gives its name. It holds nothing of one chat, so
+        every chat's tool definitions are the same."""
+        return cls.DESCRIPTION.format(
+            shell=called_name(shell.name),
+            write_stdin=called_name(WriteStdinTool.NAME),
+            start_rule=EXEC_CD_RULE
+            if shell.workdir_argument is None
+            else EXEC_WORKDIR_RULE,
+            edit=called_name(EditTool.NAME),
+            create=called_name(LibraryCreateLibraryFileTool.NAME),
+            list=called_name(LibraryListTool.NAME),
+            materialize=called_name(LibraryPrepareMaterializeTool.NAME),
+            replace=called_name(LibraryReplaceLibraryFileTool.NAME),
+        )
 
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
@@ -257,77 +349,93 @@ class SandboxTool(Tool):
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
-            self.name, self.description, self.ARGUMENTS, strict=True
+            self.name, self.description, self.arguments, strict=True
         )
 
 
 class ExecCommandTool(SandboxTool):
-    NAME = "exec_command"
-    USE = EXEC_COMMAND_USE
+    """Runs a command; the turn's shell shape names it and takes its
+    arguments."""
+
+    rank = ToolRank.SHELL
     DESCRIPTION = EXEC_COMMAND_DESCRIPTION
-    ARGUMENTS = ExecCommandArguments
     # Matches the web card title.
     display_name = "Terminal"
 
+    @classmethod
+    def tool_name(cls, shell: ShellShape) -> str:
+        return shell.name
+
     @property
-    def description(self) -> str:
-        if self._turn.vm_chat_files:
-            return f"{self.DESCRIPTION} {CHAT_FILES_LAYOUT}"
-        return self.DESCRIPTION
+    def arguments(self) -> type[BaseModel]:
+        return self._turn.shell.arguments
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
         return _EXEC_RESULT
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
-        arguments = parse_tool_arguments(ExecCommandArguments, invocation.arguments)
-        max_chars = output_chars(arguments.max_output_chars)
-        return _exec_tool_result(
-            self._turn.sandbox.exec_command(
-                self._turn.start_call(),
-                arguments.cmd,
-                workdir=arguments.workdir,
-                yield_time_ms=arguments.yield_time_ms,
-            ),
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
+        request = parse_tool_arguments(
+            self._turn.shell.arguments, invocation.arguments
+        ).request()
+        ref = self._turn.start_call()
+        return _held_exec_result(
+            ref,
             invocation,
-            max_chars,
+            context,
+            request.max_chars,
+            lambda hold: self._turn.sandbox.exec_command(
+                ref,
+                request.cmd,
+                workdir=request.workdir,
+                yield_time_ms=request.yield_time_ms,
+                hold=hold,
+            ),
         )
 
 
 class WriteStdinTool(SandboxTool):
-    NAME = "write_stdin"
-    USE = WRITE_STDIN_USE
+    rank = ToolRank.SHELL_INPUT
+    NAME = WRITE_STDIN_TOOL_NAME
     DESCRIPTION = WRITE_STDIN_DESCRIPTION
-    ARGUMENTS = WriteStdinArguments
     # Matches the web card title.
     display_name = "Terminal"
+
+    @property
+    def arguments(self) -> type[BaseModel]:
+        return self._turn.shell.write_stdin_arguments
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
         return _EXEC_RESULT
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
-        arguments = parse_tool_arguments(WriteStdinArguments, invocation.arguments)
-        max_chars = output_chars(arguments.max_output_chars)
-        return _exec_tool_result(
-            self._turn.sandbox.write_stdin(
-                self._turn.start_call(),
-                arguments.session_id,
-                arguments.chars,
-                yield_time_ms=arguments.yield_time_ms,
-            ),
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
+        request = parse_tool_arguments(
+            self._turn.shell.write_stdin_arguments, invocation.arguments
+        ).request()
+        ref = self._turn.start_call()
+        return _held_exec_result(
+            ref,
             invocation,
-            max_chars,
+            context,
+            request.max_chars,
+            lambda hold: self._turn.sandbox.write_stdin(
+                ref,
+                request.session_id,
+                request.chars,
+                yield_time_ms=request.yield_time_ms,
+                hold=hold,
+            ),
         )
 
 
 def _verification_failed(message: str) -> ToolCallException:
-    return _tool_error(f"apply_patch verification failed: {message}")
+    return tool_error(f"apply_patch verification failed: {message}")
 
 
 def _file_path(ref: HarnessSandboxRef, path: str) -> str:
     """The session-relative path of a file that a patch names."""
-    relative = session_relative_path(ref, path)
+    relative = session_relative_path(ref.session_id, path)
     if not relative:
         raise SandboxPathError(f"{path!r} is the session directory, not a file")
     return relative
@@ -345,7 +453,7 @@ def _check_patchable(path: str, info: SandboxPathInfo) -> None:
         raise PatchError(
             f"{path} goes through a link with an absolute target or one that "
             "leads outside the session directory; use a path inside the "
-            "session, or change the file with exec_command"
+            "session, or change the file with a shell command"
         )
     if info.error == "loop":
         raise PatchError(f"{path} goes through too many symbolic links")
@@ -396,10 +504,6 @@ def _write_file(
     )
 
 
-def _tool_error(message: str) -> ToolCallException:
-    return ToolCallException(message, message)
-
-
 class _FileTool(SandboxTool):
     """What the file tools share: the order of calls."""
 
@@ -423,12 +527,12 @@ def _change_file(
     and return the change. `contents` gets a reader of the file's text (None
     when it is missing) and returns the new text."""
     if input_bytes > FILE_TOOL_MAX_INPUT_BYTES:
-        raise _tool_error(
+        raise tool_error(
             f"the input is larger than {FILE_TOOL_MAX_INPUT_BYTES} bytes; "
             "make smaller changes"
         )
     sandbox = turn.sandbox
-    with _sandbox_errors_as_tool_errors():
+    with sandbox_errors_as_tool_errors():
         ref = turn.start_call()
         path = _file_path(ref, file_path)
         [info] = sandbox.stat_files(ref, [path])
@@ -439,7 +543,7 @@ def _change_file(
                 lambda: None if created else _read_text(sandbox, ref, path, info)
             ).encode()
         except PatchError as error:
-            raise _tool_error(str(error)) from error
+            raise tool_error(str(error)) from error
         # A Stop during the checks changes nothing.
         invocation.cancellation.check()
         _write_file(sandbox, ref, path, data, info)
@@ -461,10 +565,10 @@ def _noted(content: str, changes: Sequence[ApplyPatchFileChange]) -> str:
 
 
 class ApplyPatchTool(_FileTool):
+    rank = ToolRank.FILE_EDIT
     NAME: FileToolName = "apply_patch"
-    USE = APPLY_PATCH_USE
     DESCRIPTION = APPLY_PATCH_DESCRIPTION
-    ARGUMENTS = ApplyPatchArguments
+    arguments = ApplyPatchArguments
     # Matches the web card title.
     display_name = "Apply Patch"
 
@@ -489,7 +593,7 @@ class ApplyPatchTool(_FileTool):
         except PatchError as error:
             raise _verification_failed(str(error)) from error
         sandbox = self._turn.sandbox
-        with _sandbox_errors_as_tool_errors():
+        with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             hunks: list[PatchHunk] = [
                 hunk.model_copy(
@@ -634,7 +738,7 @@ class ApplyPatchTool(_FileTool):
                         if changed
                         else "No file changed."
                     )
-                    raise ToolCallException(message, message) from error
+                    raise tool_error(message) from error
                 changed.append(path)
         changes = [
             ApplyPatchFileChange(
@@ -654,10 +758,11 @@ class EditTool(_FileTool):
     """Replaces a string in a file (`patch.edit_text`), in the shape of
     Claude Code's Edit tool."""
 
+    rank = ToolRank.FILE_EDIT
+
     NAME: FileToolName = "edit"
-    USE = EDIT_USE
     DESCRIPTION = EDIT_DESCRIPTION
-    ARGUMENTS = EditArguments
+    arguments = EditArguments
     # Matches the web card title.
     display_name = "Edit File"
 
@@ -696,10 +801,11 @@ class WriteTool(_FileTool):
     Claude Code's rule that a file is read before it is overwritten does not
     apply: the sandbox tools do not track reads."""
 
+    rank = ToolRank.FILE_EDIT
+
     NAME: FileToolName = "write"
-    USE = WRITE_USE
     DESCRIPTION = WRITE_DESCRIPTION
-    ARGUMENTS = WriteArguments
+    arguments = WriteArguments
     # Matches the web card title.
     display_name = "Write File"
 
@@ -727,145 +833,304 @@ class WriteTool(_FileTool):
         )
 
 
-class PublishFilesTool(_FileTool):
-    """Copies files from the VM to the file store, each as the next version
-    of the root chat's artifact at its path, so that everyone who can read the
-    chat can download them (`access/access.py:user_can_access_chat_file`). The
-    response's save attaches them to its message
-    (`db/chat_response.py:save_chat_turn`), and a hard chat delete deletes
-    them through their artifacts, saved or not
-    (`db/chat.py:delete_messages_and_files_from_chat_session`). A PDF,
-    PowerPoint or Word file also gets a thumbnail of its first page, drawn in
-    the VM, when it renders within the call's render budget. A call publishes
-    all of its files or none. It takes turns with the file tools, so it
-    publishes their changes."""
+class _LibraryTool(SandboxTool):
+    """What the tools over the user's published files share. They run the
+    artifact operations (artifact_operations.run_operation), which reach only
+    the files published in the user's own root chats that are not deleted
+    (`db/chat.py:get_user_published_files`), this chat included. In code mode
+    each is a deferred function of its group, which the program search
+    finds; the group's line in the run tool's description says what the group
+    is for, and no listed function or prompt names a function. Running a list
+    or copy again changes nothing, so a call that a lost server left running
+    runs again; the tools that publish say otherwise."""
 
-    NAME = "publish_files"
-    # The tool description is its only instruction to the model.
-    USE = None
-    DESCRIPTION = PUBLISH_FILES_DESCRIPTION
-    ARGUMENTS = PublishFilesArguments
-    display_name = "Publish Files"
+    rank = ToolRank.PUBLISHED_FILES
+
+    RUNS_AGAIN = True
+    CODE_MODE_NAMESPACE = "library"
+    # The group's line in the run tool's description.
+    CODE_MODE_NAMESPACE_DESCRIPTION = (
+        "Find and read the user's published files, copy them into this chat, "
+        "add versions to them, and change or delete them; create a file here "
+        "to give it to the user."
+    )
+    CODE_MODE_NAME: str
+    RESULT: type[BaseModel]
+
+    @property
+    def code_mode_exposure(self) -> CodeModeExposure:
+        return CodeModeExposure.DEFERRED
+
+    @property
+    def code_mode_function_name(self) -> CodeModeFunctionName:
+        return CodeModeFunctionName(
+            name=self.CODE_MODE_NAME,
+            namespace=self.CODE_MODE_NAMESPACE,
+            namespace_description=self.CODE_MODE_NAMESPACE_DESCRIPTION,
+        )
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
-        return _FILE_TOOL_RESULT
+        return CodeModeResultSpec(
+            kind=CodeModeResultKind.JSON_OBJECT, model=self.RESULT
+        )
 
     def tool_definition(self) -> ToolDefinition:
-        # Not strict: the file entries are `$defs` references.
+        # Not strict: the arguments have nested models.
         return tool_definition_from_arguments(
-            self.name, self.description, PublishFilesArguments
+            self.name, self.description, self.arguments
         )
+
+    def operation_request(self, arguments: dict[str, JsonValue]) -> LibraryRequest:
+        """The operation's arguments of a call with `arguments`; a library
+        tool's arguments are its operation's. Raises ToolCallException when
+        they do not fit."""
+        request = parse_tool_arguments(self.arguments, arguments)
+        if not isinstance(request, LibraryRequest):
+            raise TypeError(f"{self.name} takes no library operation's arguments")
+        return request
+
+    def conflict_message(self, error: ArtifactVersionConflict) -> str:
+        """The tool's words for a new version whose expected version is not
+        the newest."""
+        return (
+            f"Current version is {error.current_version}, not the one you "
+            "named; nothing changed. Copy the newest version, merge your change "
+            "and try again, or omit expected_current_version"
+        )
+
+    def approval_details(
+        self, arguments: dict[str, JsonValue]
+    ) -> ToolApprovalDetails | None:
+        try:
+            request = self.operation_request(arguments)
+        except ToolCallException:
+            return None
+        return artifact_operations.delete_approval_details(self._turn.user_id, request)
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
-        arguments = parse_tool_arguments(PublishFilesArguments, invocation.arguments)
-        sandbox = self._turn.sandbox
-        published: list[PublishedFile] = []
+        return artifact_operations.run_operation(
+            self._turn,
+            invocation.cancellation,
+            self.operation_request(invocation.arguments),
+            conflict_message=self.conflict_message,
+        )
+
+
+class LibraryListTool(_LibraryTool):
+    NAME = "library_list"
+    CODE_MODE_NAME = "list"
+    DESCRIPTION = LIBRARY_LIST_DESCRIPTION
+    arguments = LibraryListArguments
+    RESULT = ArtifactList
+    display_name = "Find Published Files"
+
+
+class LibraryPrepareMaterializeTool(_LibraryTool):
+    NAME = "library_prepare_materialize"
+    CODE_MODE_NAME = "prepare_materialize"
+    DESCRIPTION = LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION
+    arguments = LibraryPrepareMaterializeArguments
+    RESULT = MaterializedItems
+    display_name = "Copy Published Files"
+
+
+class LibraryReadTool(_LibraryTool):
+    NAME = "library_read"
+    CODE_MODE_NAME = "read"
+    DESCRIPTION = LIBRARY_READ_DESCRIPTION
+    arguments = LibraryReadArguments
+    RESULT = ArtifactsRead
+    display_name = "Read Published Files"
+
+
+class LibraryFindTool(_LibraryTool):
+    NAME = "library_find"
+    CODE_MODE_NAME = "find"
+    DESCRIPTION = LIBRARY_FIND_DESCRIPTION
+    arguments = LibraryFindArguments
+    RESULT = ArtifactsFound
+    display_name = "Find in Published Files"
+
+
+class LibraryCreateLibraryFileTool(_LibraryTool, _FileTool):
+    """Gives files from the VM to the user, each as the next version of the
+    root chat's artifact at its path (artifact_operations.publish). It takes
+    turns with the file tools, so it publishes their changes, and a call
+    that a lost server left running is not run again."""
+
+    NAME = "library_create_library_file"
+    CODE_MODE_NAME = "create_library_file"
+    DESCRIPTION = LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION
+    arguments = LibraryCreateLibraryFileArguments
+    RESULT = ArtifactPublished
+    display_name = "Publish Files"
+    RUNS_AGAIN = False
+
+
+class LibraryReplaceLibraryFileTool(_LibraryTool, _FileTool):
+    """Adds a version to an artifact of any of the user's chats
+    (artifact_operations.replace_file). It returns PublishedFiles, so the
+    call shows the publish card and the version joins this chat's message
+    files. A replace is not idempotent, so a call that a lost server left
+    running is not run again."""
+
+    NAME = "library_replace_library_file"
+    CODE_MODE_NAME = "replace_library_file"
+    DESCRIPTION = LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION
+    arguments = LibraryReplaceLibraryFileArguments
+    RESULT = ArtifactPublished
+    display_name = "Replace Published File"
+    RUNS_AGAIN = False
+
+
+class LibraryManageLibraryTool(_LibraryTool, _FileTool):
+    """Changes artifacts of any of the user's chats
+    (artifact_operations.manage): a list of operations, each a member of a
+    union on `operation`. It shows
+    the generic card. A call with a delete waits for the user's approval of
+    the whole call. Its operations are not all idempotent, so a call that a
+    lost server left running is not run again."""
+
+    NAME = "library_manage_library"
+    CODE_MODE_NAME = "manage_library"
+    DESCRIPTION = LIBRARY_MANAGE_LIBRARY_DESCRIPTION
+    arguments = ManageLibraryArguments
+    RESULT = ManageResults
+    display_name = "Manage Published Files"
+    RUNS_AGAIN = False
+    approval = ARTIFACTS_DELETE_APPROVAL
+
+
+class LibrarySearchTool(_LibraryTool):
+    NAME = "library_search"
+    CODE_MODE_NAME = "search"
+    DESCRIPTION = LIBRARY_SEARCH_DESCRIPTION
+    arguments = LibrarySearchArguments
+    RESULT = LibrarySearchResult
+    display_name = "Search Published Files"
+
+
+class ArtifactTool(_LibraryTool, _FileTool):
+    """One tool with an action for each artifact operation, which Claude
+    models get instead of the library tools (SANDBOX_TOOLS), in
+    the shape they are trained on. Each action gives the arguments of a
+    library tool's operation (ArtifactArguments.request), so both families
+    publish, list and copy alike, and a publish gives the same PublishedFiles
+    card. Execution settings are per tool, so the tool takes turns with the
+    file tools and keeps the interrupted result, as publish needs; its list
+    and read calls take turns too. In code mode it is the deferred function
+    `artifact.artifact`, in its own group."""
+
+    NAME = "artifact"
+    CODE_MODE_NAMESPACE = "artifact"
+    CODE_MODE_NAMESPACE_DESCRIPTION = (
+        "Give files from the VM to the user, and find, read, copy, change and "
+        "delete the files published in this chat and the user's other chats."
+    )
+    CODE_MODE_NAME = "artifact"
+    DESCRIPTION = ARTIFACT_DESCRIPTION
+    arguments = ArtifactArguments
+    # The generic card of list and read; publish has the publish card.
+    display_name = "Published Files"
+    RUNS_AGAIN = False
+    approval = ARTIFACTS_DELETE_APPROVAL
+
+    def operation_request(self, arguments: dict[str, JsonValue]) -> LibraryRequest:
+        return parse_tool_arguments(ArtifactArguments, arguments).request()
+
+    def conflict_message(self, error: ArtifactVersionConflict) -> str:
+        return (
+            f"Current version is {error.current_version}; read it with out_dir, "
+            "merge your change, then publish with the url from that result, or "
+            "pass force:true"
+        )
+
+    @property
+    def code_mode_result(self) -> CodeModeResultSpec:
+        return CodeModeResultSpec(
+            kind=CodeModeResultKind.JSON_OBJECT, returns=ARTIFACT_RESULTS
+        )
+
+
+class LoadSkillArguments(BaseModel):
+    name: str = Field(min_length=1, description="Skill name.")
+
+
+class LoadSkillTool(SandboxTool):
+    """Copies one of the user's skills into its read-only sandbox folder."""
+
+    rank = ToolRank.SKILLS_LOAD
+    NAME = LOAD_SKILL_TOOL_NAME
+    DESCRIPTION = (
+        "Copy a skill's files into the sandbox, read-only, in a folder under "
+        f"{CHAT_SKILLS_PATH}/. Call it before you run the skill's scripts or "
+        "open its other files. It returns the folder when the copy is done."
+    )
+    arguments = LoadSkillArguments
+    display_name = "Load skill"
+
+    @property
+    def code_mode_exposure(self) -> CodeModeExposure:
+        return CodeModeExposure.DEFERRED
+
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+        arguments = parse_tool_arguments(LoadSkillArguments, invocation.arguments)
         try:
-            with _sandbox_errors_as_tool_errors():
-                # The turn's chat session is the root chat's, whose readers
-                # may download the files; subagent runs share it.
-                ref = self._turn.start_call()
-                # The budget starts once the call has its sandbox, so a wake
-                # or a skills sync does not spend it.
-                render_until = time.monotonic() + RENDER_FIRST_PAGE_BUDGET_SECONDS
-                for requested in arguments.files:
-                    invocation.cancellation.check()
-                    data = sandbox.read_file(
-                        ref, requested.path, max_bytes=PUBLISH_FILES_MAX_BYTES
-                    )
-                    path = posixpath.normpath(
-                        posixpath.join(
-                            session_workspace(ref.session_id), requested.path
-                        )
-                    )
-                    name = posixpath.basename(path)
-                    # Postgres text cannot hold NUL, and a blank title is no
-                    # title
-                    title = (
-                        sanitize_string(requested.title or "")
-                        .strip()[:PUBLISH_FILES_MAX_TITLE_CHARS]
-                        .rstrip()
-                        or None
-                    )
-                    # A file with no thumbnail still publishes. Once the
-                    # budget is spent, no render looks up its file or logs.
-                    thumbnail = (
-                        sandbox.render_first_page(ref, path, until=render_until)
-                        if posixpath.splitext(name)[1].lower()
-                        in RENDER_FIRST_PAGE_SUFFIXES
-                        and len(data) <= RENDER_FIRST_PAGE_MAX_INPUT_BYTES
-                        and time.monotonic() < render_until
-                        else None
-                    )
-                    published.append(
-                        save_chat_artifact(
-                            data,
-                            name=name,
-                            mime_type=chat_output_file_type(name),
-                            chat_session_id=ref.session_id,
-                            path=path,
-                            title=title,
-                            thumbnail=thumbnail,
-                        )
-                    )
-                # A Stop during the last copy publishes nothing.
-                invocation.cancellation.check()
-        except BaseException:
-            # A failed clean-up must not replace the call's own error or Stop.
-            try:
-                delete_unpublished_chat_artifacts(published)
-            except Exception:
-                logger.warning(
-                    "publish_files_cleanup_failed files=%s",
-                    [file.file_id for file in published],
-                    exc_info=True,
-                )
-            raise
-        listed = "\n".join(
-            f"- {file.path}: version {file.version}, file ID {file.file_id}, "
-            f"{file.size} bytes, {file.mime_type}"
-            for file in published
+            skill = load_chat_skill_files(self._turn.user_id, arguments.name)
+        except SkillLoadError as e:
+            raise tool_error(str(e)) from e
+        self._turn.sandbox.install_skill(
+            self._turn.start_call(), skill.folder, skill.version, skill.files
         )
         return ToolResult(
-            content="Published. The user sees a download card for each file; "
-            f"do not repeat their contents.\n{listed}",
-            details=PublishedFiles(files=published),
+            content=f"Skill '{arguments.name}' is at {chat_skill_folder(skill.folder)}/ (read-only).",
+            details=CustomToolCallSummary(
+                tool_name=self.name,
+                response_type="json",
+                tool_result={"skill": arguments.name},
+            ),
         )
 
 
-def sandbox_tools_for_model(
-    model_names: Sequence[str],
-) -> tuple[type[SandboxTool], ...]:
-    """The sandbox tools of a chat turn whose model has these names
-    (model_identity_names), in the order the prompt names them: Claude models
-    edit files with edit and write, the tools they are trained on; the others
-    with apply_patch. Every model gets publish_files. The turn builds them,
-    and its prompt and token estimate name them."""
-    file_tools = (
-        (EditTool, WriteTool) if is_claude_model(model_names) else (ApplyPatchTool,)
-    )
-    return (ExecCommandTool, WriteStdinTool, *file_tools, PublishFilesTool)
+class SandboxToolset(NamedTuple):
+    """The sandbox tools of one tool family: the shell shape that its turns
+    carry, and the tool classes by rank (onyx/tools/ordering.py)."""
+
+    shell: ShellShape
+    tools: tuple[type[SandboxTool], ...]
 
 
-def sandbox_guidance(
-    tools: Sequence[SandboxTool | type[SandboxTool]],
-    called_name: Callable[[str], str],
-    *,
-    code_mode: bool,
-) -> str | None:
-    """The system prompt's sandbox section: the use of each of `tools`, in
-    order, by the name that `called_name` gives for its tool name; None
-    without any."""
-    uses = [
-        tool.USE.format(name=f"`{called_name(tool.NAME)}`")
-        for tool in tools
-        if tool.USE is not None
-    ]
-    if not uses:
-        return None
-    listed = uses[0] if len(uses) == 1 else f"{', '.join(uses[:-1])} and {uses[-1]}"
-    return SANDBOX_GUIDANCE.format(
-        uses=f"{listed[0].upper()}{listed[1:]}."
-        + (SANDBOX_CODE_MODE_NOTE if code_mode else "")
-    )
+# The sandbox tools of a chat turn by the tool family of its model. Claude
+# models get the tools they work with: edit and write for files, and the
+# artifact tool for published files. The others get apply_patch and the
+# library tools. No turn gets both sets. The turn builds them, and its prompt
+# and token estimate name them.
+SANDBOX_TOOLS: Mapping[ToolFamily, SandboxToolset] = {
+    ToolFamily.CLAUDE: SandboxToolset(
+        shell=SHELL_SHAPES[ToolFamily.CLAUDE],
+        tools=(
+            ExecCommandTool,
+            WriteStdinTool,
+            EditTool,
+            WriteTool,
+            ArtifactTool,
+        ),
+    ),
+    ToolFamily.OPENAI: SandboxToolset(
+        shell=SHELL_SHAPES[ToolFamily.OPENAI],
+        tools=(
+            ExecCommandTool,
+            WriteStdinTool,
+            ApplyPatchTool,
+            LibraryCreateLibraryFileTool,
+            LibraryListTool,
+            LibraryPrepareMaterializeTool,
+            LibraryReadTool,
+            LibraryFindTool,
+            LibraryReplaceLibraryFileTool,
+            LibraryManageLibraryTool,
+            LibrarySearchTool,
+        ),
+    ),
+}

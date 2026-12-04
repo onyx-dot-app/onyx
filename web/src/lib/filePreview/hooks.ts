@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import {
   loadChatFilePreview,
   type ChatFilePreviewData,
@@ -53,7 +54,7 @@ export function useChatFilePreview(
       data,
       error,
       isLoading,
-      url: `/api/chat/file/${encodeURIComponent(fileId)}`,
+      url: buildImgUrl(fileId),
       retry: () => void mutate(),
     }),
     [data, error, isLoading, fileId, mutate]
@@ -99,4 +100,26 @@ export function useThumbnailColumn() {
     show,
     toggle: () => setChoice(!show),
   };
+}
+
+/**
+ * The width to draw a PDF thumbnail's page at: its box's content width, in
+ * whole pixels, which leaves out the column's scrollbar and the card's border
+ * and padding. Every box in a column has the same width, so put `observeBox`
+ * on one box only. A width of 0 means not measured; a hidden column keeps its
+ * last width.
+ */
+export function useThumbnailWidth() {
+  const [width, setWidth] = useState(0);
+  const observeBox = useCallback((box: HTMLDivElement | null) => {
+    if (!box) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const measured = Math.floor(entry?.contentRect.width ?? 0);
+      if (measured > 0) setWidth(measured);
+    });
+    // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- React calls this ref's returned disposer on detachment.
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+  return { width, observeBox };
 }

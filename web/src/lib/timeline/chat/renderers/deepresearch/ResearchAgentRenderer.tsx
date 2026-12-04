@@ -7,13 +7,14 @@ import {
   ResearchAgentPacket,
   ResearchAgentStart,
   IntermediateReportDelta,
+  StopReason,
 } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,
   FullChatState,
   RenderType,
-} from "@/app/app/message/messageComponents/types";
-import { StepContainer } from "@/lib/timeline/components/StepContainer";
+} from "@/lib/timeline/chat/message/messageComponents/types";
+import { RunStep } from "@/lib/timeline/components/RunStep";
 import {
   isGroupEndPacket,
   NestedCall,
@@ -23,13 +24,14 @@ import {
   TimelineRendererOutput,
 } from "@/lib/timeline/chat/TimelineRendererComponent";
 import { TimelineStepComposer } from "@/lib/timeline/chat/TimelineStepComposer";
+import { runStatus } from "@/lib/timeline/chat/transformers";
 import ExpandableTextDisplay from "@/refresh-components/texts/ExpandableTextDisplay";
 import { Text } from "@opal/components";
 import {
   processContent,
   useMarkdownComponents,
   renderMarkdown,
-} from "@/app/app/message/messageComponents/markdownUtils";
+} from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 
 // A nested call has no nested calls of its own.
 const CALLS_OF_A_NESTED_CALL: NestedCall[] = [];
@@ -37,15 +39,15 @@ const CALLS_OF_A_NESTED_CALL: NestedCall[] = [];
 /**
  * ResearchAgentRenderer - Renders research agent steps in deep research
  *
- * Segregates packets by tool and uses StepContainer + TimelineRendererComponent.
+ * Segregates packets by tool and uses RunStep + TimelineRendererComponent.
  *
  * RenderType modes:
  * - FULL: Shows all nested tool groups, research task, and report. Headers passed as `status` prop.
  *         Used when step is expanded in timeline.
  * - COMPACT: Shows only the latest active item (tool or report). Header passed as `status` prop.
- *            Used when step is collapsed in timeline, still wrapped in StepContainer.
+ *            Used when step is collapsed in timeline, still wrapped in RunStep.
  * - HIGHLIGHT: Shows only the latest active item with header embedded directly in content.
- *              No StepContainer wrapper. Used for parallel streaming preview.
+ *              No RunStep wrapper. Used for parallel streaming preview.
  *              Nested tools are rendered with HIGHLIGHT mode recursively.
  */
 export const ResearchAgentRenderer: MessageRenderer<
@@ -58,6 +60,7 @@ export const ResearchAgentRenderer: MessageRenderer<
   onComplete,
   renderType,
   stopPacketSeen,
+  stopReason,
   isLastStep = true,
   isHover = false,
   children,
@@ -87,6 +90,10 @@ export const ResearchAgentRenderer: MessageRenderer<
   }, [renderType, nestedCalls]);
 
   const isComplete = packets.some(isGroupEndPacket);
+  const userStopped = stopReason === StopReason.USER_CANCELLED;
+  // The step has no row of its own: its task row says that it failed or was
+  // stopped, and the rows under it show that it still runs.
+  const stepStatus = runStatus(packets, stopPacketSeen, userStopped);
 
   // Determine if report is actively streaming
   const isReportStreaming = !isComplete && !stopPacketSeen;
@@ -117,18 +124,14 @@ export const ResearchAgentRenderer: MessageRenderer<
   const showOnlyTools =
     isCondensedMode && !fullReportContent && visibleNestedToolGroups.length > 0;
 
-  // Process content once for consistent markdown handling
-  // This ensures code block extraction uses the same offsets as rendered content
   const processedReportContent = useMemo(
     () => processContent(fullReportContent),
     [fullReportContent]
   );
 
   // Get markdown components for rendering (stable across renders)
-  // Uses processed content so code block extraction offsets match rendered content
   const markdownComponents = useMarkdownComponents(
     state,
-    processedReportContent,
     "main-ui-body",
     "text-03"
   );
@@ -138,7 +141,7 @@ export const ResearchAgentRenderer: MessageRenderer<
   // Uses pre-computed processedReportContent since ExpandableTextDisplay
   // passes the same fullReportContent that we processed above
   // Parameters are required by ExpandableTextDisplay interface but we use
-  // the pre-processed content to ensure offsets match code block extraction
+  // the pre-processed content
   const renderReport = useCallback(
     (_content: string, _isExpanded?: boolean) =>
       renderMarkdown(
@@ -242,36 +245,28 @@ export const ResearchAgentRenderer: MessageRenderer<
       {
         icon: null,
         status: null,
-        content: <></>,
+        content: null,
         supportsCollapsible: true,
         timelineLayout: "content",
       },
     ]);
   }
 
-  // Build content using StepContainer pattern
   const researchAgentContent = (
     <div className="flex flex-col">
       {/* Research Task - hidden in compact mode when tools/report are active */}
       {researchTask && !showOnlyReport && !showOnlyTools && (
-        <StepContainer
-          stepIcon={STEP_ICONS.thinking}
-          header={t("researchAgent.task.title")}
-          collapsible={true}
-          isLastStep={
-            !stopPacketSeen &&
-            nestedCalls.length === 0 &&
-            !fullReportContent &&
-            !isComplete
-          }
-          isHover={isHover}
-        >
-          <div className="ps-(--timeline-common-text-padding)">
+        <RunStep
+          status={stepStatus === "streaming" ? "done" : stepStatus}
+          icon={STEP_ICONS.thinking}
+          title={t("researchAgent.task.title")}
+          defaultExpanded
+          body={
             <Text as="p" font="main-ui-muted" color="text-02">
               {researchTask}
             </Text>
-          </div>
-        </StepContainer>
+          }
+        />
       )}
 
       {/* Nested tool calls - hidden when report is streaming in compact mode */}
@@ -298,9 +293,12 @@ export const ResearchAgentRenderer: MessageRenderer<
               {(results: TimelineRendererOutput) => (
                 <TimelineStepComposer
                   results={results}
-                  isLastStep={isLastNestedStep}
-                  isFirstStep={!researchTask && index === 0}
-                  collapsible={true}
+                  // A call the agent left open ended with the agent.
+                  status={runStatus(
+                    group.packets,
+                    stopPacketSeen || isComplete,
+                    userStopped
+                  )}
                 />
               )}
             </TimelineRendererComponent>
@@ -309,22 +307,20 @@ export const ResearchAgentRenderer: MessageRenderer<
 
       {/* Intermediate report - hidden when tools are active in compact mode */}
       {fullReportContent && !showOnlyTools && (
-        <StepContainer
-          stepIcon={STEP_ICONS.agent}
-          header={t("researchAgent.report.title")}
-          isLastStep={!stopPacketSeen && !isComplete}
-          isFirstStep={!researchTask && nestedCalls.length === 0}
-          isHover={isHover}
-        >
-          <div className="ps-(--timeline-common-text-padding)">
+        <RunStep
+          status={isReportStreaming ? "streaming" : "done"}
+          icon={STEP_ICONS.agent}
+          title={t("researchAgent.report.title")}
+          defaultExpanded
+          body={
             <ExpandableTextDisplay
               title={t("researchAgent.report.title")}
               content={fullReportContent}
               renderContent={renderReport}
               isStreaming={isReportStreaming}
             />
-          </div>
-        </StepContainer>
+          }
+        />
       )}
     </div>
   );

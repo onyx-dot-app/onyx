@@ -50,7 +50,12 @@ from onyx.configs.chat_configs import (
     MAX_CHUNKS_FED_TO_CHAT,
     NUM_RETURNED_HITS,
 )
-from onyx.configs.constants import DocumentSource, FederatedConnectorSource, MessageType
+from onyx.configs.constants import (
+    DocumentSource,
+    FederatedConnectorSource,
+    FileOrigin,
+    MessageType,
+)
 from onyx.context.search.federated.slack_search import slack_retrieval
 from onyx.context.search.models import (
     BaseFilters,
@@ -79,12 +84,16 @@ from onyx.db.connector import (
     fetch_unique_document_sources,
 )
 from onyx.db.document_set import require_document_set_access
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    get_session_with_tenant,
+)
 from onyx.db.federated import (
     get_federated_connector_document_set_mappings_by_document_set_names,
     list_federated_connector_oauth_tokens,
 )
-from onyx.db.models import SearchSettings, User
+from onyx.db.file_record import get_filerecords_by_file_ids
+from onyx.db.models import FileRecord, SearchSettings, User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.slack_bot import fetch_slack_bots
 from onyx.document_index.interfaces import DocumentIndex
@@ -96,13 +105,19 @@ from onyx.federated_connectors.federated_retrieval import (
     FederatedRetrievalInfo,
     get_federated_retrieval_functions,
 )
+from onyx.file_store.file_store import FILE_SIZE_MISSING_SENTINEL
+from onyx.llm.cancellation import check_cancelled
 from onyx.llm.decisions.client import DecisionClient
 from onyx.llm.factory import get_decision_client, get_llm_token_counter
 from onyx.llm.interfaces import LLM
 from onyx.llm.models import ToolDefinition, ToolResult, ToolResultMessage
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.onyxbot.slack.models import SlackContext
-from onyx.prompts.tool_prompts import CODE_MODE_SEARCH_USAGE
+from onyx.prompts.sandbox_tools import SEARCH_FILE_GUIDANCE
+from onyx.prompts.tool_prompts import (
+    CODE_MODE_SEARCH_USAGE,
+    INTERNAL_SEARCH_DESCRIPTION,
+)
 from onyx.secondary_llm_flows.decision_rerank_expansion import (
     MAX_DECISION_QUESTIONS,
     rank_sections_listwise,
@@ -140,6 +155,11 @@ from onyx.tools.models import (
     CodeModeResultSpec,
     ToolCallException,
     ToolContext,
+)
+from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.sandbox.models import (
+    SEARCH_FILE_MAX_BYTES,
+    SearchResultFile,
 )
 from onyx.tools.tool_implementations.search.constants import (
     ANALYZED_QUERY_MAX_CHARS,
@@ -323,12 +343,14 @@ def _trim_sections_by_tokens(
 
 
 class SearchTool(Tool):
+    rank = ToolRank.INTERNAL_SEARCH
     merge_list_argument = "queries"
     merge_list_limit = MAX_QUERIES_PER_CALL
 
     NAME = INTERNAL_SEARCH_TOOL_NAME
     DISPLAY_NAME = "Internal Search"
-    DESCRIPTION = "Search connected applications for information."
+    SUMMARY = "Search connected applications for information."
+    DESCRIPTION = INTERNAL_SEARCH_DESCRIPTION
 
     def __init__(
         self,
@@ -739,8 +761,10 @@ class SearchTool(Tool):
         - Regular connectors (team knowledge)
         - Federated connectors (e.g., Slack)
         - User files (User Knowledge mode)
+        - Indexed published files (chat artifacts)
         """
         from onyx.configs.app_configs import DISABLE_VECTOR_DB
+        from onyx.db.chat import check_indexed_chat_artifacts_exist
         from onyx.db.connector import check_user_files_exist
 
         if DISABLE_VECTOR_DB:
@@ -750,6 +774,7 @@ class SearchTool(Tool):
             check_connectors_exist(db_session)
             or check_federated_connectors_exist(db_session)
             or check_user_files_exist(db_session)
+            or check_indexed_chat_artifacts_exist(db_session)
         )
 
     @property
@@ -767,6 +792,10 @@ class SearchTool(Tool):
     @property
     def description(self) -> str:
         return self.DESCRIPTION
+
+    @property
+    def summary(self) -> str:
+        return self.SUMMARY
 
     @property
     def display_name(self) -> str:
@@ -867,7 +896,7 @@ class SearchTool(Tool):
         )
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
-        message_history = tool_message_history(list(invocation.messages))
+        message_history = tool_message_history(invocation.messages)
         original_query = next(
             (
                 message.message
@@ -924,14 +953,64 @@ class SearchTool(Tool):
         planning_result: SearchPlanningResult,
         citation_start: int,
         scope_note: str,
+        context: ToolContext,
     ) -> ToolResult:
+        shown = sections_for_model[:MAX_CHUNKS_FED_TO_CHAT]
+        # By file: the chunks of the shown sections that have it.
+        showing: dict[str, list[InferenceChunk]] = {}
+        for section in shown:
+            chunk = section.center_chunk
+            if chunk.file_id is not None:
+                showing.setdefault(chunk.file_id, []).append(chunk)
+        offer = context.sandbox_search_files
+        # A sandbox chat copies the shown results' files into the VM.
+        file_ids = set(showing) if offer is not None else set()
+        # By file that the sandbox can open: its record.
+        openable: dict[str, FileRecord] = {}
+        if file_ids:
+            with get_session_with_tenant(
+                tenant_id=get_current_tenant_id()
+            ) as db_session:
+                openable = {
+                    record.file_id: record
+                    for record in get_filerecords_by_file_ids(
+                        list(file_ids), db_session
+                    )
+                    if record.file_origin
+                    in (FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD)
+                    and record.file_size != FILE_SIZE_MISSING_SENTINEL
+                    and (
+                        offer is None
+                        or (record.file_size or 0) <= SEARCH_FILE_MAX_BYTES
+                    )
+                }
+        file_names: dict[str, str] = {}
+        if offer is not None:
+            # A search stopped before it returns offers nothing.
+            check_cancelled()
+            # The copy names each file from the title that it is offered with.
+            file_names = offer(
+                {
+                    file_id: SearchResultFile(
+                        title=chunks[0].semantic_identifier,
+                        size=openable[file_id].file_size,
+                        updated_at=openable[file_id].updated_at,
+                        document_ids=tuple(
+                            dict.fromkeys(chunk.document_id for chunk in chunks)
+                        ),
+                    )
+                    for file_id, chunks in showing.items()
+                    if file_id in openable
+                }
+            )
         docs_str, citation_mapping = convert_inference_sections_to_llm_string(
-            top_sections=sections_for_model,
+            top_sections=shown,
             citation_start=citation_start,
-            limit=MAX_CHUNKS_FED_TO_CHAT,
             include_document_id=False,
             include_link=self.include_link,
             note=scope_note or None,
+            file_names=file_names,
+            file_guidance=SEARCH_FILE_GUIDANCE,
         )
         return ToolResult(
             # Displayed documents can exceed the subset sent to the model.
@@ -1189,9 +1268,14 @@ class SearchTool(Tool):
             else []
         )
         time_filter = expansion.time_filter
-        search_output.sources = emitted_sources
-        search_output.time_filter_start = time_filter.start if time_filter else None
-        search_output.time_filter_end = time_filter.end if time_filter else None
+        # Published progress is immutable: each update gets a new response.
+        search_output = search_output.model_copy(
+            update={
+                "sources": emitted_sources,
+                "time_filter_start": time_filter.start if time_filter else None,
+                "time_filter_end": time_filter.end if time_filter else None,
+            }
+        )
         if update is not None:
             update(ToolProgress(details=search_output))
 
@@ -1283,7 +1367,7 @@ class SearchTool(Tool):
             [q for q, _ in deduplicated_keyword_queries],
         )
 
-        search_output.queries = all_queries
+        search_output = search_output.model_copy(update={"queries": all_queries})
         if update is not None:
             update(ToolProgress(details=search_output))
 
@@ -1427,6 +1511,7 @@ class SearchTool(Tool):
                 planning_result=planning_result,
                 citation_start=citation_start,
                 scope_note=scope_note,
+                context=context,
             )
 
         if self.retrieval_only:
@@ -1444,6 +1529,7 @@ class SearchTool(Tool):
                 planning_result=planning_result,
                 citation_start=citation_start,
                 scope_note=scope_note,
+                context=context,
             )
 
         selection_llm = self.llm
@@ -1615,8 +1701,9 @@ class SearchTool(Tool):
         final_ui_docs = convert_inference_sections_to_search_docs(
             selected_sections, is_internet=False
         )
-        search_output.search_docs = search_docs
-        search_output.displayed_docs = final_ui_docs
+        search_output = search_output.model_copy(
+            update={"search_docs": search_docs, "displayed_docs": final_ui_docs}
+        )
         if update is not None:
             update(ToolProgress(details=search_output))
 
@@ -1673,6 +1760,7 @@ class SearchTool(Tool):
             planning_result=planning_result,
             citation_start=citation_start,
             scope_note=scope_note,
+            context=context,
         )
 
         # End overall timing

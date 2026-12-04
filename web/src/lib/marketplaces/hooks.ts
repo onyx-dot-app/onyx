@@ -16,12 +16,9 @@ import type {
   MarketplaceReasonCode,
   MarketplaceSummary,
 } from "@/lib/marketplaces/types";
-import {
-  EXTERNAL_REPOSITORY_LIMIT,
-  isExternalRepositoryLimit,
-  marketplaceSyncState,
-} from "@/lib/marketplaces/utils";
-import { useRefreshSkillLists } from "@/lib/skills/hooks";
+import { marketplaceSyncState } from "@/lib/marketplaces/utils";
+import type { PluginUnusedPart } from "@/lib/plugins/types";
+import { useRefreshPluginLists } from "@/lib/skills/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 const POLL_MS = 3000;
@@ -35,7 +32,7 @@ function syncKey(marketplace: MarketplaceSummary): string {
 }
 
 export function useMarketplaces(enabled = true) {
-  const refreshSkillLists = useRefreshSkillLists();
+  const refreshPluginLists = useRefreshPluginLists();
   const { data, error, isLoading, mutate } = useSWR<MarketplaceList, Error>(
     enabled ? SWR_KEYS.marketplaces : null,
     errorHandlingFetcher,
@@ -62,8 +59,8 @@ export function useMarketplaces(enabled = true) {
       (before.size !== next.size ||
         Array.from(next).some(([id, key]) => before.get(id) !== key))
     )
-      refreshSkillLists();
-  }, [data, refreshSkillLists]);
+      refreshPluginLists();
+  }, [data, refreshPluginLists]);
   return {
     marketplaces: data?.marketplaces,
     error,
@@ -71,6 +68,8 @@ export function useMarketplaces(enabled = true) {
     refresh: mutate,
   };
 }
+
+export type MarketplacesState = ReturnType<typeof useMarketplaces>;
 
 export function useMarketplace(marketplaceId: string | null) {
   const { data, error, isLoading, mutate } = useSWR<MarketplaceDetail, Error>(
@@ -92,9 +91,12 @@ export function useMarketplaceAdded(): (
 ) => void {
   const t = useTranslations("plugins.marketplaces.add");
   const { mutate } = useSWRConfig();
+  const refreshPluginLists = useRefreshPluginLists();
   return (marketplace) => {
     toast.success(t("added", { name: marketplace.name }));
-    void mutate(SWR_KEYS.marketplaces);
+    // useMarketplaces refreshes the plugins only on a change after its first
+    // response, and that response may already show this sync as finished.
+    void mutate(SWR_KEYS.marketplaces).then(refreshPluginLists);
   };
 }
 
@@ -103,11 +105,8 @@ export interface MarketplaceCopy {
   entryReason: (entry: {
     reason: string | null;
     reason_code: MarketplaceReasonCode | null;
+    unused_parts: PluginUnusedPart[];
   }) => string | null;
-  /** The once-per-marketplace note for entries past the external limit. */
-  limitNote: (
-    entries: readonly { reason_code: MarketplaceReasonCode | null }[]
-  ) => string | null;
   /** A preview, add or sync error: GitHub's limit with its reset time is
    * translated, other errors keep the server's detail. */
   describeError: (error: unknown, fallback: string) => string;
@@ -115,20 +114,19 @@ export interface MarketplaceCopy {
 
 export function useMarketplaceCopy(): MarketplaceCopy {
   const t = useTranslations("plugins.marketplaces");
+  const partNames = useTranslations("plugins.upload.unusedParts");
   const format = useFormatter();
   return {
     entryReason: (entry) => {
       if (entry.reason_code === null) return entry.reason;
-      if (isExternalRepositoryLimit(entry.reason_code))
-        return t("reason.pastLimit");
+      if (
+        entry.reason_code === "skills_and_mcp_only" &&
+        entry.unused_parts.length > 0
+      )
+        return t("reason.unusedParts", {
+          parts: format.list(entry.unused_parts.map((part) => partNames(part))),
+        });
       return t(`reason.${entry.reason_code}`);
-    },
-    limitNote: (entries) => {
-      const code = entries
-        .map((entry) => entry.reason_code)
-        .find(isExternalRepositoryLimit);
-      if (code === undefined) return null;
-      return t(`reason.${code}`, { limit: EXTERNAL_REPOSITORY_LIMIT[code] });
     },
     describeError: (error, fallback) => {
       const info = error instanceof FetchError ? error.info : null;

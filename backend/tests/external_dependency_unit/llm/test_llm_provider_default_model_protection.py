@@ -352,13 +352,13 @@ class TestPointerFlowDefaultsSurviveAProviderUpdate:
             db_session=db_session,
         )
 
-    def test_hiding_the_craft_default_is_refused(
+    def test_a_stored_craft_default_does_not_block_hiding(
         self,
         db_session: Session,
         provider_name: str,
     ) -> None:
-        """Keeping the row means the model under it must stay visible. Neither
-        resolver checks is_visible, so a hidden default would still be used."""
+        """Nothing reads the Craft default any more and no setting clears it,
+        so it must not hold a model visible."""
         provider = _create_test_provider(db_session, provider_name)
         update_default_pointer_model(
             provider_id=provider.id,
@@ -367,8 +367,7 @@ class TestPointerFlowDefaultsSurviveAProviderUpdate:
             flow_type=LLMModelFlowType.CRAFT,
         )
 
-        with pytest.raises(ValueError, match="Cannot hide the default model"):
-            self._hide_mini(db_session, provider.id, provider_name)
+        self._hide_mini(db_session, provider.id, provider_name)
 
     def test_hiding_the_contextual_rag_default_is_refused(
         self,
@@ -464,7 +463,7 @@ class TestEveryFlowDefaultIsGuarded:
                 ],
             )
 
-    def test_removing_the_craft_default_is_refused(
+    def test_a_stored_craft_default_does_not_block_removal(
         self,
         db_session: Session,
         provider_name: str,
@@ -477,17 +476,16 @@ class TestEveryFlowDefaultIsGuarded:
             flow_type=LLMModelFlowType.CRAFT,
         )
 
-        with pytest.raises(ValueError, match="Cannot remove the default model"):
-            self._upsert(
-                db_session,
-                provider.id,
-                provider_name,
-                [
-                    ModelConfigurationUpsertRequest(
-                        name="gpt-6-sol", is_visible=True, supports_image_input=True
-                    )
-                ],
-            )
+        self._upsert(
+            db_session,
+            provider.id,
+            provider_name,
+            [
+                ModelConfigurationUpsertRequest(
+                    name="gpt-6-sol", is_visible=True, supports_image_input=True
+                )
+            ],
+        )
 
     def test_already_hidden_default_does_not_block_an_edit(
         self,

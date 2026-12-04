@@ -11,6 +11,8 @@ import {
   type BackendMessage,
 } from "@/app/app/types";
 import type { Agent } from "@/lib/agents/types";
+import { ValidSources } from "@/lib/connectors/types/source";
+import type { OnyxDocument } from "@/lib/search/types";
 import { fetchChatFile } from "@/lib/chat/svc";
 import SharedChatDisplay from "@/app/app/shared/[chatId]/SharedChatDisplay";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
@@ -41,7 +43,16 @@ jest.mock("@/providers/VoiceModeProvider", () => ({
     isAwaitingAutoPlaybackStart: false,
   }),
 }));
-jest.mock("@/app/app/message/HumanMessage", () => ({
+// An answer's toolbar reads the voice status
+jest.mock("@/hooks/useVoiceStatus", () => ({
+  useVoiceStatus: () => ({
+    sttEnabled: false,
+    ttsEnabled: false,
+    isLoading: false,
+    error: undefined,
+  }),
+}));
+jest.mock("@/lib/timeline/chat/message/HumanMessage", () => ({
   __esModule: true,
   default: () => null,
 }));
@@ -57,6 +68,7 @@ const REPORT: PublishedFile = {
   artifact_id: "artifact-report",
   version: 1,
   thumbnail_file_id: null,
+  chat_id: null,
 };
 
 function message(
@@ -127,7 +139,7 @@ function SharedChatInWorkspace({
     null
   );
   const elements = useMemo(
-    () => ({ workspace, page, panelToggleSlot }),
+    () => ({ workspace, page, panelToggleSlot, activitySlot: null }),
     [panelToggleSlot]
   );
   return (
@@ -225,7 +237,7 @@ test("a shared chat's card of an older version opens that version, labelled", as
   ).toBeVisible();
   expect(fetchChatFile).toHaveBeenLastCalledWith(
     "file-1",
-    false,
+    "original",
     expect.any(AbortSignal)
   );
   expect(
@@ -264,4 +276,86 @@ test("a shared chat's reload reads the shared chat's latest page for a newer lis
   );
   expect(screen.getByRole("button", { name: "Open Chart" })).toBeVisible();
   fetchPage.mockRestore();
+});
+
+test("a shared chat's citation of a file without a link opens its preview in the panel, not a dialog", async () => {
+  jest.mocked(fetchChatFile).mockResolvedValue(
+    new Response("Revenue grew.", {
+      headers: { "Content-Type": "text/markdown" },
+    })
+  );
+  // A citation's ID carries the chat file after its source prefix
+  const cited: OnyxDocument = {
+    document_id: "FILE_CONNECTOR__file-doc",
+    semantic_identifier: "notes.md",
+    link: "",
+    source_type: ValidSources.File,
+    blurb: "",
+    boost: 0,
+    hidden: false,
+    score: 1,
+    chunk_ind: 0,
+    match_highlights: [],
+    metadata: {},
+    updated_at: null,
+    is_internet: false,
+  };
+  const placement = { turn_index: 0, tab_index: 0 };
+  const chat = sharedChat();
+  renderSharedChat({
+    ...chat,
+    messages: [
+      chat.messages[0]!,
+      {
+        ...chat.messages[1]!,
+        context_docs: [cited],
+        citations: { 1: cited.document_id },
+      },
+    ],
+    packets: [
+      [
+        {
+          placement,
+          obj: {
+            type: PacketType.MESSAGE_START,
+            id: "answer",
+            content: "Revenue grew [[1]](https://onyx.app).",
+            final_documents: [cited],
+          },
+        },
+        {
+          placement,
+          obj: {
+            type: PacketType.CITATION_INFO,
+            citation_number: 1,
+            document_id: cited.document_id,
+          },
+        },
+        { placement, obj: { type: PacketType.SECTION_END } },
+        {
+          placement,
+          obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+        },
+      ],
+    ],
+  });
+
+  const citation = await screen.findByRole("button", { name: "File" });
+  expect(panelToggle()).toHaveAttribute("aria-expanded", "false");
+  await act(async () => citation.click());
+
+  expect(screen.getByRole("tab", { name: "notes.md" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  expect(
+    await screen.findByRole("region", { name: "Preview of notes.md" })
+  ).toBeVisible();
+  expect(fetchChatFile).toHaveBeenLastCalledWith(
+    "file-doc",
+    "original",
+    expect.any(AbortSignal)
+  );
+  expect(panelToggle()).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

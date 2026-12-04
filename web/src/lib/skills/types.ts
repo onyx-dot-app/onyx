@@ -50,6 +50,15 @@ export interface SkillGroupSummary {
   installation_policy: SkillInstallationPolicy | null;
 }
 
+export interface SkillNameInUse {
+  /** The display name that clashes. */
+  name: string;
+  /** The plugin that keeps the name. */
+  used_by_plugin: string;
+  /** That plugin's source: its marketplace, or the sharer's email. */
+  used_by_source: string;
+}
+
 export interface Skill {
   source: SkillSource;
   id: string;
@@ -92,9 +101,9 @@ export interface Skill {
   /** False for a skill an organization-wide manager sees only through that
    * permission. The member lists leave it out. */
   member_visible: boolean;
-  /** The user turned the skill on, but these skills hold one of its names,
-   * so it is off. */
-  name_held_by: string[];
+  /** Set when a skill of the plugin does not load: another plugin's skill
+   * keeps that name. */
+  name_in_use: SkillNameInUse | null;
   /** Newest plugin version of a custom skill. Edits send it back as
    * `base_version_id`, so a save over a newer version gets a 409. */
   current_version_id: string | null;
@@ -106,6 +115,7 @@ export interface Skill {
   kind: "skill" | "plugin";
   available_count: number;
   needed_count: number;
+  integration_ids: number[];
   plugin: PluginDetail | null;
   marketplace: SkillMarketplace | null;
   content_locked: boolean;
@@ -122,13 +132,20 @@ export type CustomSkill = Skill & {
 
 /** A skill that chat agents get: a custom skill at the version the user runs, or a built-in. */
 export interface ChatSkill {
+  /** The display name: `plugin:skill`, `onyx:pptx`, a bare standalone name,
+   * or one of these with a source prefix when two sources share a name. */
   name: string;
+  /** The source's display name. Set only when the name starts with a source
+   * prefix. */
+  source: string | null;
   description: string;
   /** `metadata.short-description` in the SKILL.md frontmatter. */
   short_description: string | null;
   version_id: string;
   /** Set for a built-in, which needs the turn's sandbox tools. */
   built_in_skill_id: string | null;
+  /** The plugin of a custom skill. Null for a built-in. */
+  plugin_id: string | null;
 }
 
 export interface SkillsList {
@@ -198,7 +215,6 @@ export interface SkillBundleContents {
 
 export interface GitHubImportedSkill {
   skill: CustomSkill;
-  disabled_reason: string | null;
 }
 
 export interface GitHubSkillNotImported {

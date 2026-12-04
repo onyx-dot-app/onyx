@@ -6,7 +6,11 @@ import {
 import { Packet, type PublishedFile } from "./services/streamingModels";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
-import type { ComposedMention, RecordedMention } from "@/lib/chat/types";
+import type {
+  ComposedMention,
+  RecordedMention,
+  RunStatus,
+} from "@/lib/chat/types";
 
 export type FeedbackType = "like" | "dislike";
 
@@ -17,7 +21,6 @@ export interface QueuedMessage {
 
 /**
  * Maximum number of messages that can be queued while a response streams.
- * Shared by both the main chat and Craft input bars / stores.
  */
 export const MAX_QUEUED_MESSAGES = 5;
 
@@ -152,14 +155,7 @@ export interface SearchSession {
 
 export interface Message {
   // Null means no saved SDK outcome; absent means an older API.
-  responseStatus?:
-    | "running"
-    | "suspended"
-    | "complete"
-    | "limit"
-    | "cancelled"
-    | "error"
-    | null;
+  responseStatus?: RunStatus | null;
   is_generating?: boolean;
   messageId?: number;
   nodeId: number; // Unique identifier for tree structure (can be negative for temp messages)
@@ -211,6 +207,9 @@ export interface Message {
 
   // Duration in seconds for processing this message (agent messages only)
   processingDurationSeconds?: number;
+
+  // ISO timestamp; set by the client until the saved message loads.
+  timeSent?: string;
 }
 
 /** A live stream and the response rows it writes. A multi-model turn lists

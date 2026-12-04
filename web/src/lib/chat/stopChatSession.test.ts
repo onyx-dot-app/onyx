@@ -149,6 +149,9 @@ test("a connection failure before admission cannot release input through either 
   const controller = useChatSessionStore
     .getState()
     .sessions.get("session")!.abortController;
+  const consoleError = jest
+    .spyOn(console, "error")
+    .mockImplementation(() => {});
   const sending = dispatch();
   const stopping = stopChatSession("session", errorMessage);
   const rejectedStop = expect(stopping).rejects.toThrow("Connection lost");
@@ -166,6 +169,11 @@ test("a connection failure before admission cannot release input through either 
   expect(useChatSessionStore.getState().sessions.get("session")).toMatchObject({
     chatState: "unconfirmed",
   });
+  expect(consoleError).toHaveBeenCalledWith(
+    "Could not confirm chat completion",
+    expect.any(TypeError)
+  );
+  consoleError.mockRestore();
 });
 
 test("late admission cannot stop or clear a newer request", async () => {

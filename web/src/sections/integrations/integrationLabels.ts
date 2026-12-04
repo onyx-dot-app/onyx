@@ -15,9 +15,15 @@ export const INTEGRATION_SHAPE_ICONS: Record<
 > = {
   mcp_server: SvgServer,
   openapi: SvgCodeFile,
+  graphql: SvgCodeFile,
   preset: SvgBlocks,
   custom: SvgBlocks,
 };
+
+export function useKindBadge(shape: IntegrationShape): BadgeProps {
+  const t = useTranslations("customize.integrations.kind");
+  return { title: t(shape), size: 5 };
+}
 
 export function useIntegrationLabels() {
   const t = useTranslations("admin.integrations");

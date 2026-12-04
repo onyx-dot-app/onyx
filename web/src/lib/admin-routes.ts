@@ -1,3 +1,4 @@
+import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 import { Permission } from "@/lib/types";
 import { Tier } from "@/lib/tiers/types";
 import { IconFunctionComponent } from "@opal/types";
@@ -27,9 +28,8 @@ import {
   SvgPieChart,
   SvgPlug,
   SvgSearchMenu,
+  SvgServer,
   SvgShield,
-  SvgSliders,
-  SvgTerminal,
   SvgThumbsUp,
   SvgUser,
   SvgUserCheck,
@@ -52,7 +52,6 @@ export interface FeatureFlags {
   isPlayground: boolean;
   hooksEnabled: boolean;
   queryHistoryEnabled: boolean;
-  craftAvailable: boolean;
 }
 
 /**
@@ -95,12 +94,21 @@ export interface AdminRouteEntry {
   requiredTier: Tier | null;
   visibleWhen: ((flags: FeatureFlags) => boolean) | null;
   beta?: boolean;
+  /**
+   * The feature this page configures. Set today only on the pages the
+   * playground can restrict: when the server lists the key in
+   * `playground_restrictions`, the page renders read-only under the
+   * playground notice and the sidebar marks it (`PlaygroundRestrictedPage`).
+   * Give other pages a key when something needs it.
+   */
+  featureKey?: PlaygroundRestrictedFeature;
 }
 
 export const ADMIN_ROUTES = {
   // ── System Configuration (unlabeled section) ──────────────────────
   LLM_MODELS: {
     path: "/admin/language-models",
+    featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
     icon: SvgCpu,
     title: "Language Models",
     sidebarLabel: "Language Models",
@@ -132,6 +140,7 @@ export const ADMIN_ROUTES = {
   },
   IMAGE_GENERATION: {
     path: "/admin/image-generation",
+    featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
     icon: SvgImage,
     title: "Image Generation",
     sidebarLabel: "Image Generation",
@@ -150,16 +159,6 @@ export const ADMIN_ROUTES = {
     requiredTier: null,
     visibleWhen: null,
   },
-  CODE_INTERPRETER: {
-    path: "/admin/code-interpreter",
-    icon: SvgTerminal,
-    title: "Code Interpreter",
-    sidebarLabel: "Code Interpreter",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "",
-    requiredTier: null,
-    visibleWhen: null,
-  },
   CHAT_PREFERENCES: {
     path: "/admin/chat-preferences",
     icon: SvgBubbleText,
@@ -172,6 +171,7 @@ export const ADMIN_ROUTES = {
   },
   LLM_GATEWAY: {
     path: "/admin/llm-gateway",
+    featureKey: PlaygroundRestrictedFeature.LLM_GATEWAY,
     icon: SvgGlobe,
     title: "LLM Gateway",
     sidebarLabel: "LLM Gateway",
@@ -180,39 +180,9 @@ export const ADMIN_ROUTES = {
     requiredTier: Tier.BUSINESS,
     visibleWhen: null,
   },
-  // ── Craft ─────────────────────────────────────────────────────────
-  CRAFT_ACCESS: {
-    path: "/admin/craft/access",
-    icon: SvgUserCheck,
-    title: "Access",
-    sidebarLabel: "Access",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Craft",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => f.craftAvailable,
-  },
-  CRAFT_APPS: {
-    path: "/admin/craft/apps",
-    icon: SvgPlug,
-    title: "Apps",
-    sidebarLabel: "",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Craft",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => f.craftAvailable,
-  },
-  CRAFT_PREFERENCES: {
-    path: "/admin/craft/preferences",
-    icon: SvgSliders,
-    title: "Preferences",
-    sidebarLabel: "Preferences",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Craft",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => f.craftAvailable,
-  },
   CUSTOM_ANALYTICS: {
     path: "/admin/performance/custom-analytics",
+    featureKey: PlaygroundRestrictedFeature.WHITELABEL,
     icon: SvgBarChart,
     title: "Custom Analytics",
     sidebarLabel: "Custom Analytics",
@@ -250,6 +220,16 @@ export const ADMIN_ROUTES = {
     title: "Integrations",
     sidebarLabel: "Integrations",
     requiredPermission: Permission.MANAGE_ACTIONS,
+    section: "Agents & Plugins",
+    requiredTier: null,
+    visibleWhen: null,
+  },
+  PLUGINS: {
+    path: "/admin/plugins",
+    icon: SvgPlug,
+    title: "Plugins",
+    sidebarLabel: "Plugins",
+    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
     section: "Agents & Plugins",
     requiredTier: null,
     visibleWhen: null,
@@ -298,6 +278,7 @@ export const ADMIN_ROUTES = {
   },
   INDEX_SETTINGS: {
     path: "/admin/index-settings",
+    featureKey: PlaygroundRestrictedFeature.EMBEDDING,
     icon: SvgSearchMenu,
     title: "Index Settings",
     sidebarLabel: "Index Settings",
@@ -371,6 +352,7 @@ export const ADMIN_ROUTES = {
   },
   SCIM: {
     path: "/admin/scim",
+    featureKey: PlaygroundRestrictedFeature.SCIM,
     icon: SvgUserSync,
     title: "SCIM",
     sidebarLabel: "SCIM",
@@ -381,6 +363,7 @@ export const ADMIN_ROUTES = {
   },
   API_KEYS: {
     path: "/admin/service-accounts",
+    featureKey: PlaygroundRestrictedFeature.SERVICE_ACCOUNT_KEYS,
     icon: SvgUserKey,
     title: "Service Accounts",
     sidebarLabel: "Service Accounts",
@@ -414,6 +397,7 @@ export const ADMIN_ROUTES = {
   },
   THEME: {
     path: "/admin/theme",
+    featureKey: PlaygroundRestrictedFeature.WHITELABEL,
     icon: SvgPaintBrush,
     title: "Appearance & Theming",
     sidebarLabel: "Appearance & Theming",
@@ -436,6 +420,7 @@ export const ADMIN_ROUTES = {
   // not reaching it.
   SSO_PROVIDERS: {
     path: "/admin/sso-providers",
+    featureKey: PlaygroundRestrictedFeature.SSO,
     icon: SvgUserKey,
     title: "SSO Providers",
     sidebarLabel: "SSO Providers",
@@ -447,6 +432,7 @@ export const ADMIN_ROUTES = {
 
   HOOKS: {
     path: "/admin/hooks",
+    featureKey: PlaygroundRestrictedFeature.HOOKS,
     icon: SvgShareWebhook,
     title: "Hook Extensions",
     sidebarLabel: "Hook Extensions",
@@ -511,6 +497,7 @@ export const ADMIN_ROUTES = {
   // Log export reads container-local files; not applicable on multi-tenant cloud.
   EXPORT_LOGS: {
     path: "/admin/export-logs",
+    featureKey: PlaygroundRestrictedFeature.LOG_EXPORT,
     icon: SvgDownload,
     title: "Export Logs",
     sidebarLabel: "Export Logs",
@@ -520,6 +507,17 @@ export const ADMIN_ROUTES = {
     visibleWhen: (f: FeatureFlags) => !f.enableCloud,
   },
   // Cloud shares the search cluster across tenants, so it has no status page.
+  // The sandbox node registry is cluster-wide; not on multi-tenant cloud.
+  SANDBOX_STATUS: {
+    path: "/admin/sandbox",
+    icon: SvgServer,
+    title: "Sandbox Status",
+    sidebarLabel: "Sandbox Status",
+    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
+    section: "Usage",
+    requiredTier: null,
+    visibleWhen: (f: FeatureFlags) => !f.enableCloud,
+  },
   SERVICE_STATUS: {
     path: "/admin/service-status",
     icon: SvgHardDrive,
@@ -534,6 +532,7 @@ export const ADMIN_ROUTES = {
   // ── Other (admin-only) ────────────────────────────────────────────
   STANDARD_ANSWERS: {
     path: "/admin/standard-answer",
+    featureKey: PlaygroundRestrictedFeature.STANDARD_ANSWERS,
     icon: SvgClipboard,
     title: "Standard Answers",
     sidebarLabel: "",

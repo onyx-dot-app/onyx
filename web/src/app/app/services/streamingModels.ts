@@ -93,9 +93,9 @@ export enum PacketType {
   TOOL_QUESTION_RESOLVED = "tool_question_resolved",
 }
 
+// Tool types of the removed Python tool, which saved chats still hold.
 export const CODE_INTERPRETER_TOOL_TYPES = {
-  // Legacy LLM-facing name; still present in sessions persisted before the
-  // rename (OpenAI reserves the function name "python" and rejects it).
+  // The name before the rename (OpenAI reserves the function name "python").
   PYTHON: "python",
   RUN_PYTHON: "run_python",
 } as const;
@@ -105,6 +105,9 @@ export const isCodeInterpreterToolType = (toolType: string): boolean =>
 
 // tool_type of the argument deltas that stream a code mode program
 export const CODE_MODE_TOOL_TYPE = "execute_code";
+
+// tool_type of the argument deltas that stream an image generation prompt
+export const IMAGE_GENERATION_TOOL_TYPE = "generate_image";
 
 // Basic Message Packets
 export interface UserMessage extends BaseObj {
@@ -142,6 +145,9 @@ export enum StopReason {
    * or answers to questions. The response continues in a new stream after
    * them. */
   AWAITING_USER = "awaiting_user",
+  /** The system ended the response while its approval requests waited, as
+   * when a scheduled run is not approved in time. */
+  APPROVAL_EXPIRED = "approval_expired",
 }
 
 export interface Stop extends BaseObj {
@@ -151,6 +157,9 @@ export interface Stop extends BaseObj {
 
 export interface SectionEnd extends BaseObj {
   type: "section_end";
+  /** Set by the client on an end that it adds itself, for a call that a stop
+   * or a later step cut off. The server never sends it. */
+  synthetic?: boolean;
 }
 
 export interface PacketError extends BaseObj {
@@ -211,6 +220,7 @@ export interface PythonToolDelta extends BaseObj {
   stdout: string;
   stderr: string;
   file_ids: string[];
+  exit_code?: number | null;
 }
 
 export interface ToolCallArgumentDelta extends BaseObj {
@@ -232,6 +242,8 @@ export interface FetchToolUrls extends BaseObj {
 export interface FetchToolDocuments extends BaseObj {
   type: "open_url_documents";
   documents: OnyxDocument[];
+  /** The requested URLs (as in `open_url_urls`) these documents answer. */
+  urls?: string[];
 }
 
 // Custom Tool Packets
@@ -261,10 +273,60 @@ export interface CustomToolDelta extends BaseObj {
   type: "custom_tool_delta";
   tool_name: string;
   tool_id?: number | null;
+  /** Set for a tool with no tool row: the integration of the action. */
+  integration_id?: number | null;
   response_type: string;
   data?: any;
   file_ids?: string[] | null;
   error?: CustomToolErrorInfo | null;
+}
+
+// A call that failed without public error details (backend
+// CUSTOM_TOOL_ERROR_RESPONSE_TYPE): the model got the reason, the user does not.
+export const CUSTOM_TOOL_ERROR_RESPONSE_TYPE = "error";
+
+/** Whether a custom tool result says that the call failed. */
+export function isFailedCustomToolDelta(delta: CustomToolDelta): boolean {
+  return (
+    Boolean(delta.error) ||
+    delta.response_type === CUSTOM_TOOL_ERROR_RESPONSE_TYPE
+  );
+}
+
+/** One custom tool call, read from its packets. */
+export interface CustomToolCallState {
+  /** The latest arguments, or null before any arrive. */
+  args: Record<string, unknown> | null;
+  failed: boolean;
+  /** The call ended, by its section end or by an error. */
+  isComplete: boolean;
+}
+
+/** Reads one custom tool call's state from the packets of that call. */
+export function readCustomToolCall(
+  packets: readonly Packet[]
+): CustomToolCallState {
+  const call: CustomToolCallState = {
+    args: null,
+    failed: false,
+    isComplete: false,
+  };
+  for (const { obj } of packets) {
+    if (obj.type === PacketType.CUSTOM_TOOL_ARGS) {
+      call.args = obj.tool_args;
+    } else if (
+      obj.type === PacketType.CUSTOM_TOOL_DELTA &&
+      isFailedCustomToolDelta(obj)
+    ) {
+      call.failed = true;
+    } else if (obj.type === PacketType.ERROR) {
+      call.failed = true;
+      call.isComplete = true;
+    } else if (obj.type === PacketType.SECTION_END) {
+      call.isComplete = true;
+    }
+  }
+  return call;
 }
 
 // File Reader Packets
@@ -301,7 +363,11 @@ export interface MemoryToolNoAccess extends BaseObj {
 
 // Postgres Tool Packets
 // The arguments of a postgres_query call, as the model sent them.
-export type PostgresToolQueryValue = string | number | boolean | null;
+export type PostgresToolQueryScalar = string | number | boolean | null;
+// Text and id filters may hold a list of values, any of which may match.
+export type PostgresToolQueryValue =
+  | PostgresToolQueryScalar
+  | PostgresToolQueryScalar[];
 export interface PostgresToolQuery {
   table?: PostgresToolQueryValue;
   count?: PostgresToolQueryValue;
@@ -337,6 +403,9 @@ export interface PostgresToolStart extends BaseObj {
 export interface PostgresToolDocuments extends BaseObj {
   type: "postgres_tool_documents";
   documents: OnyxDocument[];
+  // Set for a failed query, which has no documents. Empty when the
+  // backend withholds the text.
+  error?: string | null;
 }
 
 // Reasoning Packets
@@ -473,7 +542,7 @@ export interface ApplyPatchEnd extends BaseObj {
   error: string | null;
 }
 
-// A file that a publish_files call asks for, as the model wrote it
+// A file that a publishing call asks for, as the model wrote it
 export interface PublishFileArgument {
   path: string;
   title: string | null;
@@ -486,7 +555,7 @@ export interface PublishFilesStart extends BaseObj {
   description: string | null;
 }
 
-// A file that publish_files copied from the sandbox; it downloads from
+// A file that a publish copied from the sandbox; it downloads from
 // /api/chat/file/{file_id}
 export interface PublishedFile {
   file_id: string;
@@ -505,6 +574,10 @@ export interface PublishedFile {
   artifact_id: string | null;
   // The publish's number in its artifact, from 1. Null with artifact_id.
   version: number | null;
+  // The root chat that owns the artifact, which can be another chat than the
+  // one that published this version. Null or absent in details saved without
+  // it: such a file is the publishing chat's own.
+  chat_id?: string | null;
   // A JPEG of the first page of a PDF, PowerPoint or Word file that rendered
   // when it was published, from /api/chat/file/{thumbnail_file_id}
   thumbnail_file_id: string | null;
@@ -530,9 +603,9 @@ export interface CodeModeStart extends BaseObj {
   type: "code_mode_start";
   // Empty on later observations of a cell
   code: string;
-  // From the call arguments: null for execute_code, whose cell gets its id when it runs
+  // From the call arguments: null for a run call, whose cell gets its id when it runs
   cell_id?: number | null;
-  // 0 starts a cell (execute_code); 1 continues one (wait_code)
+  // 0 starts a cell (a run call); 1 continues one (a wait call)
   observation?: number;
 }
 
@@ -588,6 +661,7 @@ export type SearchToolObj =
 export type ImageGenerationToolObj =
   | ImageGenerationToolStart
   | ImageGenerationToolDelta
+  | ToolCallArgumentDelta
   | SectionEnd
   | PacketError;
 export type PythonToolObj =
@@ -671,14 +745,16 @@ export type CitationObj =
 export type DeepResearchPlanObj =
   | DeepResearchPlanStart
   | DeepResearchPlanDelta
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 export type ResearchAgentObj =
   | ResearchAgentStart
   | IntermediateReportStart
   | IntermediateReportDelta
   | IntermediateReportCitedDocs
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 // Nested tool packets of a code mode group are in NewToolObj
 export type CodeModeObj =
@@ -703,20 +779,32 @@ export interface ToolApprovalRequest extends BaseObj {
   tool_name: string;
   display_name: string;
   arguments: Record<string, unknown>;
+  /** False when the card must not offer "approve for this chat". */
+  can_approve_for_chat?: boolean;
   /** The background subagent that made the request; null for the reply's own
    * calls. Such a request waits on its own: no stop of the reply closes it. */
   agent_name: string | null;
+  /** An app request of a command that the call waits on: the card offers
+   * "approve for this command" in place of "approve for this chat". */
+  can_approve_for_command?: boolean;
+  /** The integration of a chat tool call's request, or the app of a command's. */
+  app_name?: string | null;
+  /** When a command's request expires. */
+  expires_at?: string | null;
 }
 
 export interface ToolApprovalResolved extends BaseObj {
   type: "tool_approval_resolved";
   approval_id: string;
   // "approved_for_chat": approved by a grant for the chat's later calls of the
-  // tool. "disabled": an approval found the tool disabled, so the call did not
-  // run. "cancelled": the call stopped waiting because its run or cell stopped.
+  // tool. "approved_for_command": approved by a grant for the command's later
+  // requests of the action. "disabled": an approval found the tool disabled,
+  // so the call did not run. "cancelled": the call stopped waiting because its
+  // run or cell stopped.
   outcome:
     | "approved"
     | "approved_for_chat"
+    | "approved_for_command"
     | "rejected"
     | "disabled"
     | "cancelled";
@@ -730,6 +818,12 @@ export interface ToolQuestionOption {
   description: string;
 }
 
+/** The integration that a connect request asks the user to connect. */
+export interface ConnectTarget {
+  integration_id: number;
+  name: string;
+}
+
 export interface ToolQuestion {
   id: string;
   /** A short label, at most 12 characters. */
@@ -737,12 +831,20 @@ export interface ToolQuestion {
   question: string;
   /** In the model's order; a recommended option comes first. */
   options: ToolQuestionOption[];
+  /** The user can choose several options; otherwise at most one. */
+  multi_select: boolean;
+  /** Set on the one question of a connect request: its card connects this
+   * integration, and its two options are the outcomes. */
+  connect?: ConnectTarget | null;
 }
 
-/** The user's answer to one question: a listed option, a note, or both. */
+/**
+ * The user's answer to one question: its chosen options, in the question's
+ * order, a note, or both.
+ */
 export interface ToolQuestionAnswer {
   question_id: string;
-  option_label?: string | null;
+  option_labels: string[];
   user_note?: string | null;
 }
 

@@ -2,7 +2,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ee.onyx.db.external_perm import ExternalUserGroup
 from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
     ResolvedEntraGroup,
 )
@@ -19,6 +18,7 @@ from ee.onyx.external_permissions.microsoft_utils.sharepoint_permissions import 
 )
 from onyx.access.models import ExternalAccess
 from onyx.background.indexing.checkpointing_utils import check_checkpoint_size
+from onyx.connectors.interfaces import RunScopedCache
 from onyx.connectors.microsoft_utils.drive_items import DriveItemData
 from onyx.connectors.microsoft_utils.entra import EntraGroup
 from onyx.connectors.microsoft_utils.graph_errors import MicrosoftGraphError
@@ -29,6 +29,8 @@ from onyx.connectors.microsoft_utils.models import (
     SharepointSecurableKind,
 )
 from onyx.connectors.microsoft_utils.sharepoint_access import (
+    GROUP_EXPANSION_TTL_SECONDS,
+    SharedSharepointPermissionCache,
     SharepointGroup,
     SharepointPermissionCache,
     get_sharepoint_external_access,
@@ -173,36 +175,57 @@ def test_ad_group_claims_token_and_guid_share_cache(
     assert result.group_ids == {"Engineering Members", "Engineering Owners"}
 
 
+class _FakeRunCache(RunScopedCache):
+    """The cache of one listing run, as the worker passes it."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+
+    def get(self, key: str) -> str | None:
+        return self.values.get(key)
+
+    def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        assert ttl_seconds == GROUP_EXPANSION_TTL_SECONDS
+        self.values[key] = value
+
+
 @patch(f"{MODULE}._get_nested_azuread_groups")
-def test_document_group_cache_survives_checkpoint(
+def test_the_shared_group_cache_serves_another_worker(
     mock_get_group: MagicMock,
 ) -> None:
+    """A second cache object on the same run cache stands in for a
+    conversion thread of another worker: it reads the expansion that the
+    first one stored. A cache on the run cache of another run does not."""
+    run_cache = _FakeRunCache()
     group = _make_ad_group("Engineering", "engineering-id")
     nested_group = _make_ad_group("Platform", "platform-id")
-    mock_get_group.side_effect = [{nested_group}, set()]
-    cache = SharepointPermissionCache()
-    _resolve_document_groups(MagicMock(), SITE_URL, {group}, cache)
+    mock_get_group.side_effect = [{nested_group}, set(), {nested_group}, set()]
 
-    checkpoint = SharepointConnectorCheckpoint(
-        has_more=True,
-        permission_cache=cache,
-    )
-    check_checkpoint_size(checkpoint)
-    restored = SharepointConnectorCheckpoint.model_validate_json(
-        checkpoint.model_dump_json()
-    )
-    _resolve_document_groups(
-        MagicMock(),
-        SITE_URL,
-        {group},
-        restored.permission_cache,
-    )
+    first = SharedSharepointPermissionCache(shared=run_cache)
+    resolved = _resolve_document_groups(MagicMock(), SITE_URL, {group}, first)
+    second = SharedSharepointPermissionCache(shared=run_cache)
+    again = _resolve_document_groups(MagicMock(), SITE_URL, {group}, second)
 
-    assert isinstance(
-        next(iter(restored.permission_cache.group_expansions.values())).nested_groups,
-        set,
-    )
+    assert again == resolved
     assert mock_get_group.call_count == 2
+    other_run = SharedSharepointPermissionCache(shared=_FakeRunCache())
+    assert _resolve_document_groups(MagicMock(), SITE_URL, {group}, other_run) == (
+        resolved
+    )
+    assert mock_get_group.call_count == 4
+    assert isinstance(next(iter(second.group_expansions.values())).nested_groups, set)
+
+
+def test_a_checkpoint_from_before_the_shared_cache_loads() -> None:
+    old = SharepointConnectorCheckpoint(has_more=True).model_dump(mode="json")
+    old["permission_cache"] = {
+        "group_expansions": {"4:engineering-id": {"nested_groups": []}}
+    }
+
+    restored = SharepointConnectorCheckpoint.model_validate(old)
+
+    check_checkpoint_size(restored)
+    assert "permission_cache" not in restored.model_dump_json()
 
 
 @patch(f"{MODULE}._get_nested_azuread_groups")
@@ -259,13 +282,13 @@ def test_document_group_cycles_are_resolved_once(mock_get_group: MagicMock) -> N
 def test_azuread_groups_wrap_shared_expansion(mock_expand: MagicMock) -> None:
     """Shared Entra results come back as SharePoint principals for the cache."""
     mock_expand.return_value = (
-        {ResolvedEntraGroup(id="g2", name="Nested_g2")},
+        {ResolvedEntraGroup(id="g2")},
         {"alice@contoso.com"},
     )
 
     groups, user_emails = _get_azuread_groups(MagicMock(), "g1")
 
-    assert groups == {_make_ad_group("Nested_g2", login_name="g2")}
+    assert groups == {_make_ad_group("g2", login_name="g2")}
     assert user_emails == {"alice@contoso.com"}
 
 
@@ -280,7 +303,7 @@ def test_document_readers_list_nested_groups_without_members() -> None:
 
     groups = _get_nested_azuread_groups(reader, group_id)
 
-    assert groups == {_make_ad_group(f"Nested_{nested_id}", login_name=nested_id)}
+    assert groups == {_make_ad_group(nested_id, login_name=nested_id)}
     assert "list_entra_group_members" not in reader.operations()
 
 
@@ -304,7 +327,7 @@ def test_assignment_without_bindings_grants_access() -> None:
 
 
 @patch(f"{MODULE}._get_groups_and_members_recursively")
-def test_default_skips_ad_enumeration(mock_recursive: MagicMock) -> None:
+def test_site_groups_never_list_the_tenant(mock_recursive: MagicMock) -> None:
     mock_recursive.return_value = GroupsResult(
         groups_to_emails={"SiteGroup_abc": {"alice@contoso.com"}},
         found_public_group=False,
@@ -423,28 +446,6 @@ def test_group_sync_skips_users_and_limited_access() -> None:
     groups = get_sharepoint_external_groups(reader, SITE_URL)
 
     assert [group.id for group in groups] == [f"{SITE_URL}::Members"]
-
-
-@patch(f"{MODULE}.enumerate_entra_groups")
-@patch(f"{MODULE}._get_groups_and_members_recursively")
-def test_enumerate_all_includes_ad_groups(
-    mock_recursive: MagicMock,
-    mock_enum: MagicMock,
-) -> None:
-    mock_recursive.return_value = GroupsResult(
-        groups_to_emails={"SiteGroup_abc": {"alice@contoso.com"}},
-        found_public_group=False,
-    )
-    mock_enum.return_value = [
-        ExternalUserGroup(id="ADGroup_xyz", user_emails=["bob@contoso.com"]),
-    ]
-
-    results = get_sharepoint_external_groups(
-        FakeSharepointReader(), SITE_URL, enumerate_all_ad_groups=True
-    )
-
-    assert {r.id for r in results} == {"SiteGroup_abc", "ADGroup_xyz"}
-    mock_enum.assert_called_once()
 
 
 def test_site_page_access_reads_the_page_assignments() -> None:
@@ -596,3 +597,36 @@ def test_document_access_collects_users_and_prefixed_groups() -> None:
 
     assert result.external_user_emails == {"ada@contoso.com"}
     assert result.external_user_group_ids == {f"{SITE_URL}::members".lower()}
+
+
+def _entra_assignment(login_name: str, title: str) -> SharepointRoleAssignment:
+    return SharepointRoleAssignment(
+        member=SharepointPrincipal(
+            principal_type=SharepointPrincipalType.ENTRA_GROUP,
+            login_name=login_name,
+            title=title,
+        ),
+        role_type_kinds=[2],
+    )
+
+
+def test_entra_group_grant_is_stored_as_its_bare_id() -> None:
+    """OneDrive and Azure Data Lake store the same id for one Entra group."""
+    site_url = "https://contoso.sharepoint.com/sites/eng"
+    group_id = "11111111-1111-1111-1111-111111111111"
+    reader = FakeSharepointReader(
+        role_assignments={
+            site_url: [
+                _entra_assignment(f"c:0t.c|tenant|{group_id}", "Engineering"),
+                _entra_assignment("Deleted Group", "Deleted Group"),
+            ]
+        },
+        entra_group_ids={"Deleted Group": None},
+    )
+
+    access = get_hierarchy_node_external_access_from_sharepoint(
+        reader, site_url, HierarchyNodeType.SITE, None, None
+    )
+
+    assert access.external_user_group_ids == {group_id}
+    assert not access.is_public

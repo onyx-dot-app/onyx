@@ -43,7 +43,7 @@ function isDefaultAccessPolicy(
 /** The admin skill policies: Publishing, Default access of the Organization
  * library, and Sharing. */
 export default function SkillPublishingCard() {
-  const t = useTranslations("admin.craftPreferences.publishing");
+  const t = useTranslations("admin.skillPublishing");
   const settings = useSettings();
   const policy = settings.plugin_publishing ?? PluginPublishingPolicy.OPEN;
   const sharing = settings.plugin_sharing ?? true;
@@ -117,6 +117,7 @@ export default function SkillPublishingCard() {
           title={t("title")}
           description={descriptions[policy]}
           withLabel
+          responsive
         >
           <InputSingleSelect
             value={policy}
@@ -140,6 +141,7 @@ export default function SkillPublishingCard() {
           title={t("defaultAccess.title")}
           description={t("defaultAccess.description")}
           withLabel
+          responsive
         >
           {defaultAccessError ? (
             // A failed read shows no level rather than a wrong one.

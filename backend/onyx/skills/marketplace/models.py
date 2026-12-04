@@ -1,10 +1,10 @@
 from enum import Enum
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, JsonValue, field_validator
 
-from onyx.skills.models import PluginBundle, PluginFileEntry
+from onyx.skills.models import PluginBundle, PluginFileEntry, PluginUnusedPart
 from onyx.utils.github import GITHUB_REPOSITORY_COMPONENT_PATTERN
 
 
@@ -76,6 +76,8 @@ class GitHubRepoSource(BaseModel):
 
 
 class ReadyPlugin(BaseModel):
+    """A built plugin, with its bundle bytes."""
+
     model_config = ConfigDict(frozen=True)
 
     status: Literal["ok"] = "ok"
@@ -83,14 +85,26 @@ class ReadyPlugin(BaseModel):
     path: str
     bundle: PluginBundle
     file_manifest: list[PluginFileEntry]
+    skill_paths: list[str]
+
+
+class ReadyEntry(BaseModel):
+    """A ready plugin after the sync stored or compared it, without bytes."""
+
+    model_config = ConfigDict(frozen=True)
+
+    status: Literal["ok"] = "ok"
+    entry_key: str
+    path: str
+    file_manifest: list[PluginFileEntry]
+    skill_paths: list[str]
 
 
 class MarketplaceReasonCode(str, Enum):
     """A reason the web translates. ``reason`` keeps the English text."""
 
     SKILLS_AND_MCP_ONLY = "skills_and_mcp_only"
-    EXTERNAL_REPOSITORY_LIMIT = "external_repository_limit"
-    EXTERNAL_REPOSITORY_LIMIT_WITHOUT_LOGIN = "external_repository_limit_without_login"
+    SYNC_LIMIT = "sync_limit"
 
 
 class BlockedPlugin(BaseModel):
@@ -110,6 +124,20 @@ class UnsupportedPlugin(BaseModel):
     entry_key: str
     reason: str
     reason_code: MarketplaceReasonCode | None = None
+    # The parts Onyx does not run yet, for SKILLS_AND_MCP_ONLY.
+    unused_parts: list[PluginUnusedPart] = []
+
+
+class LocalPlugin(BaseModel):
+    """An entry in the marketplace repository, built when the caller reads it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    status: Literal["local"] = "local"
+    entry_key: str
+    root: str
+    entry: dict[str, JsonValue]
+    listed_skills_only: bool
 
 
 class RemotePlugin(BaseModel):
@@ -121,7 +149,7 @@ class RemotePlugin(BaseModel):
     entry: dict[str, JsonValue]
 
 
-MarketplaceEntry = ReadyPlugin | BlockedPlugin | UnsupportedPlugin | RemotePlugin
+MarketplaceEntry = LocalPlugin | BlockedPlugin | UnsupportedPlugin | RemotePlugin
 
 
 class CompleteMarketplace(BaseModel):
@@ -143,6 +171,8 @@ class MarketplaceEntryStatus(str, Enum):
     OK = "ok"
     BLOCKED = "blocked"
     NOT_SUPPORTED = "not_supported"
+    # A preview does not read other repositories; the sync checks them.
+    CHECKED_DURING_SYNC = "checked_during_sync"
 
 
 class MarketplaceEntryResult(BaseModel):
@@ -153,6 +183,15 @@ class MarketplaceEntryResult(BaseModel):
     status: MarketplaceEntryStatus
     reason: str | None = None
     reason_code: MarketplaceReasonCode | None = None
+    unused_parts: list[PluginUnusedPart] = []
+
+    @classmethod
+    def from_stored(cls, item: dict[str, object]) -> Self:
+        """Use the saved reason text when its translation code has been retired."""
+        code = item.get("reason_code")
+        if isinstance(code, str) and code not in MarketplaceReasonCode:
+            item = {**item, "reason_code": None}
+        return cls.model_validate(item)
 
 
 class MarketplaceSyncStatus(str, Enum):
@@ -166,6 +205,8 @@ class CurrentSyncedPlugin(BaseModel):
     plugin_id: UUID
     name: str
     file_manifest: list[PluginFileEntry] | None
+    # The skill folders of the current version.
+    skill_paths: list[str]
 
 
 class SyncPlan(BaseModel):
@@ -186,14 +227,20 @@ class MarketplaceSyncResult(BaseModel):
     deleted: list[UUID] = []
     blocked: list[str] = []
     cleanup_file_ids: list[str] = []
-    affected_user_ids: set[UUID] = set()
-    # Needs of the plugins that the sync turned on for a personal owner.
+    # The sync deferred entries after it built or fetched at least one.
+    more_to_store: bool = False
 
 
-class MarketplaceRead(BaseModel):
+class ReadBudget(BaseModel):
+    """What one read of a marketplace may spend. A ready bundle that Onyx does
+    not hold yet costs its unpacked bytes plus a ZIP file record for each
+    file, so many empty files also use up the budget."""
+
     model_config = ConfigDict(frozen=True)
 
-    revision: str
-    name: str | None
-    failure: str | None
-    entries: list[ReadyPlugin | BlockedPlugin | UnsupportedPlugin]
+    max_bytes: int
+    # No fetch batch or local entry starts after this.
+    seconds: float
+    # A fetch batch that started in time stops building after this; its
+    # other entries are deferred. None builds the batch in full.
+    build_seconds: float | None = None

@@ -5,47 +5,36 @@ import useSWR from "swr";
 import { useLocale, useTranslations } from "next-intl";
 import {
   PacketType,
-  PostgresToolDocuments,
   PostgresToolPacket,
   PostgresToolStart,
 } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,
   RenderType,
-} from "@/app/app/message/messageComponents/types";
+} from "@/lib/timeline/chat/message/messageComponents/types";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { SvgFilter, SvgServer } from "@opal/icons";
+import { SvgServer } from "@opal/icons";
 import { OnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { getSourceDisplayName } from "@/lib/connectors/utils";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { HierarchyNodeSearchSummary } from "@/lib/hierarchy/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import type { SourceInfo } from "@/lib/timeline/components/bodies/SearchChipList";
+import { RetrievalBody } from "@/lib/timeline/components/bodies/RetrievalBody";
+import { SandboxCallError } from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
 import {
-  SearchChipList,
-  SourceInfo,
-} from "@/lib/timeline/components/bodies/SearchChipList";
+  hasToolError,
+  isToolComplete,
+} from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import {
-  INITIAL_RESULTS_TO_SHOW,
-  RESULTS_PER_EXPANSION,
-} from "@/lib/timeline/chat/renderers/search/searchStateUtils";
-import {
-  PostgresQueryChip,
+  isChatHistoryQuery,
   postgresQueryChips,
   postgresQueryFolderId,
 } from "./postgresQueryChips";
 
 // A query has a handful of parts; show them all.
-const QUERY_CHIPS_TO_SHOW = 10;
-
-const chipToSourceInfo = (chip: PostgresQueryChip): SourceInfo => ({
-  id: chip.key,
-  title: chip.label,
-  sourceType: ValidSources.Web,
-  icon: SvgFilter,
-});
-
 const documentToSourceInfo = (doc: OnyxDocument): SourceInfo => ({
   id: doc.document_id,
   title: doc.semantic_identifier || doc.document_id,
@@ -59,8 +48,9 @@ function sourceName(source: string): string {
 }
 
 /**
- * PostgresToolRenderer - Renders knowledge-base metadata query steps: the
- * query's parts as chips, then the documents the step listed.
+ * PostgresToolRenderer - Renders knowledge-base metadata query steps as
+ * internal search renders its steps (`RetrievalBody`): the query's parts,
+ * then the documents read.
  */
 export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
   packets,
@@ -69,18 +59,30 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
 }) => {
   const t = useTranslations("chat.messages.timeline");
   const locale = useLocale();
-  const isComplete = packets.some(
-    (packet) =>
-      packet.obj.type === PacketType.SECTION_END ||
-      packet.obj.type === PacketType.ERROR
-  );
-  const statusLabel = isComplete
-    ? t("postgres.queried.status")
-    : t("postgres.querying.status");
+  const isComplete = isToolComplete(packets);
 
   const start = packets.find(
     (packet) => packet.obj.type === PacketType.POSTGRES_TOOL_START
   )?.obj as PostgresToolStart | undefined;
+  const titles = isChatHistoryQuery(start?.query ?? {})
+    ? "postgres.chatHistory"
+    : "postgres";
+  const documentPackets = useMemo(
+    () =>
+      packets.flatMap((packet) =>
+        packet.obj.type === PacketType.POSTGRES_TOOL_DOCUMENTS
+          ? [packet.obj]
+          : []
+      ),
+    [packets]
+  );
+  const error =
+    documentPackets.find((packet) => packet.error != null)?.error ?? null;
+  const runningLabel = t(`${titles}.querying.status`);
+  const endedLabel =
+    error !== null || hasToolError(packets)
+      ? t(`${titles}.failed.status`)
+      : t(`${titles}.queried.status`);
   const folderId = postgresQueryFolderId(start?.query ?? {});
   // A folder the user cannot access returns 404, and the chip keeps its id.
   const { data: folder } = useSWR<HierarchyNodeSearchSummary>(
@@ -92,25 +94,20 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
       shouldRetryOnError: false,
     }
   );
-  const chips = useMemo(
-    () =>
-      postgresQueryChips(
-        start?.query ?? {},
-        (key, values) => t(`postgres.query.${key}`, values),
-        locale,
-        sourceName,
-        folder?.title
-      ),
-    [start, t, locale, folder?.title]
+  const chips = postgresQueryChips(
+    start?.query ?? {},
+    (key, values) => t(`postgres.query.${key}`, values),
+    locale,
+    sourceName,
+    folder?.title
   );
+  // A count (or a count grouped by a field) answers with a number.
+  const query = start?.query ?? {};
+  const listsDocuments =
+    !(query.count === true || query.count === "true") && !query.group_by;
   const documents = useMemo(
-    () =>
-      packets.flatMap((packet) =>
-        packet.obj.type === PacketType.POSTGRES_TOOL_DOCUMENTS
-          ? (packet.obj as PostgresToolDocuments).documents
-          : []
-      ),
-    [packets]
+    () => documentPackets.flatMap((packet) => packet.documents),
+    [documentPackets]
   );
 
   if (renderType === RenderType.HIGHLIGHT) {
@@ -122,7 +119,7 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
         timelineLayout: "content",
         content: (
           <Text as="p" font="main-ui-body" color="text-02">
-            {statusLabel}
+            {isComplete ? endedLabel : runningLabel}
           </Text>
         ),
       },
@@ -132,43 +129,31 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
   return children([
     {
       icon: SvgServer,
-      status: statusLabel,
-      supportsCollapsible: documents.length > 0,
+      status: runningLabel,
+      doneStatus: endedLabel,
+      supportsCollapsible: true,
       timelineLayout: "timeline",
-      content: (
-        <Section gap={0} alignItems="stretch" height="fit">
-          {chips.length > 0 && (
-            <SearchChipList
-              items={chips}
-              initialCount={QUERY_CHIPS_TO_SHOW}
-              expansionCount={QUERY_CHIPS_TO_SHOW}
-              getKey={(chip) => chip.key}
-              toSourceInfo={chipToSourceInfo}
-              showDetailsCard={false}
-              isQuery={true}
+      // The same body as internal search: the query's parts, then the
+      // documents read, with a shimmer until they arrive. Nothing to open
+      // until the query arrives.
+      content:
+        chips.length === 0 && documents.length === 0 && !error ? null : (
+          <Section alignItems="stretch" gap={1} height="auto">
+            <RetrievalBody
+              queries={chips.map((chip) => chip.label)}
+              // A count returns a number, not documents: it has no
+              // "Documents read" section, so no shimmer and no empty state.
+              // A failed query read none either.
+              results={
+                listsDocuments && error === null
+                  ? documents.map(documentToSourceInfo)
+                  : null
+              }
+              isComplete={isComplete}
             />
-          )}
-          {documents.length > 0 && (
-            <>
-              <Text as="p" font="main-ui-muted" color="text-04">
-                {t("postgres.listed.label", { count: documents.length })}
-              </Text>
-              <SearchChipList
-                items={documents}
-                initialCount={INITIAL_RESULTS_TO_SHOW}
-                expansionCount={RESULTS_PER_EXPANSION}
-                getKey={(doc, index) => doc.document_id ?? `result-${index}`}
-                toSourceInfo={documentToSourceInfo}
-                onClick={(doc) => {
-                  if (doc.link) {
-                    window.open(doc.link, "_blank", "noopener,noreferrer");
-                  }
-                }}
-              />
-            </>
-          )}
-        </Section>
-      ),
+            {error && <SandboxCallError error={error} />}
+          </Section>
+        ),
     },
   ]);
 };

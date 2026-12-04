@@ -98,6 +98,7 @@ def _run_sandbox_labeled(
         network=network,
         labels={
             "onyx.app/component": "craft-sandbox",
+            "onyx.app/sandbox-kind": "harness",
             "onyx.app/sandbox-id": str(sandbox_id),
             "onyx.app/tenant-id": tenant_id,
         },

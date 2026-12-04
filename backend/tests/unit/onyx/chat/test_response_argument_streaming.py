@@ -22,7 +22,7 @@ from onyx.agents.events import (
 from onyx.agents.models import ExecutionStatus, RunStatus, StepRecord
 from onyx.chat import renderer as renderer_module
 from onyx.chat.emitter import Emitter
-from onyx.chat.models import MessageRendering, ResponseRecord
+from onyx.chat.models import MessageRendering, ResponseRecord, RunDocuments
 from onyx.chat.presentation import ResponsePresenter, replay_response
 from onyx.chat.renderer import (
     ARGUMENT_REPORT_INTERVAL_SECONDS,
@@ -55,14 +55,14 @@ from onyx.server.query_and_chat.streaming_models import (
     ApplyPatchStart,
     ExecCommandStart,
     FileToolProgress,
+    OpenUrlStart,
+    OpenUrlUrls,
     Packet,
     PacketObj,
     PublishFilesStart,
-    PythonToolStart,
     ToolCallArgumentDelta,
     WriteStdinStart,
 )
-from onyx.tools.tool_implementations.code_mode.code_mode_tool import CodeModeTool
 from onyx.tools.tool_implementations.sandbox.models import FileToolName
 
 
@@ -90,7 +90,7 @@ def clock(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Cl
 
 
 def chunk(
-    fragment: str, index: int = 0, name: str = "run_python"
+    fragment: str, index: int = 0, name: str = "execute_code"
 ) -> ModelResponseStream:
     return ModelResponseStream(
         id="model",
@@ -122,7 +122,7 @@ class Live:
     def __init__(self, settings: MessageRendering | None = None) -> None:
         self.accumulator = MessageAccumulator()
         self.renderer = MessageRenderer(
-            settings or MessageRendering(), {}, ResponseLayout()
+            settings or MessageRendering(), RunDocuments(), ResponseLayout()
         )
         self.accepted = AssistantMessage(id="response:0")
         self.packets: list[Packet] = []
@@ -133,7 +133,7 @@ class Live:
         for event in content_events(events):
             self.packets += self.renderer.consume(event)
 
-    def add(self, fragment: str, index: int = 0, name: str = "run_python") -> None:
+    def add(self, fragment: str, index: int = 0, name: str = "execute_code") -> None:
         self._consume(self.accumulator.add(chunk(fragment, index, name)))
 
     def end_calls(self) -> None:
@@ -269,7 +269,7 @@ def test_search_arguments_do_not_need_partial_json_parsing() -> None:
 
 
 @pytest.mark.usefixtures("clock")
-def test_invalid_python_arguments_stop_display_but_retain_raw_input() -> None:
+def test_invalid_code_arguments_stop_display_but_retain_raw_input() -> None:
     live = Live()
     # A raw newline is not valid inside a JSON string.
     fragments = ['{"code":"a', "\nb", 'c"}']
@@ -282,54 +282,22 @@ def test_invalid_python_arguments_stop_display_but_retain_raw_input() -> None:
 
 
 @pytest.mark.usefixtures("clock")
-@pytest.mark.parametrize("name", ["run_python", "write"])
+@pytest.mark.parametrize("name", ["execute_code", "write"])
 def test_an_invalid_call_shows_every_fragment_it_streamed(name: str) -> None:
     """Arguments cut off at the token limit end the call with an error and
     empty arguments; the end reports what the fragments hold."""
     live = Live()
-    key = {"run_python": "code", "write": "content"}[name]
+    key = {"execute_code": "code", "write": "content"}[name]
     for fragment in ['{"file_path": "a.md", "' + key + '": "a', "\\nb", "c"]:
         live.add(fragment, name=name)
     live.end_calls()
     assert live.accumulator.message.tool_calls[0].argument_error is not None
-    if name == "run_python":
+    if name == "execute_code":
         assert live.code() == "a\nbc"
     else:
         assert live.progress()[-1] == FileToolProgress(
             tool_name="write", paths=["a.md"]
         )
-
-
-@pytest.mark.usefixtures("clock")
-@pytest.mark.parametrize("how", ["complete", "finish"])
-def test_interrupted_python_call_replays_the_streamed_code(
-    how: Literal["complete", "finish"],
-) -> None:
-    live = Live()
-    fragments = ['{"code":"print(', '\\"hello\\")\\n']
-    for fragment in fragments:
-        live.add(fragment)
-    live.interrupt(how)
-    response = ResponseRecord(
-        run_id="response",
-        status=RunStatus.CANCELLED,
-        steps=[
-            StepRecord(
-                message=live.accepted, generation_status=ExecutionStatus.CANCELLED
-            )
-        ],
-    )
-    saved = ResponseRecord.model_validate_json(response.model_dump_json())
-    packets = replay_response(saved, {}, {}, {})
-    code = [
-        packet.obj.code for packet in packets if isinstance(packet.obj, PythonToolStart)
-    ]
-    assert code == [live.code()] == ['print("hello")\n']
-    call = saved.steps[0].message.tool_calls[0]
-    assert call.raw_arguments == "".join(fragments)
-    assert call.arguments == {}
-    assert not call.arguments_complete
-    assert not saved.steps[0].tools
 
 
 def code_deltas(packets: list[Packet], name: str) -> list[str]:
@@ -341,10 +309,12 @@ def code_deltas(packets: list[Packet], name: str) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("name", ["run_python", CodeModeTool.NAME])
+# Clients know code mode's run tool by its name (web and mobile
+# `CODE_MODE_TOOL_TYPE`).
 def test_code_reports_merge_the_text_between_them(
-    monkeypatch: pytest.MonkeyPatch, name: str
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    name = "execute_code"
     use_clock(monkeypatch, 0)
     live = Live()
     for fragment in ['{"code": "a', *["b"] * 100, 'c"}']:
@@ -364,10 +334,10 @@ def test_a_report_after_the_interval_holds_the_fragments_since_the_last(
     for fragment in ['{"code": "a', "b", "c", "d"]:
         live.add(fragment)
     # "b" waits for the interval; "c" reports it with itself; "d" waits.
-    assert code_deltas(live.packets, "run_python") == ["a", "bc"]
+    assert code_deltas(live.packets, "execute_code") == ["a", "bc"]
     live.add('"}')
     live.end()
-    assert code_deltas(live.packets, "run_python") == ["a", "bc", "d"]
+    assert code_deltas(live.packets, "execute_code") == ["a", "bc", "d"]
 
 
 def test_a_report_at_a_block_boundary_restarts_the_interval(
@@ -384,7 +354,7 @@ def test_a_report_at_a_block_boundary_restarts_the_interval(
     # "c" arrives within the interval of that report, so it waits.
     clock.now = ARGUMENT_REPORT_INTERVAL_SECONDS * 1.5
     live.add("c")
-    assert code_deltas(live.packets, "run_python") == ["a", "b", "x"]
+    assert code_deltas(live.packets, "execute_code") == ["a", "b", "x"]
 
 
 PATCH_TEXT = "\n".join(
@@ -632,7 +602,7 @@ def test_a_file_path_shows_once_whole(
             {"session_id": ["x"]},
             WriteStdinStart(session_id="", chars=""),
         ),
-        ("publish_files", {"files": "a.md"}, PublishFilesStart()),
+        ("library_create_library_file", {"files": "a.md"}, PublishFilesStart()),
     ],
 )
 def test_a_call_with_unusable_arguments_keeps_its_own_card(
@@ -648,3 +618,54 @@ def test_a_call_with_unusable_arguments_keeps_its_own_card(
 
 def test_each_file_tool_names_its_arguments() -> None:
     assert set(FILE_TOOL_ARGUMENTS) == set(get_args(FileToolName))
+
+
+@pytest.mark.parametrize(
+    "name,arguments,start",
+    [
+        (
+            "exec_command",
+            {"cmd": "ls", "workdir": "src"},
+            [ExecCommandStart(cmd="ls", workdir="src")],
+        ),
+        # bash has no working directory; an extra one is not shown.
+        ("bash", {"command": "ls", "workdir": "src"}, [ExecCommandStart(cmd="ls")]),
+        (
+            "write_stdin",
+            {"session_id": 7, "chars": "y", "timeout": 500},
+            [WriteStdinStart(session_id="7", chars="y")],
+        ),
+        # An argument of another shape that the tool ignores does not hide
+        # the write.
+        (
+            "write_stdin",
+            {"session_id": "7", "chars": "y", "yield_time_ms": "500ms"},
+            [WriteStdinStart(session_id="7", chars="y")],
+        ),
+        # Null characters are a poll, as the tool reads them.
+        (
+            "write_stdin",
+            {"session_id": 7, "chars": None},
+            [WriteStdinStart(session_id="7", chars="")],
+        ),
+        (
+            "open_url",
+            {"urls": ["https://a.example"]},
+            [OpenUrlStart(), OpenUrlUrls(urls=["https://a.example"])],
+        ),
+        (
+            "web_fetch",
+            {"urls": ["https://a.example"]},
+            [OpenUrlStart(), OpenUrlUrls(urls=["https://a.example"])],
+        ),
+    ],
+)
+def test_each_family_s_shell_and_url_calls_start_their_own_cards(
+    name: str, arguments: dict[str, JsonValue], start: list[PacketObj]
+) -> None:
+    """Saved chats hold the calls of both tool families: each starts its
+    card from the arguments of its own shape."""
+    call = ToolCall(id="c", name=name, arguments=arguments)
+    assert [
+        packet.obj for packet in tool_renderer(call, Placement(turn_index=0)).start()
+    ] == start

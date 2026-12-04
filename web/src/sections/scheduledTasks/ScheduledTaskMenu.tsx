@@ -13,7 +13,7 @@ import {
   SvgZap,
 } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import { revalidateChatScheduledRunViews } from "@/lib/scheduledTasks/hooks";
+import { revalidateScheduledRunViews } from "@/lib/scheduledTasks/hooks";
 import { editScheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import {
   deleteScheduledTask,
@@ -26,7 +26,7 @@ import { CustomizeRowActions } from "@/sections/customize/CustomizeList";
 
 /** Run once, Pause or Resume, and Delete with its confirmation. */
 export function useScheduledTaskActions(
-  task: ScheduledTaskListItem | undefined,
+  task: Pick<ScheduledTaskListItem, "id" | "name" | "status"> | undefined,
   onDeleted?: () => void
 ) {
   const t = useTranslations("scheduledTasks.actions");
@@ -48,7 +48,7 @@ export function useScheduledTaskActions(
     if (!task) return;
     void act(async () => {
       await runScheduledTaskNow(task.id);
-      await revalidateChatScheduledRunViews(task.id);
+      await revalidateScheduledRunViews(task.id);
       return t("toasts.runQueued", { name: task.name });
     }, t("toasts.runFailed"));
   }
@@ -57,12 +57,19 @@ export function useScheduledTaskActions(
     if (!task) return;
     const next = task.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
     void act(async () => {
-      await updateScheduledTask(task.id, { status: next });
+      const saved = await updateScheduledTask(task.id, { status: next });
       await Promise.all([
         mutate(SWR_KEYS.chatScheduledTasks),
         mutate(SWR_KEYS.chatScheduledTask(task.id)),
       ]);
-      return t(next === "ACTIVE" ? "toasts.resumed" : "toasts.paused");
+      // A resume of a task whose rule has ended completes it.
+      return t(
+        saved.status === "COMPLETED"
+          ? "toasts.completed"
+          : saved.status === "ACTIVE"
+            ? "toasts.resumed"
+            : "toasts.paused"
+      );
     }, t("toasts.statusFailed"));
   }
 
@@ -133,14 +140,20 @@ export default function ScheduledTaskMenu({ task }: ScheduledTaskMenuProps) {
             disabled: actions.busy,
             onSelect: actions.runNow,
           },
-          {
-            kind: "action",
-            id: "toggle",
-            icon: task.status === "ACTIVE" ? SvgPauseCircle : SvgPlayCircle,
-            title: t(task.status === "ACTIVE" ? "pause" : "resume"),
-            disabled: actions.busy,
-            onSelect: actions.toggleStatus,
-          },
+          // A completed task has no more runs to resume.
+          ...(task.status === "COMPLETED"
+            ? []
+            : [
+                {
+                  kind: "action" as const,
+                  id: "toggle",
+                  icon:
+                    task.status === "ACTIVE" ? SvgPauseCircle : SvgPlayCircle,
+                  title: t(task.status === "ACTIVE" ? "pause" : "resume"),
+                  disabled: actions.busy,
+                  onSelect: actions.toggleStatus,
+                },
+              ]),
           {
             kind: "action",
             id: "edit",

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import errno
+import socket
 import ssl
 from pathlib import Path
 from typing import Any
@@ -33,7 +35,7 @@ from onyx.external_apps.matching.engine import (
     GatedTarget,
     MatchedAction,
 )
-from onyx.integrations.models import UsableIntegrationIds
+from onyx.integrations.models import ApiShape, UsableIntegrationIds
 from onyx.sandbox_proxy.credential_injection import CredentialResolver
 from onyx.sandbox_proxy.models import InjectionContext
 from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
@@ -128,6 +130,7 @@ def make_flow(
     peername: tuple[str, int] | None = ("10.0.0.1", 12345),
     raw_content: bytes | None = b"{}",
     port: int = 443,
+    scheme: str = "https",
     method: str = "POST",
     path_components: tuple[str, ...] = (),
     conn_id: str = "conn-default",
@@ -142,6 +145,7 @@ def make_flow(
     flow.request = MagicMock()
     flow.request.host = host
     flow.request.port = port
+    flow.request.scheme = scheme
     flow.request.method = method
     flow.request.path_components = path_components
     flow.request.raw_content = raw_content
@@ -158,22 +162,22 @@ def make_flow(
 
 
 class StubResolver(SandboxIdentityResolver):
-    """`SandboxIdentityResolver` stub with canned returns (resolves sandbox + session)."""
+    """`SandboxIdentityResolver` stub with canned returns (resolves sandbox + chat)."""
 
     def __init__(
         self,
         *,
         sandbox: ResolvedSandbox | None = None,
         sandbox_exc: Exception | None = None,
-        session_by_id: UUID | None = None,
-        session_by_id_exc: Exception | None = None,
+        chat_session: UUID | None = None,
+        chat_session_exc: Exception | None = None,
     ) -> None:
         self._sandbox = sandbox
         self._sandbox_exc = sandbox_exc
-        self._session_by_id = session_by_id
-        self._session_by_id_exc = session_by_id_exc
+        self._chat_session = chat_session
+        self._chat_session_exc = chat_session_exc
         self.resolve_sandbox_calls = 0
-        self.resolve_session_by_id_calls: list[tuple[UUID, UUID, str]] = []
+        self.resolve_chat_session_calls: list[tuple[UUID, UUID, str]] = []
 
     def resolve_sandbox(
         self,
@@ -184,16 +188,16 @@ class StubResolver(SandboxIdentityResolver):
             raise self._sandbox_exc
         return self._sandbox
 
-    def resolve_session_by_id(
+    def resolve_chat_session(
         self,
         session_id: UUID,
         user_id: UUID,
         tenant_id: str,
     ) -> UUID | None:
-        self.resolve_session_by_id_calls.append((session_id, user_id, tenant_id))
-        if self._session_by_id_exc is not None:
-            raise self._session_by_id_exc
-        return self._session_by_id
+        self.resolve_chat_session_calls.append((session_id, user_id, tenant_id))
+        if self._chat_session_exc is not None:
+            raise self._chat_session_exc
+        return self._chat_session
 
 
 class RecordingCredentialResolver(CredentialResolver):
@@ -252,7 +256,10 @@ def make_matched_actions(
             ),
         ),
         target=GatedTarget(
-            integration_id=external_app_id, kind=IntegrationKind.API, app_name=app_name
+            integration_id=external_app_id,
+            kind=IntegrationKind.API,
+            app_name=app_name,
+            api_shape=ApiShape.PRESET,
         ),
         payload=payload if payload is not None else {},
     )
@@ -279,6 +286,7 @@ class NoMatchedRequest(RequestEvaluator):
         request: http.Request,  # noqa: ARG002
         tenant_id: str,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002
+        session_tag: UUID | None = None,  # noqa: ARG002
     ) -> AllMatchedActions | None:
         return None
 
@@ -343,3 +351,40 @@ def usable_ids(*integration_ids: int) -> UsableIntegrationIds:
     """Integrations that the user turned on and can see."""
     ids = frozenset(integration_ids)
     return UsableIntegrationIds(on=ids, accessible=ids)
+
+
+def _bound_tcp_socket(address: str, port: int) -> socket.socket:
+    family: int = socket.AF_INET6 if ":" in address else socket.AF_INET
+    sock: socket.socket = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if family == socket.AF_INET6:
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        sock.bind((address, port))
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+def bind_same_port(first: str, second: str) -> tuple[socket.socket, socket.socket]:
+    """Bind unconnected TCP sockets on one port for two loopback addresses.
+
+    The kernel picks a port that is free for ``first`` only. Another process
+    can hold the same port on ``second``, so pick a new port in that case.
+    Rejected ports stay bound until the end so the kernel does not pick them again.
+    """
+    rejected: list[socket.socket] = []
+    try:
+        while True:
+            first_socket: socket.socket = _bound_tcp_socket(first, 0)
+            port: int = first_socket.getsockname()[1]
+            try:
+                return first_socket, _bound_tcp_socket(second, port)
+            except OSError as exc:
+                rejected.append(first_socket)
+                if exc.errno != errno.EADDRINUSE:
+                    raise
+    finally:
+        for sock in rejected:
+            sock.close()

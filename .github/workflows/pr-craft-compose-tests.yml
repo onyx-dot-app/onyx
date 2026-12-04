@@ -1,27 +1,24 @@
 # Validates the compose merge + exercises DockerEventsLookup against a real
-# docker socket. Full compose-flavored Craft integration lives in
-# pr-craft-compose-integration.yml; this lane stays narrow and fast.
+# docker socket. This lane stays narrow and fast.
 name: Craft Docker-Compose Sandbox Tests
 concurrency:
-  group: Craft-Compose-Tests-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: Craft-Compose-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
   cancel-in-progress: true
 
 on:
   pull_request:
     paths:
       - "backend/onyx/sandbox_proxy/**"
-      - "backend/onyx/server/features/build/configs.py"
-      - "backend/onyx/server/features/build/sandbox/docker/**"
-      - "backend/onyx/server/features/build/sandbox/image/Dockerfile"
-      - "backend/onyx/server/features/build/sandbox/image/firewall-init.sh"
-      - "backend/onyx/server/features/build/sandbox/labels.py"
-      - "backend/onyx/server/features/build/sandbox/util/opencode_config.py"
+      - "backend/onyx/configs/sandbox_configs.py"
+      - "backend/onyx/server/features/sandbox/docker/**"
+      - "backend/onyx/server/features/sandbox/image/Dockerfile"
+      - "backend/onyx/server/features/sandbox/image/firewall-init.sh"
+      - "backend/onyx/server/features/sandbox/labels.py"
       - "backend/tests/unit/sandbox_proxy/**"
-      - "backend/tests/unit/onyx/server/features/craft/sandbox/test_docker_manager_config.py"
-      - "backend/tests/unit/onyx/server/features/craft/sandbox/test_opencode_config.py"
       - "backend/tests/external_dependency_unit/sandbox_proxy/**"
       - "deployment/docker_compose/docker-compose.yml"
-      - "deployment/docker_compose/docker-compose.craft.yml"
+      - "deployment/docker_compose/docker-compose.sandbox.yml"
+      - "backend/tests/unit/onyx/server/features/craft/sandbox/test_harness_compose_overlay.py"
       - "deployment/docker_compose/env.template"
       - "deployment/docker_compose/install.sh"
       - ".github/workflows/pr-craft-compose-tests.yml"
@@ -36,6 +33,14 @@ env:
   POSTGRES_USER: "postgres"
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   craft-compose-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -58,32 +63,29 @@ jobs:
             backend/requirements/dev.txt
             backend/requirements/ee.txt
 
-      # The compose merge is what install.sh --include-craft renders for
-      # self-hosters. If this fails, the operator's first `compose up` silently
-      # breaks.
+      # The compose merge of the base file and the sandbox overlay. If this
+      # fails, the operator's first `compose up` silently breaks.
       - name: Validate compose merge
         working-directory: deployment/docker_compose
         run: |
           docker compose \
             -f docker-compose.yml \
-            -f docker-compose.craft.yml \
             --env-file env.template \
             config >/dev/null
-          # Unprefixed `name:` is load-bearing: DockerSandboxManager mounts
-          # these resources directly, not via the compose project prefix.
           rendered=$(docker compose \
             -f docker-compose.yml \
-            -f docker-compose.craft.yml \
+            -f docker-compose.sandbox.yml \
             --env-file env.template config)
           echo "$rendered" | grep -q "sandbox-proxy:"
+          # Unprefixed `name:` is load-bearing: the backend mounts these
+          # resources directly, not via the compose project prefix.
           echo "$rendered" | grep -A1 "sandbox_proxy_ca:" | grep -q "name: sandbox_proxy_ca"
           echo "$rendered" | grep -A1 "onyx_craft_sandbox:" | grep -q "name: onyx_craft_sandbox"
+          echo "$rendered" | grep -q "SANDBOX_CONTAINER_HARNESS: \"true\""
+          echo "$rendered" | grep -q "SANDBOX_RUNTIME: auto"
+          echo "$rendered" | grep -q "image: onyxdotapp/craft-runtime:.*-container"
 
-      # Pins the contract install.sh --include-craft's `inspect`-guarded block
-      # relies on: after `create`, `inspect` exits 0 for both network and
-      # volume. The earlier shape grepped docker's error string on re-create;
-      # that wording varies across docker versions and isn't what install.sh
-      # uses (install.sh checks `inspect` first, then creates if missing).
+      # After `create`, `inspect` exits 0 for both network and volume.
       - name: Pre-create compose-external resources
         run: |
           docker network create onyx_craft_sandbox
@@ -103,8 +105,7 @@ jobs:
             -xvs \
             --durations=8 \
             backend/tests/unit/sandbox_proxy/ \
-            backend/tests/unit/onyx/server/features/craft/sandbox/test_docker_manager_config.py \
-            backend/tests/unit/onyx/server/features/craft/sandbox/test_opencode_config.py
+            backend/tests/unit/onyx/server/features/craft/sandbox/test_harness_compose_overlay.py
 
       - name: Run DockerEventsLookup external-dep tests
         shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"

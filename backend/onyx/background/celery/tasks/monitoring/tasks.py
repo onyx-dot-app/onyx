@@ -44,6 +44,7 @@ from onyx.utils.fleet_telemetry import (
 )
 from onyx.utils.fleet_telemetry_collector import collect_snapshots
 from onyx.utils.platform_utils import is_running_in_container, is_running_in_kubernetes
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT
 
 _MONITORING_SOFT_TIME_LIMIT = 60 * 5  # 5 minutes
@@ -248,9 +249,6 @@ def monitor_celery_queues_helper(
     n_hierarchy_fetching = celery_get_queue_length(
         OnyxCeleryQueues.CONNECTOR_HIERARCHY_FETCHING, r_celery
     )
-    n_llm_model_update = celery_get_queue_length(
-        OnyxCeleryQueues.LLM_MODEL_UPDATE, r_celery
-    )
     n_checkpoint_cleanup = celery_get_queue_length(
         OnyxCeleryQueues.CHECKPOINT_CLEANUP, r_celery
     )
@@ -269,6 +267,9 @@ def monitor_celery_queues_helper(
     )
     n_monitoring = celery_get_queue_length(OnyxCeleryQueues.MONITORING, r_celery)
     n_sandbox = celery_get_queue_length(OnyxCeleryQueues.SANDBOX, r_celery)
+    n_chat_compaction = celery_get_queue_length(
+        OnyxCeleryQueues.CHAT_COMPACTION, r_celery
+    )
 
     n_docfetching_prefetched = celery_get_unacked_task_ids(
         OnyxCeleryQueues.CONNECTOR_DOC_FETCHING, r_celery
@@ -300,7 +301,6 @@ def monitor_celery_queues_helper(
         f"external_group_sync={n_external_group_sync} "
         f"permissions_upsert={n_permissions_upsert} "
         f"hierarchy_fetching={n_hierarchy_fetching} "
-        f"llm_model_update={n_llm_model_update} "
         f"checkpoint_cleanup={n_checkpoint_cleanup} "
         f"index_attempt_cleanup={n_index_attempt_cleanup} "
         f"index_reclaim={n_index_reclaim} "
@@ -309,6 +309,7 @@ def monitor_celery_queues_helper(
         f"capability_checks_draft={n_capability_checks_draft} "
         f"monitoring={n_monitoring} "
         f"sandbox={n_sandbox} "
+        f"chat_compaction={n_chat_compaction} "
     )
     _report_queue_depths(r_celery)
 
@@ -482,6 +483,13 @@ def cloud_monitor_celery_pidbox(
 )
 def monitor_opensearch_resources(*, tenant_id: str | None = None) -> None:  # noqa: ARG001
     refresh_resource_health()
+    try:
+        # EE: tells full admins about critical cluster issues.
+        fetch_ee_implementation_or_noop(
+            "onyx.utils.opensearch_notifications", "notify_admins_of_cluster_issues"
+        )()
+    except Exception:
+        task_logger.exception("Unable to notify admins of OpenSearch cluster issues")
 
 
 @shared_task(

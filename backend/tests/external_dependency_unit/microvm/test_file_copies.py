@@ -9,6 +9,7 @@ import os
 import threading
 import time
 from collections.abc import Buffer, Callable, Generator
+from copy import copy
 from typing import IO, Protocol
 from uuid import UUID, uuid4
 
@@ -18,6 +19,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
+from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.configs.constants import FileOrigin
 from onyx.db.models import FileRecord, User
@@ -26,35 +28,40 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.microvm.daemon_client import SandboxDaemonErrorReason
 from onyx.microvm.models import FileListing
-from onyx.server.features.build.sandbox import harness_factory
-from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
-from onyx.server.features.build.sandbox.firecracker import harness_state
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox import harness_factory
+from onyx.server.features.sandbox.file_copy_state import (
+    COPY_STATE_SECONDS,
+    copy_generation_key,
+)
+from onyx.server.features.sandbox.firecracker import harness_state
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     HarnessSandboxError,
     SandboxPathError,
     SessionFiles,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.settings.models import Settings
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.sandbox import file_copies
 from onyx.tools.tool_implementations.sandbox.file_copies import (
-    FileCopyPool,
     TurnFileCopies,
 )
 from onyx.tools.tool_implementations.sandbox.models import VmChatFile
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import ExecCommandTool
+from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
     AddNode,
+    Idle,
     NewFileCopyPool,
     forget_sandbox_keys,
 )
@@ -82,9 +89,6 @@ class NewTurn(Protocol):
     ) -> tuple[SandboxTurn, HarnessSandboxRef]: ...
 
 
-Idle = Callable[[], bool]
-
-
 @pytest.fixture
 def sandbox(
     monkeypatch: pytest.MonkeyPatch, client_factory: InsecureClientFactory
@@ -109,22 +113,6 @@ def _wait_until(condition: Callable[[], bool], seconds: float = 15) -> None:
     while not condition():
         assert time.monotonic() < deadline, "the condition did not hold in time"
         time.sleep(0.02)  # test-flakes: allow polls a condition until a deadline
-
-
-@pytest.fixture
-def idle(monkeypatch: pytest.MonkeyPatch, new_file_copy_pool: NewFileCopyPool) -> Idle:
-    """Whether every copy that the test started has ended. The test starts
-    with a new pod pool; a pool that it makes for another pod counts too."""
-    pools: list[FileCopyPool] = []
-    init = FileCopyPool.__init__
-
-    def tracked(pool: FileCopyPool) -> None:
-        init(pool)
-        pools.append(pool)
-
-    monkeypatch.setattr(FileCopyPool, "__init__", tracked)
-    new_file_copy_pool()
-    return lambda: all(pool.idle() for pool in pools)
 
 
 @pytest.fixture
@@ -163,6 +151,7 @@ def new_turn(
             chat_session_id=chat or chat_session_id,
             vm_chat_files=chat_files or [],
             copy_vm_chat_files=chat_files is not None,
+            shell=SHELL_SHAPES[ToolFamily.OPENAI],
         )
         refs.append(turn.start_call())
         return turn, refs[-1]
@@ -202,6 +191,13 @@ def store_file() -> Generator[StoreFile, None, None]:
     yield save
     for file_id in file_ids:
         store.delete_file(file_id, error_on_missing=False)
+
+
+def _generation(ref: HarnessSandboxRef) -> int:
+    """The chat's next copy generation, as a turn's first copy takes it."""
+    return get_cache_backend(tenant_id=ref.tenant_id).incr(
+        copy_generation_key(ref.session_id), ex=COPY_STATE_SECONDS
+    )
 
 
 def _file(file_id: str, path: str) -> VmChatFile:
@@ -263,14 +259,22 @@ class _Wrapped(SessionFiles):
     def __init__(self, files: SessionFiles) -> None:
         self.files = files
 
-    def write(self, path: str, data: IO[bytes], *, timeout_seconds: float) -> None:
-        self.files.write(path, data, timeout_seconds=timeout_seconds)
+    def write(
+        self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
+    ) -> None:
+        self.files.write(
+            path, data, timeout_seconds=timeout_seconds, overwrite=overwrite
+        )
 
     def delete(self, path: str) -> bool:
         return self.files.delete(path)
 
-    def list_files(self, directory: str, *, max_entries: int) -> FileListing:
-        return self.files.list_files(directory, max_entries=max_entries)
+    def list_files(
+        self, directory: str, *, max_entries: int, include_hidden: bool = False
+    ) -> FileListing:
+        return self.files.list_files(
+            directory, max_entries=max_entries, include_hidden=include_hidden
+        )
 
     def mark_busy(self, seconds: float | None) -> None:
         self.files.mark_busy(seconds)
@@ -411,7 +415,7 @@ def test_each_failure_has_its_reason(
     chat_files = [_file(file_id, "attachments/a.txt")]
     downloads: list[str] = []
     if reason == "the file store did not return the file":
-        store = get_default_file_store()
+        store = copy(get_default_file_store())
 
         def unreadable(
             file_id: str,
@@ -437,7 +441,10 @@ def test_each_failure_has_its_reason(
     if reason == "the sandbox did not start":
         _, ref = new_turn()
         copies = TurnFileCopies(
-            ref, _NoStart(template="tpl-1", client_factory=client_factory), chat_files
+            ref,
+            _NoStart(template="tpl-1", client_factory=client_factory),
+            chat_files,
+            generation=_generation(ref),
         )
     else:
         turn, _ = new_turn(chat_files)
@@ -480,7 +487,7 @@ def test_a_file_without_a_size_or_a_stored_object_is_not_copied_alone(
         update(FileRecord).where(FileRecord.file_id == gone).values(file_size=None)
     )
     db_session.commit()
-    store = get_default_file_store()
+    store = copy(get_default_file_store())
     get_file_size = store.get_file_size
 
     def missing_object(file_id: str, db_session: Session | None = None) -> int | None:
@@ -522,7 +529,7 @@ def test_a_file_whose_stored_object_is_known_gone_is_not_copied(
     )
     db_session.commit()
     downloads: list[str] = []
-    store = get_default_file_store()
+    store = copy(get_default_file_store())
     read_file = store.read_file
 
     def counted(
@@ -688,7 +695,7 @@ def test_a_copy_in_its_first_download_keeps_the_vm_busy(
     file_id = store_file(b"a")
     downloading = threading.Event()
     release = threading.Event()
-    store = get_default_file_store()
+    store = copy(get_default_file_store())
     read_file = store.read_file
 
     def slow(
@@ -765,7 +772,9 @@ class _DyingFiles(_Wrapped):
         super().__init__(files)
         self._pod = pod
 
-    def write(self, path: str, data: IO[bytes], *, timeout_seconds: float) -> None:
+    def write(
+        self, path: str, data: IO[bytes], *, timeout_seconds: float, overwrite: bool
+    ) -> None:
         if self._pod.broke.is_set():
             raise HarnessSandboxError("the pod is gone")
         size = data.seek(0, os.SEEK_END)
@@ -775,6 +784,7 @@ class _DyingFiles(_Wrapped):
                 path,
                 io.BufferedReader(_BreaksAtHalf(data, size)),
                 timeout_seconds=timeout_seconds,
+                overwrite=overwrite,
             )
         except Exception:
             self._pod.broke.set()
@@ -809,7 +819,7 @@ def test_a_copy_lost_with_its_pod_is_copied_again_by_the_next_turn(
     _, ref = new_turn()
     key = _key(ref, "attachments/big.bin")
     try:
-        TurnFileCopies(ref, pod, files)
+        TurnFileCopies(ref, pod, files, generation=_generation(ref))
         _wait_until(pod.broke.is_set)
         # The broken stream left nothing at the path.
         assert key not in node.agent.files
@@ -910,7 +920,7 @@ def test_a_file_is_written_unless_listed_in_place_and_files_that_left_go(
     # A chat file is in a directory of chat files.
     for path in ("notes.txt", "attachments/kept/notes.txt"):
         with pytest.raises(SandboxPathError):
-            TurnFileCopies(ref, sandbox, [_file(upload, path)])
+            TurnFileCopies(ref, sandbox, [_file(upload, path)], generation=0)
 
 
 def test_the_limits_of_one_file_and_of_the_bytes_written_in_one_turn(
@@ -985,7 +995,7 @@ def test_one_download_serves_every_try(
         SandboxDaemonErrorReason.INTERNAL, count=2
     )
     downloads: list[str] = []
-    store = get_default_file_store()
+    store = copy(get_default_file_store())
     read_file = store.read_file
 
     def counted(
@@ -1036,7 +1046,12 @@ def test_a_newer_turn_on_another_pod_takes_over_from_a_write_in_progress(
         template="tpl-1", client_factory=client_factory
     )
     other_pool = new_file_copy_pool()
-    TurnFileCopies(ref, other_pod, [_file(kept, "attachments/project/x.txt")])
+    TurnFileCopies(
+        ref,
+        other_pod,
+        [_file(kept, "attachments/project/x.txt")],
+        generation=_generation(ref),
+    )
     _wait_until(other_pool.idle)
     gate.set()
     _wait_until(idle)
@@ -1296,10 +1311,14 @@ def test_a_failed_listing_writes_only_in_verified_directories(
     node.agent.links[_key(ref, link)] = target
 
     class _FailedListing(_Wrapped):
-        def list_files(self, directory: str, *, max_entries: int) -> FileListing:
+        def list_files(
+            self, directory: str, *, max_entries: int, include_hidden: bool = False
+        ) -> FileListing:
             if directory == failed:
                 raise RuntimeError("the listing failed")
-            return super().list_files(directory, max_entries=max_entries)
+            return super().list_files(
+                directory, max_entries=max_entries, include_hidden=include_hidden
+            )
 
     _wrap(monkeypatch, sandbox, _FailedListing)
     turn, _ = new_turn([_file(added, "attachments/project/added.txt")])
@@ -1342,8 +1361,12 @@ def test_a_truncated_listing_writes_only_in_verified_directories(
     node.agent.links[_key(ref, link)] = target
 
     class _TruncatedListing(_Wrapped):
-        def list_files(self, directory: str, *, max_entries: int) -> FileListing:
-            listing = super().list_files(directory, max_entries=max_entries)
+        def list_files(
+            self, directory: str, *, max_entries: int, include_hidden: bool = False
+        ) -> FileListing:
+            listing = super().list_files(
+                directory, max_entries=max_entries, include_hidden=include_hidden
+            )
             if directory != truncated:
                 return listing
             return FileListing(
@@ -1523,7 +1546,7 @@ def test_a_copy_taken_in_after_a_vm_restart_copies_onto_the_new_instance(
     _exec(turn)
     held, release = _hold(monkeypatch, sandbox)
     try:
-        TurnFileCopies(ref, sandbox, files)
+        TurnFileCopies(ref, sandbox, files, generation=_generation(ref))
         _wait_until(lambda: bool(held))
         _restart(client_factory, node, ref)
     finally:
@@ -1578,6 +1601,7 @@ def test_many_chats_copy_at_once_on_a_bounded_number_of_threads(
                 _file(file_id, f"attachments/c{i}-{j}.bin")
                 for j in range(files_per_chat)
             ],
+            generation=_generation(ref),
         )
     most_threads = copy_threads()
 
@@ -1677,7 +1701,12 @@ def test_a_slow_session_setup_does_not_delay_other_chats_in_its_vm(
         lambda held_ref: held_ref.session_id == slow_ref.session_id,
     )
     try:
-        TurnFileCopies(slow_ref, sandbox, [_file(file_id, "attachments/slow.txt")])
+        TurnFileCopies(
+            slow_ref,
+            sandbox,
+            [_file(file_id, "attachments/slow.txt")],
+            generation=_generation(slow_ref),
+        )
         _wait_until(lambda: bool(held))
         _, ref = new_turn(
             [_file(file_id, "attachments/a.txt"), _file(file_id, "attachments/b.txt")],
@@ -1722,7 +1751,12 @@ def test_vms_with_a_hung_session_setup_do_not_delay_another_vm(
     )
     try:
         for _, slow_ref in slow:
-            TurnFileCopies(slow_ref, sandbox, [_file(file_id, "attachments/slow.txt")])
+            TurnFileCopies(
+                slow_ref,
+                sandbox,
+                [_file(file_id, "attachments/slow.txt")],
+                generation=_generation(slow_ref),
+            )
         _wait_until(lambda: len(held) == 2 * file_copies.VM_INTAKES)
 
         _, ref = new_turn([_file(file_id, "attachments/ok.txt")])
@@ -1733,16 +1767,17 @@ def test_vms_with_a_hung_session_setup_do_not_delay_another_vm(
         release.set()
 
 
-class _TimedOutDeletes(_Wrapped):
-    """Session files whose deletes time out."""
+class _FailedDeletes(_Wrapped):
+    """Session files whose deletes raise `error`."""
 
-    def __init__(self, files: SessionFiles) -> None:
+    def __init__(self, files: SessionFiles, error: Exception) -> None:
         super().__init__(files)
+        self.error = error
         self.deleted: list[str] = []
 
     def delete(self, path: str) -> bool:
         self.deleted.append(path)
-        raise TimeoutError("the VM does not respond")
+        raise self.error
 
 
 def test_a_delete_that_times_out_is_tried_again_by_the_next_turn(
@@ -1763,10 +1798,10 @@ def test_a_delete_that_times_out_is_tried_again_by_the_next_turn(
         ]
     )
     _wait_until(idle)
-    timed_out: list[_TimedOutDeletes] = []
+    timed_out: list[_FailedDeletes] = []
 
     def wrap(files: SessionFiles) -> SessionFiles:
-        timed_out.append(_TimedOutDeletes(files))
+        timed_out.append(_FailedDeletes(files, TimeoutError("no response")))
         return timed_out[-1]
 
     session_files = sandbox.session_files
@@ -1817,7 +1852,7 @@ def test_a_vm_that_stops_during_a_copy_fails_the_rest_at_once(
     node.agent.write_gates["attachments/a.txt"] = gate
     turn, ref = new_turn()
     _exec(turn)
-    copies = TurnFileCopies(ref, sandbox, files)
+    copies = TurnFileCopies(ref, sandbox, files, generation=_generation(ref))
     _wait_until(lambda: "attachments/a.txt" in node.agent.write_waiting)
     _restart(client_factory, node, ref)
     gate.set()

@@ -464,6 +464,39 @@ describe("packetProcessor", () => {
       ]);
     });
 
+    test("MESSAGE_START adds the answer's documents that no step found", () => {
+      const state = createInitialState(1);
+      const found = { document_id: "doc-1", semantic_identifier: "Found" };
+      const result = processPackets(state, [
+        createSearchToolStartPacket({ turn_index: 0 }),
+        createSearchToolDocumentsPacket([found], { turn_index: 0 }),
+        createPacket(
+          PacketType.MESSAGE_START,
+          { turn_index: 1 },
+          {
+            id: "msg-1",
+            content: "",
+            final_documents: [
+              { document_id: "doc-1", semantic_identifier: "Final copy" },
+              { document_id: "doc-agent", semantic_identifier: "From agent" },
+            ],
+          }
+        ),
+        createCitationPacket(1, "doc-agent", { turn_index: 1 }),
+      ]);
+
+      expect(result.documentMap.get("doc-1")).toEqual(found);
+      expect(result.documentMap.get("doc-agent")?.semantic_identifier).toBe(
+        "From agent"
+      );
+      expect(
+        result.citations.map(
+          (citation) =>
+            result.documentMap.get(citation.document_id)?.document_id
+        )
+      ).toEqual(["doc-agent"]);
+    });
+
     test("SEARCH_TOOL_DOCUMENTS_DELTA extracts documents to documentMap", () => {
       const state = createInitialState(1);
       const docs = [
@@ -1121,7 +1154,7 @@ describe("packetProcessor", () => {
       mime_type: "text/csv",
     });
 
-    test("collects every publish_files result once per file", () => {
+    test("collects every publishing call's result once per file", () => {
       const state = createInitialState(1);
       const packets = [
         createPacket(
@@ -1138,7 +1171,7 @@ describe("packetProcessor", () => {
         createPacket(
           PacketType.CODE_MODE_START,
           { turn_index: 1 },
-          { code: "await publish_files(files=[...])" }
+          { code: "await library__create_library_file(files=[...])" }
         ),
         createPacket(
           PacketType.PUBLISH_FILES_END,

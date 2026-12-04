@@ -1,5 +1,4 @@
 from typing import Any
-from unittest.mock import patch
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,7 +16,6 @@ from onyx.db.plugin_access import plugin_ids_visible_to
 from onyx.db.skill import list_chat_skills
 from onyx.db.users import delete_user_from_db
 from onyx.skills.marketplace import sync
-from tests.external_dependency_unit.craft.db_helpers import make_sandbox
 from tests.external_dependency_unit.craft.fake_github import FakeGitHub
 from tests.external_dependency_unit.craft.marketplace.helpers import (
     OWNER,
@@ -34,7 +32,9 @@ def _on(db_session: Session, user: User) -> set[str]:
     db_session.expire_all()
     row = db_session.get(User, user.id)
     assert row is not None
-    return {skill.name for skill in list_chat_skills(db_session, row, built_ins=False)}
+    return {
+        skill.name for skill in list_chat_skills(db_session, row, with_sandbox=False)
+    }
 
 
 def test_company_marketplace_follows_its_default(
@@ -53,7 +53,7 @@ def test_company_marketplace_follows_its_default(
         owner=None,
         default=PluginInstallationPolicy.DEFAULT,
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     plugins = synced_plugins(db_session, marketplace.id)
     alpha_id, beta_id = plugins["alpha"].id, plugins["beta"].id
     assert all(plugin.author_user_id is None for plugin in plugins.values())
@@ -62,8 +62,8 @@ def test_company_marketplace_follows_its_default(
         for plugin in plugins.values()
     )
 
-    assert {"alpha", "beta"} <= _on(db_session, member)
-    assert {"alpha", "beta"} <= _on(db_session, login)
+    assert {"alpha:alpha", "beta:beta"} <= _on(db_session, member)
+    assert {"alpha:alpha", "beta:beta"} <= _on(db_session, login)
 
     apply_plugin_access_change__no_commit(
         [beta_id],
@@ -79,8 +79,8 @@ def test_company_marketplace_follows_its_default(
         marketplace.id, PluginInstallationPolicy.AVAILABLE, db_session
     )
     db_session.commit()
-    assert "alpha" not in _on(db_session, member)
-    assert "beta" in _on(db_session, member)
+    assert "alpha:alpha" not in _on(db_session, member)
+    assert "beta:beta" in _on(db_session, member)
     assert {alpha_id, beta_id} <= plugin_ids_visible_to(member.id, db_session)
 
     set_marketplace_default__no_commit(
@@ -108,9 +108,9 @@ def test_personal_marketplace_is_seen_by_its_owner_and_shares(
         owner=owner,
         default=PluginInstallationPolicy.DEFAULT,
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     plugin_id = synced_plugins(db_session, marketplace.id)["alpha"].id
-    assert "alpha" in _on(db_session, owner)
+    assert "alpha:alpha" in _on(db_session, owner)
     assert plugin_id not in plugin_ids_visible_to(shared.id, db_session)
 
     apply_plugin_access_change__no_commit(
@@ -142,7 +142,7 @@ def test_user_delete_removes_their_personal_marketplace(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    sync.sync_marketplace(marketplace.id)
+    sync.sync_marketplace(marketplace.id, full=True)
     plugin = synced_plugins(db_session, marketplace.id)["alpha"]
     apply_plugin_access_change__no_commit(
         [plugin.id],
@@ -156,7 +156,6 @@ def test_user_delete_removes_their_personal_marketplace(
         None,
         db_session,
     ).raise_first_failure()
-    make_sandbox(db_session, shared)
     db_session.commit()
     bundle_ids = [
         file_id
@@ -172,12 +171,10 @@ def test_user_delete_removes_their_personal_marketplace(
     row = db_session.get(User, owner.id)
     assert row is not None
 
-    with patch("onyx.skills.push.push_skills_and_commit") as push:
-        delete_user_from_db(row, db_session)
+    delete_user_from_db(row, db_session)
 
     db_session.expire_all()
     assert db_session.get(User, owner.id) is None
     assert get_github_marketplace(marketplace.id, db_session) is None
     assert db_session.get(Plugin, plugin.id) is None
     assert existing_files(db_session, bundle_ids) == set()
-    assert [set(call.args[0]) for call in push.call_args_list] == [{shared.id}]

@@ -12,6 +12,7 @@ import {
   PublishedFile,
   ToolCallArgumentDelta,
   isCodeInterpreterToolType,
+  IMAGE_GENERATION_TOOL_TYPE,
 } from "@/app/app/services/streamingModels";
 import { CitationMap } from "@/app/app/types";
 import { OnyxDocument } from "@/lib/search/types";
@@ -23,7 +24,7 @@ import {
 import {
   getToolKey,
   parseToolKey,
-} from "@/app/app/message/messageComponents/toolDisplayHelpers";
+} from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import {
   CodeModeProgram,
   isCodeModePacket,
@@ -43,6 +44,10 @@ export { parseToolKey };
 
 export interface PlacedImage extends GeneratedImage {
   turnIndex: number;
+  /** The parallel call (tab) of the turn that made it. */
+  tabIndex: number;
+  /** The call of a code mode program that made it; null for a direct call. */
+  subTurnIndex: number | null;
 }
 
 export interface PlacedPublishedFile extends PublishedFile {
@@ -87,7 +92,7 @@ export interface ProcessorState {
   // arrival order and unique by file_id
   generatedImages: PlacedImage[];
 
-  // Files from every publish_files call, nested calls included, in arrival
+  // Files from every publishing call, nested calls included, in arrival
   // order and unique by file_id
   publishedFiles: PlacedPublishedFile[];
 
@@ -164,7 +169,7 @@ function injectSectionEnd(state: ProcessorState, groupKey: string): void {
 
   const syntheticPacket: Packet = {
     placement: { turn_index, tab_index },
-    obj: { type: PacketType.SECTION_END },
+    obj: { type: PacketType.SECTION_END, synthetic: true },
   };
 
   const existingGroup = state.groupedPacketsMap.get(groupKey);
@@ -212,8 +217,10 @@ function hasContentPackets(packets: Packet[]): boolean {
     if (isCodeModePacket(packet)) return true;
     const type = packet.obj.type as PacketType;
     if (type === PacketType.TOOL_CALL_ARGUMENT_DELTA) {
-      return isCodeInterpreterToolType(
-        (packet.obj as ToolCallArgumentDelta).tool_type
+      const toolType = (packet.obj as ToolCallArgumentDelta).tool_type;
+      return (
+        isCodeInterpreterToolType(toolType) ||
+        toolType === IMAGE_GENERATION_TOOL_TYPE
       );
     }
     return CONTENT_PACKET_TYPES_SET.has(type);
@@ -280,7 +287,15 @@ function handleCitationPacket(state: ProcessorState, packet: Packet): void {
 }
 
 function handleDocumentPacket(state: ProcessorState, packet: Packet): void {
-  if (packet.obj.type === PacketType.SEARCH_TOOL_DOCUMENTS_DELTA) {
+  if (packet.obj.type === PacketType.MESSAGE_START) {
+    // An answer can cite documents that no step of this response found, such
+    // as those in an agent's result. They arrive only with the answer.
+    for (const doc of (packet.obj as MessageStart).final_documents ?? []) {
+      if (doc.document_id && !state.documentMap.has(doc.document_id)) {
+        state.documentMap.set(doc.document_id, doc);
+      }
+    }
+  } else if (packet.obj.type === PacketType.SEARCH_TOOL_DOCUMENTS_DELTA) {
     const docDelta = packet.obj as SearchToolDocumentsDelta;
     if (docDelta.documents) {
       for (const doc of docDelta.documents) {
@@ -318,7 +333,12 @@ function handleImagePacket(state: ProcessorState, packet: Packet): void {
   for (const image of delta.images) {
     if (seenFileIds.has(image.file_id)) continue;
     seenFileIds.add(image.file_id);
-    newImages.push({ ...image, turnIndex: packet.placement.turn_index });
+    newImages.push({
+      ...image,
+      turnIndex: packet.placement.turn_index,
+      tabIndex: packet.placement.tab_index ?? 0,
+      subTurnIndex: packet.placement.sub_turn_index ?? null,
+    });
   }
   if (newImages.length > 0) {
     // A new array, so memoized consumers see the change
@@ -407,7 +427,7 @@ function endOpenNestedCalls(calls: Map<number, Packet[]>): void {
     if (!call.some(isGroupEndPacket)) {
       call.push({
         placement: call[0]!.placement,
-        obj: { type: PacketType.SECTION_END },
+        obj: { type: PacketType.SECTION_END, synthetic: true },
       });
     }
   });
@@ -491,6 +511,7 @@ function processPacket(state: ProcessorState, packet: Packet): void {
     const program = state.codeModePrograms.get(groupKey) ?? {
       cellId: null,
       running: false,
+      failed: false,
     };
     state.codeModePrograms.set(groupKey, nextCodeModeProgram(program, packet));
     // The cell's end (any final status but a yield) cuts off its open calls.

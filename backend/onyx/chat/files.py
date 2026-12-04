@@ -1,9 +1,5 @@
 import io
-import os
-import posixpath
-import string
-import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import cast
 from uuid import UUID
 
@@ -18,9 +14,7 @@ from onyx.chat.models import (
     SearchParams,
 )
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.constants import DEFAULT_PERSONA_ID, FileOrigin
-from onyx.context.search.models import SearchDoc
-from onyx.context.search.utils import sandbox_filename_for_document
+from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.models import ChatMessage, Persona, UserFile
@@ -39,20 +33,20 @@ from onyx.file_store.models import (
 )
 from onyx.file_store.utils import (
     get_default_file_store,
+    get_or_extract_plaintext,
     load_in_memory_chat_files,
     plaintext_file_name_for_id,
-    store_plaintext,
 )
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.models import UserMessage
 from onyx.prompts.chat_prompts import CONTENT_PENDING_NOTICE, CONTENT_UNAVAILABLE_NOTICE
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     AGENT_FILES_DIR,
     CHAT_FILES_DIR,
     PROJECT_FILES_DIR,
+    chat_file_name,
 )
 from onyx.server.query_and_chat.chat_utils import (
-    is_code_interpreter_staged_file,
     mime_type_to_chat_file_type,
 )
 from onyx.tools.models import ChatFile, SearchToolUsage
@@ -109,72 +103,6 @@ def convert_loaded_files_to_chat_files(
     return chat_files
 
 
-def _deduped_filename(filename: str, seen_filenames: set[str], file_id: str) -> str:
-    if filename not in seen_filenames:
-        seen_filenames.add(filename)
-        return filename
-
-    stem, suffix = os.path.splitext(filename)
-    deduped_filename = f"{stem}_{file_id}{suffix}"
-    seen_filenames.add(deduped_filename)
-    return deduped_filename
-
-
-def load_context_user_files_for_tools(
-    user_files: list[UserFileMetadata],
-    existing_filenames: set[str],
-) -> list[ChatFile]:
-    """Stage tabular, Office and code project/persona files for code-interpreter as
-    lazy ChatFile instances.
-
-    Raw bytes are not read here; each ChatFile carries a loader closure that
-    pulls from the file store only when PythonTool actually accesses
-    ``.content`` during staging. This avoids loading every project/persona
-    file into RAM for chats that never invoke the Python tool.
-    """
-    if not user_files:
-        return []
-
-    chat_files: list[ChatFile] = []
-    seen_file_ids: set[str] = set()
-
-    for user_file in user_files:
-        if user_file.file_id in seen_file_ids:
-            continue
-        seen_file_ids.add(user_file.file_id)
-
-        if not is_code_interpreter_staged_file(user_file.name, user_file.file_type):
-            continue
-
-        filename = _deduped_filename(
-            user_file.name or f"file_{user_file.id}",
-            existing_filenames,
-            str(user_file.id),
-        )
-
-        def _load(
-            file_id: str = user_file.file_id, user_file_id: UUID = user_file.id
-        ) -> bytes:
-            # Missing files remain available as empty tool inputs.
-            try:
-                return get_default_file_store().read_file(file_id, mode="b").read()
-            except Exception as e:
-                logger.warning(
-                    "Failed to load context file %s for Python execution: %s",
-                    user_file_id,
-                    e,
-                )
-                return b""
-
-        chat_files.append(
-            ChatFile.lazy_from_filename(
-                filename=filename, loader=_load, file_id=user_file.file_id
-            )
-        )
-
-    return chat_files
-
-
 def resolve_context_user_files(
     persona: Persona,
     project_id: int | None,
@@ -197,10 +125,6 @@ def resolve_context_user_files(
     return ContextUserFiles(project=project, agent=agent)
 
 
-# The longest file name, in UTF-8 bytes, of the VM's file system.
-_MAX_NAME_BYTES = 255
-
-
 def place_chat_files(
     uploads: Sequence[UserFile], context_files: ContextUserFiles
 ) -> PlacedChatFiles:
@@ -209,11 +133,7 @@ def place_chat_files(
     attachments/, and the project's and the agent's files in
     attachments/project/ and attachments/agent/.
 
-    A path is a function of its file alone, so it never holds another file:
-    `<directory>/<the first 8 hex digits of the file store ID>-<name>`. The
-    name is the last part of the file's name (the file store ID without one),
-    NFC, with control characters replaced by `_`; its stem is cut so that
-    the whole name fits _MAX_NAME_BYTES."""
+    Each file's name in its directory is `chat_file_name`'s."""
     vm_chat_files: list[VmChatFile] = []
     upload_paths: dict[str, str] = {}
     for directory, user_files in (
@@ -223,24 +143,7 @@ def place_chat_files(
     ):
         for user_file in user_files:
             file_id = user_file.file_id
-            base = "file"
-            for raw in (user_file.name or "", file_id):
-                cleaned = "".join(
-                    "_" if unicodedata.category(char) == "Cc" else char
-                    for char in posixpath.basename(
-                        unicodedata.normalize("NFC", raw).replace("\\", "/")
-                    )
-                )
-                if cleaned not in ("", ".", ".."):
-                    base = cleaned
-                    break
-            prefix = "".join(c for c in file_id if c in string.hexdigits)[:8].lower()
-            stem, extension = os.path.splitext(base)
-            if len(extension.encode()) > _MAX_NAME_BYTES // 2:
-                stem, extension = base, ""
-            room = _MAX_NAME_BYTES - len(f"{prefix}-{extension}".encode())
-            name = f"{prefix}-{stem.encode()[:room].decode(errors='ignore')}{extension}"
-            path = f"{directory}/{name}"
+            path = f"{directory}/{chat_file_name(file_id, user_file.name)}"
             vm_chat_files.append(VmChatFile(file_id=file_id, path=path))
             if directory == CHAT_FILES_DIR:
                 upload_paths[file_id] = path
@@ -403,9 +306,6 @@ def _build_tool_metadata(user_file: UserFileMetadata) -> FileToolMetadata:
         approx_char_count=(user_file.token_count or 0) * APPROX_CHARS_PER_TOKEN,
     ).tool_metadata.model_copy(
         update={
-            "staged_for_tools": is_code_interpreter_staged_file(
-                user_file.name, user_file.file_type
-            ),
             "indexed": user_file.status != UserFileStatus.SKIPPED,
         }
     )
@@ -464,7 +364,7 @@ def build_file_context(
     if file_type.use_metadata_only():
         message_text: str = (
             f"File: {filename} (id={tool_file_id}){in_vm}\n"
-            "Use the read_file or python tools to access this file's contents."
+            "Use the read_file tool to access this file's contents."
             if DISABLE_VECTOR_DB
             else f"File: {filename}{in_vm}\n"
             "This file's contents are not included here. Use your available "
@@ -518,37 +418,6 @@ def build_file_context(
     return FileContextResult(message=message, tool_metadata=metadata)
 
 
-def _get_or_extract_plaintext(
-    file_id: str,
-    extract_fn: Callable[[], str],
-    store_on_miss: bool = True,
-) -> str:
-    """Read cached text, or extract it without replacing a pending worker result."""
-    file_store = get_default_file_store()
-    plaintext_key = plaintext_file_name_for_id(file_id)
-
-    # Try cached plaintext first.
-    try:
-        plaintext_io = file_store.read_file(plaintext_key, mode="b")
-        return plaintext_io.read().decode("utf-8")
-    except Exception:
-        logger.info("Cache miss for file with id=%s", file_id)
-
-    # Cache miss — extract and store.  We cache the result unconditionally
-    # (including the empty string) so that files we cannot extract text from
-    # (e.g. .zip, or any extension without a handler in extract_file_text)
-    # don't get re-fetched from object storage and re-attempted on every
-    # subsequent chat turn.  Transient extraction errors surface as raised
-    # exceptions, not empty returns, so they propagate without poisoning the
-    # cache.  Callers pass store_on_miss=False when another writer owns the
-    # canonical plaintext for this key (e.g. the user-file worker, whose
-    # result may include image captions this inline extraction can't produce).
-    content_text = extract_fn()
-    if store_on_miss:
-        store_plaintext(file_id, content_text)
-    return content_text
-
-
 def _load_chat_file(
     file_descriptor: FileDescriptor,
     token_count: int,
@@ -592,15 +461,17 @@ def _load_chat_file(
 
         # Use the user_file_id as cache key when available (matches what
         # the celery indexing worker stores), otherwise fall back to the
-        # file store id (covers code-interpreter-generated files, etc.).
+        # file store id (covers tool-generated files, etc.).
         cache_key = user_file_id_str or file_id
 
         try:
             # While the worker is still processing, don't store the inline
             # extraction under its key: the worker's canonical plaintext (which
             # may include image captions) should be what later turns read.
-            content_text = _get_or_extract_plaintext(
-                cache_key, _extract, store_on_miss=not content_pending
+            content_text = get_or_extract_plaintext(
+                plaintext_file_name_for_id(cache_key),
+                _extract,
+                store_on_miss=not content_pending,
             )
         except Exception as e:
             logger.warning(
@@ -688,54 +559,3 @@ def load_chat_files(
             max_workers=_MAX_PARALLEL_CHAT_FILE_LOADS,
         ),
     )
-
-
-def build_python_chat_files_from_search_docs(
-    search_docs: list[SearchDoc],
-) -> list[ChatFile]:
-    """Load connector-backed search files for the code interpreter."""
-    if not search_docs:
-        return []
-
-    file_store = get_default_file_store()
-
-    chat_files: list[ChatFile] = []
-    seen_file_ids: set[str] = set()
-    for doc in search_docs:
-        if not doc.file_id or doc.file_id in seen_file_ids:
-            continue
-        seen_file_ids.add(doc.file_id)
-
-        try:
-            record = file_store.read_file_record(doc.file_id)
-        except Exception as e:
-            logger.warning(
-                "file_id=%r not found in file store (%s); skipping.", doc.file_id, e
-            )
-            continue
-
-        if record.file_origin not in (
-            FileOrigin.CONNECTOR,
-            FileOrigin.CONNECTOR_FILE_UPLOAD,
-        ):
-            logger.warning(
-                "file_id=%r has origin=%r, not eligible for code-interpreter staging; skipping.",
-                doc.file_id,
-                record.file_origin,
-            )
-            continue
-
-        try:
-            content = file_store.read_file(doc.file_id, mode="b").read()
-        except Exception as e:
-            logger.warning(
-                "Failed to read bytes for file_id=%r: %s; skipping.", doc.file_id, e
-            )
-            continue
-
-        filename = sandbox_filename_for_document(doc.semantic_identifier, doc.file_id)
-        chat_files.append(
-            ChatFile(filename=filename, content=content, file_id=doc.file_id)
-        )
-
-    return chat_files

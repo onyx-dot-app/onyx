@@ -76,7 +76,8 @@ with `--listen`, on an mTLS TCP listener for the api_server (D2):
 - Both listeners serve the same API.
 
 `Dial(sandbox_id, guest_port, generation)` is a bidirectional stream of byte frames to a vsock port of a
-running VM, for example the app preview (3010). Only the ports in `--dial-ports` (default `3010`) are
+running VM: the app preview (3010) or the browser service relay of the guest daemon (3011, see
+`cmd/guest-daemon/README.md`). Only the ports in `--dial-ports` (default `3010,3011`) are
 allowed (`PORT_NOT_ALLOWED`). Dial always refuses the guest daemon port (`--daemon-port`) with
 `PORT_NOT_ALLOWED`, also if `--dial-ports` names it: use the pass-through. The agent does not start with
 an empty `--dial-ports`. If nothing in the VM accepts the connection, the call fails with
@@ -85,7 +86,8 @@ an empty `--dial-ports`. If nothing in the VM accepts the connection, the call f
 have at most `--dial-max-streams` open Dial streams (default 64); more fail with `DIAL_LIMIT`
 (`RESOURCE_EXHAUSTED`). A failed write to the guest also ends the call with `GUEST_UNREACHABLE`. When the
 client ends its send side, the agent keeps reading until the guest closes, because Firecracker turns a
-host half-close into a full close.
+host half-close into a full close. Dial has no idle timeout: a browser viewer stream can be quiet for
+minutes.
 
 ### Guest daemon pass-through
 
@@ -689,6 +691,13 @@ patch is logged once per failure streak and tried again; it never blocks VM work
 cordon) before it removes a node. This is a second guard only: the autoscaler removes a node with only
 DaemonSet pods seconds after the taint. Karpenter does not read this annotation.
 
+The guard only keeps nodes. To add nodes for VM demand, the chart value `craft.hostAgent.nodeDemand`
+runs a Deployment of pause pods on the KVM nodes (one per node, required pod anti-affinity, priority
+-1). Every 30 s the heavy worker (`backend/onyx/microvm/node_demand.py`) sets its replicas to
+`clamp(ceil((slots used + headroom) / max_vms), min, max)` over the live nodes that accept new VMs,
+never below the nodes that run VMs, plus one for each pause pod on a node that takes no new VM (stale, or draining with VMs; the worker lists the pause pods). A pending pause pod makes the autoscaler add a node. While a
+registered node's reports stopped, the replicas only go up. The node group maximum is the real cap.
+
 ### Managed drive
 
 Each VM has three managed mounts, each a read-only, noexec ext4 drive: `skills` (`/mnt/skills`),
@@ -704,9 +713,11 @@ with no restart. Firecracker cannot add a drive after boot, so every mount has t
 New drives go after the old ones, so older guest devices do not move. At Create, slot A of each mount
 has the template's empty ext4 placeholder and attach mounts it; slot B is never mounted by attach. A VM
 has only the mounts of its layout that its root drive's guest daemon serves (rootfs manifest
-`managed_mounts`, kept in the template manifest as `guest_mounts`; `TemplateInfo.managed_mounts`); attach
-puts an empty read-only tmpfs on a mount with no drive. A swap of another mount fails with
-`MANAGED_SWAP_UNSUPPORTED`. An image is not tied to a mount: `SwapManaged` names the mount
+`managed_mounts`, kept in the template manifest as `guest_mounts`; `TemplateInfo.managed_mounts`). A root
+drive that lists no managed mounts serves `skills` only. The current root drive serves `user-uploads` and
+`spaces`: skills go to the guest daemon's skills folder (`InstallSkill`), and the `skills` drives stay
+unmounted. Attach puts an empty read-only tmpfs on a mount with no drive. A swap of another
+mount fails with `MANAGED_SWAP_UNSUPPORTED`. An image is not tied to a mount: `SwapManaged` names the mount
 (`mount`, default `skills`).
 
 **Images.** `PutManagedImage` streams a zip (first message: SHA256 and size; then data, at most 4 MiB per

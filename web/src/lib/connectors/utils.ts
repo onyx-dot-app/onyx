@@ -523,6 +523,19 @@ function fillSourceMetadata(
   };
 }
 
+/** Whether a catalog search term matches the source's name, category or aliases. */
+export function sourceMatchesSearch(
+  source: SourceMetadata,
+  searchTerm: string
+): boolean {
+  const term = searchTerm.toLowerCase();
+  return [
+    source.displayName,
+    source.category,
+    ...(source.searchAliases ?? []),
+  ].some((value) => value.toLowerCase().includes(term));
+}
+
 export function getSourceMetadata(sourceType: ValidSources): SourceMetadata {
   const partialMetadata = SOURCE_METADATA_MAP[sourceType];
 
@@ -550,7 +563,9 @@ export function listSourceMetadata(): SourceMetadata[] {
         source !== "federated_slack" &&
         // user_file is for internal use (projects), not the Add Connector page
         source !== "user_file" &&
-        // craft_file backs the Craft user library, which has its own upload UI
+        // chat_artifact holds files published in chat, which have no connector
+        source !== "chat_artifact" &&
+        // craft_file holds files of the former user library; nothing adds more
         source !== "craft_file"
     )
     .map(([source, metadata]) => {

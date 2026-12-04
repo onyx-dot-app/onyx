@@ -115,6 +115,19 @@ describe("auth error page", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
+  test("tells a free-mail sign-up to use a work email", async () => {
+    mockError = "PLAYGROUND_FREE_MAIL";
+
+    render(<Page />);
+
+    expect(await screen.findByText("Use your work email.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Contact sales" })).toHaveAttribute(
+      "href",
+      "https://www.onyx.app/contact-sales"
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   test("tells a playground sign-up the check did not run", async () => {
     mockError = "PLAYGROUND_CHECK_FAILED";
 
@@ -150,5 +163,50 @@ describe("auth error page", () => {
       await screen.findByText("Ask your admin to invite you.")
     ).toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+  test("offers a new link for an expired or used magic link", async () => {
+    mockError = "MAGIC_LINK_INVALID";
+
+    render(<Page />);
+
+    expect(
+      await screen.findByText(
+        "This sign-in link has expired or was already used. Ask for a new one."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Get a new link" })
+    ).toHaveAttribute("href", "/auth/login?autoRedirectToSso=false");
+  });
+
+  test("sends a magic link refused for SSO-only to SSO sign-in", async () => {
+    mockError = "MAGIC_LINK_USE_SSO";
+
+    render(<Page />);
+
+    expect(
+      await screen.findByText(
+        "Sign in with your SSO provider. Email links are turned off for this workspace."
+      )
+    ).toBeInTheDocument();
+    // The login page may start SSO at once: it is the way in here.
+    expect(
+      screen.getByRole("link", { name: "Sign in with SSO" })
+    ).toHaveAttribute("href", "/auth/login");
+  });
+
+  test("offers a new link when the typed address was not the link's", async () => {
+    mockError = "MAGIC_LINK_WRONG_EMAIL";
+
+    render(<Page />);
+
+    expect(
+      await screen.findByText(
+        "This link was sent to a different email address. Ask for a new link."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Get a new link" })
+    ).toHaveAttribute("href", "/auth/login?autoRedirectToSso=false");
   });
 });

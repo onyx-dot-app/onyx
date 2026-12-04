@@ -1,7 +1,17 @@
 export type IntegrationKind = "mcp" | "api";
-export type IntegrationShape = "mcp_server" | "openapi" | "preset" | "custom";
+export type IntegrationShape =
+  | "mcp_server"
+  | "openapi"
+  | "graphql"
+  | "preset"
+  | "custom";
 export type AuthMode = "none" | "shared" | "individual";
-export type AuthMethod = "oauth2" | "api_key" | "onyx_login" | "managed";
+export type AuthMethod =
+  | "oauth2"
+  | "api_key"
+  | "onyx_login"
+  | "managed"
+  | "client_credentials";
 export type ConnectionState =
   | "connected"
   | "not_connected"
@@ -75,7 +85,7 @@ export interface IntegrationAction {
   default_policy: PolicyValue;
   admin_policy: PolicyValue | null;
   effective_admin_policy: PolicyValue;
-  /** Craft asks before each call of this action, so Allow has no effect. */
+  /** Onyx asks before each call of this action, so Allow has no effect. */
   always_asks: boolean;
 }
 
@@ -110,6 +120,8 @@ export interface AdminIntegration {
   setup_reason: string | null;
   organization_status: IntegrationStatus | null;
   can_manage: boolean;
+  /** False when the user cannot manage it, or when Onyx provides the app. */
+  can_delete: boolean;
 }
 
 export interface OAuthClientInput {
@@ -127,19 +139,54 @@ export type OAuthClientView = Omit<OAuthClientInput, "client_secret"> & {
   has_client_secret: boolean;
 };
 
+/** A full OpenAPI document (JSON or YAML text), or a base URL and endpoint
+ * lines. With both, the lines edit the given document. */
+export interface OpenApiConfigInput {
+  shape: "openapi";
+  openapi_document?: string | null;
+  base_url?: string | null;
+  endpoints?: string[] | null;
+}
+
+export interface OpenApiConfigView {
+  shape: "openapi";
+  openapi_document: string;
+  base_url: string;
+  /** One `METHOD /path?query Name` line per operation. */
+  endpoints: string[];
+  /** On import, one `METHOD /path: reason` line per operation that no tool
+   * can call. The document leaves them out. */
+  skipped: string[];
+}
+
+/** A GraphQL endpoint and its schema as SDL. */
+export interface GraphQLConfig {
+  shape: "graphql";
+  endpoint_url: string;
+  graphql_schema: string;
+}
+
+/** A server error for one endpoint line; `line` is its index. */
+export interface EndpointLineError {
+  line: number;
+  message: string;
+}
+
 export type IntegrationConfig =
   | { shape: "mcp_server"; server_url: string; transport: McpTransport }
-  | { shape: "openapi"; openapi_spec: Record<string, unknown> }
+  | OpenApiConfigInput
+  | GraphQLConfig
   | {
       shape: "preset";
       preset_id: string;
       organization_credentials: Record<string, string> | null;
-    }
-  | { shape: "custom"; upstream_url_patterns: string[] };
+    };
 
 export type IntegrationConfigView =
-  | Exclude<IntegrationConfig, { shape: "preset" }>
-  | { shape: "preset"; preset_id: string };
+  | Exclude<IntegrationConfig, { shape: "preset" } | { shape: "openapi" }>
+  | OpenApiConfigView
+  | { shape: "preset"; preset_id: string }
+  | { shape: "custom"; upstream_url_patterns: string[] };
 
 export interface AdminIntegrationDetail extends AdminIntegration {
   config: IntegrationConfigView;
@@ -147,12 +194,11 @@ export interface AdminIntegrationDetail extends AdminIntegration {
   header_template: Record<string, string> | null;
   users_can_save_always_allow: boolean;
   oauth_client: OAuthClientView | null;
-  /** False when the user cannot manage it, or when Onyx provides the app. */
-  can_delete: boolean;
   /** The groups with their own install setting. */
   group_settings: IntegrationGroupSetting[];
   /** The groups with a share. A shared group cannot be Not available. */
   group_shares: { group_id: number; group_name: string }[];
+  extra_server_urls: string[];
 }
 
 export interface IntegrationGroupSetting {
@@ -172,11 +218,17 @@ export interface IntegrationPreset {
   name: string;
   auth_methods: (AuthMethod | null)[];
   required_org_credential_fields: CredentialField[];
-  setup_instructions: string | null;
+  setup_steps: string[];
+  /** The vendor page where the admin creates the OAuth app. */
+  setup_url: string | null;
+  /** The redirect URI to register with the service. Null without OAuth. */
+  callback_url: string | null;
+  scopes: string[];
 }
 
 export interface IntegrationCreate {
   for_organization: boolean;
+  installation_policy?: InstallationPolicy;
   name: string;
   description: string | null;
   auth_mode: AuthMode;
@@ -232,9 +284,16 @@ export interface MemberIntegration {
   server_url: string | null;
 }
 
+export interface RequestedServer {
+  name: string;
+  url: string;
+  transport: string | null;
+  plugins: { id: string; name: string }[];
+}
+
 export interface MemberAction extends IntegrationAction {
-  /** The user's saved "Always allow". */
-  user_policy: "allow" | null;
+  /** The user's own setting. `null` follows the admin. */
+  user_policy: PolicyValue | null;
 }
 
 export interface MemberActionPolicies {

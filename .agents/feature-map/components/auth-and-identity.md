@@ -82,7 +82,7 @@ Neighbours own:
 OAuth-provider bearer (onyx_oat_ prefix)    -> that grant's user; never falls back to the cookie
 session cookie or mobile bearer             -> fastapi-users strategy (AUTH_BACKEND)
 JWT bearer (if a JWT public key URL is set) -> _check_for_saml_and_jwt
-PAT                                         -> its owner; request.state.token_scopes = pat.scopes
+PAT (USER type only)                        -> its owner; request.state.token_scopes = pat.scopes
 API key                                     -> its SERVICE_ACCOUNT user, only if that user is active
 ```
 
@@ -126,6 +126,46 @@ in the enterprise settings router, but it is an identity rule: `_caller_owns_sub
 binds the subject in the request body to the caller and to the current tenant
 before `oauth_callback` runs.
 
+**Magic link.** `MAGIC_LINK_ENABLED` mounts two public routes
+(`onyx/server/auth/magic_link_api.py`) and `GET /auth/type` reports
+`magic_link_enabled` when an email sender is configured too and SSO is not the
+only way in. With "Disable Password Login & Signup" on, both routes refuse with
+`MAGIC_LINK_USE_SSO` (`onyx/auth/magic_link.py:is_sso_only`), since a link would
+get around the identity provider. The routes read the setting strictly and
+answer 503 when the read fails, because the fallback defaults allow passwords.
+The request route refuses an address on its domain alone: disposable or
+disallowed domains, and free-mail on the playground. For every other address the
+answer does not show whether it has an account, so nothing leaks before the
+inbox is proven. It sends one email per address a minute, whoever asks, and
+answers 429 in between. Redemption reads the security settings strictly too, so
+a failed read cannot fall back to an allowlist that lets every domain in. The
+link carries a random token. The cache keeps the token's hash and what the click
+should do: the address, the `start_new_team` choice and the next URL
+(`onyx/auth/magic_link.py`). A token works once and expires after 15 minutes
+(`MAGIC_LINK_TTL_SECONDS`, a constant). The email never goes to the archive
+copies (`EMAIL_ARCHIVE_BCC_ADDRESSES`), because the link is a credential. The
+sign-in and sign-up pages ask for the link
+(`web/src/app/auth/login/MagicLinkSignIn.tsx`); on multi-tenant it takes the
+password form's place. The link opens a web page
+(`web/src/app/auth/magic-link/MagicLinkRedeem.tsx`) that POSTs the token once,
+so a mail scanner that fetches the link cannot use it up; it shows the
+playground's join-or-new question itself. The request sets an HttpOnly cookie in
+the asking browser and the record keeps its hash
+(`onyx/auth/magic_link.py:opened_where_requested`). Redeeming in that browser
+signs in at once; anywhere else the route answers `confirm_email` without using
+the token, and needs the address the link went to. A wrong address uses the link
+up (`MAGIC_LINK_WRONG_EMAIL`). Without this, a link forwarded to someone would
+sign them in to the sender's account. The playground's join-or-new token is
+marked `proven`, since only the page that passed the check receives it. Nothing
+is created until the token is redeemed
+(`onyx/auth/users.py:UserManager.magic_link_login`). Redeeming resolves the
+tenant, runs the same gates as a password sign-up (invite-only, allowed domains,
+the seat limit), then creates the user, verified, with a random password, or
+signs the existing user in, and sets the session cookie. An account whose SSO
+session has expired (`oidc_expiry`) is sent to SSO with `MAGIC_LINK_USE_SSO`. A
+used or expired token is `MAGIC_LINK_INVALID`. The playground adds its sign-up
+rules through EE hooks; see [[multi-tenancy]].
+
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
 consent routes (`server/oauth_provider/api.py`) bind a pending request to one
@@ -162,20 +202,49 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `AUTH_BACKEND` when you change session code.
 3. `password-write-revokes-pats` **Password writes revoke PATs in the same
    commit.** `onyx/auth/users.py:UserManager._update` calls
-   `db/pat.py:revoke_all_pats_for_user__no_commit`. This includes Craft PATs; a
-   running sandbox gets a new PAT at its next reservation. API keys belong to
+   `db/pat.py:revoke_all_pats_for_user__no_commit`. API keys belong to
    service accounts and stay valid.
 4. `outbound-fetch-uses-ssrf-guard` **Every fetch from the Onyx backend to a
    URL that an admin, a user or the LLM sets goes through the SSRF guard.** Use
    `utils/url.py:ssrf_safe_get` or `ssrf_safe_request`, which resolve DNS once
    and connect to the checked IP, so a rebinding DNS server cannot swap the
-   target. A client that cannot use them checks the URL with
+   target. A `requests` session that a client library builds gets the same
+   guard on every request and redirect from `utils/url.py:mount_ssrf_guard`,
+   which checks the addresses when it opens each connection. Behind a proxy it
+   resolves the host once and sends the request to a checked address, with the
+   original Host header and TLS name. It guards only the adapters the session
+   has when it is called, so call it after the library mounts its adapters.
+   A name that the policy allows but that does not resolve raises
+   `requests.ConnectionError`, not `SSRFException`; a refused name is refused
+   before any lookup. Behind a proxy that cannot open a tunnel to one checked
+   address, it tries the next. An httpx client is
+   `utils/url.py:SSRFGuardClient` or `SSRFGuardAsyncClient` (or the
+   `SSRFGuardTransport` pair), which connect only to an address checked at
+   connect time, on every redirect hop, with the same `localhost` and
+   DNS-failure rules (`httpx.ConnectError`). Behind a proxy an http request
+   goes to a checked IPv4 address; an https tunnel, or a host with only IPv6
+   addresses, keeps the host name after its addresses are checked. Connectors with a
+   configured server address use `connectors/outbound_http.py:connector_http_session`.
+   The name `localhost` follows the loopback flags; the other
+   `BLOCKED_HOSTNAMES` stay refused at every level.
+   A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`
    before it navigates.
    Take the flags from the admin SSRF protection level:
-   `server/security/models.py:outbound_ssrf_params` for LLM-initiated and
-   admin-endpoint paths, `connector_ssrf_enforced` for connector URLs. Most
+   `backend/onyx/server/security/models.py:outbound_ssrf_params` for LLM-initiated and
+   admin-endpoint paths, `connectors/outbound_http.py:connector_outbound_params`
+   for connector URLs (the Web connector reads `connector_ssrf_enforced`).
+   A connector checks its configured URL when it is built with
+   `connectors/outbound_http.py:validate_connector_url`. A host that does not
+   resolve passes it (`utils/url.py:HostnameResolutionError` is not a
+   refusal) and fails later, at connect time.
+   Custom tools and the server URLs of model, tracing and web search providers
+   use `backend/onyx/server/security/models.py:configured_server_ssrf_params` instead: strict on
+   multi-tenant, private hosts allowed on self-hosted, link-local always
+   blocked. A provider SDK that cannot take a guarded client (litellm, the
+   tracing SDKs, the voice clients) gets its URL checked on save and test with
+   `validate_provider_base_url`. Most
    callers read the level with the default env fallback; only
    `sandbox_proxy/destination_policy.py` reads it strictly
    ([[#security-settings-strict-read]]). Admin-set identity URLs
@@ -183,7 +252,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `validate_discovered_endpoints`; env-pinned URLs are trusted.
    `auth/jwt.py:verify_jwt_token` also throttles public-key refetches, because a
    caller can force one. List the current callers with
-   `git grep -l 'ssrf_safe_\|validate_outbound_http_url' backend`.
+   `git grep -l 'ssrf_safe_\|SSRFGuard\|mount_ssrf_guard\|validate_outbound_http_url\|validate_provider_base_url\|connector_http_session\|validate_connector_url' backend`.
 5. `user-auth-secret-signs-many` **`USER_AUTH_SECRET` signs many things.** It
    signs reset and verify tokens, OAuth state, the SSO workspace token,
    anonymous-user JWTs and the DNS proof for SSO domains
@@ -247,14 +316,16 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
     writes the user, and `_invalidate_license_cache_after_seat_change` after a
     seat change ([[billing#seat-lock-before-write]],
     [[billing#two-seat-counts]]).
-13. `logout-clears-craft-storage` **Logout clears Craft and chat panel
+13. `logout-clears-craft-storage` **Logout clears chat panel and old Craft
     browser storage by prefix.** `web/src/lib/users/svc.ts:logout` removes
     every `sessionStorage` key that starts with `onyx:craft:`,
     `onyx:draft:craft:` or `onyx:chat:output-panel:v1:` (the chat's right panel
-    width, `web/src/lib/chat/rightPanel.ts:CHAT_PANEL_STORAGE_PREFIX`) and
-    clears the Craft thumbnail cache. New Craft browser storage must use the
-    `onyx:craft:` prefix, or it survives logout ([[craft-frontend]],
-    [[chat-frontend]]).
+    width, `web/src/lib/chat/rightPanel.ts:CHAT_PANEL_STORAGE_PREFIX`),
+    every `localStorage` key that starts with `onyx:draft:chat:` (the chat
+    composer's drafts) and the tab's `onyx:unseen-runs:v1` (the sidebar's unseen runs,
+    `web/src/lib/chat/runStatus.ts`). The Craft prefixes clear data that older
+    versions saved. New per-user browser storage needs a prefix in that list, or
+    it survives logout ([[chat-frontend]]).
 
 ---
 
@@ -298,7 +369,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
   `request.state.token_scopes` and follow
   [[authorization#scoped-pat-fails-closed]].
 - `new-security-setting` **Add a security setting.** Copy `allow_renamed_account_claim` through
-  `server/security/models.py` and `server/security/store.py`; list the current
+  `backend/onyx/server/security/models.py` and `backend/onyx/server/security/store.py`; list the current
   settings in `SecuritySettings`. Read it with `allow_fallback=False` when it
   decides access ([[#security-settings-strict-read]]). The Security & Hardening
   page also edits workspace `Settings` fields (`invite_only_enabled`,

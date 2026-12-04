@@ -1,19 +1,20 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timezone
+from typing import Final
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import KeyedColumnElement
 
 from onyx.db.enums import MarketplaceKind, PluginInstallationPolicy
-from onyx.db.models import Marketplace, Plugin, PluginVersion, User
+from onyx.db.models import Marketplace, Plugin, PluginSkill, PluginVersion, User
 from onyx.db.plugin import (
     add_plugin_version__no_commit,
     create_synced_plugin__no_commit,
     lock_plugin,
 )
-from onyx.db.plugin_access import affected_user_ids_for_plugins
 from onyx.db.skill import (
     delete_skill,
 )
@@ -29,7 +30,7 @@ from onyx.skills.marketplace.models import (
     MarketplaceEntryStatus,
     MarketplaceSyncResult,
     MarketplaceSyncStatus,
-    ReadyPlugin,
+    ReadyEntry,
     UnsupportedPlugin,
 )
 from onyx.skills.models import PluginFileEntry, PluginVersionContent
@@ -37,10 +38,28 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
+MARKETPLACE_CHANGED_DURING_SYNC: Final = (
+    "The marketplace changed during the sync. Try again."
+)
 _SOURCE_INDEXES = (
     "uq_plugin_marketplace_personal_source",
     "uq_plugin_marketplace_company_source",
 )
+
+
+def _same_source(
+    config: GitHubMarketplaceConfig, default_branch: str
+) -> ColumnElement[bool]:
+    """A source with no ref is also a marketplace saved with the name of the
+    default branch."""
+    ref = config.ref or ""
+    refs = [ref] if ref else [ref, default_branch]
+    return and_(
+        Marketplace.kind == MarketplaceKind.GITHUB,
+        Marketplace.repository == config.repository,
+        Marketplace.folder == (config.folder or ""),
+        Marketplace.ref.in_(refs),
+    )
 
 
 def create_github_marketplace__no_commit(
@@ -51,20 +70,24 @@ def create_github_marketplace__no_commit(
     login_user_id: UUID,
     default_installation_policy: PluginInstallationPolicy,
     db_session: Session,
+    default_branch: str,
 ) -> Marketplace:
-    if owner_user_id is not None and db_session.scalar(
-        select(Marketplace.id).where(
-            Marketplace.kind == MarketplaceKind.GITHUB,
-            Marketplace.owner_user_id.is_(None),
-            Marketplace.repository == config.repository,
-            Marketplace.folder == (config.folder or ""),
-            Marketplace.ref == (config.ref or ""),
+    owners = db_session.scalars(
+        select(Marketplace.owner_user_id).where(
+            _same_source(config, default_branch),
+            or_(
+                Marketplace.owner_user_id.is_(None),
+                Marketplace.owner_user_id == owner_user_id,
+            ),
         )
-    ):
+    ).all()
+    if owner_user_id is not None and None in owners:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "Your organization already gets this marketplace.",
         )
+    if owners:
+        raise OnyxError(OnyxErrorCode.CONFLICT, "This marketplace is already added.")
     marketplace = Marketplace(
         kind=MarketplaceKind.GITHUB,
         name=name,
@@ -89,16 +112,16 @@ def create_github_marketplace__no_commit(
 
 
 def source_added_for(
-    config: GitHubMarketplaceConfig, user_id: UUID, db_session: Session
+    config: GitHubMarketplaceConfig,
+    user_id: UUID,
+    db_session: Session,
+    default_branch: str,
 ) -> tuple[bool, bool]:
     """Whether the user's personal marketplaces, and the company ones, already
     have this source."""
     owners = db_session.scalars(
         select(Marketplace.owner_user_id).where(
-            Marketplace.kind == MarketplaceKind.GITHUB,
-            Marketplace.repository == config.repository,
-            Marketplace.folder == (config.folder or ""),
-            Marketplace.ref == (config.ref or ""),
+            _same_source(config, default_branch),
             or_(
                 Marketplace.owner_user_id == user_id,
                 Marketplace.owner_user_id.is_(None),
@@ -135,8 +158,9 @@ def lock_github_marketplace(
 
 def list_github_marketplaces(
     owner_user_id: UUID, db_session: Session
-) -> list[tuple[Marketplace, int]]:
-    """The company marketplaces and the user's personal ones."""
+) -> list[tuple[Marketplace, int, str | None]]:
+    """The company marketplaces and the user's personal ones, each with its
+    plugin count and the email of its login user."""
     plugin_count = (
         select(func.count(Plugin.id))
         .where(Plugin.marketplace_id == Marketplace.id)
@@ -146,21 +170,43 @@ def list_github_marketplaces(
     owner_filter = (Marketplace.owner_user_id == owner_user_id) | (
         Marketplace.owner_user_id.is_(None)
     )
-    return [
-        (marketplace, count)
-        for marketplace, count in db_session.execute(
-            select(Marketplace, plugin_count)
+    user = User.__table__.c
+    login_email: KeyedColumnElement[str] = user.email
+    return list(
+        db_session.execute(
+            select(Marketplace, plugin_count, login_email)
+            .outerjoin(User.__table__, user.id == Marketplace.login_user_id)
             .where(Marketplace.kind == MarketplaceKind.GITHUB, owner_filter)
             .order_by(Marketplace.created_at, Marketplace.id)
         ).tuples()
-    ]
+    )
 
 
-def list_synced_plugins(
-    marketplace_id: UUID, db_session: Session
-) -> list[CurrentSyncedPlugin]:
-    return [
-        CurrentSyncedPlugin(
+def synced_plugin_ids(marketplace_id: UUID, db_session: Session) -> dict[str, UUID]:
+    """The marketplace's plugins by name, without their file lists."""
+    return dict(
+        db_session.execute(
+            select(Plugin.name, Plugin.id).where(
+                Plugin.marketplace_id == marketplace_id
+            )
+        )
+        .tuples()
+        .all()
+    )
+
+
+def get_synced_plugins(
+    marketplace_id: UUID, names: Collection[str], db_session: Session
+) -> dict[str, CurrentSyncedPlugin]:
+    """The current file list and skill folders of the named plugins."""
+    skill_paths = (
+        select(func.array_agg(PluginSkill.path))
+        .where(PluginSkill.plugin_version_id == Plugin.current_version_id)
+        .correlate(Plugin)
+        .scalar_subquery()
+    )
+    return {
+        name: CurrentSyncedPlugin(
             plugin_id=plugin_id,
             name=name,
             file_manifest=(
@@ -168,14 +214,14 @@ def list_synced_plugins(
                 if manifest is not None
                 else None
             ),
+            skill_paths=list(paths or []),
         )
-        for plugin_id, name, manifest in db_session.execute(
-            select(Plugin.id, Plugin.name, PluginVersion.file_manifest)
+        for plugin_id, name, manifest, paths in db_session.execute(
+            select(Plugin.id, Plugin.name, PluginVersion.file_manifest, skill_paths)
             .join(PluginVersion, PluginVersion.id == Plugin.current_version_id)
-            .where(Plugin.marketplace_id == marketplace_id)
-            .order_by(Plugin.name)
+            .where(Plugin.marketplace_id == marketplace_id, Plugin.name.in_(names))
         ).tuples()
-    ]
+    }
 
 
 def list_marketplace_plugins(marketplace_id: UUID, db_session: Session) -> list[Plugin]:
@@ -219,11 +265,15 @@ def apply_marketplace_sync__no_commit(
     marketplace_id: UUID,
     name: str,
     revision: str,
-    entries: Sequence[ReadyPlugin | BlockedPlugin | UnsupportedPlugin],
+    entries: Sequence[
+        ReadyEntry | BlockedPlugin | UnsupportedPlugin | MarketplaceEntryResult
+    ],
     staged: Mapping[str, PluginVersionContent],
     created_by: User | None,
     db_session: Session,
 ) -> MarketplaceSyncResult:
+    """A ReadyEntry is an entry with a bundle in ``staged``; an unchanged ready
+    entry comes as its MarketplaceEntryResult."""
     marketplace = get_github_marketplace(marketplace_id, db_session)
     if marketplace is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
@@ -231,8 +281,16 @@ def apply_marketplace_sync__no_commit(
     marketplace = lock_github_marketplace(marketplace_id, db_session)
     if marketplace is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
-    current = list_synced_plugins(marketplace_id, db_session)
-    plan = plan_marketplace_sync(entries, current)
+    # Only the stored bundles are compared again; the read settled the rest.
+    plan = plan_marketplace_sync(
+        entries,
+        synced_plugin_ids(marketplace_id, db_session),
+        get_synced_plugins(
+            marketplace_id,
+            [entry.entry_key for entry in entries if isinstance(entry, ReadyEntry)],
+            db_session,
+        ),
+    )
     blocked = [
         result.key
         for result in plan.results
@@ -240,10 +298,14 @@ def apply_marketplace_sync__no_commit(
     ]
     needed = set(plan.create) | set(plan.add_version)
     if not needed <= staged.keys():
-        raise RuntimeError("Bug: a marketplace change has no staged bundle.")
+        # A plugin changed after the read compared it, so its bundle is missing.
+        logger.warning(
+            "Marketplace %s has no staged bundle for %s",
+            marketplace_id,
+            sorted(needed - staged.keys()),
+        )
+        raise OnyxError(OnyxErrorCode.CONFLICT, MARKETPLACE_CHANGED_DURING_SYNC)
 
-    kept_ids = [plugin.plugin_id for plugin in current]
-    before = affected_user_ids_for_plugins(kept_ids, db_session)
     cleanup = [item.bundle_file_id for key, item in staged.items() if key not in needed]
     # Plugin locks in id order, as bulk sharing takes them, so the two cannot
     # deadlock.
@@ -277,7 +339,6 @@ def apply_marketplace_sync__no_commit(
         )
         for key in plan.create
     ]
-    affected = set(before)
     _write_sync_state(
         marketplace,
         name=name,
@@ -285,9 +346,6 @@ def apply_marketplace_sync__no_commit(
         results=plan.results,
     )
     db_session.flush()
-    affected |= affected_user_ids_for_plugins(
-        [*kept_ids, *(plugin.id for plugin in created)], db_session
-    )
     return MarketplaceSyncResult(
         status=MarketplaceSyncStatus.APPLIED,
         created=[plugin.id for plugin in created],
@@ -295,35 +353,33 @@ def apply_marketplace_sync__no_commit(
         deleted=plan.delete_plugin_ids,
         blocked=blocked,
         cleanup_file_ids=sorted(cleanup),
-        affected_user_ids=affected,
     )
 
 
 def _delete_plugins__no_commit(
     plugin_ids: Sequence[UUID], db_session: Session
-) -> tuple[set[UUID], list[str]]:
-    affected = affected_user_ids_for_plugins(plugin_ids, db_session)
+) -> list[str]:
     file_ids: list[str] = []
     for plugin_id in sorted(plugin_ids):
         plugin = lock_plugin(plugin_id, db_session)
         if plugin is not None:
             file_ids.extend(delete_skill(plugin, db_session))
-    return affected, file_ids
+    return file_ids
 
 
 def delete_github_marketplace__no_commit(
     marketplace_id: UUID, db_session: Session
-) -> tuple[set[UUID], list[str]]:
+) -> list[str]:
     marketplace = lock_github_marketplace(marketplace_id, db_session)
     if marketplace is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
-    affected, file_ids = _delete_plugins__no_commit(
+    file_ids = _delete_plugins__no_commit(
         [plugin.id for plugin in list_marketplace_plugins(marketplace_id, db_session)],
         db_session,
     )
     db_session.delete(marketplace)
     db_session.flush()
-    return affected, file_ids
+    return file_ids
 
 
 def replace_marketplace_login__no_commit(

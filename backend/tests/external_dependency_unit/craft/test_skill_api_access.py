@@ -51,6 +51,7 @@ from onyx.server.features.skill.models import (
 )
 from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.bundle import SKILL_MD_NAME, build_single_file_bundle, build_skill_md
+from onyx.skills.naming import RESERVED_NAME_DETAIL
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_external_app,
@@ -168,38 +169,7 @@ def test_viewer_share_cannot_patch_skill(
     assert exc_info.value.error_code == OnyxErrorCode.NOT_FOUND
 
 
-def test_preference_commit_succeeds_when_sandbox_push_fails(
-    db_session: Session,
-    test_user: User,  # noqa: ARG001
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    user = make_user(db_session, standard_account=True)
-    skill = make_skill(db_session, is_public=True)
-
-    def fail_sandbox_lookup(*_args: object, **_kwargs: object) -> None:
-        raise RuntimeError("sandbox unavailable")
-
-    monkeypatch.setattr(
-        "onyx.skills.push.get_sandbox_user_map",
-        fail_sandbox_lookup,
-    )
-
-    response = set_skill_enabled_for_current_user(
-        skill.id,
-        SkillEnableRequest(enabled=True),
-        user=user,
-        db_session=db_session,
-    )
-
-    preference = db_session.get(
-        UserPluginPreference,
-        {"user_id": user.id, "plugin_id": skill.id},
-    )
-    assert response.enabled is True
-    assert preference is not None
-
-
-def test_create_reserved_name_rejects_from_bundle_metadata(
+def test_create_onyx_name_rejects_from_bundle_metadata(
     db_session: Session,
     test_user: User,  # noqa: ARG001
 ) -> None:
@@ -207,8 +177,8 @@ def test_create_reserved_name_rejects_from_bundle_metadata(
     bundle = build_single_file_bundle(
         SKILL_MD_NAME,
         build_skill_md(
-            name="pptx",
-            description="Reserved built-in name",
+            name="onyx",
+            description="Reserved namespace",
             instructions_markdown="Do the thing.",
         ).encode("utf-8"),
     )
@@ -221,7 +191,7 @@ def test_create_reserved_name_rejects_from_bundle_metadata(
         )
 
     assert exc_info.value.error_code == OnyxErrorCode.INVALID_INPUT
-    assert exc_info.value.detail == "skill name 'pptx' is reserved"
+    assert exc_info.value.detail == RESERVED_NAME_DETAIL
 
 
 def test_editor_create_rejects_whitespace_only_fields(
@@ -393,14 +363,11 @@ def test_remove_file_rejects_empty_path_before_reading_bundle(
 )
 def test_admin_can_set_installation_policy(
     db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
     policy: PluginInstallationPolicy,
 ) -> None:
     admin = make_user(db_session, is_admin=True)
     skill = make_skill(db_session, is_public=True)
     set_skill_installation_policy(skill, PluginInstallationPolicy.REQUIRED, db_session)
-    push = MagicMock()
-    monkeypatch.setattr("onyx.server.features.skill.api.push_skills_and_commit", push)
     response = share_current_user_skill(
         skill.id,
         SkillShareRequest(installation_policy=policy),
@@ -410,7 +377,6 @@ def test_admin_can_set_installation_policy(
     assert response.installation_policy == policy
     assert response.enabled == (policy != PluginInstallationPolicy.AVAILABLE)
     assert response.can_toggle == (policy != PluginInstallationPolicy.REQUIRED)
-    push.assert_called_once()
 
 
 def test_skill_owner_cannot_change_installation_policy(db_session: Session) -> None:
@@ -447,15 +413,10 @@ def test_required_skill_owner_cannot_delete_but_can_change_audience(
 @pytest.mark.parametrize("is_admin", [False, True])
 def test_editor_creation_saves_sharing_with_skill(
     db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
     is_admin: bool,
 ) -> None:
     owner = make_user(db_session, is_admin=is_admin, standard_account=not is_admin)
     invited = make_user(db_session, standard_account=True)
-    push = MagicMock()
-    monkeypatch.setattr(
-        "onyx.server.features.skill.api.push_skill_to_affected_sandboxes", push
-    )
     sharing = {
         "public_permission": None,
         "user_shares": [{"user_id": str(invited.id), "permission": "VIEWER"}],
@@ -477,7 +438,6 @@ def test_editor_creation_saves_sharing_with_skill(
     )
     assert visible.enabled is is_admin
     assert visible.can_toggle is not is_admin
-    push.assert_called_once()
 
 
 def test_editor_creation_rejects_non_admin_installation_policy(
@@ -531,7 +491,7 @@ def test_sharing_metadata_requires_edit_access_without_reading_bundle(
 
 
 def test_required_creation_preserves_same_name_personal_preference(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+    db_session: Session,
 ) -> None:
     owner = make_user(db_session, is_admin=True)
     personal = make_skill(
@@ -541,12 +501,8 @@ def test_required_creation_preserves_same_name_personal_preference(
     set_skill_enabled_for_user(
         skill_id=personal.id, enabled=True, user=owner, db_session=db_session
     )
-    monkeypatch.setattr(
-        "onyx.server.features.skill.api.push_skill_to_affected_sandboxes", MagicMock()
-    )
-    monkeypatch.setattr("onyx.skills.push.push_skills_for_users", MagicMock())
     response = create_custom_skill_from_editor(
-        name=personal.name,
+        name=f"{personal.name}-2",
         description="Admin required skill",
         instructions_markdown="Follow the organization instructions.",
         sharing='{"installation_policy":"REQUIRED"}',
@@ -554,7 +510,8 @@ def test_required_creation_preserves_same_name_personal_preference(
         db_session=db_session,
     )
     assert response.enabled
-    assert db_session.get(UserPluginPreference, (owner.id, response.id)) is None
+    new_preference = db_session.get(UserPluginPreference, (owner.id, response.id))
+    assert new_preference is not None and new_preference.enabled
     personal_preference = db_session.get(UserPluginPreference, (owner.id, personal.id))
     assert personal_preference is not None and personal_preference.enabled
     share_current_user_skill(
@@ -563,23 +520,34 @@ def test_required_creation_preserves_same_name_personal_preference(
         user=owner,
         db_session=db_session,
     )
+    assert response.name == f"{personal.name}-2"
     states = skill_user_states(owner, [personal.id, response.id], db_session)
     assert states[personal.id].enabled
-    assert not states[response.id].enabled
+    assert states[response.id].enabled
+    with pytest.raises(OnyxError) as taken:
+        create_custom_skill_from_editor(
+            name=personal.name,
+            description="Admin required skill",
+            instructions_markdown="Follow the organization instructions.",
+            sharing='{"installation_policy":"REQUIRED"}',
+            user=owner,
+            db_session=db_session,
+        )
+    # A required skill stays in "My uploads", which has the name.
+    assert taken.value.error_code is OnyxErrorCode.CONFLICT
+    assert taken.value.extra == {"taken_name": personal.name}
 
 
 @pytest.mark.parametrize("is_admin", [False, True])
 @pytest.mark.parametrize("sharing", [{}, {"user_shares": []}])
 def test_sharing_without_policy_preserves_existing_policy(
     db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
     is_admin: bool,
     sharing: dict[str, object],
 ) -> None:
     owner = make_user(db_session, is_admin=is_admin, standard_account=not is_admin)
     skill = make_skill(db_session, author_user_id=owner.id)
     set_skill_installation_policy(skill, PluginInstallationPolicy.REQUIRED, db_session)
-    monkeypatch.setattr("onyx.skills.push.push_skills_for_users", MagicMock())
     response = share_current_user_skill(
         skill.id,
         SkillShareRequest.model_validate(sharing),
@@ -618,13 +586,10 @@ def test_built_in_skill_response_reports_available_policy(
 
 
 def test_creation_response_includes_saved_group_shares(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+    db_session: Session,
 ) -> None:
     admin = make_user(db_session, is_admin=True)
     group = make_group(db_session)
-    monkeypatch.setattr(
-        "onyx.server.features.skill.api.push_skill_to_affected_sandboxes", MagicMock()
-    )
     response = create_custom_skill_from_editor(
         name="shared-with-group-at-creation",
         description="A shared skill",

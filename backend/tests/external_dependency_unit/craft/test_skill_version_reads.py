@@ -12,7 +12,6 @@ import io
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -39,9 +38,8 @@ from onyx.server.features.skill.api import (
     preview_skill_for_current_user,
 )
 from onyx.skills.ingest import delete_bundle_blob, ingest_skill_bundle
-from onyx.skills.push import build_skills_fileset_for_user, push_skills_for_users
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-from tests.external_dependency_unit.craft.db_helpers import make_sandbox, make_user
+from tests.external_dependency_unit.craft.db_helpers import make_user
 
 
 def _bundle(name: str, version: str) -> bytes:
@@ -144,7 +142,7 @@ def published_skill(
         _bundle(name, "one"), f"{name}.zip", file_store, expected_name=name
     )
     bundle_ids.append(first.bundle_file_id)
-    skill, _ = create_custom_skill__no_commit(
+    skill = create_custom_skill__no_commit(
         first,
         author,
         db_session,
@@ -190,80 +188,6 @@ def published_skill(
 
 def _notes(files: dict[str, bytes], name: str) -> bytes:
     return files[f"{name}/notes.md"]
-
-
-def test_org_only_user_runs_published_version_and_recipient_runs_current(
-    published_skill: _PublishedSkill, db_session: Session
-) -> None:
-    name = published_skill.skill.name
-
-    org_files = build_skills_fileset_for_user(published_skill.org_only, db_session)
-    recipient_files = build_skills_fileset_for_user(
-        published_skill.recipient, db_session
-    )
-    author_files = build_skills_fileset_for_user(published_skill.author, db_session)
-
-    assert _notes(org_files, name) == b"notes one"
-    assert b"Instructions one" in org_files[f"{name}/SKILL.md"]
-    assert _notes(recipient_files, name) == b"notes two"
-    assert _notes(author_files, name) == b"notes two"
-
-    org_preview = preview_skill_for_current_user(
-        published_skill.skill.id, user=published_skill.org_only, db_session=db_session
-    )
-    recipient_preview = preview_skill_for_current_user(
-        published_skill.skill.id,
-        user=published_skill.recipient,
-        db_session=db_session,
-    )
-    assert org_preview.instructions_markdown == "Instructions one"
-    assert recipient_preview.instructions_markdown == "Instructions two"
-
-
-class _RecordingSandboxManager:
-    def __init__(self) -> None:
-        self.pushes: list[dict[UUID, dict[str, bytes]]] = []
-
-    def push_to_sandboxes(
-        self, mount_path: str, sandbox_files: dict[UUID, dict[str, bytes]]
-    ) -> SimpleNamespace:
-        del mount_path
-        self.pushes.append(dict(sandbox_files))
-        return SimpleNamespace(failures=[])
-
-
-def test_push_sends_each_user_the_version_they_run(
-    published_skill: _PublishedSkill,
-    db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    org_sandbox = make_sandbox(db_session, published_skill.org_only)
-    recipient_sandbox = make_sandbox(db_session, published_skill.recipient)
-    db_session.commit()
-    manager = _RecordingSandboxManager()
-    monkeypatch.setattr("onyx.skills.push.get_sandbox_manager", lambda: manager)
-    name = published_skill.skill.name
-    users = {published_skill.org_only.id, published_skill.recipient.id}
-
-    push_skills_for_users(users, db_session)
-    db_session.commit()
-
-    [first_push] = manager.pushes
-    assert _notes(first_push[org_sandbox.id], name) == b"notes one"
-    assert _notes(first_push[recipient_sandbox.id], name) == b"notes two"
-
-    # Publishing the update changes only what organization users run, so only
-    # their sandbox gets a new hash and a new push.
-    plugin = db_session.get(Plugin, published_skill.skill.id)
-    assert plugin is not None
-    plugin.published_version_id = published_skill.current_version_id
-    db_session.commit()
-    push_skills_for_users(users, db_session)
-    db_session.commit()
-
-    second_push = manager.pushes[1]
-    assert set(second_push) == {org_sandbox.id}
-    assert _notes(second_push[org_sandbox.id], name) == b"notes two"
 
 
 def test_editor_and_preview_make_no_file_store_read_for_stored_content(
@@ -364,7 +288,9 @@ def test_a_file_edit_reports_its_own_version_when_another_save_follows(
     name = published_skill.skill.name
     edit_version: list[UUID] = []
 
-    def save_by_someone_else(*_args: Any, **_kwargs: Any) -> None:
+    respond = skill_api._editable_skill_response
+
+    def save_by_someone_else(*args: Any, **kwargs: Any) -> Any:
         edit_version.append(_current_version_id(published_skill.skill.id, db_session))
         other = ingest_skill_bundle(
             _bundle(name, "three"),
@@ -381,10 +307,10 @@ def test_a_file_edit_reports_its_own_version_when_another_save_follows(
             skip_if_unchanged=False,
             db_session=db_session,
         )
+        return respond(*args, **kwargs)
 
-    monkeypatch.setattr(
-        skill_api, "push_skill_to_affected_sandboxes", save_by_someone_else
-    )
+    # The response is built after the edit commits: the gap another save fills.
+    monkeypatch.setattr(skill_api, "_editable_skill_response", save_by_someone_else)
     response = skill_api.remove_current_user_skill_file(
         published_skill.skill.id,
         path="notes.md",

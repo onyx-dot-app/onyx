@@ -19,11 +19,25 @@ test.describe("Scheduled tasks in chat", () => {
 
       await tasks.openRun();
       await tasks.expectRunBanner(name);
+      await tasks.expectScheduledWindow(name);
+
+      await tasks.reopenRunFromChatLink();
+      await tasks.expectRunBanner(name);
+      await tasks.expectScheduledWindow(name);
 
       await tasks.backToTask();
       await tasks.expectRunViewed();
     } finally {
       await tasks.deleteCreatedTask();
     }
+  });
+
+  test("a suggestion fills the new task form", async ({ page }, testInfo) => {
+    await loginAsWorkerUser(page, testInfo.workerIndex);
+    const tasks = new AppScheduledTasksPage(page);
+
+    await tasks.gotoList();
+    await tasks.openSuggestion("industryNews");
+    await tasks.expectForm("Industry news", /\[your industry\]/);
   });
 });

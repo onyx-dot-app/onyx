@@ -118,8 +118,8 @@ def _flush_batch(
     distinguishable in logs and sentry breadcrumbs.
 
     Returns `(landed_doc_ids, failures by doc_id)`. The pipeline's adapter
-    already wraps writes in `prepare_to_modify_documents`, so concurrent
-    full-crawl writes on the same docs are safely serialized.
+    holds a write lock on each document, so concurrent full-crawl writes on
+    the same docs are safely serialized.
     """
     if not documents:
         return set(), {}
@@ -283,6 +283,7 @@ def process_targets_for_cc_pair(
         input_type=cc_pair.connector.input_type,
         connector_specific_config=cc_pair.connector.connector_specific_config,
         credential=cc_pair.credential,
+        cc_pair_id=cc_pair.id,
     )
     if not isinstance(connector, Resolver):
         logger.info(

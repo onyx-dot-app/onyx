@@ -22,7 +22,7 @@ jest.mock("@/lib/scheduledTasks/svc", () => ({
 }));
 jest.mock("@/lib/scheduledTasks/hooks", () => ({
   ...jest.requireActual("@/lib/scheduledTasks/hooks"),
-  revalidateChatScheduledRunViews: jest.fn().mockResolvedValue(undefined),
+  revalidateScheduledRunViews: jest.fn().mockResolvedValue(undefined),
 }));
 
 // The runs the fake server holds, newest first. A page ends with a cursor
@@ -69,6 +69,7 @@ function run(
     summary: null,
     skip_reason: null,
     error_class: null,
+    error_detail: null,
     revision: 1,
     viewed_revision: 1,
     ...overrides,
@@ -97,15 +98,79 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
   ).toBeInTheDocument();
 
   const rows = screen.getAllByRole("row").slice(1);
+  // A run without a chat is not a click target: no focus, no hover.
+  expect(rows[0]).toHaveAttribute("tabindex", "0");
+  expect(rows[1]).not.toHaveAttribute("tabindex");
+  expect(rows[1]).toHaveAttribute("data-passive");
   await user.click(rows[1]!);
+  expect(markScheduledRunsViewed).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
 
   await user.click(rows[0]!);
   await waitFor(() =>
     expect(window.location.pathname + window.location.search).toBe(
-      "/app?chatId=chat-chat"
+      "/app?chatId=chat-chat&scheduledTask=task"
     )
   );
+});
+
+const RETIRED =
+  "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened.";
+const NO_CHAT =
+  "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.";
+const DELETED = "This run's chat was deleted, so there is no chat to open.";
+
+it.each([
+  [
+    "retired with a summary",
+    "SUCCEEDED",
+    null,
+    "Old result",
+    "Old result",
+    RETIRED,
+  ],
+  ["retired", "SUCCEEDED", null, null, "No longer available", RETIRED],
+  ["failed", "FAILED", null, "Old result", "Old result", NO_CHAT],
+  ["deleted", "CANCELLED", "chat_deleted", "Old result", "Old result", DELETED],
+] as const)(
+  "explains why a %s run with no chat cannot open",
+  async (_name, status, errorClass, summary, detail, reason) => {
+    const user = setupUser();
+    serverRuns = [
+      run("closed", {
+        status,
+        chat_session_id: null,
+        error_class: errorClass,
+        summary,
+      }),
+    ];
+    render(<ScheduledRunHistory taskId="task" />);
+
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(document.querySelector("[data-run-closed]")).not.toBeNull()
+    );
+    await user.hover(document.querySelector("[data-run-closed]")!);
+    expect((await screen.findAllByText(reason)).length).toBeGreaterThan(0);
+  }
+);
+
+it("shows why a run cannot open on a tap and over its detail text", async () => {
+  const user = setupUser();
+  serverRuns = [run("closed", { status: "SUCCEEDED", chat_session_id: null })];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  const detail = await screen.findByText("No longer available");
+  await user.hover(detail);
+  expect((await screen.findAllByText(RETIRED)).length).toBeGreaterThan(0);
+  await user.unhover(detail);
+  await waitFor(() => expect(screen.queryAllByText(RETIRED)).toHaveLength(0));
+
+  await user.pointer({ keys: "[TouchA]", target: detail });
+  expect((await screen.findAllByText(RETIRED)).length).toBeGreaterThan(0);
+  await user.pointer({ keys: "[TouchA]", target: document.body });
+  await waitFor(() => expect(screen.queryAllByText(RETIRED)).toHaveLength(0));
 });
 
 it("marks every unviewed run viewed", async () => {

@@ -33,10 +33,7 @@ class LLMFlow(StrEnum):
     SEARCH_CONTEXT_EXPANSION_DECISION = "search_context_expansion_decision"
     CHAT_SESSION_NAMING = "chat_session_naming"
     MEMORY_UPDATE = "memory_update"
-
-    # Build session (assistants)
-    BUILD_SESSION_NAMING = "build_session_naming"
-    CRAFT_LLM_GENERATION = "craft_llm_generation"
+    SUGGESTED_QUESTIONS = "suggested_questions"
 
     # LLM gateway (external clients via use:llm_gateway PATs)
     LLM_GATEWAY = "llm_gateway"
