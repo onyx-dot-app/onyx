@@ -102,7 +102,7 @@ from onyx.db.enums import HookPoint, Permission, record_mode_persists_content
 from onyx.db.memory import get_memories
 from onyx.db.models import ChatSession, User
 from onyx.db.scheduled_task import get_run_of_chat_session
-from onyx.db.skill import list_chat_skills, list_pick_only_chat_skills
+from onyx.db.skill import list_chat_skills
 from onyx.db.tools import capture_persona_tool_configuration, get_tools
 from onyx.db.user_file import capture_user_file_metadata, prepare_chat_file_inputs
 from onyx.db.user_preferences import fetch_user_preferences
@@ -159,6 +159,7 @@ from onyx.server.query_and_chat.token_limit import (
 )
 from onyx.server.settings.store import load_browser_enabled
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
+from onyx.skills.built_in import DEEP_RESEARCH_SKILL_ID
 from onyx.skills.chat import accept_picked_skills, render_skills_catalog
 from onyx.tools.constants import (
     FILE_READER_TOOL_ID,
@@ -639,25 +640,23 @@ def prepare_chat_turn(
             # One read serves the catalog's context reservation and the skills
             # that an accepted question picked.
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
+            if new_msg_req.deep_research:
+                # The Deep Research agent does the skill's job itself.
+                chat_skills = [
+                    skill
+                    for skill in chat_skills
+                    if skill.built_in_skill_id != DEEP_RESEARCH_SKILL_ID
+                ]
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
             accepts_question = queued_turn is not None or (
                 not parent_is_history
                 and parent_message.message_type != MessageType.USER
             )
-            # A pick-only skill is read only for a message with picks. The
-            # Deep Research agent takes none: the skill replaces that agent.
-            pick_only_skills = (
-                list_pick_only_chat_skills(db_session, user)
-                if accepts_question
-                and new_msg_req.mentions
-                and not new_msg_req.deep_research
-                else []
-            )
             picks = (
                 accept_picked_skills(
                     [new_msg_req.mentions],
-                    [*chat_skills, *pick_only_skills],
+                    chat_skills,
                     user.id,
                     db_session,
                     with_sandbox=sandbox_tools,

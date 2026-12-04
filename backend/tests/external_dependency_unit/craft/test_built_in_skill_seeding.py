@@ -113,13 +113,11 @@ class TestAvailabilityGate:
         }
         # Some built-ins gate on environment availability (e.g. image-generation
         # needs a configured provider); only those available here must be visible.
-        # An app built-in shows only to a user who runs a plugin of its preset,
-        # and a pick-only built-in is left out of the list.
+        # An app built-in shows only to a user who runs a plugin of its preset.
         available_built_ins = {
             built_in_skill_id
             for built_in_skill_id, definition in BUILT_IN_SKILLS.items()
             if definition.is_available(db_session)
-            and definition.listed_in_catalog
             and built_in_skill_id not in EXTERNAL_APP_SKILL_ID_TO_APP_TYPE
         }
         assert available_built_ins <= visible_built_ins

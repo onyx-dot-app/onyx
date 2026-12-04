@@ -300,9 +300,6 @@ def _mock_chat_preparation(
         "onyx.chat.process_message.list_chat_skills", lambda *_args, **_kwargs: []
     )
     monkeypatch.setattr(
-        "onyx.chat.process_message.list_pick_only_chat_skills", lambda *_args: []
-    )
-    monkeypatch.setattr(
         "onyx.chat.process_message.calculate_reserved_tokens", lambda **_kwargs: 100
     )
     monkeypatch.setattr("onyx.chat.process_message.get_tools", lambda *_args: [])
@@ -790,13 +787,13 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
 
 
 @pytest.mark.parametrize("deep_research", [False, True])
-def test_a_pick_only_skill_is_accepted_and_gives_the_turn_no_skill_tools(
+def test_the_deep_research_skill_is_not_offered_to_a_deep_research_turn(
     monkeypatch: pytest.MonkeyPatch,
     chat_session: ChatSession,
     _mock_chat_preparation: None,
     deep_research: bool,
 ) -> None:
-    pick_only = ChatSkill(
+    skill = ChatSkill(
         name="onyx:deep-research",
         folder="onyx--deep-research",
         description="Research.",
@@ -804,8 +801,7 @@ def test_a_pick_only_skill_is_accepted_and_gives_the_turn_no_skill_tools(
         built_in_skill_id="deep-research",
     )
     monkeypatch.setattr(
-        "onyx.chat.process_message.list_pick_only_chat_skills",
-        lambda *_args: [pick_only],
+        "onyx.chat.process_message.list_chat_skills", lambda *_args, **_kwargs: [skill]
     )
     accept = Mock(return_value=[AcceptedPicks()])
     monkeypatch.setattr("onyx.chat.process_message.accept_picked_skills", accept)
@@ -821,16 +817,16 @@ def test_a_pick_only_skill_is_accepted_and_gives_the_turn_no_skill_tools(
             message="Research it.",
             chat_session_id=chat_session.id,
             deep_research=deep_research,
-            mentions=[SkillMention(name=pick_only.name)],
+            mentions=[SkillMention(name=skill.name)],
         ),
         User(id=uuid4(), email="reader@example.com"),
         llm_overrides=None,
     )
     setup.admission.release()
 
-    # A Deep Research turn accepts no pick of the skill.
-    assert accept.call_args.args[1] == ([] if deep_research else [pick_only])
-    assert not setup.has_chat_skills
+    # The Deep Research agent gets neither the skill's pick nor its catalog.
+    assert accept.call_args.args[1] == ([] if deep_research else [skill])
+    assert setup.has_chat_skills is not deep_research
 
 
 def test_incognito_regeneration_reserves_room_for_the_questions_skills(

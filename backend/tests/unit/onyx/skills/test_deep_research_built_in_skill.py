@@ -1,17 +1,18 @@
-"""The deep research built-in skill is pick-only: the picker lists it and a
-pick applies it, and no catalog or skill tool shows it."""
+"""The deep research built-in skill needs no sandbox: every signed-in chat
+lists it while the admin setting is on, and a pick applies it."""
 
 from collections.abc import Iterator
 from unittest.mock import Mock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from onyx.chat.mention_models import AcceptedPicks, SkillMention
+from onyx.configs.constants import ANONYMOUS_USER_UUID
 from onyx.db.models import Base, Skill, User
-from onyx.db.skill import list_chat_skills, list_pick_only_chat_skills
+from onyx.db.skill import list_chat_skills
 from onyx.server.settings.models import Settings
 from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.bundle import SKILL_MD_NAME
@@ -61,7 +62,7 @@ def _accept_pick(db_session: Session, user: User) -> AcceptedPicks:
         patches.setattr("onyx.skills.chat.get_tokenizer", lambda *_args: tokenizer)
         return accept_picked_skills(
             [[SkillMention(name=_SKILL_NAME)]],
-            list_pick_only_chat_skills(db_session, user),
+            list_chat_skills(db_session, user, with_sandbox=False),
             user.id,
             db_session,
             with_sandbox=False,
@@ -75,30 +76,41 @@ def test_skill_md_parses_and_fits_a_pick() -> None:
     assert document.metadata.name == _SKILL_ID
     assert document.metadata.description
     assert len(content) < MAX_SKILL_PROMPT_BYTES
-    assert not _DEFINITION.listed_in_catalog
+    assert not _DEFINITION.needs_sandbox
     assert [path.name for path in _DEFINITION.source_dir.iterdir()] == [SKILL_MD_NAME]
 
 
-@pytest.mark.parametrize("with_sandbox", [False, True])
-def test_no_chat_lists_it_or_reads_its_setting(
-    db_session: Session, load_settings: Mock, with_sandbox: bool
+@pytest.mark.parametrize(
+    ("with_sandbox", "names"),
+    [(False, [_SKILL_NAME]), (True, [_SKILL_NAME, "onyx:pptx"])],
+)
+def test_a_chat_lists_it_with_and_without_the_sandbox(
+    db_session: Session, load_settings: Mock, with_sandbox: bool, names: list[str]
 ) -> None:
-    """A user with no custom skill and no sandbox has no chat skill, so the
-    turn gets no catalog and no skill tools."""
+    """The built-ins that need the sandbox come only with it."""
+    load_settings.return_value = Settings()
     listed = list_chat_skills(db_session, User(id=uuid4()), with_sandbox=with_sandbox)
 
-    assert [skill.name for skill in listed] == (["onyx:pptx"] if with_sandbox else [])
-    load_settings.assert_not_called()
+    assert [skill.name for skill in listed] == names
+
+
+def test_an_anonymous_chat_does_not_list_it(
+    db_session: Session, load_settings: Mock
+) -> None:
+    load_settings.return_value = Settings()
+    anonymous = User(id=UUID(ANONYMOUS_USER_UUID))
+
+    assert list_chat_skills(db_session, anonymous, with_sandbox=False) == []
 
 
 @pytest.mark.parametrize("enabled", [True, None])
-def test_the_picker_lists_it_and_a_pick_injects_it_whole(
+def test_a_pick_injects_it_whole(
     db_session: Session, load_settings: Mock, enabled: bool | None
 ) -> None:
     load_settings.return_value = Settings(deep_research_enabled=enabled)
     user = User(id=uuid4())
 
-    (skill,) = list_pick_only_chat_skills(db_session, user)
+    (skill,) = list_chat_skills(db_session, user, with_sandbox=False)
     assert (skill.name, skill.built_in_skill_id) == (_SKILL_NAME, _SKILL_ID)
 
     picks = _accept_pick(db_session, user)
@@ -108,11 +120,11 @@ def test_the_picker_lists_it_and_a_pick_injects_it_whole(
     assert "SKILL.md continues" not in message.content
 
 
-def test_a_pick_is_refused_when_deep_research_is_turned_off(
+def test_no_chat_lists_it_when_deep_research_is_turned_off(
     db_session: Session, load_settings: Mock
 ) -> None:
     load_settings.return_value = Settings(deep_research_enabled=False)
     user = User(id=uuid4())
 
-    assert list_pick_only_chat_skills(db_session, user) == []
+    assert list_chat_skills(db_session, user, with_sandbox=False) == []
     assert _accept_pick(db_session, user) == AcceptedPicks()

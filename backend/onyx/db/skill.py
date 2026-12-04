@@ -260,12 +260,10 @@ def _built_in_skill_select(
     )
     if include_unavailable:
         return stmt
-    # A pick-only built-in is in no list but list_pick_only_chat_skills, so
-    # its availability is not read here.
     unavailable = [
         d.built_in_skill_id
         for d in BUILT_IN_SKILLS.values()
-        if not d.listed_in_catalog or not d.is_available(db_session)
+        if not d.is_available(db_session)
     ]
     if not unavailable:
         return stmt
@@ -466,40 +464,19 @@ def _built_in_chat_skills(skill_id: UUID, built_in_skill_id: str) -> list[ChatSk
     return chat_skills
 
 
-def list_pick_only_chat_skills(db_session: Session, user: User) -> list[ChatSkill]:
-    """The available built-ins that only a pick applies. The `@` picker lists
-    them and a pick is accepted against them; ``list_chat_skills`` leaves
-    them out, so no catalog or skill tool shows them."""
-    if user.is_anonymous:
-        return []
-    built_in_skill_ids = [
-        definition.built_in_skill_id
-        for definition in BUILT_IN_SKILLS.values()
-        if not definition.listed_in_catalog and definition.is_available(db_session)
-    ]
-    if not built_in_skill_ids:
-        return []
-    return [
-        chat_skill
-        for skill_id, built_in_skill_id in db_session.execute(
-            select(Skill.id, Skill.built_in_skill_id)
-            .where(Skill.built_in_skill_id.in_(built_in_skill_ids))
-            .order_by(Skill.name, Skill.id)
-        )
-        for chat_skill in _built_in_chat_skills(skill_id, built_in_skill_id)
-    ]
-
-
 def list_chat_skills(
     db_session: Session, user: User, *, with_sandbox: bool
 ) -> list[ChatSkill]:
-    """Built-ins only ``with_sandbox``: when the turn has the sandbox tools."""
+    """Without the sandbox tools (``with_sandbox`` False), only the built-ins
+    that need none."""
     if user.is_anonymous:
         return []
     selection = _user_skill_selection(user, db_session)
     skills: list[ChatSkill] = []
-    for built_in in list_chat_built_in_skills(db_session) if with_sandbox else ():
-        skills += _built_in_chat_skills(built_in.id, built_in.built_in_skill_id or "")
+    for built_in in list_chat_built_in_skills(db_session):
+        built_in_skill_id = built_in.built_in_skill_id or ""
+        if with_sandbox or not BUILT_IN_SKILLS[built_in_skill_id].needs_sandbox:
+            skills += _built_in_chat_skills(built_in.id, built_in_skill_id)
     plugin_by_version = {
         state.version_id: state.plugin_id for state in selection.loaded()
     }

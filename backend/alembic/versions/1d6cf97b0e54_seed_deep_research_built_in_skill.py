@@ -26,12 +26,12 @@ _DEEP_RESEARCH_SKILL_ID = "deep-research"
 # Fixed so the row is the same on every schema.
 _DEEP_RESEARCH_ROW_ID = uuid.UUID("d6181e5f-fee3-404c-8cdb-c2e8392614f4")
 _DEEP_RESEARCH_DESCRIPTION = (
-    "Run a multi-step research project and write a long, cited report: clarify "
-    "the request, plan, research with parallel agents, then report. Use when "
-    "the user picks this skill or asks for deep research, a thorough "
-    "investigation, or a detailed report that needs many sources. Do not use "
-    "it for a quick question, or when another agent started you to carry out "
-    "one research task."
+    "Run a multi-step research project and write a long, cited report: "
+    "clarify the request, plan, research with parallel agents, then report. "
+    "Use only when the user picks this skill or asks in their own words for "
+    "deep research or a researched report with sources. Do not use it for an "
+    "ordinary question, even a hard one, or when another agent started you to "
+    "carry out one research task."
 )
 
 _skill_table = sa.table(

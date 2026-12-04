@@ -1,6 +1,6 @@
 ---
 name: deep-research
-description: "Run a multi-step research project and write a long, cited report: clarify the request, plan, research with parallel agents, then report. Use when the user picks this skill or asks for deep research, a thorough investigation, or a detailed report that needs many sources. Do not use it for a quick question, or when another agent started you to carry out one research task."
+description: "Run a multi-step research project and write a long, cited report: clarify the request, plan, research with parallel agents, then report. Use only when the user picks this skill or asks in their own words for deep research or a researched report with sources. Do not use it for an ordinary question, even a hard one, or when another agent started you to carry out one research task."
 ---
 
 # Deep Research

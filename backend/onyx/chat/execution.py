@@ -1013,7 +1013,6 @@ def bind_run_store(
         # Explicit defaults: a turn that the server starts later compares
         # them with its own, and None would fall back to the chat's options.
         tool_options=setup.new_msg_req.tool_options or ToolOptions(),
-        accepts_pick_only_skills=not setup.new_msg_req.deep_research,
     )
 
     view = store.bind(

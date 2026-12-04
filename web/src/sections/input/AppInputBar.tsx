@@ -322,8 +322,8 @@ const AppInputBar = React.memo(
       (): ComposedMessage => ({ message, mentions }),
       [message, mentions]
     );
-    // Built-ins need the sandbox tools, which these turns do not get. Deep
-    // research is hidden in the modes that disable its button.
+    // These turns get no sandbox tools, which most built-ins need. The menu
+    // also leaves out deep research there, though the server still lists it.
     const chatSkills = useChatSkills({
       builtIns:
         !deepResearchEnabled && !isMultiModelActive && !incognitoEnabled,
