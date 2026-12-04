@@ -12068,6 +12068,44 @@
           "label": "Cancel",
           "ariaLabel": "Cancel editing message"
         }
+      },
+      "mcpContext": {
+        "groups": {
+          "servers": "Integrations",
+          "resources": "Resources",
+          "templates": "Resource Templates",
+          "prompts": "Prompts"
+        },
+        "addFrom": {
+          "title": "Add from {server}"
+        },
+        "readUri": {
+          "title": "Attach {uri}"
+        },
+        "search": {
+          "placeholder": "Search or paste a resource URI"
+        },
+        "states": {
+          "loading": "Loading…",
+          "error": "Could not load this server",
+          "empty": "This server has no resources or prompts"
+        },
+        "toasts": {
+          "emptyResource": "The resource has no content.",
+          "readFailed": "Could not attach the resource: {error}",
+          "promptFailed": "Could not use the prompt: {error}"
+        },
+        "roles": {
+          "user": "User:",
+          "assistant": "Assistant:"
+        },
+        "arguments": {
+          "placeholder": "Enter {name}",
+          "description": "From {server}",
+          "cancel": "Cancel",
+          "usePrompt": "Use Prompt",
+          "attach": "Attach"
+        }
       }
     },
     "messages": {

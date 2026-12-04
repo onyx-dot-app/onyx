@@ -12068,6 +12068,44 @@
           "label": "キャンセル",
           "ariaLabel": "メッセージの編集をキャンセル"
         }
+      },
+      "mcpContext": {
+        "groups": {
+          "servers": "インテグレーション",
+          "resources": "リソース",
+          "templates": "リソーステンプレート",
+          "prompts": "プロンプト"
+        },
+        "addFrom": {
+          "title": "{server} から追加"
+        },
+        "readUri": {
+          "title": "{uri} を添付"
+        },
+        "search": {
+          "placeholder": "検索するか、リソース URI を貼り付け"
+        },
+        "states": {
+          "loading": "読み込み中…",
+          "error": "このサーバーを読み込めませんでした",
+          "empty": "このサーバーにはリソースもプロンプトもありません"
+        },
+        "toasts": {
+          "emptyResource": "このリソースには内容がありません。",
+          "readFailed": "リソースを添付できませんでした: {error}",
+          "promptFailed": "プロンプトを使用できませんでした: {error}"
+        },
+        "roles": {
+          "user": "ユーザー:",
+          "assistant": "アシスタント:"
+        },
+        "arguments": {
+          "placeholder": "{name} を入力",
+          "description": "{server} から",
+          "cancel": "キャンセル",
+          "usePrompt": "プロンプトを使用",
+          "attach": "添付"
+        }
       }
     },
     "messages": {

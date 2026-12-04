@@ -12068,6 +12068,44 @@
           "label": "Abbrechen",
           "ariaLabel": "Bearbeiten der Nachricht abbrechen"
         }
+      },
+      "mcpContext": {
+        "groups": {
+          "servers": "Integrationen",
+          "resources": "Ressourcen",
+          "templates": "Ressourcenvorlagen",
+          "prompts": "Prompts"
+        },
+        "addFrom": {
+          "title": "Aus {server} hinzufügen"
+        },
+        "readUri": {
+          "title": "{uri} anhängen"
+        },
+        "search": {
+          "placeholder": "Suchen oder Ressourcen-URI einfügen"
+        },
+        "states": {
+          "loading": "Wird geladen…",
+          "error": "Dieser Server konnte nicht geladen werden",
+          "empty": "Dieser Server hat keine Ressourcen oder Prompts"
+        },
+        "toasts": {
+          "emptyResource": "Die Ressource hat keinen Inhalt.",
+          "readFailed": "Die Ressource konnte nicht angehängt werden: {error}",
+          "promptFailed": "Der Prompt konnte nicht verwendet werden: {error}"
+        },
+        "roles": {
+          "user": "Benutzer:",
+          "assistant": "Assistent:"
+        },
+        "arguments": {
+          "placeholder": "{name} eingeben",
+          "description": "Aus {server}",
+          "cancel": "Abbrechen",
+          "usePrompt": "Prompt verwenden",
+          "attach": "Anhängen"
+        }
       }
     },
     "messages": {

@@ -12068,6 +12068,44 @@
           "label": "取消",
           "ariaLabel": "取消编辑消息"
         }
+      },
+      "mcpContext": {
+        "groups": {
+          "servers": "集成",
+          "resources": "资源",
+          "templates": "资源模板",
+          "prompts": "提示词"
+        },
+        "addFrom": {
+          "title": "从 {server} 添加"
+        },
+        "readUri": {
+          "title": "附加 {uri}"
+        },
+        "search": {
+          "placeholder": "搜索或粘贴资源 URI"
+        },
+        "states": {
+          "loading": "加载中…",
+          "error": "无法加载此服务器",
+          "empty": "此服务器没有资源或提示词"
+        },
+        "toasts": {
+          "emptyResource": "该资源没有内容。",
+          "readFailed": "无法附加资源：{error}",
+          "promptFailed": "无法使用提示词：{error}"
+        },
+        "roles": {
+          "user": "用户：",
+          "assistant": "助手："
+        },
+        "arguments": {
+          "placeholder": "输入 {name}",
+          "description": "来自 {server}",
+          "cancel": "取消",
+          "usePrompt": "使用提示词",
+          "attach": "附加"
+        }
       }
     },
     "messages": {

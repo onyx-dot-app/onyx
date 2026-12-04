@@ -6,6 +6,12 @@ from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
 from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
+from mcp.types import (
+    CompletionArgument,
+    CompletionContext,
+    PromptReference,
+    ResourceTemplateReference,
+)
 
 
 def make_many_tools(mcp: FastMCP) -> None:
@@ -26,6 +32,49 @@ def make_slow_tool(mcp: FastMCP) -> None:
     async def slow_tool(seconds: float = 60) -> str:
         await asyncio.sleep(seconds)
         return "Slow value ready!"
+
+
+TICKET_IDS = ["ticket-alpha", "ticket-beta"]
+
+
+def make_context(mcp: FastMCP) -> None:
+    """A resource, a resource template and a prompt for Chat, with argument
+    completion. Templates and prompts echo their arguments, so a test can
+    find the text in the model request."""
+
+    @mcp.resource(
+        "notes://release-notes",
+        name="release-notes",
+        title="Release Notes",
+        description="The latest release notes",
+        mime_type="text/markdown",
+    )
+    def release_notes() -> str:
+        return "# Release notes\nThe printer works again."
+
+    @mcp.resource(
+        "tickets://{ticket_id}",
+        name="ticket",
+        title="Ticket",
+        description="One support ticket",
+        mime_type="text/plain",
+    )
+    def ticket(ticket_id: str) -> str:
+        return f"Ticket {ticket_id}: the printer is on fire."
+
+    @mcp.prompt(name="summarize_ticket", title="Summarize Ticket")
+    def summarize_ticket(ticket_id: str) -> str:
+        return f"Summarize the ticket {ticket_id} in one line."
+
+    @mcp.completion
+    def complete(
+        ref: PromptReference | ResourceTemplateReference,  # noqa: ARG001
+        argument: CompletionArgument,
+        context: CompletionContext | None,  # noqa: ARG001
+    ) -> list[str]:
+        if argument.name != "ticket_id":
+            return []
+        return [ticket_id for ticket_id in TICKET_IDS if argument.value in ticket_id]
 
 
 if __name__ == "__main__":
@@ -51,6 +100,7 @@ if __name__ == "__main__":
     mcp = FastMCP("My HTTP MCP", auth=auth)
     make_many_tools(mcp)
     make_slow_tool(mcp)
+    make_context(mcp)
 
     # Get the MCP HTTP app (configured to serve at /mcp)
     mcp_app = mcp.http_app()

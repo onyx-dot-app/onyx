@@ -12068,6 +12068,44 @@
           "label": "취소",
           "ariaLabel": "메시지 편집 취소"
         }
+      },
+      "mcpContext": {
+        "groups": {
+          "servers": "통합",
+          "resources": "리소스",
+          "templates": "리소스 템플릿",
+          "prompts": "프롬프트"
+        },
+        "addFrom": {
+          "title": "{server}에서 추가"
+        },
+        "readUri": {
+          "title": "{uri} 첨부"
+        },
+        "search": {
+          "placeholder": "검색하거나 리소스 URI 붙여넣기"
+        },
+        "states": {
+          "loading": "불러오는 중…",
+          "error": "이 서버를 불러올 수 없습니다",
+          "empty": "이 서버에는 리소스나 프롬프트가 없습니다"
+        },
+        "toasts": {
+          "emptyResource": "리소스에 내용이 없습니다.",
+          "readFailed": "리소스를 첨부할 수 없습니다: {error}",
+          "promptFailed": "프롬프트를 사용할 수 없습니다: {error}"
+        },
+        "roles": {
+          "user": "사용자:",
+          "assistant": "어시스턴트:"
+        },
+        "arguments": {
+          "placeholder": "{name} 입력",
+          "description": "{server}에서",
+          "cancel": "취소",
+          "usePrompt": "프롬프트 사용",
+          "attach": "첨부"
+        }
       }
     },
     "messages": {

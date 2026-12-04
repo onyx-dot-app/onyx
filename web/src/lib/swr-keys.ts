@@ -304,6 +304,8 @@ export const SWR_KEYS = {
   integration: (integrationId: number) => `/api/integrations/${integrationId}`,
   agentIntegrationIds: (agentId: number) =>
     `/api/integrations/agents/${agentId}`,
+  integrationMcpContext: (integrationId: number, agentId: number) =>
+    `/api/integrations/${integrationId}/mcp-context?persona_id=${agentId}`,
   integrationAccess: (integrationId: number) =>
     `/api/integrations/${integrationId}/access`,
   integrationActionPolicies: (integrationId: number) =>

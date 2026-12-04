@@ -78,6 +78,7 @@ import {
   fileDescriptorToProjectFile,
   isFilePending,
 } from "@/lib/projects/utils";
+import { useMcpContextMenu } from "@/sections/input/McpContextMenu";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
@@ -1007,6 +1008,19 @@ const AppInputBar = React.memo(
       setTabbingIconIndex(0);
     }, []);
 
+    const mcpContextMenu = useMcpContextMenu({
+      agentId: activeAgent?.id,
+      onAttachFiles: handleFileUpload,
+      // The prompt arrives after an await: read the input as it is now.
+      onInsertPrompt: (text) => {
+        const current = composedRef.current;
+        setMessage(
+          current.message.trim() ? `${current.message}\n\n${text}` : text,
+          current.mentions
+        );
+      },
+    });
+
     function updateInputPrompt(prompt: InputPrompt) {
       hidePrompts();
       setMessage(prompt.content);
@@ -1156,13 +1170,17 @@ const AppInputBar = React.memo(
               <Button
                 disabled={disabled}
                 icon={SvgPaperclip}
+                aria-label={t("appInputBar.attachFilesButton.tooltip")}
                 tooltip={t("appInputBar.attachFilesButton.tooltip")}
                 interaction={open ? "hover" : "rest"}
                 prominence="tertiary"
               />
             )}
             selectedFileIds={currentMessageFiles.map((f) => f.id)}
+            extraItems={mcpContextMenu.items}
+            views={mcpContextMenu.views}
           />
+          {mcpContextMenu.modal}
 
           {/* Controls that load in when data is ready */}
           <div

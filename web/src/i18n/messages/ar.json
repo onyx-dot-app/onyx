@@ -12068,6 +12068,44 @@
           "label": "إلغاء",
           "ariaLabel": "إلغاء تعديل الرسالة"
         }
+      },
+      "mcpContext": {
+        "groups": {
+          "servers": "التكاملات",
+          "resources": "الموارد",
+          "templates": "قوالب الموارد",
+          "prompts": "الموجّهات"
+        },
+        "addFrom": {
+          "title": "إضافة من {server}"
+        },
+        "readUri": {
+          "title": "إرفاق {uri}"
+        },
+        "search": {
+          "placeholder": "ابحث أو الصق معرّف URI لمورد"
+        },
+        "states": {
+          "loading": "جارٍ التحميل…",
+          "error": "تعذّر تحميل هذا الخادم",
+          "empty": "لا يحتوي هذا الخادم على موارد أو موجّهات"
+        },
+        "toasts": {
+          "emptyResource": "لا يحتوي المورد على أي محتوى.",
+          "readFailed": "تعذّر إرفاق المورد: {error}",
+          "promptFailed": "تعذّر استخدام الموجّه: {error}"
+        },
+        "roles": {
+          "user": "المستخدم:",
+          "assistant": "المساعد:"
+        },
+        "arguments": {
+          "placeholder": "أدخل {name}",
+          "description": "من {server}",
+          "cancel": "إلغاء",
+          "usePrompt": "استخدام الموجّه",
+          "attach": "إرفاق"
+        }
       }
     },
     "messages": {

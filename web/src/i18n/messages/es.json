@@ -12068,6 +12068,44 @@
           "label": "Cancelar",
           "ariaLabel": "Cancelar la edición del mensaje"
         }
+      },
+      "mcpContext": {
+        "groups": {
+          "servers": "Integraciones",
+          "resources": "Recursos",
+          "templates": "Plantillas de recursos",
+          "prompts": "Prompts"
+        },
+        "addFrom": {
+          "title": "Añadir desde {server}"
+        },
+        "readUri": {
+          "title": "Adjuntar {uri}"
+        },
+        "search": {
+          "placeholder": "Busca o pega la URI de un recurso"
+        },
+        "states": {
+          "loading": "Cargando…",
+          "error": "No se pudo cargar este servidor",
+          "empty": "Este servidor no tiene recursos ni prompts"
+        },
+        "toasts": {
+          "emptyResource": "El recurso no tiene contenido.",
+          "readFailed": "No se pudo adjuntar el recurso: {error}",
+          "promptFailed": "No se pudo usar el prompt: {error}"
+        },
+        "roles": {
+          "user": "Usuario:",
+          "assistant": "Asistente:"
+        },
+        "arguments": {
+          "placeholder": "Introduce {name}",
+          "description": "Desde {server}",
+          "cancel": "Cancelar",
+          "usePrompt": "Usar prompt",
+          "attach": "Adjuntar"
+        }
       }
     },
     "messages": {

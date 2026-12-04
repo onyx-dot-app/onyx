@@ -12068,6 +12068,44 @@
           "label": "Annuler",
           "ariaLabel": "Annuler la modification du message"
         }
+      },
+      "mcpContext": {
+        "groups": {
+          "servers": "Intégrations",
+          "resources": "Ressources",
+          "templates": "Modèles de ressources",
+          "prompts": "Prompts"
+        },
+        "addFrom": {
+          "title": "Ajouter depuis {server}"
+        },
+        "readUri": {
+          "title": "Joindre {uri}"
+        },
+        "search": {
+          "placeholder": "Rechercher ou coller l'URI d'une ressource"
+        },
+        "states": {
+          "loading": "Chargement…",
+          "error": "Impossible de charger ce serveur",
+          "empty": "Ce serveur n'a ni ressources ni prompts"
+        },
+        "toasts": {
+          "emptyResource": "La ressource est vide.",
+          "readFailed": "Impossible de joindre la ressource : {error}",
+          "promptFailed": "Impossible d'utiliser le prompt : {error}"
+        },
+        "roles": {
+          "user": "Utilisateur :",
+          "assistant": "Assistant :"
+        },
+        "arguments": {
+          "placeholder": "Saisir {name}",
+          "description": "Depuis {server}",
+          "cancel": "Annuler",
+          "usePrompt": "Utiliser le prompt",
+          "attach": "Joindre"
+        }
       }
     },
     "messages": {

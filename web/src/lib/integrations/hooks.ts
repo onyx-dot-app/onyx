@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
+import { completeMcpArgument } from "@/lib/integrations/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import type {
@@ -13,6 +14,9 @@ import type {
   AgentCatalogIntegration,
   IntegrationActionsResponse,
   IntegrationPreset,
+  McpCompletion,
+  McpCompletionRequest,
+  McpContext,
   MemberActionPolicies,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -281,4 +285,41 @@ export function useAgentIntegrationPreferences(enabled: boolean) {
     disabledIntegrationIds,
     setIntegrationsDisabled,
   };
+}
+
+/** The resources, templates and prompts of an MCP server, read with the
+ * user's credentials. Pass `null` to skip the request. */
+export function useMcpContext(
+  integrationId: number | null,
+  agentId: number | undefined
+) {
+  return useSWR<McpContext, Error>(
+    integrationId === null || agentId === undefined
+      ? null
+      : SWR_KEYS.integrationMcpContext(integrationId, agentId),
+    errorHandlingFetcher,
+    { onErrorRetry: skipRetryOnAuthError, revalidateOnFocus: false }
+  );
+}
+
+/** The server's suggestions for one argument. Pass `null` to skip. */
+export function useMcpCompletion(
+  integrationId: number,
+  request: McpCompletionRequest | null
+) {
+  return useSWR<McpCompletion, Error>(
+    request === null
+      ? null
+      : ["mcp-completion", integrationId, JSON.stringify(request)],
+    () =>
+      request === null
+        ? { values: [], has_more: false }
+        : completeMcpArgument(integrationId, request),
+    // A suggestion that fails is left out; typed values still work.
+    {
+      revalidateOnFocus: false,
+      keepPreviousData: true,
+      shouldRetryOnError: false,
+    }
+  );
 }

@@ -11,6 +11,7 @@ import {
   type DropdownMenuItem,
   type DropdownMenuRow,
   type DropdownRowProps,
+  type DropdownView,
 } from "@opal/components";
 import { noProp } from "@/lib/utils";
 import { cn } from "@opal/utils";
@@ -198,6 +199,10 @@ export interface FilePickerPopoverProps {
   handleUploadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   trigger?: React.ReactNode | ((open: boolean) => React.ReactNode);
   selectedFileIds?: string[];
+  /** More rows after the files, such as other sources of context. */
+  extraItems?: DropdownMenuItem[];
+  /** The views those rows push. */
+  views?: Record<string, DropdownView>;
 }
 
 export default function FilePickerPopover({
@@ -207,6 +212,8 @@ export default function FilePickerPopover({
   handleUploadChange,
   trigger,
   selectedFileIds,
+  extraItems,
+  views,
 }: FilePickerPopoverProps) {
   const t = useTranslations("common.filePicker");
   const { allRecentFiles } = useProjectsContext();
@@ -317,7 +324,11 @@ export default function FilePickerPopover({
         <Dropdown.Trigger asChild>
           {typeof trigger === "function" ? trigger(open) : trigger}
         </Dropdown.Trigger>
-        <Dropdown.Data label={t("uploadFiles.title")} items={items} />
+        <Dropdown.Data
+          label={t("uploadFiles.title")}
+          items={extraItems ? [...items, ...extraItems] : items}
+          views={views}
+        />
       </Dropdown>
     </>
   );
