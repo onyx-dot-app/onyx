@@ -24,6 +24,8 @@ export interface ChatStepProps {
   chatState: FullChatState;
   stopPacketSeen: boolean;
   stopReason?: StopReason;
+  /** Shown at the end of the step's header, e.g. a memory's tag. */
+  headerAccessory?: React.ReactNode;
 }
 
 /**
@@ -37,16 +39,18 @@ export const ChatStep = React.memo(function ChatStep({
   chatState,
   stopPacketSeen,
   stopReason,
+  headerAccessory,
 }: ChatStepProps) {
   const renderStep = useCallback(
     (results: TimelineRendererOutput) => (
       <TimelineStepComposer
         results={results}
         status={status}
+        headerAccessory={headerAccessory}
         stepId={step.key}
       />
     ),
-    [status, step.key]
+    [status, headerAccessory, step.key]
   );
 
   return (

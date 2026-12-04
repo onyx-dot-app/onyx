@@ -22,7 +22,7 @@ function MemoryChangeLine({ change }: MemoryChangeLineProps) {
   const path = change.path ?? "MEMORY.md";
   return (
     <Section gap={0.25} alignItems="start" height="auto">
-      <Text font="secondary-mono" color="text-03" maxLines={1}>
+      <Text as="p" font="secondary-mono" color="text-03" maxLines={1}>
         {path}
       </Text>
       <Text

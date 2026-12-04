@@ -15205,7 +15205,7 @@
       },
       "history": {
         "title": "History",
-        "description": "Every change to your memory, from your chats and from the nightly pass that merges duplicates and removes stale notes. Undo a change to take it back; later changes stay.",
+        "description": "Every change your chats made to your memory. Undo a change to take it back; later changes stay.",
         "empty": "No changes yet. {appName} saves your preferences and corrections as you chat.",
         "heading": "{source, select, chat {From a chat} dream {Nightly tidy-up} other {Undo}} · {date}",
         "loadFailed": "Could not load the history.",
