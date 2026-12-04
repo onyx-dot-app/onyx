@@ -53,6 +53,8 @@ MAX_ELICITATIONS_PER_REQUEST = 10
 MAX_ELICITATION_REQUEST_BYTES = 64 * 1024
 MAX_FORM_FIELDS = 50
 MAX_FORM_SCHEMA_DEPTH = 8
+# The answers route reports the first of these errors, in field order.
+MAX_FORM_ERRORS = MAX_FORM_FIELDS
 # A form field may combine choices with oneOf or anyOf; these keywords could
 # turn a skipped pattern into another result, so a form does not use them.
 _UNCHECKED_COMBINATORS = frozenset({"not", "if", "then", "else", "allOf"})
@@ -217,6 +219,7 @@ def _form_content(
                     format_checker=FormatChecker(),
                 ),
                 content,
+                limit=MAX_FORM_ERRORS,
             ),
             key=lambda error: list(error.path),
         )

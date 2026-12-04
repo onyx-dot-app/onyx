@@ -240,7 +240,9 @@ export default function ToolElicitationCard({
               >
                 {t("actions.decline")}
               </Button>
-              {!isLinkRequest && (
+              {/* A request of links alone sends itself when its last link
+                  opens; Submit then stays to send it again after a failure. */}
+              {(!isLinkRequest || allOpened) && (
                 <Button
                   prominence="primary"
                   size="sm"

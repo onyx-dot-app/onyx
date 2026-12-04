@@ -8,6 +8,7 @@ import posixpath
 from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
 from functools import cache
+from itertools import islice
 from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
@@ -330,14 +331,17 @@ def checked_validator(
         raise SchemaUnchecked(str(problem)) from problem
 
 
-def schema_errors(validator: Validator, value: Any) -> list[ValidationError]:
-    """The value's errors against the validator's schema.
-    Raises SchemaUnchecked for a ``$ref`` that does not resolve inside the
-    schema, or for a value above the size bound."""
+def schema_errors(
+    validator: Validator, value: Any, *, limit: int
+) -> list[ValidationError]:
+    """The value's first ``limit`` errors against the validator's schema.
+    The errors are made lazily, so a schema whose errors multiply stops at
+    the limit. Raises SchemaUnchecked for a ``$ref`` that does not resolve
+    inside the schema, or for a value above the size bound."""
     if len(json.dumps(value)) > MAX_VALIDATED_VALUE_CHARS:
         raise SchemaUnchecked("the value is above the size bound")
     try:
-        return list(validator.iter_errors(value))
+        return list(islice(validator.iter_errors(value), limit))
     except (Unresolvable, RecursionError, TypeError) as problem:
         raise SchemaUnchecked(str(problem)) from problem
 
@@ -353,7 +357,7 @@ def output_schema_error(
         return "The tool declares an output schema but returned no structured content."
     try:
         errors = schema_errors(
-            checked_validator(output_schema), result.structured_content
+            checked_validator(output_schema), result.structured_content, limit=1
         )
     except SchemaUnchecked as problem:
         logger.info("MCP output schema check skipped: %s", problem)

@@ -294,3 +294,52 @@ test("each link opens on its own click, and Accept waits for every link", async 
     })),
   });
 });
+
+test("a required switch sends false without a touch", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("terms", {
+      type: "object",
+      properties: { agree: { type: "boolean" } },
+      required: ["agree"],
+    }),
+  ]);
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      {
+        question_id: "terms",
+        option_labels: ["Accept"],
+        user_note: null,
+        content: { agree: false },
+      },
+    ],
+  });
+});
+
+test("a link accept that failed can be sent again", async () => {
+  const fetchSpy = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValueOnce(new Response("{}", { status: 500 }))
+    .mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          question_request_id: REQUEST_ID,
+          continuation: { stream_id: 900, response_ids: [82] },
+        }),
+        { status: 200 }
+      )
+    );
+  popups(true);
+  const user = setupUser();
+  renderCard([linkQuestion("only", "https://one.example.com/a")]);
+  await user.click(
+    screen.getByRole("button", { name: "Open one.example.com" })
+  );
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+  await user.click(await screen.findByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(fetchSpy).toHaveBeenCalledTimes(2);
+});

@@ -124,11 +124,13 @@ export function orderedFields(
 
 /** The values a form starts with: each field's default, when the server
  * gives one of the field's type. A number field holds the text that the user
- * types; `formContent` reads it as a number. Any other field stays unset. */
+ * types; `formContent` reads it as a number. A required switch starts as
+ * false. Any other field stays unset. */
 export function initialFormValues(
   schema: ElicitationSchema
 ): ElicitationFormValues {
   const values: ElicitationFormValues = {};
+  const required = new Set(schema.required ?? []);
   for (const [name, field] of Object.entries(schema.properties)) {
     const value = field.default;
     if (
@@ -144,6 +146,9 @@ export function initialFormValues(
       typeof value === "number"
     ) {
       values[name] = String(value);
+    } else if (field.type === "boolean" && required.has(name)) {
+      // A switch shows off, so a required one starts as false.
+      values[name] = false;
     }
   }
   return values;

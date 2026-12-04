@@ -13,7 +13,11 @@ from onyx.tools.tool_implementations.mcp.elicitation import (
     elicitation_card_answer,
     elicitation_questions,
 )
-from onyx.tools.tool_implementations.mcp.results import MAX_VALIDATED_SCHEMA_CHARS
+from onyx.tools.tool_implementations.mcp.results import (
+    MAX_VALIDATED_SCHEMA_CHARS,
+    checked_validator,
+    schema_errors,
+)
 from onyx.tools.tool_implementations.question.models import (
     ElicitationTarget,
     ToolQuestion,
@@ -148,3 +152,14 @@ def test_onyx_does_not_run_the_servers_regular_expressions() -> None:
 def test_a_form_beyond_the_bounds_is_not_shown(schema: dict[str, Any]) -> None:
     with pytest.raises(ElicitationUnsupported):
         elicitation_questions(1, "Server", _form(schema))
+
+
+def test_schema_errors_stop_at_the_limit() -> None:
+    """A schema whose errors multiply is checked only up to the limit."""
+    schema = {
+        "$defs": {"x": {"allOf": [{"$ref": "#/$defs/y"}, {"$ref": "#/$defs/y"}]}},
+        "allOf": [{"$ref": "#/$defs/x"}] * 2,
+    }
+    schema["$defs"]["y"] = {"allOf": [{"type": "string"}] * 2}
+    errors = schema_errors(checked_validator(schema), 7, limit=3)
+    assert len(errors) == 3
