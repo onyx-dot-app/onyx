@@ -167,7 +167,7 @@ describe("AIProvidersPage", () => {
     currentProviders = [typesafeProvider];
     const user = setupUser();
     render(<AIProvidersPage />);
-    // The chat card comes first; the Decisions group has an OpenAI card too.
+    // The Decisions group's OpenAI card reads "OpenAI Decisions".
     const [chatCard] = await screen.findAllByLabelText("Add OpenAI GPT");
     if (!chatCard) throw new Error("Missing the OpenAI chat card");
     await user.click(chatCard);

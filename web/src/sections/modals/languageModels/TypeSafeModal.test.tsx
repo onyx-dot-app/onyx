@@ -3,12 +3,16 @@ import TypeSafeModal from "@/sections/modals/languageModels/TypeSafeModal";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 
 jest.mock("@/lib/languageModels/hooks", () => ({
+  ...jest.requireActual("@/lib/languageModels/hooks"),
   useWellKnownLLMProvider: () => ({ wellKnownLLMProvider: undefined }),
   useAdminLanguageModels: () => ({ defaultText: undefined }),
 }));
 
+// The modal's own requests are the only fetches; lists it reads load empty.
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
+  __esModule: true,
+  default: () => ({ data: undefined, error: undefined, isLoading: false }),
   useSWRConfig: () => ({ mutate: jest.fn() }),
 }));
 
@@ -221,7 +225,8 @@ describe("TypeSafe provider setup", () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       "/api/admin/llm/typesafe/available-models",
       expect.objectContaining({
-        body: JSON.stringify({ provider_id: 42 }),
+        // The masked stored key: the backend swaps in the stored one.
+        body: JSON.stringify({ api_key: "********", provider_id: 42 }),
       })
     );
     expect(

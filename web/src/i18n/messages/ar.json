@@ -325,11 +325,6 @@
     "decisionModels": {
       "decisionModel": {
         "openAiDecisionsModelName": "قرارات OpenAI (GPT-6 Luna)"
-      },
-      "providers": {
-        "title": "مزوّدو القرارات",
-        "description": "اربط موفرًا أو أدر نماذج القرار الخاصة به.",
-        "connect": "ربط"
       }
     },
     "addConnector": {
@@ -6158,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "الصق عنوان URI الهدف لنقطة النهاية من Azure OpenAI (بما في ذلك عنوان API الأساسي واسم النشر وإصدار API).",
-            "title": "عنوان URI الهدف"
+            "description": "الصق عنوان URI الهدف لنقطة النهاية من Azure OpenAI (بما في ذلك عنوان API الأساسي واسم النشر وإصدار API)."
           },
           "toasts": {
             "targetUriParseFailed": "فشل تحليل عنوان URI الهدف، وتُستخدم القيم الأصلية."
           },
           "validation": {
-            "targetUriInvalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا: عنوان URL بالشكل ‎/openai/v1/‎، أو عنوان URL يتضمن معامل api-version وإما اسم نشر في المسار أو ‎/openai/responses",
-            "targetUriRequired": "عنوان URI الهدف مطلوب"
+            "targetUriInvalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا: عنوان URL بالشكل ‎/openai/v1/‎، أو عنوان URL يتضمن معامل api-version وإما اسم نشر في المسار أو ‎/openai/responses"
           }
         },
         "bedrock": {
@@ -6233,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "إضافة نموذج"
-          },
           "apiKeyField": {
             "description": "الصق مفتاح API إذا كان موفر النموذج يتطلب مصادقة."
           },
@@ -6278,13 +6268,6 @@
             "name": {
               "header": "اسم النموذج"
             }
-          },
-          "models": {
-            "description": "أدرج نماذج LLM التي تريد استخدامها وتهيئاتها لهذا الموفر. راجع القائمة الكاملة للنماذج في LiteLLM.",
-            "empty": {
-              "title": "لم تُضف نماذج بعد."
-            },
-            "title": "النماذج"
           },
           "providerField": {
             "description": "راجع القائمة الكاملة لموفري LLM المدعومين في [LiteLLM](https://docs.litellm.ai/docs/providers).",
@@ -6361,7 +6344,8 @@
           },
           "empty": {
             "description": "أدخل تفاصيل المزوّد لتحميل نماذجه.",
-            "filteredDescription": "لا توجد نماذج تطابق عوامل التصفية المحددة."
+            "filteredDescription": "لا توجد نماذج تطابق عوامل التصفية المحددة.",
+            "addDescription": "أضف نموذجًا باسمه أدناه."
           },
           "item": "نماذج",
           "field": {
@@ -6503,7 +6487,8 @@
           "submitButton": {
             "invalidTooltip": "يرجى ملء جميع الحقول المطلوبة.",
             "pristineTooltip": "لا توجد تغييرات للحفظ.",
-            "noModelsTooltip": "اختر نموذج دردشة أو نموذج صور واحدًا على الأقل"
+            "noModelsTooltip": "اختر نموذج دردشة أو نموذج صور واحدًا على الأقل",
+            "noModelSelectedTooltip": "اختر نموذجًا واحدًا على الأقل."
           },
           "title": {
             "configure": "تهيئة *{provider}*",
@@ -6511,6 +6496,9 @@
           },
           "updateButton": {
             "label": "تحديث"
+          },
+          "targetUriField": {
+            "title": "عنوان URI الهدف"
           }
         },
         "toasts": {
@@ -6523,7 +6511,9 @@
         "validation": {
           "apiBaseRequired": "عنوان URL الأساسي لـ API مطلوب",
           "apiKeyRequired": "مفتاح API مطلوب",
-          "modelNameRequired": "اسم النموذج مطلوب"
+          "modelNameRequired": "اسم النموذج مطلوب",
+          "targetUriRequired": "عنوان URI الهدف مطلوب",
+          "apiSecretRequired": "سر API مطلوب"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6588,7 +6578,7 @@
         "editButton": {
           "ariaLabel": "تعديل {provider}"
         },
-        "defaultsFor": "يحتوي على الإعدادات الافتراضية لـ:"
+        "defaultsFor": "المزوّد الافتراضي لـ:"
       },
       "toasts": {
         "providerDeleteFailed": "فشل حذف الموفر: {message}",
@@ -9136,8 +9126,7 @@
         "apiSecret": {
           "description": "الصق [سر API]({url}) من {provider} للوصول إلى خدمات Zoom AI.",
           "label": "سر API",
-          "placeholder": "سر API",
-          "required": "سر API مطلوب"
+          "placeholder": "سر API"
         },
         "sttLanguages": {
           "azureCapExceeded": "يدعم Azure ما لا يزيد على {cap} لغات منطوقة",
@@ -9153,15 +9142,13 @@
           "required": "اللغة المنطوقة مطلوبة"
         },
         "targetUri": {
-          "description": "الصق نقطة النهاية الظاهرة في [بوابة Azure (المفاتيح ونقطة النهاية)]({portalUrl}). يستخرج {appName} منطقة الكلام من هذا العنوان. أمثلة: `https://westus.api.cognitive.microsoft.com/` أو `https://westus.tts.speech.microsoft.com/`.",
-          "label": "عنوان URI الهدف",
-          "required": "عنوان URI الهدف مطلوب"
+          "description": "الصق نقطة النهاية الظاهرة في [بوابة Azure (المفاتيح ونقطة النهاية)]({portalUrl}). يستخرج {appName} منطقة الكلام من هذا العنوان. أمثلة: `https://westus.api.cognitive.microsoft.com/` أو `https://westus.tts.speech.microsoft.com/`."
         },
         "voice": {
           "description": "سيُستخدم هذا الصوت للردود المنطوقة. راجع القائمة الكاملة للغات والأصوات المدعومة في [{docsLabel}]({docsUrl}).",
           "label": "الصوت",
           "loadingPlaceholder": "جارٍ تحميل الأصوات...",
-          "placeholder": "اختر صوتًا أو أدخل معرّف صوت"
+          "placeholder": "اختر صوتًا"
         }
       },
       "placeholders": {

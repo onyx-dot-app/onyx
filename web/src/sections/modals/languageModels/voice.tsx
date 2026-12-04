@@ -27,7 +27,11 @@ import {
   parseSttLanguages,
   sttLanguagesToInput,
 } from "@/lib/voice/utils";
-import type { BaseLLMFormValues } from "@/sections/modals/languageModels/utils";
+import type {
+  BaseLLMFormValues,
+  LlmModalsTranslator,
+} from "@/sections/modals/languageModels/utils";
+import { TargetUriField } from "@/sections/modals/languageModels/shared";
 
 // The voice settings of a provider modal: Zoom's API secret, Azure's target
 // URI and spoken languages, Zoom's spoken language, and the default voice of
@@ -117,6 +121,7 @@ export function toVoiceRequestValues(
 /** The Yup rules of the voice fields a provider shows. */
 export function voiceValidationShape(
   t: ReturnType<typeof useTranslations<"admin.voice">>,
+  tModals: LlmModalsTranslator,
   providerName: string,
   isEditing: boolean
 ): Yup.ObjectShape {
@@ -124,10 +129,12 @@ export function voiceValidationShape(
   return {
     ...(providerName === "zoom_ai" &&
       !isEditing && {
-        api_secret: Yup.string().required(t("setupModal.apiSecret.required")),
+        api_secret: Yup.string().required(
+          tModals("validation.apiSecretRequired")
+        ),
       }),
     ...(providerName === "azure_speech" && {
-      api_base: Yup.string().required(t("setupModal.targetUri.required")),
+      api_base: Yup.string().required(tModals("validation.targetUriRequired")),
     }),
     ...(entry?.sttLanguages && {
       stt_languages: Yup.string().test(
@@ -206,31 +213,24 @@ export function APISecretField({ entry, companyName }: APISecretFieldProps) {
   );
 }
 
-// ─── TargetUriField ─────────────────────────────────────────────────────────
+// ─── SpeechTargetUriField ───────────────────────────────────────────────────
 
 /** Azure Speech's endpoint, stored as the provider's API base. */
-export function TargetUriField() {
+export function SpeechTargetUriField() {
   const t = useTranslations("admin.voice.setupModal");
   const tPlaceholders = useTranslations("common.placeholders");
   const { appName } = useSettings();
   return (
-    <InputPadder>
-      <InputVertical
-        withLabel="api_base"
-        title={t("targetUri.label")}
-        subDescription={markdown(
-          t("targetUri.description", {
-            portalUrl: AZURE_PORTAL_URL,
-            appName: escapeMarkdown(appName),
-          })
-        )}
-      >
-        <InputTypeInField
-          name="api_base"
-          placeholder={tPlaceholders("azure.speechEndpoint")}
-        />
-      </InputVertical>
-    </InputPadder>
+    <TargetUriField
+      name="api_base"
+      subDescription={markdown(
+        t("targetUri.description", {
+          portalUrl: AZURE_PORTAL_URL,
+          appName: escapeMarkdown(appName),
+        })
+      )}
+      placeholder={tPlaceholders("azure.speechEndpoint")}
+    />
   );
 }
 
@@ -305,8 +305,6 @@ export interface DefaultVoiceFieldProps {
   providerName: string;
   entry: VoiceSettingsEntry;
   companyName: string;
-  /** Sets the field off from the fields above it, when it shows. */
-  withDivider?: boolean;
 }
 
 /**
@@ -318,7 +316,6 @@ export function DefaultVoiceField({
   providerName,
   entry,
   companyName,
-  withDivider,
 }: DefaultVoiceFieldProps) {
   const t = useTranslations("admin.voice.setupModal");
   const { values, setFieldValue } = useFormikContext<VoiceFormValues>();
@@ -353,7 +350,8 @@ export function DefaultVoiceField({
   if (!showField) return null;
   return (
     <>
-      {withDivider && <InputDivider />}
+      {/* Like every voice setting, set off from the group above it. */}
+      <InputDivider />
       <InputPadder>
         <InputVertical
           withLabel="default_voice"

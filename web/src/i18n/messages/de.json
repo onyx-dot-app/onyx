@@ -325,11 +325,6 @@
     "decisionModels": {
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI-Entscheidungen (GPT-6 Luna)"
-      },
-      "providers": {
-        "title": "Entscheidungsanbieter",
-        "description": "Verbinden Sie einen Anbieter oder verwalten Sie seine Entscheidungsmodelle.",
-        "connect": "Verbinden"
       }
     },
     "addConnector": {
@@ -6158,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "Fügen Sie die Ziel-URI Ihres Endpunkts aus Azure OpenAI ein (einschließlich API-Endpunkt-Basis, Bereitstellungsname und API-Version).",
-            "title": "Ziel-URI"
+            "description": "Fügen Sie die Ziel-URI Ihres Endpunkts aus Azure OpenAI ein (einschließlich API-Endpunkt-Basis, Bereitstellungsname und API-Version)."
           },
           "toasts": {
             "targetUriParseFailed": "Die Ziel-URI konnte nicht ausgewertet werden — es werden die ursprünglichen Werte verwendet."
           },
           "validation": {
-            "targetUriInvalid": "Die Ziel-URI muss eine gültige URL sein: eine /openai/v1/-URL oder eine URL mit dem Abfrageparameter api-version und entweder einem Bereitstellungsnamen im Pfad oder /openai/responses",
-            "targetUriRequired": "Die Ziel-URI ist erforderlich"
+            "targetUriInvalid": "Die Ziel-URI muss eine gültige URL sein: eine /openai/v1/-URL oder eine URL mit dem Abfrageparameter api-version und entweder einem Bereitstellungsnamen im Pfad oder /openai/responses"
           }
         },
         "bedrock": {
@@ -6233,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "Modell hinzufügen"
-          },
           "apiKeyField": {
             "description": "Fügen Sie Ihren API-Schlüssel ein, wenn Ihr Modellanbieter eine Authentifizierung erfordert."
           },
@@ -6278,13 +6268,6 @@
             "name": {
               "header": "Modellname"
             }
-          },
-          "models": {
-            "description": "Listen Sie die LLM-Modelle auf, die Sie verwenden möchten, und deren Konfiguration für diesen Anbieter. Die vollständige Modellliste finden Sie bei LiteLLM.",
-            "empty": {
-              "title": "Noch keine Modelle hinzugefügt."
-            },
-            "title": "Modelle"
           },
           "providerField": {
             "description": "Die vollständige Liste der unterstützten LLM-Anbieter finden Sie bei [LiteLLM](https://docs.litellm.ai/docs/providers).",
@@ -6361,7 +6344,8 @@
           },
           "empty": {
             "description": "Geben Sie die Daten des Anbieters ein, um seine Modelle zu laden.",
-            "filteredDescription": "Keine Modelle entsprechen den ausgewählten Filtern."
+            "filteredDescription": "Keine Modelle entsprechen den ausgewählten Filtern.",
+            "addDescription": "Fügen Sie unten ein Modell anhand seines Namens hinzu."
           },
           "item": "Modelle",
           "field": {
@@ -6503,7 +6487,8 @@
           "submitButton": {
             "invalidTooltip": "Bitte füllen Sie alle Pflichtfelder aus.",
             "pristineTooltip": "Keine Änderungen zum Speichern.",
-            "noModelsTooltip": "Wählen Sie mindestens ein Chat- oder Bildmodell aus"
+            "noModelsTooltip": "Wählen Sie mindestens ein Chat- oder Bildmodell aus",
+            "noModelSelectedTooltip": "Wählen Sie mindestens ein Modell aus."
           },
           "title": {
             "configure": "*{provider}* konfigurieren",
@@ -6511,6 +6496,9 @@
           },
           "updateButton": {
             "label": "Aktualisieren"
+          },
+          "targetUriField": {
+            "title": "Ziel-URI"
           }
         },
         "toasts": {
@@ -6523,7 +6511,9 @@
         "validation": {
           "apiBaseRequired": "Die API-Basis-URL ist erforderlich",
           "apiKeyRequired": "Der API-Schlüssel ist erforderlich",
-          "modelNameRequired": "Der Modellname ist erforderlich"
+          "modelNameRequired": "Der Modellname ist erforderlich",
+          "targetUriRequired": "Die Ziel-URI ist erforderlich",
+          "apiSecretRequired": "API-Secret ist erforderlich"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6588,7 +6578,7 @@
         "editButton": {
           "ariaLabel": "{provider} bearbeiten"
         },
-        "defaultsFor": "Enthält Standards für:"
+        "defaultsFor": "Standardanbieter für:"
       },
       "toasts": {
         "providerDeleteFailed": "Der Anbieter konnte nicht gelöscht werden: {message}",
@@ -9136,8 +9126,7 @@
         "apiSecret": {
           "description": "Fügen Sie Ihr [API-Secret]({url}) von {provider} ein, um auf Zoom AI Services zuzugreifen.",
           "label": "API-Secret",
-          "placeholder": "API-Secret",
-          "required": "API-Secret ist erforderlich"
+          "placeholder": "API-Secret"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure unterstützt höchstens {cap} gesprochene Sprachen",
@@ -9153,15 +9142,13 @@
           "required": "Gesprochene Sprache ist erforderlich"
         },
         "targetUri": {
-          "description": "Fügen Sie den Endpunkt ein, der im [Azure Portal (Keys and Endpoint)]({portalUrl}) angezeigt wird. {appName} extrahiert die Sprachregion aus dieser URL. Beispiele: `https://westus.api.cognitive.microsoft.com/` oder `https://westus.tts.speech.microsoft.com/`.",
-          "label": "Ziel-URI",
-          "required": "Ziel-URI ist erforderlich"
+          "description": "Fügen Sie den Endpunkt ein, der im [Azure Portal (Keys and Endpoint)]({portalUrl}) angezeigt wird. {appName} extrahiert die Sprachregion aus dieser URL. Beispiele: `https://westus.api.cognitive.microsoft.com/` oder `https://westus.tts.speech.microsoft.com/`."
         },
         "voice": {
           "description": "Diese Stimme wird für gesprochene Antworten verwendet. Die vollständige Liste der unterstützten Sprachen und Stimmen finden Sie unter [{docsLabel}]({docsUrl}).",
           "label": "Stimme",
           "loadingPlaceholder": "Stimmen werden geladen...",
-          "placeholder": "Wählen Sie eine Stimme oder geben Sie eine Stimmen-ID ein"
+          "placeholder": "Wählen Sie eine Stimme aus"
         }
       },
       "placeholders": {

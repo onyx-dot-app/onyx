@@ -325,11 +325,6 @@
     "decisionModels": {
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
-      },
-      "providers": {
-        "title": "Decision Providers",
-        "description": "Connect a provider or manage its decision models.",
-        "connect": "Connect"
       }
     },
     "addConnector": {
@@ -6158,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "Paste your endpoint target URI from Azure OpenAI (including API endpoint base, deployment name, and API version).",
-            "title": "Target URI"
+            "description": "Paste your endpoint target URI from Azure OpenAI (including API endpoint base, deployment name, and API version)."
           },
           "toasts": {
             "targetUriParseFailed": "Failed to parse target URI — using original values."
           },
           "validation": {
-            "targetUriInvalid": "Target URI must be a valid URL: an /openai/v1/ URL, or a URL with the api-version query parameter and either a deployment name in the path or /openai/responses",
-            "targetUriRequired": "Target URI is required"
+            "targetUriInvalid": "Target URI must be a valid URL: an /openai/v1/ URL, or a URL with the api-version query parameter and either a deployment name in the path or /openai/responses"
           }
         },
         "bedrock": {
@@ -6233,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "Add Model"
-          },
           "apiKeyField": {
             "description": "Paste your API key if your model provider requires authentication."
           },
@@ -6278,13 +6268,6 @@
             "name": {
               "header": "Model Name"
             }
-          },
-          "models": {
-            "description": "List LLM models you wish to use and their configurations for this provider. See full list of models at LiteLLM.",
-            "empty": {
-              "title": "No models added yet."
-            },
-            "title": "Models"
           },
           "providerField": {
             "description": "See full list of supported LLM providers at [LiteLLM](https://docs.litellm.ai/docs/providers).",
@@ -6361,7 +6344,8 @@
           },
           "empty": {
             "description": "Enter the provider's details to load its models.",
-            "filteredDescription": "No models match the selected filters."
+            "filteredDescription": "No models match the selected filters.",
+            "addDescription": "Add a model by name below."
           },
           "item": "models",
           "field": {
@@ -6503,7 +6487,8 @@
           "submitButton": {
             "invalidTooltip": "Please fill in all required fields.",
             "pristineTooltip": "No changes to save.",
-            "noModelsTooltip": "Select at least one chat or image model"
+            "noModelsTooltip": "Select at least one chat or image model",
+            "noModelSelectedTooltip": "Select at least one model."
           },
           "title": {
             "configure": "Configure *{provider}*",
@@ -6511,6 +6496,9 @@
           },
           "updateButton": {
             "label": "Update"
+          },
+          "targetUriField": {
+            "title": "Target URI"
           }
         },
         "toasts": {
@@ -6523,7 +6511,9 @@
         "validation": {
           "apiBaseRequired": "API Base URL is required",
           "apiKeyRequired": "API Key is required",
-          "modelNameRequired": "Model name is required"
+          "modelNameRequired": "Model name is required",
+          "targetUriRequired": "Target URI is required",
+          "apiSecretRequired": "API secret is required"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6588,7 +6578,7 @@
         "editButton": {
           "ariaLabel": "Edit {provider}"
         },
-        "defaultsFor": "Contains defaults for:"
+        "defaultsFor": "Default provider for:"
       },
       "toasts": {
         "providerDeleteFailed": "Failed to delete provider: {message}",
@@ -9136,8 +9126,7 @@
         "apiSecret": {
           "description": "Paste your [API secret]({url}) from {provider} to access Zoom AI Services.",
           "label": "API Secret",
-          "placeholder": "API secret",
-          "required": "API secret is required"
+          "placeholder": "API secret"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure supports at most {cap} spoken languages",
@@ -9153,15 +9142,13 @@
           "required": "Spoken language is required"
         },
         "targetUri": {
-          "description": "Paste the endpoint shown in [Azure Portal (Keys and Endpoint)]({portalUrl}). {appName} extracts the speech region from this URL. Examples: `https://westus.api.cognitive.microsoft.com/` or `https://westus.tts.speech.microsoft.com/`.",
-          "label": "Target URI",
-          "required": "Target URI is required"
+          "description": "Paste the endpoint shown in [Azure Portal (Keys and Endpoint)]({portalUrl}). {appName} extracts the speech region from this URL. Examples: `https://westus.api.cognitive.microsoft.com/` or `https://westus.tts.speech.microsoft.com/`."
         },
         "voice": {
           "description": "This voice will be used for spoken responses. See full list of supported languages and voices at [{docsLabel}]({docsUrl}).",
           "label": "Voice",
           "loadingPlaceholder": "Loading voices...",
-          "placeholder": "Select a voice or enter voice ID"
+          "placeholder": "Select a voice"
         }
       },
       "placeholders": {

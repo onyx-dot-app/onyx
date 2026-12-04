@@ -1,4 +1,8 @@
-import { LLMProviderName, LLMProviderView } from "@/lib/languageModels/types";
+import {
+  LLMProviderName,
+  type LLMProviderView,
+  type ModelConfiguration,
+} from "@/lib/languageModels/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { toast } from "@opal/layouts";
 import isEqual from "lodash/isEqual";
@@ -36,10 +40,11 @@ function imageModelsRequest(
 
 const submitLlmTestRequest = async (
   payload: Record<string, unknown>,
-  fallbackErrorMessage: string
+  fallbackErrorMessage: string,
+  url = "/api/admin/llm/test"
 ): Promise<TestApiKeyResult> => {
   try {
-    const response = await fetch("/api/admin/llm/test", {
+    const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -114,6 +119,83 @@ export const testCustomProvider = async (
 
 // ─── Submit provider ──────────────────────────────────────────────────────
 
+/** What a provider save tests and saves with, before the endpoint adds its
+ *  own fields. Undefined fields are left out of the request. */
+export interface ProviderConnectionRequest {
+  provider: string;
+  id?: number;
+  name: string | null | undefined;
+  api_key: string | undefined;
+  api_key_changed: boolean;
+  api_secret?: string;
+  api_secret_changed?: boolean;
+  api_base: string | undefined;
+  model_configurations: ModelConfiguration[];
+}
+
+/**
+ * The endpoints a provider save tests and saves through, when they are not
+ * the provider endpoints chat and voice rows use (e.g. a decision row's).
+ */
+export interface ProviderRequests {
+  /** Tests the connection with one model. */
+  test: (
+    connection: ProviderConnectionRequest,
+    model: string,
+    fallbackErrorMessage: string
+  ) => Promise<TestApiKeyResult>;
+  /** Saves the provider. */
+  save: (connection: ProviderConnectionRequest) => Promise<Response>;
+}
+
+const DECISION_PROVIDER_URL = "/api/admin/llm/decision-provider";
+
+/** The connection fields the decision provider API takes. */
+function decisionConnection(connection: ProviderConnectionRequest) {
+  return {
+    id: connection.id,
+    provider: connection.provider,
+    name: connection.name,
+    api_key: connection.api_key,
+    api_key_changed: connection.api_key_changed,
+    api_secret: connection.api_secret,
+    api_secret_changed: connection.api_secret_changed,
+    api_base: connection.api_base,
+  };
+}
+
+/**
+ * A decision row saves through the decision provider API, which takes the
+ * selected models' names and their admin names instead of the model list.
+ */
+export const decisionProviderRequests: ProviderRequests = {
+  test: (connection, model, fallbackErrorMessage) =>
+    submitLlmTestRequest(
+      { ...decisionConnection(connection), model },
+      fallbackErrorMessage,
+      `${DECISION_PROVIDER_URL}/test`
+    ),
+  save: (connection) => {
+    const selected = connection.model_configurations.filter(
+      (model) => model.is_visible
+    );
+    return fetch(DECISION_PROVIDER_URL, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...decisionConnection(connection),
+        selected_model_names: selected.map((model) => model.name),
+        custom_display_names: Object.fromEntries(
+          selected.map((model) => [
+            model.name,
+            model.custom_display_name ?? null,
+          ])
+        ),
+      }),
+    });
+  },
+};
+
 export interface SubmitProviderParams<
   T extends BaseLLMFormValues = BaseLLMFormValues,
 > {
@@ -132,6 +214,9 @@ export interface SubmitProviderParams<
   onSuccess?: () => void | Promise<void>;
   /** Analytics source for tracking. @default LLMProviderConfiguredSource.ADMIN_PAGE */
   analyticsSource?: LLMProviderConfiguredSource;
+  /** Other endpoints to test and save through. @default the provider
+   *  endpoints. */
+  requests?: ProviderRequests;
 }
 
 export async function submitProvider<T extends BaseLLMFormValues>({
@@ -147,6 +232,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   onClose,
   onSuccess,
   analyticsSource = LLMProviderConfiguredSource.ADMIN_PAGE,
+  requests,
 }: SubmitProviderParams<T>): Promise<void> {
   setSubmitting(true);
 
@@ -210,6 +296,19 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     }),
     custom_config_changed: customConfigChanged,
   };
+  const connection: ProviderConnectionRequest = {
+    provider: providerName,
+    id: existingLlmProvider?.id,
+    name: nameForRequest,
+    api_key: apiKeyForRequest,
+    api_key_changed: apiKeyForRequest !== undefined,
+    ...(api_secret !== undefined && {
+      api_secret: apiSecretForRequest,
+      api_secret_changed: apiSecretForRequest !== undefined,
+    }),
+    api_base: normalizedApiBase,
+    model_configurations: values.model_configurations,
+  };
 
   // Skip test on updates where api_key is absent (credentials not changing)
   // A provider kept only for image models has no chat model to test with.
@@ -222,15 +321,21 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   ) {
     setStatus({ isTesting: true });
 
-    const testResult = await submitLlmTestRequest(
-      {
-        provider: providerName,
-        ...finalValues,
-        model: testModelName,
-        id: existingLlmProvider?.id,
-      },
-      t("toasts.testProviderFailed")
-    );
+    const testResult = requests
+      ? await requests.test(
+          connection,
+          testModelName,
+          t("toasts.testProviderFailed")
+        )
+      : await submitLlmTestRequest(
+          {
+            provider: providerName,
+            ...finalValues,
+            model: testModelName,
+            id: existingLlmProvider?.id,
+          },
+          t("toasts.testProviderFailed")
+        );
     setStatus({ isTesting: false });
 
     if (!testResult.ok) {
@@ -246,26 +351,28 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   // The backend makes it the chat default only if it can serve chat.
   const chatDefaultCandidate =
     shouldMarkAsDefault && testModelName !== "" ? testModelName : undefined;
-  const response = await fetch(
-    `${SWR_KEYS.adminLlmProviders}${
-      existingLlmProvider ? "" : "?is_creation=true"
-    }`,
-    {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        provider: providerName,
-        ...finalValues,
-        id: existingLlmProvider?.id,
-        default_changes: defaultChanges ?? {},
-        chat_default_candidate: chatDefaultCandidate,
-        image_models: imageModelsRequest(imageModelChanges),
-      }),
-    }
-  );
+  const response = requests
+    ? await requests.save(connection)
+    : await fetch(
+        `${SWR_KEYS.adminLlmProviders}${
+          existingLlmProvider ? "" : "?is_creation=true"
+        }`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: providerName,
+            ...finalValues,
+            id: existingLlmProvider?.id,
+            default_changes: defaultChanges ?? {},
+            chat_default_candidate: chatDefaultCandidate,
+            image_models: imageModelsRequest(imageModelChanges),
+          }),
+        }
+      );
 
   if (!response.ok) {
-    const errorMsg = (await response.json()).detail;
+    const errorMsg = (await response.json().catch(() => ({}))).detail;
     const fullErrorMsg = existingLlmProvider
       ? t("toasts.providerUpdateFailed", { message: errorMsg })
       : t("toasts.providerEnableFailed", { message: errorMsg });

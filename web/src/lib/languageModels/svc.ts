@@ -229,6 +229,7 @@ export const fetchBedrockModels = async (
         aws_external_id: params.aws_external_id,
         provider_id: params.provider_id,
       }),
+      signal: params.signal,
     });
 
     if (!response.ok) {
@@ -370,6 +371,7 @@ export const fetchOpenRouterModels = async (
         api_key: apiKey,
         provider_id: params.provider_id,
       }),
+      signal: params.signal,
     });
 
     if (!response.ok) {
@@ -674,6 +676,7 @@ export const fetchModels = async (
         aws_role_name: customConfig.AWS_ROLE_NAME,
         aws_external_id: customConfig.AWS_EXTERNAL_ID,
         provider_id: formValues.id,
+        signal,
       });
     case LLMProviderName.OLLAMA_CHAT:
       return fetchOllamaModels({
@@ -694,6 +697,7 @@ export const fetchModels = async (
         api_base: formValues.api_base,
         api_key: formValues.api_key,
         provider_id: formValues.id,
+        signal,
       });
     case LLMProviderName.LITELLM_PROXY:
       return fetchLiteLLMProxyModels({

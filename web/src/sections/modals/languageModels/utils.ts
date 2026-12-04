@@ -29,8 +29,10 @@ function isVoiceModel(model: ModelConfiguration): boolean {
 
 /**
  * The models a provider row of `purpose` lists: a voice row its speech models,
- * a decision row its decision models, a chat row the rest. A chat row's
- * models carry no decision capability, so their decision flag is cleared.
+ * a decision row its decision models, a chat row the rest. A row's models
+ * carry only its section's capabilities: a chat row's lose the decision flag,
+ * and a decision row's serve only decisions. Decision models are opt-in, so
+ * none comes selected.
  */
 export function modelsForPurpose<T extends ModelConfiguration>(
   models: T[],
@@ -40,7 +42,14 @@ export function modelsForPurpose<T extends ModelConfiguration>(
     case "voice":
       return models.filter(isVoiceModel);
     case "decision":
-      return models.filter((model) => model.supports_decisions === true);
+      return models
+        .filter((model) => model.supports_decisions === true)
+        .map((model) => ({
+          ...model,
+          is_visible: false,
+          supports_chat: false,
+          supports_image_input: false,
+        }));
     case "chat":
       return models
         .filter(
@@ -72,10 +81,23 @@ function buildModelConfigurations(
 
   const modelMap = new Map<string, ModelConfiguration>();
   wellKnownModels.forEach((m) => modelMap.set(m.name, m));
-  existingModels.forEach((m) => modelMap.set(m.name, m));
+  // A decision row's saved model without the decision flag (from a shared
+  // chat connection) leaves the catalog's decision model in place.
+  existingModels
+    .filter((m) => purpose !== "decision" || m.supports_decisions)
+    .forEach((m) => modelMap.set(m.name, m));
+  // A decision row stores only its selected models, so its saved ones are
+  // the selected ones.
+  const savedDecisionModels = new Set(
+    existingModels.filter((m) => m.supports_decisions).map((m) => m.name)
+  );
 
-  return modelsForPurpose(Array.from(modelMap.values()), purpose).map(
-    clampModelSettings
+  return modelsForPurpose(Array.from(modelMap.values()), purpose).map((m) =>
+    clampModelSettings(
+      purpose === "decision" && savedDecisionModels.has(m.name)
+        ? { ...m, is_visible: true }
+        : m
+    )
   );
 }
 
@@ -253,7 +275,7 @@ export function clampModelSettings<
  * from a functional `setValues` so a fetch that lands late cannot revert edits
  * made while it was in flight.
  *
- * - Decision-only and voice models are dropped: the form is a chat row's.
+ * - Models of other sections are dropped (`modelsForPurpose`).
  * - If the form has no models yet (first fetch / onboarding), the fetched
  *   list is used with only settings clamped, so each provider's own default
  *   `is_visible` applies.
@@ -263,13 +285,14 @@ export function clampModelSettings<
  */
 export function mergeFetchedModelConfigurations(
   fetched: ModelConfiguration[],
-  existing: ModelConfiguration[]
+  existing: ModelConfiguration[],
+  purpose: LLMProviderPurpose = "chat"
 ): ModelConfiguration[] {
-  // Discovery also lists decision models; a chat form keeps its own.
-  const chatModels = modelsForPurpose(fetched, "chat");
-  if (existing.length === 0) return chatModels.map(clampModelSettings);
+  // Discovery lists the models of every section; a form keeps its own.
+  const sectionModels = modelsForPurpose(fetched, purpose);
+  if (existing.length === 0) return sectionModels.map(clampModelSettings);
   const priorByName = new Map(existing.map((m) => [m.name, m]));
-  return chatModels.map((model) => {
+  return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
     if (!prior) return clampModelSettings({ ...model, is_visible: false });
     // Unsaved edits live only in form state, so a refetch has to carry them.
@@ -287,12 +310,13 @@ export function mergeFetchedModelConfigurations(
 /** Functional `setValues` updater applying {@link mergeFetchedModelConfigurations}. */
 export function withFetchedModels<
   T extends { model_configurations: ModelConfiguration[] },
->(fetched: ModelConfiguration[]) {
+>(fetched: ModelConfiguration[], purpose: LLMProviderPurpose = "chat") {
   return (prev: T): T => ({
     ...prev,
     model_configurations: mergeFetchedModelConfigurations(
       fetched,
-      prev.model_configurations
+      prev.model_configurations,
+      purpose
     ),
   });
 }

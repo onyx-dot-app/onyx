@@ -16,6 +16,7 @@ import { Hoverable, Interactive } from "@opal/core";
 import { SvgFilter } from "@opal/icons";
 import { ContentAction, InputHorizontal, Section } from "@opal/layouts";
 import {
+  CAPABILITY_ORDER,
   CapabilityTags,
   type Capability,
 } from "@/lib/languageModels/capabilities";
@@ -112,16 +113,6 @@ export function ModelsCard({
 // ---------------------------------------------------------------------------
 // useModelCapabilityFilter
 // ---------------------------------------------------------------------------
-
-// The order the filter lists capabilities in, as the row tags read.
-const CAPABILITY_ORDER: readonly Capability[] = [
-  "chat",
-  "vision",
-  "image",
-  "decision",
-  "stt",
-  "tts",
-];
 
 export interface ModelCapabilityFilter {
   /** Whether a row with these capabilities passes the filter. */

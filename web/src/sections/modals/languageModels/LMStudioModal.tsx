@@ -13,7 +13,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues as BaseLLMModalValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -52,21 +51,26 @@ function LMStudioModalInternals({
     t("lmStudio.apiBaseField.description")
   );
 
-  const isFetchDisabled = !formikProps.values.api_base;
+  // The API key is optional.
+  const canFetch = !!formikProps.values.api_base;
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const apiKey = formikProps.values.custom_config?.LM_STUDIO_API_KEY;
     const initialApiKey = existingLlmProvider?.custom_config?.LM_STUDIO_API_KEY;
-    const data = await fetchModels(LLMProviderName.LM_STUDIO, {
-      api_base: formikProps.values.api_base,
-      custom_config: apiKey ? { LM_STUDIO_API_KEY: apiKey } : {},
-      api_key_changed: apiKey !== initialApiKey,
-      id: existingLlmProvider?.id ?? undefined,
-    });
+    const data = await fetchModels(
+      LLMProviderName.LM_STUDIO,
+      {
+        api_base: formikProps.values.api_base,
+        custom_config: apiKey ? { LM_STUDIO_API_KEY: apiKey } : {},
+        api_key_changed: apiKey !== initialApiKey,
+        id: existingLlmProvider?.id ?? undefined,
+      },
+      signal
+    );
     if (data.error) {
       throw new Error(data.error);
     }
-    formikProps.setValues(withFetchedModels(data.models));
+    return data.models;
   };
 
   return (
@@ -92,7 +96,7 @@ function LMStudioModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
       {!isOnboarding && (

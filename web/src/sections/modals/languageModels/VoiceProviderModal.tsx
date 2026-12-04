@@ -22,8 +22,8 @@ import {
   APISecretField,
   DefaultVoiceField,
   SpokenLanguageField,
+  SpeechTargetUriField,
   SpokenLanguagesField,
-  TargetUriField,
   toVoiceRequestValues,
   voiceInitialValues,
   voiceValidationShape,
@@ -62,6 +62,8 @@ export default function VoiceProviderModal({
   const isZoom = providerName === LLMProviderName.ZOOM_AI;
   const onClose = () => onOpenChange?.(false);
 
+  // A voice row shows no access fields. Its stored access goes back as it
+  // was, since the save writes access with the rest of the row.
   const initialValues = {
     ...useInitialValues(false, providerName, existingLlmProvider, "voice"),
     // Voice providers never follow the chat catalog.
@@ -71,7 +73,7 @@ export default function VoiceProviderModal({
 
   const validationSchema = buildValidationSchema(t, false, {
     apiKey: true,
-    extra: voiceValidationShape(tVoice, providerName, !!existingLlmProvider),
+    extra: voiceValidationShape(tVoice, t, providerName, !!existingLlmProvider),
   });
 
   return (
@@ -81,8 +83,7 @@ export default function VoiceProviderModal({
       onClose={onClose}
       initialValues={initialValues}
       validationSchema={validationSchema}
-      productName={entry.voiceProductName}
-      withImageModels={false}
+      purpose="voice"
       onSubmit={async (values, { setSubmitting, setStatus }) => {
         const toRequest = (formValues: typeof values) => ({
           ...toVoiceRequestValues(
@@ -113,7 +114,9 @@ export default function VoiceProviderModal({
         });
       }}
     >
-      {providerName === LLMProviderName.AZURE_SPEECH && <TargetUriField />}
+      {providerName === LLMProviderName.AZURE_SPEECH && (
+        <SpeechTargetUriField />
+      )}
       <APIKeyField providerName={entry.companyName} />
       {isZoom && voiceEntry && (
         <APISecretField entry={voiceEntry} companyName={entry.companyName} />
@@ -142,7 +145,6 @@ export default function VoiceProviderModal({
           providerName={providerName}
           entry={voiceEntry}
           companyName={entry.companyName}
-          withDivider={!voiceEntry.sttLanguages}
         />
       )}
     </ModalWrapper>
