@@ -6596,8 +6596,8 @@
           }
         },
         "target": {
-          "title": "Router-Modell",
-          "description": "Übernimmt das Modell-Routing für den Auto-Modus.",
+          "title": "Auto-Router-Modell",
+          "description": "Fügt der Modellauswahl eine Auto-Option hinzu, die für jede Nachricht das passendste Modell wählt.",
           "error": "Router-Modelle konnten nicht geladen werden.",
           "retry": "Erneut versuchen",
           "missing": "Wählen Sie ein Router-Modell, damit Nutzer den automatischen Routing-Modus verwenden können."
@@ -13064,7 +13064,7 @@
         "tooltip": "Das Ändern dieser Einstellung wird für dieses Modell nicht unterstützt."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Auto-Modell",
         "description": "Wählt für jede Nachricht das beste Modell"
       }
     },

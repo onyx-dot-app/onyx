@@ -6596,8 +6596,8 @@
           }
         },
         "target": {
-          "title": "Modelo de roteamento",
-          "description": "Gerencia o roteamento de modelos para o modo Auto.",
+          "title": "Modelo de roteamento automático",
+          "description": "Adiciona uma opção Auto ao seletor de modelos que escolhe o modelo mais adequado para cada mensagem.",
           "error": "Falha ao carregar os modelos de roteamento.",
           "retry": "Tentar novamente",
           "missing": "Escolha um modelo roteador para que os usuários possam usar o modo de roteamento automático."
@@ -13064,7 +13064,7 @@
         "tooltip": "Modificar esta configuração não é compatível com este modelo."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Modelo automático",
         "description": "Escolhe o melhor modelo para cada mensagem"
       }
     },
