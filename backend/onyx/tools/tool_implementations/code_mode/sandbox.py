@@ -788,6 +788,9 @@ class _Run:
         self.host_results: dict[int, ExternalSettledResult] = {}
         # The global names of the host functions, such as `store`.
         self.host_names = frozenset(functions) | frozenset(async_functions)
+        # Host names that no tool function has: `tools.<name>` of one is a
+        # call that says how to call the global.
+        self.misplaced_host_names = self.host_names - self.function_names
         # Every function a program can call, as the type checker names it; it
         # stops calls to these with wrong arguments.
         self.checked_names = self.host_names | frozenset(
@@ -907,6 +910,13 @@ class _Run:
         # A call of a `tools` function arrives as `tools.<name>`, and a call of
         # an undefined name as that name.
         prefix, _, name = name.rpartition(".")
+        if prefix == TOOLS_NAMESPACE and name in self.misplaced_host_names:
+            return ExternalException(
+                exception=AttributeError(
+                    f"module '{TOOLS_NAMESPACE}' has no attribute '{name}'; "
+                    f"call it without `{TOOLS_NAMESPACE}.`, as {name}(...)"
+                )
+            )
         if prefix != TOOLS_NAMESPACE or name not in self.function_names:
             hint = (
                 f"; call the tool function as {TOOLS_NAMESPACE}.{name}(...)"
@@ -1383,7 +1393,10 @@ def _offered(
 def _tools_module(run: _Run) -> ExternalModule:
     """The `tools` module: the tool functions of the program."""
     return ExternalModule(
-        {name: _function_reference(name) for name in run.function_names}
+        {
+            name: _function_reference(name)
+            for name in run.function_names | run.misplaced_host_names
+        }
     )
 
 

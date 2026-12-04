@@ -263,6 +263,28 @@ def test_a_tool_function_is_not_a_global(code: str, hint: str) -> None:
     assert recorder.calls == []
 
 
+@pytest.mark.parametrize(
+    ("code", "name"),
+    [
+        ("await tools.lookup('x')\n", "lookup"),
+        ("tools.store('key', 1)\n", "store"),
+    ],
+)
+def test_a_global_called_through_tools_says_how_to_call_it(
+    code: str, name: str
+) -> None:
+    recorder = Recorder()
+    result = run(code, recorder)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert (
+        f"AttributeError: module 'tools' has no attribute '{name}'; "
+        f"call it without `tools.`, as {name}(...)\n"
+    ) in f"{result.error}\n"
+    assert recorder.calls == []
+    assert result.store_writes == {}
+
+
 def test_other_imports_still_fail() -> None:
     result = run("import requests")
     assert result.status == "failed"
