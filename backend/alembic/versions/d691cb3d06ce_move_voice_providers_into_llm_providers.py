@@ -24,6 +24,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import Connection
+from pydantic import BaseModel
 
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
@@ -40,8 +41,28 @@ VOICE_TO_LLM_PROVIDER_TYPE = {
     "elevenlabs": "elevenlabs",
     "zoom": "zoom_ai",
 }
-ZOOM_STT_MODEL = "scribe-live"
 DEFAULT_VOICE_KEY = "default_voice"
+# The model each legacy client used when its row named none, as
+# (STT, TTS). A connection that worked with no model name keeps working.
+LEGACY_FALLBACK_MODELS: dict[str, tuple[str | None, str | None]] = {
+    "openai": ("whisper-1", "tts-1"),
+    "azure": ("azure-speech-stt", "azure-speech-tts"),
+    "elevenlabs": ("scribe_v1", "eleven_multilingual_v2"),
+    "zoom": ("scribe-live", None),
+}
+
+
+class _VoiceRow(BaseModel):
+    """A voice_provider row as this revision reads it."""
+
+    id: int
+    provider_type: str | None
+    custom_config: dict[str, Any] | None
+    stt_model: str | None
+    tts_model: str | None
+    default_voice: str | None
+    is_default_stt: bool
+    is_default_tts: bool
 
 
 def _add_columns() -> None:
@@ -54,7 +75,7 @@ def _drop_columns() -> None:
     op.drop_column("llm_provider", "api_secret")
 
 
-def _voice_config(row: Any) -> str | None:
+def _voice_config(row: _VoiceRow) -> str | None:
     config: dict[str, Any] = dict(row.custom_config or {})
     if row.default_voice:
         config[DEFAULT_VOICE_KEY] = row.default_voice
@@ -109,13 +130,16 @@ def _set_role(bind: Connection, role: str, model_id: int) -> None:
 
 
 def _move_voice_providers(bind: Connection) -> None:
-    rows = bind.execute(
-        sa.text(
-            "SELECT id, provider_type, custom_config, stt_model, tts_model, "
-            "default_voice, is_default_stt, is_default_tts "
-            "FROM voice_provider ORDER BY id"
+    rows = [
+        _VoiceRow.model_validate(dict(result._mapping))
+        for result in bind.execute(
+            sa.text(
+                "SELECT id, provider_type, custom_config, stt_model, tts_model, "
+                "default_voice, is_default_stt, is_default_tts "
+                "FROM voice_provider ORDER BY id"
+            )
         )
-    ).all()
+    ]
     for row in rows:
         voice_type = (row.provider_type or "").strip().lower()
         llm_type = VOICE_TO_LLM_PROVIDER_TYPE.get(voice_type)
@@ -159,13 +183,15 @@ def _move_voice_providers(bind: Connection) -> None:
                 {**params, "llm_type": llm_type},
             ).scalar_one()
 
-        stt_model = row.stt_model or (ZOOM_STT_MODEL if voice_type == "zoom" else None)
+        fallback_stt, fallback_tts = LEGACY_FALLBACK_MODELS[voice_type]
+        stt_model = row.stt_model or fallback_stt
         if stt_model:
             stt_model_id = _ensure_voice_model(bind, provider_id, stt_model, "STT")
             if row.is_default_stt:
                 _set_role(bind, "STT", stt_model_id)
-        if row.tts_model:
-            tts_model_id = _ensure_voice_model(bind, provider_id, row.tts_model, "TTS")
+        tts_model = row.tts_model or fallback_tts
+        if tts_model:
+            tts_model_id = _ensure_voice_model(bind, provider_id, tts_model, "TTS")
             if row.is_default_tts:
                 _set_role(bind, "TTS", tts_model_id)
 
