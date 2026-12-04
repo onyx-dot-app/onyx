@@ -94,6 +94,7 @@ let currentProviders = providers;
 
 const typesafeProvider: LLMProviderView = {
   ...makeProvider({ id: 22, provider: "typesafe", model_configurations: [] }),
+  purpose: "decision",
   api_key: null,
   api_base: null,
   api_version: null,
@@ -166,7 +167,10 @@ describe("AIProvidersPage", () => {
     currentProviders = [typesafeProvider];
     const user = setupUser();
     render(<AIProvidersPage />);
-    await user.click(await screen.findByLabelText("Add OpenAI GPT"));
+    // The chat card comes first; the Decisions group has an OpenAI card too.
+    const [chatCard] = await screen.findAllByLabelText("Add OpenAI GPT");
+    if (!chatCard) throw new Error("Missing the OpenAI chat card");
+    await user.click(chatCard);
     expect(screen.getByTestId("chat-provider-setup")).toHaveAttribute(
       "data-default",
       "true"

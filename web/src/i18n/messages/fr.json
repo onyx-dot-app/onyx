@@ -323,7 +323,6 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "Gérer les paramètres de discussion dans Modèles par défaut",
       "decisionModel": {
         "openAiDecisionsModelName": "Décisions OpenAI (GPT-6 Luna)"
       },
@@ -331,9 +330,6 @@
         "title": "Fournisseurs de décision",
         "description": "Connectez un fournisseur ou gérez ses modèles de décision.",
         "connect": "Connecter"
-      },
-      "zoom": {
-        "description": "Utilisez une connexion pour Zoom Scribe et Zoom AI Decisions. Les modifications s’appliquent aux deux."
       }
     },
     "addConnector": {
@@ -6369,6 +6365,9 @@
           "field": {
             "description": "Sélectionnez les modèles autorisés dans toute l'application.",
             "title": "Modèles"
+          },
+          "filter": {
+            "label": "Filtrer par capacité"
           },
           "search": {
             "empty": "Aucun modèle ne correspond à votre recherche.",

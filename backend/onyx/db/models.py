@@ -119,6 +119,7 @@ from onyx.db.enums import (
     IntegrationOAuthProviderMode,
     InterfaceFont,
     LLMModelFlowType,
+    LLMProviderPurpose,
     MarketplaceKind,
     MCPAuthenticationPerformer,
     MCPAuthenticationType,
@@ -4507,6 +4508,14 @@ class LLMProvider(Base):
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # Auto mode: models, visibility, and defaults are managed by GitHub config
     is_auto_mode: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The one AI Providers section this row serves; its models carry only that
+    # section's capabilities (see PURPOSE_FLOW_TYPES in onyx/db/llm.py).
+    purpose: Mapped[LLMProviderPurpose] = mapped_column(
+        Enum(LLMProviderPurpose, native_enum=False),
+        nullable=False,
+        default=LLMProviderPurpose.CHAT,
+        server_default=LLMProviderPurpose.CHAT.name,
+    )
     groups: Mapped[list["UserGroup"]] = relationship(
         "UserGroup",
         secondary="llm_provider__user_group",

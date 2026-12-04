@@ -87,10 +87,14 @@ import {
   useDefaultRoleBadges,
   type ModelRoleName,
 } from "@/lib/badges/components";
-import { useCapabilityBadge } from "@/lib/languageModels/capabilities";
+import {
+  useCapabilityBadge,
+  type Capability,
+} from "@/lib/languageModels/capabilities";
 import {
   ModelsCard,
   SelectableModelRow,
+  useModelCapabilityFilter,
 } from "@/lib/languageModels/components";
 import { ContentAction } from "@opal/layouts";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
@@ -103,6 +107,20 @@ const SLOW_SAVE_NOTICE_MS = 10_000;
 
 /** The provider type the open modal configures, e.g. "openai". */
 const ProviderNameContext = createContext("");
+// Whether the modal's Models list offers image models: only a chat row
+// holds them.
+const ImageModelsEnabledContext = createContext(true);
+
+/** The provider's image models, or none when the modal's row cannot hold
+ *  them. */
+function useModalImageModels(
+  llmProviderId: number | undefined,
+  providerName: string,
+  enabled: boolean
+): ImageGenerationProviderModel[] | undefined {
+  const models = useProviderImageModels(llmProviderId, providerName);
+  return enabled ? models : [];
+}
 
 // ─── DisplayNameField ────────────────────────────────────────────────────────
 
@@ -604,6 +622,17 @@ function buildModelDescription(
   return parts.length > 0 ? parts.join("  ·  ") : undefined;
 }
 
+/** The capabilities a model row's tags show, for the capability filter. */
+function modelRowCapabilities(model: ModelConfiguration): Capability[] {
+  return [
+    ...(model.supports_chat !== false ? ["chat" as const] : []),
+    ...(model.supports_image_input ? ["vision" as const] : []),
+    ...(model.supports_decisions ? ["decision" as const] : []),
+    ...(model.supports_stt ? ["stt" as const] : []),
+    ...(model.supports_tts ? ["tts" as const] : []),
+  ];
+}
+
 interface ModelRowProps {
   model: ModelConfiguration;
   /** The deployment roles this model holds, shown beside its title. */
@@ -740,7 +769,8 @@ function ImageModelRow({
 function useListedImageModels(): ImageGenerationProviderModel[] {
   const { values } = useFormikContext<BaseLLMFormValues>();
   const providerName = useContext(ProviderNameContext);
-  const models = useProviderImageModels(values.id, providerName) ?? [];
+  const enabled = useContext(ImageModelsEnabledContext);
+  const models = useModalImageModels(values.id, providerName, enabled) ?? [];
   return models.filter(
     (model) => model.is_recommended || model.image_provider_id !== null
   );
@@ -937,6 +967,12 @@ export function ModelSelectionField({
   const rolesOf = useModelRoles();
   const imageStaging = useImageModelStaging();
   const hasAnyModel = models.length > 0 || imageModels.length > 0;
+  // Image rows show only the image tag.
+  const capabilityFilter = useModelCapabilityFilter([
+    ...models.map(modelRowCapabilities),
+    ...imageModels.map((): Capability[] => ["image"]),
+  ]);
+  // Select All acts on every model, not only the rows the filter shows.
   const allSelected =
     hasAnyModel &&
     models.every((m) => m.is_visible) &&
@@ -973,6 +1009,7 @@ export function ModelSelectionField({
                 : t("models.selectAllButton.label")}
             </Button>
             {onRefetch && <RefetchButton onRefetch={onRefetch} />}
+            {capabilityFilter.button}
           </Section>
         }
       >
@@ -1007,11 +1044,15 @@ export function ModelSelectionField({
                 // Models added since the last re-sort, e.g. a custom model.
                 const known = new Set(order);
                 const added = models.filter((m) => !known.has(m.name));
-                const shownModels = [...ordered, ...added].filter((m) =>
-                  matchesModelQuery(query, m.name, resolveDisplayName(m))
+                const shownModels = [...ordered, ...added].filter(
+                  (m) =>
+                    matchesModelQuery(query, m.name, resolveDisplayName(m)) &&
+                    capabilityFilter.shows(modelRowCapabilities(m))
                 );
-                const shownImageModels = imageModels.filter((m) =>
-                  matchesModelQuery(query, m.name, m.display_name)
+                const shownImageModels = imageModels.filter(
+                  (m) =>
+                    matchesModelQuery(query, m.name, m.display_name) &&
+                    capabilityFilter.shows(["image"])
                 );
                 return (
                   <>
@@ -1118,6 +1159,11 @@ export interface ModalWrapperProps<
   onSubmit: FormikConfig<T>["onSubmit"];
   children: React.ReactNode;
   description?: string;
+  /** The product the title names, when the modal sets up another product of
+   *  the provider than its main one (e.g. OpenAI's Whisper & TTS). */
+  productName?: string;
+  /** Offer the provider's image models. Only a chat row holds them. */
+  withImageModels?: boolean;
 }
 export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   providerName,
@@ -1128,10 +1174,16 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   onSubmit,
   children,
   description,
+  productName,
+  withImageModels = true,
 }: ModalWrapperProps<T>) {
   const t = useTranslations("admin.languageModels");
   const currentDefaults = useCurrentDefaults();
-  const imageModels = useProviderImageModels(llmProvider?.id, providerName);
+  const imageModels = useModalImageModels(
+    llmProvider?.id,
+    providerName,
+    withImageModels
+  );
   const confirmModal = useCreateModal();
   // A save waiting for its defaults to be chosen, with what it touches.
   const [pending, setPending] = useState<{
@@ -1247,6 +1299,8 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
           onClose={onClose}
           modelConfigurations={initialValues.model_configurations}
           description={description}
+          productName={productName}
+          withImageModels={withImageModels}
           // Opened from inside the provider modal, the confirmation slides
           // in over it, and Cancel slides back to it.
           nested={
@@ -1315,6 +1369,8 @@ interface ModalWrapperInnerProps {
   modelConfigurations?: ModelConfiguration[];
   children: React.ReactNode;
   description?: string;
+  productName?: string;
+  withImageModels: boolean;
   /** A modal opened from this one, e.g. a confirmation; it stacks above. */
   nested?: React.ReactNode;
 }
@@ -1325,6 +1381,8 @@ function ModalWrapperInner({
   modelConfigurations,
   children,
   description: descriptionOverride,
+  productName: productNameOverride,
+  withImageModels,
   nested,
 }: ModalWrapperInnerProps) {
   const t = useTranslations("admin.languageModels.modals");
@@ -1337,7 +1395,11 @@ function ModalWrapperInner({
     setFieldValue,
     values,
   } = useFormikContext<BaseLLMFormValues>();
-  const imageModels = useProviderImageModels(llmProvider?.id, providerName);
+  const imageModels = useModalImageModels(
+    llmProvider?.id,
+    providerName,
+    withImageModels
+  );
   // A save needs at least one chat or image model checked, after the
   // staged image changes.
   const hasChatModel = values.model_configurations.some((m) => m.is_visible);
@@ -1393,8 +1455,9 @@ function ModalWrapperInner({
 
   const providerEntry = getProvider(providerName);
   const providerIcon = providerEntry.icon;
-  const { companyName: providerDisplayName, productName: providerProductName } =
+  const { companyName: providerDisplayName, productName: entryProductName } =
     useProviderNames()(providerEntry);
+  const providerProductName = productNameOverride ?? entryProductName;
 
   const title = llmProvider
     ? markdown(
@@ -1424,7 +1487,9 @@ function ModalWrapperInner({
           />
           <Modal.Body padding={2} gap={0}>
             <ProviderNameContext.Provider value={providerName}>
-              {children}
+              <ImageModelsEnabledContext.Provider value={withImageModels}>
+                {children}
+              </ImageModelsEnabledContext.Provider>
             </ProviderNameContext.Provider>
           </Modal.Body>
           <Modal.Footer>

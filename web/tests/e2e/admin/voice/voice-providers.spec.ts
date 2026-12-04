@@ -10,20 +10,15 @@ import {
   type RequestBody,
 } from "@tests/e2e/admin/voice/voiceMocks";
 
+// OpenAI's voice provider: a row apart from its chat provider.
 const OPENAI_PROVIDER: MockProvider = {
   id: 5,
-  name: "OpenAI",
+  name: "OpenAI (Voice)",
   provider: "openai",
+  purpose: "voice",
   api_key: "sk-***masked***",
   api_base: null,
   model_configurations: [
-    {
-      id: 51,
-      name: "gpt-6-sol",
-      display_name: "GPT-6 Sol",
-      is_visible: true,
-      supports_chat: true,
-    },
     {
       id: 52,
       name: "whisper-1",
@@ -106,6 +101,7 @@ test.describe("Voice providers", () => {
       provider: "elevenlabs",
       api_key: "el-raw-key",
       api_key_changed: true,
+      purpose: "voice",
       voice_config: { default_voice: "voice-a" },
     });
     expect(savedModels(saves[0])).toEqual(
@@ -119,7 +115,7 @@ test.describe("Voice providers", () => {
     );
   });
 
-  test("selects TTS-1 and TTS-1 HD on one OpenAI provider", async ({
+  test("selects TTS-1 and TTS-1 HD on the OpenAI voice provider", async ({
     page,
   }) => {
     await mockAdminProviders(page, [OPENAI_PROVIDER], {
@@ -137,16 +133,19 @@ test.describe("Voice providers", () => {
     const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
     // The provider card shows its voice defaults.
-    const card = voicePage.providerCard("OpenAI");
+    const card = voicePage.providerCard("OpenAI (Voice)");
     await expect(card).toContainText("Default STT");
     await expect(card).toContainText("Default TTS");
 
-    await voicePage.openEditModal("OpenAI");
+    // The voice row opens the voice modal: voice models only.
+    await voicePage.openEditModal("OpenAI (Voice)");
     await expect(voicePage.modelCheckbox("TTS-1")).toBeChecked();
+    await expect(voicePage.modal.getByText("GPT-6 Sol")).toHaveCount(0);
     await voicePage.modelCheckbox("TTS-1 HD").check();
     await voicePage.update();
 
     await expect.poll(() => saves.length).toBe(1);
+    expect(saves[0]).toMatchObject({ id: 5, purpose: "voice" });
     const models = savedModels(saves[0]);
     expect(models).toEqual(
       expect.arrayContaining([
@@ -155,6 +154,10 @@ test.describe("Voice providers", () => {
         expect.objectContaining({ name: "whisper-1", is_visible: true }),
       ])
     );
+    // A voice row holds no chat models.
+    expect(
+      models.every((model) => model.supports_stt || model.supports_tts)
+    ).toBe(true);
   });
 
   test("sets the voice defaults on Default Models", async ({ page }) => {

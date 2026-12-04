@@ -323,7 +323,6 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "在默认模型中管理聊天设置",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI 决策 (GPT-6 Luna)"
       },
@@ -331,9 +330,6 @@
         "title": "决策提供商",
         "description": "连接提供商或管理其决策模型。",
         "connect": "连接"
-      },
-      "zoom": {
-        "description": "Zoom Scribe 和 Zoom AI Decisions 共用一个连接。更改会同时应用于两者。"
       }
     },
     "addConnector": {
@@ -6369,6 +6365,9 @@
           "field": {
             "description": "选择可在整个应用中使用的模型。",
             "title": "模型"
+          },
+          "filter": {
+            "label": "按功能筛选"
           },
           "search": {
             "empty": "没有与搜索匹配的模型。",

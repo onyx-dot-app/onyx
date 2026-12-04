@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import has_global_permission, require_permission
 from onyx.auth.users import current_chat_accessible_user, scope_exempt
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import LLMModelFlowType, ModelRole, Permission
+from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole, Permission
 from onyx.db.llm import (
     ModelConfigurationWindow,
     apply_default_changes__no_commit,
@@ -1029,6 +1029,11 @@ def _resolve_decision_connection(
     )
     if request.id is not None and existing is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Decision provider not found")
+    if existing and existing.purpose != LLMProviderPurpose.DECISION:
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            "This provider is not a decision provider",
+        )
     if existing:
         if existing.provider != request.provider:
             raise OnyxError(
@@ -1202,9 +1207,11 @@ def _initial_auto_update_models(
     catalog = fetch_latest_models_for_provider(provider_name)
     if catalog is None:
         catalog = fetch_models_for_provider(provider_name)
+    # A chat provider holds no voice models.
     return [
         ModelConfigurationUpsertRequest(name=name, is_visible=name in recommended)
         for name in catalog + [name for name in recommended if name not in catalog]
+        if voice_catalog_model(provider_name, name) is None
     ]
 
 

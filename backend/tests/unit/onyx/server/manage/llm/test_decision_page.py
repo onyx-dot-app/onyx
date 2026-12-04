@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
+from onyx.db.enums import LLMProviderPurpose
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.llm import api
 from onyx.server.manage.llm.models import DecisionProviderUpsertRequest
@@ -68,6 +69,7 @@ def test_decision_request_rejects_chat_settings() -> None:
 def test_decision_update_rejects_redirect_with_stored_credentials() -> None:
     stored = SimpleNamespace(
         provider="openai",
+        purpose=LLMProviderPurpose.DECISION,
         api_secret=None,
         api_base=None,
         api_version=None,
@@ -94,6 +96,7 @@ def test_decision_update_rejects_redirect_with_stored_credentials() -> None:
 def test_decision_update_preserves_omitted_connection_fields() -> None:
     stored = SimpleNamespace(
         provider="openai",
+        purpose=LLMProviderPurpose.DECISION,
         api_secret=None,
         api_base="https://gateway.example/v1",
         api_version="v1",
@@ -110,3 +113,26 @@ def test_decision_update_preserves_omitted_connection_fields() -> None:
     assert request.api_base == "https://gateway.example/v1"
     assert request.api_version == "v1"
     assert request.custom_config == {"header": "saved"}
+
+
+def test_decision_update_rejects_a_chat_provider() -> None:
+    stored = SimpleNamespace(
+        provider="openai",
+        purpose=LLMProviderPurpose.CHAT,
+        api_secret=None,
+        api_base=None,
+        api_version=None,
+        custom_config=None,
+        api_key=MagicMock(),
+    )
+    request = DecisionProviderUpsertRequest(
+        id=7, provider="openai", selected_model_names=["gpt-6-luna"]
+    )
+    with (
+        patch.object(api, "fetch_existing_llm_provider_by_id", return_value=stored),
+        patch.object(api, "upsert_decision_provider") as save,
+    ):
+        with pytest.raises(OnyxError, match="not a decision provider"):
+            api.put_decision_provider(request, MagicMock(), MagicMock())
+    stored.api_key.get_value.assert_not_called()
+    save.assert_not_called()

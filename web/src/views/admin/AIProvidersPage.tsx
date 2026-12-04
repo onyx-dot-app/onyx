@@ -29,14 +29,22 @@ import { SettingsLayouts } from "@opal/layouts";
 import { useSearchableGrid } from "@opal/hooks";
 import { GridSearchInput, NoResults } from "@/lib/common/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { getProvider } from "@/lib/languageModels/utils";
+import {
+  getProvider,
+  getProviderModal,
+  providerPurpose,
+} from "@/lib/languageModels/utils";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { deleteLlmProvider, updateDefaults } from "@/lib/languageModels/svc";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { useCreateModal } from "@opal/components";
-import { LLMProviderName, LLMProviderView } from "@/lib/languageModels/types";
+import {
+  LLMProviderName,
+  type LLMProviderPurpose,
+  type LLMProviderView,
+} from "@/lib/languageModels/types";
 import { markdown } from "@opal/utils";
 import { usePHFeatureFlag, PHFeatureFlag } from "@/lib/analytics/hooks";
 import {
@@ -68,8 +76,9 @@ interface ProviderGroup {
   providerNames: string[];
   // Append the custom-provider card to this group.
   includeCustom?: boolean;
-  // The Voice group: cards show the provider's voice product name.
-  voice?: boolean;
+  // The section a card of this group connects; it picks the modal. Voice
+  // cards show the provider's voice product name.
+  purpose: LLMProviderPurpose;
 }
 
 // ============================================================================
@@ -180,11 +189,16 @@ function ExistingProviderCard({
     }
   };
 
+  const purpose = providerPurpose(provider);
   const providerEntry = getProvider(provider.provider, provider);
-  const { icon, Modal } = providerEntry;
+  const { icon } = providerEntry;
+  const Modal = getProviderModal(provider.provider, purpose, provider);
   const providerNames = useProviderNames()(providerEntry);
   const { companyName } = providerNames;
-  const displayName = provider.name || providerNames.productName;
+  const displayName =
+    provider.name ||
+    (purpose === "voice" ? providerEntry.voiceProductName : undefined) ||
+    providerNames.productName;
 
   return (
     <>
@@ -311,23 +325,26 @@ function ExistingProviderCard({
 interface NewProviderCardProps {
   providerName: string;
   isFirstProvider: boolean;
-  /** In the Voice group: the card shows the voice product name. */
-  voice?: boolean;
+  /** The section the card connects. A voice card shows the voice product
+   *  name. */
+  purpose: LLMProviderPurpose;
 }
 
 function NewProviderCard({
   providerName,
   isFirstProvider,
-  voice,
+  purpose,
 }: NewProviderCardProps) {
   const t = useTranslations("admin.languageModels");
   const providerModal = useCreateModal();
   const setIsOpen = providerModal.toggle;
   const providerEntry = getProvider(providerName);
-  const { icon, Modal } = providerEntry;
+  const { icon } = providerEntry;
+  const Modal = getProviderModal(providerName, purpose);
   const names = useProviderNames()(providerEntry);
   const productName =
-    (voice ? providerEntry.voiceProductName : undefined) ?? names.productName;
+    (purpose === "voice" ? providerEntry.voiceProductName : undefined) ??
+    names.productName;
   const { companyName } = names;
 
   return (
@@ -467,6 +484,7 @@ export default function AIProvidersPage() {
           appName: settings.appName,
         }),
         emphasis: true,
+        purpose: "chat",
         providerNames: [
           LLMProviderName.OPENAI,
           LLMProviderName.ANTHROPIC,
@@ -478,6 +496,7 @@ export default function AIProvidersPage() {
       {
         id: "gateways",
         title: t("groups.gateways.title"),
+        purpose: "chat",
         providerNames: [
           LLMProviderName.OPENROUTER,
           LLMProviderName.LITELLM_PROXY,
@@ -491,6 +510,7 @@ export default function AIProvidersPage() {
       {
         id: "selfHosted",
         title: t("groups.selfHosted.title"),
+        purpose: "chat",
         providerNames: [
           LLMProviderName.OLLAMA_CHAT,
           LLMProviderName.LM_STUDIO,
@@ -501,7 +521,14 @@ export default function AIProvidersPage() {
       {
         id: "decisions",
         title: t("groups.decisions.title"),
-        providerNames: [LLMProviderName.TYPESAFE, LLMProviderName.ZOOM_AI],
+        purpose: "decision",
+        providerNames: [
+          LLMProviderName.OPENAI,
+          LLMProviderName.OPENROUTER,
+          LLMProviderName.VERCEL_AI_GATEWAY,
+          LLMProviderName.TYPESAFE,
+          LLMProviderName.ZOOM_AI,
+        ],
       },
       {
         id: "voice",
@@ -512,7 +539,7 @@ export default function AIProvidersPage() {
           LLMProviderName.ELEVENLABS,
           LLMProviderName.ZOOM_AI,
         ],
-        voice: true,
+        purpose: "voice",
       },
     ],
     [t, settings.appName]
@@ -531,22 +558,23 @@ export default function AIProvidersPage() {
   // under.
   function matchesQuery(
     providerName: string,
-    savedName?: string | null,
-    voice?: boolean
+    savedName: string | null,
+    purpose: LLMProviderPurpose
   ): boolean {
     if (query === "") return true;
     const entry = getProvider(providerName);
     const { productName, companyName } = getProviderNames(entry);
     return [
-      voice ? (entry.voiceProductName ?? productName) : productName,
+      purpose === "voice"
+        ? (entry.voiceProductName ?? productName)
+        : productName,
       companyName,
       savedName ?? "",
     ].some((name) => name.toLowerCase().includes(query));
   }
 
   function isChatProvider(provider: LLMProviderView): boolean {
-    const entry = getProvider(provider.provider);
-    return !entry.decisionOnly && !entry.voiceOnly;
+    return providerPurpose(provider) === "chat";
   }
   const chatProviderCount = (existingLlmProviders ?? []).filter(
     isChatProvider
@@ -581,15 +609,16 @@ export default function AIProvidersPage() {
   });
 
   const visibleProviders = sortedProviders.filter((provider) =>
-    matchesQuery(provider.provider, provider.name)
+    matchesQuery(provider.provider, provider.name, providerPurpose(provider))
   );
   const visibleGroups = providerGroups
     .map((group) => ({
       ...group,
       providerNames: group.providerNames.filter((name) =>
-        matchesQuery(name, null, group.voice)
+        matchesQuery(name, null, group.purpose)
       ),
-      includeCustom: group.includeCustom && matchesQuery("custom"),
+      includeCustom:
+        group.includeCustom && matchesQuery("custom", null, "chat"),
     }))
     .filter((group) => group.providerNames.length > 0 || group.includeCustom);
   const hasNoProviders = sortedProviders.length === 0;
@@ -698,9 +727,9 @@ export default function AIProvidersPage() {
                           providerName={name}
                           // Only a chat provider can become the chat default.
                           isFirstProvider={
-                            isFirstProvider && !getProvider(name).voiceOnly
+                            isFirstProvider && group.purpose === "chat"
                           }
-                          voice={group.voice}
+                          purpose={group.purpose}
                         />
                       ))}
                       {group.includeCustom && (

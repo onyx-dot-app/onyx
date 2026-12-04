@@ -1,10 +1,22 @@
 "use client";
 
-import { useRef } from "react";
-import { Card, InputCheckbox, type BadgeProps } from "@opal/components";
+import { useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import {
+  Button,
+  Card,
+  Dropdown,
+  InputCheckbox,
+  type BadgeProps,
+  type DropdownItem,
+} from "@opal/components";
 import { Hoverable, Interactive } from "@opal/core";
+import { SvgFilter } from "@opal/icons";
 import { ContentAction, InputHorizontal, Section } from "@opal/layouts";
-import { CapabilityTags } from "@/lib/languageModels/capabilities";
+import {
+  CapabilityTags,
+  type Capability,
+} from "@/lib/languageModels/capabilities";
 
 // The Models section of a provider's setup/edit modal, shared by the LLM and
 // voice providers: a tinted card with a header, and a selectable row per model.
@@ -39,6 +51,93 @@ export function ModelsCard({
       </Section>
     </Card>
   );
+}
+
+// ---------------------------------------------------------------------------
+// useModelCapabilityFilter
+// ---------------------------------------------------------------------------
+
+// The order the filter lists capabilities in, as the row tags read.
+const CAPABILITY_ORDER: readonly Capability[] = [
+  "chat",
+  "vision",
+  "image",
+  "decision",
+  "stt",
+  "tts",
+];
+
+export interface ModelCapabilityFilter {
+  /** Whether a row with these capabilities passes the filter. */
+  shows: (capabilities: readonly Capability[]) => boolean;
+  /** The filter button for the card's header actions, or null when the rows
+   *  have fewer than two capabilities and there is nothing to filter. */
+  button: React.ReactNode;
+}
+
+/**
+ * Filters a Models card's rows by capability. The options are the
+ * capabilities the listed rows have; a row passes when it has any checked
+ * one, and with none checked every row passes. The button is icon-only, like
+ * the other header actions, and keeps its hover look while a filter is on.
+ */
+export function useModelCapabilityFilter(
+  rowCapabilities: readonly (readonly Capability[])[]
+): ModelCapabilityFilter {
+  const t = useTranslations("admin.languageModels.modals.models.filter");
+  const tCapability = useTranslations("common.badges.capabilities");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const present = new Set(rowCapabilities.flat());
+  const options = CAPABILITY_ORDER.filter((capability) =>
+    present.has(capability)
+  );
+  // A capability the rows no longer have no longer filters.
+  const active = new Set(options.filter((option) => selected.has(option)));
+
+  function shows(capabilities: readonly Capability[]): boolean {
+    return (
+      active.size === 0 ||
+      capabilities.some((capability) => active.has(capability))
+    );
+  }
+
+  const items: DropdownItem[] = options.map((capability) => ({
+    kind: "option",
+    value: capability,
+    title: tCapability(capability),
+  }));
+
+  const button =
+    options.length < 2 ? null : (
+      <Dropdown align="end">
+        <Dropdown.Trigger asChild>
+          <Button
+            prominence="tertiary"
+            size="md"
+            icon={SvgFilter}
+            // Unset at rest, so an open list still shows on the button.
+            interaction={active.size > 0 ? "hover" : undefined}
+            aria-label={t("label")}
+            tooltip={t("label")}
+          />
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label={t("label")}
+          values={active}
+          onSelect={(option) =>
+            setSelected((prev) => {
+              const next = new Set(prev);
+              if (!next.delete(option.value)) next.add(option.value);
+              return next;
+            })
+          }
+          items={items}
+        />
+      </Dropdown>
+    );
+
+  return { shows, button };
 }
 
 // ---------------------------------------------------------------------------

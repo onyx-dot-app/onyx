@@ -323,7 +323,6 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "기본 모델에서 채팅 설정 관리",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
       },
@@ -331,9 +330,6 @@
         "title": "결정 제공자",
         "description": "제공업체를 연결하거나 판단 모델을 관리합니다.",
         "connect": "연결"
-      },
-      "zoom": {
-        "description": "Zoom Scribe와 Zoom AI Decisions에 하나의 연결을 사용합니다. 변경 사항은 둘 다에 적용됩니다."
       }
     },
     "addConnector": {
@@ -6369,6 +6365,9 @@
           "field": {
             "description": "앱 전체에서 사용할 수 있는 모델을 선택하세요.",
             "title": "모델"
+          },
+          "filter": {
+            "label": "기능으로 필터링"
           },
           "search": {
             "empty": "검색과 일치하는 모델이 없습니다.",
