@@ -303,9 +303,12 @@ export default function LanguageModelsPage() {
                       }
                       modelPaging={modelPaging}
                       disabled={!hasProviders}
+                      // Only once the router list confirms the target: a
+                      // pick needs the router's provider to save.
                       autoOption={
                         routingEnabled &&
                         routingTargetId !== null &&
+                        routerProviders !== undefined &&
                         !routingTargetMissing
                           ? {
                               modelConfigurationId: routingTargetId,
