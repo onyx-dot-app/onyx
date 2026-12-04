@@ -854,8 +854,8 @@ def test_the_deep_research_option_picks_the_skill_once(
     # The question records the pick, as a send with the mention does.
     assert [
         mention.name for mention in create_message.call_args.kwargs["mentions"]
-    ] == ["onyx:deep-research"]
-    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research"]
+    ] == ["onyx:deep-research:run"]
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
     # The turn is a chat turn: nothing starts the Deep Research agent.
     assert not setup.is_deep_research
     # Usage records still say that the user asked for deep research.
@@ -937,7 +937,7 @@ def test_a_typed_deep_research_pick_has_no_chat_mode_rule(
     )
     setup.admission.release()
 
-    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research"]
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
 
 
 def test_the_deep_research_option_runs_on_a_small_model(
@@ -955,7 +955,7 @@ def test_the_deep_research_option_runs_on_a_small_model(
     )
     setup.admission.release()
 
-    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research"]
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
     assert not setup.is_deep_research
 
 
