@@ -21,12 +21,6 @@ import {
 } from "@/sections/modals/languageModels/shared";
 import { InputDivider } from "@opal/layouts";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
-import { getProvider } from "@/lib/languageModels/utils";
-import {
-  DefaultVoiceField,
-  toVoiceRequestValues,
-  voiceInitialValues,
-} from "@/sections/modals/languageModels/voice";
 
 export default function OpenAIModal({
   variant = "llm-configuration",
@@ -42,15 +36,11 @@ export default function OpenAIModal({
 
   const onClose = () => onOpenChange?.(false);
 
-  const initialValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.OPENAI,
-      existingLlmProvider
-    ),
-    ...voiceInitialValues(LLMProviderName.OPENAI, existingLlmProvider),
-  };
-  const voiceEntry = getProvider(LLMProviderName.OPENAI).voice;
+  const initialValues = useInitialValues(
+    isOnboarding,
+    LLMProviderName.OPENAI,
+    existingLlmProvider
+  );
 
   const validationSchema = buildValidationSchema(t, isOnboarding, {
     apiKey: true,
@@ -72,16 +62,8 @@ export default function OpenAIModal({
               ? LLMProviderConfiguredSource.CHAT_ONBOARDING
               : LLMProviderConfiguredSource.ADMIN_PAGE),
           providerName: LLMProviderName.OPENAI,
-          values: toVoiceRequestValues(
-            values,
-            LLMProviderName.OPENAI,
-            existingLlmProvider
-          ),
-          initialValues: toVoiceRequestValues(
-            initialValues,
-            LLMProviderName.OPENAI,
-            existingLlmProvider
-          ),
+          values,
+          initialValues,
           existingLlmProvider,
           shouldMarkAsDefault,
           setStatus,
@@ -108,15 +90,6 @@ export default function OpenAIModal({
 
       <InputDivider />
       <ModelSelectionField shouldShowAutoUpdateToggle />
-
-      {!isOnboarding && voiceEntry && (
-        <DefaultVoiceField
-          providerName={LLMProviderName.OPENAI}
-          entry={voiceEntry}
-          companyName="OpenAI"
-          withDivider
-        />
-      )}
 
       {!isOnboarding && (
         <>

@@ -21,14 +21,16 @@ import { Divider, InputSwitch, Card } from "@opal/components";
 import { Disabled } from "@opal/core";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { getProvider } from "@/lib/languageModels/utils";
 import {
   refreshLlmProviderCaches,
   setDefaultLlmModelAndRefresh,
 } from "@/lib/languageModels/cache";
 import { updateModelRouting } from "@/lib/languageModels/svc";
 import { buildLlmOptions, groupLlmOptions } from "@/lib/languageModels/options";
-import { findProviderOwningModelConfig } from "@/lib/languageModels/utils";
+import {
+  findProviderOwningModelConfig,
+  providerPurpose,
+} from "@/lib/languageModels/utils";
 import {
   filterModelConfigurations,
   findLlmOptionById,
@@ -71,10 +73,6 @@ export default function LanguageModelsPage() {
   const [pendingRoutingEnabled, setPendingRoutingEnabled] = useState<
     boolean | null
   >(null);
-  // The router being saved, wrapped so clearing it (id null) still counts.
-  const [pendingRoutingTarget, setPendingRoutingTarget] = useState<{
-    id: number | null;
-  } | null>(null);
   const [pendingChatControls, setPendingChatControls] = useState<
     Partial<Record<ChatControlKey, boolean>>
   >({});
@@ -151,10 +149,9 @@ export default function LanguageModelsPage() {
     );
   }, [defaultText, existingLlmProviders]);
 
-  const chatProviders = (existingLlmProviders ?? []).filter((provider) => {
-    const entry = getProvider(provider.provider);
-    return !entry.decisionOnly && !entry.voiceOnly;
-  });
+  const chatProviders = (existingLlmProviders ?? []).filter(
+    (provider) => providerPurpose(provider) === "chat"
+  );
   const hasProviders = chatProviders.length > 0;
 
   async function handleDefaultModelChange(compositeValue: string) {
@@ -211,9 +208,8 @@ export default function LanguageModelsPage() {
   const routersUnknown =
     routerProviders === undefined || !!routerProvidersError;
   const autoModeLocked = (routersUnknown || noRouterModels) && !routingEnabled;
-  const routingTargetId: number | null = pendingRoutingTarget
-    ? pendingRoutingTarget.id
-    : (settings.model_routing_model_configuration_id ?? null);
+  const routingTargetId: number | null =
+    settings.model_routing_model_configuration_id ?? null;
   // On without a router that exists (none chosen, cleared, or deleted since):
   // the chat picker offers no Auto option, so the admin is told.
   const routingTargetMissing =
@@ -241,8 +237,6 @@ export default function LanguageModelsPage() {
   async function handleRoutingTargetChange(
     modelConfigurationId: number | null
   ) {
-    if (pendingRoutingTarget !== null) return;
-    setPendingRoutingTarget({ id: modelConfigurationId });
     try {
       await updateModelRouting({
         model_routing_model_configuration_id: modelConfigurationId,
@@ -256,8 +250,6 @@ export default function LanguageModelsPage() {
       toast.error(
         e instanceof Error ? e.message : t("toasts.settingsUpdateFailed")
       );
-    } finally {
-      setPendingRoutingTarget(null);
     }
   }
 
@@ -393,21 +385,16 @@ export default function LanguageModelsPage() {
                               : undefined
                           }
                           value={routingTargetId}
-                          disabled={
-                            pendingRoutingTarget !== null ||
-                            !!routerProvidersError
-                          }
+                          disabled={!!routerProvidersError}
                           grouped={
                             !(
                               pendingHideGrouping ??
                               settings.hide_provider_grouping
                             )
                           }
-                          onChange={(modelConfigurationId) => {
-                            void handleRoutingTargetChange(
-                              modelConfigurationId
-                            );
-                          }}
+                          onChange={(modelConfigurationId) =>
+                            handleRoutingTargetChange(modelConfigurationId)
+                          }
                         />
                       )}
                     </InputHorizontal>

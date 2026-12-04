@@ -5,7 +5,7 @@ import { Form, Formik, useFormikContext } from "formik";
 import { useTranslations } from "next-intl";
 import * as Yup from "yup";
 import { markdown } from "@opal/utils";
-import { Button, Modal, Text, type BadgeProps } from "@opal/components";
+import { Button, Modal, Text } from "@opal/components";
 import { InputDivider, Section, toast } from "@opal/layouts";
 import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
 import {
@@ -19,7 +19,6 @@ import {
   ModelsCard,
   SelectableModelRow,
 } from "@/lib/languageModels/components";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import type {
   LLMProviderView,
@@ -31,12 +30,27 @@ import {
   DisplayNameField,
   RefetchButton,
 } from "@/sections/modals/languageModels/shared";
+import { APISecretField } from "@/sections/modals/languageModels/voice";
 
 interface DecisionProviderValues {
   name: string;
   api_key: string;
+  /** Zoom's second credential; the stored one shows as a placeholder. */
+  api_secret: string;
   api_base: string;
   selected_model_names: string[];
+}
+
+/** The default API base of a type whose decision API takes one. */
+function defaultApiBase(providerName: string): string | undefined {
+  switch (providerName) {
+    case "openrouter":
+      return "https://openrouter.ai/api/v1";
+    case "vercel_ai_gateway":
+      return "https://ai-gateway.vercel.sh/v1";
+    default:
+      return undefined;
+  }
 }
 
 interface DecisionProviderModalProps {
@@ -51,6 +65,8 @@ interface DecisionProviderConnection {
   provider: string;
   api_key?: string;
   api_key_changed: boolean;
+  api_secret?: string;
+  api_secret_changed: boolean;
   api_base?: string;
 }
 
@@ -86,25 +102,12 @@ function DecisionProviderFields({
 }) {
   const t = useTranslations("admin.languageModels.modals");
   const tDecision = useTranslations("admin.decisionModels");
-  const chatBadge = useCapabilityBadge("chat");
+  // A decision row's models serve only decisions.
   const decisionBadge = useCapabilityBadge("decision");
-  // The same tags the LLM model rows show.
-  function capabilityTags(model: ModelConfiguration): BadgeProps[] {
-    return [
-      ...(model.supports_chat !== false ? [chatBadge] : []),
-      {
-        ...decisionBadge,
-        tooltip: t(
-          model.supports_chat === false
-            ? "models.row.decisionTag.decisionOnly"
-            : "models.row.decisionTag.chatAndDecision"
-        ),
-      },
-    ];
-  }
   const { values, setFieldValue, isSubmitting, dirty, isValid } =
     useFormikContext<DecisionProviderValues>();
-  const { companyName, productName, icon } = getProvider(providerName);
+  const { companyName, productName, icon, voice } = getProvider(providerName);
+  const hasApiBase = defaultApiBase(providerName) !== undefined;
   const selectedNames = new Set(values.selected_model_names);
   const allSelected =
     models.length > 0 && models.every((model) => selectedNames.has(model.name));
@@ -154,9 +157,11 @@ function DecisionProviderFields({
             onClose={onClose}
           />
           <Modal.Body padding={2} gap={0}>
-            {(providerName === "openrouter" ||
-              providerName === "vercel_ai_gateway") && <APIBaseField />}
+            {hasApiBase && <APIBaseField />}
             <APIKeyField providerName={companyName} />
+            {providerName === "zoom_ai" && voice && (
+              <APISecretField entry={voice} companyName={companyName} />
+            )}
             <InputDivider />
             <DisplayNameField />
             <InputDivider />
@@ -190,14 +195,6 @@ function DecisionProviderFields({
                 </Section>
               }
             >
-              {models.some((model) => model.supports_chat !== false) && (
-                <Button
-                  href={ADMIN_ROUTES.LLM_MODELS.path}
-                  prominence="tertiary"
-                >
-                  {tDecision("sharedModelSettings")}
-                </Button>
-              )}
               {models.length === 0 && (
                 <Text font="secondary-body" color="text-03">
                   {t("models.empty.title")}
@@ -224,7 +221,7 @@ function DecisionProviderFields({
                       description={
                         title === model.name ? undefined : model.name
                       }
-                      tags={capabilityTags(model)}
+                      tags={[decisionBadge]}
                       hoverGroup="decision-model-row"
                       modelName={model.name}
                     />
@@ -256,6 +253,7 @@ export default function DecisionProviderModal(
 ) {
   const { providerName, existingLlmProvider, onOpenChange, onSuccess } = props;
   const t = useTranslations("admin.languageModels.modals");
+  const tVoice = useTranslations("admin.voice");
   const { wellKnownLLMProvider } = useWellKnownLLMProvider(providerName);
   const [fetchedModels, setFetchedModels] = useState<ModelConfiguration[]>([]);
   const models = useMemo(() => {
@@ -269,16 +267,14 @@ export default function DecisionProviderModal(
     }
     return [...byName.values()];
   }, [existingLlmProvider, wellKnownLLMProvider, fetchedModels]);
+  const isZoom = providerName === "zoom_ai";
+  const hasApiBase = defaultApiBase(providerName) !== undefined;
   const initialValues: DecisionProviderValues = {
     name: existingLlmProvider?.name ?? "",
     api_key: existingLlmProvider?.api_key ?? "",
+    api_secret: existingLlmProvider?.api_secret ?? "",
     api_base:
-      existingLlmProvider?.api_base ??
-      (providerName === "vercel_ai_gateway"
-        ? "https://ai-gateway.vercel.sh/v1"
-        : providerName === "openrouter"
-          ? "https://openrouter.ai/api/v1"
-          : ""),
+      existingLlmProvider?.api_base ?? defaultApiBase(providerName) ?? "",
     selected_model_names:
       existingLlmProvider?.model_configurations
         .filter((model) => model.supports_decisions)
@@ -297,14 +293,22 @@ export default function DecisionProviderModal(
             t("validation.modelNameRequired")
           ),
         }),
-        ...((providerName === "openrouter" ||
-          providerName === "vercel_ai_gateway") && {
+        ...(hasApiBase && {
           api_base: Yup.string().required(t("validation.apiBaseRequired")),
         }),
+        ...(isZoom &&
+          !existingLlmProvider && {
+            api_secret: Yup.string().required(
+              tVoice("setupModal.apiSecret.required")
+            ),
+          }),
       })}
       validateOnMount
       onSubmit={async (values) => {
-        const connection = {
+        const apiSecretChanged =
+          !existingLlmProvider ||
+          values.api_secret !== initialValues.api_secret;
+        const connection: DecisionProviderConnection = {
           id: existingLlmProvider?.id,
           provider: providerName,
           api_key:
@@ -313,12 +317,16 @@ export default function DecisionProviderModal(
               : undefined,
           api_key_changed:
             !existingLlmProvider || values.api_key !== initialValues.api_key,
+          ...(isZoom && apiSecretChanged
+            ? { api_secret: values.api_secret, api_secret_changed: true }
+            : { api_secret_changed: false }),
           api_base: values.api_base || undefined,
         };
         try {
           if (
             !existingLlmProvider ||
             connection.api_key_changed ||
+            connection.api_secret_changed ||
             values.api_base !== initialValues.api_base
           ) {
             const testModel = values.selected_model_names[0] ?? models[0]?.name;

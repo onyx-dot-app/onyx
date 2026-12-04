@@ -5,9 +5,7 @@ import { useSWRConfig } from "swr";
 import {
   LLMProviderName,
   type LLMProviderFormProps,
-  type ModelConfiguration,
 } from "@/lib/languageModels/types";
-import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
 import {
   useInitialValues,
   buildValidationSchema,
@@ -38,18 +36,16 @@ export interface VoiceProviderModalProps extends LLMProviderFormProps {
   providerName:
     | LLMProviderName.AZURE_SPEECH
     | LLMProviderName.ELEVENLABS
-    | LLMProviderName.ZOOM_AI;
+    | LLMProviderName.ZOOM_AI
+    | LLMProviderName.OPENAI;
 }
 
 /**
- * A provider whose models include voice models and no chat models: Azure
- * Speech, ElevenLabs, and Zoom (Zoom AI Decisions and Zoom Scribe on one key
- * and secret). API fields first, then the display name, the models and the
- * voice settings.
- *
- * Zoom's decision models are selected by their decision capability, not by
- * visibility, so the form shows a decision model as checked while it has
- * the capability and the save sends the check as `supports_decisions`.
+ * A voice provider: a row that holds only speech-to-text and text-to-speech
+ * models. Azure Speech and ElevenLabs serve only voice; OpenAI (Whisper & TTS)
+ * and Zoom (Zoom Scribe) are voice rows apart from their chat or decision
+ * rows, with their own key. API fields first, then the display name, the
+ * models and the voice settings.
  */
 export default function VoiceProviderModal({
   providerName,
@@ -60,35 +56,16 @@ export default function VoiceProviderModal({
 }: VoiceProviderModalProps) {
   const t = useTranslations("admin.languageModels.modals");
   const tVoice = useTranslations("admin.voice");
-  const tDecision = useTranslations("admin.decisionModels");
   const { mutate } = useSWRConfig();
   const entry = getProvider(providerName);
   const voiceEntry = entry.voice;
   const isZoom = providerName === LLMProviderName.ZOOM_AI;
   const onClose = () => onOpenChange?.(false);
 
-  const { wellKnownLLMProvider } = useWellKnownLLMProvider(providerName);
-  const decisionNames = new Set(
-    (wellKnownLLMProvider?.known_models ?? [])
-      .filter((model) => model.supports_decisions)
-      .map((model) => model.name)
-  );
-  const baseValues = useInitialValues(false, providerName, existingLlmProvider);
-  // Zoom's decision rows: checked while they hold the decision capability,
-  // and all checked on a new connection.
-  function toFormModel(model: ModelConfiguration): ModelConfiguration {
-    if (!decisionNames.has(model.name)) return model;
-    return {
-      ...model,
-      is_visible: existingLlmProvider ? !!model.supports_decisions : true,
-      supports_decisions: true,
-    };
-  }
   const initialValues = {
-    ...baseValues,
-    // Voice and decision providers never follow the chat catalog.
+    ...useInitialValues(false, providerName, existingLlmProvider, "voice"),
+    // Voice providers never follow the chat catalog.
     is_auto_mode: false,
-    model_configurations: baseValues.model_configurations.map(toFormModel),
     ...voiceInitialValues(providerName, existingLlmProvider),
   };
 
@@ -97,15 +74,6 @@ export default function VoiceProviderModal({
     extra: voiceValidationShape(tVoice, providerName, !!existingLlmProvider),
   });
 
-  /** The save's models: a decision row's check is its capability. */
-  function toRequestModels(models: ModelConfiguration[]): ModelConfiguration[] {
-    return models.map((model) =>
-      decisionNames.has(model.name)
-        ? { ...model, supports_decisions: model.is_visible, is_visible: false }
-        : model
-    );
-  }
-
   return (
     <ModalWrapper
       providerName={providerName}
@@ -113,19 +81,17 @@ export default function VoiceProviderModal({
       onClose={onClose}
       initialValues={initialValues}
       validationSchema={validationSchema}
-      description={isZoom ? tDecision("zoom.description") : undefined}
+      productName={entry.voiceProductName}
+      withImageModels={false}
       onSubmit={async (values, { setSubmitting, setStatus }) => {
-        const toRequest = (formValues: typeof values) => {
-          const request = toVoiceRequestValues(
+        const toRequest = (formValues: typeof values) => ({
+          ...toVoiceRequestValues(
             formValues,
             providerName,
             existingLlmProvider
-          );
-          return {
-            ...request,
-            model_configurations: toRequestModels(request.model_configurations),
-          };
-        };
+          ),
+          purpose: "voice" as const,
+        });
         await submitProvider({
           t,
           analyticsSource:

@@ -19,6 +19,7 @@ const provider: LLMProviderView = {
   id: 7,
   name: "Saved OpenAI",
   provider: "openai",
+  purpose: "decision",
   api_key: "********",
   api_base: null,
   api_version: null,
@@ -90,11 +91,12 @@ it.each(["openai", "vercel_ai_gateway"])(
     expect(
       screen.queryByRole("button", { name: "Model Settings" })
     ).not.toBeInTheDocument();
+    // A decision row has no chat settings to link to.
     expect(
-      screen.getByRole("link", {
+      screen.queryByRole("link", {
         name: "Manage chat settings in Default Models",
       })
-    ).toHaveAttribute("href", "/admin/default-models");
+    ).not.toBeInTheDocument();
     await user.clear(screen.getByLabelText(/display name/i));
     await user.type(
       screen.getByLabelText(/display name/i),
