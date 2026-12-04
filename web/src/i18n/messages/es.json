@@ -6114,6 +6114,9 @@
         },
         "decisions": {
           "title": "Decisiones"
+        },
+        "voice": {
+          "title": "Voz"
         }
       },
       "hideProviderGrouping": {
@@ -6671,6 +6674,10 @@
         "imageGeneration": {
           "empty": "No se encontraron modelos de imagen. Primero activa uno en la configuración de un proveedor.",
           "title": "Generación de imágenes"
+        },
+        "voice": {
+          "empty": "No se encontraron modelos de voz. Primero conecta un proveedor de voz.",
+          "title": "Voz"
         }
       }
     },
@@ -9144,10 +9151,6 @@
           "label": "Desconectar"
         }
       },
-      "header": {
-        "description": "Configura los proveedores de voz a texto y de texto a voz para la entrada por voz y las respuestas habladas.",
-        "title": "Voz"
-      },
       "models": {
         "azureSpeechStt": {
           "subtitle": "Voz a texto en Microsoft Foundry Tools."
@@ -9243,25 +9246,36 @@
           "placeholder": "Selecciona una voz o introduce un ID de voz"
         }
       },
-      "speechToText": {
-        "description": "Selecciona un modelo para transcribir la voz a texto en los chats.",
-        "emptyState": {
-          "title": "Conecta un proveedor de voz a texto para usarlo en el chat."
-        },
-        "title": "Voz a texto"
-      },
-      "textToSpeech": {
-        "description": "Selecciona un modelo para leer en voz alta las respuestas del chat.",
-        "emptyState": {
-          "title": "Conecta un proveedor de texto a voz para usarlo en el chat."
-        },
-        "title": "Texto a voz"
-      },
       "unexpectedError": {
         "message": "Ocurrió un error inesperado."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "adminOnlyTooltip": "Solo los administradores pueden gestionar los ajustes de voz.",
+      "defaultModels": {
+        "error": "No se pudo cambiar el modelo de voz predeterminado.",
+        "stt": {
+          "description": "Transcribe la voz a texto en los chats.",
+          "noDefault": {
+            "label": "Sin predeterminado"
+          },
+          "title": "Modelo de voz a texto"
+        },
+        "tts": {
+          "description": "Lee en voz alta las respuestas del chat.",
+          "noDefault": {
+            "label": "Sin predeterminado"
+          },
+          "title": "Modelo de texto a voz"
+        }
+      },
+      "providerCard": {
+        "ariaLabel": "Proveedor de voz {provider}",
+        "description": {
+          "both": "Voz a texto y texto a voz",
+          "stt": "Voz a texto"
+        }
       }
     },
     "webSearch": {
@@ -14285,7 +14299,9 @@
       "labels": {
         "default": "Predeterminado",
         "defaultChat": "Chat predeterminado",
-        "defaultImage": "Imagen predeterminada"
+        "defaultImage": "Imagen predeterminada",
+        "defaultStt": "STT predeterminado",
+        "defaultTts": "TTS predeterminado"
       },
       "defaultRoles": {
         "chat": "Chat predeterminado",
@@ -15458,9 +15474,6 @@
         },
         "users": {
           "label": "Usuarios"
-        },
-        "voice": {
-          "label": "Voz"
         },
         "webSearch": {
           "label": "Búsqueda web"

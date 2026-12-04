@@ -5,10 +5,13 @@ import type { VoiceProviderView } from "@/lib/voice/types";
 
 export type { VoiceProviderView };
 
-/** Fetches and caches the list of configured voice providers. */
-export function useVoiceProviders() {
+/**
+ * Fetches and caches the list of configured voice providers. Pass `false`
+ * for a user who cannot read them (the endpoints need full admin access).
+ */
+export function useVoiceProviders(enabled: boolean = true) {
   const { data, error, isLoading, mutate } = useSWR<VoiceProviderView[]>(
-    SWR_KEYS.voiceProviders,
+    enabled ? SWR_KEYS.voiceProviders : null,
     errorHandlingFetcher,
     {
       revalidateOnFocus: false,

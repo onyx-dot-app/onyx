@@ -185,3 +185,99 @@ export const MODEL_ID_MAP: Record<string, string> = {
 export function resolveModelId(cardId: string): string {
   return MODEL_ID_MAP[cardId] ?? cardId;
 }
+
+// Message keys, not copy — the literal union keeps `t()` statically checked.
+export type VoiceModelSubtitleKey =
+  | "models.whisper.subtitle"
+  | "models.azureSpeechStt.subtitle"
+  | "models.elevenlabsStt.subtitle"
+  | "models.zoomScribe.subtitle"
+  | "models.tts1.subtitle"
+  | "models.tts1Hd.subtitle"
+  | "models.azureSpeechTts.subtitle"
+  | "models.elevenlabsTts.subtitle";
+
+/** A voice model that can be the default for speech to text or text to speech. */
+export interface VoiceModelOption {
+  /** The id the activate endpoint takes (see `resolveModelId`). */
+  id: string;
+  /** Model name — a proper noun, so it is not translated. */
+  label: string;
+  /** Message key under `admin.voice`. */
+  subtitleKey: VoiceModelSubtitleKey;
+  providerType: string;
+}
+
+/** The models each mode offers, in display order. */
+export const VOICE_MODELS: Record<ProviderMode, VoiceModelOption[]> = {
+  stt: [
+    {
+      id: "whisper",
+      label: "Whisper",
+      subtitleKey: "models.whisper.subtitle",
+      providerType: "openai",
+    },
+    {
+      id: "azure-speech-stt",
+      label: "Azure Speech",
+      subtitleKey: "models.azureSpeechStt.subtitle",
+      providerType: "azure",
+    },
+    {
+      id: "elevenlabs-stt",
+      label: "ElevenAPI",
+      subtitleKey: "models.elevenlabsStt.subtitle",
+      providerType: "elevenlabs",
+    },
+    {
+      id: "scribe-live",
+      label: "Zoom Scribe",
+      subtitleKey: "models.zoomScribe.subtitle",
+      providerType: "zoom",
+    },
+  ],
+  tts: [
+    {
+      id: "tts-1",
+      label: "TTS-1",
+      subtitleKey: "models.tts1.subtitle",
+      providerType: "openai",
+    },
+    {
+      id: "tts-1-hd",
+      label: "TTS-1 HD",
+      subtitleKey: "models.tts1Hd.subtitle",
+      providerType: "openai",
+    },
+    {
+      id: "azure-speech-tts",
+      label: "Azure Speech",
+      subtitleKey: "models.azureSpeechTts.subtitle",
+      providerType: "azure",
+    },
+    {
+      id: "elevenlabs-tts",
+      label: "ElevenAPI",
+      subtitleKey: "models.elevenlabsTts.subtitle",
+      providerType: "elevenlabs",
+    },
+  ],
+};
+
+/** Voice provider types, in the order the AI Providers page lists them. */
+export const VOICE_PROVIDER_TYPES = [
+  "openai",
+  "azure",
+  "elevenlabs",
+  "zoom",
+] as const;
+
+/** Whether a provider type offers any model for `mode`. */
+export function voiceProviderSupports(
+  providerType: string,
+  mode: ProviderMode
+): boolean {
+  return VOICE_MODELS[mode].some(
+    (model) => model.providerType === providerType
+  );
+}
