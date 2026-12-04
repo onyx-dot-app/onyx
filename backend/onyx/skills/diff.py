@@ -39,7 +39,12 @@ def diff_text(old_text: str, new_text: str) -> list[DiffLine]:
     rapidfuzz computes the LCS in C++ with a bit-parallel algorithm: about
     0.05 ms for a typical SKILL.md, with no quadratic worst case on repeated
     lines as in difflib."""
-    old, new = old_text.splitlines(), new_text.splitlines()
+    # Split on line breaks only: str.splitlines() also splits on U+2028 and
+    # other separators, which would hide a change to one of them.
+    old, new = (
+        text.replace("\r\n", "\n").removesuffix("\n").split("\n")
+        for text in (old_text, new_text)
+    )
     if old == new:
         return []
     ops = (

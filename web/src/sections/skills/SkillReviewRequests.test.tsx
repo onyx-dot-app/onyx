@@ -72,6 +72,8 @@ describe("SkillReviewRequests", () => {
         return {
           description: "Writes reports.",
           instructions_markdown: "Report writer instructions.",
+          frontmatter:
+            "name: report-writer\ndescription: Writes reports.\nlicense: MIT",
           files: [
             { path: "SKILL.md", size: 40 },
             { path: "templates/report.md", size: 2048 },
@@ -165,9 +167,8 @@ describe("SkillReviewRequests", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Frontmatter" })
     );
-    expect(
-      await within(dialog).findByText(/description: Writes reports\./)
-    ).toBeVisible();
+    // The stored frontmatter, with fields beyond the name and description.
+    expect(await within(dialog).findByText(/license: MIT/)).toBeVisible();
     expect(within(dialog).queryByText("SKILL.md")).not.toBeInTheDocument();
     expect(mockFetch).not.toHaveBeenCalledWith(
       "/api/plugins/skill-1/versions/version-1/changes"

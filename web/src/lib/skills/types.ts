@@ -188,6 +188,8 @@ export interface SkillVersionPreview {
   files: SkillBundleFile[];
   /** The skills, integrations and plugin.json of a plugin version. */
   plugin: PluginDetail | null;
+  /** The SKILL.md frontmatter YAML as stored; empty when unknown. */
+  frontmatter: string;
 }
 
 export interface SkillDiffLine {

@@ -309,6 +309,9 @@ class SkillVersionPreviewResponse(BaseModel):
     instructions_markdown: str
     files: list[SkillBundleFile] = Field(default_factory=list)
     plugin: PluginDetail | None = None
+    # The SKILL.md frontmatter YAML as stored. Empty for a plugin version or
+    # a version copied from a legacy skill row.
+    frontmatter: str = ""
 
 
 class SkillVersionChangesResponse(BaseModel):

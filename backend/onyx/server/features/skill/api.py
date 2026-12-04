@@ -150,7 +150,7 @@ from onyx.skills.ingest import (
     stored_plugin_bundle,
 )
 from onyx.skills.limits import SKILL_WRITE_MAX_BYTES, SKILL_WRITE_MAX_FILES
-from onyx.skills.metadata import parse_skill_document
+from onyx.skills.metadata import parse_skill_document, split_skill_md
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     ChatSkill,
@@ -981,6 +981,11 @@ def preview_custom_skill_version(
         description=stored.description or "",
         instructions_markdown=contents.instructions_markdown,
         files=contents.files,
+        frontmatter=(
+            split_skill_md(stored.skill_md.encode())[0]
+            if stored.skill_md is not None
+            else ""
+        ),
     )
 
 

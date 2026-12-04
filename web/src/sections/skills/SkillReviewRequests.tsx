@@ -283,7 +283,12 @@ function SkillReviewModal({
                   preview.data.instructions_markdown ||
                   modalCopy("preview.noInstructions.message")
                 }
-                frontmatter={{ name, description: preview.data.description }}
+                frontmatter={
+                  preview.data.frontmatter || {
+                    name,
+                    description: preview.data.description,
+                  }
+                }
               />
               <FileList
                 files={preview.data.files.filter((f) => f.path !== SKILL_MD)}

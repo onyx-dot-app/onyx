@@ -329,10 +329,15 @@ def test_changes_compare_a_request_with_the_published_version(
     owner: DATestUser, admin_user: DATestUser
 ) -> None:
     name = f"diff-skill-{uuid4().hex[:8]}"
-    md = f"---\nname: {name}\ndescription: Notes\n---\n\nStep one.\nStep two.\n"
+    md = f"---\nname: {name}\ndescription: Notes\nlicense: MIT\n---\n\nStep one.\nStep two.\n"
     files = {"SKILL.md": md, "kept.txt": "same", "edited.txt": "old", "gone.txt": "x"}
     skill = SkillManager.create_custom(owner, name=name, bundle_bytes=_bundle(files))
     first = _version_id(skill.id, 1, owner)
+    # The preview carries the stored frontmatter, fields beyond name included.
+    assert (
+        "license: MIT"
+        in SkillManager.preview_version(skill.id, first, owner).frontmatter
+    )
     # Nothing is published to compare with yet.
     assert (
         SkillManager.version_changes_response(skill.id, first, owner).status_code == 404

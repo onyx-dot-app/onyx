@@ -15,6 +15,10 @@ def test_equal_texts_and_line_endings_give_no_lines() -> None:
     assert diff_text("a\nb\n", "a\r\nb\r\n") == []
 
 
+def test_a_unicode_line_separator_is_a_change() -> None:
+    assert _shown("a\nb", "a\u2028b") == ["-1:a", "-2:b", "+1:a\u2028b"]
+
+
 def test_changes_keep_three_lines_of_context_and_mark_skips() -> None:
     old = [f"l{i}" for i in range(1, 31)]
     new = list(old)
