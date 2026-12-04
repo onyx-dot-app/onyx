@@ -22,6 +22,7 @@ import { Divider, InputSwitch, Card } from "@opal/components";
 import { Disabled } from "@opal/core";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { markdown } from "@opal/utils";
 import {
   refreshLlmProviderCaches,
   setDefaultLlmModelAndRefresh,
@@ -271,7 +272,11 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasProviders}
-              tooltip={t("sections.chat.empty")}
+              tooltip={markdown(
+                t("sections.chat.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>
@@ -368,7 +373,11 @@ export default function LanguageModelsPage() {
                     // the row is locked without a reason to give.
                     disabledTooltip={
                       noRouterModels
-                        ? t("modelRouting.autoMode.noRoutersTooltip")
+                        ? markdown(
+                            t("modelRouting.autoMode.noRoutersTooltip", {
+                              url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                            })
+                          )
                         : undefined
                     }
                     fillInput
@@ -494,7 +503,13 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasImageModels}
-              tooltip={t("sections.imageGeneration.empty")}
+              tooltip={markdown(
+                t("sections.imageGeneration.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>
@@ -516,7 +531,13 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasVoiceModels}
-              tooltip={t("sections.voice.empty")}
+              tooltip={markdown(
+                t("sections.voice.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>
