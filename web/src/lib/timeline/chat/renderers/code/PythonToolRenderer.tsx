@@ -16,6 +16,7 @@ import {
 } from "@/lib/timeline/chat/message/messageComponents/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { hasToolError } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
+import { isFailedExitCode } from "@/lib/timeline/chat/transformers";
 import { ShadowDiv } from "@opal/components";
 
 // Helper function to construct current Python execution state
@@ -59,12 +60,16 @@ function constructCurrentPythonState(packets: PythonToolPacket[]) {
   const isStreaming = !pythonStart && streamingCode.length > 0;
   const isExecuting = pythonStart && !pythonEnd;
   const isComplete = pythonStart && pythonEnd;
-  const hasError = stderr.length > 0;
+  const exitCode =
+    pythonDeltas.find((delta) => isFailedExitCode(delta.exit_code))
+      ?.exit_code ?? null;
+  const hasError = stderr.length > 0 || exitCode !== null;
 
   return {
     code,
     stdout,
     stderr,
+    exitCode,
     fileIds,
     isStreaming,
     isExecuting,
@@ -80,8 +85,16 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
   children,
 }) => {
   const t = useTranslations("chat.messages.timeline");
-  const { code, stdout, stderr, fileIds, isExecuting, isComplete, hasError } =
-    constructCurrentPythonState(packets);
+  const {
+    code,
+    stdout,
+    stderr,
+    exitCode,
+    fileIds,
+    isExecuting,
+    isComplete,
+    hasError,
+  } = constructCurrentPythonState(packets);
 
   useEffect(() => {
     if (isComplete) {
@@ -110,6 +123,11 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
           isComplete && !stdout && !stderr ? t("python.noOutput.text") : stdout
         }
         error={stderr}
+        footer={
+          exitCode !== null
+            ? t("sandbox.exitCode.label", { exitCode })
+            : undefined
+        }
         // A finished run already carries its no-output text; before then,
         // empty means the code is still being written.
         emptyLabel=""

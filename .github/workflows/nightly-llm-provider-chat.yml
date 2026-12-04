@@ -32,19 +32,31 @@ jobs:
       gemini_models: ${{ vars.NIGHTLY_LLM_GEMINI_MODELS }}
       strict: true
 
-  notify-slack-on-failure:
+  # Posts only when the result changes: the first failure, and the first
+  # success after a failure.
+  notify-slack-on-state-change:
     needs: [provider-chat-test]
-    if: failure() && github.event_name == 'schedule'
+    if: "!cancelled() && github.event_name == 'schedule'"
     runs-on: ubuntu-slim
     environment: ci-protected
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
 
+      - name: Get the previous scheduled result
+        id: previous
+        uses: ./.github/actions/previous-scheduled-run
+        with:
+          github-token: ${{ github.token }}
+
       - name: Download reproduce commands
+        if: needs.provider-chat-test.result == 'failure' && steps.previous.outputs.conclusion != 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # ratchet:actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -54,6 +66,7 @@ jobs:
 
       - name: Build Slack details
         id: slack-details
+        if: needs.provider-chat-test.result == 'failure' && steps.previous.outputs.conclusion != 'failure'
         shell: bash
         run: |
           set -uo pipefail
@@ -78,11 +91,20 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Send Slack notification
+        if: needs.provider-chat-test.result == 'failure' && steps.previous.outputs.conclusion != 'failure'
         uses: ./.github/actions/slack-notify
         with:
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
           details: ${{ steps.slack-details.outputs.details }}
           title: "🚨 Scheduled LLM Provider Chat Tests failed!"
+          ref-name: ${{ github.ref_name }}
+
+      - name: Send recovery notification
+        if: needs.provider-chat-test.result == 'success' && steps.previous.outputs.conclusion == 'failure'
+        uses: ./.github/actions/slack-notify
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          title: "✅ Scheduled LLM Provider Chat Tests recovered"
           ref-name: ${{ github.ref_name }}
 
   detect-image-generation-failures:
