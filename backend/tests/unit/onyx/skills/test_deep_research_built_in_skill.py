@@ -37,8 +37,8 @@ _DEFINITION = BUILT_IN_SKILLS[_SKILL_ID]
 
 @pytest.fixture
 def db_session(monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
-    """A database with the pptx and deep research rows, for a user with no
-    custom skills."""
+    """A database whose skill table has no rows, for a user with no custom
+    skills: a built-in comes from the registry."""
     engine = create_engine("sqlite://")
     Base.metadata.tables[Skill.__tablename__].create(engine)
     # The other built-ins check their availability in tables this database
@@ -49,11 +49,6 @@ def db_session(monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
     selection.loaded.return_value = []
     monkeypatch.setattr("onyx.db.skill._user_skill_selection", lambda *_args: selection)
     with Session(engine) as session:
-        session.add_all(
-            Skill(name=name, description="", built_in_skill_id=name)
-            for name in built_ins
-        )
-        session.commit()
         yield session
 
 
@@ -185,10 +180,18 @@ def test_a_question_with_another_dropped_pick_is_not_refused(
 
 
 def test_the_skills_page_previews_its_instructions(db_session: Session) -> None:
-    row = db_session.query(Skill).filter_by(built_in_skill_id=_SKILL_ID).one()
+    preview = skill_preview_response(_DEFINITION, User(id=uuid4()), db_session)
 
-    preview = skill_preview_response(row, User(id=uuid4()), db_session)
-
+    assert (preview.id, preview.name) == (_DEFINITION.id, _SKILL_ID)
+    assert preview.description == _DEFINITION.skills[0].description
     assert preview.instructions_markdown == read_builtin_skill_instructions(
         _DEFINITION, _SKILL_PATH
     )
+
+
+def test_built_in_ids_never_change() -> None:
+    """Saved chats hold these ids. Deep research keeps the id of its old row."""
+    assert _DEFINITION.id == UUID("d6181e5f-fee3-404c-8cdb-c2e8392614f4")
+    assert BUILT_IN_SKILLS["pptx"].id == UUID("3d741a49-8871-5aba-9b04-ba53866ad91d")
+    ids = [definition.id for definition in BUILT_IN_SKILLS.values()]
+    assert len(set(ids)) == len(ids)
