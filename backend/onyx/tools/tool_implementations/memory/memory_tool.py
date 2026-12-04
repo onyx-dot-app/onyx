@@ -214,8 +214,10 @@ def _check_latest(
     no chat, agent or dream overwrites a change it has not seen. The refusal
     shows the latest text, so one retry succeeds."""
     revision = edit.revisions.get(path)
-    if revision is None or (path in seen and seen[path] == revision):
+    if revision is None:
         return
+    # Before the revision check: with reading off, the model's own appends
+    # must not let it edit or delete text it cannot see.
     if not can_read:
         if args.command == "append":
             # Adds only; it cannot overwrite what the model has not seen.
@@ -224,6 +226,8 @@ def _check_latest(
             f"The user turned off reading memories, so you cannot see {path} "
             "and can only append new entries to it. Nothing was saved."
         )
+    if path in seen and seen[path] == revision:
+        return
     seen[path] = revision
     raise MemoryToolError(
         f"{path} changed since you last read it, or you have not read it in "

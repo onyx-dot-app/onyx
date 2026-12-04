@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any
@@ -223,6 +224,18 @@ class MemoryFile(BaseModel):
     updated_at: datetime
 
 
+def _lines_not_in(lines: list[str], other: list[str]) -> list[str]:
+    """The lines of `lines` that `other` lacks, counting repeats, in order."""
+    left = Counter(other)
+    kept: list[str] = []
+    for line in lines:
+        if left[line]:
+            left[line] -= 1
+        else:
+            kept.append(line)
+    return kept
+
+
 class MemoryRevisionChange(BaseModel):
     path: str
     removed: list[str]
@@ -234,10 +247,11 @@ class MemoryRevisionChange(BaseModel):
     ) -> "MemoryRevisionChange":
         old = [line for line in (before or "").splitlines() if line.strip()]
         new = [line for line in (after or "").splitlines() if line.strip()]
+        # Counted, so adding or removing a copy of a repeated line shows.
         return cls(
             path=path,
-            removed=[line for line in old if line not in new],
-            added=[line for line in new if line not in old],
+            removed=_lines_not_in(old, new),
+            added=_lines_not_in(new, old),
         )
 
 
