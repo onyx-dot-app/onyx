@@ -4,7 +4,7 @@ import httpx
 import jwt
 import pytest
 
-from onyx.db.models import LLMProvider, VoiceProvider
+from onyx.db.models import LLMProvider
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.decisions import factory
@@ -34,11 +34,11 @@ def _secret(value: str) -> SensitiveValue[str]:
     )
 
 
-def _voice(key: str = "scribe-key", secret: str = "scribe-secret" * 4) -> VoiceProvider:
-    return VoiceProvider(
+def _voice(key: str = "scribe-key", secret: str = "scribe-secret" * 4) -> LLMProvider:
+    return LLMProvider(
         id=4,
         name="Zoom",
-        provider_type="zoom",
+        provider="zoom_ai",
         api_key=_secret(key),
         api_secret=_secret(secret),
     )
@@ -79,7 +79,9 @@ def test_linked_zoom_reads_rotated_credentials_for_each_request() -> None:
     with (
         patch.object(factory, "get_session_with_current_tenant"),
         patch.object(
-            factory, "fetch_voice_provider_by_id", side_effect=lambda *_, **__: voice
+            factory,
+            "fetch_zoom_credential_provider",
+            side_effect=lambda *_, **__: voice,
         ),
         patch(
             "onyx.llm.decisions.client.SSRFGuardClient",
@@ -119,13 +121,12 @@ def test_linked_zoom_reads_rotated_credentials_for_each_request() -> None:
     "voice",
     [
         None,
-        VoiceProvider(provider_type="openai"),
-        VoiceProvider(provider_type="zoom"),
-        VoiceProvider(provider_type="zoom", api_key=_secret("key")),
+        LLMProvider(provider="zoom_ai"),
+        LLMProvider(provider="zoom_ai", api_key=_secret("key")),
     ],
 )
-def test_link_requires_zoom_key_and_secret(voice: VoiceProvider | None) -> None:
-    with patch.object(factory, "fetch_voice_provider_by_id", return_value=voice):
+def test_link_requires_zoom_key_and_secret(voice: LLMProvider | None) -> None:
+    with patch.object(factory, "fetch_zoom_credential_provider", return_value=voice):
         with pytest.raises(ValueError):
             factory.validate_zoom_voice_provider(MagicMock(), 4)
 
@@ -220,7 +221,8 @@ def test_generic_routes_reject_invalid_zoom_link(
 def test_llm_manager_cannot_test_or_update_linked_voice_credentials(
     operation: str,
 ) -> None:
-    saved = LLMProvider(id=7, provider="zoom_ai", zoom_voice_provider_id=4)
+    # A Zoom provider that holds the Zoom key is its own Zoom connection.
+    saved = LLMProvider(id=7, provider="zoom_ai", api_key=_secret("scribe-key"))
     with (
         patch.object(api, "fetch_existing_llm_provider_by_id", return_value=saved),
         patch.object(api, "has_global_permission", return_value=False),
