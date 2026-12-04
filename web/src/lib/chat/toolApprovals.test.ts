@@ -238,7 +238,8 @@ describe("readWaitingToolRequests", () => {
     nodeId: number,
     type: Message["type"],
     packets: Packet[],
-    parentNodeId: number | null
+    parentNodeId: number | null,
+    childNodeId: number | null = nodeId + 1
   ): Message {
     return {
       nodeId,
@@ -249,8 +250,8 @@ describe("readWaitingToolRequests", () => {
       packets,
       toolCall: null,
       parentNodeId,
-      latestChildNodeId: nodeId + 1,
-      childrenNodeIds: [nodeId + 1],
+      latestChildNodeId: childNodeId,
+      childrenNodeIds: childNodeId === null ? [] : [childNodeId],
     };
   }
 
@@ -264,7 +265,8 @@ describe("readWaitingToolRequests", () => {
           4,
           "assistant",
           [question("later", 4), request("first"), answered("other")],
-          3
+          3,
+          null
         ),
       ].map((item) => [item.nodeId, item])
     );

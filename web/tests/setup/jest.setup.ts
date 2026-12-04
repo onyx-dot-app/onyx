@@ -1,9 +1,7 @@
 import "@testing-library/jest-dom";
 import type { RenderOptions } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
-import path from "path";
 import { TextEncoder, TextDecoder } from "util";
-import { CONSOLE_OUTPUT_ALLOWLIST } from "@tests/setup/consoleAllowlist";
 
 // Tell React 18+ this is a test environment where act() is available
 // This suppresses "not configured to support act(...)" warnings
@@ -165,13 +163,9 @@ for (const method of ["error", "warn", "log", "info"] as const) {
   };
 }
 
-const webRoot = path.resolve(__dirname, "../..");
-
 afterEach(() => {
   const calls = unexpectedConsoleCalls.splice(0);
   if (calls.length === 0) return;
-  const testPath = expect.getState().testPath ?? "";
-  if (CONSOLE_OUTPUT_ALLOWLIST.has(path.relative(webRoot, testPath))) return;
   throw new Error(
     [
       "The test wrote unexpected console output. Fix the cause, or mock the console method if the test expects it.",

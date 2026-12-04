@@ -264,7 +264,7 @@ function SummaryLeft({
   // One text run, so words keep normal spacing. The range is an LTR isolate
   // so "1–10" keeps its digit order in RTL copy.
   const summary = strings.showing(
-    <bdi dir="ltr">
+    <bdi key="range" dir="ltr">
       {`${strings.formatNumber(rangeStart)}–${strings.formatNumber(rangeEnd)}`}
     </bdi>,
     `${strings.formatNumber(totalItems)}${suffix}`
