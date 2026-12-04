@@ -92,6 +92,14 @@ syncs with on the line above the call:
 // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- debounce timer that publishes the value after delayMs
 ```
 
+## React Compiler lint
+
+Production builds run the React Compiler. `next dev` does not, so set `ENABLE_REACT_COMPILER=1`
+to check compiled behavior locally. Oxlint fails on the compiler rules that make the compiler skip
+a component or change its behavior. Files that broke a rule when it landed are in that rule's
+React Compiler baseline in `.oxlintrc.json`, where they only warn. Remove a file once it is clean.
+Never add one.
+
 ## Style
 
 - Absolute imports only: `@/` for `src/`, `@opal/` for Opal. No `../` paths.

@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "Se detuvo la generación de imágenes"
+        },
+        "failedStatus": {
+          "text": "No se pudo generar la imagen"
         }
       },
       "markdownImage": {
@@ -12342,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "Contraer la línea de tiempo"
         },
+        "codeMode": {
+          "failed": {
+            "status": "El programa falló"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Plan de investigación"
@@ -12362,6 +12370,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {Se navegó por páginas web} one {Se navegó # página web} other {Se navegaron # páginas web}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {No se pudo abrir la página web} other {No se pudieron abrir # páginas web}}"
           }
         },
         "fileReader": {
@@ -12370,6 +12381,12 @@
           },
           "reading": {
             "status": "Leyendo archivo..."
+          },
+          "failed": {
+            "status": "No se pudo leer el archivo"
+          },
+          "notRead": {
+            "status": "Archivo no leído"
           }
         },
         "header": {
@@ -12461,8 +12478,9 @@
           },
           "timeWindow": {
             "since": "desde {date}",
-            "before": "antes del {date}",
-            "between": "del {start} al {end}"
+            "before": "hasta el {date}",
+            "between": "del {start} al {end}",
+            "on": "el {date}"
           }
         },
         "memory": {
@@ -12480,6 +12498,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "Ver memorias"
+          },
+          "failed": {
+            "status": "No se pudo actualizar la memoria"
+          },
+          "notUpdated": {
+            "status": "Memoria no actualizada"
           }
         },
         "memoryTag": {
@@ -12536,6 +12560,20 @@
             "message": "Mensaje {id}",
             "allRetrieved": "Todos los recuperados",
             "nextPage": "Página siguiente"
+          },
+          "failed": {
+            "status": "No se pudo consultar la base de conocimiento"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "Consultando el historial de chat..."
+            },
+            "queried": {
+              "status": "Historial de chat consultado"
+            },
+            "failed": {
+              "status": "No se pudo consultar el historial de chat"
+            }
           }
         },
         "python": {
@@ -12556,6 +12594,9 @@
           },
           "ran": {
             "status": "Python ejecutado"
+          },
+          "failed": {
+            "status": "El código Python falló"
           }
         },
         "reasoning": {
@@ -12585,6 +12626,24 @@
         "stepsButton": {
           "label": "{count, plural, one {# paso} other {# pasos}}"
         },
+        "runSummary": {
+          "webSearch": "buscó en la web",
+          "search": "buscó en tus documentos",
+          "read": "leyó páginas web",
+          "browser": "usó el navegador",
+          "command": "{count, plural, one {ejecutó un comando} other {ejecutó # comandos}}",
+          "edit": "editó archivos",
+          "publish": "publicó archivos",
+          "file": "{count, plural, one {leyó un archivo} other {leyó # archivos}}",
+          "agent": "ejecutó agentes",
+          "skill": "{count, plural, one {usó una habilidad} other {usó # habilidades}}",
+          "tool": "{count, plural, one {usó una herramienta} other {usó # herramientas}}",
+          "image": "creó imágenes",
+          "memory": "actualizó la memoria"
+        },
+        "stepFailed": {
+          "label": "Falló"
+        },
         "thoughtDuration": {
           "label": "Trabajó durante {duration}"
         },
@@ -12604,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {Ejecutando comando...} started {Comando iniciado} failed {El comando falló} canceled {Cancelado} done {Comando ejecutado} other {Comando ejecutado}}",
+            "status": "{phase, select, running {Ejecutando comando...} started {Comando iniciado} failed {No se pudo ejecutar el comando} canceled {Cancelado} done {Comando ejecutado} other {Comando ejecutado}}",
+            "named": {
+              "status": "{phase, select, running {Ejecutando {program}...} started {{program} iniciado} failed {No se pudo ejecutar {program}} canceled {Cancelado} other {{program} ejecutado}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} terminó con el código {exitCode}} other {El comando terminó con el código {exitCode}}}"
+            },
             "workdir": {
               "label": "En {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} fue detenido por una señal} other {{program} fue detenido al alcanzar su límite de tiempo}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {Enviando entrada a la sesión {sessionId}...} failed {No se pudo enviar la entrada a la sesión {sessionId}} canceled {Cancelado} done {Entrada enviada a la sesión {sessionId}} other {Entrada enviada a la sesión {sessionId}}}} check {{phase, select, running {Revisando la sesión {sessionId}...} failed {No se pudo revisar la sesión {sessionId}} canceled {Cancelado} done {Sesión {sessionId} revisada} other {Sesión {sessionId} revisada}}} other {Sesión {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {Enviando entrada a la sesión...} failed {No se pudo enviar la entrada a la sesión} canceled {Cancelado} done {Entrada enviada a la sesión} other {Entrada enviada a la sesión}}} check {{phase, select, running {Revisando la sesión...} failed {No se pudo revisar la sesión} canceled {Cancelado} done {Sesión revisada} other {Sesión revisada}}} other {Sesión}}"
+            },
+            "interrupt": {
+              "status": "Sesión {sessionId} interrumpida"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Enviando Ctrl+C a la sesión {sessionId}...} failed {No se pudo enviar Ctrl+C a la sesión {sessionId}} canceled {Cancelado} other {Ctrl+C enviado a la sesión {sessionId}}}"
             }
           },
           "exitCode": {
@@ -12634,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {# archivo editado} other {# archivos editados}}"
             },
+            "named": {
+              "status": "{change, select, add {{path} creado} delete {{path} eliminado} other {{path} editado}}"
+            },
             "failed": {
-              "status": "La edición falló"
+              "status": "No se pudieron editar los archivos",
+              "named": {
+                "status": "{tool, select, write {No se pudo escribir {path}} other {No se pudo editar {path}}}"
+              }
             },
             "title": "Parche",
             "progress": {
@@ -12663,19 +12743,22 @@
             "published": {
               "status": "{count, plural, one {# archivo publicado} other {# archivos publicados}}"
             },
+            "named": {
+              "status": "{phase, select, running {Publicando **{name}**...} failed {No se pudo publicar **{name}**} other {**{name}** publicado}}"
+            },
             "failed": {
-              "status": "Error al publicar"
+              "status": "No se pudieron publicar los archivos"
             }
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {Abriendo {target}} failed {No se pudo abrir {target}} canceled {Cancelado} other {Se abrió {target}}}"
+              "status": "{phase, select, running {Abriendo **{target}**} failed {No se pudo abrir **{target}**} canceled {Cancelado} other {Se abrió **{target}**}}"
             },
             "openBlank": {
               "status": "{phase, select, running {Abriendo una pestaña nueva} failed {No se pudo abrir una pestaña nueva} canceled {Cancelado} other {Se abrió una pestaña nueva}}"
             },
             "navigate": {
-              "status": "{phase, select, running {Yendo a {target}} failed {No se pudo ir a {target}} canceled {Cancelado} other {Se fue a {target}}}"
+              "status": "{phase, select, running {Yendo a **{target}**} failed {No se pudo ir a **{target}**} canceled {Cancelado} other {Se fue a **{target}**}}"
             },
             "snapshot": {
               "status": "{phase, select, running {Leyendo la página} failed {No se pudo leer la página} canceled {Cancelado} other {Se leyó la página}}"
@@ -12698,7 +12781,7 @@
                 "status": "{phase, select, running {Arrastrando un elemento} failed {No se pudo arrastrar el elemento} canceled {Cancelado} other {Se arrastró un elemento}}"
               },
               "press": {
-                "status": "{phase, select, running {Pulsando {key}} failed {No se pudo pulsar {key}} canceled {Cancelado} other {Se pulsó {key}}}"
+                "status": "{phase, select, running {Pulsando **{key}**} failed {No se pudo pulsar **{key}**} canceled {Cancelado} other {Se pulsó **{key}**}}"
               },
               "scroll": {
                 "status": "{phase, select, running {Desplazando la página} failed {No se pudo desplazar la página} canceled {Cancelado} other {Se desplazó la página}}"
@@ -12711,7 +12794,8 @@
               "status": "{phase, select, running {Esperando a la página} failed {La página no estuvo lista} canceled {Cancelado} other {Se esperó a la página}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Ejecutando un script de la página} failed {Falló el script de la página} canceled {Cancelado} other {Se ejecutó un script de la página}}"
+              "status": "{phase, select, running {Ejecutando un script de la página} failed {Falló el script de la página} canceled {Cancelado} other {Se ejecutó un script de la página}}",
+              "emptyResult": "Resultado vacío"
             },
             "dialog": {
               "status": "{phase, select, running {Respondiendo un diálogo de la página} failed {No se pudo responder el diálogo de la página} canceled {Cancelado} other {Se respondió un diálogo de la página}}"
@@ -12740,6 +12824,11 @@
             "runningUnnamed": "Cargando la habilidad",
             "doneUnnamed": "Habilidad cargada",
             "failedUnnamed": "No se pudo cargar la habilidad"
+          },
+          "list": {
+            "running": "Listando las habilidades",
+            "done": "Habilidades listadas",
+            "failed": "No se pudieron listar las habilidades"
           }
         },
         "agentTool": {
@@ -12758,6 +12847,11 @@
             "runningUnnamed": "Interrumpiendo el subagente",
             "doneUnnamed": "Subagente interrumpido",
             "failedUnnamed": "No se pudo interrumpir el subagente"
+          },
+          "wait": {
+            "running": "Esperando a los subagentes",
+            "done": "Se esperó a los subagentes",
+            "failed": "No se pudo esperar a los subagentes"
           }
         },
         "agentGroup": {
@@ -12797,6 +12891,27 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} quiere ejecutar {tool}"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "No se pudo comprobar la conexión.",
+          "retry": "Reintentar"
+        },
+        "continue": {
+          "label": "Continuar"
+        },
+        "card": {
+          "title": "Conecta {name} para continuar",
+          "description": "La respuesta continúa cuando te conectas."
+        },
+        "notNow": {
+          "label": "Ahora no"
+        },
+        "step": {
+          "waiting": "Esperando a que conectes {name}",
+          "connected": "{name} conectado",
+          "notConnected": "{name} no se conectó"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, one {El agente tiene una pregunta} other {El agente tiene # preguntas}}",

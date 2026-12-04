@@ -72,7 +72,17 @@ def _node_status(
         templates=[] if info is None else [t.version for t in info.templates],
         vm_count=None if info is None else info.vm_count,
         max_vms=None if info is None else info.max_vms,
+        vm_slots_used=None if info is None else info.vm_slots_used,
     )
+
+
+def list_node_statuses(shared_cache: CacheBackend, now: int) -> list[SandboxNodeStatus]:
+    """The status of every registered node, from the shared cache only.
+    Raises on a cache error."""
+    return [
+        _node_status(shared_cache, node.node_id, now)
+        for node in list_registered_nodes(shared_cache)
+    ]
 
 
 def _serving(node: SandboxNodeStatus) -> bool:
@@ -83,6 +93,18 @@ def _serving(node: SandboxNodeStatus) -> bool:
 def _accepts_new(node: SandboxNodeStatus) -> bool:
     # A draining node keeps its VMs but refuses new ones.
     return _serving(node) and not node.draining
+
+
+def nodes_accepting_new_sandboxes(
+    shared_cache: CacheBackend, now: int
+) -> list[SandboxNodeStatus]:
+    """The registered nodes that can take a new sandbox: live, with the
+    template, not draining."""
+    statuses = (
+        _node_status(shared_cache, node.node_id, now)
+        for node in list_registered_nodes(shared_cache)
+    )
+    return [status for status in statuses if _accepts_new(status)]
 
 
 # Why Firecracker serves no sandbox from the configuration alone; None when
@@ -104,10 +126,7 @@ def get_sandbox_status(
     if SANDBOX_FIRECRACKER_ENABLED:
         cache = shared_cache or get_shared_cache_backend()
         try:
-            nodes = [
-                _node_status(cache, node.node_id, now)
-                for node in list_registered_nodes(cache)
-            ]
+            nodes = list_node_statuses(cache, now)
         except Exception:
             logger.exception("sandbox_fc_status_read_failed")
             if reason is None and SANDBOX_RUNTIME is SandboxRuntime.AUTO:

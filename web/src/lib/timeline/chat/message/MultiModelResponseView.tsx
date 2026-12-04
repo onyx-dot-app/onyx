@@ -104,13 +104,12 @@ export default function MultiModelResponseView({
   // preferredIndex mirrors the tree's preferred_response_id, which the backend
   // pairs with latest_child: it marks the response the flow continued through.
   // A turn never picked from (e.g. a final multi-model turn) stays unhighlighted.
-  const preferredIndexFromTree = useMemo(() => {
-    if (parentMessage?.preferredResponseId == null) return null;
-    const match = responses.find(
-      (r) => r.messageId === parentMessage.preferredResponseId
-    );
-    return match?.modelIndex ?? null;
-  }, [parentMessage?.preferredResponseId, responses]);
+  const preferredId = parentMessage?.preferredResponseId;
+  const preferredIndexFromTree =
+    preferredId == null
+      ? null
+      : (responses.find((r) => r.messageId === preferredId)?.modelIndex ??
+        null);
   const [preferredIndex, setPreferredIndex] = useState<number | null>(
     preferredIndexFromTree
   );
@@ -167,15 +166,11 @@ export default function MultiModelResponseView({
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
 
   // Measures the overflow-hidden carousel container for responsive preferred-panel sizing.
-  const [trackContainerW, setTrackContainerW] = useState(0);
   const trackContainerElRef = useRef<HTMLDivElement | null>(null);
-  const [trackContainerEl, setTrackContainerEl] =
-    useState<HTMLDivElement | null>(null);
   // Also feeds the container-width measurement: every layout branch must keep
   // containerW live, or a resize can never switch back to the carousel.
   const trackContainerRef = useCallback((el: HTMLDivElement | null) => {
     trackContainerElRef.current = el;
-    setTrackContainerEl(el);
     setRootEl(el);
   }, []);
 
@@ -231,17 +226,6 @@ export default function MultiModelResponseView({
       return next;
     });
   }, [preferredPanelHeight, preferredIndex, hiddenPanels, responses]);
-
-  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver that tracks the carousel track width, measured before paint
-  useLayoutEffect(() => {
-    if (!trackContainerEl) return;
-    const ro = new ResizeObserver(([entry]) => {
-      setTrackContainerW(entry?.contentRect.width ?? 0);
-    });
-    ro.observe(trackContainerEl);
-    setTrackContainerW(trackContainerEl.offsetWidth);
-    return () => ro.disconnect();
-  }, [trackContainerEl]);
 
   // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver that tracks the preferred panel height, measured before paint
   useLayoutEffect(() => {
@@ -671,8 +655,8 @@ export default function MultiModelResponseView({
     const n = responses.length;
 
     const dynamicPrefW =
-      trackContainerW > 0
-        ? Math.min(trackContainerW - 2 * (PEEK_W + PANEL_GAP), GEN_PANEL_W_2)
+      containerW > 0
+        ? Math.min(containerW - 2 * (PEEK_W + PANEL_GAP), GEN_PANEL_W_2)
         : GEN_PANEL_W_2;
 
     // Uniform width shrinks with the container so the deselected track never
@@ -681,8 +665,8 @@ export default function MultiModelResponseView({
       MIN_PANEL_W,
       Math.min(
         SELECTION_PANEL_W,
-        trackContainerW > 0
-          ? (trackContainerW -
+        containerW > 0
+          ? (containerW -
               hiddenPanels.size * HIDDEN_PANEL_W -
               (n - 1) * PANEL_GAP) /
               (visibleResponses.length || 1)
@@ -715,8 +699,8 @@ export default function MultiModelResponseView({
       (n - 1) * PANEL_GAP;
 
     const trackTransform = selectionEntered
-      ? `translateX(${trackContainerW / 2 - preferredCenterInTrack}px)`
-      : `translateX(${(trackContainerW - uniformTrackW) / 2}px)`;
+      ? `translateX(${containerW / 2 - preferredCenterInTrack}px)`
+      : `translateX(${(containerW - uniformTrackW) / 2}px)`;
 
     return (
       <div

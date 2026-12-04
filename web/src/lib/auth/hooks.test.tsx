@@ -32,6 +32,9 @@ describe("useTokenRefresh", () => {
   test("does not loop when /api/auth/refresh returns 404 and parent re-renders", async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 404 });
     const onRefreshFail = jest.fn().mockResolvedValue(undefined);
+    const consoleWarn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => {});
 
     const { rerender } = renderHook(
       ({ user }: { user: User }) => useTokenRefresh(user, false, onRefreshFail),
@@ -47,6 +50,8 @@ describe("useTokenRefresh", () => {
     }
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(consoleWarn).toHaveBeenCalledTimes(1);
+    consoleWarn.mockRestore();
   });
 
   test("hidden tabs do not refresh; returning to visibility catches up", async () => {

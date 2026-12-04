@@ -14,7 +14,7 @@ from onyx.agents.events import (
     ToolStartEvent,
     ToolUpdateEvent,
 )
-from onyx.agents.tools import HumanToolAnswer, InputDecision
+from onyx.agents.tools import HumanToolAnswer, InputDecision, InputMode
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.models import (
     CitationMode,
@@ -51,7 +51,7 @@ from onyx.server.features.sandbox.models import (
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.constants import PYTHON_TOOL_NAME, WRITE_STDIN_TOOL_NAME
-from onyx.tools.interface import parse_tool_arguments
+from onyx.tools.interface import UNEXPECTED_FAILURE_PREFIX, parse_tool_arguments
 from onyx.tools.models import (
     CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
     CustomToolCallSummary,
@@ -86,7 +86,10 @@ from onyx.tools.tool_implementations.images.models import FinalImageGenerationRe
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.question.models import QuestionToolDetails
+from onyx.tools.tool_implementations.question.models import (
+    QuestionToolDetails,
+    ToolQuestion,
+)
 from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_SHAPES_BY_NAME,
     QUESTION_TOOL_NAMES,
@@ -772,10 +775,8 @@ class ToolRenderer:
             return self.update(event.progress.details, event.progress.content)
         if isinstance(event, ToolEndEvent):
             return self.complete(event.result)
-        # Only the requests of the chat's tool approvals have cards
-        # (onyx/chat/tool_approvals.py).
         if not event.request.approval:
-            return []
+            return self._connect_request(event)
         obj: packets.ToolApprovalRequest | packets.ToolApprovalResolved
         if isinstance(event, InputRequiredEvent):
             # A program's call waits inside this call's card.
@@ -795,6 +796,28 @@ class ToolRenderer:
             obj = self.approval_resolved(
                 event.request.request_id, approval_outcome(event.answer)
             )
+        return [packets.Packet(placement=self.placement, obj=obj)]
+
+    def _connect_request(
+        self, event: InputRequiredEvent | InputEndedEvent
+    ) -> list[packets.Packet]:
+        """The card of a call that waits for the user to connect its
+        integration (tool_questions.py:open_connect_request), which carries
+        its question. No other request of a tool's own has a card."""
+        shown = event.request.display_arguments
+        if event.request.mode != InputMode.RESULT or shown is None:
+            return []
+        obj: packets.ToolQuestionRequest | packets.ToolQuestionResolved
+        if isinstance(event, InputRequiredEvent):
+            obj = packets.ToolQuestionRequest(
+                question_request_id=event.request.request_id,
+                tool_call_id=self.call.id,
+                questions=TypeAdapter(list[ToolQuestion]).validate_python(
+                    shown["questions"]
+                ),
+            )
+        else:
+            obj = question_resolved(event.request.request_id, event.answer)
         return [packets.Packet(placement=self.placement, obj=obj)]
 
     def approval_resolved(
@@ -1076,6 +1099,7 @@ class ToolRenderer:
                         for file in details.generated_files
                         if file.file_link not in self._files
                     ],
+                    exit_code=details.exit_code,
                 )
             )
             self._files.update(file.file_link for file in details.generated_files)
@@ -1253,6 +1277,23 @@ class ToolRenderer:
             ]
         if result is None:
             return []
+        if (
+            self.call.name == PostgresTool.NAME
+            and result.is_error
+            and result.details is None
+            and not self._not_approved
+        ):
+            # Without it a failed query reads as one with no rows. Only the
+            # tool's own rejection is shown: other failures are raw exceptions.
+            rejection = not result.text.startswith(UNEXPECTED_FAILURE_PREFIX)
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.PostgresToolDocuments(
+                        documents=[], error=result.text if rejection else ""
+                    ),
+                )
+            ]
         if (
             self._generic_display
             and result.is_error

@@ -16,6 +16,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -232,6 +233,25 @@ export function BrowserSurface({
     observer.observe(canvas);
     return () => observer.disconnect();
   }, [canvasRef]);
+
+  // The canvas's frame size, which the painter sets outside React. Read
+  // after every render, as the cursor did before it moved out of render.
+  const [frameSize, setFrameSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the canvas frame dimensions written by the browser painter
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    const width = canvas ? canvas.width : null;
+    const height = canvas ? canvas.height : null;
+    setFrameSize((previous) => {
+      if (width === null || height === null) return null;
+      if (previous && previous.width === width && previous.height === height)
+        return previous;
+      return { width, height };
+    });
+  });
 
   // Native, as React's wheel listener is passive and cannot stop the panel
   // from scrolling
@@ -551,15 +571,14 @@ export function BrowserSurface({
     resetInput(textarea);
   };
 
-  const canvas = canvasRef.current;
   const cursor =
-    agentPointer && !controlling && hasFrame && canvas && canvasBox && viewport
-      ? agentCursorPosition(
-          agentPointer,
-          canvasBox,
-          { width: canvas.width, height: canvas.height },
-          viewport
-        )
+    agentPointer &&
+    !controlling &&
+    hasFrame &&
+    frameSize &&
+    canvasBox &&
+    viewport
+      ? agentCursorPosition(agentPointer, canvasBox, frameSize, viewport)
       : null;
 
   return (

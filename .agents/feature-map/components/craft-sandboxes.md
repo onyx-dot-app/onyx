@@ -6,7 +6,8 @@
 > the egress proxy.
 
 **Verified against:** `eed744e142` (2026-11-30)
-**Edition:** CE
+**Edition:** CE. EE adds the billing tier of the sandbox fair-use limits
+(`backend/ee/onyx/server/features/sandbox/fair_use.py`).
 
 ---
 
@@ -32,7 +33,7 @@ An operator deploys sandboxes on Kubernetes or Docker Compose. The Helm value
 sets `SANDBOX_RUNTIME` (backend default `pod`; `off` acts as `pod`). It serves
 the chat sandbox tools. With `auto`, the chart renders the
 host agent, sandbox-proxy and their certificates only
-when it has a stable, beta or nightly-latest release tag, or explicit image tags
+when it has a stable, beta, cloud or nightly-latest release tag, or explicit image tags
 (`onyx.craftFcEnabled`); the chart makes the node registration value when none
 is set and keeps it on upgrade, but not in renders without cluster access
 (`onyx.sandboxNodeRegistrationValue`); with a pre-v6 global.version or backend
@@ -139,6 +140,21 @@ keeps them on upgrade with `lookup` (`deployment/helm/charts/onyx/templates/craf
 The agent reads the sandbox-proxy CA ConfigMap at each Create and sends it with
 `SetKey`; the guest daemon installs it at `Init`. So one drive and one template
 key serve every deployment CA.
+
+KVM node count (Firecracker only): the host agent's scale-down guard keeps a
+node with VMs, and `craft.hostAgent.nodeDemand` (default off,
+`deployment/helm/charts/onyx/templates/craft-fc-node-demand.yaml`) adds
+nodes. It runs pause pods on the KVM nodes, one per node, at priority -1. The
+heavy worker's beat task (`scale_sandbox_fc_node_demand`, every 30 s,
+cluster-wide) sets their replicas to
+`backend/onyx/microvm/node_demand.py:compute_node_demand`: VM slots in use
+plus headroom over `max_vms`, on the live nodes that accept new VMs
+(`availability.list_node_statuses`), clamped to min and max, never below the
+nodes with VMs (a node with no info counts), plus one per pause pod on a
+node that takes no new VM (stale, or draining with VMs; the task lists the
+pause pods). While a registered node's
+reports stopped, the replicas only go up. A cache or Kubernetes API error
+skips the pass.
 
 Operator guides: `backend/onyx/server/features/sandbox/README.md` (layout,
 IPv6, image notes), `backend/onyx/server/features/sandbox/docker/README.md`
@@ -370,6 +386,40 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `<tag>-<key hash[:12]>` and the hash differs per node, so
   `backend/onyx/microvm/models.py:NodeInfo.template` takes an exact version or that node's newest
   compatible template of the tag.
+- Fair-use limits (`.../sandbox/fair_use.py`, on by default only with
+  `MULTI_TENANT`, `SANDBOX_FAIR_USE_LIMITS_ENABLED`; settings in
+  `backend/onyx/configs/sandbox_configs.py`): each backend checks a new
+  start with `sandbox_start_admission` (Firecracker `_place` skips it when
+  the placement is on a live node; container `_start` checks before it
+  discards or creates). The tier comes from EE `get_tenant_sandbox_plan`,
+  which derives it from `ee/onyx/server/usage_limits.py:get_tenant_billing_plan`,
+  the same plan as the usage limits (a trial, no subscription or a failed
+  read is non-paying). CE has no billing: every tenant is paying with no
+  seat count. Defaults: a non-paying tenant gets 5 running sandboxes
+  (`SANDBOX_NON_PAYING_MAX_PER_TENANT`); a paying tenant 1 per seat
+  (`SANDBOX_PAID_MAX_PER_SEAT`), at most 50 (`SANDBOX_PAID_MAX_PER_TENANT`).
+  The cluster share of all non-paying tenants
+  (`SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT`) is off at 0, the default: no
+  check reads capacity then, and capacity refusals come from the host
+  agent. When on, the capacity is `max_vms` of the nodes that
+  `availability.nodes_accepting_new_sandboxes` returns plus
+  `SANDBOX_FAIR_USE_CONTAINER_CAPACITY`; a node with no cap or an unset
+  container capacity makes it unknown, which does not enforce the share. It
+  takes no cluster lock, so concurrent starts can overshoot it a little; it
+  drops another tenant's stopped member only under that tenant's lock.
+  A refused start raises `SandboxBusyError`, a `HarnessSandboxError` whose
+  message names the plan limit; nothing running is stopped. Under the tenant
+  lock, a check drops the tenant's members (tenant set; non-paying set in
+  the shared cache) that have no start mark (a failed start whose VM or
+  container may still run keeps it until its TTL), no container record that
+  the container sweep saw lately or that has recent activity (a record
+  outlives a deleted pod), and no placement on a live node, so stop paths
+  need no hook. Cache errors propagate; a lock wait that runs out lets the
+  start run unchecked. The idle stop of a non-paying sandbox uses the
+  shorter of `SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS` (default 600) and the
+  backend timeout (`is_idle_for_tenant`, in the Firecracker evictor and the
+  container idle stop); it reads the tier from the non-paying set, never
+  billing. Metrics: `onyx_sandbox_fair_use_*`.
 - Session saves (`.../firecracker/session_saves.py`): the idle evictor
   (node reports, `get_eviction_policy`, 15 min) saves each session on the
   VM first, in the background, through `AgentSessionTransfer` (the

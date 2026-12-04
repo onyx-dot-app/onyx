@@ -97,6 +97,7 @@ jest.mock("@/app/app/services/lib", () => {
     resumeStream: jest.fn(),
     setPreferredResponse: jest.fn(),
     createChatSession: jest.fn(),
+    nameChatSession: jest.fn(async () => new Response(null)),
     endIncognitoSession: jest.fn(async () => true),
     buildChatUrl: () => "/app?chatId=session",
     ChatSendRejectedError,

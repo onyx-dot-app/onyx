@@ -26,7 +26,12 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from onyx.configs.app_configs import WEB_DOMAIN
-from onyx.prompts.browser_tools import TAB_ARGUMENT, TIMEOUT_ARGUMENT, URL_ARGUMENT
+from onyx.prompts.browser_tools import (
+    SCRIPT_DESCRIPTION_ARGUMENT,
+    TAB_ARGUMENT,
+    TIMEOUT_ARGUMENT,
+    URL_ARGUMENT,
+)
 from onyx.server.features.sandbox.harness_base import (
     ARTIFACT_FILES_DIR,
     CHAT_FILES_DIR,
@@ -1252,6 +1257,7 @@ class ArtifactPublished(BaseModel):
 # Browser tool input limits, in characters (and list items).
 _BROWSER_MAX_URL_CHARS = 8192
 _BROWSER_MAX_TEXT_CHARS = 64_000
+_BROWSER_SCRIPT_DESCRIPTION_MAX_CHARS = 80
 _BROWSER_MAX_SELECTOR_CHARS = 2048
 _BROWSER_MAX_LIST_ITEMS = 100
 _BROWSER_MAX_UPLOAD_PATHS = 20
@@ -1404,6 +1410,13 @@ class BrowserWaitForArguments(BrowserTimeoutArguments):
 
 
 class BrowserEvaluateArguments(BrowserTimeoutArguments):
+    # For the reader of the chat, so it stays out of the service params.
+    description: str = Field(
+        min_length=1,
+        max_length=_BROWSER_SCRIPT_DESCRIPTION_MAX_CHARS,
+        description=SCRIPT_DESCRIPTION_ARGUMENT,
+        exclude=True,
+    )
     expression: str = Field(
         min_length=1,
         max_length=_BROWSER_MAX_TEXT_CHARS,

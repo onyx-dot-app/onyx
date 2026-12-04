@@ -4,11 +4,12 @@ import {
   PacketType,
   type Packet,
 } from "@/app/app/services/streamingModels";
+import { packetsByCall } from "@/lib/timeline/chat/packetHelpers";
 
 export interface AgentTool {
-  action: "spawn" | "send" | "interrupt";
-  /** The argument that names the agent. */
-  nameArg: string;
+  action: "spawn" | "send" | "interrupt" | "wait";
+  /** The argument that names the agent, or null when the call names none. */
+  nameArg: string | null;
   /** Whether the server turns each `/` of the name into `-` for the
    *  agent's path, as it does for a description. */
   slashesToDashes?: boolean;
@@ -40,6 +41,7 @@ const AGENT_TOOLS: ReadonlyMap<string, AgentTool> = new Map([
     "interrupt_agent",
     { action: "interrupt", nameArg: "target", messageArg: null },
   ],
+  ["wait_agent", { action: "wait", nameArg: null, messageArg: null }],
 ]);
 
 function agentTool(packets: readonly Packet[]): AgentTool | undefined {
@@ -77,23 +79,16 @@ export interface AgentToolCall {
 
 /** Each agent tool call in the packets, by its turn and tab, in stream order. */
 export function agentToolCalls(packets: readonly Packet[]): AgentToolCall[] {
-  const byCall = new Map<string, Packet[]>();
-  for (const packet of packets) {
-    const { turn_index, tab_index } = packet.placement;
-    const call = `${turn_index}-${tab_index ?? 0}`;
-    const group = byCall.get(call);
-    if (group) group.push(packet);
-    else byCall.set(call, [packet]);
-  }
-  return [...byCall.values()].flatMap((tabPackets) => {
+  return packetsByCall(packets).flatMap((tabPackets) => {
     const tool = agentTool(tabPackets);
     if (!tool) return [];
     const { args, failed, isComplete } = readCustomToolCall(tabPackets);
-    const name = args
-      ? stringArg(args, tool.nameArg) ||
-        // The Claude family names the target `to`.
-        (tool.action === "send" ? stringArg(args, "to") : "")
-      : "";
+    const name =
+      args && tool.nameArg
+        ? stringArg(args, tool.nameArg) ||
+          // The Claude family names the target `to`.
+          (tool.action === "send" ? stringArg(args, "to") : "")
+        : "";
     const call: AgentToolCall = {
       action: tool.action,
       name,

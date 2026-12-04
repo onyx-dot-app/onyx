@@ -1,5 +1,6 @@
 """Pydantic models for sandbox module communication."""
 
+from enum import Enum
 from typing import Literal, TypeAlias
 from uuid import UUID
 
@@ -152,3 +153,18 @@ class ExecCommandResult(BaseModel):
 
 
 ExecEvent: TypeAlias = ExecOutputDelta | ExecCommandResult
+
+
+class SandboxTier(str, Enum):
+    """A tenant's tier under the sandbox fair-use limits."""
+
+    PAYING = "paying"
+    NON_PAYING = "non_paying"
+
+
+class TenantSandboxPlan(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    tier: SandboxTier
+    # The subscription's seats; None when unknown (no billing).
+    seats: int | None = None

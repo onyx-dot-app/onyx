@@ -169,7 +169,7 @@ function injectSectionEnd(state: ProcessorState, groupKey: string): void {
 
   const syntheticPacket: Packet = {
     placement: { turn_index, tab_index },
-    obj: { type: PacketType.SECTION_END },
+    obj: { type: PacketType.SECTION_END, synthetic: true },
   };
 
   const existingGroup = state.groupedPacketsMap.get(groupKey);
@@ -287,7 +287,15 @@ function handleCitationPacket(state: ProcessorState, packet: Packet): void {
 }
 
 function handleDocumentPacket(state: ProcessorState, packet: Packet): void {
-  if (packet.obj.type === PacketType.SEARCH_TOOL_DOCUMENTS_DELTA) {
+  if (packet.obj.type === PacketType.MESSAGE_START) {
+    // An answer can cite documents that no step of this response found, such
+    // as those in an agent's result. They arrive only with the answer.
+    for (const doc of (packet.obj as MessageStart).final_documents ?? []) {
+      if (doc.document_id && !state.documentMap.has(doc.document_id)) {
+        state.documentMap.set(doc.document_id, doc);
+      }
+    }
+  } else if (packet.obj.type === PacketType.SEARCH_TOOL_DOCUMENTS_DELTA) {
     const docDelta = packet.obj as SearchToolDocumentsDelta;
     if (docDelta.documents) {
       for (const doc of docDelta.documents) {
@@ -419,7 +427,7 @@ function endOpenNestedCalls(calls: Map<number, Packet[]>): void {
     if (!call.some(isGroupEndPacket)) {
       call.push({
         placement: call[0]!.placement,
-        obj: { type: PacketType.SECTION_END },
+        obj: { type: PacketType.SECTION_END, synthetic: true },
       });
     }
   });
@@ -503,6 +511,7 @@ function processPacket(state: ProcessorState, packet: Packet): void {
     const program = state.codeModePrograms.get(groupKey) ?? {
       cellId: null,
       running: false,
+      failed: false,
     };
     state.codeModePrograms.set(groupKey, nextCodeModeProgram(program, packet));
     // The cell's end (any final status but a yield) cuts off its open calls.

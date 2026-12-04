@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useEventListener } from "@opal/hooks";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { LineItemButton, Popover, Text } from "@opal/components";
@@ -88,11 +89,10 @@ function EntryPickerPopover({
     row?.scrollIntoView({ block: "nearest" });
   }, [open, selectedIndex]);
 
-  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- document keydown listener that moves and picks the highlighted row
-  useEffect(() => {
-    if (!open) return;
-
-    function handleKeyDown(e: KeyboardEvent) {
+  useEventListener(
+    open && typeof document !== "undefined" && document,
+    "keydown",
+    (e) => {
       // An IME uses these keys to compose text.
       if (e.isComposing) return;
       if (e.key === "ArrowDown") {
@@ -118,21 +118,9 @@ function EntryPickerPopover({
         e.stopPropagation();
         onEscape();
       }
-    }
-
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [
-    open,
-    flatEntries,
-    rowCount,
-    footerIndex,
-    selectedIndex,
-    onSelect,
-    onEscape,
-    onDismiss,
-    onManageSkills,
-  ]);
+    },
+    { capture: true }
+  );
 
   if (!anchorRect) return null;
 

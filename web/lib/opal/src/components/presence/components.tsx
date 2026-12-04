@@ -5,10 +5,11 @@ import React, {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { cn, prefersReducedMotion } from "@opal/utils";
+import { cn, mergeRefs, prefersReducedMotion } from "@opal/utils";
 import { useTimeout } from "@opal/hooks/useTimer";
 import type { ExtremaSizeVariants, WithoutStyles } from "@opal/types";
 import { heightVariants, widthVariants } from "@opal/shared";
@@ -180,9 +181,7 @@ function PresenceRoot({
     phase === "collapsing" ? TRANSITION_FALLBACK_MS : null
   );
 
-  if (phase === "hidden") return null;
-
-  function advance(event: React.AnimationEvent<HTMLDivElement>) {
+  function advance(event: Pick<Event, "target" | "currentTarget">) {
     // Only this layer's own animation, not one inside the content.
     if (event.target !== event.currentTarget) return;
     if (phase === "entering") setPhase("shown");
@@ -192,14 +191,29 @@ function PresenceRoot({
     }
   }
 
+  // Reduced motion turned on mid-animation removes it without an end event.
+  // React has no `onAnimationCancel` prop, so listen for the native event.
+  const motionRef = useRef<HTMLDivElement>(null);
+  const onAnimationCancel = useEffectEvent(advance);
+  const mounted = phase !== "hidden";
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for native animation cancellation when reduced motion changes
+  useEffect(() => {
+    const node = motionRef.current;
+    if (!node) return;
+    const onCancel = (event: AnimationEvent) => onAnimationCancel(event);
+    node.addEventListener("animationcancel", onCancel);
+    return () => node.removeEventListener("animationcancel", onCancel);
+  }, [mounted, grow]);
+  const rootRef = useMemo(() => mergeRefs(ref, motionRef), [ref]);
+
+  if (phase === "hidden") return null;
+
   const motionProps = {
     "data-presence-phase": phase,
     "data-presence-from": from,
     "data-presence-to": to ?? from,
     inert: phase === "leaving" || phase === "collapsing" || undefined,
     onAnimationEnd: advance,
-    // Reduced motion turned on mid-animation removes it without an end event.
-    onAnimationCancel: advance,
   };
   const rootClassName = cn(
     "opal-presence",
@@ -212,7 +226,7 @@ function PresenceRoot({
       <div
         {...props}
         {...motionProps}
-        ref={ref}
+        ref={rootRef}
         className={cn(rootClassName, "opal-presence-motion")}
       >
         {children}
@@ -239,7 +253,7 @@ function PresenceRoot({
         }
       }}
     >
-      <div {...motionProps} className="opal-presence-motion">
+      <div {...motionProps} ref={motionRef} className="opal-presence-motion">
         {children}
       </div>
     </div>
@@ -281,7 +295,7 @@ function PresenceSwap({
 
   const contentRef = useRef<HTMLDivElement>(null);
   // The last children shown for `shownKey`: what leaves when the key changes.
-  const shownChildrenRef = useRef<React.ReactNode>(children);
+  const [shownChildren, setShownChildren] = useState<React.ReactNode>(children);
 
   if (swapKey !== shownKey) {
     setShownKey(swapKey);
@@ -289,7 +303,7 @@ function PresenceSwap({
     if (prefersReducedMotion()) {
       setPhase("idle");
     } else if (phase === "idle") {
-      setOutgoing(shownChildrenRef.current);
+      setOutgoing(shownChildren);
       setPhase("exiting");
     }
     // Mid-exit or mid-resize, the swap goes on and lands on the newest key.
@@ -297,10 +311,9 @@ function PresenceSwap({
 
   // Keep the leaving snapshot current whenever `children` is on screen (every
   // phase but the exit, which shows `outgoing`).
-  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- snapshots the children on screen into a ref so the exit animation can show them after they change
-  useLayoutEffect(() => {
-    if (phase !== "exiting") shownChildrenRef.current = children;
-  });
+  if (phase !== "exiting" && !Object.is(children, shownChildren)) {
+    setShownChildren(children);
+  }
 
   // New text measures only while idle: mid-swap the resize phase measures.
   const measureIfIdle = useEffectEvent((content: HTMLElement) => {

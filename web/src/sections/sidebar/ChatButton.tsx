@@ -51,7 +51,7 @@ import {
   SvgShare,
   SvgTrash,
 } from "@opal/icons";
-import useOnMount from "@/hooks/useOnMount";
+import useIsClient from "@opal/hooks/useIsClient";
 import { markRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
 import { usePinChatAgent } from "@/lib/agents/hooks";
 import { useChatExportMenu, useChatRunStatus } from "@/lib/chat/hooks";
@@ -110,7 +110,7 @@ const ChatButton = memo(
       () => appPosition.isChat() && appPosition.chat() === chatSession.id,
       [appPosition, chatSession.id]
     );
-    const mounted = useOnMount();
+    const mounted = useIsClient();
     const runStatus = useChatRunStatus(chatSession.id);
     const [displayName, setDisplayName] = useState(
       chatSession.name || UNNAMED_CHAT

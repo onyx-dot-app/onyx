@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { Line, Presence, Text } from "@opal/components";
 import { useResizeObserver } from "@opal/hooks";
 import { SvgSparkle } from "@opal/icons";
@@ -43,6 +43,8 @@ export interface RunCardProps<S extends RunCardStep> {
   renderStep: (step: S, position: TimelineStepPosition) => React.ReactNode;
   /** Header text while the run works. */
   workingText: string;
+  /** Header text once the run is done. Defaults to how long it worked. */
+  doneText?: string | RichStr;
   /**
    * Whether the run still works. Defaults to a step that streams; a run can
    * also work between steps, such as while it waits for an approval.
@@ -90,6 +92,7 @@ function useStepListScroll(
   isRunning: boolean,
   initialRevealId: string | undefined
 ) {
+  const listNode = useRef<HTMLDivElement>(null);
   const [list, setList] = useState<HTMLDivElement | null>(null);
   // A card that mounts with an open step keeps that step in view.
   const atEndRef = useRef(initialRevealId === undefined);
@@ -97,11 +100,13 @@ function useStepListScroll(
   const revealIdRef = useRef<string | null>(initialRevealId ?? null);
 
   const listRef = useCallback((element: HTMLDivElement | null) => {
+    listNode.current = element;
     if (element) lastTopRef.current = element.scrollTop;
     setList(element);
   }, []);
 
   useResizeObserver(list?.firstElementChild ?? null, () => {
+    const list = listNode.current;
     if (!list) return;
     if (isRunning && atEndRef.current) {
       list.scrollTop = list.scrollHeight;
@@ -166,6 +171,7 @@ export function RunCard<S extends RunCardStep>({
   steps,
   renderStep,
   workingText,
+  doneText,
   isActive,
   autoCollapse = false,
   streamingStartTime,
@@ -245,9 +251,11 @@ export function RunCard<S extends RunCardStep>({
   const [startedAt, setStartedAt] = useState<number | undefined>(() =>
     isRunning ? (streamingStartTime ?? Date.now()) : undefined
   );
-  if (isRunning && startedAt === undefined) {
-    setStartedAt(streamingStartTime ?? Date.now());
-  }
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- samples the clock when an existing card starts a new run
+  React.useLayoutEffect(() => {
+    if (isRunning && startedAt === undefined)
+      setStartedAt(streamingStartTime ?? Date.now());
+  }, [isRunning, startedAt, streamingStartTime]);
   const elapsedSeconds = useStreamingDuration(isRunning, startedAt);
   const finishedSeconds =
     startedAt !== undefined ? Math.max(1, elapsedSeconds) : durationSeconds;
@@ -263,9 +271,10 @@ export function RunCard<S extends RunCardStep>({
     : null;
   const headerTitle = isRunning
     ? workingText
-    : duration
-      ? t("thoughtDuration.label", { duration })
-      : t("thoughtUnknownDuration.label");
+    : (doneText ??
+      (duration
+        ? t("thoughtDuration.label", { duration })
+        : t("thoughtUnknownDuration.label")));
 
   return (
     <Presence show={visible} appear={arrivedLive} grow>
@@ -292,9 +301,14 @@ export function RunCard<S extends RunCardStep>({
                   </Presence>
                 )}
                 {/* The timer is plain text beside the button: a button label
-                    animates its changes, so each tick would flash. */}
+                    animates its changes, so each tick would flash. A finished
+                    run whose title says what it did keeps its time here. */}
                 <Presence
-                  show={isRunning && isOpen && elapsedSeconds > 0}
+                  show={
+                    isRunning
+                      ? isOpen && elapsedSeconds > 0
+                      : doneText !== undefined && duration !== null
+                  }
                   from="end"
                   width="fit"
                 >
@@ -305,7 +319,9 @@ export function RunCard<S extends RunCardStep>({
                       color="text-03"
                       wordWrap="whitespace-nowrap"
                     >
-                      {formatDurationSeconds(elapsedSeconds)}
+                      {isRunning
+                        ? formatDurationSeconds(elapsedSeconds)
+                        : (duration ?? "")}
                     </Text>
                   </div>
                 </Presence>

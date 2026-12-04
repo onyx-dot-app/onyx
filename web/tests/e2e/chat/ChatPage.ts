@@ -1016,9 +1016,11 @@ export class ChatPage {
     ) {
       await fold.click();
     }
-    const status = this.scrollContainer.getByText(`Executed ${name}`, {
-      exact: true,
-    });
+    // A step of an integration names it after the tool: "Executed x in Y".
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const status = this.scrollContainer
+      .getByText(new RegExp(`^Executed ${escaped}( in .+)?$`))
+      .first();
     await expect(status).toBeVisible();
     await status.click();
     if (typeof output === "string") {

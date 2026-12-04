@@ -85,6 +85,19 @@ export const CustomTooltip = ({
     setShowTimer((prev) => ({ id: (prev?.id ?? 0) + 1, delayMs: showDelay }));
   };
 
+  function updateTooltipPosition() {
+    if (triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const scrollX = window.scrollX || window.pageXOffset;
+      const scrollY = window.scrollY || window.pageYOffset;
+
+      setTooltipPosition({
+        top: (position === "top" ? rect.top - 10 : rect.bottom + 10) + scrollY,
+        left: rect.left + rect.width / 2 + scrollX,
+      });
+    }
+  }
+
   useTimeout(
     () => {
       setShowTimer(null);
@@ -105,19 +118,6 @@ export const CustomTooltip = ({
         setGroupHovered(false);
       }
     }, 100);
-  };
-
-  const updateTooltipPosition = () => {
-    if (triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      const scrollX = window.scrollX || window.pageXOffset;
-      const scrollY = window.scrollY || window.pageYOffset;
-
-      setTooltipPosition({
-        top: (position === "top" ? rect.top - 10 : rect.bottom + 10) + scrollY,
-        left: rect.left + rect.width / 2 + scrollX,
-      });
-    }
   };
 
   return (

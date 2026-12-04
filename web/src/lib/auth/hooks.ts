@@ -148,7 +148,8 @@ export function useTokenRefresh(
   authTypeMetadataLoading: boolean,
   onRefreshFail: () => Promise<void>
 ) {
-  const lastAttemptRef = useRef<number>(Date.now());
+  const [mountedAt] = useState(() => Date.now());
+  const lastAttemptRef = useRef<number>(mountedAt);
   const isFirstLoadRef = useRef(true);
 
   // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- interval and visibilitychange listener that refresh the auth token

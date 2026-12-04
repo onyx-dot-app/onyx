@@ -834,7 +834,7 @@ function DropdownData(props: DropdownDataProps) {
       index = navIds.indexOf(lastNav.ids[highlightedIndex]);
     }
     setLastNav({ ids: navIds, signature: navSignature, index });
-    if (index !== highlightedIndex) setHighlightedIndex(index);
+    if (index !== highlightedIndex) setHighlight({ index, pending: null });
   }
 
   // A type-in combobox highlights the option its text matches exactly; the
@@ -846,7 +846,8 @@ function DropdownData(props: DropdownDataProps) {
         item.row.kind === "option" &&
         optionMatchesExactly(item.row, filterText)
     );
-    if (index >= 0 && index !== highlightedIndex) setHighlightedIndex(index);
+    if (index >= 0 && index !== highlightedIndex)
+      setHighlight({ index, pending: null });
   }
 
   // What Enter, or a click, does to a stop. An action or a custom row

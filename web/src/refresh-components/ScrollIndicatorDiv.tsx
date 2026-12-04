@@ -38,6 +38,8 @@ const SCROLL_THROTTLE_MS = 16;
  *    which becomes the scroll container instead of this component's inner div.
  */
 export interface ScrollIndicatorDivProps extends React.HTMLAttributes<HTMLDivElement> {
+  containerRef?: React.Ref<HTMLDivElement>;
+
   // Mask/Shadow options
   disableIndicators?: boolean;
   disableTopIndicator?: boolean;
@@ -53,6 +55,7 @@ export interface ScrollIndicatorDivProps extends React.HTMLAttributes<HTMLDivEle
 }
 
 export default function ScrollIndicatorDiv({
+  containerRef,
   disableIndicators = false,
   disableTopIndicator = false,
   disableBottomIndicator = false,
@@ -136,7 +139,10 @@ export default function ScrollIndicatorDiv({
   };
 
   return (
-    <div className="relative flex-1 min-h-0 overflow-y-hidden flex flex-col w-full">
+    <div
+      ref={containerRef}
+      className="relative flex-1 min-h-0 overflow-y-hidden flex flex-col w-full"
+    >
       {/* Top indicator */}
       {!disableIndicators && !disableTopIndicator && showTopIndicator && (
         <div

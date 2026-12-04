@@ -59,28 +59,6 @@ export function useTypewriter(
   // Retain fractional progress between frames, including high-refresh displays.
   const displayedLengthRef = useRef(displayedLength);
 
-  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- advances the animation frame loop's displayed length when the visible prefix grows
-  useEffect(() => {
-    const visible = Math.min(visiblePrefixLength, target.length);
-    if (displayedLengthRef.current < visible) {
-      displayedLengthRef.current = visible;
-      setDisplayedLength(visible);
-    }
-  }, [visiblePrefixLength, target.length]);
-
-  // Clamp (not reset) on target shrink — preserves already-revealed chars
-  // across user-cancel freeze and regeneration.
-  const prevTargetLengthRef = useRef(target.length);
-  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clamps the animation frame loop's displayed length when the target shrinks
-  useEffect(() => {
-    if (target.length < prevTargetLengthRef.current) {
-      const clamped = Math.min(displayedLengthRef.current, target.length);
-      displayedLengthRef.current = clamped;
-      setDisplayedLength(Math.floor(clamped));
-    }
-    prevTargetLengthRef.current = target.length;
-  }, [target.length]);
-
   // Self-scheduling rAF loop. Pauses when caught up so idle/historical
   // messages don't run a 60fps no-op updater for their entire lifetime.
   const rafIdRef = useRef<number | null>(null);
@@ -174,13 +152,19 @@ export function useTypewriter(
     };
   }, [skipAnimation]);
 
-  // Restart the loop when target grows past what's currently displayed.
-  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- restarts the animation frame loop when the target grows
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the animation cursor and wakes the frame loop when its text bounds change
   useEffect(() => {
-    if (target.length > displayedLength && startLoopRef.current) {
-      startLoopRef.current();
+    const previous = displayedLengthRef.current;
+    const next = Math.min(
+      target.length,
+      Math.max(previous, visiblePrefixLength)
+    );
+    if (previous !== next) {
+      displayedLengthRef.current = next;
+      setDisplayedLength(Math.floor(next));
     }
-  }, [target.length, displayedLength]);
+    if (next < target.length) startLoopRef.current?.();
+  }, [target.length, visiblePrefixLength]);
 
   // When the user navigates away and back (tab switch, window focus),
   // snap to all collected content so they see the full response immediately.

@@ -19,7 +19,7 @@ import { Button, Text } from "@opal/components";
 import { Agent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
-import useOnMount from "@/hooks/useOnMount";
+import useIsClient from "@opal/hooks/useIsClient";
 import SharedAppInputBar from "@/sections/input/SharedAppInputBar";
 import {
   addLoadedPublishedFiles,
@@ -122,7 +122,7 @@ export default function SharedChatDisplay({
   // The server loaded the chat with the page
   useOpenArtifactFromUrl(sessionId, openFile);
 
-  const isMounted = useOnMount();
+  const isMounted = useIsClient();
   const appPosition = useAppPosition();
 
   // The shared viewer is authenticated, so the user-facing provider list is

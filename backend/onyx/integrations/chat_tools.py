@@ -92,18 +92,20 @@ def _integration_tools(
         )
         if (
             acting_user is None
-            or not isinstance(config, ApiConfig)
-            or not config.shape.has_chat_tools
             or not offered
+            or config is None
+            or (isinstance(config, ApiConfig) and not config.shape.has_chat_tools)
         ):
             return []
-        # A preset, OpenAPI or GraphQL app: one tool that asks the user to connect.
+        # An MCP server or a preset, OpenAPI or GraphQL app: one tool that
+        # asks the user to connect.
         return [
             AppConnectTool(
                 integration_id=integration.id,
                 integration_name=integration.name,
                 problem=credentials,
                 shared=integration.auth_mode is IntegrationAuthMode.SHARED,
+                auth_method=integration.auth_method,
             )
         ]
 
@@ -135,9 +137,8 @@ def build_integration_chat_tools(
     db_session: Session, user: User, request: IntegrationChatRequest
 ) -> list[Tool]:
     """The tools of each enabled integration that the turn can use. An
-    integration whose credential does not resolve gives no tool, except that
-    a preset, OpenAPI or GraphQL app gives one tool that asks the user to
-    connect. An API integration with neither an ``api_app`` nor a preset
+    integration whose credential does not resolve gives one tool that asks
+    the user to connect, except a URL-pattern app, which has no chat tools. An API integration with neither an ``api_app`` nor a preset
     gives none. A Blocked action gives no tool; an Ask action carries its
     approval scope."""
     # The tool options pick the integrations and actions. The settings of

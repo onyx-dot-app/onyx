@@ -47,6 +47,32 @@ export default function NewTeamModal() {
   const settingsLoaded = is_playground !== undefined;
   const isPlayground = is_playground === true;
 
+  async function fetchTenantInfo() {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/tenants/existing-team-by-domain");
+      if (!response.ok) {
+        throw new Error(`Failed to fetch team info: ${response.status}`);
+      }
+      const responseJson: TenantByDomainResponse | null = await response.json();
+      if (!responseJson) {
+        setShowNewTeamModal(false);
+        setExistingTenant(null);
+        return;
+      }
+
+      const data = responseJson;
+      setExistingTenant(data);
+    } catch (error) {
+      console.error("Failed to fetch tenant info:", error);
+      setError(t("loadError.message"));
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
   // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the new_team query param once settings load, then strips it from the URL
   useEffect(() => {
     const hasNewTeamParam = searchParams?.has("new_team");
@@ -73,32 +99,6 @@ export default function NewTeamModal() {
     isPlayground,
     settingsLoaded,
   ]);
-
-  const fetchTenantInfo = async () => {
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetch("/api/tenants/existing-team-by-domain");
-      if (!response.ok) {
-        throw new Error(`Failed to fetch team info: ${response.status}`);
-      }
-      const responseJson: TenantByDomainResponse | null = await response.json();
-      if (!responseJson) {
-        setShowNewTeamModal(false);
-        setExistingTenant(null);
-        return;
-      }
-
-      const data = responseJson;
-      setExistingTenant(data);
-    } catch (error) {
-      console.error("Failed to fetch tenant info:", error);
-      setError(t("loadError.message"));
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleRequestInvite = async () => {
     if (!existingTenant) return;

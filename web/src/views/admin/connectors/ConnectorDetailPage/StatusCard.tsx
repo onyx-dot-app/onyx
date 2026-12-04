@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type PointerEvent, type ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   Button,
@@ -551,7 +544,7 @@ function IndexingCard({
   const [expanded, setExpanded] = useState(false);
   const [hoveredType, setHoveredType] = useState<string | null>(null);
   // Type colors stick per pair for the card's life, so a refresh that reorders the types never repaints them.
-  const typeColors = useRef<TypeColorsByPair>(new Map());
+  const [typeColors] = useState<TypeColorsByPair>(() => new Map());
   // A timed-out breakdown is unknown rather than empty, so it shows nothing, as a source without types does.
   const types =
     breakdown === undefined || breakdown.timed_out || typesLoadFailed
@@ -560,11 +553,7 @@ function IndexingCard({
   // Untyped documents would leave the breakdown short of the indexed count, so it neither unfolds nor sums a size.
   const fullyTyped = types.length > 0 && breakdown?.untyped_count === 0;
   const open = expanded && fullyTyped;
-  const slices = useMemo(
-    () =>
-      open ? documentTypeSlices(typeColors.current, ccPair.id, types) : [],
-    [open, ccPair.id, types]
-  );
+  const slices = open ? documentTypeSlices(typeColors, ccPair.id, types) : [];
   // A hovered type that left the slices (a refresh moved it into Other) fires no leave, so only a shown type mutes the rest.
   const hovered = slices.some((slice) => slice.key === hoveredType)
     ? hoveredType

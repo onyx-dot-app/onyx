@@ -111,7 +111,7 @@ export default function WindowedRow({
 
     const previousBottom = row.getBoundingClientRect().bottom - delta;
     if (previousBottom <= root.getBoundingClientRect().top) {
-      root.scrollTop += delta;
+      root.scrollBy(0, delta);
     }
   });
 

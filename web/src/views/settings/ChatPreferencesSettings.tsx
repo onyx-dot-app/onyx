@@ -67,7 +67,7 @@ function PromptShortcuts() {
     setShortcuts([
       ...existingShortcuts,
       {
-        id: Date.now(),
+        id: -1,
         prompt: "",
         content: "",
         active: true,

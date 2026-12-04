@@ -9,7 +9,10 @@ import {
   PacketType,
 } from "@/app/app/services/streamingModels";
 import { MessageRenderer } from "@/lib/timeline/chat/message/messageComponents/types";
-import { isGroupEndPacket } from "@/lib/timeline/chat/packetHelpers";
+import {
+  hasToolError,
+  isToolComplete,
+} from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import { InMessageImage } from "@/app/app/components/files/images/InMessageImage";
 
 interface GeneratedImageGridProps {
@@ -55,19 +58,21 @@ export const ImageToolRenderer: MessageRenderer<
   const hasResult = packets.some(
     (packet) => packet.obj.type === PacketType.IMAGE_GENERATION_TOOL_DELTA
   );
-  const isComplete = packets.some(isGroupEndPacket);
+  const isComplete = isToolComplete(packets);
   const isRunning = !isComplete && !stopPacketSeen;
 
-  // A failed or stopped step keeps the running title. A final result can be
-  // empty. A call with no result packet was stopped, by Stop or by an
-  // interrupted code mode program.
+  // A final result can be empty. A call with no result packet and no error
+  // was stopped (by Stop or an interrupted code mode program) or rejected.
   const status = t("imageTool.generatingStatus.text");
+  const unfinishedStatus = hasToolError(packets)
+    ? t("imageTool.failedStatus.text")
+    : t("imageTool.stoppedStatus.text");
   const doneStatus =
     images.length > 0
       ? t("imageTool.generatedStatus.text", { count: images.length })
       : hasResult
         ? t("imageTool.emptyState.text")
-        : t("imageTool.stoppedStatus.text");
+        : unfinishedStatus;
 
   // The model's prompt, as it streams in before the call starts.
   const prompt = packets

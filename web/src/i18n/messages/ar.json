@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "تم إيقاف توليد الصورة"
+        },
+        "failedStatus": {
+          "text": "تعذّر توليد الصورة"
         }
       },
       "markdownImage": {
@@ -12342,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "طي الخط الزمني"
         },
+        "codeMode": {
+          "failed": {
+            "status": "فشل البرنامج"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "خطة البحث"
@@ -12362,6 +12370,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {تم تصفح صفحات الويب} one {تم تصفح صفحة ويب واحدة} two {تم تصفح صفحتي ويب} few {تم تصفح # صفحات ويب} many {تم تصفح # صفحة ويب} other {تم تصفح # صفحة ويب}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {تعذّر فتح صفحة الويب} two {تعذّر فتح صفحتي ويب} few {تعذّر فتح # صفحات ويب} many {تعذّر فتح # صفحة ويب} other {تعذّر فتح # صفحة ويب}}"
           }
         },
         "fileReader": {
@@ -12370,6 +12381,12 @@
           },
           "reading": {
             "status": "جارٍ قراءة الملف..."
+          },
+          "failed": {
+            "status": "تعذّرت قراءة الملف"
+          },
+          "notRead": {
+            "status": "لم يُقرأ الملف"
           }
         },
         "header": {
@@ -12461,8 +12478,9 @@
           },
           "timeWindow": {
             "since": "منذ {date}",
-            "before": "قبل {date}",
-            "between": "من {start} إلى {end}"
+            "before": "حتى {date}",
+            "between": "من {start} إلى {end}",
+            "on": "في {date}"
           }
         },
         "memory": {
@@ -12480,6 +12498,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "عرض الذكريات"
+          },
+          "failed": {
+            "status": "تعذّر تحديث الذاكرة"
+          },
+          "notUpdated": {
+            "status": "لم تُحدَّث الذاكرة"
           }
         },
         "memoryTag": {
@@ -12536,6 +12560,20 @@
             "message": "الرسالة {id}",
             "allRetrieved": "كل ما تم استرجاعه",
             "nextPage": "الصفحة التالية"
+          },
+          "failed": {
+            "status": "تعذّر الاستعلام عن قاعدة المعرفة"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "جارٍ البحث في سجل الدردشة..."
+            },
+            "queried": {
+              "status": "تم البحث في سجل الدردشة"
+            },
+            "failed": {
+              "status": "تعذّر البحث في سجل الدردشة"
+            }
           }
         },
         "python": {
@@ -12556,6 +12594,9 @@
           },
           "ran": {
             "status": "تم تشغيل Python"
+          },
+          "failed": {
+            "status": "فشل كود Python"
           }
         },
         "reasoning": {
@@ -12585,6 +12626,24 @@
         "stepsButton": {
           "label": "{count, plural, one {خطوة واحدة} other {# خطوات}}"
         },
+        "runSummary": {
+          "webSearch": "بحث في الويب",
+          "search": "بحث في مستنداتك",
+          "read": "قرأ صفحات ويب",
+          "browser": "استخدم المتصفح",
+          "command": "{count, plural, one {نفّذ أمرًا} other {نفّذ # أوامر}}",
+          "edit": "عدّل ملفات",
+          "publish": "نشر ملفات",
+          "file": "{count, plural, one {قرأ ملفًا} other {قرأ # ملفات}}",
+          "agent": "شغّل وكلاء",
+          "skill": "{count, plural, one {استخدم مهارة} other {استخدم # مهارات}}",
+          "tool": "{count, plural, one {استخدم أداة} other {استخدم # أدوات}}",
+          "image": "أنشأ صورًا",
+          "memory": "حدّث الذاكرة"
+        },
+        "stepFailed": {
+          "label": "فشل"
+        },
         "thoughtDuration": {
           "label": "عمل لمدة {duration}"
         },
@@ -12604,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {جارٍ تشغيل الأمر...} started {تم بدء الأمر} failed {فشل الأمر} canceled {أُلغي} done {تم تشغيل الأمر} other {تم تشغيل الأمر}}",
+            "status": "{phase, select, running {جارٍ تشغيل الأمر...} started {تم بدء الأمر} failed {تعذّر تشغيل الأمر} canceled {أُلغي} done {تم تشغيل الأمر} other {تم تشغيل الأمر}}",
+            "named": {
+              "status": "{phase, select, running {جارٍ تشغيل {program}...} started {تم بدء {program}} failed {تعذّر تشغيل {program}} canceled {أُلغي} other {تم تشغيل {program}}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {انتهى {program} برمز الخروج {exitCode}} other {انتهى الأمر برمز الخروج {exitCode}}}"
+            },
             "workdir": {
               "label": "في {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {أُوقف {program} بإشارة} other {أُوقف {program} عند حده الزمني}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {جارٍ إرسال إدخال إلى الجلسة {sessionId}...} failed {تعذر إرسال إدخال إلى الجلسة {sessionId}} canceled {أُلغي} done {تم إرسال إدخال إلى الجلسة {sessionId}} other {تم إرسال إدخال إلى الجلسة {sessionId}}}} check {{phase, select, running {جارٍ فحص الجلسة {sessionId}...} failed {تعذر فحص الجلسة {sessionId}} canceled {أُلغي} done {تم فحص الجلسة {sessionId}} other {تم فحص الجلسة {sessionId}}}} other {الجلسة {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {جارٍ إرسال إدخال إلى الجلسة...} failed {تعذر إرسال إدخال إلى الجلسة} canceled {أُلغي} done {تم إرسال إدخال إلى الجلسة} other {تم إرسال إدخال إلى الجلسة}}} check {{phase, select, running {جارٍ فحص الجلسة...} failed {تعذر فحص الجلسة} canceled {أُلغي} done {تم فحص الجلسة} other {تم فحص الجلسة}}} other {الجلسة}}"
+            },
+            "interrupt": {
+              "status": "تم إيقاف الجلسة {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {جارٍ إرسال Ctrl+C إلى الجلسة {sessionId}...} failed {تعذّر إرسال Ctrl+C إلى الجلسة {sessionId}} canceled {أُلغي} other {تم إرسال Ctrl+C إلى الجلسة {sessionId}}}"
             }
           },
           "exitCode": {
@@ -12634,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, zero {لم يتم تعديل أي ملف} one {تم تعديل ملف واحد} two {تم تعديل ملفين} few {تم تعديل # ملفات} many {تم تعديل # ملفًا} other {تم تعديل # ملف}}"
             },
+            "named": {
+              "status": "{change, select, add {تم إنشاء {path}} delete {تم حذف {path}} other {تم تعديل {path}}}"
+            },
             "failed": {
-              "status": "فشل التعديل"
+              "status": "تعذّر تعديل الملفات",
+              "named": {
+                "status": "{tool, select, write {تعذّرت كتابة {path}} other {تعذّر تعديل {path}}}"
+              }
             },
             "title": "التصحيح",
             "progress": {
@@ -12663,19 +12743,22 @@
             "published": {
               "status": "{count, plural, zero {لم يُنشر أي ملف} one {نُشر ملف واحد} two {نُشر ملفان} few {نُشرت # ملفات} many {نُشر # ملفًا} other {نُشر # ملف}}"
             },
+            "named": {
+              "status": "{phase, select, running {جارٍ نشر **{name}**...} failed {تعذّر نشر **{name}**} other {تم نشر **{name}**}}"
+            },
             "failed": {
-              "status": "فشل النشر"
+              "status": "تعذّر نشر الملفات"
             }
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {جارٍ فتح {target}} failed {تعذّر فتح {target}} canceled {أُلغي} other {فُتح {target}}}"
+              "status": "{phase, select, running {جارٍ فتح **{target}**} failed {تعذّر فتح **{target}**} canceled {أُلغي} other {فُتح **{target}**}}"
             },
             "openBlank": {
               "status": "{phase, select, running {جارٍ فتح علامة تبويب جديدة} failed {تعذّر فتح علامة تبويب جديدة} canceled {أُلغي} other {فُتحت علامة تبويب جديدة}}"
             },
             "navigate": {
-              "status": "{phase, select, running {جارٍ الانتقال إلى {target}} failed {تعذّر الانتقال إلى {target}} canceled {أُلغي} other {تم الانتقال إلى {target}}}"
+              "status": "{phase, select, running {جارٍ الانتقال إلى **{target}**} failed {تعذّر الانتقال إلى **{target}**} canceled {أُلغي} other {تم الانتقال إلى **{target}**}}"
             },
             "snapshot": {
               "status": "{phase, select, running {جارٍ قراءة الصفحة} failed {تعذّرت قراءة الصفحة} canceled {أُلغي} other {قُرئت الصفحة}}"
@@ -12698,7 +12781,7 @@
                 "status": "{phase, select, running {جارٍ سحب عنصر} failed {تعذّر سحب العنصر} canceled {أُلغي} other {تم سحب عنصر}}"
               },
               "press": {
-                "status": "{phase, select, running {جارٍ الضغط على {key}} failed {تعذّر الضغط على {key}} canceled {أُلغي} other {تم الضغط على {key}}}"
+                "status": "{phase, select, running {جارٍ الضغط على **{key}**} failed {تعذّر الضغط على **{key}**} canceled {أُلغي} other {تم الضغط على **{key}**}}"
               },
               "scroll": {
                 "status": "{phase, select, running {جارٍ تمرير الصفحة} failed {تعذّر تمرير الصفحة} canceled {أُلغي} other {تم تمرير الصفحة}}"
@@ -12711,7 +12794,8 @@
               "status": "{phase, select, running {جارٍ انتظار الصفحة} failed {لم تصبح الصفحة جاهزة} canceled {أُلغي} other {تم انتظار الصفحة}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {جارٍ تشغيل نص برمجي للصفحة} failed {فشل النص البرمجي للصفحة} canceled {أُلغي} other {شُغّل نص برمجي للصفحة}}"
+              "status": "{phase, select, running {جارٍ تشغيل نص برمجي للصفحة} failed {فشل النص البرمجي للصفحة} canceled {أُلغي} other {شُغّل نص برمجي للصفحة}}",
+              "emptyResult": "نتيجة فارغة"
             },
             "dialog": {
               "status": "{phase, select, running {جارٍ الرد على مربع حوار الصفحة} failed {تعذّر الرد على مربع حوار الصفحة} canceled {أُلغي} other {تم الرد على مربع حوار الصفحة}}"
@@ -12740,6 +12824,11 @@
             "runningUnnamed": "جارٍ تحميل المهارة",
             "doneUnnamed": "تم تحميل المهارة",
             "failedUnnamed": "تعذّر تحميل المهارة"
+          },
+          "list": {
+            "running": "جارٍ عرض قائمة المهارات",
+            "done": "تم عرض قائمة المهارات",
+            "failed": "تعذّر عرض قائمة المهارات"
           }
         },
         "agentTool": {
@@ -12758,6 +12847,11 @@
             "runningUnnamed": "جارٍ إيقاف الوكيل الفرعي",
             "doneUnnamed": "تم إيقاف الوكيل الفرعي",
             "failedUnnamed": "تعذّر إيقاف الوكيل الفرعي"
+          },
+          "wait": {
+            "running": "جارٍ انتظار الوكلاء الفرعيين",
+            "done": "تم انتظار الوكلاء الفرعيين",
+            "failed": "تعذّر انتظار الوكلاء الفرعيين"
           }
         },
         "agentGroup": {
@@ -12797,6 +12891,27 @@
       },
       "toolApproval": {
         "agentRequest": "يريد {agent} تشغيل {tool}"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "تعذّر التحقق من الربط.",
+          "retry": "إعادة المحاولة"
+        },
+        "continue": {
+          "label": "متابعة"
+        },
+        "card": {
+          "title": "اربط {name} للمتابعة",
+          "description": "تستمر الإجابة عند الربط."
+        },
+        "notNow": {
+          "label": "ليس الآن"
+        },
+        "step": {
+          "waiting": "في انتظار ربطك {name}",
+          "connected": "تم ربط {name}",
+          "notConnected": "لم يتم ربط {name}"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, one {لدى الوكيل سؤال} other {لدى الوكيل # أسئلة}}",

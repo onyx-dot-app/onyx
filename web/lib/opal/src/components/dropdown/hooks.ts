@@ -512,9 +512,8 @@ export function useDropdownOverlay({
     if (!isOpen) setIsKeyboardNav(false);
   }
 
-  const widthRef = useRef(width);
   // The width the view on top asks for; it beats `width` while set.
-  const viewWidthRef = useRef<DropdownWidth | undefined>(undefined);
+  const [viewWidth, setViewWidth] = useState<DropdownWidth>();
   const { refs, floatingStyles, isPositioned, placement, update } =
     useFloating<ReferenceType>({
       open: isOpen,
@@ -539,53 +538,45 @@ export function useDropdownOverlay({
         }),
         flip(),
         shift({ padding: 8 }),
-        size({
-          padding: 8,
-          apply({ rects, elements, availableWidth, availableHeight }) {
-            // Read through a ref: floating-ui compares middleware by source
-            // text, so a closure over `width` would never be seen to change.
-            // Inline, so a fixed width also beats the stylesheet's floor.
-            // A fixed width never exceeds the space beside the anchor, so a
-            // wide step still fits a narrow window.
-            const fixedWidth = viewWidthRef.current ?? widthRef.current;
-            const fixed =
-              fixedWidth === undefined
-                ? undefined
-                : `min(${contextualMenuWidthToCss(fixedWidth)}, ${availableWidth}px)`;
-            elements.floating.style.setProperty(
-              "--opal-dropdown-available-height",
-              `${Math.max(0, availableHeight)}px`
-            );
-            Object.assign(
-              elements.floating.style,
-              fixed !== undefined
-                ? { width: fixed, minWidth: fixed }
-                : {
-                    width: `${rects.reference.width + 2 * PUNCH_OUT_PX}px`,
-                    // Back from a fixed width: the stylesheet's floor again.
-                    minWidth: "",
-                  }
-            );
+        size(
+          {
+            padding: 8,
+            apply({ rects, elements, availableWidth, availableHeight }) {
+              // floating-ui compares middleware by source text, so `width` is
+              // in the deps below for a change to be seen.
+              // Inline, so a fixed width also beats the stylesheet's floor.
+              // A fixed width never exceeds the space beside the anchor, so a
+              // wide step still fits a narrow window.
+              const fixedWidth = viewWidth ?? width;
+              const fixed =
+                fixedWidth === undefined
+                  ? undefined
+                  : `min(${contextualMenuWidthToCss(fixedWidth)}, ${availableWidth}px)`;
+              elements.floating.style.setProperty(
+                "--opal-dropdown-available-height",
+                `${Math.max(0, availableHeight)}px`
+              );
+              Object.assign(
+                elements.floating.style,
+                fixed !== undefined
+                  ? { width: fixed, minWidth: fixed }
+                  : {
+                      width: `${rects.reference.width + 2 * PUNCH_OUT_PX}px`,
+                      // Back from a fixed width: the stylesheet's floor again.
+                      minWidth: "",
+                    }
+              );
+            },
           },
-        }),
+          [width, viewWidth]
+        ),
       ],
       whileElementsMounted: autoUpdate,
     });
   // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- feeds the width to floating-ui's size middleware and re-measures the list
   useLayoutEffect(() => {
-    widthRef.current = width;
     update();
-  }, [width, update]);
-  // A view can change the width while the list is open: measure again.
-  const setViewWidth = useCallback(
-    (next: DropdownWidth | undefined) => {
-      if (viewWidthRef.current === next) return;
-      viewWidthRef.current = next;
-      update();
-    },
-    [update]
-  );
-
+  }, [width, viewWidth, update]);
   const setReference = useCallback(
     (node: HTMLElement | null) => {
       referenceRef.current = node;

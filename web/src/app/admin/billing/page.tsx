@@ -2,7 +2,7 @@
 
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useInterval, useIsClient } from "@opal/hooks";
+import { useInterval } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
 import { SettingsLayouts, toast, Section } from "@opal/layouts";
@@ -139,6 +139,11 @@ export default function BillingPage() {
   // Stripe-dependent actions (manage plan, update seats) won't work
   const isManualLicenseOnly = !!(hasManualLicense && !hasSubscription);
 
+  const changeView = (newView: "plans" | "details" | "checkout") => {
+    if (newView === view) return;
+    setView(newView);
+  };
+
   // Set initial view based on subscription status (only once when data first loads)
   if (!isLoading && view === null) {
     const shouldShowDetails =
@@ -147,14 +152,12 @@ export default function BillingPage() {
   }
 
   // Read the activation deadline from sessionStorage once after hydration.
-  const isClient = useIsClient();
-  const [activatingRead, setActivatingRead] = useState(false);
-  if (isClient && !activatingRead) {
-    setActivatingRead(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- checks the saved activation deadline against the browser clock after hydration
+  useEffect(() => {
     const raw = sessionStorage.getItem(BILLING_ACTIVATING_KEY);
     if (raw && Number(raw) > Date.now()) setIsActivating(true);
     else if (raw) sessionStorage.removeItem(BILLING_ACTIVATING_KEY);
-  }
+  }, []);
 
   // Show license activation card when there's a Stripe error
   if (hasStripeError && !showLicenseActivationInput) {
@@ -392,11 +395,6 @@ export default function BillingPage() {
   };
 
   const viewConfig = getViewConfig();
-
-  const changeView = (newView: "plans" | "details" | "checkout") => {
-    if (newView === view) return;
-    setView(newView);
-  };
 
   const handleBack = () => {
     const hasEntitlement =
