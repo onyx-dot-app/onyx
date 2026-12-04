@@ -19,19 +19,17 @@ import {
   SvgLink,
   SvgServer,
 } from "@opal/icons";
-import { InputVertical, Section, toast } from "@opal/layouts";
+import { InputVertical, Section } from "@opal/layouts";
 import {
-  useAgentChatIntegrations,
+  type McpContextActionsProps,
   useMcpCompletion,
   useMcpContext,
+  useMcpContextActions,
 } from "@/lib/integrations/hooks";
-import { promptInsert, resourceFiles } from "@/lib/integrations/mcpContext";
-import { getMcpPrompt, readMcpResource } from "@/lib/integrations/svc";
 import type {
   McpCompletionRequest,
   McpContext,
   McpPrompt,
-  McpResourceReadRequest,
   McpResourceTemplate,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -69,101 +67,20 @@ function looksLikeUri(text: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\S+$/i.test(text.trim());
 }
 
-interface UseMcpContextMenuProps {
-  agentId: number | undefined;
-  /** Attach files to the message, as an upload does. */
-  onAttachFiles: (files: File[]) => void;
-  /** Put a prompt's text in the composer. */
-  onInsertPrompt: (text: string) => void;
-  /** The chat the composer writes to now. A result that arrives after the
-   * user moved to another chat is dropped. */
-  currentScope: () => string;
-}
-
 /**
- * The "Add from <server>" rows of the attach menu: the resources, templates
- * and prompts of each connected MCP server of the agent.
+ * The "Add from <server>" rows of the attach menu and the argument dialog:
+ * the resources, templates and prompts of each connected MCP server of the
+ * agent. The reads live in `useMcpContextActions`.
  */
-export function useMcpContextMenu({
-  agentId,
-  onAttachFiles,
-  onInsertPrompt,
-  currentScope,
-}: UseMcpContextMenuProps) {
+export function useMcpContextMenu(props: McpContextActionsProps) {
+  const { agentId } = props;
   const t = useTranslations("chat.input.mcpContext");
-  const { integrations } = useAgentChatIntegrations(agentId);
-  const servers = integrations.filter(
-    (integration) =>
-      integration.kind === "mcp" && integration.status.state === "connected"
-  );
+  const { servers, attachResource, runPrompt } = useMcpContextActions(props);
   const [browsing, setBrowsing] = useState<MemberIntegration | null>(null);
   const [search, setSearch] = useState("");
   const [argumentsTarget, setArgumentsTarget] =
     useState<ArgumentsTarget | null>(null);
   const context = useMcpContext(browsing?.id ?? null, agentId);
-
-  function errorText(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
-  }
-
-  async function attachResource(
-    integrationId: number,
-    request: McpResourceReadRequest
-  ): Promise<void> {
-    const scope = currentScope();
-    try {
-      const files = resourceFiles(
-        await readMcpResource(integrationId, request)
-      );
-      if (files.length === 0) {
-        toast.error(t("toasts.emptyResource"));
-      } else if (currentScope() !== scope) {
-        toast.error(t("toasts.chatChanged"));
-      } else {
-        onAttachFiles(files);
-      }
-    } catch (error) {
-      toast.error(t("toasts.readFailed", { error: errorText(error) }));
-    }
-  }
-
-  /** Reads the prompt and its linked resources, then adds them together,
-   * so a send never goes out with only part of the prompt. */
-  async function runPrompt(
-    server: McpContext,
-    prompt: McpPrompt,
-    values: Record<string, string>
-  ): Promise<void> {
-    if (agentId === undefined) return;
-    const persona_id = agentId;
-    const scope = currentScope();
-    try {
-      const inserted = promptInsert(
-        await getMcpPrompt(server.integration_id, {
-          persona_id,
-          name: prompt.name,
-          arguments: values,
-        }),
-        (role) => (role === "user" ? t("roles.user") : t("roles.assistant"))
-      );
-      const linked = await Promise.all(
-        inserted.linkedUris.map(async (uri) =>
-          resourceFiles(
-            await readMcpResource(server.integration_id, { persona_id, uri })
-          )
-        )
-      );
-      if (currentScope() !== scope) {
-        toast.error(t("toasts.chatChanged"));
-        return;
-      }
-      if (inserted.text) onInsertPrompt(inserted.text);
-      const files = [...inserted.files, ...linked.flat()];
-      if (files.length > 0) onAttachFiles(files);
-    } catch (error) {
-      toast.error(t("toasts.promptFailed", { error: errorText(error) }));
-    }
-  }
 
   function serverItems(server: McpContext): DropdownMenuItem[] {
     if (agentId === undefined) return [];
