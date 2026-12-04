@@ -3942,7 +3942,7 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "No se encontraron modelos de lenguaje. Primero conecta un proveedor de LLM.",
+          "disabledTooltip": "No se encontraron modelos de lenguaje. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "label": "Añadir tarifa personalizada"
         },
         "description": "Define tarifas negociadas por modelo en **USD por 1M de tokens**. Sustituyen a la tabla de precios integrada en el cálculo del coste de uso.",
@@ -6589,7 +6589,7 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "No se encontraron modelos de router. Primero habilite un modelo de router en un proveedor de puerta de enlace.",
+          "noRoutersTooltip": "No se encontraron modelos de enrutamiento. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "noRoutersError": "No se encontraron modelos enrutadores, así que los usuarios no pueden seleccionar Auto. Habilita un modelo enrutador en un proveedor de gateway.",
           "disable": {
             "label": "Desactivar modo automático"
@@ -6660,15 +6660,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "No se encontraron modelos de chat. Primero conecta un proveedor de LLM.",
+          "empty": "No se encontraron modelos de chat. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "No se encontraron modelos de imagen. Primero activa uno en la configuración de un proveedor.",
+          "empty": "No se encontraron modelos de imagen. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "title": "Generación de imágenes"
         },
         "voice": {
-          "empty": "No se encontraron modelos de voz. Primero conecta un proveedor de voz.",
+          "empty": "No se encontraron modelos de voz. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "title": "Voz"
         }
       }
