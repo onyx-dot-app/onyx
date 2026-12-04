@@ -63,6 +63,12 @@ function getOrderedItems(container: HTMLElement | null) {
   );
 }
 
+function defaultRow(rows: HTMLElement[]) {
+  return (
+    rows.find((row) => row.dataset.defaultHighlight !== "false") ?? rows[0]
+  );
+}
+
 type Highlight = { value: string; type: "filter" | "item" | "action" };
 
 function getHighlight(row: HTMLElement | undefined): Highlight | null {
@@ -116,8 +122,7 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
     const next = getHighlight(
       current && current.dataset.defaultHighlight !== "false"
         ? current
-        : (rows.find((row) => row.dataset.defaultHighlight !== "false") ??
-            rows[0])
+        : defaultRow(rows)
     );
     if (next?.value !== highlight?.value || next?.type !== highlight?.type)
       setHighlight(next);
@@ -166,11 +171,10 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
 
   const closeMenu = () => onOpenChange(false);
 
-  const onListMouseLeave = useCallback(() => {
-    if (!isKeyboardNav) {
-      setHighlight(null);
-    }
-  }, [isKeyboardNav]);
+  const onListMouseLeave = () => {
+    if (!isKeyboardNav)
+      setHighlight(getHighlight(defaultRow(getOrderedItems(list))));
+  };
 
   function scrollItemIntoView(el: HTMLElement) {
     const container = el.closest("[data-command-menu-list]");
