@@ -352,3 +352,28 @@ def test_a_program_gets_the_call_result_without_media_bytes() -> None:
         "structuredContent": {"rows": 3},
         "isError": False,
     }
+
+
+def test_a_program_gets_the_call_result_without_meta() -> None:
+    meta = {"io.example/trace": "abc"}
+    result = CallToolResult.model_validate(
+        {
+            "_meta": meta,
+            "content": [
+                {"type": "text", "text": "Done.", "_meta": meta},
+                {
+                    "type": "resource",
+                    "_meta": meta,
+                    "resource": {"uri": "file:///a.txt", "text": "a", "_meta": meta},
+                },
+            ],
+        }
+    )
+
+    assert _program_call_result(result) == {
+        "content": [
+            {"type": "text", "text": "Done."},
+            {"type": "resource", "resource": {"uri": "file:///a.txt", "text": "a"}},
+        ],
+        "isError": False,
+    }

@@ -342,20 +342,33 @@ def test_create_mcp_discovers_tools_of_a_public_server(
     )
 
 
+_INSTRUCTIONS = "\n  Answers questions about repositories.  \nUse search first."
+
+
 @pytest.mark.parametrize(
-    ("description", "expected"),
-    [(None, "Answers questions about repositories."), ("Ours.", "Ours.")],
+    ("description", "instructions", "expected"),
+    [
+        (None, _INSTRUCTIONS, "Answers questions about repositories."),
+        ("Ours.", _INSTRUCTIONS, "Ours."),
+        # The description is plain text, so Markdown markers go.
+        (
+            None,
+            "# Everything Server – **Server** Instructions\nUse `echo`.",
+            "Everything Server – Server Instructions",
+        ),
+    ],
 )
 def test_server_instructions_fill_only_an_empty_description(
     db_session: Session,
     scoped: User,
     created: Created,
     description: str | None,
+    instructions: str,
     expected: str,
 ) -> None:
     listing = MCPToolListing(
         tools=[MCPLibTool(name="search", inputSchema={"type": "object"})],
-        instructions="\n  Answers questions about repositories.  \nUse search first.",
+        instructions=instructions,
     )
     with patch("onyx.integrations.service.discover_mcp_tools", return_value=listing):
         detail = admin_api.create_integration(
