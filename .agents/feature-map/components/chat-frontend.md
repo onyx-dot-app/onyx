@@ -143,8 +143,16 @@
   record is a closed timeline step (`RunStep`) titled with the outcome; it
   opens onto the request details. The record shows in the region
   until the resolution packet arrives; from then on the reply's timeline
-  shows it next to its tool call (`AgentMessage:buildSectionSegments`), and
-  a reload replays it there. While the turn waits, its stream ends with
+  shows it right after the step of its call
+  (`AgentMessage:buildSectionSegments`, keyed by the request packet's
+  placement), also when the turn made parallel calls. A record splits its
+  run, so later steps of the turn start a new run card, as with images. A
+  step that moves this way stays open: `AgentMessage` holds one set of open
+  steps for all runs of a reply (`AgentTimeline` `stepOpenState`). A
+  record whose call shows no step follows the steps and text of its turn: a
+  question, and a code mode program's call, whose request arrives at the
+  program's placement. A reload replays it there. While the turn waits, its
+  stream ends with
   `stop(awaiting_user)` and the chat goes idle. That stop pauses the
   answer: `processPackets` does not count it. No stop changes a card: the
   server sends `tool_approval_resolved` for every request that it ends, live
@@ -219,7 +227,7 @@
   as checkboxes; the user toggles any of them and can also write in Other.
   The record joins several chosen options as a list. The record is a closed
   timeline step titled "Answered N questions", or with the outcome when the
-  card has no answers; it opens onto each question and its answer. The user submits on the last page,
+  card has no answers (a cancelled or closed question shows as a stopped step, with the stop icon); it opens onto each question and its answer. The user submits on the last page,
   where Submit replaces Next. Submit stays disabled, with a hint that
   names the unanswered questions, until each question has an answer.
   Waiting cards show in their own region after the approval
@@ -868,7 +876,9 @@ The toolbar's Sources button
 (`lib/timeline/chat/message/messageComponents/MessageToolbar.tsx:SourcesButton`) is an Opal `SelectButton` with the first
 cited document's icon, else the first found one's; a click opens Sources on
 that answer, or closes it when it shows that answer already; `aria-expanded` marks the answer whose sources the
-panel shows and keeps that answer's footer shown. `sections/chat/ChatSidePanel.tsx` is
+panel shows and keeps that answer's footer shown. The toolbar order is copy, feedback, read aloud, Sources, then
+the model control (the regenerate selector or the read-only model label). The model control is last, so its unfolding
+moves no other button. `sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records
 the opener in a layout effect, before the covering panel's layout effect
 moves focus to the panel toggle. The chat
@@ -906,6 +916,11 @@ Each `NestedCall` holds one call's packets placed at parent level, so the tool's
 own renderer reads it as a direct call. The snapshot reuses the object of each
 unchanged call, so memoized renderers of finished calls do not redraw.
 `ResearchAgentRenderer` draws each entry of `nestedCalls` with the renderer of its tool.
+It has no row of its own. A nested call's row takes its status from
+`lib/timeline/chat/transformers.ts:runStatus`, as a direct step's does. The
+task row takes the agent's `runStatus` but never shows running, so it says
+only that the agent failed or was stopped. The report row shows running until
+the report is complete or the run stops.
 After the answer starts, a tool packet of a group whose tool has not started
 is a new tool call and sets `finalAnswerComing` back to false. The tool starts
 with its first tool packet other than a pre-start packet
@@ -941,7 +956,10 @@ states, so the latest report replaces the earlier ones in place. Pacing
 compares the last packet of each step, because a new report can have as many
 packets as the old one. The program, its output, wait tool (`wait` or `poll`)
 calls, yields and closing records have no step. A program without tool calls
-shows no step. `expandCodeModeSteps` returns the steps and `codeModeWorking`
+shows no step, with one exception: a program that ended as `failed` or
+`timed_out` before its cell made a call shows one failed step, "The program
+failed", with its error as the body (`CodeModeProgram.failed`,
+`web/src/lib/timeline/chat/renderers/code/CodeModeRenderer.tsx`). Mobile does not show this step. `expandCodeModeSteps` returns the steps and `codeModeWorking`
 in one pass: a program runs from `code_mode_start` until a `code_mode_delta`
 reports a status, and a running program whose cell has no running call sets
 it. A yield (status `running`) ends the program's turn: the model acts next.
@@ -950,12 +968,15 @@ it. A yield (status `running`) ends the program's turn: the model acts next.
 The header names a step's activity from its own first packet; nested packets
 do not decide it. A step with no activity of its own reads "Working". A
 command step names its program (`web/src/lib/timeline/chat/commandProgramName.ts`, from T3 Code).
-A reasoning step shows the title of its latest section, a bold line or a
-heading (`reasoningPreview`), or "Thinking" before the first title. Its own
-step card also shows this title while it streams. The
-collapsed run card shows this header while it works. Once done, it reads
-"Worked for {duration}", also after a stop: the answer's own notice says it
-stopped. Only the response's first run uses the response's start and
+A reasoning step shows the title of its latest section, a line of only bold
+text or a heading outside code blocks (`reasoningPreview`), or "Thinking" before the first title. Its own
+step card shows this title while it streams and keeps it once done; without a title a done step reads "Thought". A title that opens the
+reasoning is not repeated in the step's body (`reasoningBody`). The
+collapsed run card shows this header while it works. Once done, its title
+says what the run did by kind, in the order the run first did each ("Searched
+the web, ran 2 commands", `runStepKind`), with the duration beside the step
+count. A run with no step of a known kind reads "Worked for {duration}". The
+title is the same after a stop: the answer's own notice says it stopped. Only the response's first run uses the response's start and
 duration (`isFirstRun`); a later run times itself. Before
 the first step, the response shows the cursor, not a run card. `TransformedStep.groupKey` keeps the packet group of a step,
 so pacing still knows restored steps. The expanded timeline renders one list
@@ -1148,13 +1169,15 @@ state dot (blue working, green done, red failed or at its limit, grey
 stopped), the name over the current activity (`activity_tool`) or task, the
 state while not completed, the run time or saved duration, and a chevron.
 A single spawn renders as the card alone, with no step header
-(`lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`, `timelineLayout: "content"`); send and interrupt
-steps keep their header. Consecutive spawns of one turn form one step
+(`lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`, `timelineLayout: "content"`); send, interrupt and wait
+steps keep their header, which names the agent by the last part of its path, as
+its card does. A wait step has no body. Consecutive spawns of one turn form one step
 (`lib/timeline/chat/transformers.ts:groupSpawnSteps`) that
 `lib/timeline/chat/renderers/agent/AgentGroupRenderer.tsx` draws as T3 Code's
 subagent group: the count, a summary such as "2 working · 1 done · 1 failed"
 (blue while any works, red when any failed), the group's run time, and a
-card per agent.
+card per agent. The group's step is failed only when every spawn failed, and
+works until every spawn call ended (`lib/timeline/chat/transformers.ts:chatStepStatus`).
 The card portals into the page column's
 `activitySlot` (`layouts/chromes/AppWorkspace.tsx`) and pins under the header
 at the chat region's top end, so the header keeps its width and buttons. With
@@ -1295,6 +1318,10 @@ Opening or deleting the chat clears its record. Signing out clears all records.
    same packet objects, and give a rebuilt list new ones.
    `lib/timeline/chat/message/messageComponents/AgentMessage.tsx:AgentMessage` memoizes
    on `packetCount` and the array, because a send mutates its array in place.
+   The React Compiler compares by identity too. `usePacketProcessor` changes
+   `citations`, `citationMap` and `documentMap` in place, so it stays in the
+   compiler `refs` baseline. A compiled `AgentMessage` would show stale citation
+   chips. It does not compile today only because of `nextAnswerRef++` in a map.
 2. `packet-type-web-sets` **A new packet type needs more than an enum entry.**
    [[streaming-protocol]] lists the hand-mirrored places, including
    `findRenderer`. The web client keeps more hand-written sets that switch on

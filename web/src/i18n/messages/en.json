@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "Image generation stopped"
+        },
+        "failedStatus": {
+          "text": "Could not generate image"
         }
       },
       "markdownImage": {
@@ -12342,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "Collapse timeline"
         },
+        "codeMode": {
+          "failed": {
+            "status": "The program failed"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Research Plan"
@@ -12362,6 +12370,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {Browsed web pages} one {Browsed # web page} other {Browsed # web pages}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {Could not open the web page} other {Could not open # web pages}}"
           }
         },
         "fileReader": {
@@ -12370,6 +12381,12 @@
           },
           "reading": {
             "status": "Reading file..."
+          },
+          "failed": {
+            "status": "Could not read file"
+          },
+          "notRead": {
+            "status": "File not read"
           }
         },
         "header": {
@@ -12461,8 +12478,9 @@
           },
           "timeWindow": {
             "since": "since {date}",
-            "before": "before {date}",
-            "between": "from {start} to {end}"
+            "before": "through {date}",
+            "between": "from {start} to {end}",
+            "on": "on {date}"
           }
         },
         "memory": {
@@ -12480,6 +12498,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "View Memories"
+          },
+          "failed": {
+            "status": "Could not update memory"
+          },
+          "notUpdated": {
+            "status": "Memory not updated"
           }
         },
         "memoryTag": {
@@ -12536,6 +12560,20 @@
             "message": "Message {id}",
             "allRetrieved": "All retrieved",
             "nextPage": "Next page"
+          },
+          "failed": {
+            "status": "Could not query knowledge base"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "Searching chat history..."
+            },
+            "queried": {
+              "status": "Searched chat history"
+            },
+            "failed": {
+              "status": "Could not search chat history"
+            }
           }
         },
         "python": {
@@ -12556,6 +12594,9 @@
           },
           "ran": {
             "status": "Ran Python"
+          },
+          "failed": {
+            "status": "Python code failed"
           }
         },
         "reasoning": {
@@ -12585,6 +12626,24 @@
         "stepsButton": {
           "label": "{count, plural, one {# step} other {# steps}}"
         },
+        "runSummary": {
+          "webSearch": "searched the web",
+          "search": "searched your documents",
+          "read": "read web pages",
+          "browser": "used the browser",
+          "command": "{count, plural, one {ran a command} other {ran # commands}}",
+          "edit": "edited files",
+          "publish": "published files",
+          "file": "{count, plural, one {read a file} other {read # files}}",
+          "agent": "ran agents",
+          "skill": "{count, plural, one {used a skill} other {used # skills}}",
+          "tool": "{count, plural, one {used a tool} other {used # tools}}",
+          "image": "made images",
+          "memory": "updated memory"
+        },
+        "stepFailed": {
+          "label": "Failed"
+        },
         "thoughtDuration": {
           "label": "Worked for {duration}"
         },
@@ -12604,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {Running command...} started {Started command} failed {Command failed} canceled {Canceled} done {Ran command} other {Ran command}}",
+            "status": "{phase, select, running {Running command...} started {Started command} failed {Could not run command} canceled {Canceled} done {Ran command} other {Ran command}}",
+            "named": {
+              "status": "{phase, select, running {Running {program}...} started {Started {program}} failed {Could not run {program}} canceled {Canceled} other {Ran {program}}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} exited with code {exitCode}} other {Command exited with code {exitCode}}}"
+            },
             "workdir": {
               "label": "in {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} was stopped by a signal} other {{program} was stopped at its time limit}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {Sending input to session {sessionId}...} failed {Could not send input to session {sessionId}} canceled {Canceled} done {Sent input to session {sessionId}} other {Sent input to session {sessionId}}}} check {{phase, select, running {Checking session {sessionId}...} failed {Could not check session {sessionId}} canceled {Canceled} done {Checked session {sessionId}} other {Checked session {sessionId}}}} other {Session {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {Sending input to the session...} failed {Could not send input to the session} canceled {Canceled} done {Sent input to the session} other {Sent input to the session}}} check {{phase, select, running {Checking the session...} failed {Could not check the session} canceled {Canceled} done {Checked the session} other {Checked the session}}} other {Session}}"
+            },
+            "interrupt": {
+              "status": "Interrupted session {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Sending Ctrl+C to session {sessionId}...} failed {Could not send Ctrl+C to session {sessionId}} canceled {Canceled} other {Sent Ctrl+C to session {sessionId}}}"
             }
           },
           "exitCode": {
@@ -12634,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {Edited # file} other {Edited # files}}"
             },
+            "named": {
+              "status": "{change, select, add {Created {path}} delete {Deleted {path}} other {Edited {path}}}"
+            },
             "failed": {
-              "status": "Edit failed"
+              "status": "Could not edit files",
+              "named": {
+                "status": "{tool, select, write {Could not write {path}} other {Could not edit {path}}}"
+              }
             },
             "title": "Patch",
             "progress": {
@@ -12663,19 +12743,22 @@
             "published": {
               "status": "{count, plural, one {Published # file} other {Published # files}}"
             },
+            "named": {
+              "status": "{phase, select, running {Publishing **{name}**...} failed {Could not publish **{name}**} other {Published **{name}**}}"
+            },
             "failed": {
-              "status": "Publish failed"
+              "status": "Could not publish files"
             }
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {Opening {target}} failed {Could not open {target}} canceled {Canceled} other {Opened {target}}}"
+              "status": "{phase, select, running {Opening **{target}**} failed {Could not open **{target}**} canceled {Canceled} other {Opened **{target}**}}"
             },
             "openBlank": {
               "status": "{phase, select, running {Opening a new tab} failed {Could not open a new tab} canceled {Canceled} other {Opened a new tab}}"
             },
             "navigate": {
-              "status": "{phase, select, running {Going to {target}} failed {Could not go to {target}} canceled {Canceled} other {Went to {target}}}"
+              "status": "{phase, select, running {Going to **{target}**} failed {Could not go to **{target}**} canceled {Canceled} other {Went to **{target}**}}"
             },
             "snapshot": {
               "status": "{phase, select, running {Reading the page} failed {Could not read the page} canceled {Canceled} other {Read the page}}"
@@ -12698,7 +12781,7 @@
                 "status": "{phase, select, running {Dragging an element} failed {Could not drag the element} canceled {Canceled} other {Dragged an element}}"
               },
               "press": {
-                "status": "{phase, select, running {Pressing {key}} failed {Could not press {key}} canceled {Canceled} other {Pressed {key}}}"
+                "status": "{phase, select, running {Pressing **{key}**} failed {Could not press **{key}**} canceled {Canceled} other {Pressed **{key}**}}"
               },
               "scroll": {
                 "status": "{phase, select, running {Scrolling the page} failed {Could not scroll the page} canceled {Canceled} other {Scrolled the page}}"
@@ -12711,7 +12794,8 @@
               "status": "{phase, select, running {Waiting for the page} failed {The page did not get ready} canceled {Canceled} other {Waited for the page}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Running a page script} failed {The page script failed} canceled {Canceled} other {Ran a page script}}"
+              "status": "{phase, select, running {Running a page script} failed {The page script failed} canceled {Canceled} other {Ran a page script}}",
+              "emptyResult": "Empty result"
             },
             "dialog": {
               "status": "{phase, select, running {Answering a page dialog} failed {Could not answer the page dialog} canceled {Canceled} other {Answered a page dialog}}"
@@ -12740,6 +12824,11 @@
             "runningUnnamed": "Loading skill",
             "doneUnnamed": "Loaded skill",
             "failedUnnamed": "Could not load skill"
+          },
+          "list": {
+            "running": "Listing skills",
+            "done": "Listed skills",
+            "failed": "Could not list skills"
           }
         },
         "agentTool": {
@@ -12758,6 +12847,11 @@
             "runningUnnamed": "Interrupting subagent",
             "doneUnnamed": "Interrupted subagent",
             "failedUnnamed": "Could not interrupt subagent"
+          },
+          "wait": {
+            "running": "Waiting for subagents",
+            "done": "Waited for subagents",
+            "failed": "Could not wait for subagents"
           }
         },
         "agentGroup": {
@@ -12797,6 +12891,27 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} wants to run {tool}"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "Could not check the connection.",
+          "retry": "Try again"
+        },
+        "continue": {
+          "label": "Continue"
+        },
+        "card": {
+          "title": "Connect {name} to continue",
+          "description": "The response continues when you connect."
+        },
+        "notNow": {
+          "label": "Not now"
+        },
+        "step": {
+          "waiting": "Waiting for you to connect {name}",
+          "connected": "Connected {name}",
+          "notConnected": "{name} was not connected"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, one {The agent has a question} other {The agent has # questions}}",

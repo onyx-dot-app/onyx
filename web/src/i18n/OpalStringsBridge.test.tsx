@@ -10,7 +10,7 @@ type Messages = typeof englishMessages;
 
 function renderFooterThroughBridge(locale: RuntimeLocale, messages: Messages) {
   const { container } = render(
-    <NextIntlClientProvider locale={locale} messages={messages}>
+    <NextIntlClientProvider timeZone="UTC" locale={locale} messages={messages}>
       <OpalStringsBridge>
         <Footer
           mode="summary"

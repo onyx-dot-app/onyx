@@ -691,6 +691,13 @@ patch is logged once per failure streak and tried again; it never blocks VM work
 cordon) before it removes a node. This is a second guard only: the autoscaler removes a node with only
 DaemonSet pods seconds after the taint. Karpenter does not read this annotation.
 
+The guard only keeps nodes. To add nodes for VM demand, the chart value `craft.hostAgent.nodeDemand`
+runs a Deployment of pause pods on the KVM nodes (one per node, required pod anti-affinity, priority
+-1). Every 30 s the heavy worker (`backend/onyx/microvm/node_demand.py`) sets its replicas to
+`clamp(ceil((slots used + headroom) / max_vms), min, max)` over the live nodes that accept new VMs,
+never below the nodes that run VMs, plus one for each pause pod on a node that takes no new VM (stale, or draining with VMs; the worker lists the pause pods). A pending pause pod makes the autoscaler add a node. While a
+registered node's reports stopped, the replicas only go up. The node group maximum is the real cap.
+
 ### Managed drive
 
 Each VM has three managed mounts, each a read-only, noexec ext4 drive: `skills` (`/mnt/skills`),

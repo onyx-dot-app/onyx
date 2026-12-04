@@ -4,7 +4,7 @@
 # Pull requests and pushes to main build and check the image, with no push.
 # Two paths publish it to Docker Hub:
 # - a manual dispatch on main, with a numeric version (for example 0.5.0);
-# - craft-runtime-release.yml on each stable, beta and nightly Onyx tag, with the
+# - craft-runtime-release.yml on each stable, beta, nightly and cloud Onyx tag, with the
 #   Onyx tag as the image tag (for example v5.3.0). The chart defaults to it.
 # A publish first audits the image (OS packages and Go modules), the guest
 # kernel and Firecracker pins (ods audit craft-fc). The build job also runs

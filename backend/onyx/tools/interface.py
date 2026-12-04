@@ -46,6 +46,10 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
+# Starts the model-facing text of a failure the tool did not raise itself.
+# The rest is the raw exception, which can hold SQL or connection details.
+UNEXPECTED_FAILURE_PREFIX = "Tool failed with error: "
+
 CITATIONS_PER_TOOL_CALL = 100
 
 
@@ -168,7 +172,7 @@ def _invoke_tool[T: ToolOutcome](
             logger.exception("Tool execution failed for %s", name)
             span.set_error(_tool_span_error(name, invocation, error))
             result = ToolResult(
-                content=f"Tool failed with error: {error}",
+                content=f"{UNEXPECTED_FAILURE_PREFIX}{error}",
                 is_error=True,
                 details=ToolExecutionError(message=str(error))
                 if isinstance(error, ToolExecutionException) and error.emit_error_packet

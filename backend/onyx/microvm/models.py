@@ -698,6 +698,8 @@ class SandboxNodeStatus(BaseModel):
     vm_count: int | None
     # 0 is no cap.
     max_vms: int | None
+    # VM slots that count against max_vms, template builds included.
+    vm_slots_used: int | None = None
 
 
 class SandboxStatus(BaseModel):
@@ -714,3 +716,21 @@ class SandboxStatus(BaseModel):
     # Why Firecracker serves no new sandbox; None when it does.
     firecracker_off_reason: SandboxToolsOffReason | None
     nodes: list[SandboxNodeStatus]
+
+
+class NodeDemand(BaseModel):
+    """The KVM node count that VM demand needs (`microvm.node_demand`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # The pause pod replicas: KVM nodes that accept new VMs, plus held pods.
+    desired_nodes: int
+    # Registered nodes whose reports did not stop.
+    live_nodes: int
+    # Live nodes that accept new VMs and report VMs, or report no info yet.
+    nodes_with_vms: int
+    # Pause pods on nodes that take no new VM; each adds a replica.
+    held_pause_pods: int
+    # Over the live nodes that accept new VMs.
+    vm_slots_used: int
+    vm_slots_free: int

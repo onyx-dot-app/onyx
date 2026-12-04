@@ -50,3 +50,11 @@ def preset_tool_name(integration_id: int, action_key: str) -> str:
 def connect_tool_name(integration_id: int) -> str:
     """The one chat tool of an app that the user has not connected."""
     return normalize_external_tool_name(f"app__{integration_id}__connect")
+
+
+def can_ask_to_connect(tool_name: str) -> bool:
+    """Whether a call of the tool can wait for the user to connect: an MCP
+    server's tool, or the connect tool of an integration."""
+    return tool_name.startswith("mcp__") or (
+        tool_name.startswith("app__") and tool_name.endswith("__connect")
+    )

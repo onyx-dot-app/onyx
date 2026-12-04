@@ -86,6 +86,12 @@ def _reports_failure(packet_type: str, packet: dict[str, Any]) -> bool:
         return True
     if packet_type == "code_mode_delta":
         return packet.get("status") == "failed" or bool(packet.get("error"))
+    if packet_type == "postgres_tool_documents":
+        # An empty error is a failure whose text is withheld.
+        return packet.get("error") is not None
+    if packet_type == "python_tool_delta":
+        exit_code = packet.get("exit_code")
+        return type(exit_code) is int and exit_code != 0
     if packet_type in (
         "exec_end",
         "apply_patch_end",

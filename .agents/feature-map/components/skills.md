@@ -1222,6 +1222,9 @@ the app from the same rule
     is not supported with `SKILLS_AND_MCP_ONLY` and its `unused_parts`, which
     the preview and the stored sync results carry and the web names. The web translates `reason_code` and keeps
     `reason` as the fallback (`lib/marketplaces/hooks.ts:useMarketplaceCopy`).
+    The detail endpoint and sync worker read saved entries with
+    `MarketplaceEntryResult.from_stored`. An unknown reason code falls back
+    to the saved reason text.
     `utils/github.py:github_rate_limited` puts GitHub's reset time in the
     error (`reset_at`), and a 422 for a ref that names no commit counts as
     not found. The preview says when the caller or the company already has

@@ -219,7 +219,7 @@ describe("InputSingleUploadField", () => {
 
     await user.upload(picker(container), new File(["secret"], "key.txt"));
     await waitFor(() => expect(form?.values.key).toBe("secret"));
-    form?.resetForm();
+    act(() => form?.resetForm());
 
     await waitFor(() =>
       expect(screen.queryByText("key.txt")).not.toBeInTheDocument()

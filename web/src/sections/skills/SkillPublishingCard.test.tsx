@@ -40,6 +40,15 @@ jest.mock("@/lib/fetcher", () => ({
   },
 }));
 
+/** Renders the card and waits for the Default Access read to settle. */
+async function renderLoaded() {
+  render(<SkillPublishingCard />);
+  const select = await screen.findByRole("combobox", {
+    name: "Default Access",
+  });
+  await waitFor(() => expect(select).toBeEnabled());
+}
+
 describe("SkillPublishingCard", () => {
   beforeEach(() => {
     mockPolicy = undefined;
@@ -52,7 +61,7 @@ describe("SkillPublishingCard", () => {
 
   it("shows Open by default and saves Requires review", async () => {
     const user = setupUser();
-    render(<SkillPublishingCard />);
+    await renderLoaded();
 
     expect(
       screen.getByText("Skill authors publish to the organization at once.")
@@ -81,9 +90,9 @@ describe("SkillPublishingCard", () => {
     expect(screen.queryByText("Available")).not.toBeInTheDocument();
   });
 
-  it("describes the saved setting", () => {
+  it("describes the saved setting", async () => {
     mockPolicy = PluginPublishingPolicy.OFF;
-    render(<SkillPublishingCard />);
+    await renderLoaded();
 
     expect(
       screen.getByText("Only admins publish skills to the organization.")
@@ -114,7 +123,7 @@ describe("SkillPublishingCard", () => {
 
   it("turns Sharing off", async () => {
     const user = setupUser();
-    render(<SkillPublishingCard />);
+    await renderLoaded();
 
     const sharing = screen.getByRole("switch");
     expect(sharing).toBeChecked();

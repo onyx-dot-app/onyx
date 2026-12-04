@@ -6017,6 +6017,347 @@
       "mode": "embedding",
       "name": "us-gov-west-1/amazon.titan-embed-text-v2:0"
     },
+    "us-gov.anthropic.claude-opus-4-8": {
+      "attachment": true,
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 4.8 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-05-28",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-opus-5-5": {
+      "attachment": true,
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5.5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-22",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.36,
+        "cache_write": 4.5,
+        "cache_write_above_1hr": 7.2,
+        "input": 3.6,
+        "output": 18
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 200000,
+        "output": 64000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 4.5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2025-09-29",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-sonnet-5": {
+      "attachment": true,
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-06-30",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.anthropic.claude-sonnet-5-5": {
+      "attachment": true,
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.5 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-28",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us-gov.nvidia.nemotron-nano-12b-v2": {
+      "attachment": true,
+      "cost": {
+        "input": 0.24,
+        "output": 0.72
+      },
+      "family": "nemotron-nano",
+      "limit": {
+        "context": 131072,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "NVIDIA Nemotron Nano 12B v2 VL BF16 (GovCloud)",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2025-10-28",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.nvidia.nemotron-nano-3-30b": {
+      "attachment": false,
+      "cost": {
+        "input": 0.072,
+        "output": 0.288
+      },
+      "family": "nemotron-nano",
+      "limit": {
+        "context": 262144,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "NVIDIA Nemotron Nano 3 30B (GovCloud)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2025-12-15",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.nvidia.nemotron-nano-9b-v2": {
+      "attachment": false,
+      "cost": {
+        "input": 0.072,
+        "output": 0.276
+      },
+      "family": "nemotron-nano",
+      "limit": {
+        "context": 131072,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "NVIDIA Nemotron Nano 9B v2 (GovCloud)",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2025-08-18",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.nvidia.nemotron-super-3-120b": {
+      "attachment": false,
+      "cost": {
+        "input": 0.18,
+        "output": 0.78
+      },
+      "family": "nemotron-super",
+      "limit": {
+        "context": 262144,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "NVIDIA Nemotron 3 Super 120B A12B (GovCloud)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-03-11",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.openai.gpt-5.4": {
+      "attachment": true,
+      "family": "gpt",
+      "limit": {
+        "context": 1050000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.4 (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-03-05",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.openai.gpt-5.6-cyber": {
+      "limit": {
+        "context": 1050000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-5.6 Cyber (GovCloud)",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "us-gov.openai.gpt-5.6-luna": {
+      "attachment": true,
+      "family": "gpt-luna",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.6 Luna (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-07-09",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "us-gov.openai.gpt-5.6-terra": {
+      "attachment": true,
+      "family": "gpt-terra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-5.6 Terra (GovCloud)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-07-09",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "us-gov.openai.gpt-oss-120b-1:0": {
       "attachment": false,
       "cost": {

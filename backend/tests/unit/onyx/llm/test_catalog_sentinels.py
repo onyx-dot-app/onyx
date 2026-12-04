@@ -157,6 +157,19 @@ def test_image_generation_models_skip_pruned_and_dated_snapshots() -> None:
     assert all("/" not in model for model in models)
 
 
+def test_image_generation_models_skip_bedrock_end_of_life_models() -> None:
+    """Bedrock returns 404 for these models; the feed still lists them."""
+    models = model_catalog.iter_image_generation_models(LlmProviderNames.BEDROCK)
+    assert "stability.stable-image-core-v1:1" in models
+    for retired in (
+        "amazon.titan-image-generator-v1",
+        "stability.sd3-large-v1:0",
+        "stability.stable-image-core-v1:0",
+        "stability.stable-image-ultra-v1:0",
+    ):
+        assert retired not in models
+
+
 def test_is_recommended_image_model_follows_the_listing_provider() -> None:
     gateway = "custom_image_gateway"
     assert model_catalog.is_recommended_image_model(gateway, "gpt-image-2")

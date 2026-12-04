@@ -3,6 +3,7 @@
  * show them and how a question call shows.
  */
 import {
+  ConnectTarget,
   Packet,
   PacketType,
   ToolQuestionAnswer,
@@ -61,6 +62,31 @@ export function readToolQuestions(packets: Packet[]): ToolQuestionRead {
       })),
     };
   });
+}
+
+// The labels of a connect request's two answers. Mirrors
+// `backend/onyx/chat/tool_questions.py`.
+export const CONNECT_QUESTION_ID = "connect";
+export const CONNECTED_LABEL = "Connect";
+export const NOT_CONNECTED_LABEL = "Not now";
+
+/** The integration that a connect request asks the user to connect, or null
+ * for the agent's own questions. */
+export function connectTarget(
+  request: ToolQuestionRequest
+): ConnectTarget | null {
+  return request.questions.length === 1
+    ? (request.questions[0]?.connect ?? null)
+    : null;
+}
+
+/** Whether a connect request's answers say that the user connected. */
+export function saysConnected(
+  answers: readonly ToolQuestionAnswer[] | null | undefined
+): boolean {
+  return (answers ?? []).some((answer) =>
+    answer.option_labels.includes(CONNECTED_LABEL)
+  );
 }
 
 /**

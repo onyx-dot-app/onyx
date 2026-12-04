@@ -132,6 +132,32 @@ describe("readToolApprovals", () => {
     expect(readToolApprovals(packets).entries[0]?.outcome).toBe("approved");
   });
 
+  it("reads where the call of each request is placed", () => {
+    const direct = {
+      ...request("a"),
+      placement: { turn_index: 1, tab_index: 2 },
+    };
+    const untabbed = { ...request("b"), placement: { turn_index: 3 } };
+    const nested = {
+      ...request("c"),
+      placement: { turn_index: 4, tab_index: 0, sub_turn_index: 1 },
+    };
+
+    expect(
+      readToolApprovals([direct, untabbed, nested]).entries.map(
+        ({ turnIndex, tabIndex, subTurnIndex }) => ({
+          turnIndex,
+          tabIndex,
+          subTurnIndex,
+        })
+      )
+    ).toEqual([
+      { turnIndex: 1, tabIndex: 2, subTurnIndex: null },
+      { turnIndex: 3, tabIndex: 0, subTurnIndex: null },
+      { turnIndex: 4, tabIndex: 0, subTurnIndex: 1 },
+    ]);
+  });
+
   it("reads a resolution that the replay and the live stream both send once", () => {
     const packets = [request("a"), resolved("a", "approved")];
     const replayed = readToolApprovals(packets).entries;
@@ -212,7 +238,8 @@ describe("readWaitingToolRequests", () => {
     nodeId: number,
     type: Message["type"],
     packets: Packet[],
-    parentNodeId: number | null
+    parentNodeId: number | null,
+    childNodeId: number | null = nodeId + 1
   ): Message {
     return {
       nodeId,
@@ -223,8 +250,8 @@ describe("readWaitingToolRequests", () => {
       packets,
       toolCall: null,
       parentNodeId,
-      latestChildNodeId: nodeId + 1,
-      childrenNodeIds: [nodeId + 1],
+      latestChildNodeId: childNodeId,
+      childrenNodeIds: childNodeId === null ? [] : [childNodeId],
     };
   }
 
@@ -238,7 +265,8 @@ describe("readWaitingToolRequests", () => {
           4,
           "assistant",
           [question("later", 4), request("first"), answered("other")],
-          3
+          3,
+          null
         ),
       ].map((item) => [item.nodeId, item])
     );

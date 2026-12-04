@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "Bildgenerierung gestoppt"
+        },
+        "failedStatus": {
+          "text": "Bild konnte nicht generiert werden"
         }
       },
       "markdownImage": {
@@ -12342,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "Zeitleiste einklappen"
         },
+        "codeMode": {
+          "failed": {
+            "status": "Das Programm ist fehlgeschlagen"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Rechercheplan"
@@ -12362,6 +12370,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {Webseiten aufgerufen} one {# Webseite aufgerufen} other {# Webseiten aufgerufen}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {Webseite konnte nicht aufgerufen werden} other {# Webseiten konnten nicht aufgerufen werden}}"
           }
         },
         "fileReader": {
@@ -12370,6 +12381,12 @@
           },
           "reading": {
             "status": "Liest Datei..."
+          },
+          "failed": {
+            "status": "Datei konnte nicht gelesen werden"
+          },
+          "notRead": {
+            "status": "Datei nicht gelesen"
           }
         },
         "header": {
@@ -12461,8 +12478,9 @@
           },
           "timeWindow": {
             "since": "seit {date}",
-            "before": "vor {date}",
-            "between": "von {start} bis {end}"
+            "before": "bis {date}",
+            "between": "von {start} bis {end}",
+            "on": "am {date}"
           }
         },
         "memory": {
@@ -12480,6 +12498,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "Erinnerungen ansehen"
+          },
+          "failed": {
+            "status": "Erinnerung konnte nicht aktualisiert werden"
+          },
+          "notUpdated": {
+            "status": "Erinnerung nicht aktualisiert"
           }
         },
         "memoryTag": {
@@ -12536,6 +12560,20 @@
             "message": "Nachricht {id}",
             "allRetrieved": "Alle abgerufenen",
             "nextPage": "Nächste Seite"
+          },
+          "failed": {
+            "status": "Wissensdatenbank konnte nicht abgefragt werden"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "Chatverlauf wird durchsucht..."
+            },
+            "queried": {
+              "status": "Chatverlauf durchsucht"
+            },
+            "failed": {
+              "status": "Chatverlauf konnte nicht durchsucht werden"
+            }
           }
         },
         "python": {
@@ -12556,6 +12594,9 @@
           },
           "ran": {
             "status": "Python ausgeführt"
+          },
+          "failed": {
+            "status": "Python-Code fehlgeschlagen"
           }
         },
         "reasoning": {
@@ -12585,6 +12626,24 @@
         "stepsButton": {
           "label": "{count, plural, one {# Schritt} other {# Schritte}}"
         },
+        "runSummary": {
+          "webSearch": "im Web gesucht",
+          "search": "Dokumente durchsucht",
+          "read": "Webseiten gelesen",
+          "browser": "Browser verwendet",
+          "command": "{count, plural, one {einen Befehl ausgeführt} other {# Befehle ausgeführt}}",
+          "edit": "Dateien bearbeitet",
+          "publish": "Dateien veröffentlicht",
+          "file": "{count, plural, one {eine Datei gelesen} other {# Dateien gelesen}}",
+          "agent": "Agenten ausgeführt",
+          "skill": "{count, plural, one {einen Skill verwendet} other {# Skills verwendet}}",
+          "tool": "{count, plural, one {ein Tool verwendet} other {# Tools verwendet}}",
+          "image": "Bilder erstellt",
+          "memory": "Erinnerung aktualisiert"
+        },
+        "stepFailed": {
+          "label": "Fehlgeschlagen"
+        },
         "thoughtDuration": {
           "label": "Hat {duration} gearbeitet"
         },
@@ -12604,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {Befehl wird ausgeführt...} started {Befehl gestartet} failed {Befehl fehlgeschlagen} canceled {Abgebrochen} done {Befehl ausgeführt} other {Befehl ausgeführt}}",
+            "status": "{phase, select, running {Befehl wird ausgeführt...} started {Befehl gestartet} failed {Befehl konnte nicht ausgeführt werden} canceled {Abgebrochen} done {Befehl ausgeführt} other {Befehl ausgeführt}}",
+            "named": {
+              "status": "{phase, select, running {{program} wird ausgeführt...} started {{program} gestartet} failed {{program} konnte nicht ausgeführt werden} canceled {Abgebrochen} other {{program} ausgeführt}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} mit Exit-Code {exitCode} beendet} other {Befehl mit Exit-Code {exitCode} beendet}}"
+            },
             "workdir": {
               "label": "In {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} durch ein Signal beendet} other {{program} am Zeitlimit beendet}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {Eingabe wird an Sitzung {sessionId} gesendet...} failed {Eingabe an Sitzung {sessionId} konnte nicht gesendet werden} canceled {Abgebrochen} done {Eingabe an Sitzung {sessionId} gesendet} other {Eingabe an Sitzung {sessionId} gesendet}}} check {{phase, select, running {Sitzung {sessionId} wird geprüft...} failed {Sitzung {sessionId} konnte nicht geprüft werden} canceled {Abgebrochen} done {Sitzung {sessionId} geprüft} other {Sitzung {sessionId} geprüft}}} other {Sitzung {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {Eingabe wird an die Sitzung gesendet...} failed {Eingabe an die Sitzung konnte nicht gesendet werden} canceled {Abgebrochen} done {Eingabe an die Sitzung gesendet} other {Eingabe an die Sitzung gesendet}}} check {{phase, select, running {Sitzung wird geprüft...} failed {Sitzung konnte nicht geprüft werden} canceled {Abgebrochen} done {Sitzung geprüft} other {Sitzung geprüft}}} other {Sitzung}}"
+            },
+            "interrupt": {
+              "status": "Sitzung {sessionId} unterbrochen"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Strg+C wird an Sitzung {sessionId} gesendet...} failed {Strg+C konnte nicht an Sitzung {sessionId} gesendet werden} canceled {Abgebrochen} other {Strg+C an Sitzung {sessionId} gesendet}}"
             }
           },
           "exitCode": {
@@ -12634,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {# Datei bearbeitet} other {# Dateien bearbeitet}}"
             },
+            "named": {
+              "status": "{change, select, add {{path} erstellt} delete {{path} gelöscht} other {{path} bearbeitet}}"
+            },
             "failed": {
-              "status": "Bearbeitung fehlgeschlagen"
+              "status": "Dateien konnten nicht bearbeitet werden",
+              "named": {
+                "status": "{tool, select, write {{path} konnte nicht geschrieben werden} other {{path} konnte nicht bearbeitet werden}}"
+              }
             },
             "title": "Patch",
             "progress": {
@@ -12663,19 +12743,22 @@
             "published": {
               "status": "{count, plural, one {# Datei veröffentlicht} other {# Dateien veröffentlicht}}"
             },
+            "named": {
+              "status": "{phase, select, running {**{name}** wird veröffentlicht...} failed {**{name}** konnte nicht veröffentlicht werden} other {**{name}** veröffentlicht}}"
+            },
             "failed": {
-              "status": "Veröffentlichung fehlgeschlagen"
+              "status": "Dateien konnten nicht veröffentlicht werden"
             }
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {{target} wird geöffnet} failed {{target} konnte nicht geöffnet werden} canceled {Abgebrochen} other {{target} geöffnet}}"
+              "status": "{phase, select, running {**{target}** wird geöffnet} failed {**{target}** konnte nicht geöffnet werden} canceled {Abgebrochen} other {**{target}** geöffnet}}"
             },
             "openBlank": {
               "status": "{phase, select, running {Neuer Tab wird geöffnet} failed {Neuer Tab konnte nicht geöffnet werden} canceled {Abgebrochen} other {Neuer Tab geöffnet}}"
             },
             "navigate": {
-              "status": "{phase, select, running {Wechsel zu {target}} failed {Wechsel zu {target} fehlgeschlagen} canceled {Abgebrochen} other {Zu {target} gewechselt}}"
+              "status": "{phase, select, running {Wechsel zu **{target}**} failed {Wechsel zu **{target}** fehlgeschlagen} canceled {Abgebrochen} other {Zu **{target}** gewechselt}}"
             },
             "snapshot": {
               "status": "{phase, select, running {Seite wird gelesen} failed {Seite konnte nicht gelesen werden} canceled {Abgebrochen} other {Seite gelesen}}"
@@ -12698,7 +12781,7 @@
                 "status": "{phase, select, running {Element wird gezogen} failed {Element konnte nicht gezogen werden} canceled {Abgebrochen} other {Element gezogen}}"
               },
               "press": {
-                "status": "{phase, select, running {{key} wird gedrückt} failed {{key} konnte nicht gedrückt werden} canceled {Abgebrochen} other {{key} gedrückt}}"
+                "status": "{phase, select, running {**{key}** wird gedrückt} failed {**{key}** konnte nicht gedrückt werden} canceled {Abgebrochen} other {**{key}** gedrückt}}"
               },
               "scroll": {
                 "status": "{phase, select, running {Seite wird gescrollt} failed {Seite konnte nicht gescrollt werden} canceled {Abgebrochen} other {Seite gescrollt}}"
@@ -12711,7 +12794,8 @@
               "status": "{phase, select, running {Warten auf die Seite} failed {Die Seite wurde nicht bereit} canceled {Abgebrochen} other {Auf die Seite gewartet}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Seitenskript wird ausgeführt} failed {Das Seitenskript ist fehlgeschlagen} canceled {Abgebrochen} other {Seitenskript ausgeführt}}"
+              "status": "{phase, select, running {Seitenskript wird ausgeführt} failed {Das Seitenskript ist fehlgeschlagen} canceled {Abgebrochen} other {Seitenskript ausgeführt}}",
+              "emptyResult": "Leeres Ergebnis"
             },
             "dialog": {
               "status": "{phase, select, running {Seitendialog wird beantwortet} failed {Seitendialog konnte nicht beantwortet werden} canceled {Abgebrochen} other {Seitendialog beantwortet}}"
@@ -12740,6 +12824,11 @@
             "runningUnnamed": "Skill wird geladen",
             "doneUnnamed": "Skill geladen",
             "failedUnnamed": "Skill konnte nicht geladen werden"
+          },
+          "list": {
+            "running": "Skills werden aufgelistet",
+            "done": "Skills aufgelistet",
+            "failed": "Skills konnten nicht aufgelistet werden"
           }
         },
         "agentTool": {
@@ -12758,6 +12847,11 @@
             "runningUnnamed": "Subagent wird unterbrochen",
             "doneUnnamed": "Subagent unterbrochen",
             "failedUnnamed": "Subagent konnte nicht unterbrochen werden"
+          },
+          "wait": {
+            "running": "Warten auf Subagenten",
+            "done": "Auf Subagenten gewartet",
+            "failed": "Auf Subagenten konnte nicht gewartet werden"
           }
         },
         "agentGroup": {
@@ -12797,6 +12891,27 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} möchte {tool} ausführen"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "Die Verbindung konnte nicht geprüft werden.",
+          "retry": "Erneut versuchen"
+        },
+        "continue": {
+          "label": "Weiter"
+        },
+        "card": {
+          "title": "Verbinden Sie {name}, um fortzufahren",
+          "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind."
+        },
+        "notNow": {
+          "label": "Nicht jetzt"
+        },
+        "step": {
+          "waiting": "Warten auf Ihre Verbindung mit {name}",
+          "connected": "{name} verbunden",
+          "notConnected": "{name} wurde nicht verbunden"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, one {Der Agent hat eine Frage} other {Der Agent hat # Fragen}}",

@@ -1941,9 +1941,9 @@
         }
       },
       "schedule": {
-        "refresh": "**{every}**ごとに更新",
-        "prune": "**{every}**ごとに整理",
-        "checks": "**{every}**ごとにチェックを実行",
+        "refresh": "**{every}** ごとに更新",
+        "prune": "**{every}** ごとに整理",
+        "checks": "**{every}** ごとにチェックを実行",
         "summary": {
           "refresh": "{refresh}",
           "prune": "{prune}",
@@ -5172,7 +5172,7 @@
       },
       "deleteModal": {
         "body": {
-          "description": "フック***{name}***は、このフックポイントから完全に削除されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。"
+          "description": "フック***{name}*** は、このフックポイントから完全に削除されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。"
         },
         "delete": {
           "label": "削除"
@@ -5186,7 +5186,7 @@
       },
       "disconnectModal": {
         "body": {
-          "description": "{appName}はフック***{name}***に対するこのエンドポイントの呼び出しを停止します。実行中のリクエストは引き続き実行されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。必要に応じて、後でこのフックを再接続できます。"
+          "description": "{appName}はフック***{name}*** に対するこのエンドポイントの呼び出しを停止します。実行中のリクエストは引き続き実行されます。外部エンドポイントには、以前送信されたデータが残っている可能性があります。必要に応じて、後でこのフックを再接続できます。"
         },
         "deleteNote": {
           "description": "このフックを削除することもできます。削除は元に戻せません。"
@@ -12247,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "画像の生成を停止しました"
+        },
+        "failedStatus": {
+          "text": "画像を生成できませんでした"
         }
       },
       "markdownImage": {
@@ -12342,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "タイムラインを折りたたむ"
         },
+        "codeMode": {
+          "failed": {
+            "status": "プログラムが失敗しました"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "リサーチプラン"
@@ -12362,6 +12370,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {ウェブページを閲覧しました} other {# 件のウェブページを閲覧しました}}"
+          },
+          "failed": {
+            "status": "{count, plural, other {# 件のウェブページを開けませんでした}}"
           }
         },
         "fileReader": {
@@ -12370,6 +12381,12 @@
           },
           "reading": {
             "status": "ファイルを読み取り中..."
+          },
+          "failed": {
+            "status": "ファイルを読み取れませんでした"
+          },
+          "notRead": {
+            "status": "ファイルは読み取られていません"
           }
         },
         "header": {
@@ -12461,8 +12478,9 @@
           },
           "timeWindow": {
             "since": "{date}以降",
-            "before": "{date}より前",
-            "between": "{start}から{end}まで"
+            "before": "{date}まで",
+            "between": "{start}から{end}まで",
+            "on": "{date}"
           }
         },
         "memory": {
@@ -12480,6 +12498,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "メモリを表示"
+          },
+          "failed": {
+            "status": "メモリを更新できませんでした"
+          },
+          "notUpdated": {
+            "status": "メモリは更新されていません"
           }
         },
         "memoryTag": {
@@ -12536,6 +12560,20 @@
             "message": "メッセージ {id}",
             "allRetrieved": "取得したすべて",
             "nextPage": "次のページ"
+          },
+          "failed": {
+            "status": "ナレッジベースを照会できませんでした"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "チャット履歴を検索中..."
+            },
+            "queried": {
+              "status": "チャット履歴を検索しました"
+            },
+            "failed": {
+              "status": "チャット履歴を検索できませんでした"
+            }
           }
         },
         "python": {
@@ -12556,6 +12594,9 @@
           },
           "ran": {
             "status": "Python を実行しました"
+          },
+          "failed": {
+            "status": "Python コードが失敗しました"
           }
         },
         "reasoning": {
@@ -12585,6 +12626,24 @@
         "stepsButton": {
           "label": "{count, plural, one {# ステップ} other {# ステップ}}"
         },
+        "runSummary": {
+          "webSearch": "ウェブを検索",
+          "search": "ドキュメントを検索",
+          "read": "ウェブページを閲覧",
+          "browser": "ブラウザを使用",
+          "command": "{count, plural, other {コマンドを#件実行}}",
+          "edit": "ファイルを編集",
+          "publish": "ファイルを公開",
+          "file": "{count, plural, other {ファイルを#件読み取り}}",
+          "agent": "エージェントを実行",
+          "skill": "{count, plural, other {スキルを#件使用}}",
+          "tool": "{count, plural, other {ツールを#件使用}}",
+          "image": "画像を生成",
+          "memory": "メモリを更新"
+        },
+        "stepFailed": {
+          "label": "失敗"
+        },
         "thoughtDuration": {
           "label": "{duration} 作業しました"
         },
@@ -12604,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {コマンドを実行中...} started {コマンドを開始しました} failed {コマンドが失敗しました} canceled {キャンセルされました} done {コマンドを実行しました} other {コマンドを実行しました}}",
+            "status": "{phase, select, running {コマンドを実行中...} started {コマンドを開始しました} failed {コマンドを実行できませんでした} canceled {キャンセルされました} done {コマンドを実行しました} other {コマンドを実行しました}}",
+            "named": {
+              "status": "{phase, select, running {{program} を実行中...} started {{program} を開始しました} failed {{program} を実行できませんでした} canceled {キャンセルされました} other {{program} を実行しました}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} が終了コード {exitCode} で終了しました} other {コマンドが終了コード {exitCode} で終了しました}}"
+            },
             "workdir": {
               "label": "場所: {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} はシグナルで停止しました} other {{program} は制限時間で停止しました}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {セッション {sessionId} に入力を送信中...} failed {セッション {sessionId} に入力を送信できませんでした} canceled {キャンセルされました} done {セッション {sessionId} に入力を送信しました} other {セッション {sessionId} に入力を送信しました}}} check {{phase, select, running {セッション {sessionId} を確認中...} failed {セッション {sessionId} を確認できませんでした} canceled {キャンセルされました} done {セッション {sessionId} を確認しました} other {セッション {sessionId} を確認しました}}} other {セッション {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {セッションに入力を送信中...} failed {セッションに入力を送信できませんでした} canceled {キャンセルされました} done {セッションに入力を送信しました} other {セッションに入力を送信しました}}} check {{phase, select, running {セッションを確認中...} failed {セッションを確認できませんでした} canceled {キャンセルされました} done {セッションを確認しました} other {セッションを確認しました}}} other {セッション}}"
+            },
+            "interrupt": {
+              "status": "セッション {sessionId} を中断しました"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {セッション {sessionId} に Ctrl+C を送信中...} failed {セッション {sessionId} に Ctrl+C を送信できませんでした} canceled {キャンセルされました} other {セッション {sessionId} に Ctrl+C を送信しました}}"
             }
           },
           "exitCode": {
@@ -12634,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, one {# 個のファイルを編集しました} other {# 個のファイルを編集しました}}"
             },
+            "named": {
+              "status": "{change, select, add {{path} を作成しました} delete {{path} を削除しました} other {{path} を編集しました}}"
+            },
             "failed": {
-              "status": "編集に失敗しました"
+              "status": "ファイルを編集できませんでした",
+              "named": {
+                "status": "{tool, select, write {{path} を書き込めませんでした} other {{path} を編集できませんでした}}"
+              }
             },
             "title": "パッチ",
             "progress": {
@@ -12663,19 +12743,22 @@
             "published": {
               "status": "{count, plural, other {# 件のファイルを公開しました}}"
             },
+            "named": {
+              "status": "{phase, select, running {**{name}** を公開しています...} failed {**{name}** を公開できませんでした} other {**{name}** を公開しました}}"
+            },
             "failed": {
-              "status": "公開に失敗しました"
+              "status": "ファイルを公開できませんでした"
             }
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {{target} を開いています} failed {{target} を開けませんでした} canceled {キャンセルしました} other {{target} を開きました}}"
+              "status": "{phase, select, running {**{target}** を開いています} failed {**{target}** を開けませんでした} canceled {キャンセルしました} other {**{target}** を開きました}}"
             },
             "openBlank": {
               "status": "{phase, select, running {新しいタブを開いています} failed {新しいタブを開けませんでした} canceled {キャンセルしました} other {新しいタブを開きました}}"
             },
             "navigate": {
-              "status": "{phase, select, running {{target} に移動しています} failed {{target} に移動できませんでした} canceled {キャンセルしました} other {{target} に移動しました}}"
+              "status": "{phase, select, running {**{target}** に移動しています} failed {**{target}** に移動できませんでした} canceled {キャンセルしました} other {**{target}** に移動しました}}"
             },
             "snapshot": {
               "status": "{phase, select, running {ページを読み取っています} failed {ページを読み取れませんでした} canceled {キャンセルしました} other {ページを読み取りました}}"
@@ -12698,7 +12781,7 @@
                 "status": "{phase, select, running {要素をドラッグしています} failed {要素をドラッグできませんでした} canceled {キャンセルしました} other {要素をドラッグしました}}"
               },
               "press": {
-                "status": "{phase, select, running {{key} を押しています} failed {{key} を押せませんでした} canceled {キャンセルしました} other {{key} を押しました}}"
+                "status": "{phase, select, running {**{key}** を押しています} failed {**{key}** を押せませんでした} canceled {キャンセルしました} other {**{key}** を押しました}}"
               },
               "scroll": {
                 "status": "{phase, select, running {ページをスクロールしています} failed {ページをスクロールできませんでした} canceled {キャンセルしました} other {ページをスクロールしました}}"
@@ -12711,7 +12794,8 @@
               "status": "{phase, select, running {ページを待っています} failed {ページの準備ができませんでした} canceled {キャンセルしました} other {ページを待ちました}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {ページスクリプトを実行しています} failed {ページスクリプトが失敗しました} canceled {キャンセルしました} other {ページスクリプトを実行しました}}"
+              "status": "{phase, select, running {ページスクリプトを実行しています} failed {ページスクリプトが失敗しました} canceled {キャンセルしました} other {ページスクリプトを実行しました}}",
+              "emptyResult": "結果は空です"
             },
             "dialog": {
               "status": "{phase, select, running {ページのダイアログに応答しています} failed {ページのダイアログに応答できませんでした} canceled {キャンセルしました} other {ページのダイアログに応答しました}}"
@@ -12740,6 +12824,11 @@
             "runningUnnamed": "スキルをロード中",
             "doneUnnamed": "スキルをロードしました",
             "failedUnnamed": "スキルをロードできませんでした"
+          },
+          "list": {
+            "running": "スキルを一覧表示中",
+            "done": "スキルを一覧表示しました",
+            "failed": "スキルを一覧表示できませんでした"
           }
         },
         "agentTool": {
@@ -12758,6 +12847,11 @@
             "runningUnnamed": "サブエージェントを中断中",
             "doneUnnamed": "サブエージェントを中断しました",
             "failedUnnamed": "サブエージェントを中断できませんでした"
+          },
+          "wait": {
+            "running": "サブエージェントを待機中",
+            "done": "サブエージェントを待機しました",
+            "failed": "サブエージェントを待機できませんでした"
           }
         },
         "agentGroup": {
@@ -12797,6 +12891,27 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} が {tool} を実行しようとしています"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "接続を確認できませんでした。",
+          "retry": "再試行"
+        },
+        "continue": {
+          "label": "続行"
+        },
+        "card": {
+          "title": "続行するには {name} を接続してください",
+          "description": "接続すると応答が続行されます。"
+        },
+        "notNow": {
+          "label": "今はしない"
+        },
+        "step": {
+          "waiting": "{name} の接続を待っています",
+          "connected": "{name} を接続しました",
+          "notConnected": "{name} は接続されませんでした"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, =1 {エージェントから質問があります} other {エージェントから # 件の質問があります}}",

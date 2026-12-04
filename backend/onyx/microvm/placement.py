@@ -1,7 +1,8 @@
 """Placement and admission of Firecracker sandbox VMs.
 
 Admission (D7): one VM per sandbox, and a sandbox is one per user; per node,
-the agent admits on memory, disk and VM slots. There is no per-tenant cap.
+the agent admits on memory, disk and VM slots. Per-tenant caps are the
+fair-use limits, checked before placement (`server/features/sandbox/fair_use.py`).
 
 Placement samples K registered nodes, ranks them by free memory from
 `NodeInfo`, and calls `Create` on the best one. A node that refuses for a

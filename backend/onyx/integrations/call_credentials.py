@@ -214,12 +214,13 @@ def mcp_oauth_provider(
 
 def mark_credential_rejected(
     credentials: CallCredentials, *, rejected_token_fingerprint: str | None = None
-) -> None:
+) -> bool:
     """Set Needs reconnect on an API key or OAuth2 connection that the
     service rejected, when the row still holds the secret the call sent. A
     client credentials token is deleted instead, so the next call gets a new
     one. ``rejected_token_fingerprint``: the access token that the server
-    rejected, which can be a token that the call renewed."""
+    rejected, which can be a token that the call renewed. True when the
+    connection now needs a reconnect."""
     if (
         credentials.auth_method
         not in (
@@ -229,7 +230,7 @@ def mark_credential_rejected(
         )
         or credentials.connection_id is None
     ):
-        return
+        return False
     client_credentials = (
         credentials.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
     )
@@ -244,7 +245,7 @@ def mark_credential_rejected(
             skip_locked=client_credentials,
         )
         if connection is None:
-            return
+            return False
         secret = read_connection_secret(connection)
         if rejected_token_fingerprint is not None:
             still_current = (
@@ -255,14 +256,15 @@ def mark_credential_rejected(
         else:
             still_current = secret_fingerprint(secret) == credentials.secret_fingerprint
         if not still_current:
-            return
+            return False
         if client_credentials:
             delete_connection__no_commit(
                 db_session, credentials.integration_id, connection.user_id
             )
             db_session.commit()
-            return
+            return False
         mark_connection_needs_reconnect__no_commit(
             db_session, connection, SIGN_IN_REJECTED_REASON
         )
         db_session.commit()
+        return True

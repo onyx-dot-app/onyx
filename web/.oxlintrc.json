@@ -30,6 +30,19 @@
     "correctness": "error"
   },
   "rules": {
+    // Opt in to compiler rules individually after auditing their diagnostics.
+    "react/error-boundaries": "off",
+    "react/globals": "off",
+    "react/immutability": "error",
+    "react/incompatible-library": "off",
+    "react/preserve-manual-memoization": "error",
+    "react/purity": "error",
+    "react/refs": "error",
+    "react/set-state-in-effect": "off",
+    "react/set-state-in-render": "error",
+    "react/static-components": "off",
+    "react/use-memo": "off",
+    "react/void-use-memo": "off",
     "navigation/no-naked-navigation": "error",
     "nextjs/no-img-element": "off",
     "jsx-a11y/prefer-tag-over-role": "off",
@@ -42,7 +55,6 @@
     "react-doctor/effect-needs-cleanup": "error",
     "react-doctor/no-effect-with-fresh-deps": "error",
     "react-doctor/aria-role": "error",
-    "react-doctor/no-ref-current-in-render": "error",
     "react-doctor/no-impure-state-updater": "error",
     "react-doctor/no-layout-property-animation": "error",
     "anti-slop/no-chained-type-assertions": "error",
@@ -973,6 +985,15 @@
       ],
       "rules": {
         "anti-slop/no-unreasoned-state-sync": "warn"
+      }
+    },
+    // React Compiler baseline. Remove a file once it is clean for that rule. Never add one.
+    {
+      "files": [
+        "src/lib/timeline/chat/hooks/usePacketProcessor.ts"
+      ],
+      "rules": {
+        "react/refs": "warn"
       }
     }
   ],
