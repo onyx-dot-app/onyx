@@ -7,7 +7,7 @@ from collections.abc import Generator
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, insert, text
 from sqlalchemy.orm import Session
 
 from onyx.chat.models import SavedToolQuestion
@@ -92,11 +92,12 @@ def engine() -> Generator[Engine, None, None]:
 def test_saved_answers_name_their_options_in_a_list(engine: Engine) -> None:
     question_request_id = uuid4()
     with Session(engine) as session:
-        chat = ChatSession()
-        session.add(chat)
-        session.flush()
+        # The values only: an added `ChatSession` object would also write the
+        # columns that later revisions add.
+        chat_id = uuid4()
+        session.execute(insert(ChatSession).values(id=chat_id))
         message = ChatMessage(
-            chat_session_id=chat.id,
+            chat_session_id=chat_id,
             message="",
             token_count=0,
             message_type=MessageType.ASSISTANT,
@@ -104,7 +105,7 @@ def test_saved_answers_name_their_options_in_a_list(engine: Engine) -> None:
         session.add(message)
         session.flush()
         call = ToolCall(
-            chat_session_id=chat.id,
+            chat_session_id=chat_id,
             parent_chat_message_id=message.id,
             turn_number=0,
             tool_call_id="call_ask",
@@ -113,7 +114,7 @@ def test_saved_answers_name_their_options_in_a_list(engine: Engine) -> None:
         )
         session.add(call)
         session.flush()
-        chat_id, message_id, call_id = chat.id, message.id, call.id
+        message_id, call_id = message.id, call.id
         session.commit()
     try:
         details = {
