@@ -3942,7 +3942,7 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "Aucun modèle de langage trouvé. Connectez d'abord un fournisseur LLM.",
+          "disabledTooltip": "Aucun modèle de langage trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "label": "Ajouter un remplacement"
         },
         "description": "Définissez des tarifs négociés par modèle en **USD par million de jetons**. Ils remplacent la grille tarifaire intégrée pour le calcul des coûts d'utilisation.",
@@ -6598,7 +6598,7 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "Aucun modèle routeur trouvé. Activez d'abord un modèle routeur sur un fournisseur de passerelle.",
+          "noRoutersTooltip": "Aucun modèle de routage trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "noRoutersError": "Aucun modèle routeur trouvé : les utilisateurs ne peuvent pas sélectionner Auto. Activez un modèle routeur chez un fournisseur de passerelle.",
           "disable": {
             "label": "Désactiver le mode automatique"
@@ -6669,15 +6669,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "Aucun modèle de chat trouvé. Connectez d'abord un fournisseur LLM.",
+          "empty": "Aucun modèle de chat trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "Aucun modèle d'image trouvé. Activez-en d'abord un dans les paramètres d'un fournisseur.",
+          "empty": "Aucun modèle d'image trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Génération d'images"
         },
         "voice": {
-          "empty": "Aucun modèle vocal trouvé. Connectez d'abord un fournisseur vocal.",
+          "empty": "Aucun modèle vocal trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Voix"
         }
       }

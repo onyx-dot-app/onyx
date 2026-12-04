@@ -3942,7 +3942,7 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "Keine Sprachmodelle gefunden. Verbinden Sie zuerst einen LLM-Anbieter.",
+          "disabledTooltip": "Keine Sprach-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "label": "Überschreibung hinzufügen"
         },
         "description": "Legen Sie ausgehandelte Preise pro Modell in **USD pro 1 Mio. Token** fest. Diese überschreiben die integrierte Preisliste bei der Berechnung der Nutzungskosten.",
@@ -6598,7 +6598,7 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "Keine Router-Modelle gefunden. Aktivieren Sie zuerst ein Router-Modell bei einem Gateway-Anbieter.",
+          "noRoutersTooltip": "Keine Router-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "noRoutersError": "Keine Router-Modelle gefunden, daher können Nutzer Auto nicht auswählen. Aktivieren Sie ein Router-Modell bei einem Gateway-Anbieter.",
           "disable": {
             "label": "Automatikmodus deaktivieren"
@@ -6669,15 +6669,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "Keine Chat-Modelle gefunden. Verbinden Sie zuerst einen LLM-Anbieter.",
+          "empty": "Keine Chat-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "Keine Bildmodelle gefunden. Aktivieren Sie zuerst eines in den Einstellungen eines Anbieters.",
+          "empty": "Keine Bild-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Bildgenerierung"
         },
         "voice": {
-          "empty": "Keine Sprachmodelle gefunden. Verbinden Sie zuerst einen Sprachanbieter.",
+          "empty": "Keine Sprach-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Sprache"
         }
       }
