@@ -58,7 +58,8 @@ from onyx.tools.models import (
     CustomToolUserFileSnapshot,
     FileReadResult,
     LlmPythonExecutionResult,
-    MemoryUpdated,
+    MemoryCommand,
+    MemoryResult,
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
@@ -84,6 +85,7 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.question.models import (
@@ -181,6 +183,7 @@ ARGUMENT_REPORT_INTERVAL_SECONDS = 0.25
 
 _STRING = TypeAdapter(str)
 _OPTIONAL_STRING = TypeAdapter(str | None)
+_MEMORY_COMMAND = TypeAdapter(MemoryCommand | None)
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()
@@ -965,7 +968,19 @@ class ToolRenderer:
         elif name == FileReaderTool.NAME:
             objects = [packets.FileReaderStart()]
         elif name == MemoryTool.NAME:
-            objects = [packets.MemoryToolStart()]
+            objects = [
+                packets.MemoryToolStart(
+                    command=_MEMORY_COMMAND.validate_python(args.get("command")),
+                    path=_OPTIONAL_STRING.validate_python(args.get("path")),
+                )
+            ]
+        elif name == SearchChatsTool.NAME:
+            objects = [
+                packets.MemoryToolStart(
+                    command="search_chats",
+                    query=_OPTIONAL_STRING.validate_python(args.get("query")),
+                )
+            ]
         elif name == PostgresTool.NAME:
             objects = [packets.PostgresToolStart(query=args)]
         elif name == ImageGenerationTool.NAME:
@@ -1076,13 +1091,14 @@ class ToolRenderer:
                     preview_end=details.preview_end,
                 )
             )
-        elif isinstance(details, MemoryUpdated):
+        elif isinstance(details, MemoryResult):
             objects.append(
                 packets.MemoryToolDelta(
-                    memory_text=details.memory_text,
-                    operation=details.operation.value,
-                    memory_id=details.memory_id,
-                    index=details.index,
+                    command=details.command,
+                    path=details.path,
+                    removed=details.removed,
+                    added=details.added,
+                    query=details.query,
                 )
             )
         elif isinstance(details, LlmPythonExecutionResult):
@@ -1171,6 +1187,7 @@ class ToolRenderer:
                 *OPEN_URL_TOOL_NAMES,
                 ImageGenerationTool.NAME,
                 MemoryTool.NAME,
+                SearchChatsTool.NAME,
                 PostgresTool.NAME,
             }
         ):

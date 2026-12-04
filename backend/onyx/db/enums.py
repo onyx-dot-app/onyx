@@ -824,6 +824,18 @@ class ModelRole(str, PyEnum):
     TTS = "tts"
 
 
+class FileSetKind(str, PyEnum):
+    """A group of files whose changes `file_revision` records."""
+
+    MEMORY = "memory"
+
+
+class FileRevisionSource(str, PyEnum):
+    CHAT = "chat"
+    DREAM = "dream"
+    UNDO = "undo"
+
+
 class HookPoint(str, PyEnum):
     DOCUMENT_INGESTION = "document_ingestion"
     DOCUMENT_PUSH = "document_push"

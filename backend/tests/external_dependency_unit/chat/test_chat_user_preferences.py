@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from onyx.chat.process_message import handle_stream_message_objects
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.memory import add_memory
+from onyx.db.memory import MEMORY_INDEX_PATH, write_memory_file
 from onyx.db.models import ChatSession, User
 from onyx.db.user_preferences import upsert_user_preferences__no_commit
 from onyx.llm.cancellation import CancellationSignal
@@ -89,7 +89,7 @@ def test_chat_turn_reads_saved_preferences(
     memories_on: bool,
 ) -> None:
     user = make_test_user("chat_user_preferences")
-    add_memory(user.id, MEMORY, db_session)
+    write_memory_file(user.id, MEMORY_INDEX_PATH, f"- {MEMORY}", None, db_session)
     upsert_user_preferences__no_commit(
         db_session,
         user.id,
@@ -117,7 +117,7 @@ def test_chat_turn_uses_defaults_without_saved_preferences(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     user = make_test_user("chat_default_preferences")
-    add_memory(user.id, MEMORY, db_session)
+    write_memory_file(user.id, MEMORY_INDEX_PATH, f"- {MEMORY}", None, db_session)
     recorder = ChatTurnRecorder(monkeypatch)
 
     _send(_chat(db_session, user), user)

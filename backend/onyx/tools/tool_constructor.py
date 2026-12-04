@@ -34,7 +34,10 @@ from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileRea
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryRemovals,
+    MemoryTool,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -141,6 +144,13 @@ def should_disable_open_url_web_fetch(
     )
 
 
+_MEMORY_REMOVALS: dict[ApprovalMode, MemoryRemovals] = {
+    ApprovalMode.INTERACTIVE: "ask",
+    ApprovalMode.RUN_WITHOUT_ASKING: "allow",
+    ApprovalMode.NO_APPROVER: "refuse",
+}
+
+
 def postgres_query_tool_for_turn(
     tools: list[Tool],
     user: User,
@@ -188,6 +198,7 @@ def construct_tools(
     search_usage_forcing_setting: SearchToolUsage = SearchToolUsage.AUTO,
     selection_llm_factory: Callable[[], LLM] | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+    memory_seen_revisions: dict[str, int | None] | None = None,
 ) -> list[Tool]:
     """Build the built-in tools from captured settings and the tools of the
     integrations the agent can use, with current credentials and policies.
@@ -200,6 +211,7 @@ def construct_tools(
             user=user,
             llm=llm,
             enable_memory_tool=enable_memory_tool,
+            memory_seen_revisions=memory_seen_revisions,
             selection_llm_factory=selection_llm_factory,
             search_tool_config=search_tool_config,
             custom_tool_config=custom_tool_config,
@@ -223,6 +235,7 @@ def _construct_tools_impl(
     search_usage_forcing_setting: SearchToolUsage = SearchToolUsage.AUTO,
     selection_llm_factory: Callable[[], LLM] | None = None,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+    memory_seen_revisions: dict[str, int | None] | None = None,
 ) -> list[Tool]:
     tools: list[Tool] = []
 
@@ -401,7 +414,12 @@ def _construct_tools_impl(
             memory_tool_db_model = get_builtin_tool(db_session, MemoryTool)
             memory_tool = MemoryTool(
                 tool_id=memory_tool_db_model.id,
-                llm=llm,
+                user_id=user.id,
+                chat_session_id=(
+                    custom_tool_config.chat_session_id if custom_tool_config else None
+                ),
+                removals=_MEMORY_REMOVALS[approval_mode],
+                seen_revisions=memory_seen_revisions,
             )
             tools.append(memory_tool)
         except RuntimeError:

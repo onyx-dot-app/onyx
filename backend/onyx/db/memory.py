@@ -1,19 +1,36 @@
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from onyx.auth.login_claims_capture import get_idp_profile
 from onyx.context.models import UserInfo, UserMemoryContext
-from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
-from onyx.db.enums import SupportedLanguage
-from onyx.db.models import Memory, User, UserPreferences
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import FileRevisionSource, FileSetKind, SupportedLanguage
+from onyx.db.file_revision import (
+    get_revision_to_undo,
+    list_file_revisions,
+    lock_file_set,
+    mark_undone__no_commit,
+    record_file_revision__no_commit,
+    revert_lines,
+)
+from onyx.db.models import FileRevision, Memory, User, UserPreferences
 from onyx.server.settings.store import resolve_user_language
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-MAX_MEMORIES_PER_USER = 10
+MEMORY_INDEX_PATH = "MEMORY.md"
+# MEMORY.md is in every chat's prompt, so it stays short. Detail goes in
+# other files, which the model reads when a task needs them.
+MAX_MEMORY_INDEX_CHARS = 4_000
+MAX_MEMORY_FILE_CHARS = 20_000
+MAX_MEMORY_FILES = 50
+MEMORY_REVISION_SEQUENCE = "memory_revision_seq"
 
 
 def supported_language_or_none(code: str | None) -> SupportedLanguage | None:
@@ -56,67 +73,174 @@ def get_memories(
         ),
     )
 
-    memory_rows = db_session.scalars(
-        select(Memory).where(Memory.user_id == user.id).order_by(Memory.id.asc())
-    ).all()
-    memories = tuple(memory.memory_text for memory in memory_rows if memory.memory_text)
+    files = list_memory_files(user.id, db_session)
+    index_file = next((f for f in files if f.path == MEMORY_INDEX_PATH), None)
+    index = index_file.memory_text if index_file else None
 
     return UserMemoryContext(
         user_id=user.id,
         user_info=user_info,
         user_preferences=preferences.instructions or None,
-        memories=memories,
+        memory_index=index or "",
+        memory_index_revision=index_file.revision if index_file else None,
+        memory_files=tuple(f.path for f in files if f.path != MEMORY_INDEX_PATH),
     )
 
 
-def add_memory(
+def list_memory_files(user_id: UUID, db_session: Session) -> Sequence[Memory]:
+    return db_session.scalars(
+        select(Memory).where(Memory.user_id == user_id).order_by(Memory.path)
+    ).all()
+
+
+def get_memory_file(user_id: UUID, path: str, db_session: Session) -> Memory | None:
+    return db_session.scalars(
+        select(Memory).where(Memory.user_id == user_id, Memory.path == path)
+    ).one_or_none()
+
+
+def _upsert_memory_file__no_commit(
     user_id: UUID,
-    memory_text: str,
-    db_session: Session | None = None,
+    path: str,
+    content: str,
+    chat_session_id: UUID | None,
+    db_session: Session,
 ) -> int:
-    """Insert a new Memory row for the given user.
-
-    If the user already has MAX_MEMORIES_PER_USER memories, the oldest
-    one (lowest id) is deleted before inserting the new one.
-
-    Returns the id of the newly created Memory row.
-    """
-    with get_session_with_current_tenant_if_none(db_session) as db_session:
-        existing = db_session.scalars(
-            select(Memory).where(Memory.user_id == user_id).order_by(Memory.id.asc())
-        ).all()
-
-        if len(existing) >= MAX_MEMORIES_PER_USER:
-            db_session.delete(existing[0])
-
-        memory = Memory(
+    """Write the file with a new revision, and return the revision."""
+    return db_session.execute(
+        pg_insert(Memory)
+        .values(
             user_id=user_id,
-            memory_text=memory_text,
+            path=path,
+            memory_text=content,
+            conversation_id=chat_session_id,
         )
-        db_session.add(memory)
-        db_session.commit()
-        return memory.id
+        .on_conflict_do_update(
+            index_elements=[Memory.user_id, Memory.path],
+            set_={
+                "memory_text": content,
+                "conversation_id": chat_session_id,
+                "updated_at": func.now(),
+                "revision": func.nextval(MEMORY_REVISION_SEQUENCE),
+            },
+        )
+        .returning(Memory.revision)
+    ).scalar_one()
 
 
-def update_memory_at_index(
+def write_memory_file(
     user_id: UUID,
-    index: int,
-    new_text: str,
-    db_session: Session | None = None,
-) -> int | None:
-    """Update the memory at the given 0-based index (ordered by id ASC, matching get_memories()).
+    path: str,
+    content: str,
+    chat_session_id: UUID | None,
+    db_session: Session,
+) -> None:
+    """Write a file with no revision record or lock; for tests and seeding."""
+    _upsert_memory_file__no_commit(user_id, path, content, chat_session_id, db_session)
+    db_session.commit()
 
-    Returns the id of the updated Memory row, or None if the index is out of range.
-    """
-    with get_session_with_current_tenant_if_none(db_session) as db_session:
-        memory_rows = db_session.scalars(
-            select(Memory).where(Memory.user_id == user_id).order_by(Memory.id.asc())
-        ).all()
 
-        if index < 0 or index >= len(memory_rows):
-            return None
+class MemoryEdit:
+    """A user's memory files inside one transaction that holds their write
+    lock, so no other writer changes them meanwhile. Change `files`;
+    `edit_memory` writes the changes as one revision when its block ends."""
 
-        memory = memory_rows[index]
-        memory.memory_text = new_text
+    def __init__(self, user_id: UUID, db_session: Session) -> None:
+        self.user_id = user_id
+        self.db_session = db_session
+        rows = list_memory_files(user_id, db_session)
+        # Path to text; change it in place.
+        self.files = {row.path: row.memory_text for row in rows}
+        # Path to the revision each file had when the edit began.
+        self.revisions = {row.path: row.revision for row in rows}
+        # Each changed file's new revision (None: deleted), once written.
+        self.new_revisions: dict[str, int | None] = {}
+        self._before = dict(self.files)
+
+    def _write(self, source: FileRevisionSource, chat_session_id: UUID | None) -> None:
+        changes: list[dict[str, str | None]] = []
+        for path in sorted(self._before.keys() | self.files.keys()):
+            before, after = self._before.get(path), self.files.get(path)
+            if after == before:
+                continue
+            if after is None:
+                self.db_session.execute(
+                    delete(Memory).where(
+                        Memory.user_id == self.user_id, Memory.path == path
+                    )
+                )
+            self.new_revisions[path] = (
+                None
+                if after is None
+                else _upsert_memory_file__no_commit(
+                    self.user_id, path, after, chat_session_id, self.db_session
+                )
+            )
+            changes.append({"path": path, "before": before, "after": after})
+        if changes:
+            record_file_revision__no_commit(
+                FileSetKind.MEMORY,
+                self.user_id,
+                source,
+                changes,
+                chat_session_id,
+                self.db_session,
+            )
+
+
+@contextmanager
+def edit_memory(
+    user_id: UUID, source: FileRevisionSource, chat_session_id: UUID | None
+) -> Iterator[MemoryEdit]:
+    """Change a user's memory files under their write lock. The changes are
+    written and recorded as one revision when the block ends without an
+    error, and dropped when it raises."""
+    with get_session_with_current_tenant() as db_session:
+        lock_file_set(FileSetKind.MEMORY, user_id, db_session)
+        edit = MemoryEdit(user_id, db_session)
+        yield edit
+        edit._write(source, chat_session_id)
         db_session.commit()
-        return memory.id
+
+
+def list_memory_revisions(user_id: UUID, db_session: Session) -> Sequence[FileRevision]:
+    return list_file_revisions(FileSetKind.MEMORY, user_id, db_session)
+
+
+class MemoryUndoError(Exception):
+    """Undo would leave a file over its size limit."""
+
+
+def undo_memory_revision(user_id: UUID, revision_id: int) -> bool:
+    """Take back one revision of the user's memory, keeping later changes.
+    False when there is no such revision that is not undone yet. Raises
+    MemoryUndoError when a file would be over its limit."""
+    with edit_memory(user_id, FileRevisionSource.UNDO, None) as edit:
+        revision = get_revision_to_undo(
+            FileSetKind.MEMORY, user_id, revision_id, edit.db_session
+        )
+        if revision is None:
+            return False
+        for change in reversed(revision.changes):
+            path = change["path"]
+            if path is None:
+                continue
+            restored = revert_lines(
+                change["before"], change["after"], edit.files.get(path)
+            )
+            limit = (
+                MAX_MEMORY_INDEX_CHARS
+                if path == MEMORY_INDEX_PATH
+                else MAX_MEMORY_FILE_CHARS
+            )
+            if restored is not None and len(restored) > limit:
+                raise MemoryUndoError(
+                    f"Undoing this would make {path} longer than its limit of "
+                    f"{limit:,} characters. Ask in a chat to shorten it first."
+                )
+            if restored is None:
+                edit.files.pop(path, None)
+            else:
+                edit.files[path] = restored
+        mark_undone__no_commit(revision)
+    return True

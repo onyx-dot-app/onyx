@@ -41,3 +41,6 @@ components/skills.md: plugin.json
 # Files inside a GitHub marketplace repository.
 components/skills.md: .claude-plugin/marketplace.json
 components/skills.md: .agents/plugins/marketplace.json
+
+# Memory file names that live in the memory table, not the repo.
+components/chat-preferences.md: MEMORY.md

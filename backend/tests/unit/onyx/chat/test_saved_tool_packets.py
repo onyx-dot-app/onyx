@@ -387,7 +387,7 @@ def test_an_artifact_publish_shows_the_publish_card_live_and_replayed(
 
 
 def test_memory_failure_does_not_claim_access_was_denied() -> None:
-    call = ModelToolCall(id="memory", name="add_memory", arguments={})
+    call = ModelToolCall(id="memory", name="memory", arguments={})
     result = ToolResultMessage(
         tool_call_id=call.id,
         tool_name=call.name,
