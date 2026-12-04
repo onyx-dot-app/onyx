@@ -483,7 +483,8 @@ is the user's only way to make an agent's Allow ask again.
   update that changes the server URL or the transport write MCP actions
   (`backend/onyx/integrations/service.py:_reload_mcp_actions`). A create,
   refresh or reload also fills an empty integration description with the
-  first line of the server's `initialize` instructions; a description that
+  first line of the server's instructions (from `initialize` or
+  `server/discover`); a description that
   an admin wrote stays. The chat refresh does not: a member's credential can
   return instructions about that member's account. If the changed server does not answer
   with the acting user's credential, the update saves no actions until a
@@ -535,7 +536,21 @@ is the user's only way to make an agent's Allow ask again.
 checks every request the MCP SDK makes, redirects included, at the admin SSRF
 Protection level. The MCP SDK (mcp 2.x) sends through httpx2, so the factory
 returns `utils/url_httpx2.py:SSRFGuardAsyncClient`, the httpx2 copy of the
-`utils/url.py` guard. `MCP_SERVER_ALLOW_PRIVATE_NETWORK` and
+`utils/url.py` guard.
+
+**Protocol version.** `server/features/mcp/client.py:_create_mcp_client_function_runner`
+opens an SDK `Client` with `mode="auto"`. It sends `server/discover`
+(2026-07-28) and falls back to the `initialize` handshake (2025-11-25 and
+older) when the server does not answer it. Client functions get the
+negotiated `ClientSession` and must not call `initialize()`. Read the server
+name and instructions from `session.server_info` and `session.instructions`;
+a 2026-07-28 server can leave out its name. Discovery follows the
+tool list cursor to the last page (`_list_tool_pages`). A 2026-07-28
+tool can mirror an argument in an `Mcp-Param-*` header; the session learns
+that from a listing, so `_call_mcp_tool` lists the tools and retries once
+when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
+(`sandbox_proxy/mcp_jsonrpc.py`) lets `server/discover` and
+`subscriptions/listen` through as plumbing. `MCP_SERVER_ALLOW_PRIVATE_NETWORK` and
 `MCP_SERVER_ALLOW_LOOPBACK` only seed that level's default. OpenAPI tools use
 `tools/tool_implementations/http_request.py:tool_request_ssrf_params`:
 self-hosted allows private targets at every level and loopback only at
@@ -734,7 +749,11 @@ default agent, is Blocked.
    MCP integration that gave the turn tools, or that has no actions yet. A cache key
    (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
    allows one refresh for each integration in that time, in a thread, with
-   the chatting user's credential. That refresh passes `keep_missing=True` to
+   the chatting user's credential. A 2026-07-28 server can send a `ttlMs`
+   cache hint on its tool list; a public hint longer than the hour holds the
+   key that long, up to a day (`_refresh_mcp_actions`). A private hint, or a
+   shorter one, changes nothing. An update that changes the server URL or
+   the transport deletes the key. That refresh passes `keep_missing=True` to
    `replace_integration_actions__no_commit`: it adds actions and updates the
    descriptions and schemas of existing ones. It removes no action and no
    policy, also not a policy that a failed sync kept without its action, and
@@ -1170,9 +1189,11 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   exception to a 400, on the assumption that an agent still uses the tool.
   `Persona__Tool.tool_id` cascades on delete, so that case cannot occur. The
   handler hides real errors.
-- `MCPTransport.STDIO` is accepted by `McpServerConfigInput`, but the client
-  has no STDIO path and uses `sse_client` for it. Do not remove the enum value:
-  the column is a non-native enum, and a stored `STDIO` row would fail to load.
+- `MCPTransport.STDIO` stays in the enum only so a stored row loads: the
+  column is a non-native enum. A create or update with STDIO fails
+  (`integrations/service.py:_validate_mcp_transport`), and the client refuses
+  a stored STDIO row before it connects
+  (`server/features/mcp/client.py:_create_mcp_client_function_runner`).
 - A per-tool OAuth token replaces a static `Authorization` header with no
   warning (`tools/tool_implementations/api_app/rest_tool.py:ApiTool.headers`).
   Save rejects that pair only for `passthrough_auth`

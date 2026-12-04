@@ -181,6 +181,10 @@ from onyx.server.features.integrations.models import (
     PresetView,
 )
 from onyx.server.features.mcp.client import discover_mcp_tools
+from onyx.server.features.mcp.models import (
+    REMOTE_MCP_TRANSPORTS,
+    UNSUPPORTED_TRANSPORT_MESSAGE,
+)
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
@@ -218,6 +222,8 @@ logger = setup_logger()
 MAX_DESCRIPTION_FROM_INSTRUCTIONS_CHARS = 500
 # How often chat loads an MCP server's tools again, per integration.
 MCP_ACTIONS_REFRESH_INTERVAL_S = 60 * 60
+# The SDK caps a server cache hint at a day, too.
+MCP_ACTIONS_MAX_REFRESH_TTL_S = 24 * 60 * 60
 _MCP_ACTIONS_REFRESH_KEY_PREFIX = "mcp_actions_refresh:"
 
 _MAX_SPEC_BYTES = 5 * 1024 * 1024
@@ -1033,7 +1039,8 @@ def _discover_and_sync(
     db_session: Session,
     *,
     keep_missing: bool = False,
-) -> None:
+) -> McpServerActions | None:
+    """Load the actions again. Returns the MCP listing, None for other kinds."""
     if integration.kind is IntegrationKind.MCP:
         # Discovery calls the server, so it runs before the lock. Under the
         # lock, an update that changed the server meanwhile refuses the result.
@@ -1067,8 +1074,9 @@ def _discover_and_sync(
         _save_mcp_actions(
             integration_id, listing, db_session, keep_missing=keep_missing
         )
-        return
+        return listing
     sync_integration_actions__no_commit(integration, db_session)
+    return None
 
 
 def create_integration__no_commit(
@@ -1130,6 +1138,7 @@ def create_integration__no_commit(
     )
     if isinstance(config, McpServerConfigInput):
         validate_mcp_url(config.server_url, "server_url", require_https=False)
+        _validate_mcp_transport(config.transport)
     openapi = (
         _openapi_document(config, None, title=name, description=request.description)
         if isinstance(config, OpenApiConfigInput)
@@ -1266,6 +1275,7 @@ def _apply_config(
         )
     if isinstance(config, McpServerConfigInput):
         validate_mcp_url(config.server_url, "server_url", require_https=False)
+        _validate_mcp_transport(config.transport)
         server = get_mcp_server_for_integration(integration.id, db_session)
         if server is None:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "The MCP server is missing.")
@@ -1275,6 +1285,11 @@ def _apply_config(
         )
         server.server_url = config.server_url
         server.transport = config.transport
+        if changed:
+            # A cache hint of the old server must not hold back the new one.
+            get_cache_backend().delete(
+                f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration.id}"
+            )
         return changed
     if isinstance(config, OpenApiConfigInput):
         stored = get_api_app_for_integration(integration.id, db_session)
@@ -1809,6 +1824,11 @@ def list_admin_integrations(user: User, db_session: Session) -> list[AdminIntegr
     return _admin_views(user, integrations, db_session, skip_unknown=True)
 
 
+def _validate_mcp_transport(transport: MCPTransport) -> None:
+    if transport not in REMOTE_MCP_TRANSPORTS:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, UNSUPPORTED_TRANSPORT_MESSAGE)
+
+
 def _config_view(
     integration: Integration, shape: IntegrationShape, db_session: Session
 ) -> IntegrationConfigView:
@@ -2030,7 +2050,9 @@ def refresh_mcp_actions_in_background(integration_id: int, user_id: UUID) -> Non
     none: the user's credential can show fewer tools than the server has,
     and a removal deletes the action's policies. It adds new actions only
     for a server with one shared connection or none: on a server where each
-    user connects, only an admin refresh adds them."""
+    user connects, only an admin refresh adds them. A public ``ttlMs`` hint
+    longer than the interval delays the next refresh, up to
+    MCP_ACTIONS_MAX_REFRESH_TTL_S."""
     try:
         if not get_cache_backend().set_if_absent(
             f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",
@@ -2055,8 +2077,17 @@ def _refresh_mcp_actions(integration_id: int, user_id: UUID) -> None:
             user = fetch_user_by_id(db_session, user_id)
             if integration is None or user is None:
                 return
-            _discover_and_sync(integration, user, db_session, keep_missing=True)
+            listing = _discover_and_sync(
+                integration, user, db_session, keep_missing=True
+            )
             db_session.commit()
+        ttl = listing.refresh_ttl_seconds if listing is not None else None
+        if ttl is not None and ttl > MCP_ACTIONS_REFRESH_INTERVAL_S:
+            get_cache_backend().set(
+                f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",
+                1,
+                ex=min(ttl, MCP_ACTIONS_MAX_REFRESH_TTL_S),
+            )
     except OnyxError as error:
         logger.info(
             "Integration %s: action refresh failed: %s", integration_id, error.detail

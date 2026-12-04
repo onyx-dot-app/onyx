@@ -46,6 +46,10 @@ when you run your own server, or when no built-in [App](/admins/plugins/apps) ex
 
     **Advanced** also has the **Transport**. It is **Streamable HTTP** by default,
     or the transport that the check found. Select **Server-sent events (SSE)** only if the server supports SSE alone.
+    Onyx connects only to remote servers. It does not run local STDIO servers.
+
+    Onyx uses MCP protocol version 2026-07-28 with servers that support it. With older servers, it uses their version,
+    for example 2025-11-25.
   </Step>
 
   <Step title="Select the owner">
@@ -141,8 +145,9 @@ Onyx lists the tools with your own connection.
 Connect your account in [Customize → Integrations](/overview/core_features/plugins) first.
 
 Onyx also loads the tools again by itself, at most one time each hour, when a user chats with the server's tools.
-It uses the connection of that chat: the organization account, or the user's own account.
-This refresh updates the descriptions and arguments of the tools.
+If the server says that its tool list stays the same for everyone for longer than one hour,
+Onyx waits that long before the next refresh, but not more than one day. It uses the connection of that chat:
+the organization account, or the user's own account. This refresh updates the descriptions and arguments of the tools.
 For a server with an organization account or no sign-in, it also adds new tools. For a server where each user signs in,
 it adds no tools: one user's account can show tools that other users cannot use.
 Click **Refresh** to add the new tools of such a server. It removes no tools and changes no policy:

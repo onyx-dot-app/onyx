@@ -145,7 +145,8 @@ def test_call_tool_preserves_server_error_flag() -> None:
     received = asyncio.run(client._call_mcp_tool("lookup", {"id": 1})(session))
 
     assert received is result
-    session.initialize.assert_awaited_once()
+    # The runner negotiates the protocol version before the call.
+    session.initialize.assert_not_awaited()
     session.call_tool.assert_awaited_once_with("lookup", {"id": 1})
 
 
