@@ -789,8 +789,9 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
 
 
 _DEEP_RESEARCH_SKILL = ChatSkill(
-    name="onyx:deep-research",
-    folder="onyx--deep-research",
+    name="onyx:deep-research:run",
+    folder="onyx--deep-research--run",
+    path="skills/run",
     description="Research.",
     version_id=uuid4(),
     built_in_skill_id="deep-research",
@@ -852,7 +853,7 @@ def test_a_deep_research_pick_is_accepted_from_the_chat_skills(
     setup.admission.release()
 
     assert accept.call_args.args[1] == [_DEEP_RESEARCH_SKILL]
-    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research"]
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
     assert setup.has_chat_skills
 
 

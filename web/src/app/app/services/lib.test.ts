@@ -121,7 +121,7 @@ test("sendMessage sends each mention once, up to the per-message limit", async (
 });
 
 test.each([
-  [true, [{ type: "skill", name: "onyx:deep-research" }]],
+  [true, [{ type: "skill", name: "onyx:deep-research:run" }]],
   [false, []],
 ])(
   "sendMessage with deepResearch %s sends the skill pick, not the flag",

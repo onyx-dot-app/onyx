@@ -1298,7 +1298,7 @@ test.each([
     await user.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => expect(pending).toHaveLength(2));
     expect(pending.at(-1)?.mentions).toEqual(
-      expected ? [{ type: "skill", name: "onyx:deep-research" }] : []
+      expected ? [{ type: "skill", name: "onyx:deep-research:run" }] : []
     );
     expect(pending.at(-1)).not.toHaveProperty("deep_research");
   }
@@ -1322,7 +1322,7 @@ test("a send into a running response carries the Deep Research pick", async () =
   await waitFor(() => expect(pending).toHaveLength(2));
   expect(pending.at(-1)).toMatchObject({
     delivery: "send",
-    mentions: [{ type: "skill", name: "onyx:deep-research" }],
+    mentions: [{ type: "skill", name: "onyx:deep-research:run" }],
   });
 });
 

@@ -45,8 +45,9 @@ MAX_CATALOG_DESCRIPTION_CHARS: Final = 1024
 MAX_SKILL_PROMPT_BYTES: Final = 8000
 _BYTES_PER_TOKEN: Final = 4
 _ELLIPSIS: Final = "..."
+# The skill that starts a run, in the deep-research built-in plugin.
 DEEP_RESEARCH_SKILL_NAME: Final = built_in_skill_address(
-    DEEP_RESEARCH_SKILL_ID, "", ""
+    DEEP_RESEARCH_SKILL_ID, "skills/run", "run"
 ).name
 
 
