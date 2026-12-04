@@ -143,27 +143,20 @@ def get_objects_access_for_user_id(
     user_id: str,
     record_ids: list[str],
 ) -> dict[str, bool]:
-    """Return access for every record, one query per 200 IDs (the Salesforce limit).
-
-    An empty list makes no query: SOQL `IN ()` is malformed.
-    """
-    access: dict[str, bool] = {}
-    for start in range(0, len(record_ids), _MAX_RECORD_IDS_PER_QUERY):
-        access_query = format_soql(
-            """
-        SELECT RecordId, HasReadAccess
-        FROM UserRecordAccess
-        WHERE RecordId IN {record_ids}
-        AND UserId = {user_id}
-        """,
-            record_ids=record_ids[start : start + _MAX_RECORD_IDS_PER_QUERY],
-            user_id=user_id,
-        )
-        result = salesforce_client.query_all(access_query)
-        access.update(
-            {
-                record["RecordId"]: record["HasReadAccess"]
-                for record in result["records"]
-            }
-        )
-    return access
+    """Return access for up to Salesforce's 200 record ID query limit."""
+    truncated_record_ids = record_ids[:_MAX_RECORD_IDS_PER_QUERY]
+    # SOQL `IN ()` with an empty list is a malformed query, so short-circuit.
+    if not truncated_record_ids:
+        return {}
+    access_query = format_soql(
+        """
+    SELECT RecordId, HasReadAccess
+    FROM UserRecordAccess
+    WHERE RecordId IN {record_ids}
+    AND UserId = {user_id}
+    """,
+        record_ids=truncated_record_ids,
+        user_id=user_id,
+    )
+    result = salesforce_client.query_all(access_query)
+    return {record["RecordId"]: record["HasReadAccess"] for record in result["records"]}
