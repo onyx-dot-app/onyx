@@ -3,7 +3,8 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
 
-const VOICE_URL = ADMIN_ROUTES.VOICE.path;
+// Voice providers are set up on AI Providers.
+const VOICE_URL = ADMIN_ROUTES.AI_PROVIDERS.path;
 
 const FAKE_PROVIDERS = {
   openai_active_stt: {
@@ -56,8 +57,8 @@ const FAKE_PROVIDERS = {
   },
 };
 
-function findModelCard(page: Page, ariaLabel: string): Locator {
-  return page.getByLabel(ariaLabel, { exact: true });
+function findProviderCard(page: Page, provider: string): Locator {
+  return page.getByLabel(`${provider} voice provider`, { exact: true });
 }
 
 function mainContainer(page: Page): Locator {
@@ -83,7 +84,7 @@ test.describe("Voice Provider Disconnect", () => {
     await loginAs(page, "admin");
   });
 
-  test("should disconnect a non-active provider and affect both STT and TTS cards", async ({
+  test("should disconnect a non-active provider and return it to the Voice group", async ({
     page,
   }) => {
     const providers = [
@@ -93,19 +94,17 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, providers);
 
     await page.goto(VOICE_URL);
-    await page.waitForSelector("text=Speech to Text", { timeout: 20000 });
-
-    const whisperCard = findModelCard(page, "voice-stt-whisper");
-    await whisperCard.waitFor({ state: "visible", timeout: 10000 });
+    const openaiCard = findProviderCard(page, "OpenAI");
+    await openaiCard.waitFor({ state: "visible", timeout: 20000 });
 
     await expectElementScreenshot(mainContainer(page), {
       name: "voice-disconnect-non-active-before",
     });
 
-    const disconnectButton = whisperCard.getByRole("button", {
-      name: "Disconnect Whisper",
+    const disconnectButton = openaiCard.getByRole("button", {
+      name: "Delete OpenAI",
     });
-    await whisperCard.hover();
+    await openaiCard.hover();
     await expect(disconnectButton).toBeVisible();
     await expect(disconnectButton).toBeEnabled();
 
@@ -145,15 +144,10 @@ test.describe("Voice Provider Disconnect", () => {
     });
     await confirmButton.click();
 
-    // Both STT and TTS cards for OpenAI revert to disconnected
+    // OpenAI leaves Available Providers and returns to the Voice group
     await expect(
-      whisperCard.getByRole("button", { name: "Connect" })
+      openaiCard.getByRole("button", { name: "Connect" })
     ).toBeVisible({ timeout: 10000 });
-
-    const tts1Card = findModelCard(page, "voice-tts-tts-1");
-    await expect(tts1Card.getByRole("button", { name: "Connect" })).toBeVisible(
-      { timeout: 10000 }
-    );
 
     await expectElementScreenshot(mainContainer(page), {
       name: "voice-disconnect-non-active-after",
@@ -171,19 +165,17 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, providers);
 
     await page.goto(VOICE_URL);
-    await page.waitForSelector("text=Speech to Text", { timeout: 20000 });
-
-    const whisperCard = findModelCard(page, "voice-stt-whisper");
-    await whisperCard.waitFor({ state: "visible", timeout: 10000 });
+    const openaiCard = findProviderCard(page, "OpenAI");
+    await openaiCard.waitFor({ state: "visible", timeout: 20000 });
 
     await expectElementScreenshot(mainContainer(page), {
       name: "voice-disconnect-active-with-alt-before",
     });
 
-    const disconnectButton = whisperCard.getByRole("button", {
-      name: "Disconnect Whisper",
+    const disconnectButton = openaiCard.getByRole("button", {
+      name: "Delete OpenAI",
     });
-    await whisperCard.hover();
+    await openaiCard.hover();
     await disconnectButton.click();
 
     const confirmDialog = page.getByRole("dialog");
@@ -217,19 +209,17 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, providers);
 
     await page.goto(VOICE_URL);
-    await page.waitForSelector("text=Speech to Text", { timeout: 20000 });
-
-    const whisperCard = findModelCard(page, "voice-stt-whisper");
-    await whisperCard.waitFor({ state: "visible", timeout: 10000 });
+    const openaiCard = findProviderCard(page, "OpenAI");
+    await openaiCard.waitFor({ state: "visible", timeout: 20000 });
 
     await expectElementScreenshot(mainContainer(page), {
       name: "voice-disconnect-both-modes-before",
     });
 
-    const disconnectButton = whisperCard.getByRole("button", {
-      name: "Disconnect Whisper",
+    const disconnectButton = openaiCard.getByRole("button", {
+      name: "Delete OpenAI",
     });
-    await whisperCard.hover();
+    await openaiCard.hover();
     await disconnectButton.click();
 
     const confirmDialog = page.getByRole("dialog");
@@ -264,19 +254,17 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, providers);
 
     await page.goto(VOICE_URL);
-    await page.waitForSelector("text=Speech to Text", { timeout: 20000 });
-
-    const whisperCard = findModelCard(page, "voice-stt-whisper");
-    await whisperCard.waitFor({ state: "visible", timeout: 10000 });
+    const openaiCard = findProviderCard(page, "OpenAI");
+    await openaiCard.waitFor({ state: "visible", timeout: 20000 });
 
     await expectElementScreenshot(mainContainer(page), {
       name: "voice-disconnect-no-alt-before",
     });
 
-    const disconnectButton = whisperCard.getByRole("button", {
-      name: "Disconnect Whisper",
+    const disconnectButton = openaiCard.getByRole("button", {
+      name: "Delete OpenAI",
     });
-    await whisperCard.hover();
+    await openaiCard.hover();
     await disconnectButton.click();
 
     const confirmDialog = page.getByRole("dialog");
@@ -305,13 +293,11 @@ test.describe("Voice Provider Disconnect", () => {
     await mockVoiceApis(page, []);
 
     await page.goto(VOICE_URL);
-    await page.waitForSelector("text=Speech to Text", { timeout: 20000 });
+    const openaiCard = findProviderCard(page, "OpenAI");
+    await openaiCard.waitFor({ state: "visible", timeout: 20000 });
 
-    const whisperCard = findModelCard(page, "voice-stt-whisper");
-    await whisperCard.waitFor({ state: "visible", timeout: 10000 });
-
-    const disconnectButton = whisperCard.getByRole("button", {
-      name: "Disconnect Whisper",
+    const disconnectButton = openaiCard.getByRole("button", {
+      name: "Delete OpenAI",
     });
     await expect(disconnectButton).not.toBeVisible();
 

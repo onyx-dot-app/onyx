@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { AdminVoicePage } from "@tests/e2e/pages/AdminVoicePage";
+import { AdminVoiceProvidersPage } from "@tests/e2e/pages/AdminVoiceProvidersPage";
 import { loginAs } from "@tests/e2e/utils/auth";
 
 interface VoiceProviderPayload {
@@ -84,9 +84,9 @@ test.describe("Zoom Scribe voice provider", () => {
     await routeVoiceProviders(page, [], capturedUpserts);
     await routeVoiceTests(page, capturedTests);
 
-    const voicePage = new AdminVoicePage(page);
+    const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
-    await voicePage.expectZoomCardUnderSpeechToTextOnly();
+    await voicePage.expectZoomCardIsSpeechToTextOnly();
     await voicePage.openZoomSetupModal();
     await voicePage.expectZoomSetupFields();
     await voicePage.expectLanguageValue("en-US");
@@ -132,9 +132,9 @@ test.describe("Zoom Scribe voice provider", () => {
     await routeVoiceProviders(page, [ZOOM_PROVIDER], capturedUpserts);
     await routeVoiceTests(page, capturedTests);
 
-    const voicePage = new AdminVoicePage(page);
+    const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
-    await voicePage.expectZoomCardUnderSpeechToTextOnly();
+    await voicePage.expectZoomCardIsSpeechToTextOnly();
     await voicePage.openZoomEditModal();
     await voicePage.expectZoomSetupFields();
     await voicePage.expectLanguageValue("en-US");

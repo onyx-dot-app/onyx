@@ -12,7 +12,7 @@ import { InputVertical } from "@opal/layouts";
 import { SvgZoom } from "@opal/logos";
 import { useVoiceProviders } from "@/lib/voice/hooks";
 import type { LLMProviderFormProps } from "@/lib/languageModels/types";
-import { VoiceProviderSetupModal } from "@/views/admin/VoicePage/shared";
+import { VoiceProviderSetupModal } from "@/lib/voice/components";
 
 export default function ZoomDecisionModal({
   existingLlmProvider,

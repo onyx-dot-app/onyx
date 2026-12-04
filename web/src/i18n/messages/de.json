@@ -6114,6 +6114,9 @@
         },
         "decisions": {
           "title": "Entscheidungen"
+        },
+        "voice": {
+          "title": "Sprache"
         }
       },
       "hideProviderGrouping": {
@@ -6680,6 +6683,10 @@
         "imageGeneration": {
           "empty": "Keine Bildmodelle gefunden. Aktivieren Sie zuerst eines in den Einstellungen eines Anbieters.",
           "title": "Bildgenerierung"
+        },
+        "voice": {
+          "empty": "Keine Sprachmodelle gefunden. Verbinden Sie zuerst einen Sprachanbieter.",
+          "title": "Sprache"
         }
       }
     },
@@ -9153,10 +9160,6 @@
           "label": "Trennen"
         }
       },
-      "header": {
-        "description": "Konfigurieren Sie Anbieter für Sprache-zu-Text und Text-zu-Sprache für Spracheingabe und gesprochene Antworten.",
-        "title": "Sprachfunktionen"
-      },
       "models": {
         "azureSpeechStt": {
           "subtitle": "Sprache zu Text in Microsoft Foundry Tools."
@@ -9252,25 +9255,36 @@
           "placeholder": "Wählen Sie eine Stimme oder geben Sie eine Stimmen-ID ein"
         }
       },
-      "speechToText": {
-        "description": "Wählen Sie ein Modell, um Sprache in Chats in Text zu transkribieren.",
-        "emptyState": {
-          "title": "Verbinden Sie einen Anbieter für Sprache zu Text, um ihn im Chat zu verwenden."
-        },
-        "title": "Sprache zu Text"
-      },
-      "textToSpeech": {
-        "description": "Wählen Sie ein Modell, um Chat-Antworten vorzulesen.",
-        "emptyState": {
-          "title": "Verbinden Sie einen Anbieter für Text zu Sprache, um ihn im Chat zu verwenden."
-        },
-        "title": "Text zu Sprache"
-      },
       "unexpectedError": {
         "message": "Ein unerwarteter Fehler ist aufgetreten."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "adminOnlyTooltip": "Nur Administratoren können Spracheinstellungen verwalten.",
+      "defaultModels": {
+        "error": "Das Standard-Sprachmodell konnte nicht geändert werden.",
+        "stt": {
+          "description": "Wandelt Sprache in Chats in Text um.",
+          "noDefault": {
+            "label": "Kein Standard"
+          },
+          "title": "Sprache-zu-Text-Modell"
+        },
+        "tts": {
+          "description": "Liest Chat-Antworten laut vor.",
+          "noDefault": {
+            "label": "Kein Standard"
+          },
+          "title": "Text-zu-Sprache-Modell"
+        }
+      },
+      "providerCard": {
+        "ariaLabel": "Sprachanbieter {provider}",
+        "description": {
+          "both": "Sprache zu Text und Text zu Sprache",
+          "stt": "Sprache zu Text"
+        }
       }
     },
     "webSearch": {
@@ -14310,7 +14324,9 @@
       "labels": {
         "default": "Standard",
         "defaultChat": "Standard-Chat",
-        "defaultImage": "Standard-Bild"
+        "defaultImage": "Standard-Bild",
+        "defaultStt": "Standard-STT",
+        "defaultTts": "Standard-TTS"
       },
       "defaultRoles": {
         "chat": "Standard-Chat",
@@ -15483,9 +15499,6 @@
         },
         "users": {
           "label": "Benutzer"
-        },
-        "voice": {
-          "label": "Sprachfunktionen"
         },
         "webSearch": {
           "label": "Websuche"

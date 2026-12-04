@@ -375,7 +375,14 @@ const nextConfig = {
       },
       {
         source: "/admin/configuration/voice",
-        destination: "/admin/voice",
+        destination: "/admin/ai-providers",
+        permanent: true,
+      },
+      // Voice providers are set up on AI Providers; the defaults are on
+      // Default Models.
+      {
+        source: "/admin/voice",
+        destination: "/admin/ai-providers",
         permanent: true,
       },
       {

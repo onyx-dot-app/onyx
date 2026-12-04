@@ -6114,6 +6114,9 @@
         },
         "decisions": {
           "title": "Decisions"
+        },
+        "voice": {
+          "title": "Voice"
         }
       },
       "hideProviderGrouping": {
@@ -6680,6 +6683,10 @@
         "imageGeneration": {
           "empty": "No image models found. Turn one on in a provider's settings first.",
           "title": "Image Generation"
+        },
+        "voice": {
+          "empty": "No voice models found. Connect a voice provider first.",
+          "title": "Voice"
         }
       }
     },
@@ -9153,10 +9160,6 @@
           "label": "Disconnect"
         }
       },
-      "header": {
-        "description": "Configure speech-to-text and text-to-speech providers for voice input and spoken responses.",
-        "title": "Voice"
-      },
       "models": {
         "azureSpeechStt": {
           "subtitle": "Speech to text in Microsoft Foundry Tools."
@@ -9252,25 +9255,36 @@
           "placeholder": "Select a voice or enter voice ID"
         }
       },
-      "speechToText": {
-        "description": "Select a model to transcribe speech to text in chats.",
-        "emptyState": {
-          "title": "Connect a speech to text provider to use in chat."
-        },
-        "title": "Speech to Text"
-      },
-      "textToSpeech": {
-        "description": "Select a model to speak out chat responses.",
-        "emptyState": {
-          "title": "Connect a text to speech provider to use in chat."
-        },
-        "title": "Text to Speech"
-      },
       "unexpectedError": {
         "message": "Unexpected error occurred."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "adminOnlyTooltip": "Only admins can manage voice settings.",
+      "defaultModels": {
+        "error": "Could not change the default voice model.",
+        "stt": {
+          "description": "Transcribes speech to text in chats.",
+          "noDefault": {
+            "label": "No Default"
+          },
+          "title": "Speech to Text Model"
+        },
+        "tts": {
+          "description": "Speaks chat responses aloud.",
+          "noDefault": {
+            "label": "No Default"
+          },
+          "title": "Text to Speech Model"
+        }
+      },
+      "providerCard": {
+        "ariaLabel": "{provider} voice provider",
+        "description": {
+          "both": "Speech to text and text to speech",
+          "stt": "Speech to text"
+        }
       }
     },
     "webSearch": {
@@ -14310,7 +14324,9 @@
       "labels": {
         "default": "Default",
         "defaultChat": "Default Chat",
-        "defaultImage": "Default Image"
+        "defaultImage": "Default Image",
+        "defaultStt": "Default STT",
+        "defaultTts": "Default TTS"
       },
       "defaultRoles": {
         "chat": "Default Chat",
@@ -15483,9 +15499,6 @@
         },
         "users": {
           "label": "Users"
-        },
-        "voice": {
-          "label": "Voice"
         },
         "webSearch": {
           "label": "Web Search"

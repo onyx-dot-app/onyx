@@ -1,7 +1,11 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
-export class AdminVoicePage {
+/**
+ * The voice providers on AI Providers: the Voice group's cards for providers
+ * not yet connected, and the connected ones under Available Providers.
+ */
+export class AdminVoiceProvidersPage {
   readonly page: Page;
 
   constructor(page: Page) {
@@ -9,19 +13,20 @@ export class AdminVoicePage {
   }
 
   async goto(): Promise<void> {
-    await this.page.goto(ADMIN_ROUTES.VOICE.path);
-    await this.page.waitForURL(`**${ADMIN_ROUTES.VOICE.path}**`);
+    await this.page.goto(ADMIN_ROUTES.AI_PROVIDERS.path);
+    await this.page.waitForURL(`**${ADMIN_ROUTES.AI_PROVIDERS.path}**`);
     await expect(
-      this.page.getByText("Speech to Text", { exact: true }).first()
+      this.page.getByText("Voice", { exact: true }).first()
     ).toBeVisible();
   }
 
-  get zoomSttCard(): Locator {
-    return this.page.getByLabel("voice-stt-scribe-live", { exact: true });
+  /** A voice provider's card, connected or not, e.g. "OpenAI". */
+  providerCard(label: string): Locator {
+    return this.page.getByLabel(`${label} voice provider`, { exact: true });
   }
 
-  get zoomTtsCard(): Locator {
-    return this.page.getByLabel("voice-tts-scribe-live", { exact: true });
+  get zoomCard(): Locator {
+    return this.providerCard("Zoom AI Services");
   }
 
   get modal(): Locator {
@@ -48,14 +53,14 @@ export class AdminVoicePage {
     return this.modal.getByRole("button", { name: "Update" });
   }
 
-  async expectZoomCardUnderSpeechToTextOnly(): Promise<void> {
-    await expect(this.zoomSttCard).toBeVisible();
-    await expect(this.zoomSttCard).toContainText("Zoom Scribe");
-    await expect(this.zoomTtsCard).toHaveCount(0);
+  async expectZoomCardIsSpeechToTextOnly(): Promise<void> {
+    await expect(this.zoomCard).toBeVisible();
+    await expect(this.zoomCard).toContainText("Speech to text");
+    await expect(this.zoomCard).not.toContainText("text to speech");
   }
 
   async openZoomSetupModal(): Promise<void> {
-    await this.zoomSttCard.getByRole("button", { name: "Connect" }).click();
+    await this.zoomCard.getByRole("button", { name: "Connect" }).click();
     await expect(this.modal).toBeVisible();
     await expect(this.modal).toContainText("Connect Zoom AI Services");
     await expect(
@@ -64,9 +69,9 @@ export class AdminVoicePage {
   }
 
   async openZoomEditModal(): Promise<void> {
-    await this.zoomSttCard.hover();
-    await this.zoomSttCard
-      .getByRole("button", { name: "Edit Zoom Scribe" })
+    await this.zoomCard.hover();
+    await this.zoomCard
+      .getByRole("button", { name: "Edit Zoom AI Services" })
       .click();
     await expect(this.modal).toBeVisible();
     await expect(this.modal).toContainText("Connect Zoom AI Services");

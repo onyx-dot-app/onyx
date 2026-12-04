@@ -1,6 +1,6 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
-import { VoiceProviderSetupModal } from "@/views/admin/VoicePage/shared";
+import { VoiceProviderSetupModal } from "@/lib/voice/components";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 jest.mock("@/lib/settings/hooks", () => ({
@@ -10,18 +10,25 @@ jest.mock("@/lib/settings/hooks", () => ({
 afterEach(() => jest.restoreAllMocks());
 
 it("sets up the shared Zoom credentials from Voice with voice validation", async () => {
-  const fetchSpy = jest
-    .spyOn(global, "fetch")
-    .mockImplementation(
-      async () => new Response(JSON.stringify({ success: true }))
-    );
+  const fetchSpy = jest.spyOn(global, "fetch").mockImplementation(
+    // The provider list (a GET with no options) is empty; every other call
+    // succeeds.
+    async (input, init) =>
+      new Response(
+        JSON.stringify(
+          input === SWR_KEYS.voiceProviders && init === undefined
+            ? []
+            : { success: true }
+        )
+      )
+  );
   const onSuccess = jest.fn();
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   render(
     <VoiceProviderSetupModal
       providerType="zoom"
       existingProvider={null}
-      mode="stt"
+      mode="provider"
       onSuccess={onSuccess}
     />
   );
@@ -45,7 +52,7 @@ it("sets up the shared Zoom credentials from Voice with voice validation", async
     api_secret: "zoom-secret",
   });
   const saveRequest = fetchSpy.mock.calls.find(
-    ([url]) => url === SWR_KEYS.voiceProviders
+    ([url, init]) => url === SWR_KEYS.voiceProviders && init?.method === "POST"
   )?.[1];
   expect(JSON.parse(String(saveRequest?.body))).toMatchObject({
     validation_mode: "voice",

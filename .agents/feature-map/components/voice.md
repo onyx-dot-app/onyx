@@ -16,9 +16,15 @@
   transcribed message is an ordinary chat message.
 - **A user** can have a reply read aloud while it streams. The text appears in
   step with the audio. They can set auto-playback and playback speed.
-- **An admin** adds a provider at Admin > Voice, tests it, and activates it for
-  STT, TTS or both. Two different providers can serve the two directions. A
-  provider that has no TTS models cannot be activated for TTS.
+- **An admin** connects a provider in the Voice group on AI Providers
+  (`/admin/ai-providers`), which tests it. A connected provider lists under
+  Available Providers with Default STT and Default TTS tags. The first
+  provider for a direction becomes its default; the Speech to Text Model and
+  Text to Speech Model rows on Default Models (`/admin/default-models`) change
+  it. Two different providers can serve the two directions. A provider that
+  has no TTS models cannot be activated for TTS. `/admin/voice` redirects to
+  AI Providers. Users without full admin access see both Voice sections
+  disabled, and the pages do not fetch voice providers for them.
 - **With no active provider**, the microphone and read-aloud controls do not
   appear. Nothing fails in the middle of a chat.
 - **When it fails**, the user sees an error for that one action. A provider
@@ -26,8 +32,8 @@
   user or tenant is at its limit. A failed streaming transcription shows one
   generic message, so provider detail does not reach the client.
 - **An admin who uses Zoom** enters one key and secret. It serves both Zoom
-  Scribe (STT) on the Voice page and Zoom Decisions on the AI Providers page.
-  Either page can create or edit it.
+  Scribe (STT) and Zoom Decisions. Its card shows in both the Voice and the
+  Decisions groups on AI Providers, and either card can create or edit it.
 - **An API caller** can send one audio upload to `POST /voice/transcribe` and
   get text back, or send text to `POST /voice/synthesize` and get audio.
 
@@ -224,7 +230,9 @@ the admin UI picks one.
 - `new-voice-provider` **A voice provider.** Copy `voice/providers/elevenlabs.py`; list the
   providers with `ls backend/onyx/voice/providers/`. Implement
   `VoiceProviderInterface`, add the class to `get_voice_provider`, and add its
-  admin form under `web/src/views/admin/VoicePage/`. Wrap each call in
+  details and models in `web/src/lib/voice/utils.ts` (`VOICE_PROVIDER_DETAILS`,
+  `VOICE_MODELS`, `VOICE_PROVIDER_TYPES`). The setup modal in
+  `web/src/lib/voice/components.tsx` reads them. Wrap each call in
   `traced_llm_call`. Override `session_policy()` if the vendor caps concurrent
   sessions, and return `STREAM_FAILED_ERROR` on stream failures.
 - `investigate-no-microphone` **Investigate "the microphone does not appear".** Call

@@ -62,19 +62,26 @@ export function useLifecycleBadge(lifecycle: Lifecycle): BadgeProps {
 // ---------------------------------------------------------------------------
 
 /** A short fact about an item in a list, such as the default provider. */
-export type Label = "default" | "defaultChat" | "defaultImage";
+export type Label =
+  | "default"
+  | "defaultChat"
+  | "defaultImage"
+  | "defaultStt"
+  | "defaultTts";
 
 const LABEL_BADGES: Record<
   Label,
   {
     color: StatusColor;
     // The label's key under `common.badges.labels`.
-    copyKey: "default" | "defaultChat" | "defaultImage";
+    copyKey: Label;
   }
 > = {
   default: { color: "info", copyKey: "default" },
   defaultChat: { color: "info", copyKey: "defaultChat" },
   defaultImage: { color: "info", copyKey: "defaultImage" },
+  defaultStt: { color: "info", copyKey: "defaultStt" },
+  defaultTts: { color: "info", copyKey: "defaultTts" },
 };
 
 /** A label badge's props, for a `tag` or `badge` slot. */

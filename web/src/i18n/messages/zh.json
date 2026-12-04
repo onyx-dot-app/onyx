@@ -6114,6 +6114,9 @@
         },
         "decisions": {
           "title": "决策"
+        },
+        "voice": {
+          "title": "语音"
         }
       },
       "hideProviderGrouping": {
@@ -6680,6 +6683,10 @@
         "imageGeneration": {
           "empty": "未找到图像模型。请先在提供商设置中开启一个图像模型。",
           "title": "图像生成"
+        },
+        "voice": {
+          "empty": "未找到语音模型。请先连接一个语音提供商。",
+          "title": "语音"
         }
       }
     },
@@ -9153,10 +9160,6 @@
           "label": "断开连接"
         }
       },
-      "header": {
-        "description": "配置语音转文字和文字转语音提供方，用于语音输入和语音回复。",
-        "title": "语音"
-      },
       "models": {
         "azureSpeechStt": {
           "subtitle": "Microsoft Foundry Tools 中的语音转文字。"
@@ -9252,25 +9255,36 @@
           "placeholder": "选择音色或输入音色 ID"
         }
       },
-      "speechToText": {
-        "description": "选择用于在聊天中将语音转录为文字的模型。",
-        "emptyState": {
-          "title": "连接语音转文字提供方，以在聊天中使用。"
-        },
-        "title": "语音转文字"
-      },
-      "textToSpeech": {
-        "description": "选择用于朗读聊天回复的模型。",
-        "emptyState": {
-          "title": "连接文字转语音提供方，以在聊天中使用。"
-        },
-        "title": "文字转语音"
-      },
       "unexpectedError": {
         "message": "发生意外错误。"
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "adminOnlyTooltip": "只有管理员可以管理语音设置。",
+      "defaultModels": {
+        "error": "无法更改默认语音模型。",
+        "stt": {
+          "description": "在聊天中将语音转写为文本。",
+          "noDefault": {
+            "label": "无默认"
+          },
+          "title": "语音转文本模型"
+        },
+        "tts": {
+          "description": "朗读聊天回复。",
+          "noDefault": {
+            "label": "无默认"
+          },
+          "title": "文本转语音模型"
+        }
+      },
+      "providerCard": {
+        "ariaLabel": "{provider} 语音提供商",
+        "description": {
+          "both": "语音转文本和文本转语音",
+          "stt": "语音转文本"
+        }
       }
     },
     "webSearch": {
@@ -14310,7 +14324,9 @@
       "labels": {
         "default": "默认",
         "defaultChat": "默认聊天",
-        "defaultImage": "默认图像"
+        "defaultImage": "默认图像",
+        "defaultStt": "默认 STT",
+        "defaultTts": "默认 TTS"
       },
       "defaultRoles": {
         "chat": "默认聊天",
@@ -15483,9 +15499,6 @@
         },
         "users": {
           "label": "用户"
-        },
-        "voice": {
-          "label": "语音"
         },
         "webSearch": {
           "label": "网页搜索"
