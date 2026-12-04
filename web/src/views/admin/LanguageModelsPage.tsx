@@ -302,6 +302,7 @@ export default function LanguageModelsPage() {
                         )
                       }
                       modelPaging={modelPaging}
+                      disabled={!hasProviders}
                       autoOption={
                         routingEnabled &&
                         routingTargetId !== null &&
@@ -355,8 +356,8 @@ export default function LanguageModelsPage() {
                       }}
                     />
                   </InputHorizontal>
-                  <ChatNamingModelSetting />
-                  <SearchSelectionModelSetting />
+                  <ChatNamingModelSetting disabled={!hasProviders} />
+                  <SearchSelectionModelSetting disabled={!hasProviders} />
                   {/* Router Model: picking a router turns Auto Mode on; the
                       null row turns it off. */}
                   <InputHorizontal
