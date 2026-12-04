@@ -12,6 +12,7 @@ from onyx.configs import app_configs as _cfg
 from onyx.configs.constants import (
     KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY,
     KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY,
+    KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY,
     KV_PASSWORD_AUTH_ENABLED_KEY,
     OnyxRedisLocks,
 )
@@ -364,6 +365,40 @@ def apply_patch(
         _store_overrides_unlocked(merged)
         _audit_settings_change(existing, merged, present_keys, actor)
         return effective
+
+
+def arm_default_password_lockdown() -> None:
+    """Call when the first SSO provider is created. The first admin sign-in
+    through SSO then turns password login off, unless an admin sets password
+    login before that sign-in. Deployments that had SSO before this default
+    are never armed."""
+    if MULTI_TENANT:
+        return
+    get_kv_store().store(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY, True)
+
+
+def apply_default_password_lockdown(actor: AuditActor | None) -> None:
+    """An admin signed in through SSO, so SSO works. Turn password login off
+    when it is armed and no one has set password login yet."""
+    if MULTI_TENANT:
+        return
+    kv_store = get_kv_store()
+    # Most SSO sign-ins find nothing armed, so check before taking the lock.
+    if not _load_kv_bool_override(kv_store, KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY):
+        return
+    with security_settings_write_lock():
+        if not _load_kv_bool_override(
+            kv_store, KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY
+        ):
+            return
+        existing = _load_raw_overrides_unlocked()
+        if existing.password_auth_enabled is None:
+            merged = existing.model_copy(update={"password_auth_enabled": False})
+            _assert_login_path_survives(merge_with_env(merged))
+            _store_overrides_unlocked(merged)
+            _audit_settings_change(existing, merged, {"password_auth_enabled"}, actor)
+            logger.notice("Turned off password login after the first admin SSO sign-in")
+        kv_store.delete(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY)
 
 
 def _current_tenant_id_or_default() -> str:
