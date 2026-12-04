@@ -12093,7 +12093,8 @@
         "toasts": {
           "emptyResource": "Die Ressource hat keinen Inhalt.",
           "readFailed": "Die Ressource konnte nicht angehängt werden: {error}",
-          "promptFailed": "Der Prompt konnte nicht verwendet werden: {error}"
+          "promptFailed": "Der Prompt konnte nicht verwendet werden: {error}",
+          "chatChanged": "Sie haben zu einem anderen Chat gewechselt, daher hat Onyx es nicht hinzugefügt."
         },
         "roles": {
           "user": "Benutzer:",

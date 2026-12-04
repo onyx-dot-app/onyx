@@ -310,7 +310,10 @@ export function useMcpCompletion(
   return useSWR<McpCompletion, Error>(
     request === null
       ? null
-      : ["mcp-completion", integrationId, JSON.stringify(request)],
+      : SWR_KEYS.integrationMcpCompletion(
+          integrationId,
+          JSON.stringify(request)
+        ),
     () =>
       request === null
         ? { values: [], has_more: false }

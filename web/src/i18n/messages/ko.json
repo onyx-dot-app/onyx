@@ -12093,7 +12093,8 @@
         "toasts": {
           "emptyResource": "리소스에 내용이 없습니다.",
           "readFailed": "리소스를 첨부할 수 없습니다: {error}",
-          "promptFailed": "프롬프트를 사용할 수 없습니다: {error}"
+          "promptFailed": "프롬프트를 사용할 수 없습니다: {error}",
+          "chatChanged": "다른 채팅으로 이동하여 Onyx가 추가하지 않았습니다."
         },
         "roles": {
           "user": "사용자:",

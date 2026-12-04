@@ -1010,6 +1010,7 @@ const AppInputBar = React.memo(
 
     const mcpContextMenu = useMcpContextMenu({
       agentId: activeAgent?.id,
+      currentScope: () => previousScopeRef.current,
       onAttachFiles: handleFileUpload,
       // The prompt arrives after an await: read the input as it is now.
       onInsertPrompt: (text) => {

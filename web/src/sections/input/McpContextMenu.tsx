@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import {
   BasicModalFooter,
   Button,
-  InputSingleComboBox,
+  Dropdown,
   InputTypeIn,
   Modal,
   type DropdownMenuItem,
@@ -75,6 +75,9 @@ interface UseMcpContextMenuProps {
   onAttachFiles: (files: File[]) => void;
   /** Put a prompt's text in the composer. */
   onInsertPrompt: (text: string) => void;
+  /** The chat the composer writes to now. A result that arrives after the
+   * user moved to another chat is dropped. */
+  currentScope: () => string;
 }
 
 /**
@@ -85,6 +88,7 @@ export function useMcpContextMenu({
   agentId,
   onAttachFiles,
   onInsertPrompt,
+  currentScope,
 }: UseMcpContextMenuProps) {
   const t = useTranslations("chat.input.mcpContext");
   const { integrations } = useAgentChatIntegrations(agentId);
@@ -98,57 +102,66 @@ export function useMcpContextMenu({
     useState<ArgumentsTarget | null>(null);
   const context = useMcpContext(browsing?.id ?? null, agentId);
 
+  function errorText(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
   async function attachResource(
     integrationId: number,
     request: McpResourceReadRequest
   ): Promise<void> {
+    const scope = currentScope();
     try {
       const files = resourceFiles(
         await readMcpResource(integrationId, request)
       );
       if (files.length === 0) {
         toast.error(t("toasts.emptyResource"));
-        return;
+      } else if (currentScope() !== scope) {
+        toast.error(t("toasts.chatChanged"));
+      } else {
+        onAttachFiles(files);
       }
-      onAttachFiles(files);
     } catch (error) {
-      toast.error(
-        t("toasts.readFailed", {
-          error: error instanceof Error ? error.message : String(error),
-        })
-      );
+      toast.error(t("toasts.readFailed", { error: errorText(error) }));
     }
   }
 
+  /** Reads the prompt and its linked resources, then adds them together,
+   * so a send never goes out with only part of the prompt. */
   async function runPrompt(
     server: McpContext,
     prompt: McpPrompt,
     values: Record<string, string>
   ): Promise<void> {
     if (agentId === undefined) return;
+    const persona_id = agentId;
+    const scope = currentScope();
     try {
       const inserted = promptInsert(
         await getMcpPrompt(server.integration_id, {
-          persona_id: agentId,
+          persona_id,
           name: prompt.name,
           arguments: values,
         }),
         (role) => (role === "user" ? t("roles.user") : t("roles.assistant"))
       );
-      if (inserted.text) onInsertPrompt(inserted.text);
-      if (inserted.files.length > 0) onAttachFiles(inserted.files);
-      for (const uri of inserted.linkedUris) {
-        await attachResource(server.integration_id, {
-          persona_id: agentId,
-          uri,
-        });
-      }
-    } catch (error) {
-      toast.error(
-        t("toasts.promptFailed", {
-          error: error instanceof Error ? error.message : String(error),
-        })
+      const linked = await Promise.all(
+        inserted.linkedUris.map(async (uri) =>
+          resourceFiles(
+            await readMcpResource(server.integration_id, { persona_id, uri })
+          )
+        )
       );
+      if (currentScope() !== scope) {
+        toast.error(t("toasts.chatChanged"));
+        return;
+      }
+      if (inserted.text) onInsertPrompt(inserted.text);
+      const files = [...inserted.files, ...linked.flat()];
+      if (files.length > 0) onAttachFiles(files);
+    } catch (error) {
+      toast.error(t("toasts.promptFailed", { error: errorText(error) }));
     }
   }
 
@@ -256,6 +269,8 @@ export function useMcpContextMenu({
         {
           kind: "action",
           id: "error",
+          // Stays on show while the user searches.
+          pinned: true,
           title: t("states.error"),
           description: context.error.message,
           disabled: true,
@@ -267,6 +282,7 @@ export function useMcpContextMenu({
         {
           kind: "action",
           id: "loading",
+          pinned: true,
           title: t("states.loading"),
           disabled: true,
           onSelect: () => {},
@@ -279,6 +295,7 @@ export function useMcpContextMenu({
           {
             kind: "action",
             id: "empty",
+            pinned: true,
             title: t("states.empty"),
             disabled: true,
             onSelect: () => {},
@@ -352,8 +369,9 @@ interface McpArgumentInputProps {
   onChange: (value: string) => void;
 }
 
-/** One argument. A server that suggests values gets a combo box; typed
- * text always counts, so entry by hand works too. */
+/** One argument. The server's suggestions show under the field as they
+ * come, unfiltered: the server decides what matches. Typed text always
+ * counts, so entry by hand works too. */
 function McpArgumentInput({
   target,
   agentId,
@@ -362,6 +380,7 @@ function McpArgumentInput({
   onChange,
 }: McpArgumentInputProps) {
   const t = useTranslations("chat.input.mcpContext");
+  const [open, setOpen] = useState(false);
   const value = values[field.name] ?? "";
   // One request when the typing pauses, also for a change to another field.
   const settled = useDebouncedValue(values, 200);
@@ -381,34 +400,37 @@ function McpArgumentInput({
       }
     : null;
   const completion = useMcpCompletion(target.server.integration_id, request);
-  const placeholder = t("arguments.placeholder", { name: field.title });
+  const suggestions = (completion.data?.values ?? []).filter(
+    (suggestion) => suggestion !== value
+  );
   return (
     <InputVertical
       title={field.title}
       description={field.description ?? undefined}
       suffix={field.required ? undefined : "optional"}
     >
-      {request === null ? (
-        <InputTypeIn
-          aria-label={field.title}
-          placeholder={placeholder}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      ) : (
-        <InputSingleComboBox
-          mode="open"
-          aria-label={field.title}
-          placeholder={placeholder}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onValueChange={onChange}
-          options={(completion.data?.values ?? []).map((option) => ({
-            value: option,
-            title: option,
+      <Dropdown open={open && suggestions.length > 0} onOpenChange={setOpen}>
+        <Dropdown.Trigger asChild typeIn>
+          <InputTypeIn
+            aria-label={field.title}
+            placeholder={t("arguments.placeholder", { name: field.title })}
+            value={value}
+            onChange={(event) => {
+              onChange(event.target.value);
+              setOpen(true);
+            }}
+          />
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label={field.title}
+          items={suggestions.map((suggestion) => ({
+            kind: "action" as const,
+            id: `suggestion-${suggestion}`,
+            title: suggestion,
+            onSelect: () => onChange(suggestion),
           }))}
         />
-      )}
+      </Dropdown>
     </InputVertical>
   );
 }

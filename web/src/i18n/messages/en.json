@@ -12093,7 +12093,8 @@
         "toasts": {
           "emptyResource": "The resource has no content.",
           "readFailed": "Could not attach the resource: {error}",
-          "promptFailed": "Could not use the prompt: {error}"
+          "promptFailed": "Could not use the prompt: {error}",
+          "chatChanged": "You moved to another chat, so Onyx did not add it."
         },
         "roles": {
           "user": "User:",

@@ -42,10 +42,10 @@ export class McpContextMenu {
     typed: string,
     suggestion: string
   ): Promise<void> {
-    const field = this.dialog.getByRole("combobox", { name });
+    const field = this.dialog.getByRole("textbox", { name, exact: true });
     await field.fill(typed);
     await this.page
-      .getByRole("option", { name: suggestion, exact: true })
+      .getByRole("menuitem", { name: suggestion, exact: true })
       .click();
     await expect(field).toHaveValue(suggestion);
   }

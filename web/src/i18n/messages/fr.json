@@ -12093,7 +12093,8 @@
         "toasts": {
           "emptyResource": "La ressource est vide.",
           "readFailed": "Impossible de joindre la ressource : {error}",
-          "promptFailed": "Impossible d'utiliser le prompt : {error}"
+          "promptFailed": "Impossible d'utiliser le prompt : {error}",
+          "chatChanged": "Vous êtes passé à une autre conversation, Onyx ne l'a donc pas ajouté."
         },
         "roles": {
           "user": "Utilisateur :",

@@ -12093,7 +12093,8 @@
         "toasts": {
           "emptyResource": "该资源没有内容。",
           "readFailed": "无法附加资源：{error}",
-          "promptFailed": "无法使用提示词：{error}"
+          "promptFailed": "无法使用提示词：{error}",
+          "chatChanged": "你已切换到其他聊天，因此 Onyx 未添加。"
         },
         "roles": {
           "user": "用户：",
