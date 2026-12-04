@@ -76,7 +76,7 @@ export function placeMentions(
 
 /** The built-in skill that the input bar's Deep Research button
  * sends. The server refuses a question whose pick of it cannot run. */
-export const DEEP_RESEARCH_SKILL_NAME = "onyx:deep-research";
+export const DEEP_RESEARCH_SKILL_NAME = "onyx:deep-research:run";
 
 /** The mentions with the Deep Research pick, which has no tile, so a
  * message kept outside a request still says that it asked for research. */
