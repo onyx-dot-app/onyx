@@ -9238,10 +9238,6 @@
           "loadingPlaceholder": "Carregando vozes...",
           "placeholder": "Selecione uma voz ou insira o ID da voz"
         },
-        "models": {
-          "label": "Modelos",
-          "description": "Escolha o modelo que este provedor usa em cada direção."
-        },
         "name": {
           "taken": "Já existe um provedor de voz com este nome."
         },

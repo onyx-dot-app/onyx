@@ -143,6 +143,8 @@ export function SelectableModelRow({
               color="interactive"
               icon={() => (
                 <InputCheckbox
+                  // Names the checkbox by its model, for assistive tech.
+                  aria-label={title}
                   checked={checked}
                   onCheckedChange={onCheckedChange}
                 />

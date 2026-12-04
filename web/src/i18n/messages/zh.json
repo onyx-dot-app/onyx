@@ -9238,10 +9238,6 @@
           "loadingPlaceholder": "正在加载音色...",
           "placeholder": "选择音色或输入音色 ID"
         },
-        "models": {
-          "label": "模型",
-          "description": "选择此提供商在每个方向上使用的模型。"
-        },
         "name": {
           "taken": "已存在同名的语音提供商。"
         },

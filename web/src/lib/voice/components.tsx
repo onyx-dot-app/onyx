@@ -523,8 +523,8 @@ export function VoiceProviderSetupModal({
                       <>
                         <InputDivider />
                         <ModelsCard
-                          title={t("setupModal.models.label")}
-                          description={t("setupModal.models.description")}
+                          title={tModals("models.field.title")}
+                          description={tModals("models.field.description")}
                         >
                           <Section gap={1} alignItems="stretch" height="auto">
                             {providerModels.map(({ model, badge, field }) => {
