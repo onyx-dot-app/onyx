@@ -91,12 +91,10 @@ from onyx.server.features.sandbox.harness_base import (
 from onyx.server.features.sandbox.models import (
     HarnessSandboxKey,
     HarnessSandboxRef,
+    RunningSandbox,
     SandboxProvisionContentionError,
 )
-from onyx.server.features.sandbox.usage_metering import (
-    RunningSandbox,
-    meter_running_sandboxes,
-)
+from onyx.server.features.sandbox.usage_metering import meter_running_sandboxes
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -644,13 +642,16 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 and found.sandbox_id is not None
             ):
                 mark_container_seen(found.tenant_id, found.sandbox_id)
-                running.append(
-                    RunningSandbox(
-                        tenant_id=found.tenant_id,
-                        instance_key=f"{found.name}/{found.created_at.timestamp()}",
-                        started_at=found.created_at,
+                # Not metered until the process runs: a pod waits for
+                # scheduling and its image after it is created.
+                if found.started_at is not None:
+                    running.append(
+                        RunningSandbox(
+                            tenant_id=found.tenant_id,
+                            instance_key=f"{found.name}/{found.created_at.timestamp()}",
+                            started_at=found.started_at,
+                        )
                     )
-                )
             if record is None or record.name != found.name:
                 if (now - found.created_at).total_seconds() < self._orphan_grace:
                     continue

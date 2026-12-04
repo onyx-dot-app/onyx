@@ -2,44 +2,59 @@
 once per instance, also when passes race, and lands in the tenant's
 `SANDBOX_SECONDS` usage."""
 
+import time
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy.orm import Session
 
-from onyx.cache.factory import get_shared_cache_backend
-from onyx.db.usage import UsageType, current_calendar_period, get_usage
+from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.microvm.models import HarnessBackend, NodeStateReport, ReportedVm, VmState
-from onyx.server.features.sandbox import usage_metering
+from onyx.server.features.sandbox.container.harness_sandbox import (
+    ContainerHarnessSandbox,
+)
+from onyx.server.features.sandbox.container.models import (
+    ContainerRecord,
+    ContainerRuntimeKind,
+    ContainerSpec,
+    ContainerState,
+    DaemonCredentials,
+    RuntimeContainer,
+)
+from onyx.server.features.sandbox.container.runtime import ContainerRuntime
+from onyx.server.features.sandbox.container.state import (
+    clear_container_record,
+    set_container_record,
+)
+from onyx.server.features.sandbox.models import RunningSandbox
 from onyx.server.features.sandbox.usage_metering import (
     FIRST_INTERVAL_MAX_SECONDS,
-    RunningSandbox,
     meter_node_report,
     meter_running_sandboxes,
+    metering_mark_key,
 )
+from tests.external_dependency_unit.conftest import SandboxSecondsDelta
 from tests.external_dependency_unit.microvm.conftest import TENANT_ID
 
 
 @pytest.fixture
 def instance_key() -> Generator[str, None, None]:
+    """An instance key prefix; the marks of every key that starts with it are
+    deleted afterwards."""
     key = f"test-{uuid4().hex}"
     yield key
-    get_shared_cache_backend().delete_prefix(f"{usage_metering._MARK_PREFIX}")
+    for backend in HarnessBackend:
+        get_shared_cache_backend().delete_prefix(
+            metering_mark_key(backend, TENANT_ID, key)
+        )
 
 
-def _usage(db_session: Session, now: datetime) -> float:
-    db_session.expire_all()
-    return get_usage(
-        db_session, UsageType.SANDBOX_SECONDS, current_calendar_period(now)
-    )
-
-
-def test_each_interval_counts_once(db_session: Session, instance_key: str) -> None:
+def test_each_interval_counts_once(
+    sandbox_seconds_delta: SandboxSecondsDelta, instance_key: str
+) -> None:
     now = datetime.now(UTC)
-    before = _usage(db_session, now)
     sandboxes = [
         RunningSandbox(
             tenant_id=TENANT_ID,
@@ -57,12 +72,11 @@ def test_each_interval_counts_once(db_session: Session, instance_key: str) -> No
     second = meter_running_sandboxes(HarnessBackend.FIRECRACKER, sandboxes, later)
     assert second == {TENANT_ID: pytest.approx(40)}
 
-    assert _usage(db_session, now) - before == pytest.approx(100)
+    assert sandbox_seconds_delta() == pytest.approx(100)
 
 
 def test_racing_passes_claim_an_interval_once(
-    db_session: Session,
-    instance_key: str,
+    sandbox_seconds_delta: SandboxSecondsDelta, instance_key: str
 ) -> None:
     now = datetime.now(UTC)
     sandbox = RunningSandbox(
@@ -71,7 +85,6 @@ def test_racing_passes_claim_an_interval_once(
         started_at=now - timedelta(seconds=10),
     )
     meter_running_sandboxes(HarnessBackend.CONTAINER, [sandbox], now)
-    before = _usage(db_session, now)
 
     later = now + timedelta(seconds=25)
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -85,12 +98,11 @@ def test_racing_passes_claim_an_interval_once(
         )
 
     assert sum(r.get(TENANT_ID, 0.0) for r in results) == pytest.approx(25)
-    assert _usage(db_session, now) - before == pytest.approx(25)
+    assert sandbox_seconds_delta() == pytest.approx(35)
 
 
 def test_first_interval_is_capped(
-    db_session: Session,  # noqa: ARG001 - initializes SqlEngine
-    instance_key: str,
+    sandbox_seconds_delta: SandboxSecondsDelta, instance_key: str
 ) -> None:
     """An instance with no mark (first pass, or a lost mark) counts from its
     start, at most the cap, so a lost mark never counts a long run twice."""
@@ -102,11 +114,11 @@ def test_first_interval_is_capped(
     )
     recorded = meter_running_sandboxes(HarnessBackend.FIRECRACKER, [sandbox], now)
     assert recorded == {TENANT_ID: pytest.approx(FIRST_INTERVAL_MAX_SECONDS)}
+    assert sandbox_seconds_delta() == pytest.approx(FIRST_INTERVAL_MAX_SECONDS)
 
 
 def test_node_report_meters_only_live_vms_of_valid_tenants(
-    db_session: Session,  # noqa: ARG001 - initializes SqlEngine
-    instance_key: str,
+    sandbox_seconds_delta: SandboxSecondsDelta, instance_key: str
 ) -> None:
     now = datetime.now(UTC)
     started = now - timedelta(seconds=15)
@@ -136,3 +148,88 @@ def test_node_report_meters_only_live_vms_of_valid_tenants(
         ],
     )
     assert meter_node_report(report, now) == {TENANT_ID: pytest.approx(30)}
+    assert sandbox_seconds_delta() == pytest.approx(30)
+
+
+class _ListedRuntime(ContainerRuntime):
+    """Lists fixed containers; the sweep calls nothing else here."""
+
+    kind = ContainerRuntimeKind.DOCKER
+
+    def __init__(self, containers: list[RuntimeContainer]) -> None:
+        self._containers = containers
+
+    @property
+    def egress_proxy_address(self) -> str:
+        return "proxy:3128"
+
+    def prepare(self) -> None:
+        pass
+
+    def create(
+        self, spec: ContainerSpec, credentials: DaemonCredentials, deadline: float
+    ) -> str:
+        raise NotImplementedError
+
+    def inspect(self, name: str) -> RuntimeContainer | None:
+        return next((c for c in self._containers if c.name == name), None)
+
+    def delete(self, name: str) -> None:
+        raise NotImplementedError
+
+    def list_containers(self, deadline: float) -> list[RuntimeContainer]:  # noqa: ARG002
+        return self._containers
+
+
+def test_the_sweep_meters_containers_from_their_start_not_their_creation(
+    sandbox_seconds_delta: SandboxSecondsDelta, instance_key: str
+) -> None:
+    """A pod exists long before it runs (scheduling, image pull). The sweep
+    counts from when its process started, and not at all before then."""
+    now = datetime.now(UTC)
+    tenant_cache = get_cache_backend(tenant_id=TENANT_ID)
+    started = uuid4()
+    pending = uuid4()
+    containers = [
+        RuntimeContainer(
+            name=f"{instance_key}-{sandbox_id}",
+            tenant_id=TENANT_ID,
+            sandbox_id=sandbox_id,
+            attempt=1,
+            state=ContainerState.RUNNING,
+            address=None,
+            created_at=now - timedelta(minutes=10),
+            started_at=started_at,
+        )
+        for sandbox_id, started_at in (
+            (started, now - timedelta(seconds=60)),
+            (pending, None),
+        )
+    ]
+    for container in containers:
+        if container.sandbox_id is None:
+            raise RuntimeError("test containers name their sandbox")
+        set_container_record(
+            tenant_cache,
+            container.sandbox_id,
+            ContainerRecord(
+                runtime=ContainerRuntimeKind.DOCKER,
+                name=container.name,
+                address="127.0.0.1:1",
+                attempt=1,
+                generation=1,
+                cert_pem="",
+                last_active=int(time.time()),
+            ),
+        )
+    sandbox = ContainerHarnessSandbox(
+        runtime=_ListedRuntime(containers), archives=None, orphan_grace_seconds=0
+    )
+    try:
+        sandbox.sweep(time.monotonic() + 30)
+    finally:
+        for container in containers:
+            if container.sandbox_id is not None:
+                clear_container_record(tenant_cache, container.sandbox_id)
+
+    assert 60 <= sandbox_seconds_delta() < 90

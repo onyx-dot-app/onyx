@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
-from sqlalchemy import ColumnElement, String, cast, func, select
+from sqlalchemy import ColumnElement, String, cast, delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -149,6 +149,18 @@ def increment_usage(
         },
     )
     db_session.execute(stmt)
+
+
+def delete_usage(
+    db_session: Session, usage_type: UsageType, period: UsagePeriod
+) -> None:
+    """Remove the tenant's row for ``usage_type`` in ``period``. The caller
+    commits."""
+    db_session.execute(
+        delete(TenantUsageCounter).where(
+            TenantUsageCounter.usage_type == usage_type, *_in_period(period)
+        )
+    )
 
 
 def check_usage_limit(

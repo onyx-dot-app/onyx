@@ -16,7 +16,6 @@ draining node ends its registration at `SANDBOX_NODE_DEREGISTER_PATH`.
 import base64
 import binascii
 import secrets
-import time
 from datetime import UTC, datetime
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -197,19 +196,21 @@ def _verify_and_reconcile(token: str, body: bytes) -> NodeStateReportResult:
             report.node_id,
         )
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED)
+    # Before reconciliation, which can stop VMs of this report.
+    observed_at = datetime.now(UTC)
     try:
         result = reconcile_node_report(
             shared_cache,
             _node_report_agents,
             report,
-            now=int(time.time()),
+            now=int(observed_at.timestamp()),
         )
     except NodeNotRegisteredError:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "node has no registered agent_address",
         )
-    meter_node_report(report, datetime.now(UTC))
+    meter_node_report(report, observed_at)
     return result
 
 

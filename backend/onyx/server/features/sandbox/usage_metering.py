@@ -11,14 +11,13 @@ claim each interval, so replicas and overlapping passes never count it twice.
 A stop or crash between two passes loses the time since the last pass
 (at most one pass interval per instance). Metering never counts time it did
 not see, so the count errs low. A lost mark counts the first interval from
-the instance start, at most `FIRST_INTERVAL_MAX_SECONDS`.
+the instance start, at most `FIRST_INTERVAL_MAX_SECONDS`. A failed counter
+write loses the seconds it claimed.
 """
 
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime
-
-from pydantic import BaseModel, ConfigDict
 
 from onyx.cache.factory import get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
@@ -26,6 +25,7 @@ from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import UsageType
 from onyx.microvm.models import HarnessBackend, NodeStateReport
 from onyx.sandbox_proxy.sandbox_identity.signed import is_allowed_tenant_id
+from onyx.server.features.sandbox.models import RunningSandbox
 from onyx.server.metrics.sandbox_usage import record_sandbox_run_seconds
 from onyx.server.usage_limits import record_usage
 from onyx.utils.logger import setup_logger
@@ -39,15 +39,11 @@ _MARK_TTL_SECONDS = 24 * 3600
 FIRST_INTERVAL_MAX_SECONDS = 15 * 60
 
 
-class RunningSandbox(BaseModel):
-    """One running sandbox instance that a pass saw."""
-
-    model_config = ConfigDict(frozen=True)
-
-    tenant_id: str
-    # Unique for this run of the VM or container; a restart gets a new key.
-    instance_key: str
-    started_at: datetime | None
+def metering_mark_key(
+    backend: HarnessBackend, tenant_id: str, instance_key: str
+) -> str:
+    """The shared-cache key that holds when an instance was last metered."""
+    return f"{_MARK_PREFIX}{backend.value}:{tenant_id}:{instance_key}"
 
 
 def _claim_seconds(
@@ -55,7 +51,7 @@ def _claim_seconds(
 ) -> float:
     """The seconds since the instance was last metered, claimed for this pass.
     0 when another pass claimed them first."""
-    key = f"{_MARK_PREFIX}{backend.value}:{sandbox.tenant_id}:{sandbox.instance_key}"
+    key = metering_mark_key(backend, sandbox.tenant_id, sandbox.instance_key)
     previous = cache.get(key)
     if previous is None:
         started = sandbox.started_at.timestamp() if sandbox.started_at else now
@@ -108,8 +104,12 @@ def meter_running_sandboxes(
     return recorded
 
 
-def meter_node_report(report: NodeStateReport, now: datetime) -> dict[str, float]:
-    """Meter the live VMs of one verified Firecracker node report."""
+def meter_node_report(
+    report: NodeStateReport, observed_at: datetime
+) -> dict[str, float]:
+    """Meter the live VMs of one verified Firecracker node report, up to
+    `observed_at`: when the report arrived, before reconciliation could stop
+    any of its VMs."""
     running = [
         RunningSandbox(
             tenant_id=vm.tenant_id,
@@ -119,4 +119,4 @@ def meter_node_report(report: NodeStateReport, now: datetime) -> dict[str, float
         for vm in report.vms
         if vm.state.is_live() and is_allowed_tenant_id(vm.tenant_id)
     ]
-    return meter_running_sandboxes(HarnessBackend.FIRECRACKER, running, now)
+    return meter_running_sandboxes(HarnessBackend.FIRECRACKER, running, observed_at)

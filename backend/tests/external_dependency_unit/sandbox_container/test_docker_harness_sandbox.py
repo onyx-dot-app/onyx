@@ -29,7 +29,6 @@ from sqlalchemy.orm import Session
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.configs.sandbox_configs import SANDBOX_PROXY_PORT
-from onyx.db.usage import UsageType, current_calendar_period, get_usage
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.microvm.registry import get_sandbox_daemon_key
@@ -70,6 +69,7 @@ from onyx.server.features.sandbox.models import (
     chat_skill_folder,
 )
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
+from tests.external_dependency_unit.conftest import SandboxSecondsDelta
 
 _DOCKER_SOCKET = os.environ.get("SANDBOX_DOCKER_SOCKET", "/var/run/docker.sock")
 _IMAGE = os.environ.get(
@@ -556,7 +556,7 @@ def test_the_sweep_deletes_orphans_and_lists_idle_sandboxes(
     new_ref: NewRef,
     tenant_cache: CacheBackend,
     docker_client: DockerClient,
-    db_session: Session,
+    sandbox_seconds_delta: SandboxSecondsDelta,
 ) -> None:
     kept = new_ref()
     _run(sandbox.exec_command(kept, "true"))
@@ -574,15 +574,17 @@ def test_the_sweep_deletes_orphans_and_lists_idle_sandboxes(
         time.monotonic() + _START_SECONDS,
     )
 
-    period = current_calendar_period()
-    before = get_usage(db_session, UsageType.SANDBOX_SECONDS, period)
+    kept_record = get_container_record(tenant_cache, kept.sandbox_id)
+    assert kept_record is not None
+    listed = runtime.inspect(kept_record.name)
+    assert listed is not None and listed.started_at is not None
+    assert listed.started_at >= listed.created_at
     idle = sandbox.sweep(time.monotonic() + 60)
     assert (kept.tenant_id, kept.sandbox_id) in {
         (key.tenant_id, key.sandbox_id) for key in idle
     }
     # The kept container's run time so far is metered; the orphan is not.
-    db_session.expire_all()
-    assert get_usage(db_session, UsageType.SANDBOX_SECONDS, period) > before
+    assert sandbox_seconds_delta() > 0
     with pytest.raises(NotFound):
         docker_client.containers.get(name)
     assert _container_names(docker_client, kept) != []

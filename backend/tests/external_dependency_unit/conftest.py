@@ -48,6 +48,13 @@ from onyx.db.models import (
     UserProject,
 )
 from onyx.db.search_settings import get_current_search_settings
+from onyx.db.usage import (
+    UsageType,
+    current_calendar_period,
+    delete_usage,
+    get_usage,
+    increment_usage,
+)
 from onyx.db.users import assign_user_to_default_groups__no_commit
 from onyx.document_index.opensearch import pre_swap_warmup
 from onyx.file_store.file_store import get_default_file_store
@@ -156,6 +163,31 @@ def db_session(
     """Create a database session for testing using the actual PostgreSQL database"""
     with get_session_with_current_tenant() as session:
         yield session
+
+
+class SandboxSecondsDelta(Protocol):
+    def __call__(self) -> float: ...
+
+
+@pytest.fixture
+def sandbox_seconds_delta(
+    db_session: Session,
+) -> Generator[SandboxSecondsDelta, None, None]:
+    """The tenant's sandbox seconds added during the test, in the current
+    calendar period. Restores the amount from before the test afterwards."""
+    period = current_calendar_period()
+    before = get_usage(db_session, UsageType.SANDBOX_SECONDS, period)
+
+    def delta() -> float:
+        db_session.expire_all()
+        return get_usage(db_session, UsageType.SANDBOX_SECONDS, period) - before
+
+    yield delta
+    with get_session_with_current_tenant() as session:
+        delete_usage(session, UsageType.SANDBOX_SECONDS, period)
+        if before:
+            increment_usage(session, UsageType.SANDBOX_SECONDS, before, period)
+        session.commit()
 
 
 @pytest.fixture
