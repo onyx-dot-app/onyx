@@ -320,6 +320,9 @@ test("a required switch sends false without a touch", async () => {
 });
 
 test("a link accept that failed can be sent again", async () => {
+  const consoleError = jest
+    .spyOn(console, "error")
+    .mockImplementation(() => {});
   const fetchSpy = jest
     .spyOn(global, "fetch")
     .mockResolvedValueOnce(new Response("{}", { status: 500 }))
@@ -342,4 +345,9 @@ test("a link accept that failed can be sent again", async () => {
   await user.click(await screen.findByRole("button", { name: "Submit" }));
   await waitFor(() => expect(followChatStream).toHaveBeenCalled());
   expect(fetchSpy).toHaveBeenCalledTimes(2);
+  expect(consoleError).toHaveBeenCalledWith(
+    "Failed to answer the server's request:",
+    expect.any(Error)
+  );
+  consoleError.mockRestore();
 });
