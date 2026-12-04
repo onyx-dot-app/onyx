@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
   within,
+  waitForHighlightedCode,
 } from "@tests/setup/test-utils";
 import { fileResponse } from "@tests/setup/fileResponse";
 import { fetchChatFile } from "@/lib/chat/svc";
@@ -221,6 +222,30 @@ describe("loading and failure", () => {
 });
 
 describe("text formats", () => {
+  test.each([
+    ["notes.txt", "text/plain", false],
+    ["main.js", "text/javascript", true],
+  ])(
+    "%s uses the code background only for code",
+    async (name, mimeType, codeBackground) => {
+      jest
+        .mocked(fetchChatFile)
+        .mockResolvedValue(fileResponse("hello", mimeType, name));
+      const view = renderPreview(name);
+
+      await screen.findByText(/hello/);
+      // The body and the footer's fade each match the file kind
+      for (const selector of [
+        ".bg-background-code-01",
+        ".from-background-code-01",
+      ]) {
+        expect(view.container.querySelector(selector) !== null).toBe(
+          codeBackground
+        );
+      }
+    }
+  );
+
   test("code shows highlighted source, line numbers, its line count, copy and download", async () => {
     jest
       .mocked(fetchChatFile)
@@ -304,6 +329,7 @@ describe("text formats", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show source" }));
     expect(screen.queryByRole("img", { name: "logo.svg" })).toBeNull();
     expect(view.container.querySelector("code")).toHaveTextContent("<circle");
+    await waitForHighlightedCode("svg");
   });
 
   test("an SVG the browser cannot draw shows its source", async () => {
@@ -319,6 +345,7 @@ describe("text formats", () => {
       "<svg><broken"
     );
     expect(screen.getByRole("button", { name: "Copy content" })).toBeVisible();
+    await waitForHighlightedCode("svg");
   });
 
   test("JSON indented past the highlight limit shows plain", async () => {

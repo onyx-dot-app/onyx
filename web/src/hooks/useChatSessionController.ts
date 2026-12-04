@@ -11,6 +11,7 @@ import {
 } from "@/app/app/services/lib";
 import {
   getLatestMessageChain,
+  getMessageByMessageId,
   setMessageAsLatest,
   restoreIncognitoMessages,
 } from "@/app/app/services/messageTree";
@@ -88,7 +89,7 @@ export default function useChatSessionController({
   loadedIdSessionRef,
   chatInputBarRef,
   isInitialLoad,
-  submitOnLoadPerformed,
+  submitOnLoadPerformed: submitOnLoadPerformedRef,
   refreshChatSessions,
   onSubmit,
 }: UseChatSessionControllerProps) {
@@ -171,9 +172,9 @@ export default function useChatSessionController({
         // If we're supposed to submit on initial load, then do that here
         if (
           shouldSubmitOnLoad(searchParams) &&
-          !submitOnLoadPerformed.current
+          !submitOnLoadPerformedRef.current
         ) {
-          submitOnLoadPerformed.current = true;
+          submitOnLoadPerformedRef.current = true;
           await onSubmit({
             message: firstMessage || "",
             mentions: [],
@@ -346,8 +347,20 @@ export default function useChatSessionController({
           currentChatState == "cancelling"
         )
       ) {
+        // The answer the Sources showed stays, such as through a reload. A
+        // restored selection is already a message ID.
+        const selected = localSession?.selectedNodeIdForDocDisplay ?? null;
+        const selectedMessageId =
+          selected === null
+            ? undefined
+            : (localMessages?.get(selected)?.messageId ?? selected);
         updateCurrentSelectedNodeForDocDisplay(
-          newMessageHistory[newMessageHistory.length - 1]?.nodeId ?? null
+          (selectedMessageId === undefined
+            ? undefined
+            : getMessageByMessageId(newMessageMap, selectedMessageId)
+                ?.nodeId) ??
+            newMessageHistory[newMessageHistory.length - 1]?.nodeId ??
+            null
         );
 
         updateSessionAndMessageTree(chatSession.chat_session_id, newMessageMap);
@@ -388,10 +401,10 @@ export default function useChatSessionController({
       // If this is a seeded chat, then kick off the AI message generation
       if (
         newMessageHistory.length === 1 &&
-        !submitOnLoadPerformed.current &&
+        !submitOnLoadPerformedRef.current &&
         searchParams?.get(SEARCH_PARAM_NAMES.SEEDED) === "true"
       ) {
-        submitOnLoadPerformed.current = true;
+        submitOnLoadPerformedRef.current = true;
 
         const seeded = newMessageHistory[0];
         if (!seeded?.message) {

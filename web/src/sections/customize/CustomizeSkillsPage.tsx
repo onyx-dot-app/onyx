@@ -1,235 +1,74 @@
 "use client";
 
-import { useState } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
-import {
-  Button,
-  LineItemButton,
-  useCreateModal,
-  type DropdownMenuItem,
-} from "@opal/components";
-import { toast } from "@opal/layouts";
+import { useMemo, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Button, Text } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
-import {
-  SvgCheckCircle,
-  SvgPlus,
-  SvgShare,
-  SvgTrash,
-  SvgXCircle,
-} from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
+import { SvgPlus } from "@opal/icons";
+import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
-import { newSkillHref, pluginHref, skillHref } from "@/lib/customize/paths";
+import {
+  newSkillHref,
+  pluginSkillHref,
+  skillHref,
+} from "@/lib/customize/paths";
 import {
   SKILL_GROUPS,
   groupSkills,
   visibleSkills,
   type SkillGroup,
-  type SkillStatusFilter,
+  type SkillListItem,
 } from "@/lib/customize/skills";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { hasUnpublishedChanges } from "@/lib/skills/sharing";
 import {
   useChatBuiltInSkillIds,
   useNameInUseCopy,
-  usePluginDelete,
   usePluginEnablement,
-  type PluginEnablement,
   useRefreshPluginLists,
 } from "@/lib/skills/hooks";
 import type { Skill } from "@/lib/skills/types";
 import { needsAttention } from "@/lib/plugins/needs";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
-import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
+import SkillCreatePages from "@/sections/customize/SkillCreatePages";
+import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
+  CustomizeCatalog,
   CustomizeEmpty,
-  CustomizeGroup,
-  CustomizeRowActions,
-  openOnSingleClick,
-  StatusFilter,
+  type CatalogCard,
+  type CatalogGroup,
 } from "@/sections/customize/CustomizeList";
 import { skillIcon } from "@/sections/customize/skillIcon";
-import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import SkillPreviewModal from "@/sections/modals/SkillPreviewModal";
-import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 
-const RECENT_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function canEdit(skill: Skill): boolean {
-  return (
-    skill.user_permission === "OWNER" || skill.user_permission === "EDITOR"
-  );
-}
-
-interface SkillRowProps {
-  skill: Skill;
-  group: SkillGroup;
-  enablement: PluginEnablement;
-  onOpen: (skill: Skill) => void;
-  onShare: (skill: Skill) => void;
-  onRemove: (skill: Skill) => void;
-}
-
-function SkillRow({
-  skill,
-  group,
-  enablement,
-  onOpen,
-  onShare,
-  onRemove,
-}: SkillRowProps) {
-  const t = useTranslations("customize.skills");
-  const cardCopy = useTranslations("cards");
-  const nameInUseCopy = useNameInUseCopy();
-  const format = useFormatter();
-  const enabled = enablement.enabledOf(skill);
-  const busy = enablement.isPending(skill.id);
-  const updated = skill.updated_at ? new Date(skill.updated_at) : null;
-  const now = new Date();
-  const date =
-    updated === null
-      ? null
-      : now.getTime() - updated.getTime() < RECENT_DAYS * DAY_MS
-        ? format.relativeTime(updated, { now, style: "narrow" })
-        : updated.getFullYear() === now.getFullYear()
-          ? format.dateTime(updated, { month: "short", day: "numeric" })
-          : format.dateTime(updated, {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            });
-  const source =
-    group === "marketplace" && skill.marketplace
-      ? t("source.marketplace", {
-          name: skill.marketplace.name,
-          scope: skill.marketplace.personal ? "personal" : "company",
-        })
-      : group === "mine"
-        ? t("source.mine")
-        : group === "organization"
-          ? t("source.organization")
-          : group === "builtin"
-            ? t("source.builtin")
-            : skill.owner
-              ? t("source.sharedBy", { email: skill.owner.email })
-              : t("source.shared");
-  const contents = skill.name_in_use
-    ? nameInUseCopy(skill.name_in_use)
-    : skill.description;
-  const menu: DropdownMenuItem[] = [
-    ...(skill.can_toggle
-      ? [
-          {
-            kind: "action" as const,
-            id: "toggle",
-            icon: enabled ? SvgXCircle : SvgCheckCircle,
-            title: enabled ? t("menu.turnOff") : t("menu.turnOn"),
-            disabled: busy,
-            onSelect: () => void enablement.setEnabled(skill, !enabled),
-          },
-        ]
-      : []),
-    ...(skill.source === "custom" && canEdit(skill)
-      ? [
-          {
-            kind: "action" as const,
-            id: "share",
-            icon: SvgShare,
-            title: t("menu.share"),
-            onSelect: () => onShare(skill),
-          },
-        ]
-      : []),
-    ...(skill.source === "custom" && skill.can_delete
-      ? [
-          {
-            kind: "group" as const,
-            items: [
-              {
-                kind: "action" as const,
-                id: "remove",
-                icon: SvgTrash,
-                title: t("menu.remove"),
-                danger: true,
-                onSelect: () => onRemove(skill),
-              },
-            ],
-          },
-        ]
-      : []),
-  ];
-  return (
-    <LineItemButton
-      icon={skillIcon(skill)}
-      title={skill.name}
-      titleMaxLines={1}
-      description={
-        contents ? t("subtitle", { source, description: contents }) : source
-      }
-      descriptionMaxLines={1}
-      badge={
-        skill.is_valid === false
-          ? { title: t("tag.invalid"), color: "error" }
-          : !enabled
-            ? { title: t("tag.off") }
-            : skill.required_for_user
-              ? { title: t("tag.required"), color: "info" }
-              : skill.pending_version_number !== null && canEdit(skill)
-                ? { title: t("tag.pending"), color: "warning" }
-                : canEdit(skill) && hasUnpublishedChanges(skill)
-                  ? {
-                      title: cardCopy("skill.tags.unpublished.label"),
-                      color: "warning",
-                      tooltip: cardCopy("skill.tags.unpublished.tooltip", {
-                        number: skill.published_version_number ?? 0,
-                      }),
-                    }
-                  : undefined
-      }
-      aria-label={t("open", { name: skill.name })}
-      onClick={openOnSingleClick(() => onOpen(skill))}
-      rightChildren={
-        <CustomizeRowActions
-          turnOn={
-            (!enabled || busy) && skill.can_toggle
-              ? {
-                  label: t("menu.turnOn"),
-                  disabled: busy,
-                  onClick: () => void enablement.setEnabled(skill, true),
-                }
-              : undefined
-          }
-          date={date}
-          menuLabel={t("menu.label", { name: skill.name })}
-          menu={menu}
-        />
-      }
-    />
-  );
-}
+const CATALOG_GROUPS: SkillGroup[] = [
+  "shared",
+  ...SKILL_GROUPS.filter(
+    (group) => group !== "shared" && group !== "organization"
+  ),
+];
 
 export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
   const skillCopy = useTranslations("skills");
   const locale = useLocale();
   const navigation = useNavigation();
+  const params = useParams<{ id?: string }>();
+  const openId = params.id;
+  const pathname = usePathname();
+  const creating = pathname.endsWith("/new");
   const { user, isAdmin } = useUser();
   const revalidate = useRefreshPluginLists();
+  const nameInUseCopy = useNameInUseCopy();
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
   const { data, error, isLoading, refresh } = useUserSkills();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<SkillStatusFilter>("all");
-  const removeModal = useCreateModal();
-  const [removeTarget, setRemoveTarget] = useState<Skill | null>(null);
-  const deletion = usePluginDelete({ noun: "skill" });
-  const [shareTarget, setShareTarget] = useState<Skill | null>(null);
   const [preview, setPreview] = useState<Skill | null>(null);
 
   const chatBuiltInIds = useChatBuiltInSkillIds();
@@ -238,117 +77,109 @@ export default function CustomizeSkillsPage() {
   const enablement = usePluginEnablement(refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
-  const groups = data
-    ? groupSkills(data, {
-        userId: user?.id ?? null,
-        chatBuiltInIds,
-        query,
-        status,
-        locale,
-      })
-    : null;
-  const shownCount = groups
-    ? SKILL_GROUPS.reduce((count, group) => count + groups[group].length, 0)
-    : 0;
+  const groupTitle = (group: SkillGroup) => t(`groups.${group}`);
+  // Installed skills, and the ones to add, recomputed only when they change.
+  const userId = user?.id ?? null;
+  const [groups, notInstalled] = useMemo(() => {
+    if (!data) return [null, null];
+    const options = { userId, chatBuiltInIds, query, locale };
+    return [
+      groupSkills(data, { ...options, status: "on" }),
+      groupSkills(data, { ...options, status: "off" }),
+    ];
+  }, [data, userId, chatBuiltInIds, query, locale]);
+  const catalogCopy = useTranslations("customize.catalog");
+  function skillCard(skill: Skill, group: SkillGroup): CatalogCard {
+    return {
+      id: skill.id,
+      icon: skillIcon(skill),
+      title: skill.name,
+      // A skill that does not load says which skill keeps its name; two
+      // marketplaces can hold a skill of one name.
+      description: skill.name_in_use
+        ? nameInUseCopy(skill.name_in_use)
+        : group === "marketplace"
+          ? t("subtitle", {
+              source: skill.marketplace
+                ? t("source.marketplace", {
+                    name: skill.marketplace.name,
+                    scope: skill.marketplace.personal ? "personal" : "company",
+                  })
+                : t("groups.marketplace"),
+              description: skill.description,
+            })
+          : skill.description,
+      label: t("open", { name: skill.name }),
+      onOpen: () => open(skill),
+    };
+  }
+  function pluginSkillCard(
+    item: Extract<SkillListItem, { type: "pluginSkill" }>,
+    withPlugin: boolean
+  ): CatalogCard {
+    return {
+      id: `${item.plugin.id}/${item.entry.path}`,
+      icon: skillIcon({ id: item.entry.path, ...item.entry }),
+      title: item.entry.name,
+      // In the catalog, the card names the plugin that Install adds.
+      description: withPlugin
+        ? t("subtitle", {
+            source: t("source.plugin", { name: item.plugin.name }),
+            description: item.entry.description,
+          })
+        : item.entry.description,
+      label: t("open", { name: item.entry.name }),
+      onOpen: () =>
+        navigation.go(pluginSkillHref(item.plugin.id, item.entry.path)),
+    };
+  }
+  const installed: CatalogGroup[] = SKILL_GROUPS.map((group) => ({
+    title: groupTitle(group),
+    items: (groups?.[group] ?? []).map(
+      (item): CatalogCard =>
+        item.type === "skill"
+          ? skillCard(item.skill, group)
+          : pluginSkillCard(item, false)
+    ),
+  }));
+  // Organization-wide and shared skills are both "Shared with you", the
+  // first source after All.
+  const available: CatalogGroup[] = CATALOG_GROUPS.map((source) => ({
+    title: groupTitle(source),
+    items: SKILL_GROUPS.filter(
+      (group) => (group === "organization" ? "shared" : group) === source
+    )
+      .flatMap((group) => notInstalled?.[group] ?? [])
+      .map((item): CatalogCard => {
+        // A plugin's skill installs the whole plugin.
+        const target = item.type === "skill" ? item.skill : item.plugin;
+        return {
+          ...(item.type === "skill"
+            ? skillCard(item.skill, source)
+            : pluginSkillCard(item, true)),
+          add: {
+            label: catalogCopy("install", { name: target.name }),
+            disabled: !target.can_toggle || enablement.isPending(target.id),
+            onClick: () => void enablement.setEnabled(target, true),
+          },
+        };
+      }),
+  }));
+  const installedCount = installed.reduce((n, g) => n + g.items.length, 0);
+
+  const openKind = data?.customs.find((skill) => skill.id === openId)?.kind;
 
   function open(skill: Skill): void {
     if (skill.source === "builtin") setPreview(skill);
-    else if (skill.kind === "plugin") navigation.go(pluginHref(skill.id));
     else navigation.go(skillHref(skill.id));
   }
 
-  async function remove(): Promise<void> {
-    if (removeTarget && (await deletion.remove(removeTarget)))
-      removeModal.toggle(false);
-  }
-
-  const controls = (
+  const modals = (
     <>
-      <StatusFilter
-        value={status}
-        onChange={setStatus}
-        allLabel={t("filter.all")}
-      />
-      <AddSkillMenu />
-    </>
-  );
-
-  return (
-    <CustomizeLayout
-      tab="skills"
-      query={query}
-      onQueryChange={setQuery}
-      controls={controls}
-      loading={isLoading}
-      error={error ? t("loadFailed") : false}
-    >
-      {canManageOrgSkills && !isAdmin && (
-        <SkillReviewRequests onReviewed={revalidate} />
-      )}
-      {groups && shownCount === 0 ? (
-        <CustomizeEmpty
-          illustration={SvgNoResult}
-          title={all.length > 0 ? t("noMatches.title") : t("empty.title")}
-          description={
-            all.length > 0 ? t("noMatches.description") : t("empty.description")
-          }
-          action={
-            all.length > 0 ? (
-              <Button
-                prominence="secondary"
-                onClick={() => {
-                  setQuery("");
-                  setStatus("all");
-                }}
-              >
-                {t("noMatches.clear")}
-              </Button>
-            ) : (
-              <Button
-                icon={SvgPlus}
-                onClick={() => navigation.go(newSkillHref())}
-              >
-                {t("add.create")}
-              </Button>
-            )
-          }
-        />
-      ) : (
-        groups &&
-        SKILL_GROUPS.map((group) => (
-          <CustomizeGroup key={group} title={t(`groups.${group}`)}>
-            {groups[group].map((skill) => (
-              <SkillRow
-                key={skill.id}
-                skill={skill}
-                group={group}
-                enablement={enablement}
-                onOpen={open}
-                onShare={setShareTarget}
-                onRemove={(target) => {
-                  setRemoveTarget(target);
-                  removeModal.toggle(true);
-                }}
-              />
-            ))}
-          </CustomizeGroup>
-        ))
-      )}
-
       {turnedOn && (
         <PluginTurnOnModal
           plugin={turnedOn}
           onClose={() => setTurnedOn(null)}
-        />
-      )}
-      {shareTarget && (
-        <ShareSkillModal
-          mode="edit"
-          skillId={shareTarget.id}
-          fallbackTitle={shareTarget.name}
-          open
-          onClose={() => setShareTarget(null)}
-          onSaved={revalidate}
         />
       )}
       <SkillPreviewModal
@@ -363,25 +194,72 @@ export default function CustomizeSkillsPage() {
         }
         onClose={() => setPreview(null)}
       />
-      <removeModal.Provider>
-        {removeTarget && (
-          <ConfirmEntityModal
-            danger
-            entityType={skillCopy("editor.deleteModal.entityType")}
-            entityName={removeTarget.name}
-            additionalDetails={skillCopy("editor.delete.description")}
-            actionButtonText={skillCopy(
-              deletion.deleting
-                ? "editor.deleteModal.pendingLabel"
-                : "editor.deleteModal.label"
-            )}
-            onClose={() => {
-              if (!deletion.deleting) removeModal.toggle(false);
-            }}
-            onSubmit={() => void remove()}
+    </>
+  );
+
+  // A skill, a plugin's skill, the create pages and the installed list are
+  // subpages in place of the catalog.
+  if (creating) return <SkillCreatePages onImported={revalidate} />;
+  if (openId && openKind === "plugin")
+    return (
+      <MemberPluginDetailPage
+        key={openId}
+        pluginId={openId}
+        basePath={skillHref(openId)}
+      />
+    );
+  // The skill page also shows the loading and not-found states.
+  if (openId) return <CustomizeSkillPage key={openId} skillId={openId} />;
+
+  // The installed skills are in the sidebar and one click away; the page is
+  // the catalog of the ones to install.
+  return (
+    <CustomizeCatalog
+      tab="skills"
+      query={query}
+      onQueryChange={setQuery}
+      available={available}
+      installed={installed}
+      adminLink={isAdmin}
+      controls={<AddSkillMenu />}
+      loading={isLoading}
+      error={error ? t("loadFailed") : false}
+      empty={
+        installedCount === 0 || query.trim() ? (
+          <CustomizeEmpty
+            illustration={SvgNoResult}
+            title={all.length > 0 ? t("noMatches.title") : t("empty.title")}
+            description={
+              all.length > 0
+                ? t("noMatches.description")
+                : t("empty.description")
+            }
+            action={
+              all.length > 0 ? (
+                <Button prominence="secondary" onClick={() => setQuery("")}>
+                  {t("noMatches.clear")}
+                </Button>
+              ) : (
+                <Button
+                  icon={SvgPlus}
+                  onClick={() => navigation.go(newSkillHref())}
+                >
+                  {t("add.create")}
+                </Button>
+              )
+            }
           />
-        )}
-      </removeModal.Provider>
-    </CustomizeLayout>
+        ) : (
+          <Text as="p" font="main-ui-body" color="text-03">
+            {t("available.none")}
+          </Text>
+        )
+      }
+    >
+      {canManageOrgSkills && !isAdmin && (
+        <SkillReviewRequests onReviewed={revalidate} />
+      )}
+      {modals}
+    </CustomizeCatalog>
   );
 }

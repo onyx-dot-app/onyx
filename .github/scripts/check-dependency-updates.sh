@@ -83,7 +83,7 @@ if [ "${#lines[@]}" -eq 0 ]; then
 fi
 
 {
-  echo "$(mention "${reviewer:-$fallback_reviewer}") *Dependency updates need attention.* Merge each update PR. If a branch has no PR, check <${repo_url}/actions/workflows/update-sandbox-browser.yml|Update Sandbox Browser>."
+  echo "$(mention "${reviewer:-$fallback_reviewer}") *Dependency updates need attention.* Merge each update PR. If a branch has no PR, check <${repo_url}/actions/workflows/update-browsers.yml|Update Browsers>."
   printf '%s\n' "${lines[@]}"
 } > "$alert"
 cat "$alert"

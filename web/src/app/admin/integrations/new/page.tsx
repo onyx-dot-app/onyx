@@ -1,5 +1,4 @@
-import IntegrationsPage from "@/sections/integrations/IntegrationsPage";
-
+// The page in the layout shows the add page on this path.
 export default function Page() {
-  return <IntegrationsPage openAdd />;
+  return null;
 }

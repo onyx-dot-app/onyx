@@ -373,7 +373,7 @@ describe("useToolConfiguration: an existing chat", () => {
     expect(result.current.preferredToolId).toBe(1);
   });
 
-  test("editing sources never touches a preferred pin", () => {
+  test("editing sources never touches a preferred pin", async () => {
     openSavedChats();
     const { result } = renderHook(() => useToolConfiguration());
     act(() => result.current.toggleToolState(1, "preferred"));
@@ -391,9 +391,11 @@ describe("useToolConfiguration: an existing chat", () => {
     });
 
     expect(result.current.preferredToolId).toBe(1);
+    // Settle the save, so its updates land inside act
+    await act(async () => {});
   });
 
-  test("tool state changes never touch the source selection", () => {
+  test("tool state changes never touch the source selection", async () => {
     openSavedChats();
     const { result } = renderHook(() => useToolConfiguration());
     act(() => {
@@ -407,6 +409,8 @@ describe("useToolConfiguration: an existing chat", () => {
     act(() => result.current.toggleToolState(2, "disabled"));
 
     expect(result.current.filters.selectedSources).toEqual(["notion"]);
+    // Settle the save, so its updates land inside act
+    await act(async () => {});
   });
 });
 
@@ -423,9 +427,9 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
     expect(buildFilters(selected, [], null, []).source_type).toBeNull();
   });
 
-  test("an explicit selection narrows to those sources", () => {
+  test("an explicit selection narrows to those sources", async () => {
     const { result } = renderHook(() => useToolConfiguration());
-    act(() => {
+    await act(async () => {
       result.current.setFilters((current) => ({
         ...current,
         selectedSources: ["notion"],
@@ -439,9 +443,9 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
     ]);
   });
 
-  test("selecting nothing sends an explicitly empty list", () => {
+  test("selecting nothing sends an explicitly empty list", async () => {
     const { result } = renderHook(() => useToolConfiguration());
-    act(() => {
+    await act(async () => {
       result.current.setFilters((current) => ({
         ...current,
         selectedSources: [],
@@ -453,9 +457,9 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
     expect(buildFilters(selected, [], null, []).source_type).toEqual([]);
   });
 
-  test("a selection naming a removed connector drops it", () => {
+  test("a selection naming a removed connector drops it", async () => {
     const { result } = renderHook(() => useToolConfiguration());
-    act(() => {
+    await act(async () => {
       result.current.setFilters((current) => ({
         ...current,
         selectedSources: ["notion", "gone"],
@@ -526,7 +530,7 @@ test("a send's chosen tools carry over to the chat it creates and are saved ther
   expect(reloaded.result.current.disabledToolIds).toEqual([2]);
 });
 
-test("Deep Research and a tool preference are mutually exclusive", () => {
+test("Deep Research and a tool preference are mutually exclusive", async () => {
   openSavedChats();
   const { result } = renderHook(() => {
     const configuration = useToolConfiguration();
@@ -537,11 +541,15 @@ test("Deep Research and a tool preference are mutually exclusive", () => {
     });
     return { configuration, research };
   });
-  act(() => result.current.configuration.setToolState(1, () => "preferred"));
-  act(() => result.current.research.toggleDeepResearch());
+  await act(async () =>
+    result.current.configuration.setToolState(1, () => "preferred")
+  );
+  await act(async () => result.current.research.toggleDeepResearch());
   expect(result.current.configuration.preferredToolId).toBeNull();
   expect(result.current.research.deepResearchEnabled).toBe(true);
-  act(() => result.current.configuration.setToolState(2, () => "preferred"));
+  await act(async () =>
+    result.current.configuration.setToolState(2, () => "preferred")
+  );
   expect(result.current.research.deepResearchEnabled).toBe(false);
   expect(result.current.configuration.preferredToolId).toBe(2);
 });

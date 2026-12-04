@@ -32,6 +32,7 @@ def search_tool() -> Generator[MagicMock, None, None]:
     search_tool_cls = MagicMock()
     search_tool_cls.NAME = SearchTool.NAME
     with (
+        patch(f"{_API}.get_session_with_current_tenant"),
         patch(f"{_API}.get_default_llm"),
         patch(f"{_API}.check_llm_cost_limit_for_provider"),
         patch(f"{_API}.check_model_spend_limits"),
@@ -61,7 +62,6 @@ def test_search_writes_the_retrieved_document_ids(
     search(
         request=SearchRequest(query=_QUERY),
         user=user,
-        db_session=MagicMock(),
     )
 
     (event,) = events_for(caplog, "search.query")

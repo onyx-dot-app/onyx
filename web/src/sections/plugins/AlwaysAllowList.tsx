@@ -2,39 +2,30 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  Badge,
-  Button,
-  InputSwitch,
-  MessageCard,
-  Text,
-} from "@opal/components";
-import { ContentAction, Section, toast } from "@opal/layouts";
+import { Button, Card, MessageCard, Text } from "@opal/components";
+import { Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useMemberActionPolicies } from "@/lib/integrations/hooks";
-import { saveAlwaysAllow } from "@/lib/integrations/svc";
+import { saveMemberActionPolicies } from "@/lib/integrations/svc";
 import type { MemberAction, PolicyValue } from "@/lib/integrations/types";
+import PolicyToggle from "@/sections/actions/PolicyToggle";
+import { PanelSection } from "@/sections/customize/CustomizePanel";
 
-const POLICY_LABEL_KEYS = {
-  allow: "always",
-  ask: "ask",
-  blocked: "deny",
-} as const satisfies Record<PolicyValue, string>;
+function currentPolicy(action: MemberAction): PolicyValue {
+  return action.user_policy ?? action.effective_admin_policy;
+}
 
 interface AlwaysAllowListProps {
   integrationId: number;
 }
 
-/** The actions of one integration with the admin's Allow, Ask or Blocked.
- * Each action that asks offers the user's "Don't ask me". */
 export default function AlwaysAllowList({
   integrationId,
 }: AlwaysAllowListProps) {
   const t = useTranslations("plugins.member.alwaysAllow");
-  const policyCopy = useTranslations("actions.policyToggle");
   const { data, error, isLoading, mutate } =
     useMemberActionPolicies(integrationId);
-  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   if (isLoading) return <IconLoader />;
   if (error || !data)
@@ -49,86 +40,184 @@ export default function AlwaysAllowList({
   if (data.actions.length === 0) return null;
   const canSave = data.users_can_save_always_allow;
 
-  async function change(action: MemberAction, allow: boolean) {
-    setSavingKey(action.key);
+  // A saved Allow stays selectable after the admin stops new grants, so the
+  // user can still move off it and back.
+  function canPick(action: MemberAction, value: PolicyValue): boolean {
+    if (value !== "allow") return true;
+    return (
+      !action.always_asks &&
+      (canSave ||
+        action.effective_admin_policy === "allow" ||
+        currentPolicy(action) === "allow")
+    );
+  }
+
+  async function save(choices: Record<string, PolicyValue>) {
+    setSaving(true);
     try {
-      await mutate(
-        saveAlwaysAllow(integrationId, {
-          [action.key]: allow ? "allow" : null,
-        }),
-        { revalidate: false }
-      );
+      await mutate(saveMemberActionPolicies(integrationId, choices), {
+        revalidate: false,
+      });
     } catch (saveError) {
       toast.error(
         saveError instanceof Error ? saveError.message : t("saveFailed")
       );
     } finally {
-      setSavingKey(null);
+      setSaving(false);
     }
   }
 
+  const runnable = data.actions.filter(
+    (action) => action.effective_admin_policy !== "blocked"
+  );
+  const adminBlocked = data.actions.length - runnable.length;
+  const currents = new Set(runnable.map(currentPolicy));
+  const overall = currents.size === 1 ? ([...currents][0] ?? null) : null;
+  const reads = runnable.filter((action) => action.read_only === true);
+  const groups =
+    reads.length > 0 && reads.length < runnable.length
+      ? ([
+          { id: "read", actions: reads },
+          { id: "write", actions: runnable.filter((a) => !reads.includes(a)) },
+        ] as const)
+      : ([{ id: "other", actions: runnable }] as const);
+
+  function setAll(value: PolicyValue) {
+    void save(
+      Object.fromEntries(
+        runnable
+          // Rewriting a saved Allow fails once the admin stops new grants;
+          // an Ask that only follows the admin is still saved as the user's.
+          .filter(
+            (action) => canPick(action, value) && action.user_policy !== value
+          )
+          .map((action) => [action.key, value])
+      )
+    );
+  }
+
   return (
-    <Section gap={3} alignItems="stretch" height="auto">
-      <Text as="p" font="secondary-body" color="text-03">
-        {canSave ? t("description") : t("readOnlyDescription")}
-      </Text>
-      {data.actions.map((action) => {
-        const saved = action.user_policy === "allow";
-        // A saved grant stays visible after the admin stops new grants, so
-        // the user can still turn it off.
-        const asks =
-          (canSave || saved) && action.effective_admin_policy === "ask";
-        return (
-          <ContentAction
-            key={action.key}
-            font="secondary-body"
-            title={action.display_name}
-            description={
-              action.always_asks
-                ? t("alwaysAsks")
-                : action.description &&
-                    action.description !== action.display_name
-                  ? action.description
-                  : undefined
-            }
-            padding={0}
-            rightChildren={
+    <PanelSection
+      title={t("title")}
+      action={
+        runnable.length > 0 && (
+          // Inset like the rows of the card, so its edge lines up with theirs.
+          <div className="pe-[calc(1rem+1px)]">
+            <Section
+              flexDirection="row"
+              alignItems="center"
+              width="auto"
+              height="auto"
+              gap={2}
+            >
+              <Text font="secondary-body" color="text-03">
+                {t("setAll.label")}
+              </Text>
+              <PolicyToggle
+                label={t("setAll.label")}
+                value={overall}
+                disabled={saving}
+                disabledValues={
+                  runnable.some((action) => canPick(action, "allow"))
+                    ? []
+                    : ["allow"]
+                }
+                onChange={setAll}
+              />
+            </Section>
+          </div>
+        )
+      }
+    >
+      <Section gap={3} alignItems="stretch" height="auto">
+        {groups.map(
+          (group) =>
+            group.actions.length > 0 && (
               <Section
-                flexDirection="row"
-                justifyContent="end"
-                alignItems="center"
-                width="auto"
+                key={group.id}
+                gap={1}
+                alignItems="stretch"
                 height="auto"
-                gap={2}
               >
-                <Badge
-                  size={5}
-                  title={policyCopy(
-                    `${POLICY_LABEL_KEYS[action.effective_admin_policy]}.label`
-                  )}
-                />
-                {asks && (
-                  <>
-                    <Text font="secondary-body" color="text-03">
-                      {t("switch.visibleLabel")}
-                    </Text>
-                    <InputSwitch
-                      aria-label={t("switch.label", {
-                        name: action.display_name,
-                      })}
-                      checked={saved}
-                      disabled={savingKey !== null || action.always_asks}
-                      onCheckedChange={(checked) =>
-                        void change(action, checked)
-                      }
-                    />
-                  </>
+                {group.id !== "other" && (
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {t(`groups.${group.id}`)}
+                  </Text>
                 )}
+                <Card
+                  padding={2}
+                  rounding={4}
+                  border="solid"
+                  color="background-tint-01"
+                >
+                  {group.actions.map((action) => (
+                    <ActionRow
+                      key={action.key}
+                      action={action}
+                      canAllow={canPick(action, "allow")}
+                      disabled={saving}
+                      onChange={(value) => {
+                        // A saved choice can fail to save again.
+                        if (value !== action.user_policy)
+                          void save({ [action.key]: value });
+                      }}
+                    />
+                  ))}
+                </Card>
               </Section>
-            }
-          />
-        );
-      })}
+            )
+        )}
+        {adminBlocked > 0 && (
+          <Text as="p" font="secondary-body" color="text-03">
+            {t("blocked", { count: adminBlocked })}
+          </Text>
+        )}
+      </Section>
+    </PanelSection>
+  );
+}
+
+interface ActionRowProps {
+  action: MemberAction;
+  canAllow: boolean;
+  disabled: boolean;
+  onChange: (value: PolicyValue) => void;
+}
+
+function ActionRow({ action, canAllow, disabled, onChange }: ActionRowProps) {
+  const t = useTranslations("plugins.member.alwaysAllow");
+  const tooltip = action.always_asks
+    ? t("alwaysAsks")
+    : action.description && action.description !== action.display_name
+      ? action.description
+      : undefined;
+
+  return (
+    <Section
+      flexDirection="row"
+      justifyContent="between"
+      alignItems="center"
+      height="auto"
+      gap={2}
+      padding={2}
+    >
+      <Section alignItems="start" height="auto" grow={1} basis={0}>
+        <Text
+          font="main-ui-body"
+          color="text-04"
+          maxLines={1}
+          tooltip={tooltip}
+        >
+          {action.display_name}
+        </Text>
+      </Section>
+      <PolicyToggle
+        label={t("choice", { name: action.display_name })}
+        value={currentPolicy(action)}
+        disabled={disabled}
+        disabledValues={canAllow ? [] : ["allow"]}
+        onChange={onChange}
+      />
     </Section>
   );
 }

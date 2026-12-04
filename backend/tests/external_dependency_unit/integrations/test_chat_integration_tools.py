@@ -383,9 +383,10 @@ def test_an_integration_with_no_usable_credential_offers_no_action(
     _access(db_session, [individual, shared])
     configuration = _configuration({individual.id: {}, shared.id: {}})
 
-    # A REST app still gives the tool that asks the user to connect.
+    # Each gives only the tool that asks the user to connect.
     assert set(_build(db_session, user, configuration)) == {
-        f"app__{shared.id}__connect"
+        f"app__{individual.id}__connect",
+        f"app__{shared.id}__connect",
     }
 
     add_connection(

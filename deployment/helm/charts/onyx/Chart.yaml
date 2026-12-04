@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.13.0
+version: 0.14.2
 appVersion: latest
 annotations:
   category: Productivity
@@ -21,12 +21,9 @@ annotations:
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
     - kind: changed
-      description: The docconversion worker is always deployed when
-        vectorDB.enabled is true. Google Drive and SharePoint indexing
-        always uses the conversion stage, and the chart no longer sets
-        ENABLE_CONVERSION_STAGE.
-    - kind: removed
-      description: celery_worker_docconversion.enabled. The chart ignores it.
+      description: craft.sandboxRuntime=auto also takes a cloud release tag
+        (vX.Y.Z-cloud.N) as global.version, and deploys the Firecracker host
+        agent and root drive published under that tag.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

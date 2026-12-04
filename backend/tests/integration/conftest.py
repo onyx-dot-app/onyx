@@ -500,6 +500,31 @@ def reset_multitenant() -> None:
 
 
 @pytest.fixture
+def usage_only_incognito(admin_user: DATestUser) -> Generator[None, None, None]:
+    """Incognito chats for everyone, recorded as usage only: a turn with
+    nobody to approve its actions."""
+    security_url = f"{API_SERVER_URL}/admin/security"
+    response = http_client.client.get(security_url, headers=admin_user.headers)
+    response.raise_for_status()
+    previous = {
+        key: response.json()[key]
+        for key in ("incognito_availability", "incognito_record_mode")
+    }
+    http_client.client.put(
+        security_url,
+        json={
+            "incognito_availability": "everyone",
+            "incognito_record_mode": "usage_only",
+        },
+        headers=admin_user.headers,
+    ).raise_for_status()
+    yield
+    http_client.client.put(
+        security_url, json=previous, headers=admin_user.headers
+    ).raise_for_status()
+
+
+@pytest.fixture
 def llm_provider(admin_user: DATestUser) -> DATestLLMProvider:
     return LLMProviderManager.create(user_performing_action=admin_user)
 

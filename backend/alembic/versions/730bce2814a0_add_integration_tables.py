@@ -29,8 +29,6 @@ import json
 import logging
 import os
 import re
-import time
-from collections.abc import Callable
 from typing import Any
 
 import sqlalchemy as sa
@@ -40,7 +38,8 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.exc import DBAPIError
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 logger = logging.getLogger("alembic.runtime.migration")
 
@@ -53,15 +52,8 @@ depends_on = None
 
 # Records of a gated action. Each gets the integration of its gated_app_id.
 RECORD_TABLES = ("action_receipt", "action_approval", "approval_request")
-# Alembic runs all pending revisions of a schema in one transaction, so while
-# this retries, the locks of earlier revisions stay held. Keep the budget short.
-_LOCK_TIMEOUT = "5s"
-_LOCK_ATTEMPTS = 6
-_RETRY_DELAY_S = 2
-# SQLSTATE lock_not_available: the error a lock_timeout raises.
-_LOCK_NOT_AVAILABLE = "55P03"
 # The wait for the lock of each VALIDATE CONSTRAINT.
-LOCK_TIMEOUT = "60s"
+VALIDATE_LOCK_TIMEOUT = "60s"
 # Created-at of a row whose source has no timestamp (tool rows have none).
 FALLBACK_CREATED_AT = "2026-11-13 00:00:00+00"
 _INSTALLATION_POLICIES = ("REQUIRED", "DEFAULT", "AVAILABLE", "NOT_AVAILABLE")
@@ -119,43 +111,13 @@ def _timestamps() -> list[sa.Column]:
     ]
 
 
-def _is_lock_timeout(error: DBAPIError) -> bool:
-    # psycopg2 and SQLAlchemy's asyncpg adapter both set `pgcode` on the
-    # driver error, but the DBAPI error type does not declare it.
-    pgcode = getattr(error.orig, "pgcode", None)  # ods: ignore[getattr]
-    return pgcode == _LOCK_NOT_AVAILABLE
-
-
-def _with_bounded_lock_wait(change: Callable[[], None]) -> None:
-    """Runs a change with a bounded lock wait, as 7c00f53ab75f does.
+def _alter_old_tables() -> None:
+    """Add the new columns to the old tables that chat and tools use, fill
+    disabled_integration_ids, and drop the replaced link tables.
 
     An ALTER TABLE on a table that chat reads or writes waits for the open
-    transactions on it, and chat queries queue behind that wait. A short
-    lock_timeout keeps each wait short; each attempt runs in a savepoint, so a
-    timeout retries instead of failing the migration.
+    transactions on it, and chat queries queue behind that wait.
     """
-    bind = op.get_bind()
-    for attempt in range(1, _LOCK_ATTEMPTS + 1):
-        try:
-            with bind.begin_nested():
-                bind.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
-                change()
-            break
-        except DBAPIError as e:
-            if attempt == _LOCK_ATTEMPTS or not _is_lock_timeout(e):
-                raise
-            logger.warning(
-                "An integration tables change timed out waiting for a lock "
-                "(attempt %s/%s). Retrying in %ss.",
-                attempt,
-                _LOCK_ATTEMPTS,
-                _RETRY_DELAY_S,
-            )
-            time.sleep(_RETRY_DELAY_S)
-
-
-def _alter_old_tables() -> None:
-    """Add the new columns to the old tables that chat and tools use."""
     op.add_column(
         "assistant__user_specific_config",
         sa.Column(
@@ -190,6 +152,14 @@ def _alter_old_tables() -> None:
             ondelete="SET NULL",
             postgresql_not_valid=True,
         )
+
+    # Only the statements that need a new column come after the ALTERs.
+    for statement in (
+        _SET_DISABLED_INTEGRATIONS,
+        "DROP TABLE tool_integration",
+        "DROP TABLE integration_source",
+    ):
+        op.execute(statement)
 
 
 def _create_tables() -> None:
@@ -1318,7 +1288,8 @@ _SET_RECORD_INTEGRATIONS = """
 # The old tool selection of a chat as tool options. A built-in tool stays a
 # capability. An MCP tool becomes its action in the integration of its server,
 # and an OpenAPI tool its whole integration. A deleted tool is left out. Run
-# after the commit, in the transaction that drops tool_selection.
+# after the commit, and again in the transaction that drops tool_selection; a
+# rerun fills only the chats with no tool options.
 _FILL_TOOL_OPTIONS = """
     UPDATE chat_session c
     SET tool_options = jsonb_build_object(
@@ -1547,19 +1518,14 @@ def upgrade() -> None:
     if not sa.inspect(bind).has_table("integration", schema=schema):
         # The foreign keys of integration lock mcp_server, external_app and
         # tool against writes while the tables are made.
-        _with_bounded_lock_wait(_create_tables)
+        with_bounded_lock_wait(bind, _create_tables, "Creating the integration tables")
         _copy_integrations()
         _copy_mcp_header_templates()
         # The chat tables stay locked from here to the commit, so they are
-        # altered last, with only the statement that needs a new column of
-        # theirs after them.
-        _with_bounded_lock_wait(_alter_old_tables)
-        for statement in (
-            _SET_DISABLED_INTEGRATIONS,
-            "DROP TABLE tool_integration",
-            "DROP TABLE integration_source",
-        ):
-            op.execute(statement)
+        # altered last.
+        with_bounded_lock_wait(
+            bind, _alter_old_tables, "Altering the chat and tool tables"
+        )
     has_tool_selection = "tool_selection" in {
         column["name"]
         for column in sa.inspect(bind).get_columns("chat_session", schema=schema)
@@ -1569,37 +1535,57 @@ def upgrade() -> None:
     quoted_schema = bind.dialect.identifier_preparer.quote_identifier(schema)
     # Each step commits on the migration connection, so env.py pins the tenant
     # search_path at the start of every transaction.
-    steps: list[list[str]] = []
     if has_tool_selection:
-        steps.append(
-            [
-                _FILL_TOOL_OPTIONS,
-                # A parked run saved before tool options continues with the
-                # tools of its agent.
+        # The fill commits first, so a retry of the DROP refills only the chats
+        # added after that commit and holds few row locks.
+
+        def fill_tool_options() -> None:
+            bind.exec_driver_sql(_FILL_TOOL_OPTIONS)
+
+        def drop_tool_selection() -> None:
+            # Fills the chats added after the first commit. A change that old
+            # app code makes to tool_selection of a filled chat between the two
+            # commits is lost.
+            fill_tool_options()
+            # A parked run saved before tool options continues with the tools
+            # of its agent.
+            bind.exec_driver_sql(
                 f"UPDATE {quoted_schema}.chat_response_checkpoint "
                 "SET state = state - 'tool_selection' "
-                "WHERE state ? 'tool_selection'",
-                f"ALTER TABLE {quoted_schema}.chat_session DROP COLUMN tool_selection",
-            ]
+                "WHERE state ? 'tool_selection'"
+            )
+            bind.exec_driver_sql(
+                f"ALTER TABLE {quoted_schema}.chat_session DROP COLUMN tool_selection"
+            )
+
+        with_bounded_lock_wait(
+            bind, fill_tool_options, "Filling chat_session.tool_options"
         )
+        bind.commit()
+        with_bounded_lock_wait(
+            bind, drop_tool_selection, "Dropping chat_session.tool_selection"
+        )
+        bind.commit()
+
     for table in RECORD_TABLES:
-        steps.append(
-            [_SET_RECORD_INTEGRATIONS.format(table=f"{quoted_schema}.{table}")]
+        qualified_table = f"{quoted_schema}.{table}"
+
+        def fill_record_integrations(qualified_table: str = qualified_table) -> None:
+            bind.exec_driver_sql(_SET_RECORD_INTEGRATIONS.format(table=qualified_table))
+
+        with_bounded_lock_wait(
+            bind, fill_record_integrations, f"Filling {table}.integration_id"
         )
-        steps.append(
-            [
-                f"ALTER TABLE {quoted_schema}.{table} "
-                f"VALIDATE CONSTRAINT fk_{table}_integration_id"
-            ]
+        bind.commit()
+        bind.exec_driver_sql(f"SET LOCAL lock_timeout = '{VALIDATE_LOCK_TIMEOUT}'")
+        bind.exec_driver_sql(
+            f"ALTER TABLE {qualified_table} "
+            f"VALIDATE CONSTRAINT fk_{table}_integration_id"
         )
-    for statements in steps:
-        bind.exec_driver_sql(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
-        for statement in statements:
-            bind.exec_driver_sql(statement)
         bind.commit()
 
 
-def downgrade() -> None:
+def _drop_integrations() -> None:
     # An approval made after the upgrade with no gated_app cannot stay.
     op.execute("DELETE FROM approval_request WHERE gated_app_id IS NULL")
     op.alter_column(
@@ -1630,3 +1616,11 @@ def downgrade() -> None:
     ):
         op.drop_table(table)
     op.drop_table("integration")
+
+
+def downgrade() -> None:
+    # The drops take ACCESS EXCLUSIVE locks on chat_session and the record
+    # tables, which also block reads.
+    with_bounded_lock_wait(
+        op.get_bind(), _drop_integrations, "Dropping the integration tables"
+    )

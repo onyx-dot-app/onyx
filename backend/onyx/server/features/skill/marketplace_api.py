@@ -165,7 +165,7 @@ def _detail(
         for plugin in list_marketplace_plugins(marketplace.id, db_session)
     }
     entries = [
-        MarketplaceEntryResult.model_validate(item)
+        MarketplaceEntryResult.from_stored(item)
         for item in marketplace.last_sync_result or []
     ]
     login = (

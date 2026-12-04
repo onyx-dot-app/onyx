@@ -64,19 +64,6 @@ def _real_openai_litellm_llm() -> LitellmLLM:
     )
 
 
-def _fake_httpx_module(client_factory: Any) -> MagicMock:
-    """A stand-in for the ``httpx`` module reference held by
-    openai_passthrough, preserving the real exception/Timeout classes so the
-    module's own exception handling still works."""
-    return MagicMock(
-        Client=client_factory,
-        Timeout=httpx.Timeout,
-        HTTPError=httpx.HTTPError,
-        TimeoutException=httpx.TimeoutException,
-        ConnectError=httpx.ConnectError,
-    )
-
-
 def test_is_openai_passthrough_eligible_true_for_openai_model() -> None:
     provider = _provider(1, "openai", [_model("gpt-6-luna")])
     with patch.object(openai_passthrough, "OPENAI_GATEWAY_PASSTHROUGH_ENABLED", True):
@@ -649,10 +636,8 @@ def _non_streaming_run(
     with (
         patch.object(
             openai_passthrough,
-            "httpx",
-            _fake_httpx_module(
-                MagicMock(return_value=_FakePostClient(upstream_response, exc))
-            ),
+            "SSRFGuardClient",
+            MagicMock(return_value=_FakePostClient(upstream_response, exc)),
         ),
         patch.object(
             openai_passthrough, "llm_from_provider", return_value=llm or _openai_llm()
@@ -894,9 +879,7 @@ def _run_passthrough_stream(
     span_patch = llm_generation_span_patch or (lambda *a, **k: nullcontext())  # noqa: ARG005
     with (
         patch.object(
-            openai_passthrough,
-            "httpx",
-            _fake_httpx_module(MagicMock(return_value=fake_client)),
+            openai_passthrough, "SSRFGuardClient", MagicMock(return_value=fake_client)
         ),
         patch.object(openai_passthrough, "llm_generation_span", span_patch),
     ):

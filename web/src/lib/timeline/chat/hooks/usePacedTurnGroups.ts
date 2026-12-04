@@ -1,5 +1,5 @@
 import { getToolKey } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
-import { useRef, useState, useEffect, useCallback, useMemo } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import { PacketType } from "@/app/app/services/streamingModels";
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { TurnGroup, TransformedStep } from "@/lib/timeline/chat/transformers";
@@ -66,6 +66,17 @@ interface PacingState {
   nodeId: string | null;
 }
 
+/** What render reads of the pacing state; the effects publish it. */
+interface RevealSnapshot {
+  nodeId: string;
+  revealedStepKeys: ReadonlySet<string>;
+  toolPacingComplete: boolean;
+}
+
+function createRevealSnapshot(nodeId: string): RevealSnapshot {
+  return { nodeId, revealedStepKeys: new Set(), toolPacingComplete: false };
+}
+
 function createInitialPacingState(nodeId: string): PacingState {
   return {
     revealedStepKeys: new Set(),
@@ -83,8 +94,8 @@ function createInitialPacingState(nodeId: string): PacingState {
  * Creates visual breathing room between agent activities.
  *
  * Architecture:
- * - Pacing state in ref: no re-renders for internal tracking
- * - useState only for revealTrigger: forces re-render when content should update
+ * - Pacing state in ref: the effects and the timer work on it
+ * - Render reads a snapshot of it, which the effects publish to state
  * - Timer-based delays: 200ms between all steps
  *
  * @param toolTurnGroups - Turn groups from packet processor
@@ -114,20 +125,30 @@ export function usePacedTurnGroups(
   // Track previous finalAnswerComing to detect tool-after-message transitions
   const prevFinalAnswerComingRef = useRef(finalAnswerComing);
 
-  // Cache previous pacedTurnGroups to preserve referential equality
-  // for completed turn groups that haven't changed
-  const prevPacedRef = useRef<TurnGroup[]>([]);
-
-  // Trigger re-render when content should update
-  // Used in useMemo dependencies since state.revealedStepKeys is stored in a ref
-  const [revealTrigger, setRevealTrigger] = useState(0);
   const [timerTrigger, setTimerTrigger] = useState(0);
-  const resetState = useMemo(
-    () => createInitialPacingState(nodeIdStr),
-    [nodeIdStr]
+  const [published, setPublished] = useState<RevealSnapshot>(() =>
+    createRevealSnapshot(nodeIdStr)
   );
-  const hasNodeChanged = stateRef.current.nodeId !== nodeIdStr;
-  const state = hasNodeChanged ? resetState : stateRef.current;
+  const hasNodeChanged = published.nodeId !== nodeIdStr;
+  const state = hasNodeChanged ? createRevealSnapshot(nodeIdStr) : published;
+
+  // Copies the ref state for render. Keys are only added until a node
+  // change, so the count tells whether they changed.
+  const publish = useCallback(() => {
+    const current = stateRef.current;
+    const next: RevealSnapshot = {
+      nodeId: current.nodeId ?? "",
+      revealedStepKeys: new Set(current.revealedStepKeys),
+      toolPacingComplete: current.toolPacingComplete,
+    };
+    setPublished((prev) =>
+      prev.nodeId === next.nodeId &&
+      prev.toolPacingComplete === next.toolPacingComplete &&
+      prev.revealedStepKeys.size === next.revealedStepKeys.size
+        ? prev
+        : next
+    );
+  }, []);
 
   // Bypass pacing for completed messages (old messages loaded from history)
   // If stopPacketSeen is true on first render, return everything immediately
@@ -149,7 +170,7 @@ export function usePacedTurnGroups(
       // Schedule next step if more pending (always delay, regardless of type)
       if (state.pendingSteps.length > 0) {
         setTimerTrigger((t) => t + 1);
-        setRevealTrigger((t) => t + 1);
+        publish();
         return;
       }
     }
@@ -157,11 +178,11 @@ export function usePacedTurnGroups(
     // No more pending steps - pacing complete
     state.toolPacingComplete = true;
     state.pacingTimer = null;
-    setRevealTrigger((t) => t + 1);
-  }, []);
+    publish();
+  }, [publish]);
 
   useEffect(() => {
-    if (!hasNodeChanged) {
+    if (stateRef.current.nodeId === nodeIdStr) {
       return;
     }
 
@@ -169,10 +190,10 @@ export function usePacedTurnGroups(
       clearTimeout(stateRef.current.pacingTimer);
     }
 
-    stateRef.current = resetState;
-    prevPacedRef.current = [];
+    stateRef.current = createInitialPacingState(nodeIdStr);
     prevFinalAnswerComingRef.current = finalAnswerComing;
-  }, [finalAnswerComing, hasNodeChanged, resetState]);
+    publish();
+  }, [finalAnswerComing, nodeIdStr, publish]);
 
   useEffect(() => {
     const state = stateRef.current;
@@ -245,7 +266,7 @@ export function usePacedTurnGroups(
       state.pendingSteps = [];
       state.toolPacingComplete = true;
 
-      setRevealTrigger((t) => t + 1);
+      publish();
       return;
     }
 
@@ -272,7 +293,7 @@ export function usePacedTurnGroups(
       // This allows tool-less responses to render their displayGroups
       if (allSteps.length === 0 && !state.toolPacingComplete) {
         state.toolPacingComplete = true;
-        setRevealTrigger((t) => t + 1);
+        publish();
         return;
       }
 
@@ -287,9 +308,9 @@ export function usePacedTurnGroups(
         );
         if (allRevealed && !state.toolPacingComplete) {
           state.toolPacingComplete = true;
-          setRevealTrigger((t) => t + 1);
         }
       }
+      publish();
       return;
     }
 
@@ -304,7 +325,6 @@ export function usePacedTurnGroups(
       ) {
         state.revealedStepKeys.add(step.key);
         state.lastRevealedPacketType = stepType;
-        setRevealTrigger((t) => t + 1);
         continue;
       }
 
@@ -321,12 +341,14 @@ export function usePacedTurnGroups(
     if (state.pendingSteps.length > 0 || state.pacingTimer) {
       state.toolPacingComplete = false;
     }
+    // Render reads restored keys and pacing changes from the snapshot.
+    publish();
   }, [
     toolTurnGroups,
     restoredGroups,
     stopPacketSeen,
     finalAnswerComing,
-    revealNextPendingStep,
+    publish,
     shouldBypassPacing,
     // Re-process after the node-change reset so the fresh state's first step
     // reveals immediately even when the group identities are unchanged.
@@ -334,9 +356,7 @@ export function usePacedTurnGroups(
   ]);
 
   // Build paced turn groups from revealed step keys
-  // Memoized to prevent unnecessary re-renders in downstream components
-  // revealTrigger is included because state.revealedStepKeys is stored in a ref
-  const pacedTurnGroups = useMemo(() => {
+  const buildPacedTurnGroups = (): TurnGroup[] => {
     // Bypass: return all turn groups immediately
     if (shouldBypassPacing) return toolTurnGroups;
 
@@ -354,93 +374,75 @@ export function usePacedTurnGroups(
         });
       }
     }
+    return result;
+  };
+  const result = buildPacedTurnGroups();
 
-    // Stabilize: reuse previous TurnGroup objects when their content hasn't changed.
-    // This preserves referential equality for completed groups, preventing
-    // unnecessary re-renders in downstream components (e.g. SearchChipList).
-    // Packets are immutable stream objects, so a step whose last packet is the
-    // same object has the same content. A code mode call can get a new report
-    // with the same packet count, so the count alone does not tell.
-    const prev = hasNodeChanged ? [] : prevPacedRef.current;
-    if (prev.length === result.length) {
-      let allMatch = true;
-      for (let i = 0; i < result.length; i++) {
-        const oldGroup = prev[i]!;
-        const newGroup = result[i]!;
-        if (
-          oldGroup.turnIndex === newGroup.turnIndex &&
-          oldGroup.steps.length === newGroup.steps.length &&
-          oldGroup.steps.every((s, j) => {
-            const next = newGroup.steps[j]!;
-            return (
-              s === next ||
-              (s.key === next.key &&
-                s.streamPackets.length === next.streamPackets.length &&
-                s.streamPackets.at(-1) === next.streamPackets.at(-1))
-            );
-          })
-        ) {
-          // Reuse old object reference for this group
-          result[i] = oldGroup;
-        } else {
-          allMatch = false;
-        }
-      }
-      if (allMatch) {
-        // Every group matched — return the exact same array reference
-        return prev;
+  // Stabilize: reuse previous TurnGroup objects when their content hasn't changed.
+  // This preserves referential equality for completed groups, preventing
+  // unnecessary re-renders in downstream components (e.g. SearchChipList).
+  // Packets are immutable stream objects, so a step whose last packet is the
+  // same object has the same content. A code mode call can get a new report
+  // with the same packet count, so the count alone does not tell.
+  const [previousPaced, setPreviousPaced] = useState<{
+    nodeId: string;
+    groups: TurnGroup[];
+  }>({ nodeId: nodeIdStr, groups: [] });
+  const prev = previousPaced.nodeId === nodeIdStr ? previousPaced.groups : [];
+  let pacedTurnGroups = result;
+  if (!shouldBypassPacing && prev.length === result.length) {
+    let allMatch = true;
+    for (let i = 0; i < result.length; i++) {
+      const oldGroup = prev[i]!;
+      const newGroup = result[i]!;
+      if (
+        oldGroup.turnIndex === newGroup.turnIndex &&
+        oldGroup.steps.length === newGroup.steps.length &&
+        oldGroup.steps.every((s, j) => {
+          const next = newGroup.steps[j]!;
+          return (
+            s === next ||
+            (s.key === next.key &&
+              s.streamPackets.length === next.streamPackets.length &&
+              s.streamPackets.at(-1) === next.streamPackets.at(-1))
+          );
+        })
+      ) {
+        // Reuse old object reference for this group
+        result[i] = oldGroup;
+      } else {
+        allMatch = false;
       }
     }
-
-    return result;
-  }, [
-    toolTurnGroups,
-    restoredGroups,
-    revealTrigger,
-    shouldBypassPacing,
-    hasNodeChanged,
-  ]);
-
-  useEffect(() => {
-    prevPacedRef.current = pacedTurnGroups;
-  }, [pacedTurnGroups]);
+    if (allMatch) {
+      // Every group matched — return the exact same array reference
+      pacedTurnGroups = prev;
+    }
+  }
+  if (
+    previousPaced.nodeId !== nodeIdStr ||
+    previousPaced.groups !== pacedTurnGroups
+  ) {
+    setPreviousPaced({ nodeId: nodeIdStr, groups: pacedTurnGroups });
+  }
 
   // Only return display groups when tool pacing is complete (or bypassing).
   // Also bypass when stop packet is already seen (e.g. history reload of stopped messages)
   // to avoid the display staying blank while waiting for pacing to complete.
-  const pacedDisplayGroups = useMemo(
-    () =>
-      shouldBypassPacing || state.toolPacingComplete || stopPacketSeen
-        ? displayGroups
-        : displayGroups.filter((group) =>
-            restoredGroups.has(getToolKey(group.turn_index, group.tab_index))
-          ),
-    [
-      state.toolPacingComplete,
-      restoredGroups,
-      displayGroups,
-      revealTrigger,
-      shouldBypassPacing,
-      stopPacketSeen,
-    ]
-  );
+  const pacedDisplayGroups =
+    shouldBypassPacing || state.toolPacingComplete || stopPacketSeen
+      ? displayGroups
+      : displayGroups.filter((group) =>
+          restoredGroups.has(getToolKey(group.turn_index, group.tab_index))
+        );
 
   // Paced signals for header state consistency
   // Only signal finalAnswerComing when tool pacing is complete (or bypassing)
-  const pacedFinalAnswerComing = useMemo(
-    () =>
-      (pacedDisplayGroups.length > 0 ||
-        shouldBypassPacing ||
-        state.toolPacingComplete) &&
-      finalAnswerComing,
-    [
-      state.toolPacingComplete,
-      pacedDisplayGroups,
-      finalAnswerComing,
-      revealTrigger,
-      shouldBypassPacing,
-    ]
-  );
+  const pacedFinalAnswerComing =
+    (pacedDisplayGroups.length > 0 ||
+      shouldBypassPacing ||
+      state.toolPacingComplete) &&
+    finalAnswerComing;
 
   return {
     pacedTurnGroups,

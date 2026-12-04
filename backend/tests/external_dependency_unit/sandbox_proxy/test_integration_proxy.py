@@ -471,7 +471,7 @@ def _task(db_session: Session, user: User, links: dict[int, Any]) -> ScheduledTa
         user_id=user.id,
         name="Report",
         prompt="Create a report",
-        cron_expression="0 9 * * *",
+        rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
         editor_mode="advanced",
     )
     db_session.add(task)

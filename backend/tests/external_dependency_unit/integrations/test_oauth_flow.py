@@ -89,8 +89,11 @@ def manual_token_post() -> Generator[MagicMock, None, None]:
             }
         )
     )
+    # Manual clients post through an SSRF-guarded session; presets use
+    # requests.post.
     with (
         patch.object(requests, "post", post),
+        patch.object(requests.Session, "post", post),
         patch("onyx.auth.oauth_token_manager.validate_oauth_endpoint_url"),
     ):
         yield post
@@ -229,6 +232,7 @@ def test_settings_change_during_the_token_exchange_is_refused(
 
     with (
         patch.object(requests, "post", post),
+        patch.object(requests.Session, "post", post),
         patch("onyx.auth.oauth_token_manager.validate_oauth_endpoint_url"),
         pytest.raises(OnyxError) as error,
     ):

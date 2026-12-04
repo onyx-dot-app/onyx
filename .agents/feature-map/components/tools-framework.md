@@ -208,18 +208,26 @@ max_output_tokens)`, and `write_stdin` with `timeout` or `yield_time_ms` and
 `max_output_tokens`), `tools/tool_implementations/subagents/shapes.py:AGENT_SHAPES` (`agent(description,
 prompt)` or `spawn_agent(task_name, message)`; `send_message` with `to` or
 `target`; only the OpenAI shape has `wait_agent`. The web timeline keeps its
-own copy of the spawn, `send_message` and `interrupt_agent` names and
-arguments in `web/src/lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`,
-which titles those calls with the agent's name and shows the text sent),
+own copy of the spawn, `send_message`, `interrupt_agent` and `wait_agent` names and
+arguments in `web/src/lib/timeline/chat/renderers/agent/agentTools.ts`;
+`web/src/lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx` titles those calls with the agent's name and
+shows the text sent; `list_agents` keeps the generic tool step),
 `tools/tool_implementations/skills/skill_tools.py:SKILL_READ_SHAPES` (`skill(skill)` or
 `skills_read(name)`), and `tools/tool_implementations/open_url/open_url_tool.py:OPEN_URL_SHAPES`
 (`web_fetch` or `open_url`, same arguments), and
-`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`. Tool rows,
+`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`, and
+`tools/tool_implementations/scheduled_tasks/shapes.py:SCHEDULE_SHAPES`
+(`CronCreate`, `CronList` and `CronDelete`, or `automations_create`,
+`automations_update`, `automations_peek` and `automations_run_now`; a family
+leaves out the operations that it has no tool for, and the web and mobile
+clients read the names from `SCHEDULE_TOOLS` in
+`web/lib/shared/src/utils/scheduledTasks.ts`;
+[[craft-scheduled-tasks]]). Tool rows,
 `in_code_tool_id`, persona assignments and approval action ids do not change
 with the family. Each module also derives the names across families
 (`SHELL_TOOL_NAMES`, `SPAWN_TOOL_NAMES`, `AGENT_START_TOOL_NAMES`,
 `WAIT_AGENT_TOOL_NAMES`, `SKILLS_READ_TOOL_NAMES`, `OPEN_URL_TOOL_NAMES`,
-`QUESTION_TOOL_NAMES`), which the name-keyed sites
+`QUESTION_TOOL_NAMES`, `SCHEDULE_TOOL_NAMES`), which the name-keyed sites
 use, because a chat's history holds calls of both families. A shape also
 names the arguments that other code reads by name, as fields: the shell
 card's `command_argument` and `workdir_argument`, and the spawn errors'
@@ -253,10 +261,8 @@ tool catalog rows. A direct read (`skills_read` or `skill`) or `load_skill`
 call renders as a skill step with the skill icon, titled "Read skill {name}"
 or "Loaded skill {name}", with no body
 (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`). A direct
-`skills_list` call renders as a generic tool card
-(`web/src/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer.tsx`),
-not the SKILL.md text. The card shows the arguments as fields, and hides a
-response whose fields all repeat a request field (same key and value). In code mode they are `IMMEDIATE`
+`skills_list` call renders through the same renderer as a skill step titled
+"Listed skills", with a list icon and no body. In code mode they are `IMMEDIATE`
 functions that return text (`tools.skills_list`, `tools.skills_read` or
 `tools.skill`), and the
 chat agent's skills catalog names them so. SKILL.md text that the program

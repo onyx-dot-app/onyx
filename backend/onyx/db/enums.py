@@ -576,6 +576,8 @@ class QuestionAnsweredVia(str, PyEnum):
 class ScheduledTaskStatus(str, PyEnum):
     ACTIVE = "ACTIVE"
     PAUSED = "PAUSED"
+    # The rule has no more fires (COUNT or UNTIL). The task keeps its runs.
+    COMPLETED = "COMPLETED"
 
 
 class ScheduledTaskRunStatus(str, PyEnum):
@@ -1213,6 +1215,8 @@ class UsageType(str, PyEnum):
     CHUNKS_INDEXED = "chunks_indexed"
     API_CALLS = "api_calls"
     NON_STREAMING_API_CALLS = "non_streaming_api_calls"
+    # Images the chat image tool generated for one user.
+    IMAGE_GENERATIONS = "image_generations"
 
 
 class WindowAnchor(str, PyEnum):

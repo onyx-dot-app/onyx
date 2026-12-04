@@ -83,7 +83,7 @@ async def test_refresh_oauth_token_success(
     mock_oauth_account.refresh_token = "old_refresh_token"
 
     # Patch at the module level where it's actually being used
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         # Configure the context manager
         client_instance = mock_client
         client_class_mock.return_value.__aenter__.return_value = client_instance
@@ -127,7 +127,7 @@ async def test_refresh_oauth_token_failure(
     mock_oauth_account.refresh_token = "old_refresh_token"
 
     # Patch at the module level where it's actually being used
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         # Configure the context manager
         client_class_mock.return_value.__aenter__.return_value = mock_client
 
@@ -517,7 +517,7 @@ async def test_resolve_token_endpoint_openid_via_discovery(
     mock_client = AsyncMock()
     mock_client.get.return_value = discovery_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         endpoint = await _resolve_token_endpoint("openid")
 
@@ -572,7 +572,7 @@ async def test_resolve_token_endpoint_openid_cache_ttl_expiry(
     mock_client = AsyncMock()
     mock_client.get.return_value = discovery_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         endpoint = await _resolve_token_endpoint("openid")
 
@@ -623,7 +623,7 @@ async def test_resolve_token_endpoint_openid_invalid_json(
     mock_client = AsyncMock()
     mock_client.get.return_value = discovery_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         endpoint = await _resolve_token_endpoint("openid")
 
@@ -674,7 +674,7 @@ async def test_resolve_token_endpoint_openid_concurrent_fetches_coalesce(
     mock_client = AsyncMock()
     mock_client.get.side_effect = slow_get
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
 
         first = _asyncio.create_task(_resolve_token_endpoint("openid"))
@@ -732,7 +732,7 @@ async def test_refresh_oauth_token_openid_provider(
     mock_client = AsyncMock()
     mock_client.post.return_value = token_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         result = await refresh_oauth_token(
             mock_user, mock_oauth_account, mock_db_session, mock_user_manager
@@ -967,7 +967,7 @@ def test_discovery_under_contention_works_on_each_new_event_loop(
         )
 
     monkeypatch.setattr(oauth_refresher, "_OIDC_TOKEN_ENDPOINT_CACHE", {})
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         for _ in range(2):
             assert asyncio.run(two_concurrent_discoveries()) == [

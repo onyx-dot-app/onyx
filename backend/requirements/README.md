@@ -33,7 +33,7 @@ backend/
 
 ### 1. Installing uv
 
-Install the version specified by `tool.uv.required-version` in the root `pyproject.toml`. See the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+Install a version that meets `tool.uv.required-version` in the root `pyproject.toml`. See the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
 
 ### 2. Adding/Updating Dependencies
 

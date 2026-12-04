@@ -289,12 +289,15 @@ export const SWR_KEYS = {
   agentIntegrationCatalog: "/api/integrations/agent-catalog",
   adminIntegrations: "/api/admin/integrations",
   adminIntegrationPresets: "/api/admin/integrations/presets",
+  adminRequestedIntegrations: "/api/admin/integrations/requested",
   adminIntegration: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}`,
   adminIntegrationActions: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/actions`,
   adminIntegrationInstallationPolicy: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/installation-policy`,
+  adminIntegrationServerUrls: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}/server-urls`,
   adminIntegrationGroupSettings: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/group-settings`,
   integrations: "/api/integrations",

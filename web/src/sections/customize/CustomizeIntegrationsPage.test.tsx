@@ -1,10 +1,11 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import CustomizeIntegrationsPage from "@/sections/customize/CustomizeIntegrationsPage";
+import messages from "@/i18n/messages/en.json";
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -12,167 +13,269 @@ jest.mock("next/navigation", () => ({
   ).nextNavigationMock,
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
+  useParams: () => ({}),
 }));
+let mockGlobalHolder = false;
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
-    isGlobalHolder: false,
+    isGlobalHolder: mockGlobalHolder,
     isScopedManager: false,
   }),
 }));
 
 const connected = { state: "connected", reason: null } as const;
 
+const ZENDESK_PRESET = {
+  id: "ZENDESK",
+  name: "Zendesk",
+  auth_methods: ["oauth2"],
+  required_org_credential_fields: [],
+  setup_steps: [],
+  setup_url: null,
+  callback_url: null,
+  scopes: [],
+};
+
+const integrations = [
+  makeMemberIntegration({
+    id: 1,
+    name: "Asana",
+    status: connected,
+    access: makeAccess({ state: "on" }),
+  }),
+  makeMemberIntegration({
+    id: 2,
+    name: "Box",
+    status: connected,
+    access: makeAccess({
+      state: "turn_on",
+      user_choice: null,
+      user_enabled: false,
+    }),
+  }),
+  makeMemberIntegration({ id: 3, name: "Canva" }),
+  makeMemberIntegration({
+    id: 4,
+    name: "Drive",
+    access: makeAccess({
+      state: "no_access",
+      user_enabled: false,
+      shared_with_everyone: false,
+    }),
+  }),
+];
+
+beforeEach(() => {
+  mockGlobalHolder = false;
+  window.history.replaceState(null, "", "/app/customize/integrations");
+});
 afterEach(() => jest.restoreAllMocks());
 
-test("each member row shows its state as Claude does", async () => {
-  window.history.replaceState(null, "", "/app/customize/integrations");
-  mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({
-        id: 1,
-        name: "Asana",
-        status: connected,
-        access: makeAccess({ state: "on" }),
-      }),
-      makeMemberIntegration({
-        id: 2,
-        name: "Box",
-        status: connected,
-        access: makeAccess({
-          state: "turn_on",
-          user_choice: null,
-          user_enabled: false,
-        }),
-      }),
-      makeMemberIntegration({ id: 3, name: "Canva" }),
-      makeMemberIntegration({
-        id: 4,
-        name: "Drive",
-        access: makeAccess({
-          state: "no_access",
-          user_enabled: false,
-          shared_with_everyone: false,
-        }),
-      }),
-      makeMemberIntegration({
-        id: 5,
-        name: "Excel",
-        status: connected,
-        access: makeAccess({ state: "turned_off" }),
-      }),
-    ],
-  });
+function showInstalled() {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/installed"
+  );
+}
+
+test("each installed card shows its kind", async () => {
+  showInstalled();
+  mockFetch({ "/api/integrations": integrations });
   render(<CustomizeIntegrationsPage />);
 
   expect(
-    await screen.findByRole("switch", { name: "Use Asana" })
-  ).toBeChecked();
-  expect(screen.getByRole("switch", { name: "Use Box" })).not.toBeChecked();
-  expect(screen.getByRole("button", { name: "Connect Canva" })).toBeVisible();
-  expect(
-    screen.getByText("No access: this integration is not shared with you.")
+    await screen.findByRole("button", { name: /^Installed \(\d+\)$/ })
   ).toBeVisible();
-  expect(screen.getByText("Turned off by an admin.")).toBeVisible();
+  const asana = await screen.findByRole("button", { name: "Open Asana" });
+  expect(within(asana).getByText("MCP")).toBeVisible();
+  // Every card here is installed, so the card does not say so.
   expect(
-    screen.queryByRole("switch", { name: "Use Drive" })
+    within(asana).queryByText("Installed for you")
   ).not.toBeInTheDocument();
+  // Integrations that are not installed are in the catalog, not here.
   expect(
-    screen.queryByRole("switch", { name: "Use Excel" })
+    screen.queryByRole("button", { name: "Open Box" })
   ).not.toBeInTheDocument();
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
-test("on a phone a turned off row shows its short state; no access keeps its reason", async () => {
-  const width = window.innerWidth;
-  window.innerWidth = 390;
-  try {
-    window.history.replaceState(null, "", "/app/customize/integrations");
-    mockFetch({
-      "/api/integrations": [
-        makeMemberIntegration({
-          id: 5,
-          name: "Excel",
-          status: connected,
-          access: makeAccess({ state: "turned_off" }),
-        }),
-        makeMemberIntegration({
-          id: 4,
-          name: "Drive",
-          access: makeAccess({
-            state: "no_access",
-            user_enabled: false,
-            shared_with_everyone: false,
-          }),
-        }),
-      ],
-    });
-    render(<CustomizeIntegrationsPage />);
-
-    const label = await screen.findByText("Turned off");
-    // A No access row opens no detail page, so a touch user reads it here.
-    expect(
-      screen.getByText("No access: this integration is not shared with you.")
-    ).toBeVisible();
-    expect(screen.queryByText("Turned off by an admin.")).toBeNull();
-    await setupUser().hover(label);
-    expect(
-      (await screen.findAllByText("Turned off by an admin.")).length
-    ).toBeGreaterThan(0);
-  } finally {
-    window.innerWidth = width;
-  }
-});
-
-test("no access rows go below every integration the user can use", async () => {
-  window.history.replaceState(null, "", "/app/customize/integrations");
-  const noAccess = makeAccess({
-    state: "no_access",
-    user_enabled: false,
-    shared_with_everyone: false,
-  });
-  mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({ id: 1, name: "Asana", access: noAccess }),
-      makeMemberIntegration({
-        id: 2,
-        name: "Zendesk",
-        status: connected,
-        access: makeAccess({ state: "on" }),
-      }),
-      makeMemberIntegration({ id: 3, name: "Box", access: noAccess }),
-    ],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  await screen.findByRole("switch", { name: "Use Zendesk" });
-  const names = ["Asana", "Box", "Zendesk"];
-  const order = screen
-    .getAllByRole("row")
-    .map((row) => names.find((name) => row.textContent?.includes(name)))
-    .filter((name) => name !== undefined);
-  expect(order).toEqual(["Zendesk", "Asana", "Box"]);
-});
-
-test("the filter button shows MCP servers or apps only", async () => {
-  window.history.replaceState(null, "", "/app/customize/integrations");
-  mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({ id: 1, name: "Linear", kind: "mcp" }),
-      makeMemberIntegration({ id: 2, name: "GitHub", kind: "api" }),
-    ],
-  });
+test("the page is the catalog, with no Installed pill", async () => {
+  mockFetch({ "/api/integrations": integrations });
   const user = setupUser();
   render(<CustomizeIntegrationsPage />);
-  await screen.findByText("Linear");
 
-  await user.click(screen.getByRole("button", { name: "Integration type" }));
-  await user.click(screen.getByRole("option", { name: "Apps" }));
-  expect(screen.queryByText("Linear")).not.toBeInTheDocument();
-  expect(screen.getByText("GitHub")).toBeInTheDocument();
+  for (const name of ["Box", "Canva"]) {
+    const tile = await screen.findByRole("button", { name: `Open ${name}` });
+    expect(within(tile).getByText("MCP")).toBeVisible();
+    expect(
+      within(tile).getByRole("button", { name: `Add ${name}` })
+    ).toBeVisible();
+  }
+  expect(screen.queryByText("Asana")).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /More actions for/ })
+  ).not.toBeInTheDocument();
+  // All, then the one source as a pill and as the section heading.
+  expect(screen.getByRole("button", { name: "All" })).toBeVisible();
+  expect(screen.getAllByText("Shared with you")).toHaveLength(2);
+
+  // The Installed view opens from View all in the sidebar, not a pill.
+  expect(
+    screen.queryByRole("button", { name: /^Installed \(/ })
+  ).not.toBeInTheDocument();
+});
+
+test("+ on an integration that needs no sign-in installs it in one click", async () => {
+  const fetchMock = mockFetch({
+    "/api/integrations": integrations,
+    "PUT /api/integrations/2/enabled": integrations[1],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await setupUser().click(
+    await screen.findByRole("button", { name: "Add Box" })
+  );
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/integrations/2/enabled",
+    expect.objectContaining({ method: "PUT" })
+  );
+  expect(window.location.pathname).toBe("/app/customize/integrations");
+});
+
+test("an integration the user cannot use is not shown", async () => {
+  mockFetch({ "/api/integrations": integrations });
+  render(<CustomizeIntegrationsPage />);
+  await screen.findByRole("button", { name: "Open Box" });
+
+  expect(screen.queryByText("Drive")).not.toBeInTheDocument();
+});
+
+test("a catalog that fails to load says so, not that nothing exists", async () => {
+  mockGlobalHolder = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/presets": () => {
+      throw new Error("boom");
+    },
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(
+    await screen.findByText(messages.customize.integrations.loadFailed)
+  ).toBeVisible();
+});
+
+test("a link to a preset that is already added says it is not available", async () => {
+  mockGlobalHolder = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?preset=ZENDESK"
+  );
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/admin/integrations": [
+      { id: 9, name: "Zendesk", preset_id: "ZENDESK" },
+    ],
+    "/api/admin/integrations/presets": [ZENDESK_PRESET],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(
+    await screen.findByText(messages.customize.integrationPage.loadFailed)
+  ).toBeVisible();
+});
+
+test("a manager sees the catalog and a link to the admin page", async () => {
+  mockGlobalHolder = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/presets": [ZENDESK_PRESET],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  // The tile and its + button both add the preset.
+  expect(
+    await screen.findAllByRole("button", { name: "Add Zendesk" })
+  ).toHaveLength(2);
+  expect(
+    screen.queryByRole("button", { name: "Add Sentry" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("link", {
+      name: "Manage integrations for your organization",
+    })
+  ).toHaveAttribute("href", "/admin/integrations");
+});
+
+test("a member without manage:actions sees no catalog", async () => {
+  mockFetch({ "/api/integrations": integrations });
+  render(<CustomizeIntegrationsPage />);
+  await screen.findByRole("button", { name: "Open Box" });
+
+  expect(
+    screen.queryByRole("button", { name: "Add Zendesk" })
+  ).not.toBeInTheDocument();
+});
+
+test("Required integrations come first", async () => {
+  showInstalled();
+  mockFetch({
+    "/api/integrations": [
+      ...integrations,
+      makeMemberIntegration({
+        id: 5,
+        name: "Zendesk",
+        status: connected,
+        access: makeAccess({ state: "on", installation_policy: "REQUIRED" }),
+      }),
+    ],
+  });
+  render(<CustomizeIntegrationsPage />);
+  await screen.findByText("Zendesk");
+
+  const order = screen
+    .getAllByRole("button", { name: /^Open / })
+    .map((row) => row.getAttribute("aria-label"));
+  expect(order).toEqual(["Open Zendesk", "Open Asana"]);
+});
+
+test("an integration waiting for an admin's setup is not shown", async () => {
+  mockFetch({
+    "/api/integrations": [
+      ...integrations,
+      makeMemberIntegration({
+        id: 6,
+        name: "Vault Mirror",
+        auth_mode: "shared",
+        auth_method: "api_key",
+        status: { state: "not_set_up", reason: null },
+        access: makeAccess({ state: "turn_on", user_enabled: false }),
+      }),
+    ],
+  });
+  render(<CustomizeIntegrationsPage />);
+  await screen.findByRole("button", { name: "Open Box" });
+
+  expect(screen.queryByText("Vault Mirror")).not.toBeInTheDocument();
+});
+
+test("a search with no match says so and can be cleared", async () => {
+  mockFetch({ "/api/integrations": integrations });
+  const user = setupUser();
+  render(<CustomizeIntegrationsPage />);
+  await screen.findByRole("button", { name: "Open Box" });
+
+  await user.type(screen.getByRole("searchbox"), "zzzz");
+  expect(screen.getByText("No matching integrations")).toBeVisible();
 
   await user.click(
-    screen.getByRole("button", { name: "Integration type: Apps" })
+    screen.getByRole("button", { name: "Show all integrations" })
   );
-  await user.click(screen.getByRole("option", { name: "MCP servers" }));
-  expect(screen.getByText("Linear")).toBeInTheDocument();
-  expect(screen.queryByText("GitHub")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Open Box" })).toBeVisible();
 });

@@ -45,6 +45,7 @@ export default function SearchCard({
     onDocumentClick({
       document_id: document.document_id,
       semantic_identifier: document.semantic_identifier,
+      file_id: document.file_id,
     });
   }
 

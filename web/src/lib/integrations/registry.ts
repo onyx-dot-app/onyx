@@ -50,6 +50,20 @@ export function getAppTypeLogo(
   return _BUILT_IN_LOGOS[app_type] ?? SvgPlug;
 }
 
+/** The logo of an integration made from a preset, or null for a custom one,
+ * which has no logo of its own. */
+export function integrationLogo(
+  presetId: string | null
+): IconFunctionComponent | null {
+  const type = appType(presetId);
+  return type === "CUSTOM" ? null : getAppTypeLogo(type);
+}
+
+/** Whether a qualified chat tool name is an MCP server's tool. */
+export function isMcpToolName(toolName: string): boolean {
+  return toolName.startsWith("mcp__");
+}
+
 // Keep in sync with backend Pydantic models in
 // `backend/onyx/external_apps/models.py`.
 

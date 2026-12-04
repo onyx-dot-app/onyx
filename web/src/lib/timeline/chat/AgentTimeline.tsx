@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Presence } from "@opal/components";
 import { SvgListTree } from "@opal/icons";
 import { Section } from "@opal/layouts";
@@ -20,15 +21,20 @@ import {
   TurnGroup,
   TransformedStep,
   groupSpawnSteps,
-  toChatTimelineEntry,
+  runStatus,
 } from "@/lib/timeline/chat/transformers";
 import { useTimelineHeader } from "@/lib/timeline/chat/hooks/useTimelineHeader";
 import { useTimelineStepState } from "@/lib/timeline/chat/hooks/useTimelineStepState";
 import { useStreamingStartTime } from "@/app/app/stores/useChatSessionStore";
 import { RunCard } from "@/lib/timeline/components/RunCard";
 import {
+  type RunStepKind,
+  runStepKind,
+} from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
+import {
   findRunStepRow,
   RunStepOpenContext,
+  type RunStepOpenState,
   useRunStepOpenState,
 } from "@/lib/timeline/components/RunStep";
 import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot";
@@ -73,6 +79,9 @@ export interface AgentTimelineProps {
   /** The run is the response's first, so the response's start and duration
    * time it. A later run times itself while it works here. */
   isFirstRun?: boolean;
+  /** The open steps of every run of the response, so a step stays open when
+   * it moves to another run. A run alone keeps its own. */
+  stepOpenState?: RunStepOpenState;
 }
 
 /**
@@ -94,7 +103,8 @@ function areAgentTimelinePropsEqual(
     prev.toolProcessingDuration === next.toolProcessingDuration &&
     prev.codeModeWorking === next.codeModeWorking &&
     prev.awaitingUser === next.awaitingUser &&
-    prev.isFirstRun === next.isFirstRun
+    prev.isFirstRun === next.isFirstRun &&
+    prev.stepOpenState === next.stepOpenState
   );
 }
 
@@ -102,20 +112,6 @@ interface ChatRunStep {
   id: string;
   status: TimelineEntryStatus;
   step: TransformedStep;
-}
-
-/**
- * A step's status for the run card. A step that never closed counts as done
- * once the stream ends, or as stopped when the user stopped it.
- */
-function runStatus(
-  step: TransformedStep,
-  stopPacketSeen: boolean,
-  userStopped: boolean
-): TimelineEntryStatus {
-  const status = toChatTimelineEntry(step).status;
-  if (status !== "streaming" || !stopPacketSeen) return status;
-  return userStopped ? "stopped" : "done";
 }
 
 /** A memory step's tag, from the step's own packets. */
@@ -145,6 +141,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   codeModeWorking = false,
   awaitingUser = null,
   isFirstRun = true,
+  stepOpenState: sharedOpenState,
 }: AgentTimelineProps) {
   const { headerText, userStopped } = useTimelineHeader(
     turnGroups,
@@ -156,35 +153,58 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     useTimelineStepState(turnGroups);
   const streamingStartTime = useStreamingStartTime();
 
-  const steps = useMemo<ChatRunStep[]>(
-    () =>
-      groupSpawnSteps(turnGroups.flatMap((group) => group.steps)).map(
-        (step) => ({
-          id: step.key,
-          status: runStatus(step, stopPacketSeen, userStopped),
-          step,
-        })
-      ),
-    [turnGroups, stopPacketSeen, userStopped]
-  );
-  // The run works until the stream ends or text follows it; a wait for an
+  const steps: ChatRunStep[] = groupSpawnSteps(
+    turnGroups.flatMap((group) => group.steps)
+  ).map((step) => ({
+    id: step.key,
+    status: runStatus(step.packets, stopPacketSeen, userStopped),
+    step,
+  }));
+  // The run works until the stream ends or text follows it. A wait for an
   // approval or an answer keeps it working after text.
   const isActive =
     !stopPacketSeen && (!hasDisplayContent || awaitingUser !== null);
+  // A finished run says what it did by kind, in the order it first did each:
+  // "Searched the web, ran 2 commands".
+  const tSummary = useTranslations("chat.messages.timeline.runSummary");
+  const format = useFormatter();
+  const locale = useLocale();
+  const doneText = useMemo(() => {
+    if (isActive) return undefined;
+    const counts = new Map<RunStepKind, number>();
+    for (const { step, status } of steps) {
+      // A failed step did not do what its kind says.
+      if (status === "error") continue;
+      const kind = runStepKind(step.packets);
+      if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+    if (counts.size === 0) return undefined;
+    const summary = format.list(
+      Array.from(counts, ([kind, count]) => tSummary(kind, { count })),
+      { type: "unit", style: "short" }
+    );
+    const [first = "", ...rest] = summary;
+    return first.toLocaleUpperCase(locale) + rest.join("");
+  }, [isActive, steps, tSummary, format, locale]);
   // A later run starts when its first step arrives here, which can be well
   // before its run card mounts.
   const [runStartedAt, setRunStartedAt] = useState<number | undefined>(() =>
     isActive && steps.length > 0 ? Date.now() : undefined
   );
-  if (runStartedAt === undefined && isActive && steps.length > 0) {
-    setRunStartedAt(Date.now());
-  }
+  const hasSteps = steps.length > 0;
+  useLayoutEffect(() => {
+    if (runStartedAt === undefined && isActive && hasSteps) {
+      setRunStartedAt(Date.now());
+    }
+  }, [runStartedAt, isActive, hasSteps]);
   // When the run stopped working here, for a run card that first mounts
   // after that and so never timed the run itself.
   const [runEndedAt, setRunEndedAt] = useState<number | undefined>();
-  if (runStartedAt !== undefined && !isActive && runEndedAt === undefined) {
-    setRunEndedAt(Date.now());
-  }
+  useLayoutEffect(() => {
+    if (runStartedAt !== undefined && !isActive && runEndedAt === undefined) {
+      setRunEndedAt(Date.now());
+    }
+  }, [runStartedAt, isActive, runEndedAt]);
   if (isActive && runEndedAt !== undefined) setRunEndedAt(undefined);
   const localDurationSeconds =
     runStartedAt !== undefined && runEndedAt !== undefined
@@ -204,13 +224,17 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   const [cardHandedOver, setCardHandedOver] = useState(false);
   // One set for the step cards and the run card, so an open step stays open
   // across the handover.
-  const stepOpenState = useRunStepOpenState();
+  const ownOpenState = useRunStepOpenState();
+  const stepOpenState = sharedOpenState ?? ownOpenState;
   // A step was open at the handover: the run card takes over at once and
   // open, so the step the user reads does not vanish.
   const [handedOverOpen, setHandedOverOpen] = useState(false);
   if (hoisted && layout === "collapsed") setLayout("hoisted");
   if (!hoisted && layout === "hoisted") {
-    const keepOpen = stepOpenState.openIds.size > 0;
+    // An open id is its step's id and the index of the step's row.
+    const keepOpen = Array.from(stepOpenState.openIds).some((openId) =>
+      steps.some((step) => openId.startsWith(`${step.id}:`))
+    );
     setLayout(keepOpen || prefersReducedMotion() ? "collapsed" : "handover");
     setCardHandedOver(true);
     setHandedOverOpen(keepOpen);
@@ -338,6 +362,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
             <RunCard
               steps={steps}
               workingText={headerText}
+              doneText={doneText}
               icon={SvgListTree}
               appear={!cardHandedOver}
               startFolded={cardHandedOver && !handedOverOpen}

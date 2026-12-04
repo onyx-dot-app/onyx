@@ -1,14 +1,13 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
-import type {
-  EditorMode,
-  UnviewedTaskCountResponse,
-} from "@/lib/scheduledTasks/taskTypes";
-import { decodeUtcCronToLocalPayload } from "@/lib/scheduledTasks/schedule";
+import { subscribeToNothing } from "@/lib/app/hooks";
+import type { UnviewedTaskCountResponse } from "@/lib/scheduledTasks/taskTypes";
 import type {
   ScheduledRunContext,
+  ScheduledTaskListItem,
   ScheduledTaskListResponse,
 } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -90,13 +89,22 @@ const TIME_RE = /^(\d{1,2}):(\d{2})$/;
 // 2024-01-07 is a Sunday, so day `d` of this week is weekday `d` in cron.
 const SUNDAY = { year: 2024, month: 0, day: 7 };
 
+/** The browser's IANA time zone; UTC while rendering on the server, so the
+ * markup of the server and the first client render are the same. */
+export function useBrowserTimeZone(): string {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    () => "UTC"
+  );
+}
+
 /** Formats task schedules and run times in the user's locale and time zone. */
 export function useScheduledTaskFormat() {
   const t = useTranslations("scheduledTasks.schedule");
   const format = useFormatter();
-  // Schedules decode to browser-local times; next-intl formats in the
-  // server's zone unless told otherwise.
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // next-intl formats in the server's zone unless told otherwise.
+  const timeZone = useBrowserTimeZone();
 
   function timeOfDay(value: string | null | undefined): string {
     const match = value ? TIME_RE.exec(value) : null;
@@ -108,14 +116,16 @@ export function useScheduledTaskFormat() {
   }
 
   return {
-    /** The schedule in local time. A stored UTC time of day moves with
-     * daylight saving, so it is read at the date of `nextRunAt`. */
-    schedule(mode: EditorMode, cron: string, nextRunAt: string | null): string {
-      const { mode: shown, payload } = decodeUtcCronToLocalPayload(
-        mode,
-        cron,
-        nextRunAt ? new Date(nextRunAt) : new Date()
-      );
+    /** The schedule in words. Times are local times of the task time zone.
+     * A rule that the editor cannot show uses the server's description. */
+    schedule(
+      task: Pick<
+        ScheduledTaskListItem,
+        "editor_state" | "human_readable_schedule"
+      >
+    ): string {
+      if (!task.editor_state) return task.human_readable_schedule;
+      const { mode: shown, payload } = task.editor_state;
       if ("cron" in payload) return t("cron", { cron: payload.cron });
       if ("unit" in payload && shown === "interval") {
         if (payload.unit === "days")
@@ -127,7 +137,7 @@ export function useScheduledTaskFormat() {
           ? t("everyMinutes", { count: payload.every })
           : t("everyHours", { count: payload.every });
       }
-      if (!("weekdays" in payload)) return cron;
+      if (!("weekdays" in payload)) return task.human_readable_schedule;
       const time = timeOfDay(payload.time_of_day);
       const days = Array.from(new Set(payload.weekdays)).sort((a, b) => a - b);
       if (days.length === 0 || days.length === 7) return t("daily", { time });
@@ -143,11 +153,13 @@ export function useScheduledTaskFormat() {
         ),
       });
     },
-    absolute(iso: string): string {
+    /** A time in the viewer's zone. A time of a task's schedule passes the
+     * task's zone, the zone that the schedule names. */
+    absolute(iso: string, zone: string = timeZone): string {
       return format.dateTime(new Date(iso), {
         dateStyle: "medium",
         timeStyle: "short",
-        timeZone,
+        timeZone: zone,
       });
     },
     relative(iso: string): string {

@@ -174,8 +174,10 @@ started the agent, with `agent_name` set
 and on replay (`db/chat_response.py`), so the card reads "{action} in {app}".
 A shared view clears it (`backend/onyx/server/query_and_chat/chat_backend.py:get_chat_session`): the viewer may
 not have access to the integration.
-`can_approve_for_chat` is false for an action that asks each time, the
-other-request action of an app (`integrations/policy.py:always_asks`): the
+`can_approve_for_chat` is false for an action that asks each time
+(`integrations/policy.py:always_asks`): the other-request action of an app,
+a new scheduled task of an agent (`onyx:scheduled_tasks.create`), and an
+agent's update that turns a paused task on (`onyx:scheduled_tasks.resume`): the
 card offers no approval for the chat, no saved grant skips its card, and the
 decision route saves such an approval as a single one. An exec_command or
 write_stdin call also sends both packets, from its progress, for an app
@@ -321,7 +323,13 @@ on the generic card. When its arguments are not valid, for
 example cut off or of a wrong type, the start packet has empty values (a file
 tool's patch is empty, with no file header), so the end packet never lands on a
 generic card (`ToolRenderer.start`). A failed call ends with that end packet's
-`error`. An `edit` or `write` call also
+`error`. A failed `postgres_query` call (an error result with no details, and
+not a denied approval) sends `postgres_tool_documents` with no documents and
+`error` set, live and on replay (`ToolRenderer._result_packets`): the result
+text for the tool's own rejection, or an empty string for any other failure,
+whose text is a raw exception (`tools/interface.py:UNEXPECTED_FAILURE_PREFIX`).
+The web step then reads as failed, with the text as its body when there is one (`web/src/lib/timeline/chat/transformers.ts:isFailurePacket`); a client that does not
+know the field shows a query with no rows. An `edit` or `write` call also
 renders as a patch card: `chat/renderer.py` builds `apply_patch_start.patch`
 from its arguments (`patch.display_patch`: an update of the old lines to the
 new ones, or an added file), live and on replay, and its `apply_patch_end`

@@ -6,7 +6,10 @@ from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
-from onyx.connectors.cross_connector_utils.rate_limit_wrapper import rl_requests
+from onyx.connectors.cross_connector_utils.rate_limit_wrapper import (
+    wrap_request_to_handle_ratelimiting,
+)
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
@@ -35,7 +38,7 @@ def _error_code_for_status(status_code: int) -> OnyxErrorCode:
     mapped to specific error codes; all other codes (unrecognised 4xx
     and 5xx) map to BAD_GATEWAY as unexpected upstream errors.
 
-    Note: 429 is intentionally omitted — the rl_requests wrapper
+    Note: 429 is intentionally omitted — the rate limit wrapper
     handles rate limits transparently at the HTTP layer, so 429
     responses never reach this function.
     """
@@ -76,6 +79,7 @@ class CanvasApiClient:
         self._expected_port: int = (
             parsed_base.port if parsed_base.port is not None else 443
         )
+        self._session = connector_http_session()
 
     def get(
         self,
@@ -100,7 +104,7 @@ class CanvasApiClient:
 
         request_params = params if not full_url else None
         for redirect_count in range(6):
-            response = rl_requests.get(
+            response = wrap_request_to_handle_ratelimiting(self._session.get)(
                 url,
                 headers=headers,
                 params=request_params,
@@ -117,52 +121,22 @@ class CanvasApiClient:
             self._validate_same_host(url)
             request_params = None
 
+        if response.status_code >= 400:
+            logger.warning(
+                "Canvas answered %d: %s", response.status_code, response.text[:500]
+            )
+            raise OnyxError(
+                _error_code_for_status(response.status_code),
+                detail=f"Canvas answered HTTP {response.status_code}",
+                status_code_override=response.status_code,
+            )
+
         try:
             response_json = response.json()
         except ValueError as e:
-            if response.status_code < 300:
-                raise OnyxError(
-                    OnyxErrorCode.BAD_GATEWAY,
-                    detail=f"Invalid JSON in Canvas response: {e}",
-                )
-            logger.warning(
-                "Failed to parse JSON from Canvas error response (status=%d): %s",
-                response.status_code,
-                e,
-            )
-            response_json = {}
-
-        if response.status_code >= 400:
-            # Try to extract the most specific error message from the
-            # Canvas response body.  Canvas uses three different shapes
-            # depending on the endpoint and error type:
-            default_error: str = response.reason or f"HTTP {response.status_code}"
-            error = default_error
-            if isinstance(response_json, dict):
-                # Shape 1: {"error": {"message": "Not authorized"}}
-                error_field = response_json.get("error")
-                if isinstance(error_field, dict):
-                    response_error = error_field.get("message", "")
-                    if response_error:
-                        error = response_error
-                # Shape 2: {"error": "Invalid access token"}
-                elif isinstance(error_field, str):
-                    error = error_field
-                # Shape 3: {"errors": [{"message": "..."}]}
-                # Used for validation errors.  Only use as fallback if
-                # we didn't already find a more specific message above.
-                if error == default_error:
-                    errors_list = response_json.get("errors")
-                    if isinstance(errors_list, list) and errors_list:
-                        first_error = errors_list[0]
-                        if isinstance(first_error, dict):
-                            msg = first_error.get("message", "")
-                            if msg:
-                                error = msg
             raise OnyxError(
-                _error_code_for_status(response.status_code),
-                detail=error,
-                status_code_override=response.status_code,
+                OnyxErrorCode.BAD_GATEWAY,
+                detail=f"Invalid JSON in Canvas response: {e}",
             )
 
         next_url = self._parse_next_link(response.headers.get("Link", ""))

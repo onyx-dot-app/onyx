@@ -21,6 +21,7 @@ on:
       - "tools/ods/**"
       - "tools/ods-audit/**"
       - ".github/scripts/*browser*"
+      - ".github/scripts/*playwright*"
       - ".github/scripts/base-image-ref.sh"
       - ".github/scripts/chrome-stable-version.sh"
       - ".github/scripts/test_base_image_ref.py"
@@ -163,6 +164,7 @@ jobs:
         run: |
           python3 -m unittest discover -s .github/scripts -p test_base_image_ref.py -v
           python3 -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
+          python3 -m unittest discover -s .github/scripts -p test_backend_playwright_update.py -v
           python3 -m unittest discover -s .github/scripts -p test_supported_release_branches.py -v
 
       - name: Build browser OS stage

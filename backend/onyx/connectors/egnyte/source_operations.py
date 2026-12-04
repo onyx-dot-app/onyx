@@ -37,6 +37,7 @@ from onyx.connectors.exceptions import (
     UnreachableValidationError,
 )
 from onyx.connectors.models import ConnectorMissingCredentialError
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -129,7 +130,7 @@ class EgnyteSourceOperations(SourceOperations):
         validate_domain(domain)
         with _LOCK:
             if self._session_cache is None:
-                session = requests.Session()
+                session = connector_http_session()
                 session.headers.update({"Authorization": f"Bearer {token}"})
                 self._session_cache = (session, _api_root(domain))
         return self._session_cache
@@ -197,8 +198,11 @@ class EgnyteSourceOperations(SourceOperations):
                     "Egnyte rejected the access token. Reconnect the Egnyte account."
                 )
             if response.status_code == 403:
+                logger.warning(
+                    "Egnyte answered 403 to GET %s: %s", path, response.text[:500]
+                )
                 raise InsufficientPermissionsError(
-                    f"The Egnyte token cannot read {path}: {response.text[:500]}"
+                    f"The Egnyte token cannot read {path}."
                 )
             if not response.ok or response.is_redirect:
                 raise EgnyteApiError(

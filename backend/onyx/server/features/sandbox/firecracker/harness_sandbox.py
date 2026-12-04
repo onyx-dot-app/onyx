@@ -17,7 +17,7 @@ import asyncio
 import random
 import time
 from collections import deque
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from uuid import UUID
 
 import grpc
@@ -66,12 +66,15 @@ from onyx.microvm.placement import find_vm, forget_placement, sandbox_placement_
 from onyx.microvm.registry import (
     clear_sandbox_daemon_key,
     clear_sandbox_reservation,
+    get_live_node,
     get_registered_node,
     get_sandbox_daemon_key,
     get_sandbox_placement,
+    get_sandbox_reservation,
     is_node_draining,
     touch_sandbox_placement,
 )
+from onyx.server.features.sandbox import fair_use
 from onyx.server.features.sandbox.daemon_harness import (
     DaemonHarnessSandbox,
     RunningInstance,
@@ -223,6 +226,43 @@ class FirecrackerHarnessSandbox(
             attempt=1,
             template=self._template,
         )
+
+        # A placement on a live node runs (or restarts) the counted VM;
+        # anything else starts a new one, which the fair-use limits check.
+        admission: AbstractContextManager[None] = nullcontext()
+        if fair_use.SANDBOX_FAIR_USE_LIMITS_ENABLED and not self._placed_on_live_node(
+            shared_cache, tenant_cache, sandbox.sandbox_id
+        ):
+            admission = fair_use.sandbox_start_admission(
+                sandbox.tenant_id,
+                sandbox.sandbox_id,
+                # A kept reservation: a Create whose outcome is unknown.
+                start_may_run=lambda: (
+                    get_sandbox_reservation(tenant_cache, sandbox.sandbox_id)
+                    is not None
+                ),
+            )
+        with admission:
+            return self._wake(shared_cache, tenant_cache, sandbox, request)
+
+    @staticmethod
+    def _placed_on_live_node(
+        shared_cache: CacheBackend, tenant_cache: CacheBackend, sandbox_id: UUID
+    ) -> bool:
+        placement = get_sandbox_placement(tenant_cache, sandbox_id)
+        return (
+            placement is not None
+            and get_live_node(shared_cache, placement.node_id, int(time.time()))
+            is not None
+        )
+
+    def _wake(
+        self,
+        shared_cache: CacheBackend,
+        tenant_cache: CacheBackend,
+        sandbox: HarnessSandboxKey,
+        request: VmRequest,
+    ) -> PlacedVm:
         give_up_at = time.monotonic() + WAKE_RETRY_SECONDS
         delay = 0.25
         pause = 0.0
