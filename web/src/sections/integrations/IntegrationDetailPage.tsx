@@ -7,10 +7,12 @@ import { SvgPlug, SvgShare } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { integrationHref } from "@/lib/customize/paths";
+import type { AdminIntegrationDetail } from "@/lib/integrations/types";
 import { isNotFoundError } from "@/lib/fetcher";
 import {
   useAdminIntegration,
   useAdminIntegrationActions,
+  useMemberIntegrations,
 } from "@/lib/integrations/hooks";
 import {
   integrationDetailHref,
@@ -49,8 +51,6 @@ export default function IntegrationDetailPage({
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const [sharing, setSharing] = useState(false);
   const isMcp = data?.config.shape === "mcp_server";
-  // The Actions tab loads the same list.
-  const { data: actions } = useAdminIntegrationActions(integrationId);
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -98,30 +98,9 @@ export default function IntegrationDetailPage({
                 value: "capabilities" as const,
                 label: t("tabs.capabilities"),
                 content: (
-                  <McpCapabilities
-                    integrationId={data.id}
-                    serverName={data.name}
-                    scope="admin"
-                    toolCount={actions?.actions.length ?? null}
-                    connectAction={
-                      // On a server where each user signs in, the manager
-                      // connects their own account on the integration page.
-                      data.auth_mode === "individual" ? (
-                        <Button
-                          prominence="secondary"
-                          {...navigation.linkTo(integrationHref(data.id))}
-                        >
-                          {t("actions.connectFirst.openIntegration")}
-                        </Button>
-                      ) : (
-                        <Button
-                          prominence="secondary"
-                          onClick={() => selectTab("configuration")}
-                        >
-                          {t("capabilitiesConnect")}
-                        </Button>
-                      )
-                    }
+                  <CapabilitiesTab
+                    integration={data}
+                    onOpenConfiguration={() => selectTab("configuration")}
                   />
                 ),
               },
@@ -195,5 +174,74 @@ export default function IntegrationDetailPage({
         />
       )}
     </CustomizePanel>
+  );
+}
+
+// The member states in which the integration page offers the user a sign-in.
+const CAN_CONNECT_STATES: ReadonlySet<string> = new Set([
+  "turn_on",
+  "sign_in",
+  "on",
+]);
+
+interface CapabilitiesTabProps {
+  integration: AdminIntegrationDetail;
+  onOpenConfiguration: () => void;
+}
+
+/** The Capabilities tab, with the way to connect that fits the viewer. */
+function CapabilitiesTab({
+  integration,
+  onOpenConfiguration,
+}: CapabilitiesTabProps) {
+  const t = useTranslations("admin.integrations.detail");
+  const tCapabilities = useTranslations("integrations.capabilities");
+  const navigation = useNavigation();
+  // The Actions tab loads the same list.
+  const { data: actions } = useAdminIntegrationActions(integration.id);
+  const individual = integration.auth_mode === "individual";
+  // On a server where each user signs in, the viewer connects their own
+  // account on the member page, which only some viewers can use.
+  const { data: memberIntegrations } = useMemberIntegrations(individual);
+  const member = memberIntegrations?.find((item) => item.id === integration.id);
+  const memberState = member?.access.state;
+  const canConnect =
+    memberState !== undefined && CAN_CONNECT_STATES.has(memberState);
+
+  let connectAction: React.ReactNode = (
+    <Button prominence="secondary" onClick={onOpenConfiguration}>
+      {t("capabilitiesConnect")}
+    </Button>
+  );
+  let connectDescription: string | undefined;
+  if (individual) {
+    connectAction = canConnect ? (
+      <Button
+        prominence="secondary"
+        {...navigation.linkTo(integrationHref(integration.id))}
+      >
+        {t("actions.connectFirst.openIntegration")}
+      </Button>
+    ) : undefined;
+    connectDescription = canConnect
+      ? undefined
+      : memberState === "turned_off"
+        ? tCapabilities("states.connect.turnedOff", {
+            server: integration.name,
+          })
+        : tCapabilities("states.connect.noAccess", {
+            server: integration.name,
+          });
+  }
+
+  return (
+    <McpCapabilities
+      integrationId={integration.id}
+      serverName={integration.name}
+      scope="admin"
+      toolCount={actions?.actions.length ?? null}
+      connectAction={connectAction}
+      connectDescription={connectDescription}
+    />
   );
 }

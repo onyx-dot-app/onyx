@@ -24,6 +24,8 @@ interface McpCapabilitiesProps {
   toolCount: number | null;
   /** Shown when the server cannot be read without a connection. */
   connectAction?: React.ReactNode;
+  /** Why the viewer cannot connect here, when no connect action fits. */
+  connectDescription?: string;
 }
 
 /**
@@ -52,6 +54,7 @@ function CapabilitiesBody({
   scope,
   toolCount,
   connectAction,
+  connectDescription,
 }: McpCapabilitiesProps) {
   const t = useTranslations("integrations.capabilities");
   const { data, error, isLoading, isValidating, mutate } = useMcpCapabilities(
@@ -76,7 +79,9 @@ function CapabilitiesBody({
         // The connect action says where to connect; the server's own hint
         // can name another page.
         description={
-          needsConnection ? undefined : (fetchErrorDetail(error) ?? undefined)
+          needsConnection
+            ? connectDescription
+            : (fetchErrorDetail(error) ?? undefined)
         }
         rightChildren={
           needsConnection ? (

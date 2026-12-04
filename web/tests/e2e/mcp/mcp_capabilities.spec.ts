@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { loginAs, loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import {
@@ -7,6 +7,7 @@ import {
 } from "@tests/e2e/utils/mcpServer";
 import { AdminIntegrationDetailPage } from "@tests/e2e/pages/AdminIntegrationDetailPage";
 import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
+import type { McpCapabilitiesPanel } from "@tests/e2e/pages/McpCapabilitiesPanel";
 
 const API_KEY = process.env.MCP_API_KEY || "test-api-key-12345";
 // A query string keeps this spec's server apart from the specs that clean up
@@ -89,30 +90,20 @@ test.describe("MCP server capabilities on the integration page", () => {
     await serverProcess?.stop();
   });
 
-  async function expectServerContent(region: Locator): Promise<void> {
-    await expect(region.getByText("1 resource", { exact: true })).toBeVisible();
-    await expect(
-      region.getByText("1 resource template", { exact: true })
-    ).toBeVisible();
-    await expect(region.getByText("1 prompt", { exact: true })).toBeVisible();
-    await expect(region.getByText(/^MCP \d{4}-\d{2}-\d{2}$/)).toBeVisible();
-    await expect(
-      region.getByText("Release Notes", { exact: true })
-    ).toBeVisible();
-    await expect(
-      region.getByText("notes://release-notes", { exact: true })
-    ).toBeVisible();
-    await expect(
-      region.getByText("tickets://{ticket_id}", { exact: true })
-    ).toBeVisible();
-    await expect(
-      region.getByText("Summarize Ticket", { exact: true })
-    ).toBeVisible();
-    await expect(
-      region.getByText(`click the paperclip, then Add from ${serverName}`, {
-        exact: false,
-      })
-    ).toBeVisible();
+  async function expectServerContent(
+    panel: McpCapabilitiesPanel
+  ): Promise<void> {
+    await panel.expectVisible(
+      panel.badge("1 resource"),
+      panel.badge("1 resource template"),
+      panel.badge("1 prompt"),
+      panel.protocolBadge(),
+      panel.item("Release Notes"),
+      panel.item("notes://release-notes"),
+      panel.item("tickets://{ticket_id}"),
+      panel.item("Summarize Ticket"),
+      panel.chatHint(serverName)
+    );
   }
 
   test("an admin sees the server's capabilities in their own tab", async ({
@@ -125,12 +116,10 @@ test.describe("MCP server capabilities on the integration page", () => {
     await detail.expectLoaded(serverName);
     await detail.openTab("Capabilities");
 
-    const region = detail.activePanel.getByRole("region", {
-      name: "Capabilities",
-    });
-    await expectServerContent(region);
+    const capabilities = detail.capabilities();
+    await expectServerContent(capabilities);
     // The tools come from the saved actions.
-    await expect(region.getByText(/^\d+ tools?$/)).toBeVisible();
+    await expect(capabilities.toolCountBadge()).toBeVisible();
   });
 
   test("a member sees the same list in the integration's panel", async ({

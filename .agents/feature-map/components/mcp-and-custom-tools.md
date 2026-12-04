@@ -71,14 +71,19 @@
   listing as `mcp-context`, plus the session's protocol version, with no
   agent. `integrations/mcp_context.py:capabilities_target` checks
   `get_member_integration` (and that the integration is on), or
-  `get_viewable_integration` for the admin page, which also reads an
-  integration that is off. Both then run the MCP and credential checks of the
-  chat routes. The admin page reads with the action refresh's credential
+  `get_viewable_integration` for the admin page. An integration that is off
+  is readable only to a user for whom `manages_integration` holds, as for the
+  action refresh. Both then run the MCP and credential checks of the chat
+  routes. The admin page reads with the action refresh's credential
   (organization connection, or the viewer's own on an individual server).
   The web component is `sections/integrations/McpCapabilities.tsx`: the admin
   Capabilities tab (MCP only) and the member panel's Capabilities section
-  (states turn_on and on). CREDENTIAL_INVALID shows a connect message; on an
-  individual server the admin button opens the member page. The tool count
+  (states turn_on and on). CREDENTIAL_INVALID shows a connect message. On
+  the admin page, a shared server opens Configuration; an individual server
+  links to the member page only when the viewer's member state offers a
+  sign-in, and says why otherwise. On the member panel, a personal sign-in
+  that the server refuses (Onyx still holds it as connected) gets
+  `IntegrationConnectButton` with `reconnect`; a shared one asks for an admin. The tool count
   comes from the saved actions, not the live call. The expanded MCP tool step
   and the elicitation card in chat link to the member integration page
   (`lib/timeline/chat/message/messageComponents/IntegrationLink.tsx`).

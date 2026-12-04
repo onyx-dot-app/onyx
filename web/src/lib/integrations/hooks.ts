@@ -312,12 +312,8 @@ export function useMcpCapabilities(
         ? SWR_KEYS.adminIntegrationMcpCapabilities(integrationId)
         : SWR_KEYS.integrationMcpCapabilities(integrationId),
     errorHandlingFetcher,
-    // Each read opens a session on the server, so a tab switch reuses it.
-    {
-      onErrorRetry: skipRetryOnAuthError,
-      revalidateOnFocus: false,
-      revalidateIfStale: false,
-    }
+    // Each visit reads again, so a changed server or account shows.
+    { onErrorRetry: skipRetryOnAuthError, revalidateOnFocus: false }
   );
 }
 

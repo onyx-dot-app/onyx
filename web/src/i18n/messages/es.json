@@ -17037,7 +17037,10 @@
       },
       "states": {
         "connect": {
-          "title": "Conecta {server} para ver lo que ofrece"
+          "title": "Conecta {server} para ver lo que ofrece",
+          "askAdmin": "El servidor rechazó la cuenta de la organización. Pide a tu admin que la vuelva a conectar.",
+          "turnedOff": "Cada usuario inicia sesión en {server}, y está desactivado para los usuarios. Actívalo para conectar tu propia cuenta.",
+          "noAccess": "Cada usuario inicia sesión en {server}. No puedes usar esta integración, así que no puedes conectar tu propia cuenta."
         },
         "error": {
           "title": "No se pudo cargar lo que ofrece {server}",

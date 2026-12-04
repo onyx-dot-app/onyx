@@ -593,3 +593,65 @@ test("Uninstall turns the integration off and removes the user's sign-in", async
     enabled: false,
   });
 });
+
+// ── Capabilities ─────────────────────────────────────────────────────────────
+
+function refused() {
+  return new Response(
+    JSON.stringify({
+      error_code: "CREDENTIAL_INVALID",
+      detail: "Linear refused the sign-in.",
+    }),
+    { status: 401 }
+  );
+}
+
+test("a saved personal key that the server refuses offers Reconnect", async () => {
+  // Onyx still holds the key as connected; only the server refuses it.
+  open(
+    makeMemberIntegration({
+      auth_method: "api_key",
+      credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
+      status: connected,
+      access: makeAccess({ state: "on" }),
+    }),
+    {
+      "/api/action-policies/integration/1": {
+        users_can_save_always_allow: false,
+        actions: [],
+      },
+      "/api/integrations/1/mcp-capabilities": refused,
+    }
+  );
+
+  const region = await screen.findByRole("region", { name: "Capabilities" });
+  expect(
+    await within(region).findByRole("button", { name: "Reconnect Linear" })
+  ).toBeInTheDocument();
+});
+
+test("a refused organization account asks the member to go to an admin", async () => {
+  open(
+    makeMemberIntegration({
+      auth_mode: "shared",
+      auth_method: "api_key",
+      status: connected,
+      access: makeAccess({ state: "on" }),
+    }),
+    {
+      "/api/action-policies/integration/1": {
+        users_can_save_always_allow: false,
+        actions: [],
+      },
+      "/api/integrations/1/mcp-capabilities": refused,
+    }
+  );
+
+  const region = await screen.findByRole("region", { name: "Capabilities" });
+  expect(
+    await within(region).findByText(
+      messages.integrations.capabilities.states.connect.askAdmin
+    )
+  ).toBeInTheDocument();
+  expect(within(region).queryByRole("button")).not.toBeInTheDocument();
+});

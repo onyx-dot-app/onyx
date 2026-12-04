@@ -40,7 +40,11 @@ from onyx.integrations.call_credentials import (
 )
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.models import MCPContextTarget
-from onyx.integrations.service import get_member_integration, get_viewable_integration
+from onyx.integrations.service import (
+    get_member_integration,
+    get_viewable_integration,
+    manages_integration,
+)
 from onyx.server.features.integrations.models import (
     MCPCompletionRequest,
     MCPCompletionView,
@@ -102,15 +106,21 @@ def capabilities_target(
 ) -> MCPContextTarget:
     """The server, for the integration's page: the admin page reads it with
     the credential that the action refresh uses, for anyone who can view the
-    page, also when the integration is off; a member reads it with the one
-    that a chat uses."""
+    page; a member reads it with the one that a chat uses. An integration
+    that is off stays readable only to a user who manages it, as the action
+    refresh does."""
     with get_session_with_current_tenant() as db_session:
         integration = (
             get_viewable_integration(user, integration_id, db_session)
             if manage
             else get_member_integration(user, integration_id, db_session)
         )
-        return _target(integration, user, db_session, require_enabled=not manage)
+        return _target(
+            integration,
+            user,
+            db_session,
+            require_enabled=not (manage and manages_integration(user, integration)),
+        )
 
 
 def _target(

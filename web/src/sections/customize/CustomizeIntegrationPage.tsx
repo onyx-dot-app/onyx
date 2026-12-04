@@ -19,6 +19,10 @@ import CustomizePanel, {
   PanelSection,
 } from "@/sections/customize/CustomizePanel";
 import McpCapabilities from "@/sections/integrations/McpCapabilities";
+import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import { integrationHref } from "@/lib/customize/paths";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { useSWRConfig } from "swr";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
   AccessMode,
@@ -124,8 +128,13 @@ const MCP_READABLE_STATES: ReadonlySet<MemberIntegration["access"]["state"]> =
 
 function McpPanelSection({ integration }: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
+  const tCapabilities = useTranslations("integrations.capabilities");
+  const { mutate } = useSWRConfig();
   // The always-allow list loads the same actions.
   const { data } = useMemberActionPolicies(integration.id);
+  // The server can refuse a sign-in that Onyx still holds; only the user
+  // replaces a personal one.
+  const personal = integration.auth_mode === "individual";
   return (
     <PanelSection title={t("capabilities")}>
       <McpCapabilities
@@ -133,6 +142,21 @@ function McpPanelSection({ integration }: IntegrationPanelProps) {
         serverName={integration.name}
         scope="member"
         toolCount={data?.actions.length ?? null}
+        connectAction={
+          personal ? (
+            <IntegrationConnectButton
+              integration={integration}
+              returnPath={integrationHref(integration.id)}
+              reconnect
+              onConnected={() =>
+                void mutate(SWR_KEYS.integrationMcpCapabilities(integration.id))
+              }
+            />
+          ) : undefined
+        }
+        connectDescription={
+          personal ? undefined : tCapabilities("states.connect.askAdmin")
+        }
       />
     </PanelSection>
   );

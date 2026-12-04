@@ -719,3 +719,36 @@ def test_the_integration_page_keeps_access_and_credentials(
         OnyxErrorCode.NOT_FOUND,
         OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
     )
+
+
+def test_an_integration_that_is_off_is_read_only_by_its_managers(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+    context_server_url: str,
+) -> None:
+    """The admin page reads an integration that is off only for a user who
+    manages it, as the action refresh does."""
+    admin = make_test_user("mcp-capabilities-off-org-admin", is_admin=True)
+    scoped = make_test_user("mcp-capabilities-off-scoped")
+    scoped.is_group_manager = True
+    db_session.commit()
+    shared = _integration(db_session, integration_ids, context_server_url)
+    own = _integration(
+        db_session,
+        integration_ids,
+        context_server_url,
+        published=False,
+        owner=scoped,
+    )
+    shared.enabled = False
+    own.enabled = False
+    db_session.commit()
+
+    # The scoped manager can view the shared integration, but not manage it.
+    with pytest.raises(OnyxError) as error:
+        admin_api.get_admin_mcp_capabilities(shared.id, scoped)
+    assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+    assert admin_api.get_admin_mcp_capabilities(shared.id, admin).prompts
+    # It manages its own private integration.
+    assert admin_api.get_admin_mcp_capabilities(own.id, scoped).prompts

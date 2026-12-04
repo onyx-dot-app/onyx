@@ -14,6 +14,10 @@ import {
   mockFetch,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 import type {
   GraphQLConfig,
   IntegrationConfigView,
@@ -1994,4 +1998,65 @@ test("keeps a configuration draft across a tab switch", async () => {
       name: copy.signIn.oauth.scopes.title,
     })
   ).toHaveValue("read write");
+});
+
+// ── Capabilities ─────────────────────────────────────────────────────────────
+
+const capabilitiesCopy = messages.integrations.capabilities;
+const URL_CAPABILITIES = `${URL_DETAIL}/mcp-capabilities`;
+
+function notConnected() {
+  return new Response(
+    JSON.stringify({
+      error_code: "CREDENTIAL_INVALID",
+      detail: "Linear is not connected: Sign in first.",
+    }),
+    { status: 401 }
+  );
+}
+
+test.each([
+  ["no_access", undefined, capabilitiesCopy.states.connect.noAccess],
+  ["turned_off", "turned_off", capabilitiesCopy.states.connect.turnedOff],
+] as const)(
+  "a per-user server the admin cannot sign in to explains why (%s)",
+  async (_case, state, message) => {
+    mockFetch({
+      [URL_DETAIL]: makeDetail({ auth_mode: "individual" }),
+      [URL_ACTIONS]: NO_ACTIONS,
+      [URL_CAPABILITIES]: notConnected,
+      // A private server not shared with the admin is not in the list.
+      "/api/integrations": state
+        ? [makeMemberIntegration({ access: makeAccess({ state }) })]
+        : [],
+    });
+    open("capabilities");
+
+    const panel = await inPanel();
+    expect(
+      await panel.findByText(message.replace("{server}", "Linear"))
+    ).toBeInTheDocument();
+    expect(
+      panel.queryByRole("link", {
+        name: detailCopy.actions.connectFirst.openIntegration,
+      })
+    ).not.toBeInTheDocument();
+  }
+);
+
+test("a per-user server links to the member page when the admin can sign in there", async () => {
+  mockFetch({
+    [URL_DETAIL]: makeDetail({ auth_mode: "individual" }),
+    [URL_ACTIONS]: NO_ACTIONS,
+    [URL_CAPABILITIES]: notConnected,
+    "/api/integrations": [makeMemberIntegration()],
+  });
+  open("capabilities");
+
+  const panel = await inPanel();
+  expect(
+    await panel.findByRole("link", {
+      name: detailCopy.actions.connectFirst.openIntegration,
+    })
+  ).toHaveAttribute("href", "/app/customize/integrations/1");
 });

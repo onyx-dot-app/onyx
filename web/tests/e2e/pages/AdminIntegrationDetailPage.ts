@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
+import { McpCapabilitiesPanel } from "@tests/e2e/pages/McpCapabilitiesPanel";
 
 export type PolicyLabel = "Allow" | "Ask" | "Blocked";
 export type IntegrationTab =
@@ -51,6 +52,11 @@ export class AdminIntegrationDetailPage {
     await expect(
       this.page.getByLabel("admin-page-title").getByText(name, { exact: true })
     ).toBeVisible();
+  }
+
+  /** The Capabilities tab's content. */
+  capabilities(): McpCapabilitiesPanel {
+    return new McpCapabilitiesPanel(this.activePanel);
   }
 
   async openTab(tab: IntegrationTab): Promise<void> {

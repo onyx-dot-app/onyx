@@ -17037,7 +17037,10 @@
       },
       "states": {
         "connect": {
-          "title": "Verbinden Sie {server}, um zu sehen, was es bietet"
+          "title": "Verbinden Sie {server}, um zu sehen, was es bietet",
+          "askAdmin": "Der Server hat das Organisationskonto abgelehnt. Bitten Sie Ihren Admin, es neu zu verbinden.",
+          "turnedOff": "Bei {server} meldet sich jeder Benutzer selbst an, und es ist für Benutzer ausgeschaltet. Schalten Sie es ein, um Ihr eigenes Konto zu verbinden.",
+          "noAccess": "Bei {server} meldet sich jeder Benutzer selbst an. Sie können diese Integration nicht nutzen und daher kein eigenes Konto verbinden."
         },
         "error": {
           "title": "Das Angebot von {server} konnte nicht geladen werden",

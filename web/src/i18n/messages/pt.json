@@ -17037,7 +17037,10 @@
       },
       "states": {
         "connect": {
-          "title": "Conecte {server} para ver o que ele oferece"
+          "title": "Conecte {server} para ver o que ele oferece",
+          "askAdmin": "O servidor recusou a conta da organização. Peça ao seu admin para reconectá-la.",
+          "turnedOff": "Cada usuário entra no {server}, e ele está desativado para os usuários. Ative-o para conectar sua própria conta.",
+          "noAccess": "Cada usuário entra no {server}. Você não pode usar esta integração, então não pode conectar sua própria conta."
         },
         "error": {
           "title": "Não foi possível carregar o que {server} oferece",
