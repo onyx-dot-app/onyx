@@ -58,12 +58,14 @@ from onyx.connectors.exceptions import (
     InsufficientPermissionsError,
 )
 from onyx.connectors.interfaces import CredentialsProviderInterface
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
     source_operation,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -236,8 +238,10 @@ class _OnyxConfluence:
         # one tenant_info lookup.
         scoped_api_url: str | None = None,
     ) -> None:
+        # Every SDK client of this instance sends through this session.
+        self._session = connector_http_session()
         if scoped_token:
-            url = scoped_api_url or scoped_url(url, "confluence")
+            url = scoped_api_url or scoped_url(url, "confluence", self._session)
 
         self._is_cloud = is_cloud
         self._url = url.rstrip("/")
@@ -252,7 +256,7 @@ class _OnyxConfluence:
         else:
             self.static_credentials = self._credentials_provider.get_credentials()
 
-        self._confluence = Confluence(url)
+        self._confluence = Confluence(url, session=self._session)
         self.credential_key: str = (
             self.CREDENTIAL_PREFIX
             + f":credential_{self._credentials_provider.get_provider_key()}"
@@ -546,7 +550,9 @@ class _OnyxConfluence:
 
             oauth2_dict: dict[str, Any] = _OnyxConfluence._make_oauth2_dict(credentials)
             url = f"https://api.atlassian.com/ex/confluence/{credentials['cloud_id']}"
-            confluence = Confluence(url=url, oauth2=oauth2_dict, **kwargs)
+            confluence = Confluence(
+                url=url, oauth2=oauth2_dict, session=self._session, **kwargs
+            )
         else:
             logger.info(
                 "Connecting to Confluence with Personal Access Token as user: %s",
@@ -557,12 +563,14 @@ class _OnyxConfluence:
                     url=self._url,
                     username=credentials["confluence_username"],
                     password=credentials["confluence_access_token"],
+                    session=self._session,
                     **kwargs,
                 )
             else:
                 confluence = Confluence(
                     url=self._url,
                     token=credentials["confluence_access_token"],
+                    session=self._session,
                     **kwargs,
                 )
 
@@ -719,6 +727,8 @@ class _OnyxConfluence:
                     )
                     found_empty_page = True
                     break
+            except SSRFException:
+                raise
             except Exception:
                 logger.exception(
                     "Error in confluence call to %s. Continuing.",
@@ -1201,6 +1211,8 @@ class _OnyxConfluence:
     def _probe_server_version(self) -> tuple[int, int] | None:
         try:
             info = self.get(_DC_SERVER_INFORMATION_PATH)
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning("Failed to probe Confluence server version: %s", e)
             return None
@@ -1341,6 +1353,8 @@ def _get_user(confluence_client: _OnyxConfluence, user_id: str) -> str:
         try:
             result = confluence_client.get_user_details_by_userkey(user_id)
             found_display_name = result.get("displayName")
+        except SSRFException:
+            raise
         except Exception:
             found_display_name = None
 
@@ -1348,6 +1362,8 @@ def _get_user(confluence_client: _OnyxConfluence, user_id: str) -> str:
             try:
                 result = confluence_client.get_user_details_by_accountid(user_id)
                 found_display_name = result.get("displayName")
+            except SSRFException:
+                raise
             except Exception:
                 found_display_name = None
 
@@ -1406,6 +1422,8 @@ def _fetch_user_email_by_username(
             _http_status(e),
             e,
         )
+    except SSRFException:
+        raise
     except Exception as e:
         logger.warning(
             "Failed to get confluence email for %s: %s - %s",
@@ -1431,6 +1449,8 @@ def _fetch_user_email_by_userkey(
             _http_status(e),
             e,
         )
+    except SSRFException:
+        raise
     except Exception as e:
         logger.warning(
             "Failed to get confluence email for userKey %s: %s - %s",
@@ -1546,7 +1566,9 @@ class ConfluenceSourceOperations(SourceOperations):
 
     def _scoped_api_url(self, wiki_base: str) -> str:
         if self._cached_scoped_api_url is None:
-            self._cached_scoped_api_url = scoped_url(wiki_base, "confluence")
+            self._cached_scoped_api_url = scoped_url(
+                wiki_base, "confluence", connector_http_session()
+            )
         return self._cached_scoped_api_url
 
     def _build_client(self, *, fast: bool) -> _OnyxConfluence:

@@ -215,3 +215,42 @@ def testfinalize_tool_calls_skips_entries_missing_required_fields() -> None:
 
 def testfinalize_tool_calls_returns_none_for_empty_buffer() -> None:
     assert finalize_tool_calls({}) is None
+
+
+def test_a_refused_stream_destination_emits_the_blocked_destination_error() -> None:
+    from onyx.utils.url import SSRFException
+
+    emit_error = MagicMock()
+    with stream_bridge._stream_worker_guard(
+        None,
+        "test",
+        stream_bridge._StreamAccumulator(),
+        label="test",
+        emit_error=emit_error,
+        out=queue.Queue(),
+        cancelled=threading.Event(),
+    ):
+        raise SSRFException("refused")
+
+    emit_error.assert_called_once_with(
+        message=stream_bridge._BLOCKED_DESTINATION_ERROR,
+        error_type="invalid_request_error",
+    )
+
+
+def test_a_name_that_does_not_resolve_is_an_upstream_error() -> None:
+    from onyx.utils.url import HostnameResolutionError
+
+    emit_error = MagicMock()
+    with stream_bridge._stream_worker_guard(
+        None,
+        "test",
+        stream_bridge._StreamAccumulator(),
+        label="test",
+        emit_error=emit_error,
+        out=queue.Queue(),
+        cancelled=threading.Event(),
+    ):
+        raise HostnameResolutionError("unknown")
+
+    assert emit_error.call_args.kwargs["error_type"] == "upstream_error"

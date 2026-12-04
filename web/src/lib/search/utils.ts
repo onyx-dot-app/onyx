@@ -41,10 +41,12 @@ export function countDocumentsBySource(
   return counts;
 }
 
-/** The chat file behind a document: a citation's ID carries it after its
- * source prefix. */
+/** The chat file behind a document. A citation saved before the backend kept
+ * `file_id` falls back to its ID without the file connector's prefix. */
 export function documentFileId(document: MinimalOnyxDocument): string {
-  return document.document_id.split("__")[1] || document.document_id;
+  return (
+    document.file_id ?? document.document_id.replace(/^FILE_CONNECTOR__/, "")
+  );
 }
 
 // If we have a link, open it in a new tab (including if it's a file)

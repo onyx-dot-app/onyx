@@ -1,6 +1,7 @@
 "use client";
 
 import { useNavigation } from "@opal/navigation";
+import { useNowMinute } from "@opal/hooks";
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { markdown, richNodes } from "@opal/utils";
@@ -54,7 +55,7 @@ const MS_PER_DAY = 86_400_000;
 
 /** How many days of a trial are left. Rounds up so a partial day still counts
  *  as a whole day; the caller reads a non-positive result as "today". */
-function trialDaysRemaining(trialEnd: Date, now: number = Date.now()): number {
+function trialDaysRemaining(trialEnd: Date, now: number): number {
   return Math.ceil((trialEnd.getTime() - now) / MS_PER_DAY);
 }
 
@@ -180,6 +181,7 @@ function SubscriptionCard({
   const t = useTranslations("admin.billing");
   const locale = useLocale();
   const navigation = useNavigation();
+  const now = useNowMinute();
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [isEndingTrial, setIsEndingTrial] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -205,7 +207,7 @@ function SubscriptionCard({
   // The license is the entitlement, so a Stripe snapshot that disagrees with it
   // would describe a trial this instance is not actually on.
   const trialEnd = license?.trial_end ? new Date(license.trial_end) : null;
-  const isOnTrial = trialEnd !== null && trialEnd.getTime() > Date.now();
+  const isOnTrial = trialEnd !== null && trialEnd.getTime() > now;
   let subtitle: string;
   if (isExpired) {
     subtitle = t("subscription.expired.subtitle", { date: formattedDate });
@@ -215,7 +217,7 @@ function SubscriptionCard({
     // The trial ending and the first charge are one event, so both halves of
     // this line have to come from the same date.
     const trialDate = formatDateShort(license?.trial_end, locale);
-    const daysLeft = trialDaysRemaining(trialEnd);
+    const daysLeft = trialDaysRemaining(trialEnd, now);
     subtitle =
       daysLeft <= 0
         ? t("subscription.trialToday.subtitle", { date: trialDate })

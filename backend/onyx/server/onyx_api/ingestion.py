@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
+from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.configs.constants import DEFAULT_CC_PAIR_ID, PUBLIC_API_TAGS
 from onyx.connectors.models import Document, IndexAttemptMetadata, TabularSection
 from onyx.db.connector_credential_pair import (
@@ -18,6 +19,7 @@ from onyx.db.document import (
     delete_documents_complete,
     get_document,
     get_documents_by_cc_pair,
+    get_documents_for_update,
     get_ingestion_documents,
 )
 from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
@@ -38,6 +40,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.indexing.adapters.document_indexing_adapter import (
     DocumentIndexingBatchAdapter,
 )
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.indexing.embedder import DefaultIndexingEmbedder
 from onyx.indexing.indexing_pipeline import run_indexing_pipeline
 from onyx.server.onyx_api.models import (
@@ -52,6 +55,9 @@ from shared_configs.configs import IS_PLAYGROUND, USAGE_LIMITS_ENABLED
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
+
+# How long a delete request waits for an in-flight index write of the document.
+_DELETE_WRITE_LOCK_WAIT_S = 30
 
 # not using /api to avoid confusion with nginx api path routing
 router = APIRouter(prefix="/onyx-api", tags=PUBLIC_API_TAGS)
@@ -295,58 +301,72 @@ def delete_ingestion_doc(
     ),
     db_session: Session = Depends(get_session),
 ) -> None:
-    # Verify the document exists and was created via the ingestion API
-    document = get_document(document_id=document_id, db_session=db_session)
-    if document is None:
-        raise OnyxError(OnyxErrorCode.DOCUMENT_NOT_FOUND, "Document not found")
-
-    if not document.from_ingestion_api:
-        raise OnyxError(
-            OnyxErrorCode.VALIDATION_ERROR,
-            "Document was not created via the ingestion API",
-        )
-
-    # GATE 2 on every owning pair — one is not enough to drop a doc another group serves
-    if not verify_user_can_manage_all_cc_pairs(
-        get_cc_pair_ids_for_document(db_session, document_id),
-        db_session,
-        user,
-        CCPairAccessLevel.EDIT,
-    ):
-        raise OnyxError(
-            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Connection not found for current user's permissions",
-        )
-
-    active_search_settings = get_active_search_settings(db_session)
-
-    # If a port is filling a target index, record this delete before the index delete
-    # below so a racing create-only copy that resurrects the doc is swept back out.
-    recorded_ids = record_port_orphan_candidates_for_document(
-        db_session,
-        document_id,
-        active_search_settings.primary,
-        active_search_settings.secondary,
-    )
-    if recorded_ids:
-        db_session.commit()
-
-    document_index = get_default_document_index(
-        active_search_settings.primary,
-        active_search_settings.secondary,
-    )
+    # The write lock is held from the checks on, so a concurrent index write of
+    # the document cannot change what they read before the delete.
     try:
-        document_index.delete(
-            document_id,
-            chunk_count=document.chunk_count,
-        )
-        delete_documents_complete(db_session, [document_id])
-    except Exception:
-        # A failed DB delete leaves the session aborted; roll back before the candidate
-        # cleanup or it raises and masks the real error. The doc stays live (no retry here),
-        # so drop only the rows this call inserted to keep the sweep off its live chunks.
-        db_session.rollback()
-        if recorded_ids:
-            delete_port_orphan_candidates_by_id(db_session, recorded_ids)
+        with document_write_lock(
+            get_current_tenant_id(), [document_id], wait_s=_DELETE_WRITE_LOCK_WAIT_S
+        ) as confirm_held:
+            # Verify the document exists and was created via the ingestion API
+            document = get_document(document_id=document_id, db_session=db_session)
+            if document is None:
+                raise OnyxError(OnyxErrorCode.DOCUMENT_NOT_FOUND, "Document not found")
+
+            if not document.from_ingestion_api:
+                raise OnyxError(
+                    OnyxErrorCode.VALIDATION_ERROR,
+                    "Document was not created via the ingestion API",
+                )
+
+            # GATE 2 on every owning pair — one is not enough to drop a doc another group serves
+            if not verify_user_can_manage_all_cc_pairs(
+                get_cc_pair_ids_for_document(db_session, document_id),
+                db_session,
+                user,
+                CCPairAccessLevel.EDIT,
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                    "Connection not found for current user's permissions",
+                )
+
+            active_search_settings = get_active_search_settings(db_session)
+
+            # If a port is filling a target index, record this delete before the index delete
+            # below so a racing create-only copy that resurrects the doc is swept back out.
+            recorded_ids = record_port_orphan_candidates_for_document(
+                db_session,
+                document_id,
+                active_search_settings.primary,
+                active_search_settings.secondary,
+            )
+            # End the read transaction too, so none stays open across the index delete.
+            confirm_held()
             db_session.commit()
-        raise
+
+            document_index = get_default_document_index(
+                active_search_settings.primary,
+                active_search_settings.secondary,
+            )
+            try:
+                document_index.delete(
+                    document_id,
+                    chunk_count=document.chunk_count,
+                )
+                # The row lock makes a later writer's commit wait for this one.
+                get_documents_for_update([document_id], db_session)
+                confirm_held()
+                delete_documents_complete(db_session, [document_id])
+            except Exception:
+                # A failed DB delete leaves the session aborted; roll back before the candidate
+                # cleanup or it raises and masks the real error. The doc stays live (no retry here),
+                # so drop only the rows this call inserted to keep the sweep off its live chunks.
+                db_session.rollback()
+                if recorded_ids:
+                    delete_port_orphan_candidates_by_id(db_session, recorded_ids)
+                    db_session.commit()
+                raise
+    except CacheLockAcquisitionError as e:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT, "The document is being indexed. Retry the delete."
+        ) from e

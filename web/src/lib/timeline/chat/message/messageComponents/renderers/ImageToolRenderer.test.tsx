@@ -93,3 +93,30 @@ test.each([
     expect(screen.getByText(expectedStatus)).toBeInTheDocument();
   }
 );
+
+test("an image step that ended with an error says it failed", () => {
+  const packets: ImageGenerationToolPacket[] = [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: PacketType.IMAGE_GENERATION_TOOL_START },
+    },
+    { placement: { turn_index: 0 }, obj: { type: PacketType.ERROR } },
+    { placement: { turn_index: 0 }, obj: { type: PacketType.SECTION_END } },
+  ];
+  render(
+    <ImageToolRenderer
+      packets={packets}
+      nestedCalls={[]}
+      state={{}}
+      onComplete={() => {}}
+      renderType={RenderType.COMPACT}
+      animate={false}
+      stopPacketSeen
+    >
+      {(steps) => (
+        <>{toPlainString(steps[0]?.doneStatus ?? steps[0]?.status ?? "")}</>
+      )}
+    </ImageToolRenderer>
+  );
+  expect(screen.getByText("Could not generate image")).toBeInTheDocument();
+});

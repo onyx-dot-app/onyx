@@ -59,6 +59,7 @@ export interface QuotesInfoPacket {
 export interface MinimalOnyxDocument {
   document_id: string;
   semantic_identifier: string | null;
+  file_id?: string | null;
 }
 
 export interface OnyxDocument extends MinimalOnyxDocument {
@@ -237,6 +238,7 @@ export interface SearchDocWithContent {
   primary_owners?: string[] | null;
   secondary_owners?: string[] | null;
   is_internet: boolean;
+  file_id?: string | null;
   content?: string | null;
 }
 

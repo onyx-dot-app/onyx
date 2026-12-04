@@ -21,15 +21,13 @@ from onyx.auth.permissions import (
     require_permission,
 )
 from onyx.auth.users import (
-    anonymous_user_enabled,
     current_chat_accessible_user,
     current_limited_user,
-    optional_user,
     scope_exempt,
 )
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import PUBLIC_API_TAGS, FileOrigin, MilestoneRecordType
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import Permission, PermissionAuthority, PersonaSharePermission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
@@ -948,40 +946,40 @@ def get_persona(
     return snapshot
 
 
-@basic_router.get("/{persona_id}/avatar", dependencies=[Depends(scope_exempt)])
+@basic_router.get("/{persona_id}/avatar")
 def get_persona_avatar(
     persona_id: int,
     request: Request,
-    user: User | None = Depends(optional_user),
-    db_session: Session = Depends(get_session),
+    user: User = Depends(
+        require_permission(Permission.BASIC_ACCESS, allow_anonymous=True)
+    ),
 ) -> Response:
     # Mirror `fetch_chat_file`: return 404 (not 403) for any failure so
     # callers cannot probe persona existence or avatar ownership.
-    try:
-        persona = get_persona_by_id(
-            persona_id=persona_id,
-            user=user,
-            db_session=db_session,
-            is_for_edit=False,
-        )
-    except ValueError:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
+    # A short session: the file store read and the response stream hold no
+    # database connection.
+    with get_session_with_current_tenant() as db_session:
+        try:
+            persona = get_persona_by_id(
+                persona_id=persona_id,
+                user=user,
+                db_session=db_session,
+                is_for_edit=False,
+            )
+        except ValueError:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
 
-    # Anonymous callers get the same access as anonymous chat: public
-    # personas only, and only while anonymous access is enabled.
-    if user is None and not (
-        persona.is_public and anonymous_user_enabled(tenant_id=get_current_tenant_id())
-    ):
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
+        if user.is_anonymous and not persona.is_public:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
 
-    file_id = persona.uploaded_image_id
-    if not file_id:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
+        file_id = persona.uploaded_image_id
+        if not file_id:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
 
-    # Defense-in-depth: reject file_ids that weren't produced by the
-    # avatar upload endpoint, so a crafted PATCH cannot rebind a persona
-    # to another user's USER_FILE / CHAT_IMAGE_GEN asset.
-    file_record = get_filerecord_by_file_id_optional(file_id, db_session)
+        # Defense-in-depth: reject file_ids that weren't produced by the
+        # avatar upload endpoint, so a crafted PATCH cannot rebind a persona
+        # to another user's USER_FILE / CHAT_IMAGE_GEN asset.
+        file_record = get_filerecord_by_file_id_optional(file_id, db_session)
     if not file_record:
         logger.warning(
             "Persona %s references avatar file %s with no matching FileRecord; rejecting.",

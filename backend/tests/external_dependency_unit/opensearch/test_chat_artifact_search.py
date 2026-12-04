@@ -168,13 +168,12 @@ def test_a_deleted_chat_takes_its_files_out_of_search(
         [chat] = db_session.query(ChatSession).filter_by(user_id=owner.id).all()
 
         if delete == "delete of all chats":
-            delete_all_chat_sessions(user=owner, db_session=db_session)
+            delete_all_chat_sessions(user=owner)
         else:
             delete_chat_session_by_id(
                 chat.id,
                 hard_delete=delete == "hard chat delete",
                 user=owner,
-                db_session=db_session,
             )
 
         assert not _found(db_session, owner, word, document_id)

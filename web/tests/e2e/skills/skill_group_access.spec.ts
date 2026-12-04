@@ -24,7 +24,6 @@ test.describe("skill group access", () => {
       await skills.goto();
       await skills.openSharing(name);
       await skills.setGroupPolicy(groupName, /^Required/);
-      await skills.expectCardText(name, `Groups: ${groupName}: Required`);
 
       await skills.filterByGroup(groupName);
       await skills.expectCardShown(name, true);

@@ -1,5 +1,6 @@
 import {
   CODE_MODE_TOOL_TYPE,
+  CodeModeDelta,
   isCodeInterpreterToolType,
   MemoryToolPacket,
   Packet,
@@ -18,6 +19,20 @@ export const isGroupEndPacket = (packet: Packet): boolean =>
   !isNestedPacket(packet) &&
   (packet.obj.type === PacketType.SECTION_END ||
     packet.obj.type === PacketType.ERROR);
+
+/** A step's packets by call, in stream order: a step that groups calls holds
+ *  the packets of several placements. */
+export function packetsByCall(packets: readonly Packet[]): Packet[][] {
+  const byCall = new Map<string, Packet[]>();
+  for (const packet of packets) {
+    const { turn_index, tab_index } = packet.placement;
+    const call = `${turn_index}-${tab_index ?? 0}`;
+    const group = byCall.get(call);
+    if (group) group.push(packet);
+    else byCall.set(call, [packet]);
+  }
+  return [...byCall.values()];
+}
 
 /** One nested tool call of a parent step. */
 export interface NestedCall {
@@ -64,6 +79,17 @@ export interface CodeModeProgram {
    * "running") keeps running in its cell, but the model acts next; a later
    * wait observation shows it running again. */
   running: boolean;
+  /** A final delta reported that the program failed or ran out of time. */
+  failed: boolean;
+}
+
+/** The packet's final delta of a program that failed or ran out of time. */
+export function failedProgramDelta(packet: Packet): CodeModeDelta | null {
+  const obj = packet.obj;
+  return obj.type === PacketType.CODE_MODE_DELTA &&
+    (obj.status === "failed" || obj.status === "timed_out")
+    ? obj
+    : null;
 }
 
 /** The program after one more packet of its group. Call it only for code mode packets. */
@@ -73,12 +99,17 @@ export function nextCodeModeProgram(
 ): CodeModeProgram {
   const obj = packet.obj;
   if (obj.type === PacketType.CODE_MODE_START) {
-    return { cellId: program.cellId ?? obj.cell_id ?? null, running: true };
+    return {
+      cellId: program.cellId ?? obj.cell_id ?? null,
+      running: true,
+      failed: program.failed,
+    };
   }
   if (obj.type === PacketType.CODE_MODE_DELTA) {
     return {
       cellId: program.cellId ?? obj.cell_id ?? null,
       running: program.running && obj.status == null,
+      failed: program.failed || failedProgramDelta(packet) !== null,
     };
   }
   return program;

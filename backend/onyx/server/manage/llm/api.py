@@ -55,6 +55,7 @@ from onyx.llm.constants import (
     WELL_KNOWN_PROVIDER_NAMES,
     LlmProviderNames,
 )
+from onyx.llm.custom_config_mapping import map_custom_config_to_model_kwargs
 from onyx.llm.decisions.factory import (
     build_decision_client,
     validate_zoom_voice_provider,
@@ -165,6 +166,10 @@ from onyx.server.manage.llm.utils import (
     strip_openrouter_vendor_prefix,
 )
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
+from onyx.server.security.models import (
+    configured_server_ssrf_params,
+    validate_provider_base_url,
+)
 from onyx.server.settings.models import Settings
 from onyx.server.settings.store import (
     load_settings,
@@ -180,6 +185,7 @@ from onyx.utils.audit import (
 )
 from onyx.utils.encryption import mask_string as mask_with_ellipsis
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException, SSRFGuardClient
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
@@ -419,6 +425,21 @@ def _reject_assume_role_in_multi_tenant(custom_config: dict[str, str] | None) ->
         return
     if any(custom_config.get(key) for key in _BEDROCK_ASSUME_ROLE_CONFIG_KEYS):
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, _ASSUME_ROLE_MULTI_TENANT_ERROR)
+
+
+def _validate_llm_base_urls(
+    provider: str, api_base: str | None, custom_config: dict[str, str] | None
+) -> None:
+    """Check the provider's base URL and the one its custom config supplies
+    when ``api_base`` is unset, since either can become the LiteLLM endpoint."""
+    validate_provider_base_url(api_base, field="API base URL")
+    configured_base = map_custom_config_to_model_kwargs(
+        model_provider=provider,
+        custom_config=custom_config,
+        api_key=None,
+        api_base=api_base,
+    ).model_kwargs.get("api_base")
+    validate_provider_base_url(configured_base, field="custom config API base")
 
 
 def _assume_bedrock_role(
@@ -674,6 +695,9 @@ def test_llm_configuration(
         custom_config=test_custom_config,
     )
     _reject_assume_role_in_multi_tenant(test_custom_config)
+    _validate_llm_base_urls(
+        test_llm_request.provider, test_llm_request.api_base, test_custom_config
+    )
 
     if not model_supports_chat(test_llm_request.provider, test_llm_request.model):
         raise OnyxError(
@@ -1041,6 +1065,10 @@ def test_decision_provider(
             ),
             flow=LLMFlow.MODEL_VALIDATION,
         )
+    except SSRFException as error:
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {error}"
+        ) from error
     except (httpx.HTTPError, ValueError) as error:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
@@ -1174,6 +1202,11 @@ def put_llm_provider(
         custom_config=llm_provider_upsert_request.custom_config,
     )
     _reject_assume_role_in_multi_tenant(llm_provider_upsert_request.custom_config)
+    _validate_llm_base_urls(
+        llm_provider_upsert_request.provider,
+        llm_provider_upsert_request.api_base,
+        llm_provider_upsert_request.custom_config,
+    )
 
     if (
         llm_provider_upsert_request.provider == LlmProviderNames.TYPESAFE
@@ -2128,9 +2161,14 @@ def _get_ollama_available_model_names(api_base: str) -> set[str]:
     """
     tags_url = f"{api_base}/api/tags"
     try:
-        response = httpx.get(tags_url, timeout=5.0)
+        with SSRFGuardClient(
+            configured_server_ssrf_params(allow_loopback=True)
+        ) as client:
+            response = client.get(tags_url, timeout=5.0)
         response.raise_for_status()
         response_json = response.json()
+    except SSRFException as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {e}")
     except httpx.HTTPStatusError as e:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
@@ -2168,10 +2206,6 @@ def get_ollama_available_models(
             "API base URL is required to fetch Ollama models.",
         )
 
-    # NOTE: most people run Ollama locally, so we don't disallow internal URLs
-    # the only way this could be used for SSRF is if there's another endpoint that
-    # is not protected + exposes sensitive information on the `/api/tags` endpoint
-    # with the same response format
     model_names = _get_ollama_available_model_names(cleaned_api_base)
     if not model_names:
         raise OnyxError(
@@ -2182,55 +2216,62 @@ def get_ollama_available_models(
     all_models_with_context_size_and_vision: list[OllamaFinalModelResponse] = []
     show_url = f"{cleaned_api_base}/api/show"
 
-    for model_name in model_names:
-        context_limit: int | None = None
-        supports_image_input: bool | None = None
-        try:
-            show_response = httpx.post(
-                show_url,
-                json={"model": model_name},
-                timeout=5.0,
-            )
-            show_response.raise_for_status()
-            show_response_json = show_response.json()
+    with SSRFGuardClient(
+        configured_server_ssrf_params(allow_loopback=True)
+    ) as show_client:
+        for model_name in model_names:
+            context_limit: int | None = None
+            supports_image_input: bool | None = None
+            try:
+                show_response = show_client.post(
+                    show_url,
+                    json={"model": model_name},
+                    timeout=5.0,
+                )
+                show_response.raise_for_status()
+                show_response_json = show_response.json()
 
-            # Parse the response into the expected format
-            ollama_model_details = OllamaModelDetails.model_validate(show_response_json)
+                # Parse the response into the expected format
+                ollama_model_details = OllamaModelDetails.model_validate(
+                    show_response_json
+                )
 
-            # Check if this model supports completion/chat
-            if not ollama_model_details.supports_completion():
-                continue
+                # Check if this model supports completion/chat
+                if not ollama_model_details.supports_completion():
+                    continue
 
-            # Optimistically access. Context limit is stored as "model_architecture.context" = int
-            architecture = ollama_model_details.model_info.get(
-                "general.architecture", ""
-            )
-            context_limit = (
-                ollama_model_details.num_ctx
-                or ollama_model_details.model_info.get(architecture + ".context_length")
-            )
-            supports_image_input = ollama_model_details.supports_image_input()
-        except ValidationError as e:
-            logger.warning(
-                "Invalid model details from Ollama server",
-                extra={"model": model_name, "validation_error": str(e)},
-            )
-        except Exception as e:
-            logger.warning(
-                "Failed to fetch Ollama model details",
-                extra={"model": model_name, "error": str(e)},
-            )
+                # Optimistically access. Context limit is stored as "model_architecture.context" = int
+                architecture = ollama_model_details.model_info.get(
+                    "general.architecture", ""
+                )
+                context_limit = (
+                    ollama_model_details.num_ctx
+                    or ollama_model_details.model_info.get(
+                        architecture + ".context_length"
+                    )
+                )
+                supports_image_input = ollama_model_details.supports_image_input()
+            except ValidationError as e:
+                logger.warning(
+                    "Invalid model details from Ollama server",
+                    extra={"model": model_name, "validation_error": str(e)},
+                )
+            except Exception as e:
+                logger.warning(
+                    "Failed to fetch Ollama model details",
+                    extra={"model": model_name, "error": str(e)},
+                )
 
-        # Note: context_limit may be None if Ollama API doesn't provide it.
-        # The runtime will use LiteLLM fallback logic to determine max tokens.
-        all_models_with_context_size_and_vision.append(
-            OllamaFinalModelResponse(
-                name=model_name,
-                display_name=generate_ollama_display_name(model_name),
-                max_input_tokens=context_limit,
-                supports_image_input=supports_image_input or False,
+            # Note: context_limit may be None if Ollama API doesn't provide it.
+            # The runtime will use LiteLLM fallback logic to determine max tokens.
+            all_models_with_context_size_and_vision.append(
+                OllamaFinalModelResponse(
+                    name=model_name,
+                    display_name=generate_ollama_display_name(model_name),
+                    max_input_tokens=context_limit,
+                    supports_image_input=supports_image_input or False,
+                )
             )
-        )
 
     sorted_results = sorted(
         all_models_with_context_size_and_vision,
@@ -2273,9 +2314,14 @@ def _get_openrouter_models_response(
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     try:
-        response = httpx.get(url, headers=headers, timeout=10.0)
+        with SSRFGuardClient(
+            configured_server_ssrf_params(allow_loopback=True)
+        ) as client:
+            response = client.get(url, headers=headers, timeout=10.0)
         response.raise_for_status()
         return response.json()
+    except SSRFException as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {e}")
     except Exception as e:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
@@ -2494,9 +2540,14 @@ def get_lm_studio_available_models(
         headers["Authorization"] = f"Bearer {api_key}"
 
     try:
-        response = httpx.get(url, headers=headers, timeout=10.0)
+        with SSRFGuardClient(
+            configured_server_ssrf_params(allow_loopback=True)
+        ) as client:
+            response = client.get(url, headers=headers, timeout=10.0)
         response.raise_for_status()
         response_json = response.json()
+    except SSRFException as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {e}")
     except Exception as e:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
@@ -2681,9 +2732,14 @@ def _get_openai_compatible_models_response(
         headers.pop("Authorization")
 
     try:
-        response = httpx.get(url, headers=headers, timeout=10.0)
+        with SSRFGuardClient(
+            configured_server_ssrf_params(allow_loopback=True)
+        ) as client:
+            response = client.get(url, headers=headers, timeout=10.0)
         response.raise_for_status()
         return response.json()
+    except SSRFException as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {e}")
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 401:
             raise OnyxError(

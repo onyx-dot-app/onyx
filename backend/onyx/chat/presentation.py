@@ -659,8 +659,7 @@ def replay_response(
                             tool_name=approval.tool_name,
                             display_name=approval.display_name,
                             arguments=approval.arguments,
-                            can_approve_for_chat=approval.integration_kind is None
-                            or not always_asks(
+                            can_approve_for_chat=not always_asks(
                                 approval.integration_kind, approval.action_id
                             ),
                             agent_name=agent_name,

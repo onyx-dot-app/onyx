@@ -54,14 +54,16 @@ test.describe("Catalog app", () => {
     await loginAs(page, "admin");
     const integrations = new AdminIntegrationsPage(page);
     await integrations.goto();
-    await integrations.pickFromCatalog(PRESET);
+    await integrations.openPreset(PRESET);
     await integrations.fillPresetCredentials({
       "Client ID": CLIENT_ID,
       "Client Secret": "pw-github-secret",
     });
     await integrations.chooseOwner("For the organization");
     createdId = await integrations.submit();
-    await new AdminIntegrationDetailPage(page).expectLoaded(PRESET);
+    const adminDetail = new AdminIntegrationDetailPage(page);
+    await adminDetail.goto(createdId);
+    await adminDetail.expectLoaded(PRESET);
 
     const memberContext = await browser.newContext();
     try {
@@ -73,7 +75,7 @@ test.describe("Catalog app", () => {
       const detail = new CustomizeIntegrationPage(memberPage);
       await detail.openApp();
       await detail.goto(createdId);
-      await detail.expectStatus("Not connected");
+      await detail.expectInstalled(PRESET, false);
       const signIn = await detail.startOAuthConnect(PRESET);
       await signIn.waitForURL(
         /^https:\/\/github\.com\/login\/oauth\/authorize\?/
@@ -82,7 +84,7 @@ test.describe("Catalog app", () => {
       expect(authorize.searchParams.get("client_id")).toBe(CLIENT_ID);
       expect(authorize.searchParams.get("redirect_uri")).toBeTruthy();
       await signIn.close();
-      await detail.expectStatus("Not connected");
+      await detail.expectInstalled(PRESET, false);
     } finally {
       await memberContext.close();
     }

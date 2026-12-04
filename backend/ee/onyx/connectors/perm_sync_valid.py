@@ -57,6 +57,7 @@ from onyx.connectors.onedrive.capability_checks import (
     build_onedrive_group_sync_checks,
 )
 from onyx.connectors.onedrive.connector import OneDriveConnector
+from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.connectors.sharepoint.capability_checks import (
     build_sharepoint_doc_permission_sync_checks,
     build_sharepoint_group_sync_checks,
@@ -372,9 +373,11 @@ def source_has_perm_sync_probe(source: DocumentSource) -> bool:
     Returns whether ``validate_perm_sync`` reaches a real probe for a source.
 
     Mirrors the isinstance dispatch above (``issubclass``, so a connector class
-    deriving from a probe-bearing one counts the same way). Only meaningful for
-    sources with a connector class; callers gate on sync-capability first.
+    deriving from a probe-bearing one counts the same way). A source without a
+    connector class reaches no probe.
     """
+    if source not in CONNECTOR_CLASS_MAP:
+        return False
     connector_class = identify_connector_class(source)
     return any(
         issubclass(connector_class, probe_class)

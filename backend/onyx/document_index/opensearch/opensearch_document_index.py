@@ -640,7 +640,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 # Most likely the deletion has not propagated through the index
                 # yet ("version_conflict_engine_exception ... document already
                 # exists"). Refresh the index and try one more time. We do not
-                # refresh after every delete because this may become expensive.
+                # refresh after each of these deletes because this may become
+                # expensive.
                 logger.warning(
                     "Failed to bulk index documents: %s. Refreshing index and trying again.",
                     e,
@@ -701,7 +702,9 @@ class OpenSearchDocumentIndex(DocumentIndex):
             document_id=document_id,
             tenant_state=self._tenant_state,
         )
-
+        # delete_by_query only matches refreshed chunks. Refresh first so that
+        # chunks written just before this delete do not survive it.
+        self._client.refresh_index()
         return self._client.delete_by_query(query_body)
 
     def delete_documents(self, document_ids: list[str]) -> int:
@@ -711,6 +714,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
             document_ids=document_ids,
             tenant_state=self._tenant_state,
         )
+        # As in delete: chunks written just before must not survive.
+        self._client.refresh_index()
         return self._client.delete_by_query(query_body)
 
     def get_documents_with_any_chunk(self, document_ids: list[str]) -> set[str]:

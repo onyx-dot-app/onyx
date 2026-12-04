@@ -18,11 +18,9 @@ when you run your own server, or when no built-in [App](/admins/plugins/apps) ex
 
 <Steps>
   <Step title="Open the add dialog">
-    Go to **Admin Panel → Integrations**, click **Add**, then select **MCP server**. For Linear, Notion, Sentry,
-    or Atlassian, select **From catalog** in the same menu (or click **Browse** under **Browse the Catalog**),
-    and select the server instead. The catalog fills in the name and the URL and goes to the next step.
+    Go to **Admin Panel → Integrations**, click **Add**, then select **MCP server**.
 
-    <img className="rounded-image" src="/assets/admins/plugins/integrations_add_type.webp" alt="The Add menu with MCP server, Custom API and From catalog"/>
+    <img className="rounded-image" src="/assets/admins/plugins/integrations_add_type.webp" alt="The Add menu with MCP server and Custom API"/>
   </Step>
 
   <Step title="Enter the server details">
@@ -256,15 +254,17 @@ and the agent gets an error that explains why:
 | --- | --- |
 | **Server URL** | The URL of the MCP server. |
 | **Sign-in** | The sign-in mode and method. See [Sign-in](#sign-in). |
-| **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy. When you turn this setting off, the policies on the **Actions** tab are final for all users. |
+| **Users Can Save Always Allow** | Lets each user skip the approval prompt for a tool with the **Ask** policy. When you turn this setting off, users cannot change **Ask** to **Allow**. Users can still set an action to **Ask** or **Blocked** for themselves. |
 | **Organization Connection** | Shows only for one account for the organization. Click **Connect** to connect the account. For [client credentials](#client-credentials), click **Get new token** to replace the token now. |
 
 If you change the server URL, the sign-in method, the client, the URLs, or the scopes,
 each connection needs a reconnect. A new placeholder in the header template has the same effect.
 Users must connect again. With client credentials, Onyx requests a new token when you save, so nobody reconnects.
 
-Use the page header to change the name and the description, to turn the server off with the switch, and to delete it.
-**More actions** holds **Edit details** and **Delete**.
+Click **Uninstall** in the page header to uninstall the server.
+
+To uninstall several integrations, select them in the table on **Admin Panel → Integrations**.
+Then open the **…** menu next to the search and select **Uninstall**.
 
 ## Use MCP tools in custom agents
 

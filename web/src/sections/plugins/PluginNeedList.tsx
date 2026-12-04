@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
-import { Button, Card, Text } from "@opal/components";
-import { ContentAction, Section, toast } from "@opal/layouts";
+import { Button, Table, Text, type TableColumn } from "@opal/components";
+import { Section, toast } from "@opal/layouts";
 import { SvgPlug, SvgPlus } from "@opal/icons";
 import { useNavigation, usePathname } from "@opal/navigation";
 import { isPluginPagePath, newIntegrationHref } from "@/lib/customize/paths";
@@ -22,6 +22,11 @@ import type { PluginNeed } from "@/lib/plugins/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import { AdminNameCell } from "@/sections/customize/AdminTable";
+import {
+  integrationLogo,
+  serverBrandLogo,
+} from "@/sections/integrations/integrationLogo";
 
 interface NeedActionControlProps {
   need: PluginNeed;
@@ -123,6 +128,12 @@ function NeedActionControl({
   }
 }
 
+interface Row {
+  need: PluginNeed;
+  integration: MemberIntegration | undefined;
+  state: ReturnType<typeof liveNeedState>;
+}
+
 interface PluginNeedListProps {
   needs: readonly PluginNeed[];
   interactive: boolean;
@@ -140,60 +151,95 @@ export default function PluginNeedList({
     Permission.MANAGE_ACTIONS
   );
   const canAddIntegrations = isGlobalHolder || isScopedManager;
-  const byId = new Map(
-    (integrations.data ?? []).map((integration) => [
-      integration.id,
-      integration,
-    ])
+  const rows = useMemo((): Row[] => {
+    const byId = new Map(
+      (integrations.data ?? []).map((integration) => [
+        integration.id,
+        integration,
+      ])
+    );
+    return needs.map((need) => {
+      const integration =
+        need.integration_id === null
+          ? undefined
+          : byId.get(need.integration_id);
+      return { need, integration, state: liveNeedState(need, integration) };
+    });
+  }, [needs, integrations.data]);
+
+  const columns = useMemo(
+    (): TableColumn<Row>[] => [
+      {
+        kind: "display",
+        id: "name",
+        title: t("columns.name"),
+        width: { weight: 60 },
+        cell: ({ need, integration }) => (
+          <AdminNameCell
+            icon={
+              integration
+                ? integrationLogo(integration)
+                : (need.url && serverBrandLogo(need.name, need.url)) || SvgPlug
+            }
+            title={need.name}
+            description={
+              need.url ??
+              (need.url_problem
+                ? t(`urlProblem.${need.url_problem}`)
+                : need.transport === "stdio"
+                  ? t("localServer")
+                  : t("noUrl"))
+            }
+          />
+        ),
+      },
+      {
+        kind: "display",
+        id: "status",
+        title: t("columns.status"),
+        width: { weight: 18 },
+        cell: ({ state }) => (
+          <Text
+            font="main-ui-body"
+            color={state === "on" ? "text-04" : "text-03"}
+            maxLines={1}
+          >
+            {t(`state.${state}`)}
+          </Text>
+        ),
+      },
+      ...(interactive
+        ? [
+            {
+              kind: "display" as const,
+              id: "action",
+              title: "",
+              width: { weight: 22 },
+              cell: ({ need, integration, state }: Row) => (
+                <Section flexDirection="row" justifyContent="end" height="auto">
+                  <NeedActionControl
+                    need={need}
+                    action={needAction(state, integration, canAddIntegrations)}
+                    canAddForOrganization={isGlobalHolder}
+                    onChanged={onChanged}
+                  />
+                </Section>
+              ),
+            },
+          ]
+        : []),
+    ],
+    [t, interactive, canAddIntegrations, isGlobalHolder, onChanged]
   );
 
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
-      {needs.map((need) => {
-        const integration =
-          need.integration_id === null
-            ? undefined
-            : byId.get(need.integration_id);
-        const state = liveNeedState(need, integration);
-        const action = needAction(state, integration, canAddIntegrations);
-        return (
-          <Card key={need.name} padding={2} aria-label={need.name}>
-            <ContentAction
-              icon={SvgPlug}
-              font="main-ui-action"
-              title={need.name}
-              titleMaxLines={1}
-              responsive={interactive}
-              description={
-                need.url ??
-                (need.url_problem
-                  ? t(`urlProblem.${need.url_problem}`)
-                  : need.transport === "stdio"
-                    ? t("localServer")
-                    : t("noUrl"))
-              }
-              badge={{
-                title: t(`state.${state}`),
-                color: state === "on" ? "success" : "default",
-              }}
-              descriptionMaxLines={1}
-              padding={1}
-              rightChildren={
-                interactive ? (
-                  <Section width="auto" height="auto" justifyContent="center">
-                    <NeedActionControl
-                      need={need}
-                      action={action}
-                      canAddForOrganization={isGlobalHolder}
-                      onChanged={onChanged}
-                    />
-                  </Section>
-                ) : undefined
-              }
-            />
-          </Card>
-        );
-      })}
-    </Section>
+    <Table
+      label={t("label")}
+      appearance="list"
+      pageSize={false}
+      items={rows}
+      columns={columns}
+      getRowId={(row) => row.need.name}
+    />
   );
 }

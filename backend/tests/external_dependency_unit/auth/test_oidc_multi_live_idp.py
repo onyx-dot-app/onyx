@@ -18,6 +18,7 @@ loop."""
 import json
 import os
 from collections.abc import Generator
+from unittest.mock import MagicMock
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -28,6 +29,7 @@ from fastapi_users.password import PasswordHelper
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.orm import Session
 
+from onyx.auth import oidc_client
 from onyx.auth.mobile_sso.code_store import consume_sso_code
 from onyx.auth.session_tokens import cookie_transport
 from onyx.auth.users import generate_pkce_pair
@@ -36,6 +38,7 @@ from onyx.db.models import ScimUserMapping, SSOProvider, User, User__UserGroup
 from onyx.db.sso_provider import create_sso_provider
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.server import oidc_multi
+from onyx.server.security.models import SSRFProtectionLevel
 
 _MOCK_URL = os.environ.get("MOCK_OIDC_URL", "http://localhost:8086").rstrip("/")
 _STATE_SECRET = "live-idp-test-secret"
@@ -91,6 +94,12 @@ def _stub_idp_url_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(oidc_multi, "validate_idp_url", lambda *_a, **_k: None)
     monkeypatch.setattr(
         oidc_multi, "validate_discovered_endpoints", lambda *_a, **_k: None
+    )
+    # The token and userinfo client reaches loopback only at Disabled.
+    monkeypatch.setattr(
+        oidc_client,
+        "get_security_settings",
+        lambda: MagicMock(ssrf_protection_level=SSRFProtectionLevel.DISABLED),
     )
 
 

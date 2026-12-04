@@ -65,6 +65,7 @@ from onyx.connectors.models import (
 from onyx.db.enums import HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -323,9 +324,12 @@ def _perform_jql_search_v2(
 
 def _fails_the_whole_run(error: Exception) -> bool:
     """True for errors that every issue would hit: bad credentials, missing
-    permissions, or a rate limit the client could not wait out. The Cloud bulk
-    fetch raises these as a raw ``JiraApiError``."""
-    if isinstance(error, (CredentialExpiredError, InsufficientPermissionsError)):
+    permissions, a destination the security settings refuse, or a rate limit
+    the client could not wait out. The Cloud bulk fetch raises these as a raw
+    ``JiraApiError``."""
+    if isinstance(
+        error, (CredentialExpiredError, InsufficientPermissionsError, SSRFException)
+    ):
         return True
     return (
         isinstance(error, JiraApiError)
@@ -1137,10 +1141,8 @@ class JiraConnector(
                 self._handle_jira_connector_settings_error(e)
 
     def _handle_jira_connector_settings_error(self, e: Exception) -> None:
-        """Helper method to handle Jira API errors consistently.
-
-        Extracts error messages from the Jira API response for all status codes when possible,
-        providing more user-friendly error messages.
+        """Maps a validation error onto the validation-exception family. The
+        message names the HTTP status; the response body goes to the log only.
 
         Args:
             e: The exception raised by the Jira API
@@ -1148,10 +1150,14 @@ class JiraConnector(
         Raises:
             CredentialExpiredError: If the status code is 401
             InsufficientPermissionsError: If the status code is 403
-            ConnectorValidationError: For other HTTP errors with extracted error messages
+            ConnectorValidationError: For other HTTP errors
         """
         status_code = e.status_code if isinstance(e, JiraApiError) else None
-        logger.error("Jira API error during validation: %s", e)
+        logger.error(
+            "Jira API error during validation: %s body=%s",
+            e,
+            e.body[:1000] if isinstance(e, JiraApiError) and e.body else None,
+        )
 
         # Handle specific status codes with appropriate exceptions
         if status_code == 401:
@@ -1167,15 +1173,13 @@ class JiraConnector(
                 "Validation failed due to Jira rate-limits being exceeded. Please try again later."
             )
 
-        # Try to extract original error message from the response
-        error_message = e.body if isinstance(e, JiraApiError) else None
-        if error_message is None:
+        if not isinstance(e, JiraApiError) or e.body is None:
             raise UnexpectedValidationError(
                 f"Unexpected Jira error during validation: {e}"
             )
 
         raise ConnectorValidationError(
-            f"Validation failed due to Jira error: {error_message}"
+            f"Validation failed due to a Jira error (HTTP {status_code})."
         )
 
     @override

@@ -104,11 +104,7 @@ cluster, and configmap.yaml then forces S3_ENDPOINT_URL to it. */}}
 {{- $name := include "onyx.resourceName" (list . "craft-fc-host-agent") }}
 {{- $dataDir := $agent.dataDir | default "/var/lib/craft-fc" }}
 {{- $port := $agent.listenPort | default 7443 }}
-{{- $sandboxPod := .Values.sandboxPod | default dict }}
-{{- $nodeSelector := $agent.nodeSelector }}
-{{- if not $nodeSelector }}
-{{- $nodeSelector = merge (dict "onyx.app/kvm" "true") (deepCopy (index $sandboxPod "nodeSelector" | default (dict "onyx.app/workload" "sandbox"))) }}
-{{- end }}
+{{- $nodeSelector := include "onyx.craftKvmNodeSelector" . | fromYaml }}
 {{- $drain := $agent.drainWatch | default dict }}
 {{- $watchDrain := ne (toString $drain.enabled) "false" }}
 {{- $guard := $agent.scaleDownGuard | default dict }}

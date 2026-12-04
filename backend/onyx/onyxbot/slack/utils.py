@@ -248,13 +248,13 @@ def respond_in_thread_or_channel(
     receiver_ids: list[str] | None = None,
     metadata: Metadata | None = None,
     unfurl: bool = True,
-    send_as_ephemeral: bool | None = True,
+    send_as_ephemeral: bool | None = True,  # noqa: ARG001
 ) -> list[str]:
     if not text and not blocks:
         raise ValueError("One of `text` or `blocks` must be provided")
 
     message_ids: list[str] = []
-    if not receiver_ids or not send_as_ephemeral:
+    if not receiver_ids:
         try:
             response = client.chat_postMessage(
                 channel=channel,

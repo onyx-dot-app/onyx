@@ -6,7 +6,7 @@
  * and apps/web/src/browser/ServerBrowserSurface.tsx).
  * Copyright (c) 2026 T3 Tools Inc. Licensed under the MIT License.
  */
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { isJsonObject, type JsonObject, type JsonValue } from "@/lib/json";
 import { PacketType } from "@/app/app/services/streamingModels";
 import type {

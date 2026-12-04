@@ -66,16 +66,19 @@ jest.mock("@/sections/modals/skills/ShareSkillModal", () => ({
   default: (props: ComponentProps<typeof ShareSkillModal>) => {
     if (!props.open) return null;
     if (props.mode === "edit") return null;
+    // An open dialog, as the real one, so the drawer keeps its clicks.
     return (
-      <button
-        type="button"
-        onClick={() => {
-          props.onSaveDraft({ ...props.draft, public_permission: "VIEWER" });
-          props.onClose();
-        }}
-      >
-        Choose organization access
-      </button>
+      <div role="dialog" data-state="open">
+        <button
+          type="button"
+          onClick={() => {
+            props.onSaveDraft({ ...props.draft, public_permission: "VIEWER" });
+            props.onClose();
+          }}
+        >
+          Choose organization access
+        </button>
+      </div>
     );
   },
 }));

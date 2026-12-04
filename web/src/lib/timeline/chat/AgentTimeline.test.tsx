@@ -1,4 +1,4 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { act, render, screen, within } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import {
   Packet,
@@ -6,6 +6,7 @@ import {
   StopReason,
 } from "@/app/app/services/streamingModels";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { findRunStepRow } from "@/lib/timeline/components/RunStep";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   AgentTimeline,
@@ -60,6 +61,22 @@ const parallelTurn: TurnGroup[] = [
 const noTurns: TurnGroup[] = [];
 const sequentialTurn: TurnGroup[] = [{ turnIndex: 0, steps: [step(0)] }];
 
+/** The run card's own header: the collapsible header outside every step. */
+function cardHeader() {
+  const header = Array.from(
+    document.querySelectorAll<HTMLElement>(".opal-collapsible-header")
+  ).find((element) => element.closest("[data-run-step-id]") === null);
+  expect(header).toBeDefined();
+  return within(header!);
+}
+
+/** The command's step row, hoisted or inside the run card. */
+function commandStep() {
+  const row = findRunStepRow(document.body, "command:0");
+  expect(row).not.toBeNull();
+  return within(row!);
+}
+
 beforeEach(() => {
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: "s" });
   useChatSessionStore.getState().createSession("s");
@@ -110,18 +127,25 @@ describe("AgentTimeline's handover to the run card", () => {
       <AgentTimeline turnGroups={commandOnly} chatState={{ agent }} />
     );
 
-    await user.click(screen.getByRole("button", { name: /Running command/ }));
+    await user.click(
+      screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
+    );
     expect(await screen.findByText("all tests passed")).toBeVisible();
 
-    view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
+    await act(async () =>
+      view.rerender(
+        <AgentTimeline turnGroups={longRun} chatState={{ agent }} />
+      )
+    );
 
+    // The card's title names the running step, so both buttons share a name.
     expect(
-      screen.getByRole("button", { name: /Running npm/, expanded: true })
+      cardHeader().getByRole("button", { name: /Running npm/, expanded: true })
     ).toBeInTheDocument();
     expect(screen.getByText("all tests passed")).toBeVisible();
     // Focus follows the step into the run card.
     expect(
-      screen.getByRole("button", { name: /Running command/ })
+      commandStep().getByRole("button", { name: /Running npm/ })
     ).toHaveFocus();
   });
 
@@ -132,15 +156,21 @@ describe("AgentTimeline's handover to the run card", () => {
       <AgentTimeline turnGroups={commandOnly} chatState={{ agent }} />
     );
 
-    await user.click(screen.getByRole("button", { name: /Running command/ }));
+    await user.click(
+      screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
+    );
     expect(
-      screen.getByRole("button", { name: /Running command/ })
+      screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
     ).toHaveFocus();
 
-    view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
+    await act(async () =>
+      view.rerender(
+        <AgentTimeline turnGroups={longRun} chatState={{ agent }} />
+      )
+    );
 
     expect(
-      screen.getByRole("button", { name: /Fold Running command/ })
+      commandStep().getByRole("button", { name: /^Fold Running npm/ })
     ).toHaveFocus();
   });
 });
@@ -149,10 +179,10 @@ describe("AgentTimeline's collapsed run card", () => {
   it("titles a working run by its current step", () => {
     render(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
 
-    expect(screen.getByText("Running npm...")).toBeVisible();
+    expect(cardHeader().getByText("Running npm...")).toBeVisible();
   });
 
-  it("says how long a finished run worked", () => {
+  it("says what a finished run did and how long it worked", () => {
     render(
       <AgentTimeline
         turnGroups={longRun}
@@ -162,7 +192,107 @@ describe("AgentTimeline's collapsed run card", () => {
       />
     );
 
-    expect(screen.getByText(/^Worked for 12/)).toBeVisible();
+    expect(screen.getByText(/^12s$/)).toBeVisible();
+    expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
+  });
+
+  it("leaves a poll of a running command out of the summary", () => {
+    const turnIndex = MAX_HOISTED_STEPS + 1;
+    const poll: Packet[] = [
+      {
+        placement: { turn_index: turnIndex, tab_index: 0 },
+        obj: { type: PacketType.WRITE_STDIN_START, session_id: "7", chars: "" },
+      },
+    ];
+    render(
+      <AgentTimeline
+        turnGroups={[
+          ...longRun,
+          {
+            turnIndex,
+            steps: [
+              {
+                key: "poll",
+                groupKey: "poll",
+                turnIndex,
+                tabIndex: 0,
+                packets: poll,
+                nestedCalls: [],
+                streamPackets: poll,
+                codeMode: null,
+              },
+            ],
+          },
+        ]}
+        chatState={{ agent }}
+        stopPacketSeen
+        processingDurationSeconds={12}
+      />
+    );
+
+    expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
+  });
+
+  it("leaves a failed step and a skill list out of the summary", () => {
+    const failedTurn = MAX_HOISTED_STEPS + 1;
+    const listTurn = MAX_HOISTED_STEPS + 2;
+    const failedPatch: Packet[] = [
+      {
+        placement: { turn_index: failedTurn, tab_index: 0 },
+        obj: {
+          type: PacketType.APPLY_PATCH_START,
+          patch: "*** Begin Patch",
+          tool_name: "apply_patch",
+        },
+      },
+      {
+        placement: { turn_index: failedTurn, tab_index: 0 },
+        obj: { type: PacketType.ERROR, message: "patch failed" },
+      },
+    ];
+    const skillList: Packet[] = [
+      {
+        placement: { turn_index: listTurn, tab_index: 0 },
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "skills_list",
+          display_name: "List skills",
+        },
+      },
+      {
+        placement: { turn_index: listTurn, tab_index: 0 },
+        obj: { type: PacketType.SECTION_END },
+      },
+    ];
+    const extra = (key: string, turnIndex: number, packets: Packet[]) => ({
+      turnIndex,
+      steps: [
+        {
+          key,
+          groupKey: key,
+          turnIndex,
+          tabIndex: 0,
+          packets,
+          nestedCalls: [],
+          streamPackets: packets,
+          codeMode: null,
+        },
+      ],
+    });
+    render(
+      <AgentTimeline
+        turnGroups={[
+          ...longRun,
+          extra("patch", failedTurn, failedPatch),
+          extra("skills", listTurn, skillList),
+        ]}
+        chatState={{ agent }}
+        stopPacketSeen
+        processingDurationSeconds={12}
+      />
+    );
+
+    expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
   });
 
   it("titles a stopped run as a finished one", () => {
@@ -176,7 +306,7 @@ describe("AgentTimeline's collapsed run card", () => {
       />
     );
 
-    expect(screen.getByText(/^Worked for 12/)).toBeVisible();
+    expect(screen.getByText(/^12s$/)).toBeVisible();
     expect(screen.queryByText(/stopped/i)).not.toBeInTheDocument();
   });
 
@@ -191,7 +321,8 @@ describe("AgentTimeline's collapsed run card", () => {
       />
     );
 
-    expect(screen.getByText("Worked")).toBeVisible();
+    expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
+    expect(screen.queryByText(/^12s$/)).not.toBeInTheDocument();
   });
 
   it("times a later run from its first step", async () => {
@@ -222,7 +353,7 @@ describe("AgentTimeline's collapsed run card", () => {
         />
       );
 
-      expect(await screen.findByText(/^Worked for 40/)).toBeVisible();
+      expect(await screen.findByText(/^40s$/)).toBeVisible();
     } finally {
       clock.mockRestore();
     }
@@ -251,7 +382,7 @@ describe("AgentTimeline's collapsed run card", () => {
         />
       );
 
-      expect(await screen.findByText(/^Worked for 40/)).toBeVisible();
+      expect(await screen.findByText(/^40s$/)).toBeVisible();
     } finally {
       clock.mockRestore();
     }

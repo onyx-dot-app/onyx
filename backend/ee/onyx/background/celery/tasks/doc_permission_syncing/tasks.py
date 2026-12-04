@@ -36,7 +36,6 @@ from onyx.background.celery.celery_redis import (
     celery_get_queued_task_ids,
     celery_get_unacked_task_ids,
 )
-from onyx.background.celery.tasks.shared.lease_heartbeat import LeaseHeartbeat
 from onyx.configs.app_configs import JOB_TIMEOUT
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
@@ -52,6 +51,7 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
     OnyxRedisLocks,
 )
+from onyx.connectors.capability_checks.runner import CAPABILITY_CHECK_TIMEOUT_SECONDS
 from onyx.connectors.config_hash import compute_connector_config_hash
 from onyx.connectors.factory import validate_ccpair_for_user
 from onyx.db.connector import mark_cc_pair_as_permissions_synced
@@ -100,6 +100,7 @@ from onyx.server.metrics.perm_sync_metrics import (
     observe_doc_perm_sync_duration,
 )
 from onyx.server.runtime.onyx_runtime import OnyxRuntime
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from onyx.utils.logger import (
     LoggerContextVars,
     doc_permission_sync_ctx,
@@ -530,6 +531,8 @@ def connector_permission_sync_generator_task(
                     enforce_creation=False,
                     trigger=CapabilityCheckTrigger.PERM_SYNC_ATTEMPT,
                     user=None,
+                    # No request waits on this attempt.
+                    time_limit_seconds=CAPABILITY_CHECK_TIMEOUT_SECONDS,
                 )
                 if not created:
                     task_logger.warning(

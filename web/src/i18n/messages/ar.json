@@ -5219,9 +5219,6 @@
           "description": "اربط نقطة نهاية API خارجية لتوسيع نقطة الخطاف.",
           "title": "إعداد امتداد الخطاف"
         },
-        "editHeader": {
-          "title": "إدارة امتداد الخطاف"
-        },
         "endpoint": {
           "description": "اتصل فقط بالخوادم التي تثق بها. أنت مسؤول عن الإجراءات المتخذة والبيانات المشاركة عبر هذا الاتصال.",
           "title": "عنوان URL لنقطة نهاية API الخارجية"
@@ -5286,6 +5283,9 @@
         },
         "verifying": {
           "label": "جارٍ التحقق من الاتصال…"
+        },
+        "editHeader": {
+          "title": "إدارة امتداد الخطاف"
         }
       },
       "logs": {
@@ -5297,10 +5297,6 @@
         },
         "empty": {
           "message": "لا توجد أخطاء خلال آخر 30 يومًا."
-        },
-        "header": {
-          "description": "الخطاف: {name} • نقطة الخطاف: {point}",
-          "title": "الأخطاء الأخيرة"
         },
         "lineCount": {
           "label": "{count, plural, one {# سطر} other {# أسطر}}"
@@ -5316,6 +5312,10 @@
         },
         "unknownError": {
           "label": "خطأ غير معروف"
+        },
+        "header": {
+          "description": "الخطاف: {name} • نقطة الخطاف: {point}",
+          "title": "الأخطاء الأخيرة"
         }
       },
       "modals": {
@@ -7662,6 +7662,9 @@
         "warning": "لا يمكن التراجع عن الحذف."
       },
       "editModal": {
+        "removeGroupButton": {
+          "tooltip": "إزالة من المجموعة"
+        },
         "cancelButton": {
           "label": "إلغاء"
         },
@@ -7681,9 +7684,6 @@
             "description": "{name} ليس في أي مجموعات.",
             "title": "لم يتم العثور على مجموعات"
           }
-        },
-        "removeGroupButton": {
-          "tooltip": "إزالة من المجموعة"
         },
         "saveButton": {
           "label": "حفظ التغييرات"
@@ -8485,6 +8485,12 @@
         "title": "تعديل الإجابة القياسية"
       },
       "errors": {
+        "loadAnswersFailed": {
+          "title": "خطأ في تحميل الإجابات القياسية"
+        },
+        "loadCategoriesFailed": {
+          "title": "خطأ في تحميل فئات الإجابات القياسية"
+        },
         "fetchAnswersFailed": {
           "message": "فشل جلب الإجابات القياسية"
         },
@@ -8493,12 +8499,6 @@
         },
         "genericTitle": {
           "title": "حدث خطأ ما :("
-        },
-        "loadAnswersFailed": {
-          "title": "خطأ في تحميل الإجابات القياسية"
-        },
-        "loadCategoriesFailed": {
-          "title": "خطأ في تحميل فئات الإجابات القياسية"
         },
         "notFound": {
           "message": "لم يتم العثور على إجابة قياسية بالمعرف: {id}"
@@ -8916,9 +8916,6 @@
           },
           "title": "الإنفاق اليومي"
         },
-        "done": {
-          "label": "تم"
-        },
         "empty": {
           "description": "لا سجلات لكل نموذج لهذه الفترة."
         },
@@ -8938,6 +8935,9 @@
           "spend": {
             "label": "الإنفاق"
           }
+        },
+        "done": {
+          "label": "تم"
         }
       },
       "page": {
@@ -10139,7 +10139,6 @@
         "created": "تمت إضافة {name}.",
         "createFailed": "تعذّرت إضافة التكامل.",
         "preset": {
-          "loadFailed": "تعذّر تحميل القوالب الجاهزة.",
           "credentialRequired": "أدخل هذه القيمة."
         },
         "name": {
@@ -10222,7 +10221,8 @@
         "menu": {
           "mcpServer": "خادم MCP",
           "customApi": "واجهة API مخصصة",
-          "fromCatalog": "من الكتالوج"
+          "fromCatalog": "من الكتالوج",
+          "searchCatalog": "ابحث في تطبيقات الكتالوج"
         },
         "modal": {
           "mcp_server": {
@@ -10233,16 +10233,7 @@
             "title": "إضافة واجهة API مخصصة",
             "description": "اربط واجهة REST أو GraphQL. يجد Onyx نقاط النهاية من عنوان URL أو من مواصفة."
           },
-          "catalog": {
-            "title": "إضافة من الكتالوج",
-            "description": "اختر تطبيقًا أو خادم MCP لإعداده."
-          },
           "namedTitle": "إضافة {name}"
-        },
-        "catalog": {
-          "title": "تصفح الكتالوج",
-          "description": "تطبيقات وخوادم MCP مستضافة يعرف Onyx كيف يتصل بها.",
-          "browse": "تصفح"
         },
         "api": {
           "url": {
@@ -10283,20 +10274,21 @@
           "copyCallbackUrl": "نسخ عنوان URL لرد الاتصال",
           "scopes": "النطاقات",
           "open": "فتح {name}"
+        },
+        "useExisting": {
+          "title": "لديك {name} بالفعل",
+          "description": "استخدمه لهذا الخادم بدلًا من إضافة تكامل جديد.",
+          "action": "استخدام {name}",
+          "done": "تستخدم الإضافات الآن {name} لهذا الخادم.",
+          "failed": "تعذر ربط {name}."
         }
       },
       "filters": {
-        "label": "نوع التكامل",
-        "selected": "نوع التكامل: {type}",
-        "all": "كل الأنواع",
         "mcp": "خوادم MCP",
         "api": "التطبيقات"
       },
       "columns": {
         "name": "الاسم",
-        "type": "النوع",
-        "signIn": "تسجيل الدخول",
-        "status": "الحالة",
         "installation": "إعداد التثبيت"
       },
       "empty": {
@@ -10381,7 +10373,6 @@
       },
       "detail": {
         "title": "التكامل",
-        "back": "كل التكاملات",
         "notFound": "هذا التكامل غير موجود، أو لا يمكنك رؤيته.",
         "loadFailed": "تعذّر تحميل هذا التكامل.",
         "tabs": {
@@ -10396,37 +10387,29 @@
           "createdBy": "أضافه",
           "needsSetup": "يحتاج إلى إعداد",
           "needsSetupDefault": "أكمل إعدادات تسجيل الدخول في علامة تبويب التكوين.",
-          "enabled": {
-            "title": "مفعّل",
-            "description": "عند إيقاف هذا الخيار، لا يمكن لأي وكيل أو مستخدم استخدام التكامل."
-          },
           "delete": {
-            "label": "حذف",
-            "confirmTitle": "هل تريد حذف {name}؟",
-            "confirmDescription": "يحذف Onyx التكامل مع اتصالاته وإعدادات إجراءاته، ويزيله من كل وكيل ومهمة. لا يمكنك التراجع عن ذلك.",
-            "confirm": "حذف"
+            "label": "إلغاء التثبيت",
+            "confirmTitle": "هل تريد إلغاء تثبيت {name}؟",
+            "confirmDescription": "يزيل Onyx التكامل مع اتصالاته وإعدادات إجراءاته، ويزيله من كل وكيل ومهمة. لا يمكنك التراجع عن ذلك.",
+            "confirm": "إلغاء التثبيت"
           },
-          "deleted": "تم حذف {name}.",
-          "deleteFailed": "تعذّر حذف التكامل.",
+          "deleted": "تم إلغاء تثبيت {name}.",
+          "deleteFailed": "تعذّر إلغاء تثبيت التكامل.",
           "saveFailed": "تعذّر حفظ التغيير.",
-          "details": {
-            "name": "الاسم",
-            "nameRequired": "أدخل اسمًا للتكامل.",
-            "description": "الوصف",
-            "save": "حفظ",
-            "saved": "تم حفظ الاسم والوصف.",
-            "edit": "تعديل التفاصيل",
-            "title": "تعديل التفاصيل",
-            "cancel": "إلغاء",
-            "saveFailed": "تعذّر حفظ الاسم والوصف."
-          },
           "description": "الوصف",
           "menu": "إجراءات أخرى",
           "owner": "المالك",
           "urlPatternApp": {
             "title": "يستخدم هذا التطبيق أنماط URL",
             "description": "لم يعد Onyx يضيف تطبيقات أنماط URL. لاستبدال هذا التطبيق، أضف تطبيق REST مخصصًا لكل مضيف تصل إليه أنماط URL الخاصة به. نفّذ خطوات الإعداد الواردة في الوثائق قبل حذف هذا التطبيق."
-          }
+          },
+          "turnOn": "تشغيل",
+          "linkedUrls": {
+            "title": "خوادم الإضافات المرتبطة",
+            "remove": "إزالة {url}",
+            "removeFailed": "تعذرت إزالة الربط."
+          },
+          "menuFor": "مزيد من الإجراءات لـ {name}"
         },
         "configuration": {
           "readOnly": "يمكنك رؤية هذا التكامل، لكن لا يمكنك تغييره.",
@@ -10505,13 +10488,29 @@
         "title": "إعداد التثبيت",
         "description": "من يحصل على هذا التكامل في المؤسسة.",
         "notAvailable": "خاص. لا يستخدمه إلا المالك والأشخاص الذين تمت مشاركته معهم.",
-        "required": "يجب على الأعضاء الذين يسجّلون الدخول بحساباتهم الخاصة ربطه قبل استخدام الدردشة."
+        "required": "يجب على الأعضاء الذين يسجّلون الدخول بحساباتهم الخاصة ربطه قبل استخدام الدردشة.",
+        "needsSetup": "غير متاح حتى يكتمل إعداده."
       },
       "ownedBy": "يملكه {owner}",
       "groupAccess": {
         "saved": "تم حفظ إعدادات المجموعة لـ {name}.",
         "saveFailed": "تعذّر حفظ إعداد المجموعة."
-      }
+      },
+      "requested": {
+        "title": "المطلوبة",
+        "titleCount": "المطلوبة ({count})",
+        "description": "خوادم MCP التي تحتاجها إضافات مؤسستك. أضف واحدًا، أو استخدم تكاملًا لديك بالفعل.",
+        "usedBy": "تستخدمه",
+        "plugins": "{name}{others, plural, =0 {} zero {} one { و# أخرى} two { و# أخريان} few { و# أخرى} many { و# أخرى} other { و# أخرى}}",
+        "loadFailed": "تعذّر تحميل الخوادم التي تحتاجها الإضافات.",
+        "retry": "إعادة المحاولة"
+      },
+      "bulk": {
+        "deleteTitle": "{count, plural, one {إلغاء تثبيت تكامل واحد؟} other {إلغاء تثبيت # تكاملات؟}}",
+        "deleted": "{count, plural, one {تم إلغاء تثبيت تكامل واحد} other {تم إلغاء تثبيت # تكاملات}}",
+        "deleteFailure": "{count, plural, one {تعذر إلغاء تثبيت تكامل واحد} other {تعذر إلغاء تثبيت # تكاملات}}"
+      },
+      "select": "تحديد {name}"
     },
     "plugins": {
       "title": "الإضافات",
@@ -12248,6 +12247,9 @@
         },
         "stoppedStatus": {
           "text": "تم إيقاف توليد الصورة"
+        },
+        "failedStatus": {
+          "text": "تعذّر توليد الصورة"
         }
       },
       "markdownImage": {
@@ -12343,6 +12345,11 @@
         "collapseButton": {
           "ariaLabel": "طي الخط الزمني"
         },
+        "codeMode": {
+          "failed": {
+            "status": "فشل البرنامج"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "خطة البحث"
@@ -12363,6 +12370,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {تم تصفح صفحات الويب} one {تم تصفح صفحة ويب واحدة} two {تم تصفح صفحتي ويب} few {تم تصفح # صفحات ويب} many {تم تصفح # صفحة ويب} other {تم تصفح # صفحة ويب}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {تعذّر فتح صفحة الويب} two {تعذّر فتح صفحتي ويب} few {تعذّر فتح # صفحات ويب} many {تعذّر فتح # صفحة ويب} other {تعذّر فتح # صفحة ويب}}"
           }
         },
         "fileReader": {
@@ -12371,6 +12381,12 @@
           },
           "reading": {
             "status": "جارٍ قراءة الملف..."
+          },
+          "failed": {
+            "status": "تعذّرت قراءة الملف"
+          },
+          "notRead": {
+            "status": "لم يُقرأ الملف"
           }
         },
         "header": {
@@ -12462,8 +12478,9 @@
           },
           "timeWindow": {
             "since": "منذ {date}",
-            "before": "قبل {date}",
-            "between": "من {start} إلى {end}"
+            "before": "حتى {date}",
+            "between": "من {start} إلى {end}",
+            "on": "في {date}"
           }
         },
         "memory": {
@@ -12481,6 +12498,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "عرض الذكريات"
+          },
+          "failed": {
+            "status": "تعذّر تحديث الذاكرة"
+          },
+          "notUpdated": {
+            "status": "لم تُحدَّث الذاكرة"
           }
         },
         "memoryTag": {
@@ -12537,6 +12560,20 @@
             "message": "الرسالة {id}",
             "allRetrieved": "كل ما تم استرجاعه",
             "nextPage": "الصفحة التالية"
+          },
+          "failed": {
+            "status": "تعذّر الاستعلام عن قاعدة المعرفة"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "جارٍ البحث في سجل الدردشة..."
+            },
+            "queried": {
+              "status": "تم البحث في سجل الدردشة"
+            },
+            "failed": {
+              "status": "تعذّر البحث في سجل الدردشة"
+            }
           }
         },
         "python": {
@@ -12557,6 +12594,9 @@
           },
           "ran": {
             "status": "تم تشغيل Python"
+          },
+          "failed": {
+            "status": "فشل كود Python"
           }
         },
         "reasoning": {
@@ -12586,6 +12626,24 @@
         "stepsButton": {
           "label": "{count, plural, one {خطوة واحدة} other {# خطوات}}"
         },
+        "runSummary": {
+          "webSearch": "بحث في الويب",
+          "search": "بحث في مستنداتك",
+          "read": "قرأ صفحات ويب",
+          "browser": "استخدم المتصفح",
+          "command": "{count, plural, one {نفّذ أمرًا} other {نفّذ # أوامر}}",
+          "edit": "عدّل ملفات",
+          "publish": "نشر ملفات",
+          "file": "{count, plural, one {قرأ ملفًا} other {قرأ # ملفات}}",
+          "agent": "شغّل وكلاء",
+          "skill": "{count, plural, one {استخدم مهارة} other {استخدم # مهارات}}",
+          "tool": "{count, plural, one {استخدم أداة} other {استخدم # أدوات}}",
+          "image": "أنشأ صورًا",
+          "memory": "حدّث الذاكرة"
+        },
+        "stepFailed": {
+          "label": "فشل"
+        },
         "thoughtDuration": {
           "label": "عمل لمدة {duration}"
         },
@@ -12605,15 +12663,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {جارٍ تشغيل الأمر...} started {تم بدء الأمر} failed {فشل الأمر} canceled {أُلغي} done {تم تشغيل الأمر} other {تم تشغيل الأمر}}",
+            "status": "{phase, select, running {جارٍ تشغيل الأمر...} started {تم بدء الأمر} failed {تعذّر تشغيل الأمر} canceled {أُلغي} done {تم تشغيل الأمر} other {تم تشغيل الأمر}}",
+            "named": {
+              "status": "{phase, select, running {جارٍ تشغيل {program}...} started {تم بدء {program}} failed {تعذّر تشغيل {program}} canceled {أُلغي} other {تم تشغيل {program}}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {انتهى {program} برمز الخروج {exitCode}} other {انتهى الأمر برمز الخروج {exitCode}}}"
+            },
             "workdir": {
               "label": "في {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {أُوقف {program} بإشارة} other {أُوقف {program} عند حده الزمني}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {جارٍ إرسال إدخال إلى الجلسة {sessionId}...} failed {تعذر إرسال إدخال إلى الجلسة {sessionId}} canceled {أُلغي} done {تم إرسال إدخال إلى الجلسة {sessionId}} other {تم إرسال إدخال إلى الجلسة {sessionId}}}} check {{phase, select, running {جارٍ فحص الجلسة {sessionId}...} failed {تعذر فحص الجلسة {sessionId}} canceled {أُلغي} done {تم فحص الجلسة {sessionId}} other {تم فحص الجلسة {sessionId}}}} other {الجلسة {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {جارٍ إرسال إدخال إلى الجلسة...} failed {تعذر إرسال إدخال إلى الجلسة} canceled {أُلغي} done {تم إرسال إدخال إلى الجلسة} other {تم إرسال إدخال إلى الجلسة}}} check {{phase, select, running {جارٍ فحص الجلسة...} failed {تعذر فحص الجلسة} canceled {أُلغي} done {تم فحص الجلسة} other {تم فحص الجلسة}}} other {الجلسة}}"
+            },
+            "interrupt": {
+              "status": "تم إيقاف الجلسة {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {جارٍ إرسال Ctrl+C إلى الجلسة {sessionId}...} failed {تعذّر إرسال Ctrl+C إلى الجلسة {sessionId}} canceled {أُلغي} other {تم إرسال Ctrl+C إلى الجلسة {sessionId}}}"
             }
           },
           "exitCode": {
@@ -12635,8 +12708,14 @@
             "edited": {
               "status": "{count, plural, zero {لم يتم تعديل أي ملف} one {تم تعديل ملف واحد} two {تم تعديل ملفين} few {تم تعديل # ملفات} many {تم تعديل # ملفًا} other {تم تعديل # ملف}}"
             },
+            "named": {
+              "status": "{change, select, add {تم إنشاء {path}} delete {تم حذف {path}} other {تم تعديل {path}}}"
+            },
             "failed": {
-              "status": "فشل التعديل"
+              "status": "تعذّر تعديل الملفات",
+              "named": {
+                "status": "{tool, select, write {تعذّرت كتابة {path}} other {تعذّر تعديل {path}}}"
+              }
             },
             "title": "التصحيح",
             "progress": {
@@ -12664,19 +12743,22 @@
             "published": {
               "status": "{count, plural, zero {لم يُنشر أي ملف} one {نُشر ملف واحد} two {نُشر ملفان} few {نُشرت # ملفات} many {نُشر # ملفًا} other {نُشر # ملف}}"
             },
+            "named": {
+              "status": "{phase, select, running {جارٍ نشر **{name}**...} failed {تعذّر نشر **{name}**} other {تم نشر **{name}**}}"
+            },
             "failed": {
-              "status": "فشل النشر"
+              "status": "تعذّر نشر الملفات"
             }
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {جارٍ فتح {target}} failed {تعذّر فتح {target}} canceled {أُلغي} other {فُتح {target}}}"
+              "status": "{phase, select, running {جارٍ فتح **{target}**} failed {تعذّر فتح **{target}**} canceled {أُلغي} other {فُتح **{target}**}}"
             },
             "openBlank": {
               "status": "{phase, select, running {جارٍ فتح علامة تبويب جديدة} failed {تعذّر فتح علامة تبويب جديدة} canceled {أُلغي} other {فُتحت علامة تبويب جديدة}}"
             },
             "navigate": {
-              "status": "{phase, select, running {جارٍ الانتقال إلى {target}} failed {تعذّر الانتقال إلى {target}} canceled {أُلغي} other {تم الانتقال إلى {target}}}"
+              "status": "{phase, select, running {جارٍ الانتقال إلى **{target}**} failed {تعذّر الانتقال إلى **{target}**} canceled {أُلغي} other {تم الانتقال إلى **{target}**}}"
             },
             "snapshot": {
               "status": "{phase, select, running {جارٍ قراءة الصفحة} failed {تعذّرت قراءة الصفحة} canceled {أُلغي} other {قُرئت الصفحة}}"
@@ -12699,7 +12781,7 @@
                 "status": "{phase, select, running {جارٍ سحب عنصر} failed {تعذّر سحب العنصر} canceled {أُلغي} other {تم سحب عنصر}}"
               },
               "press": {
-                "status": "{phase, select, running {جارٍ الضغط على {key}} failed {تعذّر الضغط على {key}} canceled {أُلغي} other {تم الضغط على {key}}}"
+                "status": "{phase, select, running {جارٍ الضغط على **{key}**} failed {تعذّر الضغط على **{key}**} canceled {أُلغي} other {تم الضغط على **{key}**}}"
               },
               "scroll": {
                 "status": "{phase, select, running {جارٍ تمرير الصفحة} failed {تعذّر تمرير الصفحة} canceled {أُلغي} other {تم تمرير الصفحة}}"
@@ -12712,7 +12794,8 @@
               "status": "{phase, select, running {جارٍ انتظار الصفحة} failed {لم تصبح الصفحة جاهزة} canceled {أُلغي} other {تم انتظار الصفحة}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {جارٍ تشغيل نص برمجي للصفحة} failed {فشل النص البرمجي للصفحة} canceled {أُلغي} other {شُغّل نص برمجي للصفحة}}"
+              "status": "{phase, select, running {جارٍ تشغيل نص برمجي للصفحة} failed {فشل النص البرمجي للصفحة} canceled {أُلغي} other {شُغّل نص برمجي للصفحة}}",
+              "emptyResult": "نتيجة فارغة"
             },
             "dialog": {
               "status": "{phase, select, running {جارٍ الرد على مربع حوار الصفحة} failed {تعذّر الرد على مربع حوار الصفحة} canceled {أُلغي} other {تم الرد على مربع حوار الصفحة}}"
@@ -12741,6 +12824,11 @@
             "runningUnnamed": "جارٍ تحميل المهارة",
             "doneUnnamed": "تم تحميل المهارة",
             "failedUnnamed": "تعذّر تحميل المهارة"
+          },
+          "list": {
+            "running": "جارٍ عرض قائمة المهارات",
+            "done": "تم عرض قائمة المهارات",
+            "failed": "تعذّر عرض قائمة المهارات"
           }
         },
         "agentTool": {
@@ -12759,6 +12847,11 @@
             "runningUnnamed": "جارٍ إيقاف الوكيل الفرعي",
             "doneUnnamed": "تم إيقاف الوكيل الفرعي",
             "failedUnnamed": "تعذّر إيقاف الوكيل الفرعي"
+          },
+          "wait": {
+            "running": "جارٍ انتظار الوكلاء الفرعيين",
+            "done": "تم انتظار الوكلاء الفرعيين",
+            "failed": "تعذّر انتظار الوكلاء الفرعيين"
           }
         },
         "agentGroup": {
@@ -12771,10 +12864,54 @@
           },
           "activity": "يستخدم {tool}",
           "open": "فتح {name}"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {جارٍ إنشاء مهمة مجدولة} failed {تعذّر إنشاء المهمة المجدولة} canceled {أُلغي} other {أُنشئت مهمة مجدولة}}"
+          },
+          "update": {
+            "status": "{phase, select, running {جارٍ تحديث المهمة المجدولة} failed {تعذّر تحديث المهمة المجدولة} canceled {أُلغي} other {حُدّثت المهمة المجدولة}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {جارٍ حذف المهمة المجدولة} failed {تعذّر حذف المهمة المجدولة} canceled {أُلغي} other {حُذفت المهمة المجدولة}}"
+          },
+          "list": {
+            "status": "{phase, select, running {جارٍ التحقق من المهام المجدولة} failed {تعذّر التحقق من المهام المجدولة} canceled {أُلغي} other {تم التحقق من المهام المجدولة}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {جارٍ بدء تشغيل المهمة المجدولة} failed {تعذّر بدء المهمة المجدولة} canceled {أُلغي} other {بدأ تشغيل المهمة المجدولة}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · التشغيل التالي {time} · {timeZone}",
+            "noNextRun": "{schedule} · لا يوجد تشغيل تالٍ",
+            "paused": "{schedule} · متوقفة مؤقتًا",
+            "open": "فتح"
+          }
         }
       },
       "toolApproval": {
         "agentRequest": "يريد {agent} تشغيل {tool}"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "تعذّر التحقق من الربط.",
+          "retry": "إعادة المحاولة"
+        },
+        "continue": {
+          "label": "متابعة"
+        },
+        "card": {
+          "title": "اربط {name} للمتابعة",
+          "description": "تستمر الإجابة عند الربط."
+        },
+        "notNow": {
+          "label": "ليس الآن"
+        },
+        "step": {
+          "waiting": "في انتظار ربطك {name}",
+          "connected": "تم ربط {name}",
+          "notConnected": "لم يتم ربط {name}"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, one {لدى الوكيل سؤال} other {لدى الوكيل # أسئلة}}",
@@ -13553,8 +13690,7 @@
         "stopFailed": "تعذّر إيقاف الوكيل."
       },
       "files": {
-        "title": "الملفات",
-        "viewAll": "{count, plural, one {عرض # ملف} other {عرض كل الملفات (#)}}"
+        "title": "الملفات"
       }
     },
     "find": {
@@ -15889,7 +16025,6 @@
         },
         "requirements": {
           "frontmatter": "يجب أن يتضمن SKILL.md ترويسة صالحة تحتوي على اسم ووصف.",
-          "singleSkill": "ارفع مهارة واحدة في كل مرة.",
           "title": "متطلبات الملف",
           "zip": "يجب أن تحتوي ملفات ZIP على ملف SKILL.md."
         },
@@ -15919,7 +16054,10 @@
         },
         "fallbackTitle": "معاينة المهارة",
         "instructions": {
-          "title": "التعليمات"
+          "frontmatter": "البيانات الأمامية",
+          "source": "عرض المصدر",
+          "rendered": "عرض المنسّق",
+          "edit": "تعديل"
         },
         "loadError": {
           "description": "تعذّر تحميل تعليمات هذه المهارة.",
@@ -15949,7 +16087,8 @@
           "label": "تم"
         },
         "header": {
-          "transferTitle": "نقل *{name}*"
+          "transferTitle": "نقل *{name}*",
+          "title": "مشاركة {name}"
         },
         "loading": {
           "message": "جارٍ تحميل تفاصيل المشاركة..."
@@ -15987,9 +16126,6 @@
         "description": "اختر من يمكنه استخدام هذه المهارة وكيفية تثبيتها.",
         "accessTitle": "من يمكنه الوصول",
         "peopleTitle": "الأشخاص الذين لديهم حق الوصول",
-        "manageIndividualAccess": "إدارة الوصول الفردي",
-        "individualAccessTitle": "الوصول الفردي",
-        "ownershipTitle": "الملكية",
         "published": {
           "title": "المؤسسة",
           "description": "منشورة. يمكن لكل شخص في المؤسسة استخدام هذه المهارة."
@@ -16017,7 +16153,9 @@
           "select": "إعداد {name}",
           "remove": "إزالة {name}",
           "shared": "تمت المشاركة مع هذه المجموعة",
-          "settingOnly": "إعداد المجموعة فقط"
+          "settingOnly": "إعداد المجموعة فقط",
+          "section": "التثبيت لـ {name}",
+          "sameAsEveryone": "مثل الجميع"
         },
         "plugin": {
           "installation": {
@@ -16036,7 +16174,9 @@
         },
         "groupsLoadFailed": "تعذّر على Onyx تحميل مجموعاتك، لذا لا يمكن تغيير مشاركات المجموعات.",
         "groupsRetry": "حاول مرة أخرى",
-        "groupSharesLocked": "هذه المهارة مشتركة مع مجموعة لا تديرها، لذا لا يمكنك تغيير مشاركات المجموعات الخاصة بها. اطلب ذلك من مدير مهارات على مستوى المؤسسة."
+        "groupSharesLocked": "هذه المهارة مشتركة مع مجموعة لا تديرها، لذا لا يمكنك تغيير مشاركات المجموعات الخاصة بها. اطلب ذلك من مدير مهارات على مستوى المؤسسة.",
+        "generalAccessTitle": "الوصول العام",
+        "privateDescription": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه."
       },
       "tabs": {
         "details": "التفاصيل",
@@ -16044,19 +16184,9 @@
         "versions": "الإصدارات"
       },
       "versions": {
-        "tableLabel": "إصدارات المهارة",
-        "columns": {
-          "version": "الإصدار",
-          "madeBy": "أنشأها",
-          "date": "التاريخ",
-          "manifestVersion": "plugin.json"
-        },
         "versionLabel": "الإصدار {number}",
         "currentBadge": "الحالي",
         "unknownAuthor": "غير معروف",
-        "previewRow": {
-          "ariaLabel": "معاينة الإصدار {number}"
-        },
         "restore": {
           "label": "استعادة",
           "ariaLabel": "استعادة الإصدار {number}",
@@ -16067,14 +16197,6 @@
         "loadError": {
           "title": "تعذّر تحميل الإصدارات",
           "description": "حاول مرة أخرى لاحقًا."
-        },
-        "preview": {
-          "back": "كل الإصدارات",
-          "loadError": {
-            "title": "تعذّر تحميل هذا الإصدار"
-          },
-          "skills": "المهارات · {count}",
-          "integrations": "عمليات التكامل · {count}"
         },
         "status": {
           "pending": "بانتظار المراجعة",
@@ -16087,9 +16209,13 @@
           "sentForReviewToast": "تم إرسال الإصدار {number} إلى مسؤول للمراجعة.",
           "offNotice": "النشر متوقف. اطلب من مسؤول نشر هذا التحديث."
         },
-        "noManifestVersion": "لا يوجد",
         "manifestVersion": "plugin.json {version}",
-        "locked": "تتم مزامنة هذه الإضافة من GitHub، لذلك تغيّرها في GitHub."
+        "locked": "تتم مزامنة هذه الإضافة من GitHub، لذلك تغيّرها في GitHub.",
+        "preview": {
+          "loadError": {
+            "title": "تعذّر تحميل هذا الإصدار"
+          }
+        }
       }
     },
     "page": {
@@ -16191,18 +16317,16 @@
       "adminDescription": "إدارة المهارات والوصول في مؤسستك.",
       "selected": "{count, plural, zero {لم يتم تحديد أي مهارة} one {تم تحديد مهارة واحدة} two {تم تحديد مهارتين} few {تم تحديد # مهارات} many {تم تحديد # مهارة} other {تم تحديد # مهارة}}",
       "share": "مشاركة",
-      "enable": "تفعيل لي",
-      "disable": "تعطيل لي",
-      "delete": "حذف",
+      "delete": "إلغاء التثبيت",
       "updated": "{count, plural, zero {لم يتم تحديث أي مهارة} one {تم تحديث مهارة واحدة} two {تم تحديث مهارتين} few {تم تحديث # مهارات} many {تم تحديث # مهارة} other {تم تحديث # مهارة}}",
       "failed": "تعذر تحديث المهارات. حاول مرة أخرى.",
       "partialFailure": "{count, plural, zero {لم يتعذر تحديث أي مهارة} one {تعذر تحديث مهارة واحدة} two {تعذر تحديث مهارتين} few {تعذر تحديث # مهارات} many {تعذر تحديث # مهارة} other {تعذر تحديث # مهارة}}",
-      "deleted": "{count, plural, zero {لم يتم حذف أي مهارة} one {تم حذف مهارة واحدة} two {تم حذف مهارتين} few {تم حذف # مهارات} many {تم حذف # مهارة} other {تم حذف # مهارة}}",
-      "deleteFailure": "{count, plural, zero {لم يتعذر حذف أي مهارة} one {تعذر حذف مهارة واحدة} two {تعذر حذف مهارتين} few {تعذر حذف # مهارات} many {تعذر حذف # مهارة} other {تعذر حذف # مهارة}}",
-      "deleteTitle": "{count, plural, zero {حذف المهارات؟} one {حذف مهارة واحدة؟} two {حذف مهارتين؟} few {حذف # مهارات؟} many {حذف # مهارة؟} other {حذف # مهارة؟}}",
-      "deleteDescription": "{count, plural, zero {لن يتم حذف أي مهارة.} one {سيؤدي هذا إلى حذف المهارة المحددة لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.} two {سيؤدي هذا إلى حذف المهارتين المحددتين لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.} few {سيؤدي هذا إلى حذف جميع المهارات المحددة وعددها # لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.} many {سيؤدي هذا إلى حذف جميع المهارات المحددة وعددها # لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.} other {سيؤدي هذا إلى حذف جميع المهارات المحددة وعددها # لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.}}",
-      "deleteOneTitle": "حذف {name}؟",
-      "deleteOneDescription": "سيؤدي هذا إلى حذف المهارة لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.",
+      "deleted": "{count, plural, one {تم إلغاء تثبيت مهارة واحدة} other {تم إلغاء تثبيت # مهارات}}",
+      "deleteFailure": "{count, plural, one {تعذّر إلغاء تثبيت مهارة واحدة} other {تعذّر إلغاء تثبيت # مهارات}}",
+      "deleteTitle": "{count, plural, one {إلغاء تثبيت مهارة واحدة؟} other {إلغاء تثبيت # مهارات؟}}",
+      "deleteDescription": "{count, plural, one {يزيل هذا المهارة المحددة لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.} other {يزيل هذا جميع المهارات المحددة وعددها # لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.}}",
+      "deleteOneTitle": "إلغاء تثبيت {name}؟",
+      "deleteOneDescription": "يزيل هذا المهارة لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.",
       "shareTitle": "{count, plural, zero {تحديث الوصول} one {تحديث الوصول إلى مهارة واحدة} two {تحديث الوصول إلى مهارتين} few {تحديث الوصول إلى # مهارات} many {تحديث الوصول إلى # مهارة} other {تحديث الوصول إلى # مهارة}}",
       "shareDescription": "طبّق هذه التغييرات على كل مهارة محددة. تحتفظ الإعدادات التي لم تتغير بقيمها الحالية.",
       "unchanged": "الإبقاء دون تغيير",
@@ -16214,7 +16338,7 @@
         "title": "لا يمكن التراجع عن النشر",
         "description": "بعد التطبيق، يمكن لكل شخص في المؤسسة استخدام المهارات المحددة. لا يمكن جعل المهارات المنشورة خاصة مرة أخرى. يمكن لمدير المهارات على مستوى المؤسسة فقط حذفها."
       },
-      "skipped": "{count, plural, one {تم تخطي # مهارة لا يمكنك تشغيلها أو إيقافها} other {تم تخطي # مهارات لا يمكنك تشغيلها أو إيقافها}}"
+      "editSharing": "تعديل المشاركة"
     },
     "reviewRequests": {
       "title": "طلبات النشر",
@@ -16266,9 +16390,9 @@
         "description": "مخفية. لا يمكن للأعضاء العثور عليها أو تفعيلها."
       },
       "inherit": {
-        "label": "{scope, select, group {إعداد المؤسسة} other {الوصول الافتراضي}}",
-        "labelWithPolicy": "{scope, select, group {إعداد المؤسسة ({policy})} other {الوصول الافتراضي ({policy})}}",
-        "description": "{scope, select, group {لا يوجد إعداد للمجموعة. تستخدم المجموعة إعداد المؤسسة.} other {لا يوجد إعداد خاص. تستخدم المهارة الوصول الافتراضي، حتى بعد أن يغيره المسؤول.}}"
+        "label": "{scope, select, group {مثل الجميع} other {الوصول الافتراضي}}",
+        "labelWithPolicy": "{scope, select, group {مثل الجميع ({policy})} other {الوصول الافتراضي ({policy})}}",
+        "description": "{scope, select, group {لا يوجد إعداد للمجموعة. تحصل المجموعة على نفس إعداد الجميع.} other {لا يوجد إعداد خاص. تستخدم المهارة الوصول الافتراضي، حتى بعد أن يغيره المسؤول.}}"
       }
     },
     "groups": {
@@ -16276,7 +16400,7 @@
         "placeholder": "التصفية حسب المجموعة",
         "all": "كل المجموعات"
       },
-      "card": "المجموعات: {groups}",
+      "title": "المجموعات",
       "entry": "{name}: {policy}"
     },
     "limit": {
@@ -16297,7 +16421,6 @@
         "audience": "الجمهور"
       },
       "organizationLibrary": "مكتبة المؤسسة",
-      "noOwner": "بلا مالك",
       "version": "v{current}{published, select, none {} other { · v{published} منشور}}",
       "private": "المالك فقط",
       "shared": "مشاركة مع أشخاص أو مجموعات",
@@ -16305,7 +16428,8 @@
       "menu": "المزيد لـ {name}",
       "share": "مشاركة",
       "delete": "حذف",
-      "select": "تحديد {name}"
+      "select": "تحديد {name}",
+      "viewDetails": "عرض التفاصيل"
     },
     "takenName": {
       "title": "الاسم",
@@ -16342,16 +16466,17 @@
           "notUsed": "غير مستخدم في Onyx"
         },
         "skills": {
-          "off": "متوقفة",
-          "invalid": "غير صالحة",
-          "read": "قراءة",
           "readAriaLabel": "قراءة المهارة {name}",
           "readFailed": "تعذّرت قراءة هذه المهارة.",
-          "noInstructions": "لا تحتوي هذه المهارة على تعليمات."
+          "noInstructions": "لا تحتوي هذه المهارة على تعليمات.",
+          "kind": "مهارة",
+          "sourceUploaded": "جزء من {plugin} · إضافة مرفوعة",
+          "sourceSynced": "جزء من {plugin} · متزامن من GitHub",
+          "editUploaded": "جزء من {plugin}. لتغييره، ارفع إصدارًا جديدًا من {plugin}.",
+          "editSynced": "متزامن من {repository} على GitHub. غيّره هناك."
         },
         "switch": {
           "title": "استخدام هذا المكوّن الإضافي",
-          "label": "استخدام {name}",
           "required": "جعل المسؤول هذا المكوّن الإضافي مطلوبًا. لا يمكنك إيقافه.",
           "unavailable": "لا يمكنك تشغيل هذا المكوّن الإضافي أو إيقافه."
         },
@@ -16368,11 +16493,6 @@
           "pending": "جارٍ الحذف…",
           "done": "تم حذف {name}.",
           "failed": "تعذّر حذف المكوّن الإضافي."
-        },
-        "managed": {
-          "title": "يديره سوق {name}",
-          "description": "يزامن Onyx هذه الإضافة من {repository}. غيّرها في GitHub، ثم زامن السوق.",
-          "open": "فتح الأسواق"
         }
       },
       "connection": {
@@ -16408,18 +16528,22 @@
         }
       },
       "alwaysAllow": {
-        "description": "يحدد المسؤول طريقة تشغيل كل إجراء. فعّل «لا تسألني» لتشغيل إجراء يطلب الموافقة دون مطالبة.",
         "loadFailed": "تعذر تحميل الإجراءات.",
         "saveFailed": "تعذر الحفظ. حاول مرة أخرى.",
         "alwaysAsks": "يطلب Onyx الموافقة على كل طلب من هذه الطلبات.",
-        "switch": {
-          "label": "لا تسألني عن {name}",
-          "visibleLabel": "لا تسألني"
-        },
         "retry": {
           "label": "حاول مرة أخرى"
         },
-        "readOnlyDescription": "يحدد المسؤول طريقة تشغيل كل إجراء."
+        "title": "الإجراءات",
+        "groups": {
+          "read": "قراءة",
+          "write": "كتابة"
+        },
+        "setAll": {
+          "label": "تعيين الكل"
+        },
+        "choice": "طريقة تشغيل {name}",
+        "blocked": "{count, plural, one {حظر المسؤول إجراءً واحدًا.} other {حظر المسؤول # إجراءات.}}"
       },
       "oauthCallback": {
         "processing": "جارٍ ربط حسابك…",
@@ -16478,7 +16602,6 @@
         "no_access": "لا يوجد وصول",
         "turned_off": "أوقفه المسؤول",
         "not_added": "غير مضاف",
-        "more_than_one": "أكثر من تطابق",
         "not_supported": "غير مدعوم"
       },
       "note": {
@@ -16499,6 +16622,11 @@
         "variable": "يستخدم عنوان URL متغيرًا. لا يملأ Onyx المتغيرات.",
         "credential": "يحتوي عنوان URL على بيانات اعتماد. لا يحتفظ Onyx بها.",
         "invalid": "عنوان URL ليس عنوان http أو https صالحًا."
+      },
+      "label": "عمليات التكامل",
+      "columns": {
+        "name": "الاسم",
+        "status": "الحالة"
       }
     },
     "upload": {
@@ -16587,9 +16715,9 @@
         "version": "v{version}",
         "willInstall": "سيتم تثبيتها",
         "skills": "{count, plural, one {المهارة} other {المهارات}}: {names}",
-        "remoteSource": "من {repository}",
         "showUnusable": "{count, plural, one {إظهار # إدخال لا يمكن لـ Onyx استخدامه} other {إظهار # إدخالات لا يمكن لـ Onyx استخدامها}}",
-        "hideUnusable": "إخفاء الإدخالات التي لا يمكن لـ Onyx استخدامها"
+        "hideUnusable": "إخفاء الإدخالات التي لا يمكن لـ Onyx استخدامها",
+        "remoteSource": "من {repository}"
       },
       "add": {
         "menuItem": "إضافة سوق",
@@ -16683,17 +16811,17 @@
         "failed": "تعذر استبدال تسجيل الدخول."
       },
       "remove": {
-        "label": "إزالة",
-        "title": "هل تريد إزالة {name}؟",
-        "description": "يؤدي هذا إلى حذف السوق و{count, plural, one {إضافته} other {إضافاته (#)}}. يفقد الأعضاء هذه الإضافات.",
-        "listLabel": "الإضافات المراد حذفها",
+        "label": "إلغاء التثبيت",
+        "title": "إلغاء تثبيت {name}؟",
+        "description": "يؤدي هذا إلى إلغاء تثبيت السوق و{count, plural, one {إضافته} other {إضافاته (#)}}. يفقد الأعضاء هذه الإضافات.",
+        "listLabel": "الإضافات المراد إلغاء تثبيتها",
         "noPlugins": "لا توجد إضافات في هذا السوق.",
-        "confirm": "إزالة",
-        "done": "تمت إزالة {name}.",
-        "failed": "تعذرت إزالة السوق.",
+        "confirm": "إلغاء التثبيت",
+        "done": "تم إلغاء تثبيت {name}.",
+        "failed": "تعذّر إلغاء تثبيت السوق.",
         "loadFailed": "تعذّر تحميل إضافات هذا السوق.",
         "retry": "إعادة المحاولة",
-        "personalDescription": "يؤدي هذا إلى حذف السوق و{count, plural, one {إضافته} other {إضافاته (#)}}. تفقد هذه الإضافات."
+        "personalDescription": "يؤدي هذا إلى إلغاء تثبيت السوق و{count, plural, one {إضافته} other {إضافاته (#)}}. تفقد هذه الإضافات."
       },
       "detail": {
         "title": "السوق",
@@ -16716,26 +16844,37 @@
       "errors": {
         "rateLimited": "تم بلوغ حد واجهة GitHub البرمجية. حاول مرة أخرى بعد بضع دقائق. اربط GitHub لرفع الحد.",
         "rateLimitedUntil": "تم بلوغ حد واجهة GitHub البرمجية. تتم إعادة التعيين في {time}. اربط GitHub لرفع الحد."
-      }
+      },
+      "entries": {
+        "column": "الإدخال",
+        "statusColumn": "الحالة",
+        "search": "البحث في الإدخالات",
+        "all": "الكل",
+        "filter": "{label} ({count})",
+        "tableLabel": "الإدخالات",
+        "noMatches": "لا توجد إدخالات تطابق البحث.",
+        "filterLabel": "التصفية حسب الحالة"
+      },
+      "search": "البحث في الأسواق",
+      "copyLink": "نسخ رابط GitHub"
     },
     "bulk": {
       "updated": "{count, plural, zero {لم يتم تحديث أي إضافة} one {تم تحديث إضافة واحدة} two {تم تحديث إضافتين} few {تم تحديث # إضافات} many {تم تحديث # إضافة} other {تم تحديث # إضافة}}",
       "failed": "تعذر تحديث الإضافات. حاول مرة أخرى.",
       "partialFailure": "{count, plural, zero {لم يتعذر تحديث أي إضافة} one {تعذر تحديث إضافة واحدة} two {تعذر تحديث إضافتين} few {تعذر تحديث # إضافات} many {تعذر تحديث # إضافة} other {تعذر تحديث # إضافة}}",
-      "deleted": "{count, plural, zero {لم يتم حذف أي إضافة} one {تم حذف إضافة واحدة} two {تم حذف إضافتين} few {تم حذف # إضافات} many {تم حذف # إضافة} other {تم حذف # إضافة}}",
-      "deleteFailure": "{count, plural, zero {لم يتعذر حذف أي إضافة} one {تعذر حذف إضافة واحدة} two {تعذر حذف إضافتين} few {تعذر حذف # إضافات} many {تعذر حذف # إضافة} other {تعذر حذف # إضافة}}",
-      "deleteTitle": "{count, plural, zero {حذف الإضافات؟} one {حذف إضافة واحدة؟} two {حذف إضافتين؟} few {حذف # إضافات؟} many {حذف # إضافة؟} other {حذف # إضافة؟}}",
-      "deleteDescription": "{count, plural, zero {لن يتم حذف أي إضافة.} one {سيؤدي هذا إلى حذف الإضافة المحددة لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.} two {سيؤدي هذا إلى حذف الإضافتين المحددتين لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.} few {سيؤدي هذا إلى حذف جميع الإضافات المحددة وعددها # لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.} many {سيؤدي هذا إلى حذف جميع الإضافات المحددة وعددها # لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.} other {سيؤدي هذا إلى حذف جميع الإضافات المحددة وعددها # لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.}}",
-      "deleteOneTitle": "حذف {name}؟",
-      "deleteOneDescription": "سيؤدي هذا إلى حذف الإضافة لجميع من لديهم صلاحية الوصول. لا يمكن التراجع عن هذا الإجراء.",
+      "deleted": "{count, plural, one {تم إلغاء تثبيت مكوّن إضافي واحد} other {تم إلغاء تثبيت # مكونات إضافية}}",
+      "deleteFailure": "{count, plural, one {تعذّر إلغاء تثبيت مكوّن إضافي واحد} other {تعذّر إلغاء تثبيت # مكونات إضافية}}",
+      "deleteTitle": "{count, plural, one {إلغاء تثبيت مكوّن إضافي واحد؟} other {إلغاء تثبيت # مكونات إضافية؟}}",
+      "deleteDescription": "{count, plural, one {يزيل هذا المكوّن الإضافي المحدد لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.} other {يزيل هذا جميع المكونات الإضافية المحددة وعددها # لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.}}",
+      "deleteOneTitle": "إلغاء تثبيت {name}؟",
+      "deleteOneDescription": "يزيل هذا المكوّن الإضافي لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.",
       "shareTitle": "{count, plural, zero {تحديث الوصول} one {تحديث الوصول إلى إضافة واحدة} two {تحديث الوصول إلى إضافتين} few {تحديث الوصول إلى # إضافات} many {تحديث الوصول إلى # إضافة} other {تحديث الوصول إلى # إضافة}}",
       "shareDescription": "طبّق هذه التغييرات على كل إضافة محددة. تحتفظ الإعدادات التي لم تتغير بقيمها الحالية.",
       "addAccessDescription": "أضف هؤلاء الأشخاص والمجموعات إلى كل إضافة محددة. يحصل الأشخاص والمجموعات المدرجون على الصلاحية المختارة. ويحتفظ الآخرون بصلاحيات الوصول الحالية.",
       "apply": "{count, plural, zero {تطبيق} one {تطبيق على إضافة واحدة} two {تطبيق على إضافتين} few {تطبيق على # إضافات} many {تطبيق على # إضافة} other {تطبيق على # إضافة}}",
       "publishWarning": {
         "description": "بعد التطبيق، يمكن لكل شخص في المؤسسة استخدام الإضافات المحددة. لا يمكن جعل الإضافات المنشورة خاصة مرة أخرى. يمكن لمدير المهارات على مستوى المؤسسة فقط حذفها."
-      },
-      "skipped": "{count, plural, one {تم تخطي # إضافة لا يمكنك تشغيلها أو إيقافها} other {تم تخطي # إضافات لا يمكنك تشغيلها أو إيقافها}}"
+      }
     }
   },
   "integrations": {
@@ -16779,9 +16918,7 @@
         "reason": "أوقفه أحد المسؤولين."
       },
       "switch": {
-        "label": "استخدام {name}",
-        "required": "جعل المسؤول هذا التكامل مطلوبًا. لا يمكنك إيقاف تشغيله.",
-        "failed": "تعذر تغيير التكامل."
+        "required": "جعل المسؤول هذا التكامل مطلوبًا. لا يمكنك إيقاف تشغيله."
       }
     },
     "menu": {
@@ -16794,7 +16931,15 @@
         "confirmMessage": "يمكن بعد ذلك لكل مستخدم في المؤسسة تفعيله. يحدد المسؤولون إعداد التثبيت الخاص به. يحتفظ الأشخاص الذين شاركته معهم بالوصول.",
         "done": "أصبح {name} متاحًا الآن للمؤسسة.",
         "failed": "تعذر نشر التكامل."
-      }
+      },
+      "toggle": {
+        "on": "تثبيت",
+        "off": "إلغاء التثبيت",
+        "failed": "تعذّر تغيير التكامل.",
+        "onLabel": "تثبيت {name}",
+        "offLabel": "إلغاء تثبيت {name}"
+      },
+      "disconnect": "قطع الاتصال"
     },
     "requiredGate": {
       "title": "اربط أدوات عملك",
@@ -16807,6 +16952,17 @@
       "continue": "متابعة",
       "signOut": "تسجيل الخروج",
       "signOutFailed": "تعذر تسجيل الخروج. حاول مرة أخرى."
+    },
+    "accessMode": {
+      "shared": {
+        "label": "وصول مشترك",
+        "tooltip": "يتشارك جميع الأعضاء اتصالًا واحدًا"
+      },
+      "individual": {
+        "label": "وصول شخصي",
+        "tooltip": "يربط كل عضو حسابه الخاص"
+      },
+      "none": "لا يلزم تسجيل الدخول"
     }
   },
   "customize": {
@@ -16821,8 +16977,8 @@
       "filter": {
         "label": "تصفية",
         "all": "كل المهارات",
-        "on": "مفعّلة",
-        "off": "معطّلة"
+        "on": "مثبّتة",
+        "off": "غير مثبّتة"
       },
       "add": {
         "label": "إضافة",
@@ -16837,20 +16993,19 @@
         "shared": "تمت مشاركتها معك",
         "builtin": "مدمجة",
         "marketplace": "من الأسواق",
-        "private": "خاصة بمستخدمين آخرين"
+        "private": "خاصة بمستخدمين آخرين",
+        "plugins": "من المكونات الإضافية"
       },
       "source": {
         "mine": "بواسطتك",
         "organization": "من مؤسستك",
-        "sharedBy": "شاركها {email}",
         "shared": "تمت مشاركتها معك",
         "builtin": "مدمجة",
         "marketplace": "من {name} ({scope, select, personal {شخصي} other {الشركة}})",
-        "privateTo": "خاص بـ {email}"
+        "plugin": "من {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "off": "متوقف",
         "required": "مطلوبة",
         "pending": "بانتظار المراجعة",
         "invalid": "غير صالحة"
@@ -16858,10 +17013,9 @@
       "open": "فتح {name}",
       "menu": {
         "label": "المزيد لـ {name}",
-        "turnOn": "تفعيل",
-        "turnOff": "تعطيل",
-        "share": "مشاركة",
-        "remove": "إزالة"
+        "install": "تثبيت",
+        "uninstall": "إلغاء التثبيت",
+        "share": "مشاركة"
       },
       "empty": {
         "title": "لا توجد مهارات بعد",
@@ -16871,20 +17025,15 @@
         "title": "لا توجد مهارات مطابقة",
         "description": "جرّب بحثًا أو عامل تصفية آخر.",
         "clear": "عرض كل المهارات"
-      }
+      },
+      "available": {
+        "none": "لقد ثبّت كل المهارات التي يمكنك استخدامها."
+      },
+      "adminSettings": "إدارة المهارات لمؤسستك"
     },
     "integrations": {
       "title": "عمليات التكامل",
       "loadFailed": "تعذر تحميل عمليات التكامل.",
-      "columns": {
-        "name": "التكامل",
-        "type": "النوع",
-        "authorization": "التفويض",
-        "status": "الحالة"
-      },
-      "status": {
-        "connected": "متصل"
-      },
       "open": "فتح {name}",
       "empty": {
         "title": "لا توجد عمليات تكامل بعد",
@@ -16892,8 +17041,47 @@
         "descriptionCanAdd": "أضف تكاملًا، أو تصفح الكتالوج."
       },
       "noMatches": {
-        "title": "لا توجد عمليات تكامل مطابقة",
-        "description": "جرّب بحثًا آخر."
+        "title": "لا توجد تكاملات مطابقة",
+        "description": "جرّب بحثًا آخر.",
+        "clear": "عرض كل التكاملات"
+      },
+      "row": {
+        "required": "مطلوب",
+        "status": {
+          "notSetUp": "في انتظار المسؤول",
+          "off": "غير مثبّت",
+          "forYou": "مثبّت لك",
+          "forOrganization": "مثبّت لمؤسستك"
+        },
+        "using": {
+          "shared": {
+            "label": " · باستخدام <access>وصول مشترك</access>",
+            "tooltip": "يتشارك جميع الأعضاء اتصالًا واحدًا"
+          },
+          "individual": {
+            "label": " · باستخدام <access>وصول شخصي</access>",
+            "tooltip": "يربط كل عضو حسابه الخاص"
+          }
+        }
+      },
+      "catalog": {
+        "add": "إضافة {name}",
+        "source": {
+          "shared": "شاركه {owner}"
+        },
+        "groups": {
+          "onyx": "Onyx"
+        }
+      },
+      "adminSettings": "إدارة تكاملات مؤسستك",
+      "showAll": "عرض الكل ({count})",
+      "showLess": "عرض أقل",
+      "kind": {
+        "mcp_server": "MCP",
+        "openapi": "API",
+        "graphql": "GraphQL",
+        "preset": "تطبيق",
+        "custom": "تطبيق"
       }
     },
     "plugins": {
@@ -16911,23 +17099,22 @@
         "clear": "عرض كل الإضافات"
       },
       "integrations": "{available} من {needed} من التكاملات متاحة",
+      "available": {
+        "none": "لقد ثبّت كل المكونات الإضافية التي يمكنك استخدامها."
+      },
+      "manageMarketplaces": "إدارة الأسواق",
+      "adminSettings": "إدارة المكونات الإضافية لمؤسستك",
       "nameInUse": "لم يتم التحميل: {plugin} ({source}) يستخدم {name} بالفعل"
     },
     "skillPage": {
       "title": "مهارة",
-      "back": "المهارات",
       "meta": "{owner} · v{version}{published, select, none {} other { · الإصدار v{published} متاح لمؤسستك}} · حُدّثت {updated}",
       "ownerYou": "بواسطتك",
       "ownerEmail": "بواسطة {email}",
       "ownerYouTitle": "أنت",
-      "fromOrganization": "من مكتبة المؤسسة",
-      "copyLink": "نسخ الرابط",
       "share": "مشاركة",
       "menu": "المزيد",
       "edit": "تعديل",
-      "remove": "إزالة",
-      "add": "إضافة",
-      "switch": "استخدام {name}",
       "loadFailed": "هذه المهارة غير متاحة لك.",
       "tabs": {
         "overview": "نظرة عامة",
@@ -16944,7 +17131,6 @@
         "tools": "عمليات التكامل والإجراءات",
         "instructionsOnly": "تضيف تعليمات للوكيل فقط"
       },
-      "backAdmin": "مخزون المهارات",
       "contents": {
         "version": "{name} الإصدار {version} · الحالي",
         "edit": "تعديل",
@@ -16965,31 +17151,26 @@
         "loadFailed": "تعذّر تحميل محتويات هذه المهارة.",
         "retry": "إعادة المحاولة",
         "reloadFailed": "تعذّر تحميل أحدث إصدار. تم الاحتفاظ بتغييراتك. جرّب إعادة التحميل مرة أخرى."
-      },
-      "required": {
-        "label": "مطلوبة",
-        "tooltip": "يتطلب المسؤول هذه المهارة، لذا لا يمكنك إيقافها."
       }
     },
     "integrationPage": {
       "title": "تكامل",
-      "back": "عمليات التكامل",
       "loadFailed": "هذا التكامل غير متاح لك.",
-      "tabs": {
-        "overview": "نظرة عامة",
-        "actions": "الإجراءات"
-      },
       "overview": {
         "type": "النوع",
         "signIn": "تسجيل الدخول",
         "url": "عنوان URL للخادم",
         "owner": "المالك",
-        "organization": "المؤسسة",
-        "switch": {
-          "title": "استخدام هذا التكامل",
-          "description": "عند تفعيل هذا، يمكنك استخدامه في المحادثات.",
-          "required": "جعل المسؤول هذا التكامل مطلوبًا. لا يمكنك إيقاف تشغيله."
-        }
+        "organization": "المؤسسة"
+      },
+      "connection": "الاتصال",
+      "access": {
+        "required": "مطلوب من المسؤول"
+      },
+      "advanced": "متقدم",
+      "usedBy": {
+        "title": "{count, plural, zero {لا تستخدمه أي إضافة} one {تستخدمه إضافة واحدة} two {تستخدمه إضافتان} few {تستخدمه # إضافات} many {تستخدمه # إضافة} other {تستخدمه # إضافة}}",
+        "open": "فتح {name}"
       }
     },
     "pluginPage": {
@@ -16998,13 +17179,28 @@
         "integrations": "التكاملات · {count}"
       }
     },
-    "search": "بحث"
+    "search": "بحث",
+    "drawer": {
+      "create": "إنشاء",
+      "backTo": "العودة إلى {name}"
+    },
+    "installed": {
+      "link": "المثبتة ({count})",
+      "empty": "لم يتم تثبيت أي شيء بعد.",
+      "title": "المثبتة",
+      "viewAll": "عرض الكل ({count})"
+    },
+    "catalog": {
+      "all": "الكل",
+      "install": "تثبيت {name}"
+    }
   },
   "scheduledTasks": {
     "unviewedResults": "نتائج جديدة",
     "runStatus": "{status, select, QUEUED {في قائمة الانتظار} RUNNING {قيد التشغيل} AWAITING_APPROVAL {بانتظار الموافقة} SUCCEEDED {نجح} FAILED {فشل} CANCELLED {أُلغي} SKIPPED {تم التخطي} other {غير معروف}}",
+    "taskStatus": "{status, select, ACTIVE {نشطة} COMPLETED {مكتملة} other {متوقفة مؤقتًا}}",
     "schedule": {
-      "cron": "Cron (UTC): {cron}",
+      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {كل دقيقة} other {كل # دقائق}}",
       "everyHours": "{count, plural, one {كل ساعة} other {كل # ساعات}}",
       "everyDays": "{count, plural, one {كل يوم في {time}} other {كل # أيام في {time}}}",
@@ -17026,6 +17222,7 @@
         "runFailed": "تعذّر بدء التشغيل.",
         "resumed": "تم استئناف المهمة.",
         "paused": "تم إيقاف المهمة مؤقتًا.",
+        "completed": "لا توجد تشغيلات أخرى لهذه المهمة، لذا اكتملت.",
         "statusFailed": "تعذّر تغيير حالة المهمة.",
         "deleted": "تم حذف «{name}».",
         "deleteFailed": "تعذّر حذف المهمة."
@@ -17078,7 +17275,9 @@
       "overview": {
         "prompt": "الموجّه",
         "schedule": "الجدول الزمني",
+        "timeZone": "المنطقة الزمنية",
         "nextRun": "التشغيل التالي",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "غير مجدولة",
         "lastRun": "آخر تشغيل",
         "never": "أبدًا"
@@ -17120,7 +17319,12 @@
           "placeholder": "صف ما يجب فعله في كل تشغيل"
         },
         "schedule": {
-          "label": "الجدول الزمني"
+          "label": "الجدول الزمني",
+          "timeZone": "المنطقة الزمنية: {timeZone}",
+          "timeZoneChange": "تعمل هذه المهمة بتوقيت {taskTimeZone}. يؤدي الحفظ إلى تغييرها إلى منطقتك الزمنية، {timeZone}.",
+          "readOnly": "لا يمكن للمحرر عرض هذا الجدول. يحتفظ الحفظ به كما هو.",
+          "completed": "اكتملت هذه المهمة. لا يتضمن جدولها مزيدًا من التشغيلات.",
+          "nextRuns": "التشغيلات التالية بتوقيت {timeZone}: {runs}"
         }
       }
     },
@@ -17171,7 +17375,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "تستخدم الأوقات منطقتك الزمنية المحلية.",
+      "timeZoneHint": "تستخدم الأوقات المنطقة الزمنية {timeZone}.",
       "dailyWeekly": {
         "atLabel": "الوقت",
         "daysLabel": "الأيام",
@@ -17202,19 +17406,45 @@
       },
       "advanced": {
         "cronLabel": "تعبير cron",
-        "hint": "خمسة حقول: الدقيقة، الساعة، اليوم، الشهر، يوم الأسبوع. يعمل التعبير بتوقيت UTC.",
+        "hint": "خمسة حقول: الدقيقة، الساعة، اليوم، الشهر، يوم الأسبوع. يعمل التعبير بالمنطقة الزمنية {timeZone}.",
         "placeholder": "على سبيل المثال، 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "يجب أن يكون الفاصل الزمني عددًا صحيحًا لا يقل عن 1.",
-        "minutesIntervalTooLong": "استخدم الساعات للفواصل الزمنية التي تزيد على 59 دقيقة.",
-        "hoursIntervalTooLong": "استخدم جدولًا يوميًا للفواصل الزمنية التي تزيد على 23 ساعة.",
         "dayIntervalTimeRequired": "اختر وقتًا من اليوم للفواصل الزمنية بالأيام.",
         "timeRequired": "اختر وقتًا من اليوم.",
         "weekdayOutOfRange": "يجب أن تكون قيم أيام الأسبوع بين 0 و6 (الأحد..السبت).",
         "cronRequired": "أدخل تعبير cron.",
         "cronFieldCount": "يجب أن يحتوي cron على 5 حقول بالضبط (الدقيقة الساعة اليوم الشهر يوم الأسبوع)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "إنشاء مهمة مجدولة",
+        "resume": "استئناف مهمة مجدولة"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, zero {لا توجد تكاملات} one {تكامل واحد} two {تكاملان} few {# تكاملات} many {# تكاملًا} other {# تكامل}}",
+        "countNeedsSignIn": "{count, plural, zero {لا توجد تكاملات} one {تكامل واحد، يتطلب تسجيل الدخول} two {تكاملان، بعضها يتطلب تسجيل الدخول} few {# تكاملات، بعضها يتطلب تسجيل الدخول} many {# تكاملًا، بعضها يتطلب تسجيل الدخول} other {# تكامل، بعضها يتطلب تسجيل الدخول}}",
+        "loadFailed": "تعذّر تحميل التكاملات"
+      },
+      "skills": {
+        "count": "{count, plural, zero {لا توجد مهارات} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}",
+        "loadFailed": "تعذّر تحميل المهارات"
+      },
+      "approve": {
+        "create": {
+          "button": "إنشاء",
+          "ariaLabel": "إنشاء هذه المهمة المجدولة"
+        },
+        "resume": {
+          "button": "استئناف",
+          "ariaLabel": "استئناف هذه المهمة المجدولة"
+        }
+      },
+      "openTask": "فتح المهمة"
     }
   },
   "profile": {

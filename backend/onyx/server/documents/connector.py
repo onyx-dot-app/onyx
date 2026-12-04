@@ -81,6 +81,7 @@ from onyx.connectors.google_utils.shared_constants import (
     GoogleOAuthAuthenticationMethod,
 )
 from onyx.connectors.pairing_access import validate_pairing_access
+from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.db.connector import (
     create_connector,
     delete_connector,
@@ -1635,6 +1636,10 @@ def _apply_federated_connector_status_filters(
 
 
 def _validate_connector_allowed(source: DocumentSource) -> None:
+    # The registry has the mock connector only in test mode.
+    if source == DocumentSource.MOCK_CONNECTOR and source not in CONNECTOR_CLASS_MAP:
+        raise ValueError("The mock connector is available only in test mode.")
+
     valid_connectors = [
         x for x in ENABLED_CONNECTOR_TYPES.replace("_", "").split(",") if x
     ]

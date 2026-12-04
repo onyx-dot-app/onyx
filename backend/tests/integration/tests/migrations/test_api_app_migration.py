@@ -8,7 +8,7 @@ import json
 import sys
 from collections.abc import Generator
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -24,6 +24,7 @@ from onyx.configs.app_configs import (
     POSTGRES_PORT,
     POSTGRES_USER,
 )
+from onyx.db.engine import migration_lock_wait
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
@@ -477,7 +478,7 @@ def test_upgrade_retries_while_integration_is_locked(
     succeeds."""
     _migrate("downgrade", PREVIOUS_REVISION)
     migration = _load_migration()
-    monkeypatch.setattr(migration, "_LOCK_TIMEOUT", "100ms")
+    monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
     reader = engine.connect()
     reader.execute(text("SELECT count(*) FROM integration"))
     retries: list[float] = []
@@ -486,7 +487,9 @@ def test_upgrade_retries_while_integration_is_locked(
         retries.append(delay)
         reader.rollback()
 
-    monkeypatch.setattr(migration.time, "sleep", end_the_reader)
+    monkeypatch.setattr(
+        migration_lock_wait, "time", SimpleNamespace(sleep=end_the_reader)
+    )
     try:
         with engine.connect() as conn:
             with Operations.context(MigrationContext.configure(conn)):
@@ -498,7 +501,7 @@ def test_upgrade_retries_while_integration_is_locked(
             conn.commit()
     finally:
         reader.close()
-    assert retries == [migration._RETRY_DELAY_S]
+    assert retries == [migration_lock_wait.RETRY_DELAY_SECONDS]
     with engine.connect() as conn:
         _assert_copied(conn, seeded)
 
@@ -511,4 +514,12 @@ def test_migration_imports_no_app_code() -> None:
         elif isinstance(node, ast.ImportFrom) and node.module is not None:
             modules.add(node.module)
     allowed_roots = sys.stdlib_module_names | {"alembic", "sqlalchemy"}
-    assert sorted(m for m in modules if m.split(".")[0] not in allowed_roots) == []
+    assert (
+        sorted(
+            m
+            for m in modules
+            if m.split(".")[0] not in allowed_roots
+            and m != migration_lock_wait.__name__
+        )
+        == []
+    )

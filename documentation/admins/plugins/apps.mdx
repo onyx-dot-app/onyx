@@ -68,8 +68,9 @@ Admins set an approval policy for each action. See [Set action policies](#set-ac
   </Step>
 
   <Step title="Add the App">
-    Go to **Admin Panel → Integrations**. At the bottom of the page, under **Browse the Catalog**, click **Browse**.
-    Select the App. Follow the steps in the **Set Up** panel next to the fields, and enter the account settings,
+    Go to **Admin Panel → Integrations**, click **Add**, select **From catalog**, then select the App.
+    You can also open **Customize → Integrations** and click the App under **Onyx**.
+    Follow the steps in the **Set Up** panel next to the fields, and enter the account settings,
     such as the client ID and client secret. Onyx does not ask for a user's access token. Each user signs in later.
     Under **Advanced → Owner**, select **For the organization** to make the App available to the organization.
     The default is **For me**, which makes a private App that only you can use until you share it. Click **Add**.
@@ -81,7 +82,7 @@ Admins set an approval policy for each action. See [Set action policies](#set-ac
   </Step>
 
   <Step title="Test as a user">
-    Connect a test account in [Customize → Integrations](/overview/core_features/plugins#connect-an-integration).
+    Connect a test account in [Customize → Integrations](/overview/core_features/plugins#install-an-integration).
     Test one read and one write.
   </Step>
 </Steps>
@@ -254,20 +255,19 @@ shares or approval settings of the old App. To replace the App:
    See [Access and install setting](/admins/plugins/overview#access-and-install-setting).
 4. Add it to the same agents and scheduled tasks.
 5. Review its action policies. See [Approvals](/admins/plugins/overview#approvals).
-6. Turn off the URL-pattern App with the switch in its page header. Turning it off keeps its credentials.
-7. As an affected user, send a request in Chat that uses the new API, and make sure that it works.
-   If it fails, turn the URL-pattern App on again and fix the new API.
-8. Delete the URL-pattern App only after the test succeeds. Deleting it also deletes its saved credentials.
+6. Uninstall the URL-pattern App. While both exist, the App with the lower ID handles a request that both match,
+   so a test before the uninstall can pass on the old App. Uninstalling it also deletes its saved credentials.
    You cannot restore them. Its tool approval records stay, without a link to the App.
+7. As an affected user, send a request in Chat that uses the new API, and make sure that it works.
+   If it fails, fix the new API.
 
 ## Manage Apps
 
 | Action | Effect |
 | --- | --- |
-| **Turn off** | Turn off the switch in the page header. Hides the App from users and stops credential injection. Onyx keeps the configuration and user connections. |
-| **Delete** | In the page header, open **More actions** and click **Delete**. Onyx removes the App, its policies, and user credentials. |
+| **Uninstall** | In the page header, click **Uninstall**. Onyx removes the App, its policies, and user credentials. |
 
-Onyx-managed Apps on Onyx Cloud cannot be deleted. Turn off the header switch instead.
+Onyx-managed Apps on Onyx Cloud cannot be uninstalled. Set their **Install Setting** to **Not available** instead.
 
 ## Troubleshooting
 
@@ -291,7 +291,7 @@ Onyx-managed Apps on Onyx Cloud cannot be deleted. Turn off the header switch in
 </AccordionGroup>
 
 <CardGroup cols={2}>
-  <Card title="Integrations for users" icon="user" href="/overview/core_features/plugins#connect-an-integration">
+  <Card title="Integrations for users" icon="user" href="/overview/core_features/plugins#install-an-integration">
     Connect accounts, turn integrations on, and review approvals.
   </Card>
 

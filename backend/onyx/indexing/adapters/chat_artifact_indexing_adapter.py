@@ -15,6 +15,7 @@ from onyx.db.chat import (
 )
 from onyx.indexing.indexing_pipeline import DocumentBatchPrepareContext
 from onyx.indexing.models import (
+    BatchTransactionOpener,
     ChatArtifactIndexInput,
     ChunkEnrichmentContext,
     DocAwareChunk,
@@ -61,7 +62,12 @@ class ChatArtifactIndexingAdapter(IndexingBatchAdapter):
         return DocumentBatchPrepareContext(updatable_docs=documents, id_to_boost_map={})
 
     @contextlib.contextmanager
-    def lock_context(self, documents: list[Document]) -> Generator[Session, None, None]:  # noqa: ARG002
+    def lock_context(
+        self,
+        documents: list[Document],  # noqa: ARG002
+    ) -> Generator[BatchTransactionOpener, None, None]:
+        """Lock the artifact row in one transaction that spans the write, so a
+        delete or publish waits for the write. Every step runs in it."""
         self.db_session.commit()  # ensure that we're not in a transaction
         with self.db_session.begin():
             try:
@@ -74,7 +80,7 @@ class ChatArtifactIndexingAdapter(IndexingBatchAdapter):
                 raise ChatArtifactIndexSkip(
                     "published file or its chat is deleted, or it changed since the pickup"
                 )
-            yield self.db_session
+            yield lambda: contextlib.nullcontext(self.db_session)
 
     def prepare_enrichment(
         self,

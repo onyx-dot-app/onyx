@@ -64,7 +64,6 @@ function TextButton({
     <Text
       font={font}
       color="inherit"
-      as="p"
       wordWrap={nowrap ? "whitespace-nowrap" : undefined}
     >
       {children}
@@ -92,7 +91,13 @@ function TextButton({
           {label}
         </NavLink>
       ) : (
-        <div className="opal-text-label interactive-foreground">{label}</div>
+        <button
+          type="button"
+          disabled={disabled}
+          className="opal-text-label interactive-foreground"
+        >
+          {label}
+        </button>
       )}
     </Interactive.Stateless>
   );

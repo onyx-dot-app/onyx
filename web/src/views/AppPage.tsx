@@ -126,7 +126,10 @@ import EESearchUI from "@/ee/sections/SearchUI";
 const SearchUI = paidTierGated(EESearchUI);
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslations } from "next-intl";
-import { typeToFocusHandlers } from "@/lib/chat/typeToFocus";
+import {
+  typeToFocusHandlers,
+  type TypeToFocusHandlers,
+} from "@/lib/chat/typeToFocus";
 
 interface FadeProps {
   show: boolean;
@@ -312,7 +315,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   }, [lastFailedFiles, clearLastFailedFiles, t]);
 
   const chatInputBarRef = useRef<AppInputBarHandle>(null);
-  const typeToFocus = typeToFocusHandlers(chatInputBarRef);
+  // Build the handlers at event time, so render never reads the ref.
+  const typeToFocus: TypeToFocusHandlers = {
+    onKeyDown: (event) => typeToFocusHandlers(chatInputBarRef).onKeyDown(event),
+    onPaste: (event) => typeToFocusHandlers(chatInputBarRef).onPaste(event),
+  };
 
   // An unresolved agent reads as plain chat, so a named-agent layout never
   // flashes for an agent that is not there yet.

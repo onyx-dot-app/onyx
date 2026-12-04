@@ -132,7 +132,7 @@
 6 backend/tests/unit/onyx/tools/code_mode/test_sandbox.py
 1 backend/tests/unit/onyx/tools/tool_implementations/open_url/test_onyx_web_crawler.py
 2 backend/tests/unit/onyx/tools/tool_implementations/open_url/test_onyx_web_crawler_body_bounds.py
-7 backend/tests/unit/onyx/utils/test_adaptive_task_pool.py
+6 backend/tests/unit/onyx/utils/test_adaptive_task_pool.py
 11 backend/tests/unit/onyx/utils/test_threadpool_concurrency.py
 4 backend/tests/unit/onyx/utils/test_threadpool_contextvars.py
 1 backend/tests/unit/onyx/utils/test_uvicorn_query_string_redaction.py

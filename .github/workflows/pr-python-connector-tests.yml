@@ -181,6 +181,8 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      # Reads the previous scheduled run to alert only on state change.
+      actions: read
       # paths-filter needs pull-requests:read to list PR files on private repos (no-op on public).
       pull-requests: read
     # See https://runs-on.com/runners/linux/
@@ -396,14 +398,28 @@ jobs:
         if: always()
         run: docker rm -f onyx-connector-tests || true
 
+      - name: Get the previous scheduled result
+        if: "!cancelled() && github.event_name == 'schedule'"
+        id: previous
+        uses: ./.github/actions/previous-scheduled-run
+        with:
+          github-token: ${{ github.token }}
+
+      # Alerts only when the result changes: the first failure, and the first
+      # success after a failure.
       - name: Alert on Failure
-        if: failure() && github.event_name == 'schedule'
-        env:
-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          curl -X POST \
-            -H 'Content-type: application/json' \
-            --data "{\"text\":\"Scheduled Connector Tests failed! Check the run at: https://github.com/${REPO}/actions/runs/${RUN_ID}\"}" \
-            $SLACK_WEBHOOK
+        if: failure() && github.event_name == 'schedule' && steps.previous.outputs.conclusion != 'failure'
+        uses: ./.github/actions/slack-notify
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          failed-jobs: connectors-check
+          title: "🚨 Scheduled Connector Tests failed!"
+          ref-name: ${{ github.ref_name }}
+
+      - name: Alert on Recovery
+        if: success() && github.event_name == 'schedule' && steps.previous.outputs.conclusion == 'failure'
+        uses: ./.github/actions/slack-notify
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          title: "✅ Scheduled Connector Tests recovered"
+          ref-name: ${{ github.ref_name }}

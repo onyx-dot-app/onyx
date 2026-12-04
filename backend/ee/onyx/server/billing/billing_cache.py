@@ -141,10 +141,16 @@ def cached_is_tenant_on_trial(tenant_id: str) -> bool:
         # No control-plane billing in single-tenant; trial limits don't apply.
         return False
 
-    info = cached_fetch_billing_information(tenant_id)
+    return billing_info_is_trial(cached_fetch_billing_information(tenant_id))
+
+
+def billing_info_is_trial(
+    info: BillingInformation | SubscriptionStatusResponse,
+) -> bool:
+    """Whether billing info is a trial. No subscription on record counts as a
+    trial (matches legacy behaviour in
+    ``ee.onyx.server.usage_limits.is_tenant_on_trial``)."""
     if isinstance(info, SubscriptionStatusResponse):
-        # No subscription on record — treat as trial (matches legacy behaviour
-        # in ``ee.onyx.server.usage_limits.is_tenant_on_trial``).
         return True
     return info.status in _TRIAL_STATUSES
 

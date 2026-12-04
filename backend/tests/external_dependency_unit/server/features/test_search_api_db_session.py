@@ -1,0 +1,84 @@
+"""The search endpoints keep no transaction open while search runs.
+
+Search runs LLM, embedding and index calls that can take minutes. A request
+session that stays open across them keeps a connection checked out, idle in
+transaction, for the whole search. Runs the real routes against real Postgres
+and reads the pool's checked-out count from inside the search call.
+"""
+
+from typing import Any, cast
+from unittest.mock import MagicMock, patch
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
+
+from onyx.auth.users import current_user
+from onyx.context.search.models import SearchDocsResponse
+from onyx.db.engine.sql_engine import SqlEngine
+from onyx.db.models import User
+from onyx.llm.models import ToolResult
+from onyx.server.api_key_usage import check_api_key_usage
+from onyx.server.features.search import api as search_api
+from onyx.server.query_and_chat.token_limit import check_token_rate_limits
+from onyx.tools.tool_implementations.search.search_tool import SearchTool
+from tests.external_dependency_unit.conftest import MakeTestUser
+
+pytestmark = pytest.mark.usefixtures("tenant_context")
+
+
+@pytest.fixture
+def search_user(db_session: Session, make_test_user: MakeTestUser) -> User:
+    user = make_test_user("search-db-session")
+    # Ends the fixture's transaction so the measurement starts from a free pool.
+    db_session.commit()
+    return user
+
+
+def _search_app(user: User) -> FastAPI:
+    app = FastAPI()
+    app.include_router(search_api.router)
+    app.dependency_overrides[current_user] = lambda: user
+    # Only the route's own session is under test.
+    app.dependency_overrides[check_token_rate_limits] = lambda: None
+    app.dependency_overrides[check_api_key_usage] = lambda: None
+    return app
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/search", {"query": "quarterly revenue"}),
+        ("/search/raw", {"query": "quarterly revenue"}),
+    ],
+)
+def test_no_connection_checked_out_during_search(
+    search_user: User, path: str, body: dict[str, Any]
+) -> None:
+    pool = cast(QueuePool, SqlEngine.get_engine().pool)
+    baseline = pool.checkedout()
+    checked_out_during_search: list[int] = []
+
+    def record_pool_state(*_args: object, **_kwargs: object) -> ToolResult:
+        checked_out_during_search.append(pool.checkedout() - baseline)
+        return ToolResult(
+            content="",
+            details=SearchDocsResponse(search_docs=[], citation_mapping={}),
+        )
+
+    with (
+        patch.object(SearchTool, "search", side_effect=record_pool_state),
+        # No LLM, model server or document index runs in this test.
+        patch.object(search_api, "get_default_llm", return_value=MagicMock()),
+        patch.object(search_api, "get_default_document_index"),
+        patch.object(search_api, "check_llm_cost_limit_for_provider"),
+        patch.object(search_api, "check_model_spend_limits"),
+        TestClient(_search_app(search_user)) as client,
+    ):
+        response = client.post(path, json=body)
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"results": []}
+    assert checked_out_during_search == [0]

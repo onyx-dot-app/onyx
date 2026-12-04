@@ -357,8 +357,22 @@ export default function MessageToolbar({
             />
           )}
 
-          {/* Read-only model label where the regenerate selector is not
-                available, so the answer still shows which model answered. */}
+          {nodeId && (citations.length > 0 || documentMap.size > 0) && (
+            <SourcesButton
+              citations={citations}
+              documentMap={documentMap}
+              nodeId={nodeId}
+              selectedMessageForDocDisplay={selectedMessageForDocDisplay}
+              sourcesPanelVisible={sourcesPanelVisible}
+              updateCurrentRightPanel={updateCurrentRightPanel}
+              updateCurrentSelectedNodeForDocDisplay={
+                updateCurrentSelectedNodeForDocDisplay
+              }
+            />
+          )}
+
+          {/* The model control comes last, so its unfolding moves no other
+                button. It is a read-only label where regenerate is unavailable. */}
           {readOnlyModelName && (
             <SelectButton
               chevron
@@ -438,20 +452,6 @@ export default function MessageToolbar({
                 />
               </div>
             )}
-
-          {nodeId && (citations.length > 0 || documentMap.size > 0) && (
-            <SourcesButton
-              citations={citations}
-              documentMap={documentMap}
-              nodeId={nodeId}
-              selectedMessageForDocDisplay={selectedMessageForDocDisplay}
-              sourcesPanelVisible={sourcesPanelVisible}
-              updateCurrentRightPanel={updateCurrentRightPanel}
-              updateCurrentSelectedNodeForDocDisplay={
-                updateCurrentSelectedNodeForDocDisplay
-              }
-            />
-          )}
         </Section>
       </TooltipGroup>
     </>

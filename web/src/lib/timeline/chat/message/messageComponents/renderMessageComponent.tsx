@@ -19,7 +19,11 @@ import {
 import { MessageTextRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/MessageTextRenderer";
 import { ImageToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
 import { PythonToolRenderer } from "@/lib/timeline/chat/renderers/code/PythonToolRenderer";
-import { NestedCall } from "@/lib/timeline/chat/packetHelpers";
+import { CodeModeRenderer } from "@/lib/timeline/chat/renderers/code/CodeModeRenderer";
+import {
+  isCodeModePacket,
+  NestedCall,
+} from "@/lib/timeline/chat/packetHelpers";
 import { ReasoningRenderer } from "@/lib/timeline/chat/renderers/reasoning/ReasoningRenderer";
 import CustomToolRenderer from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
 import { AgentToolRenderer } from "@/lib/timeline/chat/renderers/agent/AgentToolRenderer";
@@ -30,6 +34,7 @@ import {
 import AgentGroupRenderer from "@/lib/timeline/chat/renderers/agent/AgentGroupRenderer";
 import {
   isSkillToolPacket,
+  isSkillListCall,
   SkillToolRenderer,
 } from "@/lib/timeline/chat/renderers/skill/SkillToolRenderer";
 import { ExecToolRenderer } from "@/lib/timeline/chat/renderers/sandbox/ExecToolRenderer";
@@ -39,6 +44,10 @@ import {
   BrowserToolRenderer,
   isBrowserToolPacket,
 } from "@/lib/timeline/chat/renderers/sandbox/BrowserToolRenderer";
+import {
+  isScheduleToolPacket,
+  ScheduledTaskToolRenderer,
+} from "@/lib/timeline/chat/renderers/scheduledTasks/ScheduledTaskToolRenderer";
 import { FileReaderToolRenderer } from "@/lib/timeline/chat/renderers/filereader/FileReaderToolRenderer";
 import { FetchToolRenderer } from "@/lib/timeline/chat/renderers/fetch/FetchToolRenderer";
 import { MemoryToolRenderer } from "@/lib/timeline/chat/renderers/memory/MemoryToolRenderer";
@@ -209,6 +218,9 @@ export function findRenderer(
   if (packets.some(isBrowserToolPacket)) {
     return BrowserToolRenderer;
   }
+  if (packets.some(isScheduleToolPacket)) {
+    return ScheduledTaskToolRenderer;
+  }
   if (packets.some(isCustomToolPacket)) {
     return CustomToolRenderer;
   }
@@ -221,11 +233,72 @@ export function findRenderer(
   if (packets.some(isPostgresToolPacket)) {
     return PostgresToolRenderer;
   }
+  if (packets.some(isCodeModePacket)) {
+    return CodeModeRenderer;
+  }
   // SECTION_END and ERROR match here, so this check must stay last.
   if (packets.some(isReasoningPacket)) {
     return ReasoningRenderer;
   }
   return null;
+}
+
+/** What a finished run did, by kind, for its one-line summary. */
+export type RunStepKind =
+  | "webSearch"
+  | "search"
+  | "read"
+  | "browser"
+  | "command"
+  | "edit"
+  | "publish"
+  | "file"
+  | "agent"
+  | "skill"
+  | "tool"
+  | "image"
+  | "memory";
+
+// Built on first use: a renderer that draws nested steps imports this
+// module, so not all renderers are defined while it loads.
+let runStepKinds: Map<MessageRenderer<any, any>, RunStepKind> | null = null;
+
+function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
+  runStepKinds ??= new Map<MessageRenderer<any, any>, RunStepKind>([
+    [WebSearchToolRenderer, "webSearch"],
+    [InternalSearchToolRenderer, "search"],
+    [FetchToolRenderer, "read"],
+    [BrowserToolRenderer, "browser"],
+    [ExecToolRenderer, "command"],
+    [PythonToolRenderer, "command"],
+    [PostgresToolRenderer, "command"],
+    [ApplyPatchToolRenderer, "edit"],
+    [PublishFilesToolRenderer, "publish"],
+    [FileReaderToolRenderer, "file"],
+    [AgentToolRenderer, "agent"],
+    [AgentGroupRenderer, "agent"],
+    [ResearchAgentRenderer, "agent"],
+    [SkillToolRenderer, "skill"],
+    [CustomToolRenderer, "tool"],
+    [ImageToolRenderer, "image"],
+    [MemoryToolRenderer, "memory"],
+  ]);
+  return runStepKinds;
+}
+
+/** The kind of a step, or null for one the summary leaves out: thinking, a
+ *  research plan, a poll of a command that already runs, or a skill list. */
+export function runStepKind(packets: Packet[]): RunStepKind | null {
+  const renderer = findRenderer({ packets });
+  if (!renderer) return null;
+  if (
+    renderer === ExecToolRenderer &&
+    !packets.some(({ obj }) => obj.type === PacketType.EXEC_COMMAND_START)
+  ) {
+    return null;
+  }
+  if (renderer === SkillToolRenderer && isSkillListCall(packets)) return null;
+  return getRunStepKinds().get(renderer) ?? null;
 }
 
 // Props interface for RendererComponent
