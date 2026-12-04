@@ -44,13 +44,30 @@ describe("formatTimeWindow", () => {
     ).toBe("since Jan 5, 2024");
   });
 
-  it("phrases an upper-bound-only window as 'before'", () => {
+  it("phrases an upper-bound-only window as inclusive of its last day", () => {
     expect(
-      formatTimeWindow({ start: null, end: "2024-03-10T12:00:00Z" }, tEn, "en")
-    ).toBe("before Mar 10, 2024");
+      formatTimeWindow(
+        { start: null, end: "2024-03-10T23:59:59.999999+00:00" },
+        tEn,
+        "en"
+      )
+    ).toBe("through Mar 10, 2024");
   });
 
-  it("formats day boundaries as their UTC date regardless of local timezone", () => {
+  it("treats a bound that is not a date as open", () => {
+    expect(
+      formatTimeWindow({ start: "not a date", end: null }, tEn, "en")
+    ).toBeNull();
+    expect(
+      formatTimeWindow(
+        { start: "2024-01-05T12:00:00Z", end: "not a date" },
+        tEn,
+        "en"
+      )
+    ).toBe("since Jan 5, 2024");
+  });
+
+  it("names the day of a single-day window, by its UTC date", () => {
     // A single-day window as the backend emits it: midnight to end-of-day UTC.
     expect(
       formatTimeWindow(
@@ -61,7 +78,7 @@ describe("formatTimeWindow", () => {
         tEn,
         "en"
       )
-    ).toBe("from Jul 15, 2026 to Jul 15, 2026");
+    ).toBe("on Jul 15, 2026");
   });
 
   it("phrases a bounded window as 'from ... to ...'", () => {
@@ -119,6 +136,21 @@ describe("formatSearchHeader", () => {
         "en"
       )
     ).toBe("Searching Slack, Notion, Confluence +2 more...");
+  });
+
+  it("uses the finished form, without an ellipsis, for a done step", () => {
+    expect(
+      formatSearchHeader(
+        ["slack"],
+        {
+          start: "2026-07-15T00:00:00+00:00",
+          end: "2026-07-15T23:59:59.999999+00:00",
+        },
+        tEn,
+        "en",
+        true
+      )
+    ).toBe("Searched Slack (on Jul 15, 2026)");
   });
 
   it("translates the default header", () => {

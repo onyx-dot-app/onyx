@@ -13,6 +13,13 @@ the app writes both rows, so a version rollback still finds the tool row.
 An ALTER TABLE on integration or integration_action waits for the open
 transactions on it, and chat queries queue behind that wait. Each such change
 runs with a bounded lock wait.
+
+The unique index on integration.api_app_id is built without CONCURRENTLY,
+inside the schema's migration transaction: integration holds a few rows per
+tenant, and the table stays locked until the commit anyway. A valid index with
+this name is kept. An invalid one, left by an interrupted concurrent build, is
+dropped and built again. A schema that already has integration.api_app_id
+keeps it, and its NOT VALID constraints are validated.
 """
 
 from alembic import op
@@ -31,8 +38,6 @@ INDEX_NAME = "ix_integration_api_app_id"
 FK_NAME = "fk_integration_api_app"
 SINGLE_KIND = "ck_integration_single_kind_row"
 ACTION_SOURCE = "ck_integration_action_source"
-# The lock wait of each statement on the AUTOCOMMIT connection.
-AUTOCOMMIT_LOCK_TIMEOUT = "60s"
 
 # The id of each copied row is the id of its integration, so the link needs
 # no lookup.
@@ -105,18 +110,22 @@ _SET_API_APP_SEQUENCE = """
 """
 
 
-def _index_state(conn: sa.engine.Connection, qualified_name: str) -> bool | None:
+def _index_state(name: str) -> bool | None:
     """None when the index does not exist, otherwise pg_index.indisvalid.
 
-    An interrupted concurrent build leaves an invalid index.
+    An interrupted concurrent build of the index leaves it invalid.
     """
-    return conn.execute(
-        sa.text(
-            "SELECT i.indisvalid FROM pg_index i "
-            "WHERE i.indexrelid = to_regclass(:qualified_name)"
-        ),
-        {"qualified_name": qualified_name},
-    ).scalar_one_or_none()
+    return (
+        op.get_bind()
+        .execute(
+            sa.text(
+                "SELECT i.indisvalid FROM pg_index i "
+                "WHERE i.indexrelid = to_regclass(:name)"
+            ),
+            {"name": f'"{name}"'},
+        )
+        .scalar_one_or_none()
+    )
 
 
 def _replace_check(table: str, name: str, condition: str) -> None:
@@ -185,43 +194,30 @@ def _create_api_app_and_copy() -> None:
 def upgrade() -> None:
     bind = op.get_bind()
     schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    # The first phase commits as one unit; the new column identifies a retry.
     if "api_app_id" not in {
         column["name"]
         for column in sa.inspect(bind).get_columns("integration", schema=schema)
     }:
         _create_api_app_and_copy()
-    # Release the DDL locks before the concurrent index build.
-    # env.py owns the transaction, so Alembic's autocommit_block cannot be used.
-    bind.commit()
-    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.exec_driver_sql(f"SET lock_timeout = '{AUTOCOMMIT_LOCK_TIMEOUT}'")
-        # A plain SET outlives the statement on this pooled connection.
-        try:
-            _build_index_and_validate(conn, schema)
-        finally:
-            conn.exec_driver_sql("RESET lock_timeout")
+    with_bounded_lock_wait(
+        bind, _build_index_and_validate, f"Building {INDEX_NAME} and validating"
+    )
 
 
-def _build_index_and_validate(conn: sa.engine.Connection, schema: str) -> None:
-    quoted_schema = conn.dialect.identifier_preparer.quote_identifier(schema)
-    qualified_name = f'{quoted_schema}."{INDEX_NAME}"'
-    state = _index_state(conn, qualified_name)
+def _build_index_and_validate() -> None:
+    state = _index_state(INDEX_NAME)
     if state is False:
-        conn.exec_driver_sql(f"DROP INDEX CONCURRENTLY {qualified_name}")
+        op.drop_index(INDEX_NAME, table_name="integration")
     if state is not True:
-        conn.exec_driver_sql(
-            f'CREATE UNIQUE INDEX CONCURRENTLY "{INDEX_NAME}" '
-            f"ON {quoted_schema}.integration (api_app_id)"
+        op.create_index(  # migration-design: allow blocking-index - integration holds a few rows per tenant and is already locked until this schema's migration commits
+            INDEX_NAME, "integration", ["api_app_id"], unique=True
         )
     for table, constraint in (
         ("integration", FK_NAME),
         ("integration", SINGLE_KIND),
         ("integration_action", ACTION_SOURCE),
     ):
-        conn.exec_driver_sql(
-            f"ALTER TABLE {quoted_schema}.{table} VALIDATE CONSTRAINT {constraint}"
-        )
+        op.execute(f"ALTER TABLE {table} VALIDATE CONSTRAINT {constraint}")
 
 
 def _restore_integration_action() -> None:

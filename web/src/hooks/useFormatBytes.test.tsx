@@ -6,7 +6,7 @@ import { useFormatBytes } from "@/hooks/useFormatBytes";
 function formatterFor(locale: "en" | "de"): (bytes: number) => string {
   function Wrapper({ children }: { children: ReactNode }) {
     return (
-      <NextIntlClientProvider locale={locale} messages={{}}>
+      <NextIntlClientProvider timeZone="UTC" locale={locale} messages={{}}>
         {children}
       </NextIntlClientProvider>
     );

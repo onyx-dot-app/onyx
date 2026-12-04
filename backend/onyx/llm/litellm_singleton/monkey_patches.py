@@ -414,8 +414,11 @@ def _patch_responses_reasoning_summary_newlines() -> None:
 
 def _patch_openai_responses_transform_response() -> None:
     """
-    Patches LiteLLMResponsesTransformationHandler.transform_response to properly
-    concatenate multiple reasoning summary parts with newlines in non-streaming responses.
+    Patches LiteLLMResponsesTransformationHandler.transform_response so a
+    non-streaming reply carries the summaries of every reasoning item before
+    it, joined with blank lines. Upstream keeps only the last reasoning item's
+    summary, joined with spaces, so a reply whose last reasoning item has an
+    empty summary loses all of its reasoning text.
     """
     original_transform_response = (
         LiteLLMResponsesTransformationHandler.transform_response
@@ -446,6 +449,8 @@ def _patch_openai_responses_transform_response() -> None:
         json_mode: Optional[bool] = None,
     ) -> Any:
         from litellm.types.llms.openai import ResponsesAPIResponse
+        from litellm.types.utils import Choices, ModelResponse
+        from openai.types.responses import ResponseOutputMessage
         from openai.types.responses.response_reasoning_item import ResponseReasoningItem
 
         result = original_transform_response(
@@ -463,32 +468,40 @@ def _patch_openai_responses_transform_response() -> None:
             json_mode,
         )
 
-        combined_text: str | None = None
-        if isinstance(raw_response, ResponsesAPIResponse) and raw_response.output:
-            for item in raw_response.output:
-                if not isinstance(item, ResponseReasoningItem) or not item.summary:
-                    continue
+        if (
+            not isinstance(raw_response, ResponsesAPIResponse)
+            or not raw_response.output
+        ):
+            return result
 
-                summary_texts = [
-                    text
+        # Upstream makes one choice per message content part, then one choice
+        # for all tool calls. Each takes the reasoning since the previous choice.
+        message_segments: list[list[str]] = []
+        pending: list[str] = []
+        for item in raw_response.output:
+            if isinstance(item, ResponseReasoningItem):
+                pending.extend(
+                    summary_item.text
                     for summary_item in item.summary
-                    if (
-                        text := getattr(  # ods: ignore[getattr]
-                            summary_item, "text", ""
-                        )
-                    )
-                ]
-                if len(summary_texts) > 1:
-                    combined_text = "\n\n".join(summary_texts)
-                break
+                    if summary_item.text
+                )
+            elif isinstance(item, ResponseOutputMessage):
+                for _ in item.content:
+                    message_segments.append(pending)
+                    pending = []
 
-        if combined_text and hasattr(result, "choices"):
-            for choice in result.choices:
-                message = getattr(choice, "message", None)  # ods: ignore[getattr]
-                if message is not None and getattr(  # ods: ignore[getattr]
-                    message, "reasoning_content", None
-                ):
-                    message.reasoning_content = combined_text
+        if not isinstance(result, ModelResponse):
+            return result
+        for choice in result.choices:
+            if not isinstance(choice, Choices):
+                continue
+            message = choice.message
+            if message.tool_calls or not message_segments:
+                texts = pending
+            else:
+                texts = message_segments.pop(0)
+            if texts:
+                message.reasoning_content = "\n\n".join(texts)
 
         return result
 

@@ -6,6 +6,8 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { IncognitoProvider, useIncognito } from "@/providers/IncognitoProvider";
 import { fileResponse } from "@tests/setup/fileResponse";
 import {
@@ -208,13 +210,19 @@ function IncognitoOn() {
 
 const SOURCES = <p>Cited documents</p>;
 
-function renderChat(replies: PublishedFile[][]) {
+/** Renders the chat and lets its incognito availability read settle. */
+async function renderChat(replies: PublishedFile[][]) {
   setReplies(replies);
-  return render(<Chat replies={replies} />);
+  const view = render(<Chat replies={replies} />);
+  await act(async () => {});
+  return view;
 }
 
-function update(action: ChatRightPanelAction) {
-  act(() => useChatSessionStore.getState().updateCurrentRightPanel(action));
+/** Applies `action` and lets the tooltip of the tab it focuses settle. */
+async function update(action: ChatRightPanelAction) {
+  await act(async () =>
+    useChatSessionStore.getState().updateCurrentRightPanel(action)
+  );
 }
 
 /** Saves replies that published `replies`, one answer each. */
@@ -296,6 +304,7 @@ beforeEach(() => {
   });
   // A loaded chat that is not incognito
   useChatSessionStore.getState().createSession("session", { incognito: false });
+  mockFetch({ [SWR_KEYS.incognitoAvailability]: { available: false } });
   jest.mocked(fetchChatFile).mockResolvedValue(markdownResponse());
   // The workspace's measured width
   jest
@@ -314,8 +323,8 @@ const preview = (title: string) =>
   screen.findByRole("region", { name: `Preview of ${title}` });
 
 test("a reply's card opens its file in its own tab, in place of Sources", async () => {
-  renderChat([[REPORT]]);
-  update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+  await renderChat([[REPORT]]);
+  await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
   expect(screen.getByText("Cited documents")).toBeVisible();
 
   const card = screen.getByRole("button", { name: "Preview report.md" });
@@ -345,7 +354,7 @@ test("a reply shows five cards, and its view-all button shows the Files list", a
     display_path: `report-${index}.md`,
     artifact_id: `artifact-${index}`,
   }));
-  renderChat([files]);
+  await renderChat([files]);
   expect(screen.getAllByRole("button", { name: /^Preview / })).toHaveLength(5);
   expect(screen.queryByText("Report 5")).toBeNull();
 
@@ -356,7 +365,7 @@ test("a reply shows five cards, and its view-all button shows the Files list", a
 });
 
 test("Escape after a card in a new chat goes back to the Files list, not to Sources", async () => {
-  renderChat([[REPORT]]);
+  await renderChat([[REPORT]]);
   await act(async () => {
     screen.getByRole("button", { name: "Preview report.md" }).click();
   });
@@ -369,7 +378,7 @@ test("Escape after a card in a new chat goes back to the Files list, not to Sour
 test("an older version's card opens that version in the artifact's tab, which says so", async () => {
   const older = reportVersion(1, "Draft report");
   const newer = reportVersion(2, "Final report");
-  renderChat([[older], [newer]]);
+  await renderChat([[older], [newer]]);
   const cards = screen.getAllByRole("button", { name: "Preview report.md" });
 
   await act(async () => {
@@ -405,9 +414,9 @@ test("an older version's card opens that version in the artifact's tab, which sa
 test("a file tab takes the name that a reload lists after a rename, also on an older version", async () => {
   const first = { ...reportVersion(1), title: null };
   const second = { ...reportVersion(2), title: null };
-  renderChat([[first], [second]]);
+  await renderChat([[first], [second]]);
   applyLoad([second], [[first], [second]]);
-  update({ type: "openFile", file: second, pinned: false });
+  await update({ type: "openFile", file: second, pinned: false });
   expect(screen.getByRole("tab", { name: "report.md" })).toBeVisible();
 
   await act(async () => {
@@ -418,7 +427,7 @@ test("a file tab takes the name that a reload lists after a rename, also on an o
     screen.getByRole("region", { name: "Preview of summary.md" })
   ).toBeInTheDocument();
 
-  update({ type: "openFile", file: first, pinned: true });
+  await update({ type: "openFile", file: first, pinned: true });
   expect(
     screen.getByRole("tab", { name: "summary.md (v1 of 2)" })
   ).toBeVisible();
@@ -427,9 +436,9 @@ test("a file tab takes the name that a reload lists after a rename, also on an o
 
 test("an open tab follows the newest version after a reload and a live publish; a pinned tab keeps its version", async () => {
   const first = reportVersion(1);
-  renderChat([[first]]);
+  await renderChat([[first]]);
   applyLoad([first], [[first]]);
-  update({ type: "showFiles" });
+  await update({ type: "showFiles" });
   await act(async () => {
     screen.getByRole("button", { name: "Open Q3 report" }).click();
   });
@@ -465,7 +474,7 @@ test("an open tab follows the newest version after a reload and a live publish; 
   expect(screen.getByRole("tab", { name: "Q3 report" })).toBeVisible();
 
   // The first card pins the tab to its version, through later publishes
-  act(() => openPublishedFileInChat(first));
+  await act(async () => openPublishedFileInChat(first));
   expect(
     screen.getByRole("tab", { name: "Q3 report (v1 of 3)" })
   ).toBeVisible();
@@ -498,7 +507,7 @@ test("a tab that moves to a new version starts a fresh preview and stops the old
         ? new Promise(() => undefined)
         : Promise.resolve(fileResponse("png", "image/png", "photo.png"))
     );
-  renderChat([[photo(1)]]);
+  await renderChat([[photo(1)]]);
   await act(async () => {
     screen.getByRole("button", { name: "Preview photo.png" }).click();
   });
@@ -531,8 +540,8 @@ test("a tab that moves to a new version starts a fresh preview and stops the old
 });
 
 test("several files open, switch and close as tabs", async () => {
-  renderChat([[REPORT, CHART]]);
-  update({ type: "showFiles" });
+  await renderChat([[REPORT, CHART]]);
+  await update({ type: "showFiles" });
   await act(async () => {
     screen.getByRole("button", { name: "Open Q3 report" }).click();
   });
@@ -565,11 +574,11 @@ test("several files open, switch and close as tabs", async () => {
 });
 
 test("only file tabs move, and the strip announces only real moves", async () => {
-  renderChat([[REPORT, CHART]]);
-  update({ type: "showFiles" });
-  act(() => openPublishedFileInChat(REPORT));
-  update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
-  act(() => openPublishedFileInChat(CHART));
+  await renderChat([[REPORT, CHART]]);
+  await update({ type: "showFiles" });
+  await act(async () => openPublishedFileInChat(REPORT));
+  await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+  await act(async () => openPublishedFileInChat(CHART));
   const fileTabs = () => panel().tabs.filter((tab) => typeof tab === "object");
   const order = fileTabs();
   const moved = () => screen.queryByText(/^Tab moved to position/);
@@ -625,10 +634,10 @@ test("only file tabs move, and the strip announces only real moves", async () =>
 });
 
 test("tabs switch between Files, Sources and a file, and the Sources control opens Sources", async () => {
-  renderChat([[REPORT]]);
-  act(() => openPublishedFileInChat(REPORT));
+  await renderChat([[REPORT]]);
+  await act(async () => openPublishedFileInChat(REPORT));
   expect(await preview("Q3 report")).toBeVisible();
-  update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+  await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
   act(() => screen.getByRole("tab", { name: "Q3 report" }).click());
 
   act(() => screen.getByRole("tab", { name: "Sources" }).click());
@@ -638,18 +647,18 @@ test("tabs switch between Files, Sources and a file, and the Sources control ope
   expect(screen.getByRole("button", { name: "Open Q3 report" })).toBeVisible();
 
   // A citation's Sources control opens the panel on Sources.
-  update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+  await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
   expect(screen.getByText("Cited documents")).toBeVisible();
 });
 
-test("a full panel makes the page inert and takes focus out of it, until Escape restores it", () => {
+test("a full panel makes the page inert and takes focus out of it, until Escape restores it", async () => {
   setReplies([[REPORT]]);
   render(<Chat replies={[[REPORT]]} workspaceWidth={1200} />);
-  update({ type: "showFiles" });
+  await update({ type: "showFiles" });
   const card = screen.getByRole("button", { name: "Preview report.md" });
   card.focus();
 
-  update({ type: "setMode", mode: "full" });
+  await update({ type: "setMode", mode: "full" });
   expect(screen.getByTestId("page").inert).toBe(true);
   expect(screen.getByRole("button", { name: "Toggle panel" })).toHaveFocus();
 
@@ -658,10 +667,10 @@ test("a full panel makes the page inert and takes focus out of it, until Escape 
   expect(screen.getByTestId("page").inert).toBe(false);
 });
 
-test("the panel sits over the workspace's end beside the page's reserve, and fills the workspace at full size", () => {
+test("the panel sits over the workspace's end beside the page's reserve, and fills the workspace at full size", async () => {
   setReplies([[REPORT]]);
   render(<Chat replies={[[REPORT]]} workspaceWidth={1200} />);
-  update({ type: "showFiles" });
+  await update({ type: "showFiles" });
   const box = screen.getByRole("complementary", {
     name: "Files",
   }).parentElement!;
@@ -674,7 +683,7 @@ test("the panel sits over the workspace's end beside the page's reserve, and fil
   const medium = { over: true, width: "600px", reserve: "600px" };
   expect(geometry()).toEqual(medium);
 
-  update({ type: "setMode", mode: "full" });
+  await update({ type: "setMode", mode: "full" });
   expect(geometry()).toEqual({ ...medium, width: "100%" });
 
   fireEvent.keyDown(document.body, { key: "Escape" });
@@ -686,8 +695,8 @@ test("closing a panel that covers a narrow chat returns focus to the card that o
   render(<Chat replies={[[REPORT]]} workspaceWidth={600} />);
   // Opened before, the panel knows the width when it opens: it covers the
   // page in the same render
-  update({ type: "showFiles" });
-  update({ type: "closePanel" });
+  await update({ type: "showFiles" });
+  await update({ type: "closePanel" });
   const card = screen.getByRole("button", { name: "Preview report.md" });
   await act(async () => {
     card.focus();
@@ -696,7 +705,7 @@ test("closing a panel that covers a narrow chat returns focus to the card that o
   await preview("Q3 report");
   expect(screen.getByTestId("page").inert).toBe(true);
 
-  update({ type: "closePanel" });
+  await update({ type: "closePanel" });
   expect(screen.getByTestId("page").inert).toBe(false);
   expect(card).toHaveFocus();
 });
@@ -704,8 +713,8 @@ test("closing a panel that covers a narrow chat returns focus to the card that o
 test("on a narrow workspace, which hides the size button, Escape first closes the open file", async () => {
   setReplies([[REPORT]]);
   render(<Chat replies={[[REPORT]]} workspaceWidth={600} />);
-  act(() => openPublishedFileInChat(REPORT));
-  update({ type: "setMode", mode: "full" });
+  await act(async () => openPublishedFileInChat(REPORT));
+  await update({ type: "setMode", mode: "full" });
   const region = await preview("Q3 report");
   expect(screen.queryByRole("button", { name: "Expand panel" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Restore panel" })).toBeNull();
@@ -725,18 +734,18 @@ test("files of one shown name show their paths", async () => {
   };
   const older = reportVersion(1, "Q2 report");
   const newest = reportVersion(2);
-  renderChat([[older], [draft, newest]]);
+  await renderChat([[older], [draft, newest]]);
   // Files lists the newest version of each artifact, by path where the
   // shown names match
-  update({ type: "showFiles" });
+  await update({ type: "showFiles" });
   expect(
     screen.getByRole("button", { name: "Open drafts/report.md" })
   ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Open report.md" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Open Q2 report" })).toBeNull();
 
-  act(() => openPublishedFileInChat(draft));
-  act(() => openPublishedFileInChat(newest));
+  await act(async () => openPublishedFileInChat(draft));
+  await act(async () => openPublishedFileInChat(newest));
 
   // Names that the sandbox chose show in their own direction
   expect(screen.getByRole("tab", { name: "drafts/report.md" })).toHaveAttribute(
@@ -749,8 +758,8 @@ test("files of one shown name show their paths", async () => {
 
 test("Escape from an older version's preview focuses its artifact's tile", async () => {
   const older = reportVersion(1, "Q2 report");
-  renderChat([[older], [reportVersion(2)]]);
-  act(() => openPublishedFileInChat(older));
+  await renderChat([[older], [reportVersion(2)]]);
+  await act(async () => openPublishedFileInChat(older));
   fireEvent.keyDown(await preview("Q2 report"), { key: "Escape" });
 
   expect(screen.getByRole("button", { name: "Open Q3 report" })).toHaveFocus();
@@ -759,9 +768,9 @@ test("Escape from an older version's preview focuses its artifact's tile", async
 test("Escape from a preview without a tile focuses the Files tab, and the next Escape closes the panel", async () => {
   // The server's list leaves out a file whose object is missing
   const pathless = { ...REPORT, file_id: "file-pathless", title: "Pathless" };
-  renderChat([[pathless]]);
+  await renderChat([[pathless]]);
   applyLoad([], [[pathless]]);
-  act(() => openPublishedFileInChat(pathless));
+  await act(async () => openPublishedFileInChat(pathless));
   fireEvent.keyDown(await preview("Pathless"), { key: "Escape" });
 
   const filesTab = screen.getByRole("tab", { name: "Files" });
@@ -771,9 +780,9 @@ test("Escape from a preview without a tile focuses the Files tab, and the next E
 });
 
 test("a card opened after a tab moves takes focus to its preview", async () => {
-  renderChat([[REPORT, CHART]]);
-  act(() => openPublishedFileInChat(REPORT));
-  act(() => openPublishedFileInChat(CHART));
+  await renderChat([[REPORT, CHART]]);
+  await act(async () => openPublishedFileInChat(REPORT));
+  await act(async () => openPublishedFileInChat(CHART));
   await preview("Chart");
   fireEvent.keyDown(screen.getByRole("tab", { name: "Q3 report" }), {
     key: "ArrowRight",
@@ -791,7 +800,7 @@ test("a card opened after a tab moves takes focus to its preview", async () => {
 test("a card that opens another version of the shown artifact takes focus to its preview; a new version that the tab follows does not", async () => {
   const older = reportVersion(1, "Draft report");
   const newer = reportVersion(2, "Final report");
-  renderChat([[older], [newer]]);
+  await renderChat([[older], [newer]]);
   const cards = screen.getAllByRole("button", { name: "Preview report.md" });
   await act(async () => {
     cards[1]!.focus();
@@ -823,10 +832,10 @@ test("a tab of a version newer than the listed one shows that version, without a
   // The newest version's object is missing, so the server lists the older
   const older = reportVersion(1);
   const newer = reportVersion(2);
-  renderChat([[older], [newer]]);
+  await renderChat([[older], [newer]]);
   applyLoad([older], [[older], [newer]]);
 
-  act(() => openPublishedFileInChat(newer));
+  await act(async () => openPublishedFileInChat(newer));
   expect(screen.getByRole("tab", { name: "Q3 report" })).toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: /v\d of/ })).toBeNull();
   await preview("Q3 report");
@@ -837,10 +846,10 @@ test("a tab of a version newer than the listed one shows that version, without a
   );
 });
 
-test("the keyboard and a double click resize the panel and keep the width for the chat", () => {
+test("the keyboard and a double click resize the panel and keep the width for the chat", async () => {
   setReplies([[REPORT]]);
   render(<Chat replies={[[REPORT]]} workspaceWidth={1000} />);
-  update({ type: "showFiles" });
+  await update({ type: "showFiles" });
   const handle = screen.getByRole("separator", { name: "Resize panel" });
   expect(handle).toHaveAttribute("aria-valuenow", "500");
 
@@ -940,7 +949,7 @@ test("a streamed packet that changes no file or tab does not render the panel", 
       <StreamingPage />
     </Chrome>
   );
-  act(() => openPublishedFileInChat(REPORT));
+  await act(async () => openPublishedFileInChat(REPORT));
   await preview("Q3 report");
   const before = mockPanelRenders.mock.calls.length;
 
@@ -956,7 +965,7 @@ test("streamed packets, the Files search and a resize do not render the app chro
       <StreamingPage />
     </Chrome>
   );
-  act(() => openPublishedFileInChat(REPORT));
+  await act(async () => openPublishedFileInChat(REPORT));
   await preview("Q3 report");
   expect(
     within(screen.getByTestId("slot")).getByRole("tab", { name: "Q3 report" })
@@ -1000,7 +1009,7 @@ test("streamed packets, the Files search and a resize do not render the app chro
   expect(chromeRenders.mock.calls.length - before).toBe(0);
 });
 
-test("a closed panel does not watch the workspace's width, and measures it again on opening", () => {
+test("a closed panel does not watch the workspace's width, and measures it again on opening", async () => {
   const observers: { callback: ResizeObserverCallback; target: Element }[] = [];
   jest.spyOn(window, "ResizeObserver").mockImplementation(
     (callback) =>
@@ -1018,8 +1027,8 @@ test("a closed panel does not watch the workspace's width, and measures it again
   );
   setReplies([[REPORT]]);
   const view = render(<Chat replies={[[REPORT]]} workspaceWidth={1000} />);
-  update({ type: "showFiles" });
-  update({ type: "closePanel" });
+  await update({ type: "showFiles" });
+  await update({ type: "closePanel" });
   expect(
     observers.filter(
       ({ target }) =>
@@ -1048,27 +1057,29 @@ test("a closed panel does not watch the workspace's width, and measures it again
   view.container
     .querySelector<HTMLElement>("[data-workspace-width]")!
     .setAttribute("data-workspace-width", "1200");
-  update({ type: "showFiles" });
+  await update({ type: "showFiles" });
   expect(
     screen.getByRole("separator", { name: "Resize panel" })
   ).toHaveAttribute("aria-valuemax", "800");
 });
 
-test("the Files search filters the tiles, and a file published later is marked new", () => {
-  const view = renderChat([[REPORT]]);
-  update({ type: "showFiles" });
+test("the Files search filters the tiles, and a file published later is marked new", async () => {
+  const view = await renderChat([[REPORT]]);
+  await update({ type: "showFiles" });
   // A file listed when the panel first opened is not new.
   expect(screen.queryByRole("img", { name: "New or updated" })).toBeNull();
 
-  setReplies([[REPORT], [CHART]]);
-  view.rerender(<Chat replies={[[REPORT], [CHART]]} />);
+  act(() => setReplies([[REPORT], [CHART]]));
+  await act(async () => view.rerender(<Chat replies={[[REPORT], [CHART]]} />));
   expect(screen.getAllByRole("img", { name: "New or updated" })).toHaveLength(
     1
   );
 
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), {
-    target: { value: "chart" },
-  });
+  await act(async () =>
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), {
+      target: { value: "chart" },
+    })
+  );
   expect(screen.queryByRole("button", { name: "Open Q3 report" })).toBeNull();
   expect(screen.getByRole("button", { name: "Open Chart" })).toBeVisible();
 
@@ -1080,20 +1091,24 @@ test("the Files search filters the tiles, and a file published later is marked n
     artifact_id: "artifact-odd",
     display_path: "drafts/\u202Eodd.md",
   };
-  setReplies([[REPORT], [CHART, odd]]);
-  view.rerender(<Chat replies={[[REPORT], [CHART, odd]]} />);
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), {
-    target: { value: "drafts/odd" },
-  });
+  act(() => setReplies([[REPORT], [CHART, odd]]));
+  await act(async () =>
+    view.rerender(<Chat replies={[[REPORT], [CHART, odd]]} />)
+  );
+  await act(async () =>
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), {
+      target: { value: "drafts/odd" },
+    })
+  );
   expect(screen.getByRole("button", { name: "Open Odd" })).toBeVisible();
 });
 
-test("a panel open before the chat loads counts the loaded files as seen", () => {
+test("a panel open before the chat loads counts the loaded files as seen", async () => {
   // A reloaded chat restores its open panel before its load arrives
   useChatSessionStore.setState({ sessions: new Map() });
   useChatSessionStore.getState().createSession("session");
-  update({ type: "showFiles" });
-  const view = renderChat([]);
+  await update({ type: "showFiles" });
+  const view = await renderChat([]);
 
   act(() => {
     useChatSessionStore.getState().initializeSession("session");
@@ -1116,9 +1131,9 @@ test("a card opens its own file, also one that the Files list does not hold", as
     thumbnail_file_id: null,
     chat_id: null,
   };
-  renderChat([[pathless]]);
+  await renderChat([[pathless]]);
   applyLoad([], [[pathless]]);
-  update({ type: "showFiles" });
+  await update({ type: "showFiles" });
   expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute(
     "aria-selected",
     "true"
@@ -1143,11 +1158,11 @@ test("a card opens its own file, also one that the Files list does not hold", as
 
 test("a card saved without an artifact shares its listed file's tab, and Escape returns to the tile", async () => {
   const card = { ...REPORT, artifact_id: null, version: null };
-  renderChat([[card]]);
+  await renderChat([[card]]);
   applyLoad([REPORT], [[card]]);
-  act(() => openPublishedFileInChat(card));
+  await act(async () => openPublishedFileInChat(card));
   await preview("Q3 report");
-  update({ type: "showTab", tabId: "files" });
+  await update({ type: "showTab", tabId: "files" });
   await act(async () => {
     screen.getByRole("button", { name: "Open Q3 report" }).click();
   });
@@ -1161,8 +1176,8 @@ test("a card saved without an artifact shares its listed file's tab, and Escape 
 
 test("an open tab that moves to a new version marks that version seen", async () => {
   const first = reportVersion(1);
-  renderChat([[first]]);
-  update({ type: "showFiles" });
+  await renderChat([[first]]);
+  await update({ type: "showFiles" });
   await act(async () => {
     screen.getByRole("button", { name: "Open Q3 report" }).click();
   });
@@ -1177,14 +1192,14 @@ test("an open tab that moves to a new version marks that version seen", async ()
     expect.any(AbortSignal)
   );
   expect(panel().seenFileIds).toContain("file-v2");
-  update({ type: "showTab", tabId: "files" });
+  await update({ type: "showTab", tabId: "files" });
   expect(screen.queryByRole("img", { name: "New or updated" })).toBeNull();
 });
 
 const panelToggle = () => screen.getByRole("button", { name: "Toggle panel" });
 
-test("the panel toggle shows in a chat without files and opens and closes the panel", () => {
-  renderChat([]);
+test("the panel toggle shows in a chat without files and opens and closes the panel", async () => {
+  await renderChat([]);
 
   expect(panelToggle()).toHaveAttribute("aria-expanded", "false");
   // Closed, the toggle comes before the page in keyboard order
@@ -1211,8 +1226,8 @@ test("the panel toggle shows in a chat without files and opens and closes the pa
   expect(panelToggle()).toHaveFocus();
 });
 
-test("closing with the toggle focuses the toggle, not the element that had focus at opening", () => {
-  renderChat([[REPORT]]);
+test("closing with the toggle focuses the toggle, not the element that had focus at opening", async () => {
+  await renderChat([[REPORT]]);
   // Focus elsewhere when the toggle opens the panel, as the chat input can be
   screen.getByRole("button", { name: "Preview report.md" }).focus();
   act(() => panelToggle().click());
@@ -1221,19 +1236,19 @@ test("closing with the toggle focuses the toggle, not the element that had focus
   expect(panelToggle()).toHaveFocus();
 });
 
-test("the panel toggle closes the panel also from Sources", () => {
-  renderChat([[REPORT]]);
-  update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+test("the panel toggle closes the panel also from Sources", async () => {
+  await renderChat([[REPORT]]);
+  await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
 
   act(() => panelToggle().click());
   expect(panel().mode).toBe("closed");
 });
 
-test("the panel toggle opens Files in one click when the page hides Sources", () => {
+test("the panel toggle opens Files in one click when the page hides Sources", async () => {
   setReplies([[REPORT]]);
   render(<Chat replies={[[REPORT]]} retrieval={false} />);
   // The stored state shows Sources, which the page hides without retrieval
-  update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+  await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
   expect(panelToggle()).toHaveAttribute("aria-expanded", "false");
 
   act(() => panelToggle().click());
@@ -1245,7 +1260,7 @@ test("the panel toggle opens Files in one click when the page hides Sources", ()
 });
 
 test("reload in the URL bar loads the file list, keeps the open file, and is off while it runs", async () => {
-  renderChat([[REPORT]]);
+  await renderChat([[REPORT]]);
   applyLoad([REPORT], [[REPORT]]);
   await act(async () => {
     screen.getByRole("button", { name: "Preview report.md" }).click();
@@ -1254,21 +1269,31 @@ test("reload in the URL bar loads the file list, keeps the open file, and is off
   const fileLoads = jest.mocked(fetchChatFile).mock.calls.length;
 
   let respond: (response: Response) => void = () => undefined;
-  const fetchPage = jest.spyOn(global, "fetch").mockReturnValue(
-    new Promise((resolve) => {
-      respond = resolve;
-    })
-  );
+  const page = new Promise<Response>((resolve) => {
+    respond = resolve;
+  });
+  const fetchPage = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async (input) =>
+      String(input) === SWR_KEYS.incognitoAvailability
+        ? new Response(JSON.stringify({ available: false }))
+        : page
+    );
+  const pageCalls = () =>
+    fetchPage.mock.calls.filter(
+      ([url]) => String(url) !== SWR_KEYS.incognitoAvailability
+    );
   const reload = screen.getByRole("button", { name: "Refresh files" });
   await act(async () => reload.click());
   // It is off while the reload runs
   expect(reload).toBeDisabled();
   expect(reload).toHaveAttribute("aria-busy", "true");
-  expect(fetchPage).toHaveBeenCalledTimes(1);
-  expect(fetchPage).toHaveBeenCalledWith(
-    expect.stringMatching(/^\/api\/chat\/get-chat-session\/session\?limit=/),
-    expect.objectContaining({ cache: "no-store" })
-  );
+  expect(pageCalls()).toEqual([
+    [
+      expect.stringMatching(/^\/api\/chat\/get-chat-session\/session\?limit=/),
+      expect.objectContaining({ cache: "no-store" }),
+    ],
+  ]);
 
   // The server now lists a file that no packet here published
   await act(async () =>
@@ -1287,9 +1312,9 @@ test("reload in the URL bar loads the file list, keeps the open file, and is off
 });
 
 test("a reload that fails says so and keeps the list", async () => {
-  renderChat([[REPORT]]);
+  await renderChat([[REPORT]]);
   applyLoad([REPORT], [[REPORT]]);
-  update({ type: "showFiles" });
+  await update({ type: "showFiles" });
   const toastError = jest.spyOn(toast, "error");
   jest
     .spyOn(global, "fetch")
@@ -1306,7 +1331,7 @@ test("a reload that fails says so and keeps the list", async () => {
 });
 
 test("a file tab's URL bar shows its path and the preview's actions", async () => {
-  renderChat([[REPORT]]);
+  await renderChat([[REPORT]]);
   await act(async () => {
     screen.getByRole("button", { name: "Preview report.md" }).click();
   });
@@ -1338,11 +1363,11 @@ describe("a document's tab", () => {
       .map((tab) => tab.getAttribute("aria-label") ?? tab.textContent);
 
   test("opens after the open tabs, shows the preview, and has a URL bar with its name and no reload", async () => {
-    renderChat([[REPORT]]);
-    act(() => openPublishedFileInChat(REPORT));
+    await renderChat([[REPORT]]);
+    await act(async () => openPublishedFileInChat(REPORT));
     expect(await preview("Q3 report")).toBeVisible();
 
-    update({ type: "openDocument", document: DOCUMENT });
+    await update({ type: "openDocument", document: DOCUMENT });
     expect(tabNames()).toEqual(["Files", "Q3 report", "notes.md"]);
     const tab = screen.getByRole("tab", { name: "notes.md" });
     expect(tab).toHaveAttribute("aria-selected", "true");
@@ -1375,11 +1400,11 @@ describe("a document's tab", () => {
   });
 
   test("an opening from outside the panel focuses its preview, and Escape closes the tab, not the panel", async () => {
-    renderChat([[REPORT]]);
-    act(() => openPublishedFileInChat(REPORT));
+    await renderChat([[REPORT]]);
+    await act(async () => openPublishedFileInChat(REPORT));
     expect(await preview("Q3 report")).toBeVisible();
 
-    update({ type: "openDocument", document: DOCUMENT });
+    await update({ type: "openDocument", document: DOCUMENT });
     const region = await preview("notes.md");
     expect(region).toHaveFocus();
 
@@ -1389,8 +1414,8 @@ describe("a document's tab", () => {
   });
 
   test("previews the file the backend gives, whatever the document's ID", async () => {
-    renderChat([[REPORT]]);
-    update({
+    await renderChat([[REPORT]]);
+    await update({
       type: "openDocument",
       document: {
         document_id: "zip-metadata-id__part",
@@ -1407,11 +1432,11 @@ describe("a document's tab", () => {
   });
 
   test("focus goes to the shown tab's preview when a hidden tab previews the same file", async () => {
-    renderChat([[REPORT]]);
-    act(() => openPublishedFileInChat(REPORT));
+    await renderChat([[REPORT]]);
+    await act(async () => openPublishedFileInChat(REPORT));
     expect(await preview("Q3 report")).toBeVisible();
 
-    update({
+    await update({
       type: "openDocument",
       document: {
         document_id: `FILE_CONNECTOR__${REPORT.file_id}`,
@@ -1422,8 +1447,8 @@ describe("a document's tab", () => {
   });
 
   test("puts its preview's actions in the URL bar and names the panel after the document", async () => {
-    renderChat([[REPORT]]);
-    update({ type: "openDocument", document: DOCUMENT });
+    await renderChat([[REPORT]]);
+    await update({ type: "openDocument", document: DOCUMENT });
     const tabPanel = screen.getByRole("tabpanel", { name: "notes.md" });
     await within(tabPanel).findByRole("region", {
       name: "Preview of notes.md",
@@ -1441,20 +1466,20 @@ describe("a document's tab", () => {
     ).toBeInTheDocument();
   });
 
-  test("does not mark the listed files seen", () => {
-    renderChat([[REPORT]]);
-    update({ type: "openDocument", document: DOCUMENT });
+  test("does not mark the listed files seen", async () => {
+    await renderChat([[REPORT]]);
+    await update({ type: "openDocument", document: DOCUMENT });
     expect(panel().seenInitialized).toBe(false);
     expect(panel().seenFileIds).toEqual([]);
 
-    update({ type: "showTab", tabId: "files" });
+    await update({ type: "showTab", tabId: "files" });
     expect(panel().seenInitialized).toBe(true);
     expect(panel().seenFileIds).toEqual([REPORT.file_id]);
   });
 
-  test("on Sources, the URL bar is the Sources search", () => {
-    renderChat([[REPORT]]);
-    update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+  test("on Sources, the URL bar is the Sources search", async () => {
+    await renderChat([[REPORT]]);
+    await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
     expect(screen.queryByRole("button", { name: "Refresh files" })).toBeNull();
     fireEvent.change(
       screen.getByRole("searchbox", { name: "Search sources" }),
@@ -1546,10 +1571,10 @@ describe("the chat's browser", () => {
   });
 
   test("the agent's browser_open shows the browser, whose pages are tabs with a globe beside Files", async () => {
-    renderChat([[REPORT]]);
-    update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
-    update({ type: "showFiles" });
-    update({ type: "closePanel" });
+    await renderChat([[REPORT]]);
+    await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+    await update({ type: "showFiles" });
+    await update({ type: "closePanel" });
     // Another chat's packet does not open this chat's panel
     act(() => openBrowserInChat("another-session"));
     await flush();
@@ -1593,8 +1618,8 @@ describe("the chat's browser", () => {
   });
 
   test("a browser tab selects its page, and the stream's selection marks the active tab", async () => {
-    renderChat([[REPORT]]);
-    update({ type: "showFiles" });
+    await renderChat([[REPORT]]);
+    await update({ type: "showFiles" });
     act(() => openBrowserInChat("session"));
     await flush();
     act(() => socket().open());
@@ -1659,9 +1684,9 @@ describe("the chat's browser", () => {
   });
 
   test("Files and Sources stay beside the browser in a chat without files, and close with their close buttons", async () => {
-    renderChat([]);
-    update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
-    update({ type: "showFiles" });
+    await renderChat([]);
+    await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+    await update({ type: "showFiles" });
     act(() => openBrowserInChat("session"));
     await flush();
     const strip = screen.getByRole("tablist");
@@ -1672,7 +1697,7 @@ describe("the chat's browser", () => {
     expect(tabNames()).toEqual(["Sources", "Files", "Browser"]);
 
     // Opening Files again shows its one tab
-    update({ type: "showFiles" });
+    await update({ type: "showFiles" });
     expect(tabNames()).toEqual(["Sources", "Files", "Browser"]);
     expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute(
       "aria-selected",
@@ -1687,9 +1712,9 @@ describe("the chat's browser", () => {
   });
 
   test("every tab opens at the strip's end, Files from the + menu too, and an open tab shows in place", async () => {
-    renderChat([[REPORT]]);
-    update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
-    act(() => openPublishedFileInChat(REPORT));
+    await renderChat([[REPORT]]);
+    await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+    await act(async () => openPublishedFileInChat(REPORT));
     act(() => openBrowserInChat("session"));
     await flush();
     act(() => socket().open());
@@ -1749,7 +1774,7 @@ describe("the chat's browser", () => {
   test("an incognito chat's + menu offers no browser", async () => {
     setReplies([[REPORT]]);
     render(<Chat replies={[[REPORT]]} incognito />);
-    update({ type: "showTab", tabId: "files" });
+    await update({ type: "showTab", tabId: "files" });
     fireEvent.click(screen.getByRole("button", { name: "Open a tab" }));
     expect(
       (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
@@ -1757,8 +1782,8 @@ describe("the chat's browser", () => {
   });
 
   test("Browser in the + menu opens a new page and shows it", async () => {
-    renderChat([[REPORT]]);
-    update({ type: "showTab", tabId: "files" });
+    await renderChat([[REPORT]]);
+    await update({ type: "showTab", tabId: "files" });
     fireEvent.click(screen.getByRole("button", { name: "Open a tab" }));
     // The + menu opens any panel tab: Files, the browser, and Sources when
     // the chat has sources
@@ -1789,8 +1814,8 @@ describe("the chat's browser", () => {
   });
 
   test("each Browser asked for before the connection opens its own page", async () => {
-    renderChat([[REPORT]]);
-    update({ type: "showTab", tabId: "files" });
+    await renderChat([[REPORT]]);
+    await update({ type: "showTab", tabId: "files" });
     for (let i = 0; i < 2; i++) {
       fireEvent.click(screen.getByRole("button", { name: "Open a tab" }));
       fireEvent.click(await screen.findByRole("menuitem", { name: "Browser" }));
@@ -1802,8 +1827,8 @@ describe("the chat's browser", () => {
   });
 
   test("a new page asked for before the connection goes only to its own chat's browser", async () => {
-    renderChat([[REPORT]]);
-    update({ type: "showTab", tabId: "files" });
+    await renderChat([[REPORT]]);
+    await update({ type: "showTab", tabId: "files" });
     fireEvent.click(screen.getByRole("button", { name: "Open a tab" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Browser" }));
     await flush();
@@ -1824,7 +1849,7 @@ describe("the chat's browser", () => {
     useChatSessionStore.setState({ currentSessionId: "other" });
     store.updateCurrentRightPanel({ type: "openBrowser" });
     useChatSessionStore.setState({ currentSessionId: "session" });
-    renderChat([[REPORT]]);
+    await renderChat([[REPORT]]);
     act(() => openBrowserInChat("session"));
     await flush();
     const live = () => {
@@ -1851,7 +1876,7 @@ describe("the chat's browser", () => {
       .mockImplementation(function (this: HTMLAnchorElement) {
         clicked.push(this);
       });
-    renderChat([[REPORT]]);
+    await renderChat([[REPORT]]);
     act(() => openBrowserInChat("session"));
     await flush();
     act(() => socket().open());
@@ -1871,7 +1896,7 @@ describe("the chat's browser", () => {
 
   test("a browser error shows a translated toast with the service's detail", async () => {
     const toastError = jest.spyOn(toast, "error");
-    renderChat([[REPORT]]);
+    await renderChat([[REPORT]]);
     act(() => openBrowserInChat("session"));
     await flush();
     act(() => socket().open());
@@ -1891,7 +1916,7 @@ describe("the chat's browser", () => {
       .mockImplementation(function (this: HTMLAnchorElement) {
         clicked.push(this);
       });
-    renderChat([[REPORT]]);
+    await renderChat([[REPORT]]);
     act(() => openBrowserInChat("session"));
     await flush();
     act(() => socket().open());
@@ -1908,8 +1933,8 @@ describe("the chat's browser", () => {
   });
 
   test("a new page asked for before the connection does not go to another chat's browser", async () => {
-    renderChat([[REPORT]]);
-    update({ type: "showTab", tabId: "files" });
+    await renderChat([[REPORT]]);
+    await update({ type: "showTab", tabId: "files" });
     fireEvent.click(screen.getByRole("button", { name: "Open a tab" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Browser" }));
     await flush();
@@ -1917,7 +1942,7 @@ describe("the chat's browser", () => {
       useChatSessionStore.getState().createSession("other");
       useChatSessionStore.setState({ currentSessionId: "other" });
     });
-    update({ type: "openBrowser" });
+    await update({ type: "openBrowser" });
     await flush();
     act(() => socket().open());
     expect(socket().url).toContain("/sessions/other/");
@@ -1928,7 +1953,7 @@ describe("the chat's browser", () => {
   test("a page's close button closes the browser when the connection is down", async () => {
     jest.useFakeTimers();
     try {
-      renderChat([[REPORT]]);
+      await renderChat([[REPORT]]);
       act(() => openBrowserInChat("session"));
       await flush();
       act(() => socket().open());
@@ -1952,7 +1977,7 @@ describe("the chat's browser", () => {
   });
 
   test("the focus on the tab that stands for the browser goes to the page's tab", async () => {
-    renderChat([[REPORT]]);
+    await renderChat([[REPORT]]);
     act(() => openBrowserInChat("session"));
     await flush();
     const browserTab = screen.getByRole("tab", { name: "Browser" });
@@ -1963,7 +1988,7 @@ describe("the chat's browser", () => {
   });
   test("only a page in a frame sends a one-use token, the cookie's stand-in", async () => {
     jest.mocked(fetchWebSocketToken).mockClear();
-    renderChat([[REPORT]]);
+    await renderChat([[REPORT]]);
     act(() => openBrowserInChat("session"));
     await flush();
     expect(socket().url).toBe(
@@ -2002,8 +2027,8 @@ describe("the chat's browser", () => {
         ?.querySelector('[data-testid="agent-icon"]');
 
     test("shows the agent's pages of the running browser, marked as the agent's", async () => {
-      renderChat([[REPORT]]);
-      update({ type: "showFiles" });
+      await renderChat([[REPORT]]);
+      await update({ type: "showFiles" });
       await flush();
       expect(resumeSocket().url).toBe(
         "ws://localhost/api/chat/sessions/session/browser/ws?resume=true"
@@ -2037,8 +2062,8 @@ describe("the chat's browser", () => {
     });
 
     test("adds no browser when the browser does not run or has no pages", async () => {
-      renderChat([[REPORT]]);
-      update({ type: "showFiles" });
+      await renderChat([[REPORT]]);
+      await update({ type: "showFiles" });
       await flush();
       act(() =>
         resumeSocket().dispatchEvent(
@@ -2048,8 +2073,8 @@ describe("the chat's browser", () => {
       await flush();
       expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false);
 
-      update({ type: "closePanel" });
-      update({ type: "showFiles" });
+      await update({ type: "closePanel" });
+      await update({ type: "showFiles" });
       await flush();
       act(() =>
         resumeSocket().receive({ type: "tabs", tabs: [], selected: null })
@@ -2060,8 +2085,8 @@ describe("the chat's browser", () => {
     });
 
     test("a panel already open, as after a reload, keeps its tab while the browser joins", async () => {
-      update({ type: "showFiles" });
-      renderChat([[REPORT]]);
+      await update({ type: "showFiles" });
+      await renderChat([[REPORT]]);
       await flush();
       act(() =>
         resumeSocket().receive({ type: "tabs", tabs: [PAGE], selected: "t1" })
@@ -2072,12 +2097,12 @@ describe("the chat's browser", () => {
     });
 
     test("keeps the tab that the user moved to during the check", async () => {
-      renderChat([[REPORT]]);
-      update({ type: "showFiles" });
+      await renderChat([[REPORT]]);
+      await update({ type: "showFiles" });
       await flush();
       expect(panel().activeId).toBe("files");
       expect(resumeSocket().readyState).toBe(0);
-      update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+      await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
       act(() =>
         resumeSocket().receive({ type: "tabs", tabs: [PAGE], selected: "t1" })
       );
