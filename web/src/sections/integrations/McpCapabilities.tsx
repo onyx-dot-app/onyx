@@ -29,7 +29,7 @@ interface McpCapabilitiesProps {
 /**
  * What an MCP server offers: its tools, resources, resource templates and
  * prompts, and the protocol version. Resources, templates and prompts come
- * from the server on each visit; the chat adds them from the "+" menu.
+ * from the server; the chat adds them from the paperclip menu.
  */
 export default function McpCapabilities(props: McpCapabilitiesProps) {
   const t = useTranslations("integrations.capabilities");
@@ -54,12 +54,13 @@ function CapabilitiesBody({
   connectAction,
 }: McpCapabilitiesProps) {
   const t = useTranslations("integrations.capabilities");
-  const { data, error, isLoading, mutate } = useMcpCapabilities(
+  const { data, error, isLoading, isValidating, mutate } = useMcpCapabilities(
     integrationId,
     scope
   );
 
-  if (isLoading) return <IconLoader />;
+  // A retry after an error shows the loader too.
+  if (isLoading || (error && isValidating)) return <IconLoader />;
   if (error || !data) {
     const needsConnection =
       error instanceof FetchError &&
@@ -72,7 +73,11 @@ function CapabilitiesBody({
             ? t("states.connect.title", { server: serverName })
             : t("states.error.title", { server: serverName })
         }
-        description={fetchErrorDetail(error) ?? undefined}
+        // The connect action says where to connect; the server's own hint
+        // can name another page.
+        description={
+          needsConnection ? undefined : (fetchErrorDetail(error) ?? undefined)
+        }
         rightChildren={
           needsConnection ? (
             connectAction
@@ -159,27 +164,31 @@ interface CapabilityRow {
   description: string | null;
 }
 
-function resourceRow(resource: McpResource): CapabilityRow {
+// A server can list one URI twice, so each key has the row's position.
+function resourceRow(resource: McpResource, index: number): CapabilityRow {
   return {
-    key: resource.uri,
+    key: `${index}:${resource.uri}`,
     title: resource.title || resource.name,
     detail: resource.uri,
     description: resource.description,
   };
 }
 
-function templateRow(template: McpResourceTemplate): CapabilityRow {
+function templateRow(
+  template: McpResourceTemplate,
+  index: number
+): CapabilityRow {
   return {
-    key: template.uri_template,
+    key: `${index}:${template.uri_template}`,
     title: template.title || template.name,
     detail: template.uri_template,
     description: template.description,
   };
 }
 
-function promptRow(prompt: McpPrompt): CapabilityRow {
+function promptRow(prompt: McpPrompt, index: number): CapabilityRow {
   return {
-    key: prompt.name,
+    key: `${index}:${prompt.name}`,
     title: prompt.title || prompt.name,
     detail:
       prompt.arguments.length > 0

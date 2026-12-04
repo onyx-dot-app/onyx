@@ -6,6 +6,7 @@ import { Badge, Button } from "@opal/components";
 import { SvgPlug, SvgShare } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { integrationHref } from "@/lib/customize/paths";
 import { isNotFoundError } from "@/lib/fetcher";
 import {
   useAdminIntegration,
@@ -103,12 +104,23 @@ export default function IntegrationDetailPage({
                     scope="admin"
                     toolCount={actions?.actions.length ?? null}
                     connectAction={
-                      <Button
-                        prominence="secondary"
-                        onClick={() => selectTab("configuration")}
-                      >
-                        {t("capabilitiesConnect")}
-                      </Button>
+                      // On a server where each user signs in, the manager
+                      // connects their own account on the integration page.
+                      data.auth_mode === "individual" ? (
+                        <Button
+                          prominence="secondary"
+                          {...navigation.linkTo(integrationHref(data.id))}
+                        >
+                          {t("actions.connectFirst.openIntegration")}
+                        </Button>
+                      ) : (
+                        <Button
+                          prominence="secondary"
+                          onClick={() => selectTab("configuration")}
+                        >
+                          {t("capabilitiesConnect")}
+                        </Button>
+                      )
                     }
                   />
                 ),

@@ -59,7 +59,7 @@ Group or user restriction needs EE.
   else adds "For me".
   An MCP integration also has a Capabilities tab (`?tab=capabilities`,
   `sections/integrations/McpCapabilities.tsx`), and the member panel has the
-  same list under Capabilities for the states turn_on, sign_in and on.
+  same list under Capabilities for the states turn_on and on.
   The install setting select (`sections/integrations/IntegrationInstallSetting.tsx`,
   in the list) is the company setting; a global action
   manager changes it through `PUT /admin/integrations/{id}/installation-policy`.

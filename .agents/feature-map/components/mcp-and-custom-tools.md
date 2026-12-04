@@ -67,18 +67,21 @@
   model has no tool to read a resource.
 - **The integration page shows what an MCP server offers.**
   `GET /integrations/{id}/mcp-capabilities` (member) and
-  `GET /admin/integrations/{id}/mcp-capabilities` (manager) return the same
+  `GET /admin/integrations/{id}/mcp-capabilities` (admin page) return the same
   listing as `mcp-context`, plus the session's protocol version, with no
-  agent: `integrations/mcp_context.py:capabilities_target` checks
-  `get_member_integration` or `get_manageable_integration`, then the same
-  enabled, MCP and credential checks as the chat routes. A manager reads with
-  the action refresh's credential (organization connection, or the manager's
-  own on an individual server). The web component is
-  `sections/integrations/McpCapabilities.tsx`: the admin Capabilities tab
-  (MCP only) and the member panel's Capabilities section; CREDENTIAL_INVALID
-  shows a connect message. The tool count comes from the saved actions, not
-  the live call. MCP tool steps and elicitation cards in chat link to the
-  member integration page (`lib/timeline/chat/message/messageComponents/IntegrationLink.tsx`).
+  agent. `integrations/mcp_context.py:capabilities_target` checks
+  `get_member_integration` (and that the integration is on), or
+  `get_viewable_integration` for the admin page, which also reads an
+  integration that is off. Both then run the MCP and credential checks of the
+  chat routes. The admin page reads with the action refresh's credential
+  (organization connection, or the viewer's own on an individual server).
+  The web component is `sections/integrations/McpCapabilities.tsx`: the admin
+  Capabilities tab (MCP only) and the member panel's Capabilities section
+  (states turn_on and on). CREDENTIAL_INVALID shows a connect message; on an
+  individual server the admin button opens the member page. The tool count
+  comes from the saved actions, not the live call. The expanded MCP tool step
+  and the elicitation card in chat link to the member integration page
+  (`lib/timeline/chat/message/messageComponents/IntegrationLink.tsx`).
 - **An MCP server asks the user for input.** A 2026-07-28 tool can ask for a
   form or for a link to open during a direct call. The card names the server;
   the user submits, declines or cancels, and the same call continues with

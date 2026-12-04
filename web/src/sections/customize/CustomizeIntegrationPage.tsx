@@ -117,9 +117,10 @@ function IntegrationPanelBody({ integration }: IntegrationPanelProps) {
   );
 }
 
-// The states in which the user's own connection reads the server.
+// The states in which the user has a connection that reads the server. In
+// sign_in, the header's control signs in first.
 const MCP_READABLE_STATES: ReadonlySet<MemberIntegration["access"]["state"]> =
-  new Set(["turn_on", "sign_in", "on"]);
+  new Set(["turn_on", "on"]);
 
 function McpPanelSection({ integration }: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");

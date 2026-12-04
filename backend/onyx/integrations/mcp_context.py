@@ -40,7 +40,7 @@ from onyx.integrations.call_credentials import (
 )
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.models import MCPContextTarget
-from onyx.integrations.service import get_manageable_integration, get_member_integration
+from onyx.integrations.service import get_member_integration, get_viewable_integration
 from onyx.server.features.integrations.models import (
     MCPCompletionRequest,
     MCPCompletionView,
@@ -100,21 +100,25 @@ def mcp_context_target(
 def capabilities_target(
     user: User, integration_id: int, *, manage: bool
 ) -> MCPContextTarget:
-    """The server, for the integration's page: a manager reads it with the
-    credential that the action refresh uses, and a member with the one that
-    a chat uses. The checks of `get_manageable_integration` and
-    `get_member_integration` apply."""
+    """The server, for the integration's page: the admin page reads it with
+    the credential that the action refresh uses, for anyone who can view the
+    page, also when the integration is off; a member reads it with the one
+    that a chat uses."""
     with get_session_with_current_tenant() as db_session:
         integration = (
-            get_manageable_integration(user, integration_id, db_session)
+            get_viewable_integration(user, integration_id, db_session)
             if manage
             else get_member_integration(user, integration_id, db_session)
         )
-        return _target(integration, user, db_session)
+        return _target(integration, user, db_session, require_enabled=not manage)
 
 
 def _target(
-    integration: Integration | None, user: User, db_session: Session
+    integration: Integration | None,
+    user: User,
+    db_session: Session,
+    *,
+    require_enabled: bool = True,
 ) -> MCPContextTarget:
     not_found = OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
     if integration is None:
@@ -122,7 +126,7 @@ def _target(
     server = get_mcp_server_for_integration(integration.id, db_session)
     if (
         server is None
-        or not integration.enabled
+        or (require_enabled and not integration.enabled)
         or (
             user.is_anonymous
             and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL

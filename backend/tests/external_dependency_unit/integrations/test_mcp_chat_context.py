@@ -703,6 +703,15 @@ def test_the_integration_page_keeps_access_and_credentials(
     with pytest.raises(OnyxError) as error:
         api.get_mcp_capabilities(per_user.id, outsider)
     assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    # An integration that is off is closed to members, but its admin page
+    # still reads it.
+    admin = make_test_user("mcp-capabilities-off-admin", is_admin=True)
+    private.enabled = False
+    db_session.commit()
+    with pytest.raises(OnyxError) as error:
+        api.get_mcp_capabilities(private.id, owner)
+    assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+    assert admin_api.get_admin_mcp_capabilities(private.id, admin).prompts
     # A member cannot use a manager's route.
     with pytest.raises(OnyxError) as error:
         admin_api.get_admin_mcp_capabilities(private.id, outsider)
