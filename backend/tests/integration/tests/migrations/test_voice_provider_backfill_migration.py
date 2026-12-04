@@ -21,6 +21,9 @@ from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 PREVIOUS_REVISION = "060e1af48385"
+# The backfill itself; later revisions drop voice_provider and
+# zoom_voice_provider_id, which this test reads.
+BACKFILL_REVISION = "d691cb3d06ce"
 
 
 @pytest.fixture
@@ -227,7 +230,9 @@ def test_voice_providers_move_into_llm_providers(engine: Engine, suffix: str) ->
             {"model_id": decision_model_id},
         )
 
-    upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
+    upgrade_postgres(
+        database=POSTGRES_DB, config_name="alembic", revision=BACKFILL_REVISION
+    )
 
     with engine.connect() as conn:
         openai_row = _provider(conn, openai)
