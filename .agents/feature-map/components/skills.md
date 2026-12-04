@@ -237,10 +237,20 @@
   catalog and the skill read tools, and the model can load deep-research
   itself when its description matches. The `@` menu hides it in multi-model
   and incognito chats (`sections/input/AppInputBar.tsx`); the server still
-  lists it there. A turn of the Deep Research agent
-  (`deep_research` on the request) gets no deep-research skill in its
-  catalog or picks (`chat/process_message.py:prepare_chat_turn`). A question
-  whose deep research pick is left out is
+  lists it there. The request option
+  `deep_research` is a second way to send the pick: `prepare_chat_turn` adds
+  the pick to the request's `mentions` once
+  (`skills/chat.py:with_deep_research_pick`) and clears the option, so the turn
+  is a chat turn with the skill and no request starts the Deep Research agent
+  (`deep_research/agent.py:DeepResearchFeature`). The option, not a typed
+  pick, is refused in an incognito chat and in a project (`BAD_REQUEST`,
+  before the question is saved) and in a multi-model send (a
+  `VALIDATION_ERROR` stream error,
+  `chat/process_message.py:handle_multi_model_stream`). No model size rule
+  applies. A regeneration with the option adds the pick to its response, as a
+  regeneration with the pick does. An anonymous user's request is refused,
+  because the user's chat lists no built-in. A question whose deep research
+  pick is left out is
   refused (`skills/chat.py:require_deep_research_pick`:
   `FEATURE_DISABLED` when the setting is off, else `BAD_REQUEST`): a direct
   send before it is saved, a queued or interrupting message as a failed

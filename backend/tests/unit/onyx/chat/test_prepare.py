@@ -819,36 +819,6 @@ def test_a_deep_research_pick_is_accepted_from_the_chat_skills(
     assert setup.has_chat_skills
 
 
-def test_a_deep_research_turn_does_not_list_the_deep_research_skill(
-    monkeypatch: pytest.MonkeyPatch,
-    chat_session: ChatSession,
-    _mock_chat_preparation: None,
-) -> None:
-    monkeypatch.setattr(
-        "onyx.chat.process_message.list_chat_skills",
-        lambda *_args, **_kwargs: [_DEEP_RESEARCH_SKILL],
-    )
-    monkeypatch.setattr(
-        "onyx.chat.process_message.get_tools",
-        lambda *_args: [
-            Tool(id=9, name="research", in_code_tool_id=RESEARCH_AGENT_IN_CODE_ID)
-        ],
-    )
-
-    setup = prepare_chat_turn(
-        SendMessageRequest(
-            message="Research it.",
-            chat_session_id=chat_session.id,
-            deep_research=True,
-        ),
-        User(id=uuid4(), email="reader@example.com"),
-        llm_overrides=None,
-    )
-    setup.admission.release()
-
-    assert not setup.has_chat_skills
-
-
 @pytest.mark.parametrize(
     "mentions",
     [
