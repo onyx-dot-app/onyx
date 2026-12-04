@@ -6596,8 +6596,8 @@
           }
         },
         "target": {
-          "title": "Modelo de enrutamiento",
-          "description": "Gestiona el enrutamiento de modelos para el modo Auto.",
+          "title": "Modelo de enrutamiento automático",
+          "description": "Añade una opción Auto al selector de modelos que elige el modelo más adecuado para cada mensaje.",
           "error": "No se pudieron cargar los modelos de enrutamiento.",
           "retry": "Reintentar",
           "missing": "Elige un modelo enrutador para que los usuarios puedan usar el modo de enrutamiento automático."
@@ -13064,7 +13064,7 @@
         "tooltip": "Modificar esta configuración no es compatible con este modelo."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Modelo automático",
         "description": "Elige el mejor modelo para cada mensaje"
       }
     },

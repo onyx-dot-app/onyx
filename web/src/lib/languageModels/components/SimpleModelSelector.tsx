@@ -1,6 +1,7 @@
 "use client";
 
 import type { IconFunctionComponent } from "@opal/types";
+import { SvgSparkle } from "@opal/icons";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -74,6 +75,22 @@ export interface GlobalDefaultRow {
   icon?: IconFunctionComponent;
 }
 
+/** The Auto row: the admin's router model, shown as "Auto Model". */
+/** Loose rows go under an untitled divider, so a line separates them. */
+function wrapLoose(options: SelectOptions): SelectOptions {
+  const loose = options.filter(
+    (option): option is SelectOption => !("options" in option)
+  );
+  return loose.length === options.length ? [{ options: loose }] : options;
+}
+
+export interface AutoOptionRow {
+  /** The router model the row stands for; picking it emits this id. */
+  modelConfigurationId: number;
+  label: string;
+  description?: string;
+}
+
 export interface DecisionSection {
   /** The section's divider title. */
   title: string;
@@ -135,6 +152,11 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
    * "Disable Auto Mode" while Auto Mode is on without a router).
    */
   emitNullWhenEmpty?: Nullable extends true ? boolean : never;
+  /**
+   * An Auto row at the top, with the sparkle icon, standing for the router
+   * model. The router's own row is left out so it is not listed twice.
+   */
+  autoOption?: AutoOptionRow;
   disabled?: boolean;
   /**
    * Error chrome, e.g. while the models failed to load. Left undefined, the
@@ -178,6 +200,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
   capabilities = DEFAULT_CAPABILITIES,
   globalDefault,
   emitNullWhenEmpty,
+  autoOption,
   disabled,
   isError,
   placeholder,
@@ -228,12 +251,37 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       ? selectedFallback
       : undefined;
   const options = useMemo((): SelectOptions => {
+    const autoValue = autoOption
+      ? toSelectValue(autoOption.modelConfigurationId)
+      : undefined;
+    const autoRows: SelectOption[] = autoOption
+      ? [
+          {
+            value: toSelectValue(autoOption.modelConfigurationId),
+            title: autoOption.label,
+            description: autoOption.description,
+            icon: SvgSparkle,
+          },
+        ]
+      : [];
+    // The router is offered as Auto, not under its own name.
+    const shownModels: SelectOptions = autoValue
+      ? models.flatMap((option): SelectOptions => {
+          if (!("options" in option)) {
+            return option.value === autoValue ? [] : [option];
+          }
+          const rows = option.options.filter((row) => row.value !== autoValue);
+          return rows.length > 0 ? [{ ...option, options: rows }] : [];
+        })
+      : models;
     if (!globalDefault && decisionRows.length === 0 && !fallbackRow) {
-      return models;
+      return autoRows.length > 0
+        ? [...autoRows, ...wrapLoose(shownModels)]
+        : shownModels;
     }
     // Loose model rows go under an untitled divider, so a line always
     // separates them from the rows above.
-    const looseModels = models.filter(
+    const looseModels = shownModels.filter(
       (option): option is SelectOption => !("options" in option)
     );
     return [
@@ -247,15 +295,24 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
             },
           ]
         : []),
+      ...autoRows,
       ...(fallbackRow ? [fallbackRow] : []),
       ...(decisionTitle && decisionRows.length > 0
         ? [{ title: decisionTitle, options: decisionRows }]
         : []),
-      ...(looseModels.length === models.length
+      ...(looseModels.length === shownModels.length
         ? [{ options: looseModels }]
-        : models),
+        : shownModels),
     ];
-  }, [models, globalDefault, t, decisionTitle, decisionRows, fallbackRow]);
+  }, [
+    models,
+    globalDefault,
+    autoOption,
+    t,
+    decisionTitle,
+    decisionRows,
+    fallbackRow,
+  ]);
 
   // Server search only when nothing loaded matches. The query is remembered
   // so a merged page, which changes `modelPaging`, does not re-run it.

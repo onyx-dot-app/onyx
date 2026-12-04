@@ -6596,8 +6596,8 @@
           }
         },
         "target": {
-          "title": "Router Model",
-          "description": "Handles model routing for Auto mode.",
+          "title": "Auto Router Model",
+          "description": "Add an Auto option to the model picker that picks the best-fit model for each message.",
           "error": "Failed to load router models.",
           "retry": "Retry",
           "missing": "Choose a router model to enable users to use the auto routing mode."
@@ -13064,7 +13064,7 @@
         "tooltip": "Modifying this setting is not supported for this model."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Auto Model",
         "description": "Picks the best model for each message"
       }
     },
