@@ -9233,17 +9233,10 @@
           "label": "语音语言",
           "required": "语音语言为必填项"
         },
-        "sttModel": {
-          "label": "STT 模型"
-        },
         "targetUri": {
           "description": "粘贴 [Azure Portal（密钥和终结点）]({portalUrl}) 中显示的终结点。{appName} 会从该 URL 中提取语音区域。示例：`https://westus.api.cognitive.microsoft.com/` 或 `https://westus.tts.speech.microsoft.com/`。",
           "label": "目标 URI",
           "required": "目标 URI 为必填项"
-        },
-        "ttsModel": {
-          "description": "{appName} 将默认使用此模型进行文字转语音。",
-          "label": "默认模型"
         },
         "updateButton": {
           "label": "更新"
@@ -9255,7 +9248,14 @@
           "placeholder": "选择音色或输入音色 ID"
         },
         "models": {
-          "label": "模型"
+          "label": "模型",
+          "description": "选择此提供商在每个方向上使用的模型。"
+        },
+        "name": {
+          "taken": "已存在同名的语音提供商。"
+        },
+        "submitButton": {
+          "noModelsTooltip": "请至少选择一个模型。"
         }
       },
       "unexpectedError": {

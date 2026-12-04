@@ -13,10 +13,16 @@ import * as Yup from "yup";
 import { SvgOnyxLogo } from "@opal/logos";
 import { Modal } from "@opal/components";
 import { ConfirmationModalLayout } from "@opal/layouts";
-import { InputSingleComboBoxField, InputSingleSelectField } from "@opal/form";
+import { InputSingleSelectField } from "@opal/form";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTypeInField";
-import { Content, InputHorizontal, InputVertical, toast } from "@opal/layouts";
+import {
+  InputDivider,
+  InputHorizontal,
+  InputPadder,
+  InputVertical,
+  toast,
+} from "@opal/layouts";
 import { Section } from "@opal/layouts";
 import { SvgArrowExchange, SvgUnplug } from "@opal/icons";
 import { Button, InputSingleSelect, Text } from "@opal/components";
@@ -39,10 +45,11 @@ import {
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import { useVoiceProviders } from "@/lib/voice/hooks";
 import { getVoiceProvider } from "@/lib/languageModels/utils";
+import { useCapabilityBadge } from "@/lib/languageModels/capabilities";
 import {
-  CapabilityTags,
-  useCapabilityBadge,
-} from "@/lib/languageModels/capabilities";
+  ModelsCard,
+  SelectableModelRow,
+} from "@/lib/languageModels/components";
 import {
   VOICE_MODELS,
   resolveModelId,
@@ -85,6 +92,7 @@ export function VoiceProviderSetupModal({
 }: VoiceProviderSetupModalProps) {
   const t = useTranslations("admin.voice");
   const tDecision = useTranslations("admin.decisionModels");
+  const tModals = useTranslations("admin.languageModels.modals");
   const { mutate } = useSWRConfig();
   const tPlaceholders = useTranslations("common.placeholders");
   const tInputSelect = useTranslations("common.inputSelect");
@@ -94,21 +102,32 @@ export function VoiceProviderSetupModal({
   const { providers } = useVoiceProviders();
   const sttBadge = useCapabilityBadge("stt");
   const ttsBadge = useCapabilityBadge("tts");
-  // The provider's models, each tagged with the direction it serves.
-  const providerModels = (["stt", "tts"] as const).flatMap((forMode) =>
-    VOICE_MODELS[forMode]
-      .filter((model) => model.providerType === providerType)
-      .map((model) => ({
-        model,
-        badge: forMode === "stt" ? sttBadge : ttsBadge,
-      }))
-  );
   const showStt =
     mode === "stt" ||
     (mode === "provider" && voiceProviderSupports(providerType, "stt"));
   const showTts =
     mode === "tts" ||
     (mode === "provider" && voiceProviderSupports(providerType, "tts"));
+  // The provider's models, each tagged with the direction it serves.
+  const providerModels = (["stt", "tts"] as const)
+    .filter((forMode) => (forMode === "stt" ? showStt : showTts))
+    .flatMap((forMode) =>
+      VOICE_MODELS[forMode]
+        .filter((model) => model.providerType === providerType)
+        .map((model) => ({
+          model,
+          badge: forMode === "stt" ? sttBadge : ttsBadge,
+          field:
+            forMode === "stt" ? ("stt_model" as const) : ("tts_model" as const),
+        }))
+    );
+  // At least one model must be ticked to save, as in the LLM modals. Zoom's
+  // Decisions connection has no models to pick.
+  function hasModel(values: VoiceFormValues): boolean {
+    return (
+      providerModels.length === 0 || !!values.stt_model || !!values.tts_model
+    );
+  }
   // The provider's first model for a mode, as the backend names it.
   function firstModelId(forMode: ProviderMode): string | null {
     const model = VOICE_MODELS[forMode].find(
@@ -173,7 +192,24 @@ export function VoiceProviderSetupModal({
       .finally(() => setIsLoadingVoices(false));
   }, [showTts, providerType]);
 
+  // Names must be unique across voice providers.
+  const otherNames = new Set(
+    providers.filter((p) => p.id !== existingProvider?.id).map((p) => p.name)
+  );
+  // A new provider left unnamed takes its type's name, numbered when taken.
+  function nextFreeName(): string {
+    if (!otherNames.has(detail.savedName)) return detail.savedName;
+    let n = 2;
+    while (otherNames.has(`${detail.savedName} ${n}`)) n += 1;
+    return `${detail.savedName} ${n}`;
+  }
+
   const validationSchema = Yup.object().shape({
+    name: Yup.string().test(
+      "unique",
+      t("setupModal.name.taken"),
+      (value) => !value || !otherNames.has(value.trim())
+    ),
     api_key: Yup.string().required(t("setupModal.apiKey.required")),
     api_secret: detail.requiresApiSecret
       ? Yup.string().required(t("setupModal.apiSecret.required"))
@@ -231,6 +267,7 @@ export function VoiceProviderSetupModal({
   });
 
   const initialValues: VoiceFormValues = {
+    name: existingProvider?.name ?? "",
     api_key: existingProvider?.api_key ?? "",
     api_secret: existingProvider?.api_secret ?? "",
     target_uri: existingProvider?.target_uri ?? "",
@@ -302,7 +339,7 @@ export function VoiceProviderSetupModal({
       const response = await upsertVoiceProvider({
         validation_mode: mode === "connection" ? "decision" : "voice",
         id: existingProvider?.id,
-        name: existingProvider?.name ?? detail.savedName,
+        name: values.name.trim() || existingProvider?.name || nextFreeName(),
         provider_type: providerType,
         api_key: apiKeyChanged ? values.api_key : undefined,
         api_secret: apiSecretChanged ? values.api_secret : undefined,
@@ -316,8 +353,9 @@ export function VoiceProviderSetupModal({
         tts_model: values.tts_model,
         default_voice: values.default_voice,
         // A new provider takes a mode's default only when nothing holds it.
+        // A direction with no model ticked is never a default.
         activate_stt:
-          mode === "connection"
+          mode === "connection" || !values.stt_model
             ? false
             : isEditing
               ? (existingProvider?.is_default_stt ?? false)
@@ -325,7 +363,7 @@ export function VoiceProviderSetupModal({
                 ? showStt && !providers.some((p) => p.is_default_stt)
                 : mode === "stt",
         activate_tts:
-          mode === "connection"
+          mode === "connection" || !values.tts_model
             ? false
             : isEditing
               ? (existingProvider?.is_default_tts ?? false)
@@ -364,7 +402,7 @@ export function VoiceProviderSetupModal({
           enableReinitialize
           onSubmit={handleSubmit}
         >
-          {({ isSubmitting, dirty, isValid }) => (
+          {({ isSubmitting, dirty, isValid, values, setFieldValue }) => (
             <Form>
               <Modal.Header
                 icon={detail.icon}
@@ -390,188 +428,214 @@ export function VoiceProviderSetupModal({
                 }
                 onClose={onClose}
               />
-              <Modal.Body>
-                <Section gap={4} alignItems="stretch">
+              <Modal.Body padding={2} gap={0}>
+                <Section gap={0} alignItems="stretch">
                   {providerType === "azure" && (
-                    <InputVertical
-                      title={t("setupModal.targetUri.label")}
-                      subDescription={markdown(
-                        t("setupModal.targetUri.description", {
-                          portalUrl: AZURE_PORTAL_URL,
-                          appName: escapeMarkdown(appName),
-                        })
-                      )}
-                      withLabel="target_uri"
-                    >
-                      <InputTypeInField
-                        name="target_uri"
-                        placeholder={tPlaceholders("azure.speechEndpoint")}
-                      />
-                    </InputVertical>
+                    <InputPadder>
+                      <InputVertical
+                        title={t("setupModal.targetUri.label")}
+                        subDescription={markdown(
+                          t("setupModal.targetUri.description", {
+                            portalUrl: AZURE_PORTAL_URL,
+                            appName: escapeMarkdown(appName),
+                          })
+                        )}
+                        withLabel="target_uri"
+                      >
+                        <InputTypeInField
+                          name="target_uri"
+                          placeholder={tPlaceholders("azure.speechEndpoint")}
+                        />
+                      </InputVertical>
+                    </InputPadder>
                   )}
 
-                  <InputVertical
-                    title={t("setupModal.apiKey.label")}
-                    subDescription={markdown(
-                      t("setupModal.apiKey.description", {
-                        url: detail.apiKeyUrl ?? "",
-                        provider: detail.companyName,
-                      })
-                    )}
-                    withLabel="api_key"
-                  >
-                    <PasswordInputTypeInField
-                      name="api_key"
-                      aria-label={t("setupModal.apiKey.label")}
-                      placeholder={t("setupModal.apiKey.placeholder")}
-                      existingValue={existingProvider?.api_key ?? undefined}
-                    />
-                  </InputVertical>
-
-                  {detail.requiresApiSecret && (
+                  <InputPadder>
                     <InputVertical
-                      title={t("setupModal.apiSecret.label")}
+                      title={t("setupModal.apiKey.label")}
                       subDescription={markdown(
-                        t("setupModal.apiSecret.description", {
+                        t("setupModal.apiKey.description", {
                           url: detail.apiKeyUrl ?? "",
                           provider: detail.companyName,
                         })
                       )}
-                      withLabel="api_secret"
+                      withLabel="api_key"
                     >
                       <PasswordInputTypeInField
-                        name="api_secret"
-                        aria-label={t("setupModal.apiSecret.label")}
-                        placeholder={t("setupModal.apiSecret.placeholder")}
-                        existingValue={
-                          existingProvider?.api_secret ?? undefined
-                        }
+                        name="api_key"
+                        aria-label={t("setupModal.apiKey.label")}
+                        placeholder={t("setupModal.apiKey.placeholder")}
+                        existingValue={existingProvider?.api_key ?? undefined}
                       />
                     </InputVertical>
+                  </InputPadder>
+
+                  {detail.requiresApiSecret && (
+                    <InputPadder>
+                      <InputVertical
+                        title={t("setupModal.apiSecret.label")}
+                        subDescription={markdown(
+                          t("setupModal.apiSecret.description", {
+                            url: detail.apiKeyUrl ?? "",
+                            provider: detail.companyName,
+                          })
+                        )}
+                        withLabel="api_secret"
+                      >
+                        <PasswordInputTypeInField
+                          name="api_secret"
+                          aria-label={t("setupModal.apiSecret.label")}
+                          placeholder={t("setupModal.apiSecret.placeholder")}
+                          existingValue={
+                            existingProvider?.api_secret ?? undefined
+                          }
+                        />
+                      </InputVertical>
+                    </InputPadder>
                   )}
 
-                  {mode !== "connection" && providerModels.length > 0 && (
-                    <InputVertical title={t("setupModal.models.label")}>
-                      <Section gap={2} alignItems="stretch">
-                        {providerModels.map(({ model, badge }) => (
-                          <Section
-                            key={model.id}
-                            gap={0}
-                            alignItems="stretch"
-                            height="fit"
-                          >
-                            <Content
-                              font="main-ui-action"
-                              title={model.label}
-                              description={t(model.subtitleKey)}
-                            />
-                            <CapabilityTags badges={[badge]} />
-                          </Section>
-                        ))}
-                      </Section>
-                    </InputVertical>
+                  {/* Zoom's Decisions connection keeps the shared name. */}
+                  {mode !== "connection" && (
+                    <>
+                      <InputDivider />
+                      <InputPadder>
+                        <InputVertical
+                          withLabel="name"
+                          title={tModals("setup.displayNameField.title")}
+                          suffix={tModals("setup.optionalSuffix.label")}
+                          subDescription={tModals(
+                            "setup.displayNameField.description"
+                          )}
+                        >
+                          <InputTypeInField
+                            name="name"
+                            placeholder={nextFreeName()}
+                          />
+                        </InputVertical>
+                      </InputPadder>
+                    </>
                   )}
+
+                  {mode !== "connection" &&
+                    providerModels.length > 0 && (
+                      // The LLM provider modals' Models card. A row picks
+                      // the model the provider uses for its direction.
+                      <>
+                        <InputDivider />
+                        <ModelsCard
+                          title={t("setupModal.models.label")}
+                          description={t("setupModal.models.description")}
+                        >
+                          <Section gap={1} alignItems="stretch" height="auto">
+                            {providerModels.map(({ model, badge, field }) => {
+                              const value = resolveModelId(model.id);
+                              return (
+                                <SelectableModelRow
+                                  key={`${field}-${model.id}`}
+                                  // A provider stores one model per direction, so
+                                  // ticking one unticks the other.
+                                  checked={values[field] === value}
+                                  onCheckedChange={(checked) =>
+                                    setFieldValue(field, checked ? value : null)
+                                  }
+                                  title={model.label}
+                                  description={t(model.subtitleKey)}
+                                  badge={[badge]}
+                                  hoverGroup="voice-model-row"
+                                  modelName={value}
+                                />
+                              );
+                            })}
+                          </Section>
+                        </ModelsCard>
+                      </>
+                    )}
+
+                  {/* The language and voice settings, set off as the LLM
+                      modals set off model access. */}
+                  {((showStt &&
+                    (!!detail.sttLanguages || !!detail.sttLanguageOptions)) ||
+                    showTts) && <InputDivider />}
 
                   {showStt && detail.sttLanguages && (
-                    <InputVertical
-                      title={t("setupModal.sttLanguages.label")}
-                      subDescription={markdown(
-                        t("setupModal.sttLanguages.description", {
-                          docsUrl: detail.sttLanguages.docsUrl,
-                        })
-                      )}
-                      withLabel="stt_languages"
-                    >
-                      <InputTypeInField
-                        name="stt_languages"
-                        placeholder={t("placeholders.languages")}
-                      />
-                    </InputVertical>
+                    <InputPadder>
+                      <InputVertical
+                        title={t("setupModal.sttLanguages.label")}
+                        subDescription={markdown(
+                          t("setupModal.sttLanguages.description", {
+                            docsUrl: detail.sttLanguages.docsUrl,
+                          })
+                        )}
+                        withLabel="stt_languages"
+                      >
+                        <InputTypeInField
+                          name="stt_languages"
+                          placeholder={t("placeholders.languages")}
+                        />
+                      </InputVertical>
+                    </InputPadder>
                   )}
 
                   {showStt && detail.sttLanguageOptions && (
-                    <InputVertical
-                      title={t("setupModal.sttLanguage.label")}
-                      subDescription={markdown(
-                        t("setupModal.sttLanguage.description", {
-                          docsUrl: detail.docsUrl ?? "",
-                        })
-                      )}
-                      withLabel="stt_language"
-                    >
-                      <InputSingleSelectField
-                        name="stt_language"
-                        placeholder={tInputSelect("placeholder.fallback")}
-                        aria-label={t("setupModal.sttLanguage.label")}
-                        options={detail.sttLanguageOptions.map((language) => ({
-                          value: language.id,
-                          title: language.name,
-                        }))}
-                      />
-                    </InputVertical>
-                  )}
-
-                  {showStt && (detail.sttModels?.length ?? 0) > 1 && (
-                    <InputVertical
-                      title={t("setupModal.sttModel.label")}
-                      withLabel="stt_model"
-                    >
-                      <InputSingleSelectField
-                        name="stt_model"
-                        placeholder={tInputSelect("placeholder.fallback")}
-                        options={(detail.sttModels ?? []).map((m) => ({
-                          value: m.id,
-                          title: m.name,
-                        }))}
-                      />
-                    </InputVertical>
+                    <InputPadder>
+                      <InputVertical
+                        title={t("setupModal.sttLanguage.label")}
+                        subDescription={markdown(
+                          t("setupModal.sttLanguage.description", {
+                            docsUrl: detail.docsUrl ?? "",
+                          })
+                        )}
+                        withLabel="stt_language"
+                      >
+                        <InputSingleSelectField
+                          name="stt_language"
+                          placeholder={tInputSelect("placeholder.fallback")}
+                          aria-label={t("setupModal.sttLanguage.label")}
+                          options={detail.sttLanguageOptions.map(
+                            (language) => ({
+                              value: language.id,
+                              title: language.name,
+                            })
+                          )}
+                        />
+                      </InputVertical>
+                    </InputPadder>
                   )}
 
                   {showTts && (
                     <>
-                      {(detail.ttsModels?.length ?? 0) > 1 && (
+                      <InputPadder>
                         <InputVertical
-                          title={t("setupModal.ttsModel.label")}
-                          subDescription={t("setupModal.ttsModel.description", {
-                            appName,
-                          })}
-                          withLabel="tts_model"
+                          title={t("setupModal.voice.label")}
+                          subDescription={markdown(
+                            t("setupModal.voice.description", {
+                              docsLabel:
+                                detail.voiceDocsUrl?.label ??
+                                detail.companyName,
+                              docsUrl:
+                                detail.voiceDocsUrl?.url ??
+                                detail.docsUrl ??
+                                "",
+                            })
+                          )}
+                          withLabel="default_voice"
                         >
+                          {/* A closed set: pick a voice, never type one. Some
+                              providers list hundreds, so it filters by
+                              search. */}
                           <InputSingleSelectField
-                            name="tts_model"
-                            placeholder={tInputSelect("placeholder.fallback")}
-                            options={(detail.ttsModels ?? []).map((m) => ({
-                              value: m.id,
-                              title: m.name,
-                            }))}
+                            name="default_voice"
+                            search
+                            options={voiceOptions}
+                            placeholder={
+                              isLoadingVoices
+                                ? t("setupModal.voice.loadingPlaceholder")
+                                : t("setupModal.voice.placeholder")
+                            }
+                            disabled={isLoadingVoices}
                           />
                         </InputVertical>
-                      )}
-
-                      <InputVertical
-                        title={t("setupModal.voice.label")}
-                        subDescription={markdown(
-                          t("setupModal.voice.description", {
-                            docsLabel:
-                              detail.voiceDocsUrl?.label ?? detail.companyName,
-                            docsUrl:
-                              detail.voiceDocsUrl?.url ?? detail.docsUrl ?? "",
-                          })
-                        )}
-                        withLabel="default_voice"
-                      >
-                        <InputSingleComboBoxField
-                          name="default_voice"
-                          options={voiceOptions}
-                          placeholder={
-                            isLoadingVoices
-                              ? t("setupModal.voice.loadingPlaceholder")
-                              : t("setupModal.voice.placeholder")
-                          }
-                          disabled={isLoadingVoices}
-                          mode="open"
-                        />
-                      </InputVertical>
+                      </InputPadder>
                     </>
                   )}
                 </Section>
@@ -584,10 +648,23 @@ export function VoiceProviderSetupModal({
                   type="submit"
                   disabled={
                     isSubmitting ||
+                    !hasModel(values) ||
                     !isValid ||
                     (!dirty && mode !== "connection")
                   }
                   icon={isSubmitting ? IconLoader : undefined}
+                  // The same rules and order as the LLM provider modals.
+                  tooltip={
+                    isSubmitting
+                      ? undefined
+                      : !hasModel(values)
+                        ? t("setupModal.submitButton.noModelsTooltip")
+                        : !isValid
+                          ? tModals("setup.submitButton.invalidTooltip")
+                          : !dirty && mode !== "connection"
+                            ? tModals("setup.submitButton.pristineTooltip")
+                            : undefined
+                  }
                 >
                   {isEditing
                     ? t("setupModal.updateButton.label")
@@ -721,42 +798,46 @@ export function DefaultVoiceModelSetting({
   const t = useTranslations("admin.voice");
   const { providers, refresh } = useVoiceProviders(enabled);
   const connected = providers.filter((p) => !!p.api_key);
-  const models = VOICE_MODELS[mode].filter((model) =>
-    connected.some((p) => p.provider_type === model.providerType)
-  );
+  // Each connected provider's models for this mode. Several providers of one
+  // type can be connected, so an option names the provider by id.
+  const groups = connected
+    .map((provider) => ({
+      provider,
+      models: VOICE_MODELS[mode].filter(
+        (m) => m.providerType === provider.provider_type
+      ),
+    }))
+    .filter((group) => group.models.length > 0);
+  const optionValue = (providerId: number, modelId: string) =>
+    `${providerId}:${modelId}`;
   const active = connected.find((p) =>
     mode === "stt" ? p.is_default_stt : p.is_default_tts
   );
   // A provider has one speech-to-text model; text to speech also matches
   // the stored model, falling back to the provider's first.
-  const activeModels = active
-    ? models.filter((m) => m.providerType === active.provider_type)
-    : [];
-  const value =
+  const activeModels =
+    groups.find((g) => g.provider.id === active?.id)?.models ?? [];
+  const activeModel =
     (mode === "tts"
       ? activeModels.find((m) => m.id === active?.tts_model)
-      : undefined
-    )?.id ??
-    activeModels[0]?.id ??
-    NO_DEFAULT;
+      : undefined) ?? activeModels[0];
+  const value =
+    active && activeModel ? optionValue(active.id, activeModel.id) : NO_DEFAULT;
 
   const options: SelectOptions = [
     {
       value: NO_DEFAULT,
       title: t(`defaultModels.${mode}.noDefault.label`),
     },
-    ...connected
-      .filter((p) => models.some((m) => m.providerType === p.provider_type))
-      .map((p) => ({
-        title: getVoiceProvider(p.provider_type).productName,
-        options: models
-          .filter((m) => m.providerType === p.provider_type)
-          .map((m) => ({
-            value: m.id,
-            title: m.label,
-            description: t(m.subtitleKey),
-          })),
+    ...groups.map(({ provider, models }) => ({
+      title:
+        provider.name || getVoiceProvider(provider.provider_type).productName,
+      options: models.map((m) => ({
+        value: optionValue(provider.id, m.id),
+        title: m.label,
+        description: t(m.subtitleKey),
       })),
+    })),
   ];
 
   async function handleChange(next: string) {
@@ -765,12 +846,19 @@ export function DefaultVoiceModelSetting({
       if (next === NO_DEFAULT) {
         if (active) response = await deactivateVoiceProvider(active.id, mode);
       } else {
-        const model = models.find((m) => m.id === next);
-        const provider = connected.find(
-          (p) => p.provider_type === model?.providerType
-        );
-        if (model && provider) {
-          response = await activateVoiceProvider(provider.id, mode, model.id);
+        const choice = groups
+          .flatMap(({ provider, models }) =>
+            models.map((model) => ({ provider, model }))
+          )
+          .find(
+            ({ provider, model }) => optionValue(provider.id, model.id) === next
+          );
+        if (choice) {
+          response = await activateVoiceProvider(
+            choice.provider.id,
+            mode,
+            choice.model.id
+          );
         }
       }
       if (response && !response.ok) throw new Error();

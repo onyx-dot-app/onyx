@@ -9233,17 +9233,10 @@
           "label": "Spoken Language",
           "required": "Spoken language is required"
         },
-        "sttModel": {
-          "label": "STT Model"
-        },
         "targetUri": {
           "description": "Paste the endpoint shown in [Azure Portal (Keys and Endpoint)]({portalUrl}). {appName} extracts the speech region from this URL. Examples: `https://westus.api.cognitive.microsoft.com/` or `https://westus.tts.speech.microsoft.com/`.",
           "label": "Target URI",
           "required": "Target URI is required"
-        },
-        "ttsModel": {
-          "description": "This model will be used by {appName} by default for text-to-speech.",
-          "label": "Default Model"
         },
         "updateButton": {
           "label": "Update"
@@ -9255,7 +9248,14 @@
           "placeholder": "Select a voice or enter voice ID"
         },
         "models": {
-          "label": "Models"
+          "label": "Models",
+          "description": "Choose the model this provider uses for each direction."
+        },
+        "name": {
+          "taken": "A voice provider with this name already exists."
+        },
+        "submitButton": {
+          "noModelsTooltip": "Select at least one model."
         }
       },
       "unexpectedError": {

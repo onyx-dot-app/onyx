@@ -9233,17 +9233,10 @@
           "label": "音声言語",
           "required": "音声言語は必須です"
         },
-        "sttModel": {
-          "label": "STT モデル"
-        },
         "targetUri": {
           "description": "[Azure Portal（キーとエンドポイント）]({portalUrl}) に表示されるエンドポイントを貼り付けてください。{appName} はこの URL から音声リージョンを抽出します。例：`https://westus.api.cognitive.microsoft.com/` または `https://westus.tts.speech.microsoft.com/`。",
           "label": "ターゲット URI",
           "required": "ターゲット URI は必須です"
-        },
-        "ttsModel": {
-          "description": "このモデルが、{appName} のテキスト読み上げでデフォルトとして使用されます。",
-          "label": "デフォルトモデル"
         },
         "updateButton": {
           "label": "更新"
@@ -9255,7 +9248,14 @@
           "placeholder": "ボイスを選択するか、ボイス ID を入力"
         },
         "models": {
-          "label": "モデル"
+          "label": "モデル",
+          "description": "このプロバイダーが各方向で使用するモデルを選択します。"
+        },
+        "name": {
+          "taken": "この名前の音声プロバイダーは既に存在します。"
+        },
+        "submitButton": {
+          "noModelsTooltip": "少なくとも 1 つのモデルを選択してください。"
         }
       },
       "unexpectedError": {

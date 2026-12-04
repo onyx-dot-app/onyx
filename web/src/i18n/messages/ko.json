@@ -9233,17 +9233,10 @@
           "label": "음성 언어",
           "required": "음성 언어가 필요합니다"
         },
-        "sttModel": {
-          "label": "STT 모델"
-        },
         "targetUri": {
           "description": "[Azure Portal(키 및 엔드포인트)]({portalUrl})에 표시된 엔드포인트를 붙여넣으세요. {appName}는 이 URL에서 음성 지역을 추출합니다. 예: `https://westus.api.cognitive.microsoft.com/` 또는 `https://westus.tts.speech.microsoft.com/`.",
           "label": "대상 URI",
           "required": "대상 URI가 필요합니다"
-        },
-        "ttsModel": {
-          "description": "{appName}는 기본적으로 이 모델을 텍스트 음성 변환에 사용합니다.",
-          "label": "기본 모델"
         },
         "updateButton": {
           "label": "업데이트"
@@ -9255,7 +9248,14 @@
           "placeholder": "음성을 선택하거나 음성 ID를 입력하세요"
         },
         "models": {
-          "label": "모델"
+          "label": "모델",
+          "description": "이 제공자가 각 방향에 사용할 모델을 선택하세요."
+        },
+        "name": {
+          "taken": "이 이름의 음성 제공자가 이미 있습니다."
+        },
+        "submitButton": {
+          "noModelsTooltip": "모델을 하나 이상 선택하세요."
         }
       },
       "unexpectedError": {

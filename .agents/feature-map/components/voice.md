@@ -22,7 +22,10 @@
   provider for a direction becomes its default; the Speech to Text Model and
   Text to Speech Model rows on Default Models (`/admin/default-models`) change
   it. Two different providers can serve the two directions. A provider that
-  has no TTS models cannot be activated for TTS. `/admin/voice` redirects to
+  has no TTS models cannot be activated for TTS. Several providers of one type
+  can be connected. `voice_provider.name` is unique, so an unnamed one takes its
+  type's name, numbered when taken ("OpenAI 2"), and the Default Models
+  options name a provider by id, not type. `/admin/voice` redirects to
   AI Providers. Users without full admin access see both Voice sections
   disabled, and the pages do not fetch voice providers for them.
 - **With no active provider**, the microphone and read-aloud controls do not
@@ -231,7 +234,7 @@ the admin UI picks one.
   providers with `ls backend/onyx/voice/providers/`. Implement
   `VoiceProviderInterface`, add the class to `get_voice_provider`, and add its
   entry to `VOICE_PROVIDERS` in `web/src/lib/languageModels/constants.ts`
-  (product and company names, the saved name, links and model choices) and its
+  (product and company names, the default saved name, links and model choices) and its
   models to `VOICE_MODELS` and `VOICE_PROVIDER_TYPES` in
   `web/src/lib/voice/utils.ts`. The setup modal in
   `web/src/lib/voice/components.tsx` reads them. Wrap each call in

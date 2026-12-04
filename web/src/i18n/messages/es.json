@@ -9233,17 +9233,10 @@
           "label": "Idioma hablado",
           "required": "El idioma hablado es obligatorio"
         },
-        "sttModel": {
-          "label": "Modelo de STT"
-        },
         "targetUri": {
           "description": "Pega el endpoint que aparece en [Azure Portal (Claves y punto de conexión)]({portalUrl}). {appName} extrae la región de voz de esta URL. Ejemplos: `https://westus.api.cognitive.microsoft.com/` o `https://westus.tts.speech.microsoft.com/`.",
           "label": "URI de destino",
           "required": "El URI de destino es obligatorio"
-        },
-        "ttsModel": {
-          "description": "{appName} usará este modelo de forma predeterminada para la síntesis de voz.",
-          "label": "Modelo predeterminado"
         },
         "updateButton": {
           "label": "Actualizar"
@@ -9255,7 +9248,14 @@
           "placeholder": "Selecciona una voz o introduce un ID de voz"
         },
         "models": {
-          "label": "Modelos"
+          "label": "Modelos",
+          "description": "Elige el modelo que usa este proveedor en cada dirección."
+        },
+        "name": {
+          "taken": "Ya existe un proveedor de voz con este nombre."
+        },
+        "submitButton": {
+          "noModelsTooltip": "Selecciona al menos un modelo."
         }
       },
       "unexpectedError": {
