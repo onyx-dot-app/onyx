@@ -44,6 +44,18 @@ import {
   type DefaultChoices,
 } from "@/sections/modals/languageModels/defaults";
 import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
+import { useUser } from "@/providers/UserProvider";
+import { useVoiceProviders } from "@/lib/voice/hooks";
+import {
+  VoiceDisconnectModal,
+  VoiceProviderSetupModal,
+} from "@/lib/voice/components";
+import {
+  VOICE_PROVIDER_TYPES,
+  getVoiceProviderDetail,
+  voiceProviderSupports,
+} from "@/lib/voice/utils";
+import type { VoiceProviderView } from "@/lib/voice/types";
 
 const route = ADMIN_ROUTES.AI_PROVIDERS;
 
@@ -286,6 +298,181 @@ function ExistingProviderCard({
 }
 
 // ============================================================================
+// Voice providers — kept in their own table, one per provider type
+// ============================================================================
+
+/** "Speech to text", or "Speech to text and text to speech". */
+function useVoiceCapabilities(): (providerType: string) => string {
+  const t = useTranslations("admin.voice");
+  return (providerType) =>
+    voiceProviderSupports(providerType, "tts")
+      ? t("providerCard.description.both")
+      : t("providerCard.description.stt");
+}
+
+interface ExistingVoiceProviderCardProps {
+  provider: VoiceProviderView;
+  hasAlternatives: boolean;
+}
+
+function ExistingVoiceProviderCard({
+  provider,
+  hasAlternatives,
+}: ExistingVoiceProviderCardProps) {
+  const t = useTranslations("admin.languageModels");
+  const tVoice = useTranslations("admin.voice");
+  const capabilities = useVoiceCapabilities();
+  const defaultSttBadge = useLabelBadge("defaultStt");
+  const defaultTtsBadge = useLabelBadge("defaultTts");
+  const badges = [
+    ...(provider.is_default_stt ? [defaultSttBadge] : []),
+    ...(provider.is_default_tts ? [defaultTtsBadge] : []),
+  ];
+  const setupModal = useCreateModal();
+  const disconnectModal = useCreateModal();
+  const detail = getVoiceProviderDetail(provider.provider_type);
+
+  return (
+    <>
+      <setupModal.Provider>
+        <VoiceProviderSetupModal
+          providerType={provider.provider_type}
+          existingProvider={provider}
+          mode="provider"
+          onSuccess={() => setupModal.toggle(false)}
+        />
+      </setupModal.Provider>
+
+      <disconnectModal.Provider>
+        <VoiceDisconnectModal
+          disconnectTarget={{
+            providerId: provider.id,
+            providerLabel: detail.label,
+            providerType: provider.provider_type,
+          }}
+          hasAlternatives={hasAlternatives}
+          onSuccess={() => undefined}
+        />
+      </disconnectModal.Provider>
+
+      <Hoverable.Root
+        group="ExistingVoiceProviderCard"
+        interaction={disconnectModal.isOpen ? "hover" : "rest"}
+      >
+        <SelectCard
+          state="filled"
+          padding={2}
+          rounding={4}
+          aria-label={tVoice("providerCard.ariaLabel", {
+            provider: detail.label,
+          })}
+          data-provider-card=""
+          onClick={() => setupModal.toggle(true)}
+        >
+          <ContentAction
+            font="main-ui-action"
+            icon={detail.icon}
+            title={detail.label}
+            description={capabilities(provider.provider_type)}
+            titleMaxLines={1}
+            descriptionMaxLines={1}
+            padding={2}
+            badge={badges.length > 0 ? badges : undefined}
+            rightChildren={
+              <Section flexDirection="row" width="fit" height="fit" gap={0}>
+                <Hoverable.Item
+                  group="ExistingVoiceProviderCard"
+                  variant="appear-on-hover"
+                >
+                  <Button
+                    icon={SvgTrash}
+                    prominence="tertiary"
+                    aria-label={t("providerCard.deleteButton.ariaLabel", {
+                      provider: detail.label,
+                    })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      disconnectModal.toggle(true);
+                    }}
+                  />
+                </Hoverable.Item>
+                <Button
+                  icon={SvgSettings}
+                  prominence="tertiary"
+                  aria-label={t("providerCard.editButton.ariaLabel", {
+                    provider: detail.label,
+                  })}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setupModal.toggle(true);
+                  }}
+                />
+              </Section>
+            }
+          />
+        </SelectCard>
+      </Hoverable.Root>
+    </>
+  );
+}
+
+interface NewVoiceProviderCardProps {
+  providerType: string;
+}
+
+function NewVoiceProviderCard({ providerType }: NewVoiceProviderCardProps) {
+  const t = useTranslations("admin.languageModels");
+  const tVoice = useTranslations("admin.voice");
+  const capabilities = useVoiceCapabilities();
+  const setupModal = useCreateModal();
+  const detail = getVoiceProviderDetail(providerType);
+
+  return (
+    <SelectCard
+      state="empty"
+      padding={2}
+      rounding={4}
+      aria-label={tVoice("providerCard.ariaLabel", {
+        provider: detail.label,
+      })}
+      data-provider-card=""
+      onClick={() => setupModal.toggle(true)}
+    >
+      <ContentAction
+        font="main-ui-action"
+        icon={detail.icon}
+        title={detail.label}
+        description={capabilities(providerType)}
+        titleMaxLines={1}
+        descriptionMaxLines={1}
+        padding={2}
+        rightChildren={
+          <Button
+            rightIcon={SvgArrowExchange}
+            prominence="tertiary"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.stopPropagation();
+              setupModal.toggle(true);
+            }}
+          >
+            {t("newProviderCard.connectButton.label")}
+          </Button>
+        }
+      />
+      <setupModal.Provider>
+        <VoiceProviderSetupModal
+          providerType={providerType}
+          existingProvider={null}
+          mode="provider"
+          onSuccess={() => setupModal.toggle(false)}
+        />
+      </setupModal.Provider>
+    </SelectCard>
+  );
+}
+
+// ============================================================================
 // NewProviderCard — card for the "Add Provider" list
 // ============================================================================
 
@@ -428,6 +615,10 @@ export default function AIProvidersPage() {
   const isConfigurationDisabled = usePHFeatureFlag(
     PHFeatureFlag.LANGUAGE_MODEL_CONFIGURATION_DISABLED
   );
+  // Voice providers need full admin access; others see the section disabled.
+  const { isAdmin } = useUser();
+  const tVoice = useTranslations("admin.voice");
+  const { providers: voiceProviders } = useVoiceProviders(isAdmin);
 
   const providerGroups = useMemo<ProviderGroup[]>(
     () => [
@@ -543,7 +734,30 @@ export default function AIProvidersPage() {
       includeCustom: group.includeCustom && matchesQuery("custom"),
     }))
     .filter((group) => group.providerNames.length > 0 || group.includeCustom);
-  const hasResults = visibleProviders.length > 0 || visibleGroups.length > 0;
+  // A voice provider matches on its label.
+  function matchesVoiceQuery(providerType: string): boolean {
+    return (
+      query === "" ||
+      getVoiceProviderDetail(providerType).label.toLowerCase().includes(query)
+    );
+  }
+  const connectedVoiceProviders = voiceProviders.filter((p) => !!p.api_key);
+  const visibleVoiceProviders = connectedVoiceProviders.filter((p) =>
+    matchesVoiceQuery(p.provider_type)
+  );
+  // One provider per type: a connected type leaves the Voice group.
+  const visibleNewVoiceTypes = VOICE_PROVIDER_TYPES.filter(
+    (type) =>
+      !connectedVoiceProviders.some((p) => p.provider_type === type) &&
+      matchesVoiceQuery(type)
+  );
+  const hasNoProviders =
+    sortedProviders.length === 0 && connectedVoiceProviders.length === 0;
+  const hasResults =
+    visibleProviders.length > 0 ||
+    visibleVoiceProviders.length > 0 ||
+    visibleGroups.length > 0 ||
+    visibleNewVoiceTypes.length > 0;
 
   return (
     <SettingsLayouts.Root loading={!existingLlmProviders}>
@@ -567,7 +781,7 @@ export default function AIProvidersPage() {
           // Arrow keys move between the cards of every section below.
           <Section ref={gridRef} gap={8} alignItems="stretch" height="fit">
             {/* ── Available Providers, or a notice while none is connected ── */}
-            {visibleProviders.length > 0 ? (
+            {visibleProviders.length > 0 || visibleVoiceProviders.length > 0 ? (
               <Section
                 gap={3}
                 height="fit"
@@ -594,10 +808,19 @@ export default function AIProvidersPage() {
                       }
                     />
                   ))}
+                  {visibleVoiceProviders.map((provider) => (
+                    <ExistingVoiceProviderCard
+                      key={`voice-${provider.id}`}
+                      provider={provider}
+                      hasAlternatives={connectedVoiceProviders.some(
+                        (p) => p.id !== provider.id
+                      )}
+                    />
+                  ))}
                 </Section>
               </Section>
             ) : (
-              sortedProviders.length === 0 &&
+              hasNoProviders &&
               query === "" && (
                 <MessageCard
                   variant="info"
@@ -656,6 +879,34 @@ export default function AIProvidersPage() {
                     </CardGrid>
                   </Section>
                 ))}
+
+                {/* ── Voice: speech-to-text and text-to-speech providers ── */}
+                {visibleNewVoiceTypes.length > 0 && (
+                  <Section
+                    gap={3}
+                    height="fit"
+                    alignItems="stretch"
+                    justifyContent="start"
+                  >
+                    <Text font="main-ui-action" color="text-03">
+                      {t("groups.voice.title")}
+                    </Text>
+                    <Disabled
+                      disabled={!isAdmin}
+                      tooltip={tVoice("adminOnlyTooltip")}
+                      tooltipAlign="follow"
+                    >
+                      <CardGrid>
+                        {visibleNewVoiceTypes.map((type) => (
+                          <NewVoiceProviderCard
+                            key={type}
+                            providerType={type}
+                          />
+                        ))}
+                      </CardGrid>
+                    </Disabled>
+                  </Section>
+                )}
               </Section>
             </Disabled>
           </Section>

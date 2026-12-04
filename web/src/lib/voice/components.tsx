@@ -16,10 +16,11 @@ import { ConfirmationModalLayout } from "@opal/layouts";
 import { InputSingleComboBoxField, InputSingleSelectField } from "@opal/form";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTypeInField";
-import { InputVertical, toast } from "@opal/layouts";
+import { InputHorizontal, InputVertical, toast } from "@opal/layouts";
 import { Section } from "@opal/layouts";
 import { SvgArrowExchange, SvgUnplug } from "@opal/icons";
-import { Button, Text } from "@opal/components";
+import { Button, InputSingleSelect, Text } from "@opal/components";
+import type { SelectOptions } from "@opal/components";
 import { useModalClose } from "@opal/components";
 import type {
   VoiceProviderView,
@@ -28,15 +29,20 @@ import type {
   VoiceOption,
 } from "@/lib/voice/types";
 import {
+  activateVoiceProvider,
+  deactivateVoiceProvider,
   testVoiceProvider,
   upsertVoiceProvider,
   fetchVoicesByType,
   deleteVoiceProvider,
 } from "@/lib/voice/svc";
 import type { ErrorResponseBody } from "@/lib/fetcher";
+import { useVoiceProviders } from "@/lib/voice/hooks";
 import {
+  VOICE_MODELS,
   getVoiceProviderDetail,
   resolveModelId,
+  voiceProviderSupports,
   parseSttLanguages,
   sttLanguagesToInput,
   maxSttLanguagesForTargetUri,
@@ -58,10 +64,12 @@ type VoiceProviderSetupModalProps = {
   defaultModelId?: string | null;
   onSuccess: () => void;
   onClose?: () => void;
-} & (
-  | { mode: ProviderMode; providerType: string }
-  | { mode: "connection"; providerType: "zoom" }
-);
+} &
+  // "provider" shows every setting the provider supports, for both modes.
+  (
+    | { mode: ProviderMode | "provider"; providerType: string }
+    | { mode: "connection"; providerType: "zoom" }
+  );
 
 export function VoiceProviderSetupModal({
   providerType,
@@ -79,18 +87,32 @@ export function VoiceProviderSetupModal({
   const { appName } = useSettings();
   const onClose = useModalClose(onCloseProp);
   const detail = getVoiceProviderDetail(providerType);
+  const { providers } = useVoiceProviders();
+  const showStt =
+    mode === "stt" ||
+    (mode === "provider" && voiceProviderSupports(providerType, "stt"));
+  const showTts =
+    mode === "tts" ||
+    (mode === "provider" && voiceProviderSupports(providerType, "tts"));
+  // The provider's first model for a mode, as the backend names it.
+  function firstModelId(forMode: ProviderMode): string | null {
+    const model = VOICE_MODELS[forMode].find(
+      (m) => m.providerType === providerType
+    );
+    return model ? resolveModelId(model.id) : null;
+  }
   const initialSttModel =
     mode === "stt" && defaultModelId
       ? resolveModelId(defaultModelId)
       : existingProvider
         ? existingProvider.stt_model
-        : (detail.sttModels?.[0]?.id ?? "whisper-1");
+        : (detail.sttModels?.[0]?.id ?? firstModelId("stt") ?? "whisper-1");
   const initialTtsModel =
     mode === "tts" && defaultModelId
       ? resolveModelId(defaultModelId)
       : existingProvider
         ? existingProvider.tts_model
-        : (detail.ttsModels?.[0]?.id ?? null);
+        : (detail.ttsModels?.[0]?.id ?? firstModelId("tts"));
   const sttLanguageOptions = detail.sttLanguageOptions ?? [];
   const defaultSttLanguage = sttLanguageOptions[0]?.id ?? "en-US";
   const existingSttLanguage =
@@ -113,7 +135,7 @@ export function VoiceProviderSetupModal({
   );
 
   useEffect(() => {
-    if (mode !== "tts") return;
+    if (!showTts) return;
 
     setIsLoadingVoices(true);
     fetchVoicesByType(providerType)
@@ -134,7 +156,7 @@ export function VoiceProviderSetupModal({
       })
       .catch(() => setVoiceOptions([]))
       .finally(() => setIsLoadingVoices(false));
-  }, [mode, providerType]);
+  }, [showTts, providerType]);
 
   const validationSchema = Yup.object().shape({
     api_key: Yup.string().required(t("setupModal.apiKey.required")),
@@ -149,7 +171,7 @@ export function VoiceProviderSetupModal({
     tts_model: Yup.string().nullable(),
     default_voice: Yup.string(),
     stt_languages:
-      mode === "stt" && detail.sttLanguages
+      showStt && detail.sttLanguages
         ? Yup.string().test(
             "locales",
             t("setupModal.sttLanguages.invalid"),
@@ -157,7 +179,7 @@ export function VoiceProviderSetupModal({
               if (!value) return true;
               const languages = parseSttLanguages(value);
               const bases = languages.map((lang) =>
-                lang.split("-")[0]!.toLowerCase()
+                (lang.split("-")[0] ?? "").toLowerCase()
               );
               if (
                 new Set(bases).size !== bases.length ||
@@ -183,7 +205,7 @@ export function VoiceProviderSetupModal({
           )
         : Yup.string(),
     stt_language:
-      mode === "stt" && sttLanguageOptions.length > 0
+      showStt && sttLanguageOptions.length > 0
         ? Yup.string()
             .oneOf(
               sttLanguageOptions.map((option) => option.id),
@@ -225,7 +247,7 @@ export function VoiceProviderSetupModal({
       const customConfig: VoiceProviderCustomConfig = {
         ...existingProvider?.custom_config,
       };
-      if (mode === "stt" && detail.sttLanguages) {
+      if (showStt && detail.sttLanguages) {
         const languages = parseSttLanguages(values.stt_languages);
         if (languages.length > 0) {
           customConfig.stt_languages = languages;
@@ -233,7 +255,7 @@ export function VoiceProviderSetupModal({
           delete customConfig.stt_languages;
         }
       }
-      if (mode === "stt" && detail.sttLanguageOptions) {
+      if (showStt && detail.sttLanguageOptions) {
         customConfig.language = values.stt_language || "en-US";
       }
 
@@ -278,18 +300,23 @@ export function VoiceProviderSetupModal({
         stt_model: values.stt_model,
         tts_model: values.tts_model,
         default_voice: values.default_voice,
+        // A new provider takes a mode's default only when nothing holds it.
         activate_stt:
           mode === "connection"
             ? false
             : isEditing
               ? (existingProvider?.is_default_stt ?? false)
-              : mode === "stt",
+              : mode === "provider"
+                ? showStt && !providers.some((p) => p.is_default_stt)
+                : mode === "stt",
         activate_tts:
           mode === "connection"
             ? false
             : isEditing
               ? (existingProvider?.is_default_tts ?? false)
-              : mode === "tts",
+              : mode === "provider"
+                ? showTts && !providers.some((p) => p.is_default_tts)
+                : mode === "tts",
       });
 
       if (response.ok) {
@@ -315,7 +342,7 @@ export function VoiceProviderSetupModal({
 
   return (
     <Modal open onOpenChange={onClose}>
-      <Modal.Content width="sm">
+      <Modal.Content width="lg">
         <Formik
           initialValues={initialValues}
           validationSchema={validationSchema}
@@ -408,7 +435,7 @@ export function VoiceProviderSetupModal({
                     </InputVertical>
                   )}
 
-                  {mode === "stt" && detail.sttLanguages && (
+                  {showStt && detail.sttLanguages && (
                     <InputVertical
                       title={t("setupModal.sttLanguages.label")}
                       subDescription={markdown(
@@ -425,7 +452,7 @@ export function VoiceProviderSetupModal({
                     </InputVertical>
                   )}
 
-                  {mode === "stt" && detail.sttLanguageOptions && (
+                  {showStt && detail.sttLanguageOptions && (
                     <InputVertical
                       title={t("setupModal.sttLanguage.label")}
                       subDescription={markdown(
@@ -447,7 +474,7 @@ export function VoiceProviderSetupModal({
                     </InputVertical>
                   )}
 
-                  {mode === "stt" && (detail.sttModels?.length ?? 0) > 1 && (
+                  {showStt && (detail.sttModels?.length ?? 0) > 1 && (
                     <InputVertical
                       title={t("setupModal.sttModel.label")}
                       withLabel="stt_model"
@@ -455,7 +482,7 @@ export function VoiceProviderSetupModal({
                       <InputSingleSelectField
                         name="stt_model"
                         placeholder={tInputSelect("placeholder.fallback")}
-                        options={detail.sttModels!.map((m) => ({
+                        options={(detail.sttModels ?? []).map((m) => ({
                           value: m.id,
                           title: m.name,
                         }))}
@@ -463,7 +490,7 @@ export function VoiceProviderSetupModal({
                     </InputVertical>
                   )}
 
-                  {mode === "tts" && (
+                  {showTts && (
                     <>
                       {(detail.ttsModels?.length ?? 0) > 1 && (
                         <InputVertical
@@ -476,7 +503,7 @@ export function VoiceProviderSetupModal({
                           <InputSingleSelectField
                             name="tts_model"
                             placeholder={tInputSelect("placeholder.fallback")}
-                            options={detail.ttsModels!.map((m) => ({
+                            options={(detail.ttsModels ?? []).map((m) => ({
                               value: m.id,
                               title: m.name,
                             }))}
@@ -631,5 +658,107 @@ export function VoiceDisconnectModal({
         )}
       </Section>
     </ConfirmationModalLayout>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// DefaultVoiceModelSetting
+// ---------------------------------------------------------------------------
+
+const NO_DEFAULT = "none";
+
+interface DefaultVoiceModelSettingProps {
+  mode: ProviderMode;
+  /** False for a user who cannot read voice providers. */
+  enabled: boolean;
+}
+
+/**
+ * The Speech to Text Model or Text to Speech Model row: the connected
+ * providers' models, by provider, and "No Default", which turns the mode off.
+ */
+export function DefaultVoiceModelSetting({
+  mode,
+  enabled,
+}: DefaultVoiceModelSettingProps) {
+  const t = useTranslations("admin.voice");
+  const { providers, refresh } = useVoiceProviders(enabled);
+  const connected = providers.filter((p) => !!p.api_key);
+  const models = VOICE_MODELS[mode].filter((model) =>
+    connected.some((p) => p.provider_type === model.providerType)
+  );
+  const active = connected.find((p) =>
+    mode === "stt" ? p.is_default_stt : p.is_default_tts
+  );
+  // A provider has one speech-to-text model; text to speech also matches
+  // the stored model, falling back to the provider's first.
+  const activeModels = active
+    ? models.filter((m) => m.providerType === active.provider_type)
+    : [];
+  const value =
+    (mode === "tts"
+      ? activeModels.find((m) => m.id === active?.tts_model)
+      : undefined
+    )?.id ??
+    activeModels[0]?.id ??
+    NO_DEFAULT;
+
+  const options: SelectOptions = [
+    {
+      value: NO_DEFAULT,
+      title: t(`defaultModels.${mode}.noDefault.label`),
+    },
+    ...connected
+      .filter((p) => models.some((m) => m.providerType === p.provider_type))
+      .map((p) => ({
+        title: getVoiceProviderDetail(p.provider_type).label,
+        options: models
+          .filter((m) => m.providerType === p.provider_type)
+          .map((m) => ({
+            value: m.id,
+            title: m.label,
+            description: t(m.subtitleKey),
+          })),
+      })),
+  ];
+
+  async function handleChange(next: string) {
+    try {
+      let response: Response | null = null;
+      if (next === NO_DEFAULT) {
+        if (active) response = await deactivateVoiceProvider(active.id, mode);
+      } else {
+        const model = models.find((m) => m.id === next);
+        const provider = connected.find(
+          (p) => p.provider_type === model?.providerType
+        );
+        if (model && provider) {
+          response = await activateVoiceProvider(provider.id, mode, model.id);
+        }
+      }
+      if (response && !response.ok) throw new Error();
+    } catch {
+      toast.error(t("defaultModels.error"));
+    } finally {
+      await refresh();
+    }
+  }
+
+  return (
+    <InputHorizontal
+      title={t(`defaultModels.${mode}.title`)}
+      description={t(`defaultModels.${mode}.description`)}
+      center
+      withLabel
+      fillInput
+    >
+      <InputSingleSelect
+        placeholder={t(`defaultModels.${mode}.title`)}
+        value={value}
+        defaultOption={NO_DEFAULT}
+        options={options}
+        onValueChange={(next) => void handleChange(next)}
+      />
+    </InputHorizontal>
   );
 }

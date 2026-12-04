@@ -6114,6 +6114,9 @@
         },
         "decisions": {
           "title": "判断"
+        },
+        "voice": {
+          "title": "音声"
         }
       },
       "hideProviderGrouping": {
@@ -6671,6 +6674,10 @@
         "imageGeneration": {
           "empty": "画像モデルが見つかりません。先にプロバイダーの設定で画像モデルを有効にしてください。",
           "title": "画像生成"
+        },
+        "voice": {
+          "empty": "音声モデルが見つかりません。先に音声プロバイダーを接続してください。",
+          "title": "音声"
         }
       }
     },
@@ -9144,10 +9151,6 @@
           "label": "接続を解除"
         }
       },
-      "header": {
-        "description": "音声入力と読み上げ応答のために、音声テキスト変換とテキスト読み上げのプロバイダーを設定します。",
-        "title": "音声"
-      },
       "models": {
         "azureSpeechStt": {
           "subtitle": "Microsoft Foundry Tools の音声テキスト変換。"
@@ -9243,25 +9246,36 @@
           "placeholder": "ボイスを選択するか、ボイス ID を入力"
         }
       },
-      "speechToText": {
-        "description": "チャットで音声をテキストに文字起こしするモデルを選択します。",
-        "emptyState": {
-          "title": "チャットで使用する音声テキスト変換プロバイダーを接続してください。"
-        },
-        "title": "音声テキスト変換"
-      },
-      "textToSpeech": {
-        "description": "チャットの応答を読み上げるモデルを選択します。",
-        "emptyState": {
-          "title": "チャットで使用するテキスト読み上げプロバイダーを接続してください。"
-        },
-        "title": "テキスト読み上げ"
-      },
       "unexpectedError": {
         "message": "予期しないエラーが発生しました。"
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "adminOnlyTooltip": "音声設定を管理できるのは管理者のみです。",
+      "defaultModels": {
+        "error": "デフォルトの音声モデルを変更できませんでした。",
+        "stt": {
+          "description": "チャットの音声をテキストに変換します。",
+          "noDefault": {
+            "label": "デフォルトなし"
+          },
+          "title": "音声認識モデル"
+        },
+        "tts": {
+          "description": "チャットの応答を読み上げます。",
+          "noDefault": {
+            "label": "デフォルトなし"
+          },
+          "title": "音声合成モデル"
+        }
+      },
+      "providerCard": {
+        "ariaLabel": "{provider} 音声プロバイダー",
+        "description": {
+          "both": "音声認識と音声合成",
+          "stt": "音声認識"
+        }
       }
     },
     "webSearch": {
@@ -14285,7 +14299,9 @@
       "labels": {
         "default": "デフォルト",
         "defaultChat": "デフォルトのチャット",
-        "defaultImage": "デフォルトの画像"
+        "defaultImage": "デフォルトの画像",
+        "defaultStt": "デフォルトの STT",
+        "defaultTts": "デフォルトの TTS"
       },
       "defaultRoles": {
         "chat": "デフォルトのチャット",
@@ -15458,9 +15474,6 @@
         },
         "users": {
           "label": "ユーザー"
-        },
-        "voice": {
-          "label": "音声"
         },
         "webSearch": {
           "label": "Web 検索"

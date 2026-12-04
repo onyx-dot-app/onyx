@@ -36,6 +36,9 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import { LLMProviderView } from "@/lib/languageModels/types";
 import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
+import { useUser } from "@/providers/UserProvider";
+import { useVoiceProviders } from "@/lib/voice/hooks";
+import { DefaultVoiceModelSetting } from "@/lib/voice/components";
 import {
   ChatNamingModelSetting,
   SearchSelectionModelSetting,
@@ -80,6 +83,14 @@ export default function LanguageModelsPage() {
     modelPaging,
   } = useAdminLanguageModels();
   const { configs: imageConfigs } = useImageGenerationConfigs();
+  // Voice providers need full admin access; others see the section disabled.
+  const { isAdmin } = useUser();
+  const tVoice = useTranslations("admin.voice");
+  const { providers: voiceProviders, isLoading: voiceLoading } =
+    useVoiceProviders(isAdmin);
+  // While loading, the section stays enabled rather than flash disabled.
+  const hasVoiceModels =
+    voiceLoading || voiceProviders.some((p) => !!p.api_key);
   // While loading, the sections stay enabled rather than flash disabled.
   const hasImageModels = imageConfigs?.length !== 0;
 
@@ -484,6 +495,35 @@ export default function LanguageModelsPage() {
             >
               <Card border="solid" rounding={4}>
                 <DefaultImageModelSetting />
+              </Card>
+            </Disabled>
+          </Section>
+
+          {/* ── Voice: the default speech-to-text and text-to-speech models ── */}
+          <Section
+            gap={3}
+            height="fit"
+            alignItems="stretch"
+            justifyContent="start"
+          >
+            <Content
+              font="main-content-emphasis"
+              title={t("sections.voice.title")}
+            />
+            <Disabled
+              disabled={!isAdmin || !hasVoiceModels}
+              tooltip={
+                !isAdmin
+                  ? tVoice("adminOnlyTooltip")
+                  : t("sections.voice.empty")
+              }
+              tooltipAlign="follow"
+            >
+              <Card border="solid" rounding={4}>
+                <Section alignItems="stretch">
+                  <DefaultVoiceModelSetting mode="stt" enabled={isAdmin} />
+                  <DefaultVoiceModelSetting mode="tts" enabled={isAdmin} />
+                </Section>
               </Card>
             </Disabled>
           </Section>

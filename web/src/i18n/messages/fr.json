@@ -6114,6 +6114,9 @@
         },
         "decisions": {
           "title": "Décisions"
+        },
+        "voice": {
+          "title": "Voix"
         }
       },
       "hideProviderGrouping": {
@@ -6671,6 +6674,10 @@
         "imageGeneration": {
           "empty": "Aucun modèle d'image trouvé. Activez-en d'abord un dans les paramètres d'un fournisseur.",
           "title": "Génération d'images"
+        },
+        "voice": {
+          "empty": "Aucun modèle vocal trouvé. Connectez d'abord un fournisseur vocal.",
+          "title": "Voix"
         }
       }
     },
@@ -9144,10 +9151,6 @@
           "label": "Déconnecter"
         }
       },
-      "header": {
-        "description": "Configurez les fournisseurs de reconnaissance vocale et de synthèse vocale pour la saisie vocale et les réponses parlées.",
-        "title": "Voix"
-      },
       "models": {
         "azureSpeechStt": {
           "subtitle": "Reconnaissance vocale dans Microsoft Foundry Tools."
@@ -9243,25 +9246,36 @@
           "placeholder": "Sélectionnez une voix ou saisissez un ID de voix"
         }
       },
-      "speechToText": {
-        "description": "Sélectionnez un modèle pour transcrire la parole en texte dans les discussions.",
-        "emptyState": {
-          "title": "Connectez un fournisseur de reconnaissance vocale à utiliser dans la discussion."
-        },
-        "title": "Reconnaissance vocale"
-      },
-      "textToSpeech": {
-        "description": "Sélectionnez un modèle pour lire à voix haute les réponses de la discussion.",
-        "emptyState": {
-          "title": "Connectez un fournisseur de synthèse vocale à utiliser dans la discussion."
-        },
-        "title": "Synthèse vocale"
-      },
       "unexpectedError": {
         "message": "Une erreur inattendue est survenue."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "adminOnlyTooltip": "Seuls les administrateurs peuvent gérer les paramètres vocaux.",
+      "defaultModels": {
+        "error": "Impossible de modifier le modèle vocal par défaut.",
+        "stt": {
+          "description": "Transcrit la parole en texte dans les discussions.",
+          "noDefault": {
+            "label": "Aucun par défaut"
+          },
+          "title": "Modèle de parole en texte"
+        },
+        "tts": {
+          "description": "Lit à voix haute les réponses du chat.",
+          "noDefault": {
+            "label": "Aucun par défaut"
+          },
+          "title": "Modèle de texte en parole"
+        }
+      },
+      "providerCard": {
+        "ariaLabel": "Fournisseur vocal {provider}",
+        "description": {
+          "both": "Parole en texte et texte en parole",
+          "stt": "Parole en texte"
+        }
       }
     },
     "webSearch": {
@@ -14285,7 +14299,9 @@
       "labels": {
         "default": "Par défaut",
         "defaultChat": "Chat par défaut",
-        "defaultImage": "Image par défaut"
+        "defaultImage": "Image par défaut",
+        "defaultStt": "STT par défaut",
+        "defaultTts": "TTS par défaut"
       },
       "defaultRoles": {
         "chat": "Chat par défaut",
@@ -15458,9 +15474,6 @@
         },
         "users": {
           "label": "Utilisateurs"
-        },
-        "voice": {
-          "label": "Voix"
         },
         "webSearch": {
           "label": "Recherche web"
