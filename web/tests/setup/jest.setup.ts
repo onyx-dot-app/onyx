@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom";
 import type { RenderOptions } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
+import path from "path";
 import { TextEncoder, TextDecoder } from "util";
+import { CONSOLE_OUTPUT_ALLOWLIST } from "@tests/setup/consoleAllowlist";
 
 // Tell React 18+ this is a test environment where act() is available
 // This suppresses "not configured to support act(...)" warnings
@@ -48,9 +50,21 @@ jest.mock("next/navigation", () => ({
 
 // Only set up browser-specific mocks if we're in a jsdom environment
 if (typeof window !== "undefined") {
-  // Polyfill fetch for jsdom
-  // @ts-ignore
-  import("whatwg-fetch");
+  // Polyfill Headers, Request and Response for jsdom. `fetch` itself is
+  // replaced below.
+  jest.requireActual("whatwg-fetch");
+
+  // Tests never reach the network. An unmocked request fails at once and fails
+  // the test through the console guard below.
+  global.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const method = init?.method ?? request?.method ?? "GET";
+    const url = request?.url ?? String(input);
+    console.error(
+      `Unmocked fetch: ${method} ${url}. Mock it, for example with jest.spyOn(global, "fetch").`
+    );
+    return Promise.reject(new TypeError("Network request failed"));
+  }) as typeof fetch;
 
   // Mock BroadcastChannel for JSDOM
   global.BroadcastChannel = class BroadcastChannel {
@@ -104,26 +118,64 @@ if (typeof window !== "undefined") {
   global.scrollTo = jest.fn();
 }
 
-// Suppress specific known console errors that are not actionable in tests.
-// This pattern is recommended for handling third-party library warnings:
-// https://github.com/testing-library/user-event/issues/1114#issuecomment-1876164351
+// Console guard: a test fails when it writes an error or a warning that it does
+// not expect. A test that expects one mocks the console method, for example
+// `jest.spyOn(console, "error").mockImplementation(() => {})`.
 //
 // Radix UI's compose-refs package triggers state updates during component unmount
 // which causes React to emit "not configured to support act" warnings. This happens
 // because the updates occur in React's commit phase, outside of any act() boundary.
 // The IS_REACT_ACT_ENVIRONMENT flag doesn't help because jsdom's globalThis is set
 // up before our setup file runs.
-const SUPPRESSED_ERRORS = [
+const SUPPRESSED_MESSAGES = [
   "The current testing environment is not configured to support act",
 ] as const;
 
-const originalError = console.error;
-console.error = (...args: any[]) => {
-  if (
-    typeof args[0] === "string" &&
-    SUPPRESSED_ERRORS.some((error) => args[0].includes(error))
-  ) {
-    return;
+// Every toast also goes to the console. Tests assert on the toast instead.
+const TOAST_PREFIX = "[Toast]";
+
+const unexpectedConsoleCalls: string[] = [];
+
+function formatConsoleArgument(argument: unknown): string {
+  if (typeof argument === "string") return argument;
+  if (argument instanceof Error) return argument.stack ?? argument.message;
+  try {
+    return JSON.stringify(argument);
+  } catch {
+    return String(argument);
   }
-  originalError.call(console, ...args);
-};
+}
+
+for (const method of ["error", "warn", "log", "info"] as const) {
+  const original = console[method];
+  console[method] = (...args: unknown[]) => {
+    const first = args[0];
+    if (typeof first === "string") {
+      if (first.startsWith(TOAST_PREFIX)) return;
+      if (SUPPRESSED_MESSAGES.some((message) => first.includes(message))) {
+        return;
+      }
+    }
+    if (method === "error" || method === "warn") {
+      unexpectedConsoleCalls.push(
+        `console.${method}: ${args.map(formatConsoleArgument).join(" ")}`
+      );
+    }
+    original.call(console, ...args);
+  };
+}
+
+const webRoot = path.resolve(__dirname, "../..");
+
+afterEach(() => {
+  const calls = unexpectedConsoleCalls.splice(0);
+  if (calls.length === 0) return;
+  const testPath = expect.getState().testPath ?? "";
+  if (CONSOLE_OUTPUT_ALLOWLIST.has(path.relative(webRoot, testPath))) return;
+  throw new Error(
+    [
+      "The test wrote unexpected console output. Fix the cause, or mock the console method if the test expects it.",
+      ...calls,
+    ].join("\n\n")
+  );
+});

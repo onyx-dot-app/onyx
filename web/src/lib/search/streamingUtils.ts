@@ -10,7 +10,6 @@ export async function* handleSSEStream<T extends PacketType | StreamCursor>(
   let buffer = "";
   if (signal) {
     signal.addEventListener("abort", () => {
-      console.log("aborting");
       reader?.cancel();
     });
   }

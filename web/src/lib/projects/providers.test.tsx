@@ -89,7 +89,7 @@ const DELETED: UserFileDeleteResult = {
 };
 
 const wrapper = ({ children }: PropsWithChildren) => (
-  <NextIntlClientProvider locale="en" messages={englishMessages}>
+  <NextIntlClientProvider timeZone="UTC" locale="en" messages={englishMessages}>
     <ProjectsProvider>{children}</ProjectsProvider>
   </NextIntlClientProvider>
 );
