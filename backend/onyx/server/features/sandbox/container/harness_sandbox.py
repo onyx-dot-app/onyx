@@ -338,6 +338,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             with sandbox_start_admission(
                 sandbox.tenant_id,
                 sandbox_id,
+                backend=HarnessBackend.CONTAINER,
                 start_may_run=lambda: (
                     get_container_record(tenant_cache, sandbox_id) is not None
                 ),
