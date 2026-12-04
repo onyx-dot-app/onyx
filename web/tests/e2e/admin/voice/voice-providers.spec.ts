@@ -132,10 +132,11 @@ test.describe("Voice providers", () => {
 
     const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
-    // The provider card shows its voice defaults.
+    // The provider card lists the capabilities it holds defaults for.
     const card = voicePage.providerCard("OpenAI (Voice)");
-    await expect(card).toContainText("Default STT");
-    await expect(card).toContainText("Default TTS");
+    await expect(card).toContainText("Contains defaults for:");
+    await expect(card).toContainText("Speech to Text");
+    await expect(card).toContainText("Text to Speech");
 
     // The voice row opens the voice modal: voice models only.
     await voicePage.openEditModal("OpenAI (Voice)");

@@ -6587,7 +6587,8 @@
         },
         "editButton": {
           "ariaLabel": "{provider} を編集"
-        }
+        },
+        "defaultsFor": "次のデフォルトを含みます:"
       },
       "toasts": {
         "providerDeleteFailed": "プロバイダーを削除できませんでした：{message}",
@@ -14203,9 +14204,7 @@
         "legacy": "レガシー"
       },
       "labels": {
-        "default": "デフォルト",
-        "defaultChat": "デフォルトのチャット",
-        "defaultImage": "デフォルトの画像"
+        "default": "デフォルト"
       },
       "defaultRoles": {
         "chat": "デフォルトのチャット",

@@ -6587,7 +6587,8 @@
         },
         "editButton": {
           "ariaLabel": "Editar {provider}"
-        }
+        },
+        "defaultsFor": "Contiene los predeterminados de:"
       },
       "toasts": {
         "providerDeleteFailed": "No se pudo eliminar el proveedor: {message}",
@@ -14203,9 +14204,7 @@
         "legacy": "heredado"
       },
       "labels": {
-        "default": "Predeterminado",
-        "defaultChat": "Chat predeterminado",
-        "defaultImage": "Imagen predeterminada"
+        "default": "Predeterminado"
       },
       "defaultRoles": {
         "chat": "Chat predeterminado",
