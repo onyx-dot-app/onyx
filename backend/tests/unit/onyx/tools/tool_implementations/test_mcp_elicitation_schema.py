@@ -199,3 +199,13 @@ def test_a_real_combinator_still_declines_the_form() -> None:
     }
     with pytest.raises(ElicitationUnsupported):
         elicitation_questions(1, "Server", _form(schema))
+
+
+def test_a_form_with_a_local_reference_is_not_shown() -> None:
+    schema = {
+        "type": "object",
+        "$defs": {"code": {"type": "string", "pattern": "^(a+)+$"}},
+        "properties": {"code": {"type": "string", "$ref": "#/$defs/code"}},
+    }
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(schema))

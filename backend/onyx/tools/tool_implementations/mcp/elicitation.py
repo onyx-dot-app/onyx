@@ -25,7 +25,6 @@ from onyx.tools.tool_implementations.mcp.results import (
     SchemaUnchecked,
     checked_validator,
     schema_errors,
-    subschemas,
     uses_keywords,
     without_regex_keywords,
 )
@@ -92,8 +91,8 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
                 raise ElicitationUnsupported(
                     f"The form field {name!r} is not a list of choices"
                 )
-    if _refers_outside(schema):
-        raise ElicitationUnsupported("The form schema refers to another document")
+    if _has_reference(schema):
+        raise ElicitationUnsupported("The form schema uses a reference")
     try:
         checked_validator(without_regex_keywords(schema))
     except SchemaUnchecked as error:
@@ -110,16 +109,18 @@ def _depth(value: JsonValue) -> int:
     return 0
 
 
-def _refers_outside(schema: JsonValue) -> bool:
-    """Whether a ``$ref`` points outside the schema. Onyx never fetches one,
-    so such a form could not be checked. A property named ``$ref`` is a
-    name, not a reference."""
-    if not isinstance(schema, dict):
-        return False
-    return any(
-        keyword in schema and not str(schema[keyword]).startswith("#")
-        for keyword in ("$ref", "$dynamicRef")
-    ) or any(_refers_outside(child) for child in subschemas(schema))
+def _has_reference(schema: JsonValue) -> bool:
+    """Whether a string ``$ref`` or ``$dynamicRef`` is anywhere in the form
+    schema. The spec's form schema is flat, so a form needs none, and a
+    reference could reach a keyword that the form checks do not see. A
+    field named ``$ref`` has an object value, so it is not a reference."""
+    if isinstance(schema, dict):
+        return any(
+            isinstance(schema.get(keyword), str) for keyword in ("$ref", "$dynamicRef")
+        ) or any(_has_reference(value) for value in schema.values())
+    if isinstance(schema, list):
+        return any(_has_reference(item) for item in schema)
+    return False
 
 
 def _check_url(url: str | None) -> None:

@@ -1192,12 +1192,14 @@ default agent, is Blocked.
     bounds. `pattern` and `patternProperties` are removed first
     (`tools/tool_implementations/mcp/results.py:without_regex_keywords`):
     Onyx runs no server regex, and the server checks them; a form may not
-    use `not`, `if` or `allOf`, which a removed pattern could flip. Keywords
-    are found by position
-    (`tools/tool_implementations/mcp/results.py:uses_keywords`), so a
-    field named `pattern` or `if` is a name, not a keyword. A request
-    beyond the bounds in `tools/tool_implementations/mcp/elicitation.py` (requests, bytes, fields, depth), or
-    one that refers to another document, shows no card: Onyx declines it to
+    use `not`, `if` or `allOf`, which a removed pattern could flip, or any
+    `$ref`. Form keywords are found by position
+    (`tools/tool_implementations/mcp/results.py:uses_keywords`), so a field
+    named `if` is a name, not a keyword. The regex skip itself scans the
+    whole document (`tools/tool_implementations/mcp/results.py:uses_regex`),
+    because a local `$ref` can reach any place in it. A request beyond the
+    bounds in `tools/tool_implementations/mcp/elicitation.py` (requests,
+    bytes, fields, depth), or one with a `$ref`, shows no card: Onyx declines it to
     the server, and the model reads why. A sign-in that fails while the call
     continues keeps the answers on the connect request
     (`MCPCallContinuation.responses`), and they reach the server once the user
