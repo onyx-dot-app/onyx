@@ -33,7 +33,8 @@ def test_main_loads_ee_before_the_first_secret() -> None:
         patch.object(smoke, "resolve_tenant", side_effect=_StopAfterSetupError),
         pytest.raises(_StopAfterSetupError),
     ):
-        smoke.main([])
+        # --verbose: without it, main() disables INFO logs for the whole process.
+        smoke.main(["--verbose"])
 
     assert global_version.is_ee_version()
     assert (
