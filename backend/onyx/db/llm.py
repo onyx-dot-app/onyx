@@ -79,7 +79,6 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
     ),
     ModelRole.CHAT_NAMING: (frozenset({LLMModelFlowType.CHAT}),),
     ModelRole.SEARCH_SELECTION: (frozenset({LLMModelFlowType.CHAT}),),
-    ModelRole.DECISION: (frozenset({LLMModelFlowType.DECISION}),),
     ModelRole.IMAGE_GENERATION: (frozenset({LLMModelFlowType.IMAGE_GENERATION}),),
 }
 
@@ -592,14 +591,6 @@ def upsert_decision_provider(
         db_session.add(provider)
         db_session.flush()
     existing = {model.name: model for model in provider.model_configurations}
-    roles = fetch_roles_by_model_id(db_session)
-    for name, model in existing.items():
-        if name not in selected_names and ModelRole.DECISION in roles.get(
-            model.id, set()
-        ):
-            raise ValueError(
-                f"Clear the selected decision model '{name}' before removing it"
-            )
     if "name" in request.model_fields_set:
         provider.name = request.name
     provider.api_key = request.api_key  # ty: ignore[invalid-assignment]

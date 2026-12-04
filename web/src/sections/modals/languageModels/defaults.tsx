@@ -9,7 +9,6 @@ import type { ModelRoleName } from "@/lib/badges/components";
 import {
   useAdminLanguageModels,
   useAdminLanguageModelsWithImageModels,
-  useDecisionModel,
 } from "@/lib/languageModels/hooks";
 import type {
   DefaultModel,
@@ -36,8 +35,6 @@ export interface CurrentDefault {
  *  model" choice (Chat Default). */
 export interface DefaultChoice {
   id: number | null;
-  /** Search Decision only: picked from the decision-models section. */
-  fromDecision: boolean;
 }
 
 /** The chosen replacement per affected default. A role with a "no model"
@@ -50,7 +47,6 @@ const ROLE_ORDER: DefaultRole[] = [
   "image_processing",
   "chat_naming",
   "search_selection",
-  "decision",
 ];
 
 /** Every default the deployment holds, chat first. */
@@ -61,7 +57,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultChatNaming,
     defaultSearchSelection,
   } = useAdminLanguageModels();
-  const { model: decision } = useDecisionModel();
   const { defaultConfig: imageDefault } = useImageGenerationConfigs();
 
   return useMemo(() => {
@@ -70,7 +65,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
       image_processing: defaultVision,
       chat_naming: defaultChatNaming,
       search_selection: defaultSearchSelection,
-      decision,
     };
     const defaults: CurrentDefault[] = [];
     for (const role of ROLE_ORDER) {
@@ -99,7 +93,6 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
-    decision,
     imageDefault,
   ]);
 }
@@ -109,7 +102,6 @@ function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
   if (role === "image_generation")
     return model.supports_image_generation === true;
   if (!model.is_visible || model.id == null) return false;
-  if (role === "decision") return model.supports_decisions === true;
   if (model.supports_chat === false) return false;
   return role !== "image_processing" || model.supports_image_input;
 }
@@ -117,7 +109,7 @@ function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
 /** The candidates for each affected default, and whether they are known. */
 export interface DefaultCandidates {
   candidates: (role: DefaultRole) => LLMProviderView[];
-  /** Both candidate lists loaded. Until then, a default must not be moved or
+  /** The candidate list loaded. Until then, a default must not be moved or
    *  cleared: an empty list would read as "no other model". */
   ready: boolean;
 }
@@ -143,13 +135,9 @@ export function useDefaultCandidates({
 }): DefaultCandidates {
   const { llmProviders, error: llmProvidersError } =
     useAdminLanguageModelsWithImageModels();
-  const { providers: decisionProviders, error: decisionProvidersError } =
-    useDecisionModel();
 
   const candidates = (role: DefaultRole) => {
-    const source =
-      role === "decision" ? (decisionProviders ?? []) : (llmProviders ?? []);
-    return source
+    return (llmProviders ?? [])
       .filter((provider) => provider.id !== exclude)
       .map((provider) =>
         override && provider.id === override.id
@@ -179,11 +167,7 @@ export function useDefaultCandidates({
 
   return {
     candidates,
-    ready:
-      llmProviders !== undefined &&
-      decisionProviders !== undefined &&
-      !llmProvidersError &&
-      !decisionProvidersError,
+    ready: llmProviders !== undefined && !llmProvidersError,
   };
 }
 
@@ -255,17 +239,6 @@ export function buildDefaultChanges(
 ): Record<string, DefaultModel | null> {
   const defaultChanges: Record<string, DefaultModel | null> = {};
   for (const current of affected) {
-    const choice = choices[current.role];
-    // A decision model picked for Search Decision holds the decision role,
-    // as the Search Decision setting saves it.
-    if (current.role === "search_selection" && choice?.fromDecision) {
-      defaultChanges.decision =
-        choice.id === null
-          ? null
-          : choiceToDefault(candidates("decision"), choice.id);
-      defaultChanges.search_selection = null;
-      continue;
-    }
     const id = effectiveChoice(current.role, candidates, choices);
     defaultChanges[current.role] =
       id === null ? null : choiceToDefault(candidates(current.role), id);
@@ -299,7 +272,6 @@ function useRoleCopy(): Record<
   const t = useTranslations("admin.languageModels.defaultChanges");
   const languageModels = useTranslations("admin.languageModels");
   const chatPreferences = useTranslations("admin.chatPreferences");
-  const decisionModels = useTranslations("admin.decisionModels");
   const indexSettings = useTranslations("admin.indexSettings");
   return {
     chat: {
@@ -325,11 +297,6 @@ function useRoleCopy(): Record<
       title: chatPreferences("searchDecisionModel.title"),
       description: chatPreferences("searchDecisionModel.description"),
     },
-    decision: {
-      title: decisionModels("decisionModel.title"),
-      description: decisionModels("decisionModel.description"),
-      lost: t("flows.decision.lost"),
-    },
   };
 }
 
@@ -344,7 +311,6 @@ const OPTIONAL_ROLES: ReadonlySet<DefaultRole> = new Set([
 
 const CHAT: readonly ModelCapability[] = ["chat"];
 const VISION: readonly ModelCapability[] = ["vision"];
-const DECISION: readonly ModelCapability[] = ["decision"];
 const IMAGE: readonly ModelCapability[] = ["image"];
 
 interface RoleSelectProps {
@@ -352,8 +318,6 @@ interface RoleSelectProps {
   providers: LLMProviderView[];
   /** Shows the only candidate, already chosen. */
   disabled?: boolean;
-  /** Decision models, for Search Decision's decision section. */
-  decisionProviders: LLMProviderView[];
   choice: DefaultChoice | undefined;
   onChange: (choice: DefaultChoice) => void;
 }
@@ -363,7 +327,6 @@ function RoleSelect({
   role,
   providers,
   disabled,
-  decisionProviders,
   choice,
   onChange,
 }: RoleSelectProps) {
@@ -371,7 +334,7 @@ function RoleSelect({
   const settings = useSettings();
   const grouped = !settings.hide_provider_grouping;
   const value = choice?.id ?? null;
-  const pick = (id: number | null) => onChange({ id, fromDecision: false });
+  const pick = (id: number | null) => onChange({ id });
 
   switch (role) {
     case "chat_naming":
@@ -384,16 +347,6 @@ function RoleSelect({
           globalDefault={{
             label: chatPreferences("taskModels.chatDefault.label"),
           }}
-          decisionSection={
-            role === "search_selection"
-              ? {
-                  title: chatPreferences("searchDecisionModel.decisionSection"),
-                  providers: decisionProviders,
-                  selected: choice?.fromDecision ?? false,
-                  onChange: (id) => onChange({ id, fromDecision: true }),
-                }
-              : undefined
-          }
           providers={providers}
           value={value}
           grouped={grouped}
@@ -414,17 +367,6 @@ function RoleSelect({
       return (
         <SimpleModelSelector
           capabilities={VISION}
-          providers={providers}
-          value={value}
-          grouped={grouped}
-          disabled={disabled}
-          onChange={pick}
-        />
-      );
-    case "decision":
-      return (
-        <SimpleModelSelector
-          capabilities={DECISION}
           providers={providers}
           value={value}
           grouped={grouped}
@@ -485,14 +427,10 @@ export function DefaultChoiceRows({
                 role={current.role}
                 providers={options}
                 disabled={!optional && count === 1}
-                decisionProviders={candidates("decision")}
                 choice={
                   optional
                     ? choices[current.role]
-                    : {
-                        id: effectiveChoice(current.role, candidates, choices),
-                        fromDecision: false,
-                      }
+                    : { id: effectiveChoice(current.role, candidates, choices) }
                 }
                 onChange={(choice) => onChange(current.role, choice)}
               />

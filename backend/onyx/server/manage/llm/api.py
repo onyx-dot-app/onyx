@@ -59,7 +59,6 @@ from onyx.llm.decisions.factory import (
     validate_zoom_voice_provider,
 )
 from onyx.llm.decisions.models import (
-    OPENAI_DECISIONS_MODEL_NAME,
     DecisionProvider,
     DecisionRequest,
     PredicateQuestion,
@@ -110,7 +109,6 @@ from onyx.server.manage.llm.models import (
     BifrostFinalModelResponse,
     BifrostModelsRequest,
     CustomProviderOption,
-    DecisionModelResponse,
     DecisionProviderConnection,
     DecisionProviderUpsertRequest,
     DefaultModel,
@@ -127,7 +125,6 @@ from onyx.server.manage.llm.models import (
     LMStudioModelsRequest,
     ModelConfigurationPage,
     ModelConfigurationUpsertRequest,
-    ModelDisplayNameCode,
     ModelRoutingUpdateRequest,
     NebiusTokenfactoryFinalModelResponse,
     NebiusTokenfactoryModelsRequest,
@@ -777,7 +774,6 @@ def list_llm_providers(
                 default_vision_model,
                 default_chat_naming_model,
                 default_search_selection_model,
-                fetch_role_model(db_session, ModelRole.DECISION),
             ],
         )
         if page_models
@@ -1280,12 +1276,6 @@ def delete_llm_provider(
     user: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    decision_model = fetch_role_model(db_session, ModelRole.DECISION)
-    if decision_model and decision_model.llm_provider_id == provider_id:
-        raise OnyxError(
-            OnyxErrorCode.RESOURCE_IN_USE,
-            "Clear the selected decision model before removing this provider.",
-        )
     if not force:
         # Only the chat default blocks a provider delete. Deleting a provider
         # that holds another flow's default clears that default deliberately —
@@ -1414,65 +1404,6 @@ def clear_default_search_selection(
     db_session: Session = Depends(get_session),
 ) -> None:
     clear_role(db_session, ModelRole.SEARCH_SELECTION)
-    invalidate_provider_listing_cache()
-
-
-@admin_router.get("/decision-model")
-def get_decision_model_configuration(
-    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
-    db_session: Session = Depends(get_session),
-) -> DecisionModelResponse:
-    models_by_provider: dict[int, list[ModelConfiguration]] = defaultdict(list)
-    for model in fetch_existing_models(db_session, [LLMModelFlowType.DECISION]):
-        if model.llm_provider.provider in DecisionProvider:
-            models_by_provider[model.llm_provider_id].append(model)
-    providers = []
-    for models in models_by_provider.values():
-        view = LLMProviderView.from_model(
-            models[0].llm_provider, model_configurations=models, include_api_key=False
-        )
-        _mask_provider_credentials(view)
-        if view.provider == DecisionProvider.OPENAI:
-            for model_view in view.model_configurations:
-                if model_view.name == OPENAI_DECISIONS_MODEL_NAME:
-                    model_view.display_name_code = ModelDisplayNameCode.OPENAI_DECISIONS
-        providers.append(view)
-    return DecisionModelResponse(
-        model=DefaultModel.from_model_config(
-            fetch_role_model(db_session, ModelRole.DECISION)
-        ),
-        providers=providers,
-        supported_providers=[provider.value for provider in DecisionProvider],
-    )
-
-
-@admin_router.post("/decision-model")
-def set_decision_model(
-    model: DefaultModel,
-    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
-    db_session: Session = Depends(get_session),
-) -> None:
-    provider = fetch_existing_llm_provider_by_id(model.provider_id, db_session)
-    if provider is None or provider.provider not in DecisionProvider:
-        raise OnyxError(
-            OnyxErrorCode.VALIDATION_ERROR,
-            "Provider does not support decision requests",
-        )
-    try:
-        set_role_model(
-            db_session, ModelRole.DECISION, model.provider_id, model.model_name
-        )
-    except ValueError as e:
-        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
-    invalidate_provider_listing_cache()
-
-
-@admin_router.delete("/decision-model")
-def delete_decision_model(
-    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
-    db_session: Session = Depends(get_session),
-) -> None:
-    clear_role(db_session, ModelRole.DECISION)
     invalidate_provider_listing_cache()
 
 
