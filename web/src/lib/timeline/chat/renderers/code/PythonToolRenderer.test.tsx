@@ -86,7 +86,7 @@ test.each([
   }
 );
 
-test("a run that exited non-zero is titled as failed and shows its exit code", () => {
+test("a run that exited non-zero is titled as failed and shows its exit code", async () => {
   const placement = { turn_index: 0 };
   const packets: PythonToolPacket[] = [
     {
@@ -131,4 +131,8 @@ test("a run that exited non-zero is titled as failed and shows its exit code", (
 
   expect(screen.getByText("Python code failed")).toBeInTheDocument();
   expect(screen.getByText("Exit code 3")).toBeInTheDocument();
+  // The code highlights after its highlighter loads
+  await waitFor(() =>
+    expect(document.querySelector('span[style*="--shiki"]')).not.toBeNull()
+  );
 });
