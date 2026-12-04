@@ -32,12 +32,19 @@ from onyx.configs.constants import (
 )
 from onyx.connectors.models import ConnectorFailure, DocumentFailure
 from onyx.db.cc_pair_run_resolution import index_attempt_error_closure
+from onyx.db.document import (
+    filter_existing_cc_pair_document_ids,
+    get_external_user_emails_by_document_id,
+)
 from onyx.db.enums import (
     IndexAttemptErrorResolvedReason,
     IndexingStatus,
     IndexModelStatus,
 )
-from onyx.db.index_attempt import get_connector_config_hash_for_cc_pair
+from onyx.db.index_attempt import (
+    get_connector_config_hash_for_cc_pair,
+    get_document_ids_failed_by_indexing,
+)
 from onyx.db.models import (
     ConnectorCredentialPair,
     IndexAttempt,
@@ -427,6 +434,7 @@ def resolve_failure_derived_targets(
 def targets_to_connector_failures(
     targets: Sequence[TargetedReindexJobTarget],
     db_session: Session,
+    with_reader_hints: bool = True,
 ) -> list[ConnectorFailure]:
     """Build the `ConnectorFailure` list `Resolver.reindex` expects.
 
@@ -436,7 +444,34 @@ def targets_to_connector_failures(
     (no source error) are synthesized with a generic
     `failure_message` — `Resolver.reindex` only consumes
     `failed_document.document_id`, so the message body is informational.
+
+    With `with_reader_hints`, a target the cc-pair already owns (a normal
+    indexing run of the cc-pair failed on it, or the cc-pair links the
+    document) is marked
+    `in_connector_scope`, and its `reader_hints` hold the external user
+    emails stored for the document. A connector that impersonates users
+    reads only such a target as users other than its admin: an admin can
+    target any document id, and a file outside the connector's scope must
+    not be read as an arbitrary user. Without it, the failures only record
+    an outcome, and no document row is read.
     """
+    owned: set[tuple[int, str]] = set()
+    readers_by_doc_id: dict[str, list[str]] = {}
+    if with_reader_hints:
+        doc_ids_by_pair: dict[int, list[str]] = defaultdict(list)
+        for t in targets:
+            doc_ids_by_pair[t.cc_pair_id].append(t.document_id)
+        for pair_id, doc_ids in doc_ids_by_pair.items():
+            owned.update(
+                (pair_id, doc_id)
+                for doc_id in filter_existing_cc_pair_document_ids(
+                    db_session, pair_id, doc_ids
+                )
+                | get_document_ids_failed_by_indexing(db_session, pair_id, doc_ids)
+            )
+        readers_by_doc_id = get_external_user_emails_by_document_id(
+            db_session, [t.document_id for t in targets]
+        )
     error_ids = [t.source_error_id for t in targets if t.source_error_id is not None]
     error_rows: dict[int, IndexAttemptError] = {}
     if error_ids:
@@ -452,11 +487,16 @@ def targets_to_connector_failures(
         err = (
             error_rows.get(t.source_error_id) if t.source_error_id is not None else None
         )
+        in_scope = (t.cc_pair_id, t.document_id) in owned
         failures.append(
             ConnectorFailure(
                 failed_document=DocumentFailure(
                     document_id=t.document_id,
                     document_link=err.document_link if err else None,
+                    reader_hints=(
+                        readers_by_doc_id.get(t.document_id) if in_scope else None
+                    ),
+                    in_connector_scope=in_scope,
                 ),
                 failure_message=(
                     err.failure_message
