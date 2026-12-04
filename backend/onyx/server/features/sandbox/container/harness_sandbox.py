@@ -30,7 +30,7 @@ from onyx.configs.sandbox_configs import (
 from onyx.microvm.agent_client import HostAgentError
 from onyx.microvm.configs import SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS
 from onyx.microvm.daemon_client import SandboxDaemonClient, SandboxDaemonError
-from onyx.microvm.models import DaemonHealth
+from onyx.microvm.models import DaemonHealth, HarnessBackend
 from onyx.microvm.registry import (
     clear_sandbox_daemon_key,
     get_sandbox_daemon_key,
@@ -92,6 +92,10 @@ from onyx.server.features.sandbox.models import (
     HarnessSandboxKey,
     HarnessSandboxRef,
     SandboxProvisionContentionError,
+)
+from onyx.server.features.sandbox.usage_metering import (
+    RunningSandbox,
+    meter_running_sandboxes,
 )
 from onyx.utils.logger import setup_logger
 
@@ -617,9 +621,11 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
 
     def sweep(self, deadline: float) -> list[HarnessSandboxKey]:
         """Delete containers that no record names, after the grace time, and
-        return the sandboxes whose containers are idle."""
+        return the sandboxes whose containers are idle. Meters the run time
+        of the running ones."""
         now = datetime.now(UTC)
         idle: list[HarnessSandboxKey] = []
+        running: list[RunningSandbox] = []
         for found in self.runtime.list_containers(deadline):
             if time.monotonic() >= deadline:
                 break
@@ -638,6 +644,13 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 and found.sandbox_id is not None
             ):
                 mark_container_seen(found.tenant_id, found.sandbox_id)
+                running.append(
+                    RunningSandbox(
+                        tenant_id=found.tenant_id,
+                        instance_key=f"{found.name}/{found.created_at.timestamp()}",
+                        started_at=found.created_at,
+                    )
+                )
             if record is None or record.name != found.name:
                 if (now - found.created_at).total_seconds() < self._orphan_grace:
                     continue
@@ -661,6 +674,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                         tenant_id=found.tenant_id, sandbox_id=found.sandbox_id
                     )
                 )
+        meter_running_sandboxes(HarnessBackend.CONTAINER, running, now)
         return idle
 
 

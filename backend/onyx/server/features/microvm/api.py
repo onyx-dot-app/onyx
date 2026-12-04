@@ -17,6 +17,7 @@ import base64
 import binascii
 import secrets
 import time
+from datetime import UTC, datetime
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import APIRouter, Depends, Request
@@ -55,6 +56,7 @@ from onyx.microvm.registry import (
 from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
     CachedNodeSigningKeyLookup,
 )
+from onyx.server.features.sandbox.usage_metering import meter_node_report
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -196,7 +198,7 @@ def _verify_and_reconcile(token: str, body: bytes) -> NodeStateReportResult:
         )
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED)
     try:
-        return reconcile_node_report(
+        result = reconcile_node_report(
             shared_cache,
             _node_report_agents,
             report,
@@ -207,6 +209,8 @@ def _verify_and_reconcile(token: str, body: bytes) -> NodeStateReportResult:
             OnyxErrorCode.CONFLICT,
             "node has no registered agent_address",
         )
+    meter_node_report(report, datetime.now(UTC))
+    return result
 
 
 @router.post(SANDBOX_NODE_STATE_REPORT_PATH)

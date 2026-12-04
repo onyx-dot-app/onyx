@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.configs.sandbox_configs import SANDBOX_PROXY_PORT
+from onyx.db.usage import UsageType, current_calendar_period, get_usage
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.microvm.registry import get_sandbox_daemon_key
@@ -555,6 +556,7 @@ def test_the_sweep_deletes_orphans_and_lists_idle_sandboxes(
     new_ref: NewRef,
     tenant_cache: CacheBackend,
     docker_client: DockerClient,
+    db_session: Session,
 ) -> None:
     kept = new_ref()
     _run(sandbox.exec_command(kept, "true"))
@@ -572,10 +574,15 @@ def test_the_sweep_deletes_orphans_and_lists_idle_sandboxes(
         time.monotonic() + _START_SECONDS,
     )
 
+    period = current_calendar_period()
+    before = get_usage(db_session, UsageType.SANDBOX_SECONDS, period)
     idle = sandbox.sweep(time.monotonic() + 60)
     assert (kept.tenant_id, kept.sandbox_id) in {
         (key.tenant_id, key.sandbox_id) for key in idle
     }
+    # The kept container's run time so far is metered; the orphan is not.
+    db_session.expire_all()
+    assert get_usage(db_session, UsageType.SANDBOX_SECONDS, period) > before
     with pytest.raises(NotFound):
         docker_client.containers.get(name)
     assert _container_names(docker_client, kept) != []

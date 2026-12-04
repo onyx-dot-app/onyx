@@ -7,7 +7,7 @@ import json
 import threading
 import time
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -19,8 +19,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from onyx.cache.interface import CacheBackend
+from onyx.db.usage import UsageType, current_calendar_period, get_usage
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.microvm import node_report, registry
 from onyx.microvm.agent_client import (
@@ -478,6 +480,44 @@ def test_report_without_ended_list_is_accepted(api: TestClient, node: Node) -> N
     response = _post(api, body, _token(node, body))
     assert response.status_code == 200, response.text
     assert response.json()["reconciled"] is True
+
+
+def test_each_report_meters_its_live_vms(
+    api: TestClient,
+    node: Node,
+    new_sandbox_id: NewSandboxId,
+    db_session: Session,
+) -> None:
+    """Each accepted report adds the run time of the node's live VMs since the
+    last report to the tenant's sandbox seconds."""
+    vm = ReportedVm(
+        sandbox_id=str(new_sandbox_id()),
+        tenant_id=TENANT_ID,
+        attempt=1,
+        generation=1,
+        state=VmState.RUNNING,
+        template="v1",
+        vcpus=2,
+        mem_mib=512,
+        scratch_gib=4,
+        pid=1,
+        started_at=datetime.now(timezone.utc) - timedelta(seconds=60),
+    ).model_dump(mode="json")
+    period = current_calendar_period()
+    before = get_usage(db_session, UsageType.SANDBOX_SECONDS, period)
+
+    body = _body(node, vms=[vm])
+    assert _post(api, body, _token(node, body)).status_code == 200
+    db_session.expire_all()
+    first = get_usage(db_session, UsageType.SANDBOX_SECONDS, period) - before
+    assert 60 <= first < 120
+
+    body = _body(node, vms=[vm])
+    assert _post(api, body, _token(node, body)).status_code == 200
+    db_session.expire_all()
+    total = get_usage(db_session, UsageType.SANDBOX_SECONDS, period) - before
+    # The second report adds only the time since the first one.
+    assert first < total < first + 60
 
 
 def test_report_vm_round_trip() -> None:

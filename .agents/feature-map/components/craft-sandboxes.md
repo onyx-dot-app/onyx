@@ -420,6 +420,14 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   backend timeout (`is_idle_for_tenant`, in the Firecracker evictor and the
   container idle stop); it reads the tier from the non-paying set, never
   billing. Metrics: `onyx_sandbox_fair_use_*`.
+- Run time metering (`.../sandbox/usage_metering.py`): each Firecracker node
+  report (`backend/onyx/server/features/microvm/api.py:_verify_and_reconcile`) and each container sweep
+  adds the wall-clock time of every running instance since the last pass to
+  the tenant's `UsageType.SANDBOX_SECONDS` counter. A per-instance mark in
+  the shared cache, set by compare-and-set, lets one pass claim each
+  interval, so replicas never count it twice. Time after the last pass of a
+  stopped instance is not counted. No limit reads the counter yet. Metric:
+  `onyx_sandbox_run_seconds_total` (by backend).
 - Session saves (`.../firecracker/session_saves.py`): the idle evictor
   (node reports, `get_eviction_policy`, 15 min) saves each session on the
   VM first, in the background, through `AgentSessionTransfer` (the
