@@ -277,6 +277,8 @@ export default function LanguageModelsPage() {
                   url: ADMIN_ROUTES.AI_PROVIDERS.path,
                 })
               )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>
