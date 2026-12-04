@@ -18,7 +18,7 @@ import {
   CapabilityTags,
   type Capability,
 } from "@/lib/languageModels/capabilities";
-import { NoItems, NoResults } from "@/lib/common/components";
+import { SearchableListBody } from "@/lib/common/components";
 
 // The Models section of a provider's setup/edit modal, shared by the LLM and
 // voice providers: a tinted card with a header, and a selectable row per model.
@@ -78,17 +78,19 @@ export function ModelsCard({
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
         />
-        {!hasModels ? (
-          <NoItems
-            item={t("models.item")}
-            description={emptyDescription ?? t("models.empty.description")}
-            fillPage={false}
-          />
-        ) : !hasMatches ? (
-          <NoResults item={t("models.item")} fillPage={false} />
-        ) : (
-          children
-        )}
+        <SearchableListBody
+          query={query}
+          hasMatches={hasMatches}
+          item={t("models.item")}
+          emptyDescription={
+            hasModels
+              ? t("models.empty.filteredDescription")
+              : (emptyDescription ?? t("models.empty.description"))
+          }
+          fillPage={false}
+        >
+          {children}
+        </SearchableListBody>
         {footer}
       </Section>
     </Card>

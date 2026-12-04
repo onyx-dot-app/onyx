@@ -152,3 +152,45 @@ export function GridSearchInput({
     />
   );
 }
+
+// ---------------------------------------------------------------------------
+// SearchableListBody
+// ---------------------------------------------------------------------------
+
+export interface SearchableListBodyProps {
+  /** The search field's text, as typed. */
+  query: string;
+  /** Whether any item passes the search and the filters. */
+  hasMatches: boolean;
+  /** What the list holds, as a plural noun ("agents"). */
+  item?: string | RichStr;
+  /**
+   * Under `NoItems` when nothing shows and no search is typed: how to add the
+   * first item, or, when filters hide the items, that they do.
+   */
+  emptyDescription: string | RichStr;
+  /** As on `NoItems` / `NoResults`. @default true */
+  fillPage?: boolean;
+  /** The items, shown while some item matches. */
+  children: React.ReactNode;
+}
+
+/**
+ * The body of a searchable list. A typed search that matches nothing shows
+ * `NoResults`, even when the list has no items at all: that is what the
+ * user just asked. With no search typed, an empty result shows `NoItems`.
+ */
+export function SearchableListBody({
+  query,
+  hasMatches,
+  item,
+  emptyDescription,
+  fillPage,
+  children,
+}: SearchableListBodyProps) {
+  if (hasMatches) return <>{children}</>;
+  if (query.trim() !== "") return <NoResults item={item} fillPage={fillPage} />;
+  return (
+    <NoItems item={item} description={emptyDescription} fillPage={fillPage} />
+  );
+}
