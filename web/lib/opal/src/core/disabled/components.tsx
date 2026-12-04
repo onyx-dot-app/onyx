@@ -5,6 +5,24 @@ import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { RichStr, WithoutStyles } from "@opal/types";
 
 // ---------------------------------------------------------------------------
+// Ancestor dimming
+// ---------------------------------------------------------------------------
+
+// True inside a disabled `Disabled`: that region already dims everything in
+// it, so nothing inside dims again.
+const AncestorDimsContext = React.createContext(false);
+
+/**
+ * Whether an enclosing `Disabled` already dims this element. A component
+ * that draws its own disabled look keeps its disabled behaviour but skips
+ * the look when this is true, so stacked disabled layers dim once, not
+ * 0.5^n.
+ */
+function useAncestorDims(): boolean {
+  return React.useContext(AncestorDimsContext);
+}
+
+// ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
@@ -80,6 +98,7 @@ function Disabled({
   children,
   ...rest
 }: DisabledProps) {
+  const ancestorDims = useAncestorDims();
   const showTooltip = disabled && tooltip;
   const enableClick = allowClick || showTooltip;
   // The CSS only blocks the pointer. A disabled fieldset also takes the form
@@ -110,7 +129,10 @@ function Disabled({
         {disabled && tooltip ? toPlainString(tooltip) : ""}
       </span>
       <fieldset disabled={blockKeyboard} className="contents">
-        {children}
+        {/* Always rendered, so toggling `disabled` does not remount. */}
+        <AncestorDimsContext.Provider value={ancestorDims || Boolean(disabled)}>
+          {children}
+        </AncestorDimsContext.Provider>
       </fieldset>
     </div>
   );
@@ -132,4 +154,4 @@ function Disabled({
   );
 }
 
-export { Disabled, type DisabledProps };
+export { Disabled, useAncestorDims, type DisabledProps };
