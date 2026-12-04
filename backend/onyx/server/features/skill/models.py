@@ -20,9 +20,10 @@ from onyx.db.utils import UNSET
 from onyx.integrations.models import NeedCounts, PluginNeedView
 from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.built_in import BuiltInSkillDefinition
-from onyx.skills.diff import DiffLine, FileChange
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
+    DiffLine,
+    FileChange,
     PluginManifest,
     SkillBundleFile,
     SkillName,

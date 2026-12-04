@@ -3,34 +3,18 @@ stores (the SKILL.md text and each file's SHA-256), so no bundle is read."""
 
 from collections.abc import Iterable
 from itertools import groupby
-from typing import Final, Literal
+from typing import Final
 
-from pydantic import BaseModel
 from rapidfuzz.distance import Indel
 
 from onyx.skills.bundle import SKILL_MD_NAME, is_ignored_bundle_path
-from onyx.skills.models import PluginFileEntry
+from onyx.skills.models import DiffLine, FileChange, PluginFileEntry
 
 # Unchanged lines shown around each change, as in `diff -U3`.
 DIFF_CONTEXT_LINES: Final[int] = 3
 # Above this many line pairs the LCS takes over ~15 ms; the diff then shows
 # every old line removed and every new line added.
 _MAX_LINE_PAIRS: Final[int] = 400_000_000
-
-
-class DiffLine(BaseModel):
-    # "skip" stands for unchanged lines left out; `number` is the next line.
-    kind: Literal["context", "added", "removed", "skip"]
-    text: str
-    # The line in the new text, or in the old text for a removed line.
-    number: int
-
-
-class FileChange(BaseModel):
-    path: str
-    status: Literal["added", "removed", "modified"]
-    # The newer size, or the older one for a removed file.
-    size: int
 
 
 def diff_text(old_text: str, new_text: str) -> list[DiffLine]:
