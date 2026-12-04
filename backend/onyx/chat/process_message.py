@@ -1053,6 +1053,7 @@ def prepare_chat_turn(
             user_memory_context=memory,
             use_memories=preferences.use_memories,
             enable_memory_tool=preferences.enable_memory_tool,
+            search_past_chats=preferences.search_past_chats,
             has_chat_skills=bool(chat_skills),
             skip_clarification=skip_clarification,
             cache=get_cache_backend(),

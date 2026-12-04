@@ -64,7 +64,7 @@ class _FamilyTools(BaseModel):
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
         code_mode=["execute_code", "wait"],
-        built_ins=["internal_search", "open_url", "postgres_query", "add_memory"],
+        built_ins=["internal_search", "open_url", "postgres_query", "memory"],
         skills=["skills_list", "skills_read"],
         agents=[
             "spawn_agent",
@@ -83,7 +83,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ),
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
-        built_ins=["internal_search", "web_fetch", "postgres_query", "add_memory"],
+        built_ins=["internal_search", "web_fetch", "postgres_query", "memory"],
         skills=["skills_list", "skill"],
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
         question="ask_user_question",

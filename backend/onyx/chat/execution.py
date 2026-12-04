@@ -70,6 +70,7 @@ from onyx.db.chat_response import read_suspended_response_replay
 from onyx.db.chat_subagents import load_chat_branch
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import record_mode_persists_content
+from onyx.db.memory import MEMORY_INDEX_PATH
 from onyx.db.models import User
 from onyx.deep_research.agent import DeepResearchFeature
 from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
@@ -102,6 +103,7 @@ from onyx.tools.tool_constructor import (
     SearchToolConfig,
     construct_tools,
 )
+from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
@@ -1133,6 +1135,12 @@ def construct_chat_tools(
             user=user,
             llm=llm,
             enable_memory_tool=setup.enable_memory_tool,
+            # The prompt shows MEMORY.md only when memories are on.
+            memory_seen_revisions=(
+                {MEMORY_INDEX_PATH: (setup.user_memory_context.memory_index_revision)}
+                if setup.use_memories
+                else None
+            ),
             selection_llm_factory=partial(
                 get_search_selection_llm,
                 fallback=llm,
@@ -1166,6 +1174,12 @@ def construct_chat_tools(
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
         )
+        # A user's own setting offers chat search, whatever the agent's tool
+        # selection and the memory settings.
+        if setup.search_past_chats and not user.is_anonymous:
+            tools.append(
+                SearchChatsTool(user.id, setup.chat_session_id, llm.config.tool_family)
+            )
         # Every user with a chat skill when the turn starts gets the skill
         # tools, whatever the agent's tool selection; each call reads the
         # user's current skills.

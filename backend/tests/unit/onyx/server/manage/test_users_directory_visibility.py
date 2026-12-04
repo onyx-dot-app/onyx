@@ -124,7 +124,7 @@ def test_me_service_account_skips_tenant_mapping_lookup() -> None:
             "onyx.server.manage.users.fetch_versioned_implementation_with_fallback",
             return_value=[],
         ),
-        patch("onyx.server.manage.users.get_memories_for_user", return_value=[]),
+        patch("onyx.server.manage.users.list_memory_files", return_value=[]),
         patch(
             "onyx.server.manage.users.get_security_settings",
             return_value=_settings(user_directory_admin_only=False),

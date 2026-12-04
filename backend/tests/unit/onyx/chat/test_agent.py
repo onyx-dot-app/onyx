@@ -871,7 +871,7 @@ def test_user_information_is_split_out_of_the_shared_system_prompt(
             user_memory_context=UserMemoryContext(
                 user_info=UserInfo(name=name, email=f"{name}@example.com"),
                 user_preferences=f"{name} prefers bullet points.",
-                memories=[f"{name} works on billing."],
+                memory_index=f"- {name} works on billing.",
             ),
             llm=ScriptedLLM([]),
             inject_memories_in_prompt=inject_memories,

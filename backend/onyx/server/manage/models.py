@@ -12,6 +12,7 @@ from onyx.context.search.models import CCPairAccessMode, SavedSearchSettings
 from onyx.db.enums import (
     AccountType,
     DefaultAppMode,
+    FileRevisionSource,
     InterfaceFont,
     MotionPreference,
     PopupDismissal,
@@ -21,7 +22,6 @@ from onyx.db.enums import (
     ThemePreference,
     VectorQuantization,
 )
-from onyx.db.memory import MAX_MEMORIES_PER_USER
 from onyx.db.models import AllowedAnswerFilters, ChannelConfig, User
 from onyx.db.models import SlackBot as SlackAppModel
 from onyx.db.models import SlackChannelConfig as SlackChannelConfigModel
@@ -217,9 +217,37 @@ class UserPreferences(BaseModel):
         )
 
 
-class MemoryItem(BaseModel):
-    id: int | None = None
+class MemoryFile(BaseModel):
+    path: str
     content: str
+    updated_at: datetime
+
+
+class MemoryRevisionChange(BaseModel):
+    path: str
+    removed: list[str]
+    added: list[str]
+
+    @classmethod
+    def from_texts(
+        cls, path: str, before: str | None, after: str | None
+    ) -> "MemoryRevisionChange":
+        old = [line for line in (before or "").splitlines() if line.strip()]
+        new = [line for line in (after or "").splitlines() if line.strip()]
+        return cls(
+            path=path,
+            removed=[line for line in old if line not in new],
+            added=[line for line in new if line not in old],
+        )
+
+
+class MemoryRevisionView(BaseModel):
+    id: int
+    created_at: datetime
+    source: FileRevisionSource
+    chat_session_id: UUID | None
+    undone_at: datetime | None
+    changes: list[MemoryRevisionChange]
 
 
 class UserPersonalization(BaseModel):
@@ -230,7 +258,8 @@ class UserPersonalization(BaseModel):
     role: str = ""
     use_memories: bool = True
     enable_memory_tool: bool = True
-    memories: list[MemoryItem] = Field(default_factory=list)
+    search_past_chats: bool = True
+    memories: list[MemoryFile] = Field(default_factory=list)
     user_preferences: str = ""
 
 
@@ -295,7 +324,7 @@ class UserInfo(BaseModel):
         is_anonymous_user: bool | None = None,
         tenant_info: TenantInfo | None = None,
         assistant_specific_configs: UserSpecificAssistantPreferences | None = None,
-        memories: list[MemoryItem] | None = None,
+        memories: list[MemoryFile] | None = None,
         effective_permissions: list[str] | None = None,
     ) -> "UserInfo":
         return cls(
@@ -331,6 +360,7 @@ class UserInfo(BaseModel):
                 role=user.personal_role or "",
                 use_memories=preferences.use_memories,
                 enable_memory_tool=preferences.enable_memory_tool,
+                search_past_chats=preferences.search_past_chats,
                 memories=memories or [],
                 user_preferences=preferences.instructions or "",
             ),
@@ -433,19 +463,10 @@ class PersonalizationUpdateRequest(BaseModel):
     role: str | None = Field(default=None, serialization_alias="personal_role")
     use_memories: bool | None = None
     enable_memory_tool: bool | None = None
-    memories: list[MemoryItem] | None = None
+    search_past_chats: bool | None = None
     user_preferences: str | None = Field(
         default=None, max_length=500, serialization_alias="instructions"
     )
-
-    @field_validator("memories", mode="before")
-    @classmethod
-    def validate_memory_count(
-        cls, value: list[MemoryItem] | None
-    ) -> list[MemoryItem] | None:
-        if value is not None and len(value) > MAX_MEMORIES_PER_USER:
-            raise ValueError(f"Maximum of {MAX_MEMORIES_PER_USER} memories allowed")
-        return value
 
 
 class UserProfileImageResponse(BaseModel):

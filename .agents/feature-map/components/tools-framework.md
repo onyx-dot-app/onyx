@@ -242,6 +242,15 @@ fills: with the tool's name, or in code mode with its program function
 (`ToolStubs.called_names`); `ChatFeature.called_name` gives the prompt the
 same names.
 
+**Past-chat search.** `chat/execution.py:construct_chat_tools` adds
+`search_chats` (`tools/tool_implementations/memory/search_chats_tool.py`) when
+the user's `search_past_chats` preference is on and the user is not anonymous,
+whatever the agent's tools and the memory settings. It has no tool row. Its
+arguments follow the tool family: Claude models get `query` and an optional
+`max_results`; OpenAI models get only `query`, in strict mode. It renders as a
+memory step (`MemoryToolStart` with `command="search_chats"`). Deep research
+does not get it.
+
 **Chat skill tools.** `chat/execution.py:construct_chat_tools` adds `skills_list`
 and the family's skill read tool, `skills_read` or `skill`
 (`tools/tool_implementations/skills/skill_tools.py`), to the

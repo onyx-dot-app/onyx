@@ -310,7 +310,8 @@ termination grace period is much shorter, so it ends running turns first
    checkpoints directly through `db/chat_response.py` and `db/chat_checkpoint.py`,
    and reserves one response row for each child agent before it starts. The
    runtime, `ChatFeature` and the LLM adapter do not write chat rows. The memory
-   tool writes memories as its own side effect and refuses in any incognito mode
+   tool writes memory files as its own side effect and refuses writes in any
+   incognito mode
    (`tools/tool_implementations/memory/memory_tool.py`).
 2. `turn-setup-detached-rows` **`ChatTurnSetup` carries no ORM rows.**
    `chat/process_message.py:prepare_chat_turn` copies the persona into

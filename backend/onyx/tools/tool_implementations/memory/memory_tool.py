@@ -1,53 +1,293 @@
-"""
-Memory Tool for storing user-specific information.
+"""The memory tool: the model reads and edits the user's memory files."""
 
-This tool allows the LLM to save memories about the user for future conversations.
-The memories are passed in via ToolContext.user_memory_context, which contains the current list of
-memories that exist for the user.
-"""
+import re
+from typing import Literal
+from uuid import UUID
 
+from pydantic import JsonValue
 from typing_extensions import override
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation
-from onyx.db.memory import add_memory, update_memory_at_index
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import FileRevisionSource
+from onyx.db.memory import (
+    MAX_MEMORY_FILE_CHARS,
+    MAX_MEMORY_FILES,
+    MAX_MEMORY_INDEX_CHARS,
+    MEMORY_INDEX_PATH,
+    MemoryEdit,
+    edit_memory,
+    get_memory_file,
+    list_memory_files,
+)
 from onyx.llm.cancellation import check_cancelled
-from onyx.llm.interfaces import LLM
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.tool_prompts import MEMORY_DESCRIPTION
-from onyx.secondary_llm_flows.memory_update import process_memory_update
 from onyx.tools.interface import (
     Tool,
     parse_tool_arguments,
     tool_definition_from_arguments,
-    tool_message_history,
 )
 from onyx.tools.models import (
     CodeModeExposure,
     MemoryArguments,
-    MemoryOperation,
-    MemoryUpdated,
+    MemoryResult,
+    ToolApprovalDetails,
+    ToolApprovalScope,
+    ToolCallException,
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
-from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_incognito_record_mode
 
-logger = setup_logger()
+_PATH = re.compile(
+    r"[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*){0,2}\.md"
+)
+MAX_MEMORY_PATH_CHARS = 120
+# Chat-format markers that some models leak into tool arguments, with their
+# reply after them; saved, they would load into every later chat.
+_LEAKED_FORMAT = re.compile(r"】【|<\|[a-z_]+\|>|\ufffd")
+
+# Calls that remove memory entries wait for the user's approval.
+MEMORY_REMOVE_APPROVAL = ToolApprovalScope(
+    integration_id=None, action_id="onyx:memory.remove"
+)
+# What a call that removes entries does: wait for the user ("ask"), run
+# ("allow", a turn that runs without asking), or fail ("refuse", a turn with
+# nobody to ask).
+MemoryRemovals = Literal["ask", "allow", "refuse"]
+
+
+class MemoryToolError(Exception):
+    """A request the model can fix. The message tells it how."""
+
+
+def normalize_memory_path(path: str | None) -> str:
+    if not path:
+        raise MemoryToolError("Give a `path`, for example MEMORY.md.")
+    normalized = path.strip().removeprefix("/").removeprefix("memories/")
+    if (
+        not _PATH.fullmatch(normalized)
+        or ".." in normalized
+        or len(normalized) > MAX_MEMORY_PATH_CHARS
+    ):
+        raise MemoryToolError(
+            f"`{path}` is not a valid memory path. Use a relative Markdown path "
+            f"of at most three levels and {MAX_MEMORY_PATH_CHARS} characters, "
+            "such as MEMORY.md or projects/onyx.md."
+        )
+    return normalized
+
+
+def _check_size(path: str, content: str) -> None:
+    limit = (
+        MAX_MEMORY_INDEX_CHARS if path == MEMORY_INDEX_PATH else MAX_MEMORY_FILE_CHARS
+    )
+    if len(content) <= limit:
+        return
+    if path == MEMORY_INDEX_PATH:
+        raise MemoryToolError(
+            f"MEMORY.md would be {len(content):,} characters; the limit is "
+            f"{limit:,}. Nothing was saved. Do not delete entries to make room. "
+            "Move older or detailed entries into a topic file (create it, then "
+            "remove them from MEMORY.md and add one line about the file), or "
+            "shorten wordy entries. Tell the user what you moved."
+        )
+    raise MemoryToolError(
+        f"{path} would be {len(content):,} characters; the limit is {limit:,}. "
+        "Nothing was saved. Do not delete entries to make room: move some into "
+        "another topic file. Tell the user what you moved."
+    )
+
+
+def _check_clean(text: str | None) -> None:
+    if text and _LEAKED_FORMAT.search(text):
+        raise MemoryToolError(
+            "The text has stray chat-format characters (such as 】【) and text "
+            "after them. Nothing was saved. Send only the memory entry itself."
+        )
+
+
+def _entry_lines(text: str | None) -> list[str]:
+    return [line for line in (text or "").splitlines() if line.strip()]
+
+
+def removes_entries(args: MemoryArguments) -> bool:
+    """True when the call deletes a file or leaves fewer entries than it
+    replaces. A one-for-one change, such as an update, removes none."""
+    if args.command == "delete":
+        return True
+    return args.command == "str_replace" and len(_entry_lines(args.new_str)) < len(
+        _entry_lines(args.old_str)
+    )
+
+
+def _listing(user_id: UUID) -> str:
+    with get_session_with_current_tenant() as db_session:
+        files = list_memory_files(user_id, db_session)
+        if not files:
+            return "The user has no memory files yet."
+        return "\n".join(
+            f"{f.path} ({len(f.memory_text):,} chars, updated {f.updated_at:%Y-%m-%d})"
+            for f in files
+        )
+
+
+def apply_memory_command(
+    args: MemoryArguments, edit: MemoryEdit
+) -> tuple[str, MemoryResult]:
+    """Apply a write command to a locked memory edit. Raises MemoryToolError."""
+    path = normalize_memory_path(args.path)
+    current = edit.files.get(path)
+    if args.command == "delete":
+        if current is None:
+            raise MemoryToolError(f"{path} does not exist.")
+        del edit.files[path]
+        return f"Deleted {path}.", MemoryResult(
+            command="delete", path=path, removed=current
+        )
+
+    _check_clean(args.content)
+    _check_clean(args.new_str)
+    if args.command == "create":
+        if current is not None:
+            raise MemoryToolError(
+                f"{path} already exists. Use str_replace or append to change it."
+            )
+        new = (args.content or "").strip("\n")
+        removed, added = None, new
+    elif args.command == "append":
+        addition = (args.content or "").strip("\n")
+        if not addition.strip():
+            raise MemoryToolError("Give the `content` to append.")
+        new = f"{current.rstrip(chr(10))}\n{addition}" if current else addition
+        removed, added = None, addition
+    elif args.command == "str_replace":
+        if current is None:
+            raise MemoryToolError(f"{path} does not exist.")
+        old_str, new_str = args.old_str or "", args.new_str or ""
+        if not old_str:
+            raise MemoryToolError("Give the `old_str` to replace.")
+        count = current.count(old_str)
+        if count != 1:
+            raise MemoryToolError(
+                f"`old_str` appears {count} times in {path}; it must appear "
+                "exactly once. View the file and copy the text exactly."
+            )
+        # Removing a whole line removes its line break too.
+        if not new_str and current.count(f"{old_str}\n") == 1:
+            old_str = f"{old_str}\n"
+        new = current.replace(old_str, new_str)
+        removed, added = args.old_str, new_str or None
+    else:
+        raise MemoryToolError(f"`{args.command}` does not change memory.")
+
+    _check_size(path, new)
+    if current is None and len(edit.files) >= MAX_MEMORY_FILES:
+        raise MemoryToolError(
+            f"The user has {MAX_MEMORY_FILES} memory files, the limit. "
+            "Add to an existing file or delete one first."
+        )
+    edit.files[path] = new
+    return f"Saved {path}.", MemoryResult(
+        command=args.command, path=path, removed=removed, added=added
+    )
+
+
+# Revisions of the files a chat's model has seen, by path; None means it saw
+# that the file does not exist.
+SeenRevisions = dict[str, int | None]
+
+
+def _check_latest(
+    args: MemoryArguments,
+    path: str,
+    edit: MemoryEdit,
+    seen: SeenRevisions,
+    can_read: bool,
+) -> None:
+    """Refuse a write to a file that changed after the model last saw it, so
+    no chat, agent or dream overwrites a change it has not seen. The refusal
+    shows the latest text, so one retry succeeds."""
+    revision = edit.revisions.get(path)
+    if revision is None or (path in seen and seen[path] == revision):
+        return
+    if not can_read:
+        if args.command == "append":
+            # Adds only; it cannot overwrite what the model has not seen.
+            return
+        raise MemoryToolError(
+            f"The user turned off reading memories, so you cannot see {path} "
+            "and can only append new entries to it. Nothing was saved."
+        )
+    seen[path] = revision
+    raise MemoryToolError(
+        f"{path} changed since you last read it, or you have not read it in "
+        "this chat; another chat or a nightly memory pass may have written "
+        "it. Nothing was saved. Its latest text is below; make your change "
+        f"against it.\n\n{edit.files.get(path) or '(empty file)'}"
+    )
+
+
+def run_memory_command(
+    args: MemoryArguments,
+    user_id: UUID,
+    chat_session_id: UUID | None,
+    seen: SeenRevisions | None,
+    can_read: bool = True,
+) -> tuple[str, MemoryResult]:
+    """The model's text and the step's details. Raises MemoryToolError.
+    `seen` is updated with what the model reads and writes; None skips the
+    latest-version check, for callers that hold no model view."""
+    if args.command == "view" and not args.path:
+        return _listing(user_id), MemoryResult(command="view", path=None)
+
+    path = normalize_memory_path(args.path)
+    if args.command == "view":
+        with get_session_with_current_tenant() as db_session:
+            existing = get_memory_file(user_id, path, db_session)
+        if existing is None:
+            raise MemoryToolError(
+                f"{path} does not exist. Call view with no path to list files."
+            )
+        if seen is not None:
+            seen[path] = existing.revision
+        return existing.memory_text or "(empty file)", MemoryResult(
+            command="view", path=path
+        )
+
+    with edit_memory(user_id, FileRevisionSource.CHAT, chat_session_id) as edit:
+        if seen is not None:
+            _check_latest(args, path, edit, seen, can_read)
+        text, details = apply_memory_command(args, edit)
+        check_cancelled()
+    if seen is not None:
+        seen.update(edit.new_revisions)
+    return text, details
 
 
 class MemoryTool(Tool):
     rank = ToolRank.MEMORY
-    NAME = "add_memory"
-    DISPLAY_NAME = "Add Memory"
+    NAME = "memory"
+    DISPLAY_NAME = "Memory"
     DESCRIPTION = MEMORY_DESCRIPTION
 
     def __init__(
         self,
         tool_id: int,
-        llm: LLM,
+        user_id: UUID,
+        chat_session_id: UUID | None,
+        removals: MemoryRemovals,
+        seen_revisions: SeenRevisions | None = None,
     ) -> None:
         self._id = tool_id
-        self.llm = llm
+        self._user_id = user_id
+        self._chat_session_id = chat_session_id
+        self._removals = removals
+        # What the model has seen this turn: MEMORY.md as the prompt loaded
+        # it, then what it views and writes. Child agents share it.
+        self._seen: SeenRevisions = dict(seen_revisions or {})
+        self.approval = MEMORY_REMOVE_APPROVAL if removals == "ask" else None
 
     @property
     @override
@@ -60,7 +300,8 @@ class MemoryTool(Tool):
 
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
+        # Its own call, so each change shows as a memory step with its diff.
+        return CodeModeExposure.DIRECT
 
     @property
     def name(self) -> str:
@@ -81,63 +322,53 @@ class MemoryTool(Tool):
         )
 
     @override
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
-        memory = parse_tool_arguments(MemoryArguments, invocation.arguments).memory
-
-        user_memory = context.user_memory_context
-        user_id = user_memory.user_id if user_memory else None
-        if get_current_incognito_record_mode() is not None:
-            return ToolResult(
-                content="Error: memories cannot be saved from an incognito chat. Tell the user their request was not saved.",
-                is_error=True,
-            )
-        if user_id is None:
-            return ToolResult(
-                content="Error: memory could not be saved without an authenticated user.",
-                is_error=True,
-            )
-
-        existing_memories = list(user_memory.memories) if user_memory else []
-        chat_history = tool_message_history(invocation.messages)
-
-        memory_text, index_to_replace = process_memory_update(
-            new_memory=memory,
-            existing_memories=existing_memories,
-            chat_history=chat_history,
-            llm=self.llm,
-            user_name=user_memory.user_info.name if user_memory else None,
-            user_email=user_memory.user_info.email if user_memory else None,
-            user_role=user_memory.user_info.role if user_memory else None,
-        )
-
-        check_cancelled()
+    def approval_details(
+        self, arguments: dict[str, JsonValue]
+    ) -> ToolApprovalDetails | None:
         try:
-            memory_id = (
-                update_memory_at_index(
-                    user_id=user_id,
-                    index=index_to_replace,
-                    new_text=memory_text,
-                )
-                if index_to_replace is not None
-                else add_memory(user_id=user_id, memory_text=memory_text)
-            )
-            if memory_id is None:
-                logger.warning("Memory update target was not found")
-                return ToolResult(
-                    content="Error: memory could not be saved.", is_error=True
-                )
-        except Exception:
-            logger.exception("Memory write failed")
+            args = parse_tool_arguments(MemoryArguments, arguments)
+        except ToolCallException:
+            return None
+        if not removes_entries(args):
+            return None
+        if args.command == "delete":
+            payload: dict[str, JsonValue] = {"delete file": args.path}
+        else:
+            payload = {"file": args.path, "remove": _entry_lines(args.old_str)}
+            if replacement := _entry_lines(args.new_str):
+                payload["replace with"] = replacement
+        return ToolApprovalDetails(display_name="Remove from memory", payload=payload)
+
+    @override
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
+        args = parse_tool_arguments(MemoryArguments, invocation.arguments)
+        if self._removals == "refuse" and removes_entries(args):
             return ToolResult(
-                content="Error: memory could not be saved. Tell the user their request was not saved.",
+                content="Error: nobody can approve a memory removal in this chat, "
+                "so nothing was removed. Tell the user to ask for it in a regular "
+                "chat.",
                 is_error=True,
             )
-        snapshot = MemoryUpdated(
-            memory_text=memory_text,
-            operation=MemoryOperation.UPDATE
-            if index_to_replace is not None
-            else MemoryOperation.ADD,
-            memory_id=memory_id,
-            index=index_to_replace,
-        )
-        return ToolResult(content=snapshot.model_dump_json(), details=snapshot)
+        if args.command == "view" and not context.inject_memories_in_prompt:
+            return ToolResult(
+                content="Error: the user turned off reading memories, so you "
+                "cannot view them. You can still save new memories.",
+                is_error=True,
+            )
+        if args.command != "view" and get_current_incognito_record_mode() is not None:
+            return ToolResult(
+                content="Error: this is an incognito chat, so memory cannot change. "
+                "Tell the user nothing was saved.",
+                is_error=True,
+            )
+        try:
+            text, details = run_memory_command(
+                args,
+                self._user_id,
+                self._chat_session_id,
+                self._seen,
+                can_read=context.inject_memories_in_prompt,
+            )
+        except MemoryToolError as error:
+            return ToolResult(content=f"Error: {error}", is_error=True)
+        return ToolResult(content=text, details=details)

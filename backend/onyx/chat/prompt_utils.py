@@ -80,7 +80,8 @@ from onyx.prompts.user_info import (
     USER_INFORMATION_FRAMING,
     USER_INFORMATION_HEADER,
     USER_LANGUAGE_PROMPT,
-    USER_MEMORIES_PROMPT,
+    USER_MEMORY_FILES_PROMPT,
+    USER_MEMORY_PROMPT,
     USER_PREFERENCES_PROMPT,
     USER_ROLE_PROMPT,
 )
@@ -521,10 +522,17 @@ def build_user_information_prompt(user_memory_context: UserMemoryContext | None)
                 USER_PREFERENCES_PROMPT.format(user_preferences=ctx.user_preferences)
             )
 
-        if ctx.memories:
-            formatted_memories = "\n".join(f"- {memory}" for memory in ctx.memories)
+        if ctx.memory_index is not None:
             sections.append(
-                USER_MEMORIES_PROMPT.format(user_memories=formatted_memories)
+                USER_MEMORY_PROMPT.format(
+                    memory_index=ctx.memory_index or "(MEMORY.md is empty.)"
+                )
+            )
+        if ctx.memory_files:
+            sections.append(
+                USER_MEMORY_FILES_PROMPT.format(
+                    memory_files=", ".join(ctx.memory_files)
+                )
             )
 
     return "\n".join(sections)
