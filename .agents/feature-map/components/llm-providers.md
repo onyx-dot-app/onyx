@@ -16,7 +16,7 @@ restricting a provider to groups needs EE.
 - **An admin** adds a provider on AI Providers (`/admin/ai-providers`:
   OpenAI, Anthropic, Bedrock, Ollama, an OpenAI-compatible endpoint and
   others), enters credentials, and picks which models users can see. On AI
-  Models (`/admin/ai-models`) they choose the default chat model, the chat
+  Models (`/admin/default-models`) they choose the default chat model, the chat
   naming and search selection models, the default image model and,
   optionally, a router model for Auto mode. They set the image captioning
   (vision) model on Index Settings.

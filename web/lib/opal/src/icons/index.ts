@@ -175,6 +175,7 @@ export { default as SvgServer } from "@opal/icons/server";
 export { default as SvgSettings } from "@opal/icons/settings";
 export { default as SvgShare } from "@opal/icons/share";
 export { default as SvgShield } from "@opal/icons/shield";
+export { default as SvgShoppingBag } from "@opal/icons/shopping-bag";
 export { default as SvgSidebar } from "@opal/icons/sidebar";
 export { default as SvgSlack } from "@opal/icons/slack";
 export { default as SvgSlash } from "@opal/icons/slash";

@@ -2,7 +2,7 @@
 
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useLabelBadge } from "@/lib/badges/components";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useDeferredValue } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import {
@@ -22,6 +22,8 @@ import { Button, MessageCard, SelectCard, Text } from "@opal/components";
 import { Hoverable, Disabled } from "@opal/core";
 import { SvgArrowExchange, SvgSettings, SvgTrash } from "@opal/icons";
 import { SettingsLayouts } from "@opal/layouts";
+import { useSearchableGrid } from "@opal/hooks";
+import { GridSearchInput, NoResults } from "@/lib/common/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { getProvider } from "@/lib/languageModels/utils";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
@@ -232,6 +234,8 @@ function ExistingProviderCard({
           // are labelled "Edit <name>" / "Delete <name>", so an exact match on
           // the bare name reaches the card alone.
           aria-label={displayName}
+          // Lets the search field find the first card to focus.
+          data-provider-card=""
           onClick={() => setIsOpen(true)}
         >
           <ContentAction
@@ -313,6 +317,7 @@ function NewProviderCard({
         company: companyName,
         product: productName,
       })}
+      data-provider-card=""
       onClick={() => setIsOpen(true)}
     >
       <ContentAction
@@ -375,6 +380,7 @@ function NewCustomProviderCard({
         state="empty"
         padding={2}
         rounding={4}
+        data-provider-card=""
         onClick={() => setIsOpen(true)}
       >
         <ContentAction
@@ -469,6 +475,30 @@ export default function AIProvidersPage() {
     [t, settings.appName]
   );
 
+  const [rawQuery, setQuery] = useState("");
+  const query = useDeferredValue(rawQuery).trim().toLowerCase();
+  const search = useSearchableGrid({
+    query: rawQuery,
+    setQuery,
+    itemSelector: "[data-provider-card]",
+  });
+  const { gridRef } = search;
+  const getProviderNames = useProviderNames();
+  // A provider matches on its product, its company, or the name it was saved
+  // under.
+  function matchesQuery(
+    providerName: string,
+    savedName?: string | null
+  ): boolean {
+    if (query === "") return true;
+    const { productName, companyName } = getProviderNames(
+      getProvider(providerName)
+    );
+    return [productName, companyName, savedName ?? ""].some((name) =>
+      name.toLowerCase().includes(query)
+    );
+  }
+
   const chatProviderCount = (existingLlmProviders ?? []).filter(
     (provider) => !getProvider(provider.provider).decisionOnly
   ).length;
@@ -501,94 +531,133 @@ export default function AIProvidersPage() {
     return 0;
   });
 
+  const visibleProviders = sortedProviders.filter((provider) =>
+    matchesQuery(provider.provider, provider.name)
+  );
+  const visibleGroups = providerGroups
+    .map((group) => ({
+      ...group,
+      providerNames: group.providerNames.filter((name) => matchesQuery(name)),
+      includeCustom: group.includeCustom && matchesQuery("custom"),
+    }))
+    .filter((group) => group.providerNames.length > 0 || group.includeCustom);
+  const hasResults = visibleProviders.length > 0 || visibleGroups.length > 0;
+
   return (
     <SettingsLayouts.Root loading={!existingLlmProviders}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}
-        divider
-      />
+        description={t("pages.aiProviders.description")}
+      >
+        <GridSearchInput
+          search={search}
+          value={rawQuery}
+          onChange={setQuery}
+          item={t("search.item")}
+        />
+      </SettingsLayouts.Header>
 
       <SettingsLayouts.Body>
-        {/* ── Available Providers (only when providers exist) ── */}
-        {sortedProviders.length > 0 && (
-          <Section
-            gap={3}
-            height="fit"
-            alignItems="stretch"
-            justifyContent="start"
-          >
-            <Content
-              font="main-content-emphasis"
-              title={t("availableProviders.title")}
-            />
-
-            <Section gap={2} alignItems="stretch" height="fit">
-              {sortedProviders.map((provider) => (
-                <ExistingProviderCard
-                  key={provider.id}
-                  provider={provider}
-                  isDefaultText={defaultText?.provider_id === provider.id}
-                  isDefaultImage={
-                    defaultImageConfig?.llm_provider_id === provider.id
-                  }
-                  isLastProvider={
-                    chatProviderCount === 1 &&
-                    !getProvider(provider.provider).decisionOnly
-                  }
-                />
-              ))}
-            </Section>
-          </Section>
-        )}
-
-        {/* ── LLM configuration disablement notice ── */}
-        {isConfigurationDisabled && (
-          <MessageCard
-            title={t("configurationDisabled.title")}
-            description={t("configurationDisabled.description")}
-          />
-        )}
-
-        {/* ── Add Provider groups (always visible) ── */}
-        <Disabled disabled={isConfigurationDisabled}>
-          <Section gap={8} alignItems="stretch" height="fit">
-            {providerGroups.map((group) => (
+        {!hasResults ? (
+          <NoResults item={t("search.item")} />
+        ) : (
+          // Arrow keys move between the cards of every section below.
+          <Section ref={gridRef} gap={8} alignItems="stretch" height="fit">
+            {/* ── Available Providers, or a notice while none is connected ── */}
+            {visibleProviders.length > 0 ? (
               <Section
-                key={group.id}
                 gap={3}
                 height="fit"
                 alignItems="stretch"
                 justifyContent="start"
               >
-                {group.emphasis ? (
-                  <Content
-                    font="main-content-emphasis"
-                    title={group.title}
-                    description={group.description}
-                  />
-                ) : (
-                  <Text font="main-ui-action" color="text-03">
-                    {group.title}
-                  </Text>
-                )}
+                <Content
+                  font="main-content-emphasis"
+                  title={t("availableProviders.title")}
+                />
 
-                <CardGrid>
-                  {group.providerNames.map((name) => (
-                    <NewProviderCard
-                      key={name}
-                      providerName={name}
-                      isFirstProvider={isFirstProvider}
+                <Section gap={2} alignItems="stretch" height="fit">
+                  {visibleProviders.map((provider) => (
+                    <ExistingProviderCard
+                      key={provider.id}
+                      provider={provider}
+                      isDefaultText={defaultText?.provider_id === provider.id}
+                      isDefaultImage={
+                        defaultImageConfig?.llm_provider_id === provider.id
+                      }
+                      isLastProvider={
+                        chatProviderCount === 1 &&
+                        !getProvider(provider.provider).decisionOnly
+                      }
                     />
                   ))}
-                  {group.includeCustom && (
-                    <NewCustomProviderCard isFirstProvider={isFirstProvider} />
-                  )}
-                </CardGrid>
+                </Section>
               </Section>
-            ))}
+            ) : (
+              sortedProviders.length === 0 &&
+              query === "" && (
+                <MessageCard
+                  variant="info"
+                  title={t("availableProviders.empty.title")}
+                  description={t("availableProviders.empty.description", {
+                    appName: settings.appName,
+                  })}
+                />
+              )
+            )}
+
+            {/* ── LLM configuration disablement notice ── */}
+            {isConfigurationDisabled && (
+              <MessageCard
+                title={t("configurationDisabled.title")}
+                description={t("configurationDisabled.description")}
+              />
+            )}
+
+            {/* ── Add Provider groups (always visible) ── */}
+            <Disabled disabled={isConfigurationDisabled}>
+              <Section gap={8} alignItems="stretch" height="fit">
+                {visibleGroups.map((group) => (
+                  <Section
+                    key={group.id}
+                    gap={3}
+                    height="fit"
+                    alignItems="stretch"
+                    justifyContent="start"
+                  >
+                    {group.emphasis ? (
+                      <Content
+                        font="main-content-emphasis"
+                        title={group.title}
+                        description={group.description}
+                      />
+                    ) : (
+                      <Text font="main-ui-action" color="text-03">
+                        {group.title}
+                      </Text>
+                    )}
+
+                    <CardGrid>
+                      {group.providerNames.map((name) => (
+                        <NewProviderCard
+                          key={name}
+                          providerName={name}
+                          isFirstProvider={isFirstProvider}
+                        />
+                      ))}
+                      {group.includeCustom && (
+                        <NewCustomProviderCard
+                          isFirstProvider={isFirstProvider}
+                        />
+                      )}
+                    </CardGrid>
+                  </Section>
+                ))}
+              </Section>
+            </Disabled>
           </Section>
-        </Disabled>
+        )}
       </SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );
