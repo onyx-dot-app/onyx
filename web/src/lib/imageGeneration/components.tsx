@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { SvgSlash } from "@opal/icons";
 import { InputHorizontal, toast } from "@opal/layouts";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
@@ -50,7 +51,6 @@ export function DefaultImageModelSetting() {
     }
   }
 
-  const hasModels = (configs?.length ?? 0) > 0;
   return (
     <InputHorizontal
       title={t("defaultModel.title")}
@@ -66,11 +66,12 @@ export function DefaultImageModelSetting() {
         value={defaultConfig?.model_configuration_id ?? null}
         onChange={(modelConfigurationId) => handleChange(modelConfigurationId)}
         globalDefault={{
+          icon: SvgSlash,
           label: t("defaultModel.noDefault.label"),
-          description: t("defaultModel.noDefault.description"),
         }}
-        disabled={!hasModels}
         isError={error || configsError ? true : undefined}
+        // Nothing set up: disabled, like its section. Not while loading.
+        disabled={configs?.length === 0}
       />
     </InputHorizontal>
   );

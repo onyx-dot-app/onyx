@@ -1,5 +1,6 @@
 "use client";
 
+import type { IconFunctionComponent } from "@opal/types";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -66,6 +67,11 @@ export interface GlobalDefaultRow {
   label?: string;
   /** The model null resolves to, shown under the row's title. */
   description?: string | null;
+  /**
+   * The row's icon. A null that turns a feature off uses `SvgSlash` with a
+   * "Disable {feature}" label and no description.
+   */
+  icon?: IconFunctionComponent;
 }
 
 export interface DecisionSection {
@@ -230,7 +236,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
               value: GLOBAL_DEFAULT_SELECT_VALUE,
               title: globalDefault.label ?? t("globalDefault.label"),
               description: globalDefault.description ?? undefined,
-              icon: getModelIcon("", ""),
+              icon: globalDefault.icon ?? getModelIcon("", ""),
             },
           ]
         : []),

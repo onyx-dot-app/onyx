@@ -1,5 +1,6 @@
 "use client";
 
+import { SvgSlash } from "@opal/icons";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
@@ -68,9 +69,6 @@ export default function LanguageModelsPage() {
   // Optimistic value while the save is in flight. It also locks the switch so
   // a second click cannot resubmit the stale stored value.
   const [pendingHideGrouping, setPendingHideGrouping] = useState<
-    boolean | null
-  >(null);
-  const [pendingRoutingEnabled, setPendingRoutingEnabled] = useState<
     boolean | null
   >(null);
   const [pendingChatControls, setPendingChatControls] = useState<
@@ -198,8 +196,7 @@ export default function LanguageModelsPage() {
     }
   }
 
-  const routingEnabled =
-    pendingRoutingEnabled ?? settings.model_routing_enabled ?? false;
+  const routingEnabled = settings.model_routing_enabled ?? false;
   // Auto Mode needs a router. Turning it off stays possible, so a router
   // removed after the fact cannot lock it on.
   const noRouterModels = routerProviders?.length === 0;
@@ -219,28 +216,18 @@ export default function LanguageModelsPage() {
       provider.model_configurations.some((mc) => mc.id === routingTargetId)
     );
 
-  async function handleRoutingEnabledChange(checked: boolean) {
-    if (pendingRoutingEnabled !== null) return;
-    setPendingRoutingEnabled(checked);
+  // One call sets both: a router turns Auto Mode on with it, null turns it
+  // off and keeps the stored router.
+  async function handleRoutingChange(modelConfigurationId: number | null) {
     try {
-      await updateModelRouting({ model_routing_enabled: checked });
-      await mutate(SWR_KEYS.settings);
-    } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : t("toasts.settingsUpdateFailed")
+      await updateModelRouting(
+        modelConfigurationId === null
+          ? { model_routing_enabled: false }
+          : {
+              model_routing_enabled: true,
+              model_routing_model_configuration_id: modelConfigurationId,
+            }
       );
-    } finally {
-      setPendingRoutingEnabled(null);
-    }
-  }
-
-  async function handleRoutingTargetChange(
-    modelConfigurationId: number | null
-  ) {
-    try {
-      await updateModelRouting({
-        model_routing_model_configuration_id: modelConfigurationId,
-      });
       // The backend may have flipped the router's visibility.
       await Promise.all([
         mutate(SWR_KEYS.settings),
@@ -330,75 +317,58 @@ export default function LanguageModelsPage() {
                   </InputHorizontal>
                   <ChatNamingModelSetting />
                   <SearchSelectionModelSetting />
+                  {/* Router Model: picking a router turns Auto Mode on; the
+                      null row turns it off. */}
                   <InputHorizontal
-                    title={t("modelRouting.autoMode.title")}
-                    description={t("modelRouting.autoMode.description")}
-                    // On with no router model at all: the Router Model row is
-                    // hidden, so the error sits here.
+                    title={t("modelRouting.target.title")}
+                    description={t("modelRouting.target.description")}
                     error={
                       routingEnabled && noRouterModels
                         ? t("modelRouting.autoMode.noRoutersError")
-                        : undefined
+                        : routingTargetMissing
+                          ? t("modelRouting.target.missing")
+                          : undefined
                     }
                     withLabel
                     disabled={autoModeLocked}
-                    // Only once the list is known to be empty; while it loads the
-                    // switch is locked without a reason to give.
+                    // Only once the list is known to be empty; while it loads
+                    // the row is locked without a reason to give.
                     disabledTooltip={
                       noRouterModels
                         ? t("modelRouting.autoMode.noRoutersTooltip")
                         : undefined
                     }
+                    fillInput
                   >
-                    <InputSwitch
-                      checked={routingEnabled}
-                      disabled={pendingRoutingEnabled !== null}
-                      onCheckedChange={(checked) => {
-                        void handleRoutingEnabledChange(checked);
-                      }}
-                    />
+                    {routerProvidersLoading ? (
+                      <DropdownLoader />
+                    ) : (
+                      <SimpleModelSelector
+                        nullable
+                        globalDefault={{
+                          icon: SvgSlash,
+                          label: t("modelRouting.autoMode.disable.label"),
+                        }}
+                        providers={routerProviders ?? []}
+                        isError={
+                          routerProvidersError || routingTargetMissing
+                            ? true
+                            : undefined
+                        }
+                        value={routingEnabled ? routingTargetId : null}
+                        disabled={autoModeLocked || !!routerProvidersError}
+                        grouped={
+                          !(
+                            pendingHideGrouping ??
+                            settings.hide_provider_grouping
+                          )
+                        }
+                        onChange={(modelConfigurationId) =>
+                          handleRoutingChange(modelConfigurationId)
+                        }
+                      />
+                    )}
                   </InputHorizontal>
-                  {routingEnabled && !noRouterModels && (
-                    <InputHorizontal
-                      title={t("modelRouting.target.title")}
-                      description={t("modelRouting.target.description")}
-                      error={
-                        routingTargetMissing
-                          ? t("modelRouting.target.missing")
-                          : undefined
-                      }
-                      withLabel
-                      disabled={!!routerProvidersError}
-                      // The loader spans the input column; the select hugs.
-                      fillInput={routerProvidersLoading}
-                    >
-                      {routerProvidersLoading ? (
-                        <DropdownLoader />
-                      ) : (
-                        <SimpleModelSelector
-                          // Clearable: re-picking the chosen router unsets it.
-                          nullable
-                          providers={routerProviders ?? []}
-                          isError={
-                            routerProvidersError || routingTargetMissing
-                              ? true
-                              : undefined
-                          }
-                          value={routingTargetId}
-                          disabled={!!routerProvidersError}
-                          grouped={
-                            !(
-                              pendingHideGrouping ??
-                              settings.hide_provider_grouping
-                            )
-                          }
-                          onChange={(modelConfigurationId) =>
-                            handleRoutingTargetChange(modelConfigurationId)
-                          }
-                        />
-                      )}
-                    </InputHorizontal>
-                  )}
                   <Divider paddingParallel={0} paddingPerpendicular={0} />
                   <InputHorizontal
                     title={t("reasoning.title")}
