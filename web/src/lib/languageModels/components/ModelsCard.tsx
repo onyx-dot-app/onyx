@@ -21,6 +21,8 @@ import {
   type Capability,
 } from "@/lib/languageModels/capabilities";
 import { SearchableListBody } from "@/lib/common/components";
+import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import type { RichStr } from "@opal/types";
 
 // The Models section of a provider's setup/edit modal, shared by the LLM and
 // voice providers: a tinted card with a header, and a selectable row per model.
@@ -30,8 +32,8 @@ import { SearchableListBody } from "@/lib/common/components";
 // ---------------------------------------------------------------------------
 
 export interface ModelsCardProps {
-  title: string;
-  description: string;
+  title: string | RichStr;
+  description: string | RichStr;
   /** Beside the header, e.g. Select All. */
   actions?: React.ReactNode;
   /** The search field's text. The field always shows. */
@@ -42,7 +44,7 @@ export interface ModelsCardProps {
   /** False when the search or the filters hide every model. */
   hasMatches: boolean;
   /** Under "No models": how to get some. Defaults to the shared hint. */
-  emptyDescription?: string;
+  emptyDescription?: string | RichStr;
   /** The rows, stacked in a capped scroll area while some model matches. */
   children: React.ReactNode;
   /** Below the rows, shown in every state, e.g. an add-a-model field. */
@@ -194,8 +196,8 @@ export function useModelCapabilityFilter(
 export interface SelectableModelRowProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
-  title: string;
-  description?: string;
+  title: string | RichStr;
+  description?: string | RichStr;
   /** Beside the title, e.g. the default roles the model holds. */
   badge?: BadgeProps[];
   /** On their own line under the title, e.g. capabilities. */
@@ -290,7 +292,7 @@ export function SelectableModelRow({
               icon={() => (
                 <InputCheckbox
                   // Names the checkbox by its model, for assistive tech.
-                  aria-label={title}
+                  aria-label={toPlainString(title)}
                   checked={checked}
                   onCheckedChange={onCheckedChange}
                 />

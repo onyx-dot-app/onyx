@@ -80,7 +80,7 @@ export function CapabilityTags({ badges }: CapabilityTagsProps) {
 
 export interface DefaultCapabilitiesProps {
   /** The lead-in, e.g. "Contains default models for:". */
-  label: string;
+  label: string | RichStr;
   capabilities: Capability[];
 }
 
