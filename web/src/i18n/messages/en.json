@@ -9247,10 +9247,6 @@
           "loadingPlaceholder": "Loading voices...",
           "placeholder": "Select a voice or enter voice ID"
         },
-        "models": {
-          "label": "Models",
-          "description": "Choose the model this provider uses for each direction."
-        },
         "name": {
           "taken": "A voice provider with this name already exists."
         },

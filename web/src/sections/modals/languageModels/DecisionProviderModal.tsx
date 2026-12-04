@@ -5,8 +5,8 @@ import { Form, Formik, useFormikContext } from "formik";
 import { useTranslations } from "next-intl";
 import * as Yup from "yup";
 import { markdown } from "@opal/utils";
-import { Button, Card, InputCheckbox, Modal, Text } from "@opal/components";
-import { InputDivider, InputHorizontal, Section, toast } from "@opal/layouts";
+import { Button, Modal, Text, type BadgeProps } from "@opal/components";
+import { InputDivider, Section, toast } from "@opal/layouts";
 import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
 import {
   fetchOpenRouterModels,
@@ -14,6 +14,11 @@ import {
   fetchVercelAIGatewayModels,
 } from "@/lib/languageModels/svc";
 import { getProvider } from "@/lib/languageModels/utils";
+import { useCapabilityBadge } from "@/lib/languageModels/capabilities";
+import {
+  ModelsCard,
+  SelectableModelRow,
+} from "@/lib/languageModels/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import type {
@@ -81,6 +86,22 @@ function DecisionProviderFields({
 }) {
   const t = useTranslations("admin.languageModels.modals");
   const tDecision = useTranslations("admin.decisionModels");
+  const chatBadge = useCapabilityBadge("chat");
+  const decisionBadge = useCapabilityBadge("decision");
+  // The same tags the LLM model rows show.
+  function capabilityTags(model: ModelConfiguration): BadgeProps[] {
+    return [
+      ...(model.supports_chat !== false ? [chatBadge] : []),
+      {
+        ...decisionBadge,
+        tooltip: t(
+          model.supports_chat === false
+            ? "models.row.decisionTag.decisionOnly"
+            : "models.row.decisionTag.chatAndDecision"
+        ),
+      },
+    ];
+  }
   const { values, setFieldValue, isSubmitting, dirty, isValid } =
     useFormikContext<DecisionProviderValues>();
   const { companyName, productName, icon } = getProvider(providerName);
@@ -139,60 +160,56 @@ function DecisionProviderFields({
             <InputDivider />
             <DisplayNameField />
             <InputDivider />
-            <Card color="background-tint-00" border="none" padding={2}>
-              <Section gap={2} alignItems="stretch">
-                <InputHorizontal
-                  title={t("models.field.title")}
-                  description={t("models.field.description")}
-                >
-                  <Section flexDirection="row" gap={0} width="fit">
-                    <Button
-                      prominence="tertiary"
-                      disabled={!models.length || isSubmitting}
-                      onClick={() =>
-                        setFieldValue(
-                          "selected_model_names",
-                          allSelected ? [] : models.map((model) => model.name)
-                        )
-                      }
-                    >
-                      {t(
-                        allSelected
-                          ? "models.deselectAllButton.label"
-                          : "models.selectAllButton.label"
-                      )}
-                    </Button>
-                    {(providerName === "typesafe" ||
-                      providerName === "openrouter" ||
-                      providerName === "vercel_ai_gateway") &&
-                      (values.api_key || existingLlmProvider) && (
-                        <RefetchButton onRefetch={refreshModels} />
-                      )}
-                  </Section>
-                </InputHorizontal>
-                {models.some((model) => model.supports_chat !== false) && (
+            <ModelsCard
+              title={t("models.field.title")}
+              description={t("models.field.description")}
+              actions={
+                <Section flexDirection="row" gap={0} width="fit">
                   <Button
-                    href={ADMIN_ROUTES.LLM_MODELS.path}
                     prominence="tertiary"
+                    disabled={!models.length || isSubmitting}
+                    onClick={() =>
+                      setFieldValue(
+                        "selected_model_names",
+                        allSelected ? [] : models.map((model) => model.name)
+                      )
+                    }
                   >
-                    {tDecision("sharedModelSettings")}
+                    {t(
+                      allSelected
+                        ? "models.deselectAllButton.label"
+                        : "models.selectAllButton.label"
+                    )}
                   </Button>
-                )}
-                {models.length === 0 && (
-                  <Text font="secondary-body" color="text-03">
-                    {t("models.empty.title")}
-                  </Text>
-                )}
-                {models.map((model) => (
-                  <InputHorizontal
-                    key={model.name}
-                    title={model.effectiveDisplayName || model.name}
-                    withLabel
-                  >
-                    <InputCheckbox
-                      aria-label={model.effectiveDisplayName || model.name}
+                  {(providerName === "typesafe" ||
+                    providerName === "openrouter" ||
+                    providerName === "vercel_ai_gateway") &&
+                    (values.api_key || existingLlmProvider) && (
+                      <RefetchButton onRefetch={refreshModels} />
+                    )}
+                </Section>
+              }
+            >
+              {models.some((model) => model.supports_chat !== false) && (
+                <Button
+                  href={ADMIN_ROUTES.LLM_MODELS.path}
+                  prominence="tertiary"
+                >
+                  {tDecision("sharedModelSettings")}
+                </Button>
+              )}
+              {models.length === 0 && (
+                <Text font="secondary-body" color="text-03">
+                  {t("models.empty.title")}
+                </Text>
+              )}
+              <Section gap={1} alignItems="stretch" height="auto">
+                {models.map((model) => {
+                  const title = model.effectiveDisplayName || model.name;
+                  return (
+                    <SelectableModelRow
+                      key={model.name}
                       checked={selectedNames.has(model.name)}
-                      disabled={isSubmitting}
                       onCheckedChange={(checked) =>
                         setFieldValue(
                           "selected_model_names",
@@ -203,11 +220,18 @@ function DecisionProviderFields({
                               )
                         )
                       }
+                      title={title}
+                      description={
+                        title === model.name ? undefined : model.name
+                      }
+                      tags={capabilityTags(model)}
+                      hoverGroup="decision-model-row"
+                      modelName={model.name}
                     />
-                  </InputHorizontal>
-                ))}
+                  );
+                })}
               </Section>
-            </Card>
+            </ModelsCard>
           </Modal.Body>
           <Modal.Footer>
             <Button prominence="secondary" onClick={onClose}>
