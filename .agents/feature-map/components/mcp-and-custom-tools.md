@@ -55,8 +55,10 @@
   integration must be one that a chat of the agent uses for the user
   (`agent_integration_ids_for_user`), enabled, and an MCP server. They call
   with the user's own credential (`resolve_call_credentials`) through the
-  SSRF guard. As in a tool call, a 401 or a refused OAuth token sets Needs
-  reconnect on the connection (`mark_credential_rejected`). A template URI is expanded on the server (RFC 6570); query
+  SSRF guard. As in a tool call, a 401 or a refused OAuth token on a read,
+  prompt or completion sets Needs reconnect on the connection
+  (`integrations/mcp_context.py:call_mcp_server_for_user`); the GET listing
+  writes nothing. A template URI is expanded on the server (RFC 6570); query
   variables are optional, and an empty path variable is refused because the
   shorter URI could name another resource. A URI need not be listed, so a tool's resource link
   can be read. A list method that the server does not have counts as empty.

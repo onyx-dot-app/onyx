@@ -846,6 +846,13 @@ def test_a_refused_sign_in_needs_a_reconnect(
             ConnectionSecret(fields={"api_key": "revoked"}),
         )
 
+        # The listing is a GET, which writes nothing.
+        with pytest.raises(OnyxError) as error:
+            api.get_mcp_context(integration.id, DEFAULT_PERSONA_ID, user)
+        assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+        db_session.refresh(connection)
+        assert connection.status is IntegrationConnectionStatus.CONNECTED
+
         with pytest.raises(OnyxError) as error:
             _read(user, integration, uri="docs://guide")
 
