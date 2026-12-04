@@ -46,7 +46,9 @@
   files that the web uploads through the normal upload path, so the model
   reads it as user content, not as instructions. A prompt's text goes into
   the composer, with role labels when it has assistant messages; its
-  embedded content is attached. Pasting a URI into the server view's search
+  embedded content is attached, together with its linked resources. A result
+  that returns after the user moved to another chat is dropped with a
+  message. Pasting a URI into the server view's search
   reads a resource that the server does not list. The member routes
   `GET /integrations/{id}/mcp-context` and `POST .../mcp-context/{read,prompt,complete}`
   (`integrations/mcp_context.py`) check access the way a tool call does: the
