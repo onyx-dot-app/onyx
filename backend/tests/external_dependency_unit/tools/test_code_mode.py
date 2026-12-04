@@ -379,12 +379,13 @@ def test_saved_mcp_calls_replay_the_tool_display_name(
     parts = send(chat_session.id, user, llm, "Greet alpha.", code_mode=False)
 
     assert final_answer(parts) == "Done."
-    assert _tool_labels(parts) == [(tool_name, "hello")]
+    # FastMCP 4 gives the tool the title "Hello"; the label is that display name.
+    assert _tool_labels(parts) == [(tool_name, "Hello")]
     chat_detail = get_chat_session(
         session_id=chat_session.id, user=user, db_session=db_session
     )
     assert len(chat_detail.packets) == 1
-    assert _tool_labels(chat_detail.packets[0]) == [(tool_name, "hello")]
+    assert _tool_labels(chat_detail.packets[0]) == [(tool_name, "Hello")]
 
 
 @pytest.mark.parametrize("temporary", [False, True])
