@@ -762,12 +762,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       // so the user can see and refine their search query.
       // Incognito always routes to chat: the search path runs its own
       // persistence and none of the incognito safeguards. Search cannot use
-      // mentions, so a message with mentions routes to chat too.
+      // mentions, so a message with mentions routes to chat too. A prefilled
+      // link (such as Edit Memory) asks the assistant, even when a saved
+      // search preference loaded after the link set chat mode.
       await submitQuery(composed.message, () => onChat(composed), {
-        chatOnly: incognitoEnabledRef.current || composed.mentions.length > 0,
+        chatOnly:
+          incognitoEnabledRef.current ||
+          composed.mentions.length > 0 ||
+          !!hasPrefilledPrompt,
       });
     },
     [
+      hasPrefilledPrompt,
       currentChatSessionId,
       submitQuery,
       onChat,
