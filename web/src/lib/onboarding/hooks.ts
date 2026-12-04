@@ -477,10 +477,14 @@ export function useShowOnboarding({
  * `onExited` to the panel's `Presence`.
  */
 export function useOnboardingLayout(visible: boolean, isReady: boolean) {
-  const [laidOut, setLaidOut] = useState(visible);
-  if (visible && !laidOut) setLaidOut(true);
-  // The page loader unmounts the panel with no exit, so `onExited` never comes.
-  if (!isReady && !visible && laidOut) setLaidOut(false);
+  const [laidOut, setLaidOut] = useState(visible && isReady);
+  // The page loader unmounts the panel with no exit, so `onExited` never
+  // comes: the layout clears while the loader shows, visible or not.
+  if (!isReady) {
+    if (laidOut) setLaidOut(false);
+  } else if (visible && !laidOut) {
+    setLaidOut(true);
+  }
   const onExited = useCallback(() => setLaidOut(false), []);
   return { laidOut, onExited };
 }
