@@ -300,6 +300,24 @@ export function useAgentIntegrationPreferences(enabled: boolean) {
 
 /** The resources, templates and prompts of an MCP server, read with the
  * user's credentials. Pass `null` to skip the request. */
+/** What an MCP server offers, for its integration page: read with the
+ * credential that a manager's action refresh uses, or that the member's chat
+ * uses. Pass `null` to skip the request. */
+export function useMcpCapabilities(
+  integrationId: number | null,
+  scope: "admin" | "member"
+) {
+  return useSWR<McpContext, Error>(
+    integrationId === null
+      ? null
+      : scope === "admin"
+        ? SWR_KEYS.adminIntegrationMcpCapabilities(integrationId)
+        : SWR_KEYS.integrationMcpCapabilities(integrationId),
+    errorHandlingFetcher,
+    { onErrorRetry: skipRetryOnAuthError, revalidateOnFocus: false }
+  );
+}
+
 export function useMcpContext(
   integrationId: number | null,
   agentId: number | undefined

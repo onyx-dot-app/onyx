@@ -10378,7 +10378,8 @@
         "tabs": {
           "overview": "Overview",
           "configuration": "Configuration",
-          "actions": "Actions"
+          "actions": "Actions",
+          "capabilities": "Capabilities"
         },
         "overview": {
           "readOnly": "You can see this integration. You cannot change it.",
@@ -10479,7 +10480,8 @@
             "individualDescription": "Each user signs in to this server. Connect your own account on the integration page, then click Refresh.",
             "openIntegration": "Open Integration"
           }
-        }
+        },
+        "capabilitiesConnect": "Open Configuration"
       },
       "installation": {
         "select": "Install setting of {name}",
@@ -13023,6 +13025,9 @@
           "notAnswered": "Did not answer {server}",
           "value": "{field}: {value}"
         }
+      },
+      "integrationLink": {
+        "label": "Open {name}"
       }
     },
     "modals": {
@@ -17020,6 +17025,35 @@
         "tooltip": "Each member connects their own account"
       },
       "none": "No sign-in needed"
+    },
+    "capabilities": {
+      "summary": {
+        "label": "Capabilities",
+        "tools": "{count, plural, one {# tool} other {# tools}}",
+        "resources": "{count, plural, one {# resource} other {# resources}}",
+        "templates": "{count, plural, one {# resource template} other {# resource templates}}",
+        "prompts": "{count, plural, one {# prompt} other {# prompts}}",
+        "protocol": "MCP {version}"
+      },
+      "states": {
+        "connect": {
+          "title": "Connect {server} to see what it offers"
+        },
+        "error": {
+          "title": "Could not load what {server} offers",
+          "retry": "Try Again"
+        },
+        "empty": "{server} has no resources or prompts."
+      },
+      "useInChat": "In a chat, click the paperclip, then Add from {server}, to attach a resource or use a prompt.",
+      "groups": {
+        "resources": "Resources",
+        "templates": "Resource Templates",
+        "prompts": "Prompts"
+      },
+      "groupTitle": "{title} ({count})",
+      "showAll": "Show All {count}",
+      "showFewer": "Show Fewer"
     }
   },
   "customize": {
@@ -17228,7 +17262,8 @@
       "usedBy": {
         "title": "Used by {count, plural, one {# plugin} other {# plugins}}",
         "open": "Open {name}"
-      }
+      },
+      "capabilities": "Capabilities"
     },
     "pluginPage": {
       "tabs": {

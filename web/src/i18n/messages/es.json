@@ -10378,7 +10378,8 @@
         "tabs": {
           "overview": "Resumen",
           "configuration": "Configuración",
-          "actions": "Acciones"
+          "actions": "Acciones",
+          "capabilities": "Capacidades"
         },
         "overview": {
           "readOnly": "Puedes ver esta integración, pero no puedes cambiarla.",
@@ -10479,7 +10480,8 @@
             "individualDescription": "Cada usuario inicia sesión en este servidor. Conecta tu propia cuenta en la página de la integración y luego haz clic en Actualizar.",
             "openIntegration": "Abrir Integración"
           }
-        }
+        },
+        "capabilitiesConnect": "Abrir configuración"
       },
       "installation": {
         "select": "Configuración de instalación de {name}",
@@ -13023,6 +13025,9 @@
           "notAnswered": "No respondió a {server}",
           "value": "{field}: {value}"
         }
+      },
+      "integrationLink": {
+        "label": "Abrir {name}"
       }
     },
     "modals": {
@@ -17020,6 +17025,35 @@
         "tooltip": "Cada miembro conecta su propia cuenta"
       },
       "none": "No requiere inicio de sesión"
+    },
+    "capabilities": {
+      "summary": {
+        "label": "Capacidades",
+        "tools": "{count, plural, one {# herramienta} other {# herramientas}}",
+        "resources": "{count, plural, one {# recurso} other {# recursos}}",
+        "templates": "{count, plural, one {# plantilla de recurso} other {# plantillas de recurso}}",
+        "prompts": "{count, plural, one {# prompt} other {# prompts}}",
+        "protocol": "MCP {version}"
+      },
+      "states": {
+        "connect": {
+          "title": "Conecta {server} para ver lo que ofrece"
+        },
+        "error": {
+          "title": "No se pudo cargar lo que ofrece {server}",
+          "retry": "Reintentar"
+        },
+        "empty": "{server} no tiene recursos ni prompts."
+      },
+      "useInChat": "En un chat, haz clic en el clip y luego en Añadir desde {server} para adjuntar un recurso o usar un prompt.",
+      "groups": {
+        "resources": "Recursos",
+        "templates": "Plantillas de recursos",
+        "prompts": "Prompts"
+      },
+      "groupTitle": "{title} ({count})",
+      "showAll": "Mostrar los {count}",
+      "showFewer": "Mostrar menos"
     }
   },
   "customize": {
@@ -17228,7 +17262,8 @@
       "usedBy": {
         "title": "Usado por {count, plural, one {# plugin} other {# plugins}}",
         "open": "Abrir {name}"
-      }
+      },
+      "capabilities": "Capacidades"
     },
     "pluginPage": {
       "tabs": {

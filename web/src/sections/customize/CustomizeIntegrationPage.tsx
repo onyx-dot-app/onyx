@@ -7,12 +7,18 @@ import { Section } from "@opal/layouts";
 import { SvgChevronDown, SvgChevronRight, SvgPlug } from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { integrationGroup } from "@/lib/customize/integrations";
-import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import {
+  useMemberActionPolicies,
+  useMemberIntegrations,
+} from "@/lib/integrations/hooks";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import { FactsCard } from "@/sections/customize/CustomizeDetailLayout";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
-import CustomizePanel from "@/sections/customize/CustomizePanel";
+import CustomizePanel, {
+  PanelSection,
+} from "@/sections/customize/CustomizePanel";
+import McpCapabilities from "@/sections/integrations/McpCapabilities";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
   AccessMode,
@@ -73,6 +79,10 @@ function IntegrationPanelBody({ integration }: IntegrationPanelProps) {
       {integration.access.state !== "no_access" && (
         <AlwaysAllowList integrationId={integration.id} />
       )}
+      {integration.shape === "mcp_server" &&
+        MCP_READABLE_STATES.has(integration.access.state) && (
+          <McpPanelSection integration={integration} />
+        )}
       <UsedByPlugins integrationId={integration.id} panel="customize" />
       <Section gap={2} alignItems="stretch" height="auto">
         <Section alignItems="start" height="auto">
@@ -104,6 +114,26 @@ function IntegrationPanelBody({ integration }: IntegrationPanelProps) {
         </Fold>
       </Section>
     </>
+  );
+}
+
+// The states in which the user's own connection reads the server.
+const MCP_READABLE_STATES: ReadonlySet<MemberIntegration["access"]["state"]> =
+  new Set(["turn_on", "sign_in", "on"]);
+
+function McpPanelSection({ integration }: IntegrationPanelProps) {
+  const t = useTranslations("customize.integrationPage");
+  // The always-allow list loads the same actions.
+  const { data } = useMemberActionPolicies(integration.id);
+  return (
+    <PanelSection title={t("capabilities")}>
+      <McpCapabilities
+        integrationId={integration.id}
+        serverName={integration.name}
+        scope="member"
+        toolCount={data?.actions.length ?? null}
+      />
+    </PanelSection>
   );
 }
 

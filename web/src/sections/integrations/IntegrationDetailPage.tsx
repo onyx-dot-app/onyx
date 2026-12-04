@@ -7,7 +7,10 @@ import { SvgPlug, SvgShare } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { isNotFoundError } from "@/lib/fetcher";
-import { useAdminIntegration } from "@/lib/integrations/hooks";
+import {
+  useAdminIntegration,
+  useAdminIntegrationActions,
+} from "@/lib/integrations/hooks";
 import {
   integrationDetailHref,
   parseIntegrationTab,
@@ -22,6 +25,7 @@ import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewT
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
+import McpCapabilities from "@/sections/integrations/McpCapabilities";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import ShareIntegrationModal from "@/sections/plugins/ShareIntegrationModal";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -43,6 +47,9 @@ export default function IntegrationDetailPage({
   const menuCopy = useTranslations("integrations.menu");
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const [sharing, setSharing] = useState(false);
+  const isMcp = data?.config.shape === "mcp_server";
+  // The Actions tab loads the same list.
+  const { data: actions } = useAdminIntegrationActions(integrationId);
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -84,6 +91,30 @@ export default function IntegrationDetailPage({
             />
           ),
         },
+        ...(isMcp
+          ? [
+              {
+                value: "capabilities" as const,
+                label: t("tabs.capabilities"),
+                content: (
+                  <McpCapabilities
+                    integrationId={data.id}
+                    serverName={data.name}
+                    scope="admin"
+                    toolCount={actions?.actions.length ?? null}
+                    connectAction={
+                      <Button
+                        prominence="secondary"
+                        onClick={() => selectTab("configuration")}
+                      >
+                        {t("capabilitiesConnect")}
+                      </Button>
+                    }
+                  />
+                ),
+              },
+            ]
+          : []),
       ]
     : null;
 

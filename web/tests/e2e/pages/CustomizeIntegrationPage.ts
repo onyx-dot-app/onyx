@@ -34,6 +34,13 @@ export class CustomizeIntegrationPage {
     ).toBeVisible();
   }
 
+  /** The panel's "Capabilities" section: what an MCP server offers. */
+  capabilities(): Locator {
+    return this.page
+      .locator("[data-main-container]")
+      .getByRole("region", { name: "Capabilities", exact: true });
+  }
+
   /** Install also signs in: it opens the sign-in when one is needed. */
   installButton(integration: string): Locator {
     return this.page.getByRole("button", {

@@ -29,6 +29,7 @@ import { Section } from "@opal/layouts";
 import { downloadFile } from "@/lib/download";
 import { openExternalLink } from "@/lib/search/utils";
 import { SvgDownload, SvgExternalLink } from "@opal/icons";
+import IntegrationLink from "@/lib/timeline/chat/message/messageComponents/IntegrationLink";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { codeSpan, escapeMarkdown, markdown } from "@opal/utils";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
@@ -500,6 +501,23 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     ]
   );
 
+  // An MCP call links to its integration's page, where the user sees what
+  // the server offers and manages its connection.
+  const linked =
+    content && fromMcp && integration && integrationName !== null ? (
+      <Section alignItems="stretch" gap={1} height="fit">
+        {content}
+        <Section alignItems="start" height="fit">
+          <IntegrationLink
+            integrationId={integration.id}
+            name={integrationName}
+          />
+        </Section>
+      </Section>
+    ) : (
+      content
+    );
+
   // The call waited for the user to connect: its title says how that ended,
   // and it has no body, since the result only tells the model to go on.
   if (connectStatus !== null) {
@@ -523,7 +541,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
         doneStatus,
         supportsCollapsible: false,
         surfaceBackground: "error" as const,
-        content,
+        content: linked,
       },
     ]);
   }
@@ -536,7 +554,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
         status,
         doneStatus,
         supportsCollapsible: true,
-        content,
+        content: linked,
       },
     ]);
   }

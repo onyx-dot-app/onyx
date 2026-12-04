@@ -10378,7 +10378,8 @@
         "tabs": {
           "overview": "Übersicht",
           "configuration": "Konfiguration",
-          "actions": "Aktionen"
+          "actions": "Aktionen",
+          "capabilities": "Funktionen"
         },
         "overview": {
           "readOnly": "Sie können diese Integration sehen, aber nicht ändern.",
@@ -10479,7 +10480,8 @@
             "individualDescription": "Jeder Benutzer meldet sich bei diesem Server an. Verbinden Sie Ihr eigenes Konto auf der Integrationsseite und klicken Sie dann auf Aktualisieren.",
             "openIntegration": "Integration Öffnen"
           }
-        }
+        },
+        "capabilitiesConnect": "Konfiguration öffnen"
       },
       "installation": {
         "select": "Installationseinstellung von {name}",
@@ -13023,6 +13025,9 @@
           "notAnswered": "{server} nicht geantwortet",
           "value": "{field}: {value}"
         }
+      },
+      "integrationLink": {
+        "label": "{name} öffnen"
       }
     },
     "modals": {
@@ -17020,6 +17025,35 @@
         "tooltip": "Jedes Mitglied verbindet sein eigenes Konto"
       },
       "none": "Keine Anmeldung nötig"
+    },
+    "capabilities": {
+      "summary": {
+        "label": "Funktionen",
+        "tools": "{count, plural, one {# Tool} other {# Tools}}",
+        "resources": "{count, plural, one {# Ressource} other {# Ressourcen}}",
+        "templates": "{count, plural, one {# Ressourcenvorlage} other {# Ressourcenvorlagen}}",
+        "prompts": "{count, plural, one {# Prompt} other {# Prompts}}",
+        "protocol": "MCP {version}"
+      },
+      "states": {
+        "connect": {
+          "title": "Verbinden Sie {server}, um zu sehen, was es bietet"
+        },
+        "error": {
+          "title": "Das Angebot von {server} konnte nicht geladen werden",
+          "retry": "Erneut versuchen"
+        },
+        "empty": "{server} hat keine Ressourcen oder Prompts."
+      },
+      "useInChat": "Klicken Sie in einem Chat auf die Büroklammer und dann auf Aus {server} hinzufügen, um eine Ressource anzuhängen oder einen Prompt zu verwenden.",
+      "groups": {
+        "resources": "Ressourcen",
+        "templates": "Ressourcenvorlagen",
+        "prompts": "Prompts"
+      },
+      "groupTitle": "{title} ({count})",
+      "showAll": "Alle {count} anzeigen",
+      "showFewer": "Weniger anzeigen"
     }
   },
   "customize": {
@@ -17228,7 +17262,8 @@
       "usedBy": {
         "title": "Verwendet von {count, plural, one {# Plugin} other {# Plugins}}",
         "open": "{name} öffnen"
-      }
+      },
+      "capabilities": "Funktionen"
     },
     "pluginPage": {
       "tabs": {

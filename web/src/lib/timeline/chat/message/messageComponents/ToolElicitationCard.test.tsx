@@ -343,3 +343,11 @@ test("a link accept that failed can be sent again", async () => {
   await waitFor(() => expect(followChatStream).toHaveBeenCalled());
   expect(fetchSpy).toHaveBeenCalledTimes(2);
 });
+
+test("the card names the server and links to its integration page", () => {
+  renderCard([linkQuestion("pay", "https://billing.example.com/pay")]);
+  expect(screen.getByRole("link", { name: "Open Billing" })).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/1"
+  );
+});

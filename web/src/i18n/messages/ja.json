@@ -10378,7 +10378,8 @@
         "tabs": {
           "overview": "概要",
           "configuration": "設定",
-          "actions": "アクション"
+          "actions": "アクション",
+          "capabilities": "機能"
         },
         "overview": {
           "readOnly": "この連携は表示できますが、変更はできません。",
@@ -10479,7 +10480,8 @@
             "individualDescription": "各ユーザーがこのサーバーにサインインします。統合のページで自分のアカウントを接続してから、[更新]をクリックしてください。",
             "openIntegration": "統合を開く"
           }
-        }
+        },
+        "capabilitiesConnect": "構成を開く"
       },
       "installation": {
         "select": "{name} のインストール設定",
@@ -13023,6 +13025,9 @@
           "notAnswered": "{server} に回答しませんでした",
           "value": "{field}: {value}"
         }
+      },
+      "integrationLink": {
+        "label": "{name} を開く"
       }
     },
     "modals": {
@@ -17020,6 +17025,35 @@
         "tooltip": "各メンバーが自分のアカウントを接続します"
       },
       "none": "サインイン不要"
+    },
+    "capabilities": {
+      "summary": {
+        "label": "機能",
+        "tools": "{count, plural, other {ツール #件}}",
+        "resources": "{count, plural, other {リソース #件}}",
+        "templates": "{count, plural, other {リソーステンプレート #件}}",
+        "prompts": "{count, plural, other {プロンプト #件}}",
+        "protocol": "MCP {version}"
+      },
+      "states": {
+        "connect": {
+          "title": "{server} に接続すると提供内容を確認できます"
+        },
+        "error": {
+          "title": "{server} の提供内容を読み込めませんでした",
+          "retry": "再試行"
+        },
+        "empty": "{server} にはリソースもプロンプトもありません。"
+      },
+      "useInChat": "チャットでクリップをクリックし、{server} から追加 を選ぶと、リソースを添付したりプロンプトを使ったりできます。",
+      "groups": {
+        "resources": "リソース",
+        "templates": "リソーステンプレート",
+        "prompts": "プロンプト"
+      },
+      "groupTitle": "{title} ({count})",
+      "showAll": "{count}件すべて表示",
+      "showFewer": "表示を減らす"
     }
   },
   "customize": {
@@ -17228,7 +17262,8 @@
       "usedBy": {
         "title": "{count, plural, other {# 個のプラグイン}}で使用中",
         "open": "{name} を開く"
-      }
+      },
+      "capabilities": "機能"
     },
     "pluginPage": {
       "tabs": {

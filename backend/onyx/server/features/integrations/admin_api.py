@@ -19,6 +19,7 @@ from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import (
     IntegrationStatus,
 )
+from onyx.integrations.mcp_context import capabilities_target, list_context
 from onyx.integrations.models import RequestedServer
 from onyx.integrations.plugin_needs import requested_servers
 from onyx.integrations.service import (
@@ -52,6 +53,7 @@ from onyx.server.features.integrations.models import (
     IntegrationGroupSettingsUpdate,
     IntegrationInstallationPolicy,
     IntegrationUpdate,
+    MCPContextView,
     OpenApiConfigView,
     OpenApiEndpointsRequest,
     PresetView,
@@ -233,6 +235,16 @@ def refresh_integration_actions(
     refresh_actions__no_commit(user, integration, db_session)
     db_session.commit()
     return admin_actions(integration, db_session)
+
+
+@router.get("/{integration_id}/mcp-capabilities")
+def get_admin_mcp_capabilities(
+    integration_id: int,
+    user: User = Depends(_manager),
+) -> MCPContextView:
+    """What the MCP server offers, read with the credential of the action
+    refresh: the organization connection, or the manager's own."""
+    return list_context(capabilities_target(user, integration_id, manage=True))
 
 
 @router.put("/{integration_id}/server-urls")

@@ -480,6 +480,8 @@ class MCPContextView(BaseModel):
     prompts: list[MCPPromptView]
     # Whether the server suggests argument values.
     completions: bool
+    # The protocol version that the session agreed on.
+    protocol_version: str | None
 
 
 class MCPContextRequest(BaseModel):

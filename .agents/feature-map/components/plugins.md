@@ -57,6 +57,9 @@ Group or user restriction needs EE.
   `web/src/app/admin/integrations/layout.tsx` keeps that page mounted. Only a
   global action manager sees "For the organization" (under Advanced); everyone
   else adds "For me".
+  An MCP integration also has a Capabilities tab (`?tab=capabilities`,
+  `sections/integrations/McpCapabilities.tsx`), and the member panel has the
+  same list under Capabilities for the states turn_on, sign_in and on.
   The install setting select (`sections/integrations/IntegrationInstallSetting.tsx`,
   in the list) is the company setting; a global action
   manager changes it through `PUT /admin/integrations/{id}/installation-policy`.

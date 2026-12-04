@@ -21,13 +21,14 @@ from mcp.types import (
     TextContent,
     TextResourceContents,
 )
+from sqlalchemy.orm import Session
 from uritemplate import URITemplate
 from uritemplate.variable import Operator, VariableValueDict
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IntegrationAuthMode, MCPTransport
 from onyx.db.integration import get_integration_by_id, get_mcp_server_for_integration
-from onyx.db.models import User
+from onyx.db.models import Integration, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.serving import ensure_filename_extension
@@ -39,6 +40,7 @@ from onyx.integrations.call_credentials import (
 )
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.models import MCPContextTarget
+from onyx.integrations.service import get_manageable_integration, get_member_integration
 from onyx.server.features.integrations.models import (
     MCPCompletionRequest,
     MCPCompletionView,
@@ -85,44 +87,68 @@ def mcp_context_target(
     agent. NOT_FOUND otherwise, so the answer does not tell a user without
     access that the integration exists. The session ends before the caller
     waits on the server."""
-    not_found = OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
     with get_session_with_current_tenant() as db_session:
         if integration_id not in agent_integration_ids_for_user(
             user, persona_id, db_session
         ):
-            raise not_found
-        integration = get_integration_by_id(integration_id, db_session)
-        server = get_mcp_server_for_integration(integration_id, db_session)
-        if (
-            integration is None
-            or server is None
-            or not integration.enabled
-            or (
-                user.is_anonymous
-                and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
-            )
-        ):
-            raise not_found
-        credentials = resolve_call_credentials(integration, user, db_session)
-        if isinstance(credentials, ConnectionProblem):
-            raise OnyxError(
-                OnyxErrorCode.CREDENTIAL_INVALID,
-                f"{integration.name} is not connected: {credentials.reason}",
-            )
-        transport = server.transport or MCPTransport.STREAMABLE_HTTP
-        oauth_server = mcp_oauth_server(integration, credentials, transport, db_session)
-        return MCPContextTarget(
-            integration_id=integration.id,
-            integration_name=integration.name,
-            server_url=server.server_url,
-            transport=transport,
-            credentials=credentials,
-            oauth=(
-                mcp_oauth_provider(oauth_server, credentials)
-                if oauth_server is not None
-                else None
-            ),
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
+        return _target(
+            get_integration_by_id(integration_id, db_session), user, db_session
         )
+
+
+def capabilities_target(
+    user: User, integration_id: int, *, manage: bool
+) -> MCPContextTarget:
+    """The server, for the integration's page: a manager reads it with the
+    credential that the action refresh uses, and a member with the one that
+    a chat uses. The checks of `get_manageable_integration` and
+    `get_member_integration` apply."""
+    with get_session_with_current_tenant() as db_session:
+        integration = (
+            get_manageable_integration(user, integration_id, db_session)
+            if manage
+            else get_member_integration(user, integration_id, db_session)
+        )
+        return _target(integration, user, db_session)
+
+
+def _target(
+    integration: Integration | None, user: User, db_session: Session
+) -> MCPContextTarget:
+    not_found = OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
+    if integration is None:
+        raise not_found
+    server = get_mcp_server_for_integration(integration.id, db_session)
+    if (
+        server is None
+        or not integration.enabled
+        or (
+            user.is_anonymous
+            and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+        )
+    ):
+        raise not_found
+    credentials = resolve_call_credentials(integration, user, db_session)
+    if isinstance(credentials, ConnectionProblem):
+        raise OnyxError(
+            OnyxErrorCode.CREDENTIAL_INVALID,
+            f"{integration.name} is not connected: {credentials.reason}",
+        )
+    transport = server.transport or MCPTransport.STREAMABLE_HTTP
+    oauth_server = mcp_oauth_server(integration, credentials, transport, db_session)
+    return MCPContextTarget(
+        integration_id=integration.id,
+        integration_name=integration.name,
+        server_url=server.server_url,
+        transport=transport,
+        credentials=credentials,
+        oauth=(
+            mcp_oauth_provider(oauth_server, credentials)
+            if oauth_server is not None
+            else None
+        ),
+    )
 
 
 def call_mcp_server[R](
@@ -226,6 +252,7 @@ def list_context(target: MCPContextTarget) -> MCPContextView:
             for prompt in listing.prompts
         ],
         completions=listing.completions,
+        protocol_version=listing.protocol_version,
     )
     # Descriptions and names count too: all of it is the server's content.
     _check_size(1, len(view.model_dump_json().encode()), "listing")

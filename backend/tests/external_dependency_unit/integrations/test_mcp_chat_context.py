@@ -46,7 +46,7 @@ from onyx.db.models import Integration, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionSecret
-from onyx.server.features.integrations import api
+from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
     MCPCompletionRequest,
     MCPPromptRequest,
@@ -634,3 +634,79 @@ def test_a_resource_above_the_size_bound_is_refused(
         with pytest.raises(OnyxError) as error:
             _read(user, integration, uri="notes://readme")
     assert error.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
+
+
+def test_the_integration_page_lists_what_a_server_offers(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+    context_server_url: str,
+    resource_only_server_url: str,
+) -> None:
+    """The page reads the server without an agent: the member with their
+    own access, the manager with the refresh credential."""
+    member = make_test_user("mcp-capabilities-member")
+    admin = make_test_user("mcp-capabilities-admin", is_admin=True)
+    integration = _integration(db_session, integration_ids, context_server_url)
+    resource_only = _integration(db_session, integration_ids, resource_only_server_url)
+
+    for view in (
+        api.get_mcp_capabilities(integration.id, member),
+        admin_api.get_admin_mcp_capabilities(integration.id, admin),
+    ):
+        assert view.integration_name == integration.name
+        assert len(view.resources) == 4
+        assert {t.name for t in view.resource_templates} == {
+            "color",
+            "hidden",
+            "search",
+        }
+        assert {p.name for p in view.prompts} == {"review", "greet"}
+        assert view.completions
+        assert view.protocol_version is not None
+
+    # A server with resources and no tools or prompts.
+    view = api.get_mcp_capabilities(resource_only.id, member)
+    assert [resource.uri for resource in view.resources] == ["docs://guide"]
+    assert (view.resource_templates, view.prompts) == ([], [])
+
+
+def test_the_integration_page_keeps_access_and_credentials(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+    context_server_url: str,
+) -> None:
+    owner = make_test_user("mcp-capabilities-owner")
+    outsider = make_test_user("mcp-capabilities-outsider")
+    private = _integration(
+        db_session,
+        integration_ids,
+        context_server_url,
+        published=False,
+        owner=owner,
+    )
+    per_user = _integration(
+        db_session, integration_ids, context_server_url, per_user_key=True
+    )
+    add_connection(
+        db_session, per_user, owner.id, ConnectionSecret(fields={"api_key": "k"})
+    )
+
+    assert api.get_mcp_capabilities(private.id, owner).prompts
+    # A member without access does not learn that the integration exists.
+    with pytest.raises(OnyxError) as error:
+        api.get_mcp_capabilities(private.id, outsider)
+    assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+    # A member reads with their own key, never another member's.
+    assert api.get_mcp_capabilities(per_user.id, owner).resources
+    with pytest.raises(OnyxError) as error:
+        api.get_mcp_capabilities(per_user.id, outsider)
+    assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    # A member cannot use a manager's route.
+    with pytest.raises(OnyxError) as error:
+        admin_api.get_admin_mcp_capabilities(private.id, outsider)
+    assert error.value.error_code in (
+        OnyxErrorCode.NOT_FOUND,
+        OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+    )

@@ -10378,7 +10378,8 @@
         "tabs": {
           "overview": "Visão geral",
           "configuration": "Configuração",
-          "actions": "Ações"
+          "actions": "Ações",
+          "capabilities": "Recursos do servidor"
         },
         "overview": {
           "readOnly": "Você pode ver esta integração, mas não pode alterá-la.",
@@ -10479,7 +10480,8 @@
             "individualDescription": "Cada usuário entra neste servidor. Conecte sua própria conta na página da integração e clique em Atualizar.",
             "openIntegration": "Abrir Integração"
           }
-        }
+        },
+        "capabilitiesConnect": "Abrir configuração"
       },
       "installation": {
         "select": "Configuração de instalação de {name}",
@@ -13023,6 +13025,9 @@
           "notAnswered": "Não respondeu a {server}",
           "value": "{field}: {value}"
         }
+      },
+      "integrationLink": {
+        "label": "Abrir {name}"
       }
     },
     "modals": {
@@ -17020,6 +17025,35 @@
         "tooltip": "Cada membro conecta a própria conta"
       },
       "none": "Não precisa de login"
+    },
+    "capabilities": {
+      "summary": {
+        "label": "Recursos do servidor",
+        "tools": "{count, plural, one {# ferramenta} other {# ferramentas}}",
+        "resources": "{count, plural, one {# recurso} other {# recursos}}",
+        "templates": "{count, plural, one {# modelo de recurso} other {# modelos de recurso}}",
+        "prompts": "{count, plural, one {# prompt} other {# prompts}}",
+        "protocol": "MCP {version}"
+      },
+      "states": {
+        "connect": {
+          "title": "Conecte {server} para ver o que ele oferece"
+        },
+        "error": {
+          "title": "Não foi possível carregar o que {server} oferece",
+          "retry": "Tentar novamente"
+        },
+        "empty": "{server} não tem recursos nem prompts."
+      },
+      "useInChat": "Em um chat, clique no clipe e depois em Adicionar de {server} para anexar um recurso ou usar um prompt.",
+      "groups": {
+        "resources": "Recursos",
+        "templates": "Modelos de recurso",
+        "prompts": "Prompts"
+      },
+      "groupTitle": "{title} ({count})",
+      "showAll": "Mostrar todos os {count}",
+      "showFewer": "Mostrar menos"
     }
   },
   "customize": {
@@ -17228,7 +17262,8 @@
       "usedBy": {
         "title": "Usado por {count, plural, one {# plugin} other {# plugins}}",
         "open": "Abrir {name}"
-      }
+      },
+      "capabilities": "Recursos do servidor"
     },
     "pluginPage": {
       "tabs": {

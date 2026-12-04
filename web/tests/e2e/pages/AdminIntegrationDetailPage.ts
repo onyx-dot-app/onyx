@@ -2,7 +2,11 @@ import { type Locator, type Page, expect } from "@playwright/test";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 
 export type PolicyLabel = "Allow" | "Ask" | "Blocked";
-export type IntegrationTab = "Overview" | "Configuration" | "Actions";
+export type IntegrationTab =
+  | "Overview"
+  | "Configuration"
+  | "Actions"
+  | "Capabilities";
 
 export interface OAuthSettings {
   authorizationUrl: string;
@@ -12,8 +16,8 @@ export interface OAuthSettings {
   scopes: string;
 }
 
-/** One integration at /admin/integrations/[id]: Overview, Configuration and
- * Actions. */
+/** One integration at /admin/integrations/[id]: Overview, Configuration,
+ * Actions and, for an MCP server, Capabilities. */
 export class AdminIntegrationDetailPage {
   readonly page: Page;
   readonly activePanel: Locator;
