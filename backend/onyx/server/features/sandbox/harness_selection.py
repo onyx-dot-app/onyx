@@ -76,8 +76,9 @@ def choose_backend(
     firecracker_available: Callable[[], bool],
     firecracker_allowed: bool = True,
 ) -> HarnessBackend:
-    """`firecracker_allowed` False (the tenant's mode) replaces a Firecracker
-    choice: placement refuses a new VM for the tenant, so no start owns it."""
+    """`firecracker_allowed` False (the tenant's mode) makes a new choice the
+    container backend. An existing choice stays until it expires: a start
+    that passed the mode check before a switch may still own it."""
     tenant_cache = get_cache_backend(tenant_id=tenant_id)
     if get_container_record(tenant_cache, sandbox_id) is not None:
         return HarnessBackend.CONTAINER
@@ -92,17 +93,13 @@ def choose_backend(
         if _placed_node_is_up(placement):
             # Only a call that saw the node down writes this mark.
             return _read_choice(tenant_cache, key) or HarnessBackend.FIRECRACKER
-    if not firecracker_allowed:
-        pick = HarnessBackend.CONTAINER
-        tenant_cache.set(key, pick.value, ex=CHOICE_SECONDS)
-    else:
-        pick = (
-            HarnessBackend.FIRECRACKER
-            if firecracker_available()
-            else HarnessBackend.CONTAINER
-        )
-        if not tenant_cache.set_if_absent(key, pick.value, ex=CHOICE_SECONDS):
-            pick = _read_choice(tenant_cache, key) or pick
+    pick = (
+        HarnessBackend.FIRECRACKER
+        if firecracker_allowed and firecracker_available()
+        else HarnessBackend.CONTAINER
+    )
+    if not tenant_cache.set_if_absent(key, pick.value, ex=CHOICE_SECONDS):
+        pick = _read_choice(tenant_cache, key) or pick
     if placement is not None and pick is HarnessBackend.CONTAINER:
         # First the choice under the sandbox's plain key, which calls read
         # once the placement is gone; it replaces an older start's choice.

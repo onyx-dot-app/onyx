@@ -229,8 +229,9 @@ def test_a_container_tenant_starts_on_the_container_backend(
         assert selector.backend_for(on_ref) is firecracker
         set_variant("container")
         assert selector.backend_for(container_ref) is container
-        # A Firecracker choice from before the switch, with no VM placed yet.
-        assert selector.backend_for(on_ref) is container
+        # A Firecracker choice from before the switch stays: a start that
+        # passed the mode check may still own it. Placement refuses a new VM.
+        assert selector.backend_for(on_ref) is firecracker
     finally:
         for ref in (on_ref, container_ref):
             tenant_cache.delete_prefix(

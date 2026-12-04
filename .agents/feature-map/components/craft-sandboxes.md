@@ -396,7 +396,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `availability.sandbox_tools_available` and `browser_tools_available` say
   no for the tenant. Variant `container`: no new Firecracker VM, and
   `SelectingHarnessSandbox.backend_for` starts new sandboxes on the
-  container backend (it replaces a Firecracker choice mark); without a
+  container backend (a Firecracker choice mark from before the switch
+  stays until it expires); without a
   container backend the tools are off. Running sandboxes are not stopped,
   and resumed parked runs keep their tools. No variant, no PostHog or a
   failed read: on.
