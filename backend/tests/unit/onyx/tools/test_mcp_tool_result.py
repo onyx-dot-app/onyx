@@ -577,7 +577,7 @@ def test_a_property_named_like_a_keyword_is_still_checked(name: str) -> None:
     """A property name is not a keyword: the schema is checked. (A property
     named ``patternProperties`` skips the check, a rare false positive of
     the whole-document regex scan.)"""
-    result = MCPCallResult(content=[], structuredContent={name: "seven"})
+    result = MCPCallResult(content=[], structured_content={name: "seven"})
     schema: dict[str, JsonValue] = {
         "type": "object",
         "properties": {name: {"type": "integer"}},
@@ -593,7 +593,7 @@ def test_a_regex_behind_a_local_ref_is_not_run() -> None:
     """A regex at a place that is not a keyword position still counts: a
     local $ref can reach it."""
     evil = "a" * 40 + "!"
-    result = MCPCallResult(content=[], structuredContent=evil)
+    result = MCPCallResult(content=[], structured_content=evil)
     schema: dict[str, JsonValue] = {
         "custom": {"pattern": "^(a+)+$"},
         "$ref": "#/custom",
