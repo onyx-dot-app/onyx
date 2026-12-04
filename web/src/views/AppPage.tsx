@@ -675,7 +675,12 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       finishOnboarding,
     ]
   );
-  const { submit: submitQuery, state, setAppMode } = useQueryController();
+  const {
+    submit: submitQuery,
+    state,
+    setAppMode,
+    reset: resetQuery,
+  } = useQueryController();
 
   const defaultAppMode =
     (user?.preferences?.default_app_mode?.toLowerCase() as "chat" | "search") ??
@@ -692,11 +697,22 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
   // A link that fills the composer with a request (such as Edit Memory)
-  // asks the assistant, so it opens in chat mode.
+  // asks the assistant, so it opens in chat mode, also over search results.
   const hasPrefilledPrompt = searchParams?.has(SEARCH_PARAM_NAMES.USER_PROMPT);
   useEffect(() => {
-    if (isNewSession) setAppMode(hasPrefilledPrompt ? "chat" : defaultAppMode);
-  }, [isNewSession, defaultAppMode, hasPrefilledPrompt, setAppMode]);
+    if (!isNewSession) return;
+    if (hasPrefilledPrompt) resetQuery("chat");
+    // Incognito keeps chat mode (see below); read through the ref, so turning
+    // it off does not reset the mode.
+    else setAppMode(incognitoEnabledRef.current ? "chat" : defaultAppMode);
+  }, [
+    isNewSession,
+    defaultAppMode,
+    hasPrefilledPrompt,
+    setAppMode,
+    resetQuery,
+    incognitoEnabledRef,
+  ]);
 
   // Declared after the default-mode reset so incognito wins the same commit:
   // search mode has its own persistence and no incognito safeguards.

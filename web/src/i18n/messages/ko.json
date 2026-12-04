@@ -15366,7 +15366,11 @@
       },
       "modal": {
         "description": "{appName}가 사용자에 대해 기억하는 내용입니다. 변경하려면 채팅에서 {appName}에게 요청하세요.",
-        "updated": "{date}에 업데이트됨"
+        "updated": "{date}에 업데이트됨",
+        "missing": {
+          "description": "이후 변경으로 삭제되었습니다. 기록에서 각 변경을 보고 실행 취소할 수 있습니다.",
+          "title": "{path}이(가) 더 이상 없습니다"
+        }
       },
       "referenceStoredMemories": {
         "description": "{appName}가 채팅에서 저장된 메모리를 참조하도록 합니다.",

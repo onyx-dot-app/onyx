@@ -15366,7 +15366,11 @@
       },
       "modal": {
         "description": "Ce dont {appName} se souvient à votre sujet. Pour le modifier, demandez-le à {appName} dans un chat.",
-        "updated": "Mis à jour le {date}"
+        "updated": "Mis à jour le {date}",
+        "missing": {
+          "description": "Une modification ultérieure l'a supprimé. L'historique affiche chaque modification et peut l'annuler.",
+          "title": "{path} n'existe plus"
+        }
       },
       "referenceStoredMemories": {
         "description": "Autorisez {appName} à faire référence aux souvenirs enregistrés dans les chats.",

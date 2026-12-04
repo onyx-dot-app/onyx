@@ -15366,7 +15366,11 @@
       },
       "modal": {
         "description": "Lo que {appName} recuerda de ti. Para cambiarlo, pídeselo a {appName} en un chat.",
-        "updated": "Actualizado {date}"
+        "updated": "Actualizado {date}",
+        "missing": {
+          "description": "Un cambio posterior lo eliminó. El historial muestra cada cambio y puede deshacerlo.",
+          "title": "{path} ya no existe"
+        }
       },
       "referenceStoredMemories": {
         "description": "Permite que {appName} haga referencia a las memorias guardadas en los chats.",

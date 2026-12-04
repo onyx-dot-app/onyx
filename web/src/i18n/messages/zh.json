@@ -15366,7 +15366,11 @@
       },
       "modal": {
         "description": "{appName} 记住的关于你的内容。如需更改，请在聊天中告诉 {appName}。",
-        "updated": "更新于 {date}"
+        "updated": "更新于 {date}",
+        "missing": {
+          "description": "之后的更改删除了它。历史记录显示每次更改，并可撤销。",
+          "title": "{path} 已不存在"
+        }
       },
       "referenceStoredMemories": {
         "description": "允许 {appName} 在对话中引用已存储的记忆。",

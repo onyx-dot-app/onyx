@@ -15366,7 +15366,11 @@
       },
       "modal": {
         "description": "ما يتذكره {appName} عنك. لتغييره، اطلب من {appName} ذلك في دردشة.",
-        "updated": "آخر تحديث {date}"
+        "updated": "آخر تحديث {date}",
+        "missing": {
+          "description": "حذفه تغيير لاحق. يعرض السجل كل تغيير ويمكنه التراجع عنه.",
+          "title": "{path} لم يعد موجودًا"
+        }
       },
       "referenceStoredMemories": {
         "description": "اسمح لـ {appName} بالرجوع إلى الذكريات المخزنة في المحادثات.",
