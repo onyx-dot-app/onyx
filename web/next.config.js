@@ -342,6 +342,12 @@ const nextConfig = {
         destination: "/admin/ai-providers",
         permanent: true,
       },
+      // AI Models split into AI Providers and Default Models.
+      {
+        source: "/admin/ai-models",
+        destination: "/admin/ai-providers",
+        permanent: true,
+      },
       {
         source: "/admin/language-models",
         destination: "/admin/default-models",

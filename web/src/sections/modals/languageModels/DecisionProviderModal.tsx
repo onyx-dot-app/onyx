@@ -172,7 +172,7 @@ function DecisionProviderFields({
                 </InputHorizontal>
                 {models.some((model) => model.supports_chat !== false) && (
                   <Button
-                    href={ADMIN_ROUTES.AI_PROVIDERS.path}
+                    href={ADMIN_ROUTES.LLM_MODELS.path}
                     prominence="tertiary"
                   >
                     {tDecision("sharedModelSettings")}

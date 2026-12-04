@@ -10,6 +10,7 @@
  */
 
 import type { Locator, Page } from "@playwright/test";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 export class AdminLanguageModelsPage {
   readonly page: Page;
@@ -20,6 +21,14 @@ export class AdminLanguageModelsPage {
     this.costOverridesLoadError = page.getByText(
       "Failed to load cost overrides."
     );
+  }
+
+  async gotoAiProviders(): Promise<void> {
+    await this.page.goto(ADMIN_ROUTES.AI_PROVIDERS.path);
+  }
+
+  async gotoDefaultModels(): Promise<void> {
+    await this.page.goto(ADMIN_ROUTES.LLM_MODELS.path);
   }
 
   /** The configured provider's card. */
