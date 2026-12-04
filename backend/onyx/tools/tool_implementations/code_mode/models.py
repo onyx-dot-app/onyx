@@ -377,6 +377,9 @@ class SandboxResult(BaseModel):
     # repr() of the JSON copy of the final expression, when it is not None. A
     # value that is not JSON data or is too large gives `error` instead.
     result: str | None = None
+    # The JSON copy itself, at most `max_result_bytes` and not cut; only when
+    # the caller asks for it (`execute_program(keep_value=True)`).
+    value: JsonValue | None = None
     error: str | None = None
     duration_seconds: float = 0.0
     # Non-fatal type checker diagnostics, kept for failed executions.
