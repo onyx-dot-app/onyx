@@ -997,7 +997,7 @@ export function ModelSelectionField({
         title={t("models.field.title")}
         description={t("models.field.description")}
         actions={
-          <Section flexDirection="row" gap={0}>
+          <Section flexDirection="row" gap={0} alignItems="start">
             <Button
               disabled={!hasAnyModel}
               prominence="tertiary"
