@@ -116,7 +116,9 @@ def revert_lines(
     old = before.splitlines() if before else []
     new = after.splitlines() if after else []
     result = current.splitlines() if current else []
-    if current is None and after is not None:
+    # A later change deleted the file, or re-created a file this change
+    # deleted.
+    if (current is None) != (after is None):
         raise RevertConflict
     added = Counter(new) - Counter(old)
     removed = Counter(old) - Counter(new)

@@ -152,6 +152,21 @@ def test_undo_refuses_to_revive_a_file_a_later_change_deleted(
     assert memory_content(user.id, "pets.md", db_session) is None
 
 
+def test_undo_refuses_to_revive_a_deleted_file_that_was_created_again(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "pets.md", "- Has a cat", None, db_session)
+    with edit_memory(user.id, FileRevisionSource.CHAT, None) as edit:
+        del edit.files["pets.md"]
+    deletion = list_memory_revisions(user.id, db_session)[0]
+    with edit_memory(user.id, FileRevisionSource.CHAT, None) as edit:
+        edit.files["pets.md"] = "- Has a dog"
+
+    with pytest.raises(MemoryUndoError):
+        undo_memory_revision(user.id, deletion.id)
+    assert memory_content(user.id, "pets.md", db_session) == "- Has a dog"
+
+
 def test_undo_refuses_to_go_over_the_file_limit(
     user: User, db_session: Session
 ) -> None:
