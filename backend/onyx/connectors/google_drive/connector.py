@@ -2034,28 +2034,29 @@ class GoogleDriveConnector(
         links: list[str],
         tried: dict[str, set[str]],
         field_type: DriveFileFieldType,
+        read_errors: dict[str, Exception],
     ) -> Iterator[list[tuple[str, RetrievedDriveFile]]]:
         """Reads the files no known reader could read as every user, each user
         with one batch of the files still unread that it has not tried.
         Yields the files that each group of parallel users read, with their
-        links, so they convert while the fallback goes on."""
+        links, so they convert while the fallback goes on, and reports progress
+        after each group.
+
+        A read that fails for another reason than a denial, such as a rate
+        limit that outlasted its retries, says nothing about the file: that
+        user goes again after every other user. A file still unread then gets
+        that error in ``read_errors``."""
         remaining = set(links)
         users = self._fallback_readers()
         calls_made = 0
-        for group in chunked(users, DRIVE_FETCH_WORKERS):
-            if not remaining:
-                break
-            calls = [
-                (email, user_links)
-                for email in group
-                if (
-                    user_links := sorted(
-                        link for link in remaining if email not in tried.get(link, ())
-                    )
-                )
-            ]
-            if not calls:
-                continue
+        # The users whose read of some files failed for another reason than a
+        # denial, with those files.
+        retry: list[tuple[str, list[str]]] = []
+
+        def read_group(
+            calls: list[tuple[str, list[str]]], last_pass: bool
+        ) -> list[tuple[str, RetrievedDriveFile]]:
+            nonlocal calls_made
             calls_made += sum(len(user_links) for _, user_links in calls)
             results = cast(
                 list[DriveBatchResult],
@@ -2072,23 +2073,59 @@ class GoogleDriveConnector(
                 for link, file in result.files.items():
                     if link in remaining:
                         remaining.discard(link)
+                        read_errors.pop(link, None)
                         found.append(
                             (
                                 link,
                                 RetrievedDriveFile(drive_file=file, user_email=email),
                             )
                         )
+                failed = [
+                    link
+                    for link, error in result.errors.items()
+                    if not _another_reader_may_read(error)
+                ]
+                for link in failed:
+                    read_errors[link] = result.errors[link]
+                if failed and not last_pass:
+                    retry.append((email, failed))
             if found:
                 self._remember_fallback_readers(
                     [retrieved.user_email for _, retrieved in found]
                 )
+            self.report_reindex_progress()
+            return found
+
+        for group in chunked(users, DRIVE_FETCH_WORKERS):
+            if not remaining:
+                break
+            calls = [
+                (email, user_links)
+                for email in group
+                if (
+                    user_links := sorted(
+                        link for link in remaining if email not in tried.get(link, ())
+                    )
+                )
+            ]
+            if calls and (found := read_group(calls, last_pass=False)):
+                yield found
+        for group in chunked(list(retry), DRIVE_FETCH_WORKERS):
+            calls = [
+                (email, user_links)
+                for email, failed_links in group
+                if (user_links := sorted(set(failed_links) & remaining))
+            ]
+            if calls and (found := read_group(calls, last_pass=True)):
                 yield found
         logger.info(
-            "Reindex fallback read %s of %s files with %s file reads over %s users",
+            "Reindex fallback read %s of %s files with %s file reads over %s "
+            "users; %s users went again",
             len(links) - len(remaining),
             len(links),
             calls_made,
             len(users),
+            len(retry),
         )
 
     def _convert_reindexed_files(
@@ -2203,9 +2240,13 @@ class GoogleDriveConnector(
             if link in in_scope and _another_reader_may_read(error)
         ]
         every_user_tried: set[str] = set()
+        # Files some users could not be asked about, by the last such error.
+        fallback_errors: dict[str, Exception] = {}
         if unread and self.is_service_account:
             every_user_tried.update(unread)
-            for found in self._read_as_every_user(unread, tried, field_type):
+            for found in self._read_as_every_user(
+                unread, tried, field_type, fallback_errors
+            ):
                 for link, _ in found:
                     read_errors.pop(link, None)
                 yield from self._convert_reindexed_files(
@@ -2215,18 +2256,27 @@ class GoogleDriveConnector(
                 )
 
         for doc_id, error in read_errors.items():
+            if doc_id in fallback_errors:
+                # Some user could not be asked, so a later retry may read it.
+                error = fallback_errors[doc_id]
+                message = (
+                    "Some users of the domain could not be asked for the file "
+                    f"during error resolution: {error}"
+                )
+            elif doc_id in every_user_tried:
+                message = (
+                    "No user of the domain could read the file during error "
+                    f"resolution: {error}"
+                )
+            else:
+                message = f"Failed to retrieve file during error resolution: {error}"
             yield ConnectorFailure(
                 failed_document=DocumentFailure(
                     document_id=doc_id,
                     document_link=doc_id,
                     reader_hints=reader_hints.get(doc_id),
                 ),
-                failure_message=(
-                    "No user of the domain could read the file during error "
-                    f"resolution: {error}"
-                    if doc_id in every_user_tried
-                    else f"Failed to retrieve file during error resolution: {error}"
-                ),
+                failure_message=message,
                 exception=error,
             )
 

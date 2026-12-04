@@ -11,7 +11,11 @@ from onyx.cache.factory import get_cache_backend
 from onyx.connectors.google_drive import connector as connector_module
 from onyx.connectors.google_drive.connector import GoogleDriveConnector
 from onyx.connectors.google_drive.file_retrieval import DriveFileFieldType
-from onyx.connectors.google_drive.models import DriveListingState, RetrievedDriveFile
+from onyx.connectors.google_drive.models import (
+    DriveBatchResult,
+    DriveListingState,
+    RetrievedDriveFile,
+)
 from onyx.connectors.google_drive.source_operations import GoogleDriveHttpError
 from onyx.connectors.models import (
     ConnectorFailure,
@@ -249,3 +253,53 @@ def test_reindex_steps_share_their_folders(
 
     assert first_nodes
     assert not node_ids(second) & first_nodes
+
+
+def _rate_limited() -> GoogleDriveHttpError:
+    return GoogleDriveHttpError(
+        status_code=429,
+        reasons=("rateLimitExceeded",),
+        access_denied=False,
+        message="HTTP 429",
+    )
+
+
+@pytest.mark.parametrize("limited_reads", [1, 2], ids=["recovers", "stays-limited"])
+def test_fallback_asks_a_rate_limited_user_again(
+    mock_drive: MockDrive, connector: GoogleDriveConnector, limited_reads: int
+) -> None:
+    """A user whose read failed for a rate limit says nothing about the file.
+    That user goes again after the others, and a file still unread reports
+    the rate limit, not that no user could read it."""
+    file_id, readers, _ = _file_unreadable_by_admin(mock_drive)
+    read_batch = connector_module.get_files_by_web_view_links_batch
+    reads: dict[str, int] = {}
+
+    def read_or_limit(
+        ops: Any, user_email: str, links: list[str], field_type: Any
+    ) -> DriveBatchResult:
+        if user_email in readers:
+            reads[user_email] = reads.get(user_email, 0) + 1
+            if reads[user_email] <= limited_reads:
+                return DriveBatchResult(
+                    errors={link: _rate_limited() for link in links}
+                )
+        return read_batch(ops, user_email, links, field_type)
+
+    with patch.object(
+        connector_module,
+        "get_files_by_web_view_links_batch",
+        side_effect=read_or_limit,
+    ):
+        results = _reindex(connector, _link(file_id), None)
+
+    assert all(count == 2 for count in reads.values())
+    if limited_reads == 1:
+        assert [type(r) for r in results] == [Document]
+        return
+    assert len(results) == 1
+    failure = results[0]
+    assert isinstance(failure, ConnectorFailure)
+    assert "could not be asked" in failure.failure_message
+    assert isinstance(failure.exception, GoogleDriveHttpError)
+    assert failure.exception.rate_limited

@@ -120,6 +120,28 @@ class _RaisingResolver(_StubResolver):
         raise RuntimeError("Drive went away")
 
 
+class _SlowResolver(_StubResolver):
+    """Yields its first document, reports progress as a long read would, then
+    yields the rest. Records how many pipeline batches ran at the report."""
+
+    def __init__(self, yields: list[Document | ConnectorFailure]) -> None:
+        super().__init__(yields)
+        self.pipeline_calls_at_report: int | None = None
+        self.pipeline_calls: list[int] = []
+
+    def reindex(
+        self,
+        errors: list[ConnectorFailure],
+        include_permissions: bool = False,
+    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
+        del errors, include_permissions
+        first, *rest = self._yields
+        yield first
+        self.report_reindex_progress()
+        self.pipeline_calls_at_report = len(self.pipeline_calls)
+        yield from rest
+
+
 class _StubBaseConnector:
     """Stand-in for a connector that does NOT implement Resolver, used to
     test the unsupported-source short-circuit."""
@@ -654,3 +676,79 @@ def test_a_pipeline_error_is_not_taken_for_a_connector_error(
             db_session,
         )
     assert calls == [INDEX_BATCH_SIZE]
+
+
+def test_progress_indexes_the_documents_found_so_far(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """A connector that reads for a long time reports progress. The documents
+    it yielded before land then, not when it finishes, so a job that fails
+    later keeps them."""
+    target_rows, attempts = _job_with_targets(
+        db_session,
+        cc_pair,
+        [
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d1"),
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d2"),
+        ],
+    )
+    stub = _SlowResolver(yields=[_doc("d1"), _doc("d2")])
+
+    def pipeline(**kwargs: Any) -> MagicMock:
+        stub.pipeline_calls.append(len(kwargs["document_batch"]))
+        return MagicMock(failures=[], total_docs=1, new_docs=1, total_chunks=1)
+
+    _patched_run(stub, pipeline, target_rows, attempts, cc_pair, db_session)
+
+    assert stub.pipeline_calls_at_report == len(attempts)
+    assert stub.pipeline_calls == [1] * (2 * len(attempts))
+
+
+def test_progress_with_nothing_found_records_progress(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """With no document waiting, a progress report stamps the attempts, so the
+    stale-job validator sees the pair as alive."""
+    target_rows, attempts = _job_with_targets(
+        db_session, cc_pair, [TargetSpec(cc_pair_id=cc_pair.id, document_id="d1")]
+    )
+    failure = ConnectorFailure(
+        failed_document=DocumentFailure(document_id="d1"),
+        failure_message="still unreadable",
+    )
+    stub = _SlowResolver(yields=[failure])
+
+    _patched_run(stub, None, target_rows, attempts, cc_pair, db_session)
+
+    db_session.expire_all()
+    for attempt in attempts:
+        refreshed = db_session.get(IndexAttempt, attempt.id)
+        assert refreshed is not None
+        assert refreshed.last_progress_time is not None
+
+
+def test_a_pipeline_error_during_progress_fails_the_pair(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """The error of a batch indexed during a progress report is a pipeline
+    error. It must not be taken for the connector's."""
+    target_rows, attempts = _job_with_targets(
+        db_session,
+        cc_pair,
+        [
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d1"),
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d2"),
+        ],
+    )
+    stub = _SlowResolver(yields=[_doc("d1"), _doc("d2")])
+
+    def pipeline(**kwargs: Any) -> MagicMock:
+        stub.pipeline_calls.append(len(kwargs["document_batch"]))
+        if len(stub.pipeline_calls) == 1:
+            raise RuntimeError("index write failed")
+        return MagicMock(failures=[], total_docs=1, new_docs=1, total_chunks=1)
+
+    # Only the progress report's batch fails, so only that error can fail
+    # the pair.
+    with pytest.raises(RuntimeError, match="index write failed"):
+        _patched_run(stub, pipeline, target_rows, attempts, cc_pair, db_session)

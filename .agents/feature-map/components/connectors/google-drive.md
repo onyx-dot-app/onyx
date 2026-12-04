@@ -163,9 +163,13 @@ every user `_may_impersonate` allows, eight users in parallel, each with one
 batch of the files still unread
 (`connectors/google_drive/connector.py:_read_as_every_user`). The users that
 read files in earlier fallbacks go first; the cache keeps them per Google
-domain for 30 days. `reindex` yields the documents after each step, so the
-caller indexes them while the next step reads. A deleted file costs one read
-per user, since Drive answers 404 for both deleted and hidden files.
+domain for 30 days. The fallback reports progress after each group of users,
+and `reindex` yields the documents after each step, so the caller indexes them
+while the next step reads. A user whose read failed for another reason than a
+denial, such as a rate limit that outlasted its retries, goes again after the
+others; a file still unread then fails with that error, not "no user could
+read". A deleted file costs one read per user, since Drive answers 404 for
+both deleted and hidden files.
 
 A checkpoint with no listing state starts the listing again from the window
 start. A checkpoint of the serial crawl that came before (`phase_progress`,
