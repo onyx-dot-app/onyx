@@ -198,7 +198,10 @@ def create_sso_provider_endpoint(
     # New providers are created enabled, so an existing enabled provider
     # makes this a multi-SSO create.
     _require_business_tier_for_additional_enabled_provider(db_session)
-    is_first_provider = not fetch_sso_providers(db_session, enabled_only=False)
+    # Arm before the create commits, so a failed arm leaves no provider behind.
+    # A failed create leaves the flag armed, which only an SSO sign-in reads.
+    if not fetch_sso_providers(db_session, enabled_only=False):
+        arm_default_password_lockdown()
 
     try:
         reject_masked_credentials(request.config)
@@ -219,8 +222,6 @@ def create_sso_provider_endpoint(
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
 
-    if is_first_provider:
-        arm_default_password_lockdown()
     _sync_login_domain_routing(db_session)
     invalidate_sso_provider_options_cache()
     return SSOProviderResponse.from_model(provider, WEB_DOMAIN)
