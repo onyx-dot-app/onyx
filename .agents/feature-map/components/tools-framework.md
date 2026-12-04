@@ -547,7 +547,9 @@ are plain `AgentTool` objects with no `Tool` row, and
    tools, use `tools/tool_name.py:normalize_external_tool_name`. MCP names are
    `mcp__<server id>__<server name>__<tool>`; OpenAPI names are
    `custom__<tool id>__<operation>`. The ID comes first, so a user-chosen name
-   cannot make two tools collide.
+   cannot make two tools collide. Saved calls keep the name, so a renamed
+   tool needs its old name in `chat/renderer.py:ToolRenderer` too, or its
+   saved calls replay as a generic card (`add_memory` is one).
    Names fit 64 characters; sanitation and truncation add a stable hash.
    Execution retains the original upstream name. Users see the tool's
    `display_name`. Each call's `ToolExecutionRecord.display_name` keeps it,
