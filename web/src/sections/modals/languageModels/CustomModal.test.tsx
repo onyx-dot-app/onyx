@@ -371,13 +371,13 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       />
     );
 
-    // Add a new model
-    const addModelButton = screen.getByRole("button", { name: /add model/i });
-    await user.click(addModelButton);
-
-    // Fill in second model name
-    const modelInputs = screen.getAllByPlaceholderText("Model name");
-    await user.type(modelInputs[1]!, "nemotron");
+    // Add a new model by name from the Models card's footer
+    await user.type(
+      screen.getByPlaceholderText("Enter model name"),
+      "nemotron"
+    );
+    await user.click(screen.getByRole("button", { name: /add model/i }));
+    expect(screen.getAllByPlaceholderText("Model name")).toHaveLength(2);
 
     const submitButton = screen.getByRole("button", { name: /update/i });
     await user.click(submitButton);

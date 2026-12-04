@@ -29,6 +29,7 @@ import {
   ModelSelectionField,
   DisplayNameField,
   ModelAccessField,
+  ModalTabs,
   ModalWrapper,
 } from "@/sections/modals/languageModels/shared";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
@@ -98,7 +99,7 @@ function PortkeyModalInternals({
       | PortkeyApiMode
       | undefined) ?? DEFAULT_API_MODE;
   const modeDefaultBase = defaultBaseForMode(mode);
-  const isFetchDisabled = !values.api_base;
+  const canFetch = !!values.api_base && !!values.api_key;
   const isBaseDefault = values.api_base === modeDefaultBase;
 
   const handleModeChange = (next: PortkeyApiMode) => {
@@ -108,16 +109,17 @@ function PortkeyModalInternals({
     }
   };
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchPortkeyModels({
       api_base: values.api_base,
       api_key: values.api_key || undefined,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    setValues(withFetchedModels(models));
+    return models;
   };
 
   // Refetch once on open so an edit's picker matches the "add" view.
@@ -141,7 +143,7 @@ function PortkeyModalInternals({
 
   return (
     <>
-      <Tabs
+      <ModalTabs
         value={mode}
         onValueChange={(next) => handleModeChange(next as PortkeyApiMode)}
       >
@@ -156,7 +158,7 @@ function PortkeyModalInternals({
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-      </Tabs>
+      </ModalTabs>
 
       <APIBaseField
         subDescription={t("portkey.apiBaseField.description")}
@@ -189,7 +191,7 @@ function PortkeyModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
         emptyMessage={t("portkey.models.empty.description")}
       />
 

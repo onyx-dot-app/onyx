@@ -822,6 +822,10 @@ def upsert_decision_provider(
             create_new_flow_mapping__no_commit(
                 db_session, model_id, LLMModelFlowType.DECISION
             )
+    for name, custom_display_name in request.custom_display_names.items():
+        kept = existing.get(name)
+        if kept is not None and name in selected_names:
+            kept.custom_display_name = custom_display_name
     insert_new_model_configurations__no_commit(
         db_session,
         provider.id,
@@ -832,6 +836,7 @@ def upsert_decision_provider(
                 is_visible=False,
                 max_input_tokens=None,
                 display_name=None,
+                custom_display_name=request.custom_display_names.get(name),
             )
             for name in sorted(selected_names - existing.keys())
         ],

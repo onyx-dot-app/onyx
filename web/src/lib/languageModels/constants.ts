@@ -70,6 +70,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     icon: SvgZoom,
     productName: "Zoom AI Services",
     companyName: "Zoom",
+    decisionProductName: "Zoom AI Decisions",
     voiceProductName: "Zoom Scribe",
     voice: {
       apiKeyUrl: "https://developers.zoom.us/docs/ai-services/",
@@ -131,6 +132,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     icon: SvgOpenAI,
     productName: "GPT",
     companyName: "OpenAI",
+    decisionProductName: "OpenAI Decisions",
     voiceProductName: "Whisper & TTS",
     voice: {
       apiKeyUrl: "https://platform.openai.com/api-keys",
@@ -190,6 +192,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     icon: SvgOpenRouter,
     productName: "OpenRouter",
     companyName: "OpenRouter",
+    decisionProductName: "OpenRouter Decisions",
     Modal: OpenRouterModal,
     DecisionModal: OpenRouterDecisionModal,
   },
@@ -228,6 +231,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     icon: SvgVercel,
     productName: "Vercel AI Gateway",
     companyName: "Vercel",
+    decisionProductName: "Vercel AI Gateway Decisions",
     Modal: VercelAIGatewayModal,
     DecisionModal: VercelAIGatewayDecisionModal,
   },

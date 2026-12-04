@@ -25,10 +25,10 @@ export class AdminDecisionModelsPage {
    *  apart from Zoom Scribe's voice provider. */
   async openZoomSetup(): Promise<void> {
     await this.page
-      .getByLabel("Add Zoom Zoom AI Services", { exact: true })
+      .getByLabel("Add Zoom Zoom AI Decisions", { exact: true })
       .click();
     await expect(
-      this.modal.getByText("Configure Zoom AI Services", { exact: true })
+      this.modal.getByText("Configure Zoom AI Decisions", { exact: true })
     ).toBeVisible();
     await expect(this.modal.getByLabel("API Key")).toBeVisible();
     await expect(this.modal.getByLabel("API Secret")).toBeVisible();

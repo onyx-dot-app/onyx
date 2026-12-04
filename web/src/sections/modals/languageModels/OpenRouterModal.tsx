@@ -14,7 +14,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -47,19 +46,20 @@ function OpenRouterModalInternals({
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<OpenRouterModalValues>();
 
-  const isFetchDisabled =
-    !formikProps.values.api_base || !formikProps.values.api_key;
+  const canFetch =
+    !!formikProps.values.api_base && !!formikProps.values.api_key;
 
-  const handleFetchModels = async () => {
-    const { models: fetched, error } = await fetchOpenRouterModels({
+  const handleFetchModels = async (signal: AbortSignal) => {
+    const { models, error } = await fetchOpenRouterModels({
       api_base: formikProps.values.api_base,
       api_key: formikProps.values.api_key,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(fetched));
+    return models;
   };
 
   return (
@@ -81,7 +81,7 @@ function OpenRouterModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
       {!isOnboarding && (

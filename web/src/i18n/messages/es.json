@@ -325,11 +325,6 @@
     "decisionModels": {
       "decisionModel": {
         "openAiDecisionsModelName": "Decisiones de OpenAI (GPT-6 Luna)"
-      },
-      "providers": {
-        "title": "Proveedores de decisión",
-        "description": "Conecta un proveedor o gestiona sus modelos de decisión.",
-        "connect": "Conectar"
       }
     },
     "addConnector": {
@@ -6158,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "Pega el URI de destino de tu endpoint de Azure OpenAI (incluidos la base del endpoint de la API, el nombre de la implementación y la versión de la API).",
-            "title": "URI de destino"
+            "description": "Pega el URI de destino de tu endpoint de Azure OpenAI (incluidos la base del endpoint de la API, el nombre de la implementación y la versión de la API)."
           },
           "toasts": {
             "targetUriParseFailed": "No se pudo analizar el URI de destino — se usan los valores originales."
           },
           "validation": {
-            "targetUriInvalid": "El URI de destino debe ser una URL válida: una URL /openai/v1/ o una URL con el parámetro de consulta api-version y, o bien un nombre de implementación en la ruta, o bien /openai/responses",
-            "targetUriRequired": "El URI de destino es obligatorio"
+            "targetUriInvalid": "El URI de destino debe ser una URL válida: una URL /openai/v1/ o una URL con el parámetro de consulta api-version y, o bien un nombre de implementación en la ruta, o bien /openai/responses"
           }
         },
         "bedrock": {
@@ -6233,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "Añadir un modelo"
-          },
           "apiKeyField": {
             "description": "Pega tu clave de API si tu proveedor de modelos requiere autenticación."
           },
@@ -6278,13 +6268,6 @@
             "name": {
               "header": "Nombre del modelo"
             }
-          },
-          "models": {
-            "description": "Enumera los modelos LLM que quieres usar y su configuración para este proveedor. Consulta la lista completa de modelos en LiteLLM.",
-            "empty": {
-              "title": "Todavía no se ha añadido ningún modelo."
-            },
-            "title": "Modelos"
           },
           "providerField": {
             "description": "Consulta la lista completa de proveedores de LLM admitidos en [LiteLLM](https://docs.litellm.ai/docs/providers).",
@@ -6361,7 +6344,8 @@
           },
           "empty": {
             "description": "Introduce los datos del proveedor para cargar sus modelos.",
-            "filteredDescription": "Ningún modelo coincide con los filtros seleccionados."
+            "filteredDescription": "Ningún modelo coincide con los filtros seleccionados.",
+            "addDescription": "Añade un modelo por su nombre a continuación."
           },
           "item": "modelos",
           "field": {
@@ -6503,7 +6487,8 @@
           "submitButton": {
             "invalidTooltip": "Rellena todos los campos obligatorios.",
             "pristineTooltip": "No hay cambios que guardar.",
-            "noModelsTooltip": "Selecciona al menos un modelo de chat o de imagen"
+            "noModelsTooltip": "Selecciona al menos un modelo de chat o de imagen",
+            "noModelSelectedTooltip": "Selecciona al menos un modelo."
           },
           "title": {
             "configure": "Configurar *{provider}*",
@@ -6511,6 +6496,9 @@
           },
           "updateButton": {
             "label": "Actualizar"
+          },
+          "targetUriField": {
+            "title": "URI de destino"
           }
         },
         "toasts": {
@@ -6523,7 +6511,9 @@
         "validation": {
           "apiBaseRequired": "La URL base de la API es obligatoria",
           "apiKeyRequired": "La clave de API es obligatoria",
-          "modelNameRequired": "El nombre del modelo es obligatorio"
+          "modelNameRequired": "El nombre del modelo es obligatorio",
+          "targetUriRequired": "El URI de destino es obligatorio",
+          "apiSecretRequired": "El secreto de API es obligatorio"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6588,7 +6578,7 @@
         "editButton": {
           "ariaLabel": "Editar {provider}"
         },
-        "defaultsFor": "Contiene los predeterminados de:"
+        "defaultsFor": "Proveedor predeterminado de:"
       },
       "toasts": {
         "providerDeleteFailed": "No se pudo eliminar el proveedor: {message}",
@@ -9136,8 +9126,7 @@
         "apiSecret": {
           "description": "Pega tu [secreto de API]({url}) de {provider} para acceder a Zoom AI Services.",
           "label": "Secreto de API",
-          "placeholder": "Secreto de API",
-          "required": "El secreto de API es obligatorio"
+          "placeholder": "Secreto de API"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure admite como máximo {cap} idiomas hablados",
@@ -9153,15 +9142,13 @@
           "required": "El idioma hablado es obligatorio"
         },
         "targetUri": {
-          "description": "Pega el endpoint que aparece en [Azure Portal (Claves y punto de conexión)]({portalUrl}). {appName} extrae la región de voz de esta URL. Ejemplos: `https://westus.api.cognitive.microsoft.com/` o `https://westus.tts.speech.microsoft.com/`.",
-          "label": "URI de destino",
-          "required": "El URI de destino es obligatorio"
+          "description": "Pega el endpoint que aparece en [Azure Portal (Claves y punto de conexión)]({portalUrl}). {appName} extrae la región de voz de esta URL. Ejemplos: `https://westus.api.cognitive.microsoft.com/` o `https://westus.tts.speech.microsoft.com/`."
         },
         "voice": {
           "description": "Esta voz se usará para las respuestas habladas. Consulta la lista completa de idiomas y voces admitidos en [{docsLabel}]({docsUrl}).",
           "label": "Voz",
           "loadingPlaceholder": "Cargando voces...",
-          "placeholder": "Selecciona una voz o introduce un ID de voz"
+          "placeholder": "Selecciona una voz"
         }
       },
       "placeholders": {

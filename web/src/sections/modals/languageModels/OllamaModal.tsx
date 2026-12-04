@@ -15,7 +15,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -23,11 +22,12 @@ import {
   ModelSelectionField,
   DisplayNameField,
   ModelAccessField,
+  ModalTabs,
   ModalWrapper,
   useApiBaseSubDescription,
 } from "@/sections/modals/languageModels/shared";
 import { fetchOllamaModels } from "@/lib/languageModels/svc";
-import { Card, Tabs } from "@opal/components";
+import { Tabs } from "@opal/components";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import { useSettings } from "@/lib/settings/hooks";
@@ -61,15 +61,13 @@ function OllamaModalInternals({
     t("ollama.apiBaseField.description")
   );
 
-  const isFetchDisabled = useMemo(
-    () =>
-      tab === Tab.TAB_SELF_HOSTED
-        ? !formikProps.values.api_base
-        : !formikProps.values.api_key,
-    [tab, formikProps]
-  );
+  // Self-hosted needs its URL; Ollama Cloud needs its key.
+  const canFetch =
+    tab === Tab.TAB_SELF_HOSTED
+      ? !!formikProps.values.api_base
+      : !!formikProps.values.api_key;
 
-  const handleFetchModels = async (signal?: AbortSignal) => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     // Only Ollama cloud accepts API key
     const apiBase = formikProps.values.api_key
       ? CLOUD_API_BASE
@@ -79,55 +77,49 @@ function OllamaModalInternals({
       provider_id: existingLlmProvider?.id ?? undefined,
       signal,
     });
-    if (signal?.aborted) return;
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(models));
+    return models;
   };
 
   return (
     <>
-      <Card color="background-tint-00" border="none" padding={2}>
-        <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
-          <Tabs.List>
-            <Tabs.Trigger value={Tab.TAB_SELF_HOSTED}>
-              {t("ollama.tabs.selfHosted.label")}
-            </Tabs.Trigger>
-            <Tabs.Trigger value={Tab.TAB_CLOUD}>
-              {t("ollama.tabs.cloud.label")}
-            </Tabs.Trigger>
-          </Tabs.List>
-          <div className="pt-4">
-            <Tabs.Content value={Tab.TAB_SELF_HOSTED}>
-              <InputVertical
-                withLabel="api_base"
-                title={t("setup.apiBaseField.title")}
-                subDescription={apiBaseSubDescription}
-              >
-                <InputTypeInField
-                  name="api_base"
-                  placeholder={t("ollama.apiBaseField.placeholder")}
-                />
-              </InputVertical>
-            </Tabs.Content>
-
-            <Tabs.Content value={Tab.TAB_CLOUD}>
-              <InputVertical
-                withLabel="api_key"
-                title={t("setup.apiKeyField.title")}
-                subDescription={t("ollama.apiKeyField.description")}
-              >
-                <PasswordInputTypeInField
-                  name="api_key"
-                  placeholder={t("ollama.apiKeyField.placeholder")}
-                  existingValue={formikProps.initialValues.api_key || undefined}
-                />
-              </InputVertical>
-            </Tabs.Content>
-          </div>
-        </Tabs>
-      </Card>
+      <ModalTabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
+        <Tabs.List>
+          <Tabs.Trigger value={Tab.TAB_SELF_HOSTED}>
+            {t("ollama.tabs.selfHosted.label")}
+          </Tabs.Trigger>
+          <Tabs.Trigger value={Tab.TAB_CLOUD}>
+            {t("ollama.tabs.cloud.label")}
+          </Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value={Tab.TAB_SELF_HOSTED}>
+          <InputVertical
+            withLabel="api_base"
+            title={t("setup.apiBaseField.title")}
+            subDescription={apiBaseSubDescription}
+          >
+            <InputTypeInField
+              name="api_base"
+              placeholder={t("ollama.apiBaseField.placeholder")}
+            />
+          </InputVertical>
+        </Tabs.Content>
+        <Tabs.Content value={Tab.TAB_CLOUD}>
+          <InputVertical
+            withLabel="api_key"
+            title={t("setup.apiKeyField.title")}
+            subDescription={t("ollama.apiKeyField.description")}
+          >
+            <PasswordInputTypeInField
+              name="api_key"
+              placeholder={t("ollama.apiKeyField.placeholder")}
+              existingValue={formikProps.initialValues.api_key || undefined}
+            />
+          </InputVertical>
+        </Tabs.Content>
+      </ModalTabs>
 
       {!isOnboarding && (
         <>
@@ -139,7 +131,7 @@ function OllamaModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
       {!isOnboarding && (

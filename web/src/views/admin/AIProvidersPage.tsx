@@ -32,6 +32,7 @@ import {
   getProvider,
   getProviderModal,
   providerPurpose,
+  sectionProductName,
 } from "@/lib/languageModels/utils";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { deleteLlmProvider, updateDefaults } from "@/lib/languageModels/svc";
@@ -188,8 +189,7 @@ function ExistingProviderCard({
   const { companyName } = providerNames;
   const displayName =
     provider.name ||
-    (purpose === "voice" ? providerEntry.voiceProductName : undefined) ||
-    providerNames.productName;
+    sectionProductName(providerEntry, providerNames.productName, purpose);
 
   return (
     <>
@@ -344,9 +344,11 @@ function NewProviderCard({
   const { icon } = providerEntry;
   const Modal = getProviderModal(providerName, purpose);
   const names = useProviderNames()(providerEntry);
-  const productName =
-    (purpose === "voice" ? providerEntry.voiceProductName : undefined) ??
-    names.productName;
+  const productName = sectionProductName(
+    providerEntry,
+    names.productName,
+    purpose
+  );
   const { companyName } = names;
 
   return (
@@ -566,9 +568,7 @@ export default function AIProvidersPage() {
     const entry = getProvider(providerName);
     const { productName, companyName } = getProviderNames(entry);
     return [
-      purpose === "voice"
-        ? (entry.voiceProductName ?? productName)
-        : productName,
+      sectionProductName(entry, productName, purpose),
       companyName,
       savedName ?? "",
     ].some((name) => name.toLowerCase().includes(query));
