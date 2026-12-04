@@ -141,12 +141,12 @@ export default function SkillContentsTab({
   }, [dirty, onDirtyChange]);
 
   const listed = bundleFiles(files ?? [], added, removed);
+  // The current view follows the loaded detail, not a list that may still
+  // be revalidating after a save.
   const shownVersion = versions?.find(
-    (version) =>
-      version.id === shownVersionId ||
-      (shownVersionId === null && version.is_current)
+    (version) => version.id === (shownVersionId ?? detail?.current_version_id)
   );
-  const viewingOlder = shownVersion !== undefined && !shownVersion.is_current;
+  const viewingOlder = shownVersionId !== null;
 
   function versionName(version: SkillVersion): string {
     return version.is_current

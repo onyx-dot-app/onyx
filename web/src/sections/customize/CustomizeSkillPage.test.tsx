@@ -327,6 +327,36 @@ test("a dot on the Versions tab shows a publish request waits for review", async
   ).toBeInTheDocument();
 });
 
+test("a version the skill does not have shows an error, not the current contents", async () => {
+  ownerRoutes({
+    "/api/plugins/custom-1/versions": [
+      {
+        id: "version-2",
+        version_number: 2,
+        created_at: "2026-11-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: true,
+        review_status: "draft",
+      },
+    ],
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?tab=contents&version=gone"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+
+  expect(
+    await screen.findByText(
+      messages.skills.modals.versions.preview.loadError.title
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: copy.contents.edit })
+  ).not.toBeInTheDocument();
+});
+
 function ownerRoutes(extra: Record<string, unknown>) {
   const owner = detail({
     user_permission: "OWNER",

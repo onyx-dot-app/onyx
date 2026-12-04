@@ -91,6 +91,7 @@ function InstalledList({
               icon={item.icon}
               {...navigation.linkTo(item.href)}
               selected={item.selected}
+              rightChildrenAtRest={item.pendingReview}
               rightChildren={
                 item.pendingReview ? (
                   <UnseenMarker

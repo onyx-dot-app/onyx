@@ -152,6 +152,10 @@ export default function AdminSidebar() {
                     // SAFETY: sidebar links are the paths in `ADMIN_ROUTES`.
                     {...navigation.linkTo(link as Route, { scroll: false })}
                     selected={pathname.startsWith(link)}
+                    rightChildrenAtRest={
+                      link === ADMIN_ROUTES.SKILLS.path &&
+                      reviewRequestCount > 0
+                    }
                     rightChildren={
                       link === ADMIN_ROUTES.SKILLS.path &&
                       reviewRequestCount > 0 ? (

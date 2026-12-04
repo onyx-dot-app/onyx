@@ -141,6 +141,12 @@ export default function CustomizeSkillPage({
     olderVersion ? SWR_KEYS.pluginVersion(skillId, olderVersion.id) : null,
     errorHandlingFetcher
   );
+  // A requested version the list does not hold, or a list that failed:
+  // never fall back to the current contents under a version URL.
+  const versionMissing =
+    requestedVersionId !== null &&
+    !versions.isLoading &&
+    !versions.data?.some((version) => version.id === requestedVersionId);
   // Read-only: an older version cannot be edited in place.
   const olderContents = olderVersion &&
     olderPreview.data && {
@@ -297,47 +303,59 @@ export default function CustomizeSkillPage({
           label: shownFiles
             ? t("tabs.contentsCount", { count: shownFiles.length + 1 })
             : t("tabs.contents"),
-          content: olderPreview.error ? (
-            <MessageCard
-              variant="error"
-              title={skillCopy("modals.versions.preview.loadError.title")}
-            />
-          ) : (requestedVersionId && versions.isLoading) ||
-            (olderVersion && !olderPreview.data) ? (
-            <IconLoader />
-          ) : !olderContents && preview.error ? (
-            <Section alignItems="start" gap={2} height="auto">
-              <MessageCard variant="error" title={t("contents.loadFailed")} />
-              <Button
-                prominence="secondary"
-                onClick={() => void preview.mutate()}
-              >
-                {t("contents.retry")}
-              </Button>
-            </Section>
-          ) : !olderContents && !canEdit && preview.isLoading ? (
-            <IconLoader />
-          ) : (
-            <SkillContentsTab
-              name={skill.name}
-              {...(olderContents ?? {
-                description: skill.description,
-                // A viewer may run the published version, not the current one.
-                versionNumber: canEdit ? skill.current_version_number : null,
-                instructions,
-                files,
-                editing,
-              })}
-              detail={detail.data}
-              locked={locked}
-              onEditingChange={setEditing}
-              onDirtyChange={setContentsDirty}
-              confirmLeave={unsaved.requestLeave}
-              onSaved={refresh}
-              versions={versions.data}
-              onVersionChange={showVersion}
-            />
-          ),
+          content:
+            olderPreview.error || versionMissing ? (
+              <Section alignItems="start" gap={2} height="auto">
+                <MessageCard
+                  variant="error"
+                  title={skillCopy("modals.versions.preview.loadError.title")}
+                />
+                <Button
+                  prominence="secondary"
+                  onClick={() => {
+                    void versions.mutate();
+                    void olderPreview.mutate();
+                  }}
+                >
+                  {t("contents.retry")}
+                </Button>
+              </Section>
+            ) : (requestedVersionId && versions.isLoading) ||
+              (olderVersion && !olderPreview.data) ? (
+              <IconLoader />
+            ) : !olderContents && preview.error ? (
+              <Section alignItems="start" gap={2} height="auto">
+                <MessageCard variant="error" title={t("contents.loadFailed")} />
+                <Button
+                  prominence="secondary"
+                  onClick={() => void preview.mutate()}
+                >
+                  {t("contents.retry")}
+                </Button>
+              </Section>
+            ) : !olderContents && !canEdit && preview.isLoading ? (
+              <IconLoader />
+            ) : (
+              <SkillContentsTab
+                name={skill.name}
+                {...(olderContents ?? {
+                  description: skill.description,
+                  // A viewer may run the published version, not the current one.
+                  versionNumber: canEdit ? skill.current_version_number : null,
+                  instructions,
+                  files,
+                  editing,
+                })}
+                detail={detail.data}
+                locked={locked}
+                onEditingChange={setEditing}
+                onDirtyChange={setContentsDirty}
+                confirmLeave={unsaved.requestLeave}
+                onSaved={refresh}
+                versions={versions.data}
+                onVersionChange={showVersion}
+              />
+            ),
         },
         ...(canEdit && detail.data
           ? [
