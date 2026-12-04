@@ -86,7 +86,7 @@ test("a cursor that was hidden appears at its marker instead of gliding there", 
   expect(cursor.style.opacity).toBe("1");
 });
 
-test("a cursor shown again with no marker rests at its last marker while the turn works", async () => {
+test("a cursor shown again with no marker stays hidden, not at its last marker", async () => {
   const view = render(
     <ResponseCursorScope working>
       <Marker x={40} y={20} />
@@ -101,10 +101,19 @@ test("a cursor shown again with no marker rests at its last marker while the tur
   await act(async () => {});
   expect(cursorOf(view.container).style.opacity).toBe("0");
 
+  // Content may now cover the old place, as a run card that took a slot's.
   view.rerender(<ResponseCursorScope working>{null}</ResponseCursorScope>);
   await act(async () => {});
+  expect(cursorOf(view.container).style.opacity).toBe("0");
+
+  view.rerender(
+    <ResponseCursorScope working>
+      <Marker x={60} y={80} />
+    </ResponseCursorScope>
+  );
+  await act(async () => {});
   const cursor = cursorOf(view.container);
-  expect(cursor.style.transform).toBe("translate(40px, 20px)");
+  expect(cursor.style.transform).toBe("translate(60px, 80px)");
   expect(cursor.style.opacity).toBe("1");
 });
 
