@@ -3,24 +3,10 @@ import React from "react";
 import { Tooltip, type TooltipAlign, type TooltipSide } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { RichStr, WithoutStyles } from "@opal/types";
-
-// ---------------------------------------------------------------------------
-// Ancestor dimming
-// ---------------------------------------------------------------------------
-
-// True inside a disabled `Disabled`: that region already dims everything in
-// it, so nothing inside dims again.
-const AncestorDimsContext = React.createContext(false);
-
-/**
- * Whether an enclosing `Disabled` already dims this element. A component
- * that draws its own disabled look keeps its disabled behaviour but skips
- * the look when this is true, so stacked disabled layers dim once, not
- * 0.5^n.
- */
-function useAncestorDims(): boolean {
-  return React.useContext(AncestorDimsContext);
-}
+import {
+  AncestorDimsContext,
+  useAncestorDims,
+} from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types

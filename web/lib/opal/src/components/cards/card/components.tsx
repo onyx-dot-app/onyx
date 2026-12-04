@@ -14,7 +14,7 @@ import {
   CardFold,
   type CardFoldHeight,
 } from "@opal/components/cards/fold/components";
-import { useAncestorDims } from "@opal/core/disabled/components";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types

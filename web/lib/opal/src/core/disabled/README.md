@@ -25,7 +25,9 @@ three stacked regions are at 50% opacity, not 12.5%. Components that draw their 
 they keep `aria-disabled` and their disabled behavior, but drop their disabled colors and opacity.
 
 A component that sets `data-disabled` for its look reads `useAncestorDims()` from `@opal/core` and
-skips the look while it returns true:
+skips the look while it returns true. Portaled content (modals, popovers, dropdowns, tooltips) sits outside
+the dimmed DOM, so each Opal portal wraps its content in `AncestorDimsBoundary`
+(`@opal/core/disabled/context`), which resets the value to false. Wrap any new portal the same way:
 
 ```tsx
 const ancestorDims = useAncestorDims();
@@ -47,13 +49,13 @@ const ancestorDims = useAncestorDims();
 
 ## CSS behavior
 
-| Selector                                    | Effect                                                                         |
-| ------------------------------------------- | ------------------------------------------------------------------------------ |
-| `[data-opal-disabled]`                      | `cursor-not-allowed`, `select-none`, `pointer-events: none`                    |
-| `[data-opal-disabled]:not(.interactive)`    | `opacity-50` (non-Interactive elements only)                                   |
-| `[data-opal-disabled] [data-opal-disabled]` | `opacity: 1`: the outer region already dims it                                 |
-| `[data-opal-disabled].interactive`          | `pointer-events: auto` (Interactive elements handle their own disabled colors) |
-| `[data-opal-disabled][data-allow-click]`    | `pointer-events: auto`                                                         |
+| Selector                                                                        | Effect                                                                         |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `[data-opal-disabled]`                                                          | `cursor-not-allowed`, `select-none`, `pointer-events: none`                    |
+| `[data-opal-disabled]:not(.interactive)`                                        | `opacity-50` (non-Interactive elements only)                                   |
+| `[data-opal-disabled]:not(.interactive) [data-opal-disabled]:not(.interactive)` | `opacity: 1`: the outer region already dims it                                 |
+| `[data-opal-disabled].interactive`                                              | `pointer-events: auto` (Interactive elements handle their own disabled colors) |
+| `[data-opal-disabled][data-allow-click]`                                        | `pointer-events: auto`                                                         |
 
 ## Usage
 
