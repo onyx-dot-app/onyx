@@ -9244,6 +9244,9 @@
           "label": "音色",
           "loadingPlaceholder": "正在加载音色...",
           "placeholder": "选择音色或输入音色 ID"
+        },
+        "models": {
+          "label": "模型"
         }
       },
       "unexpectedError": {
@@ -9271,11 +9274,7 @@
         }
       },
       "providerCard": {
-        "ariaLabel": "{provider} 语音提供商",
-        "capabilities": {
-          "stt": "语音转文本",
-          "tts": "文本转语音"
-        }
+        "ariaLabel": "{provider} 语音提供商"
       }
     },
     "webSearch": {
@@ -14310,11 +14309,13 @@
         "chatNaming": "默认聊天命名",
         "searchSelection": "默认搜索选择"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "聊天",
         "decision": "决策",
         "image": "图像",
-        "vision": "视觉"
+        "vision": "视觉",
+        "stt": "语音转文本",
+        "tts": "文本转语音"
       }
     },
     "payloadView": {

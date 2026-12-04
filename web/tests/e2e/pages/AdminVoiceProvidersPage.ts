@@ -20,13 +20,13 @@ export class AdminVoiceProvidersPage {
     ).toBeVisible();
   }
 
-  /** A voice provider's card, connected or not, e.g. "OpenAI". */
+  /** A voice provider's card, connected or not, by product name. */
   providerCard(label: string): Locator {
     return this.page.getByLabel(`${label} voice provider`, { exact: true });
   }
 
   get zoomCard(): Locator {
-    return this.providerCard("Zoom AI Services");
+    return this.providerCard("Zoom Scribe");
   }
 
   get modal(): Locator {
@@ -53,10 +53,9 @@ export class AdminVoiceProvidersPage {
     return this.modal.getByRole("button", { name: "Update" });
   }
 
-  async expectZoomCardIsSpeechToTextOnly(): Promise<void> {
+  async expectZoomCard(): Promise<void> {
     await expect(this.zoomCard).toBeVisible();
-    await expect(this.zoomCard).toContainText("Speech to Text");
-    await expect(this.zoomCard).not.toContainText("Text to Speech");
+    await expect(this.zoomCard).toContainText("Zoom Scribe");
   }
 
   async openZoomSetupModal(): Promise<void> {
@@ -71,7 +70,7 @@ export class AdminVoiceProvidersPage {
   async openZoomEditModal(): Promise<void> {
     await this.zoomCard.hover();
     await this.zoomCard
-      .getByRole("button", { name: "Edit Zoom AI Services" })
+      .getByRole("button", { name: "Edit Zoom Scribe" })
       .click();
     await expect(this.modal).toBeVisible();
     await expect(this.modal).toContainText("Connect Zoom AI Services");
@@ -81,6 +80,9 @@ export class AdminVoiceProvidersPage {
   }
 
   async expectZoomSetupFields(): Promise<void> {
+    // Zoom Scribe is a speech-to-text model only.
+    await expect(this.modal).toContainText("Speech to Text");
+    await expect(this.modal).not.toContainText("Text to Speech");
     await expect(this.apiKeyInput).toBeVisible();
     await expect(this.apiSecretInput).toBeVisible();
     await expect(this.languageSelect).toBeVisible();

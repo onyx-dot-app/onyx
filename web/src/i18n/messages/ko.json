@@ -9244,6 +9244,9 @@
           "label": "음성",
           "loadingPlaceholder": "음성을 불러오는 중...",
           "placeholder": "음성을 선택하거나 음성 ID를 입력하세요"
+        },
+        "models": {
+          "label": "모델"
         }
       },
       "unexpectedError": {
@@ -9271,11 +9274,7 @@
         }
       },
       "providerCard": {
-        "ariaLabel": "{provider} 음성 제공자",
-        "capabilities": {
-          "stt": "음성-텍스트 변환",
-          "tts": "텍스트-음성 변환"
-        }
+        "ariaLabel": "{provider} 음성 제공자"
       }
     },
     "webSearch": {
@@ -14310,11 +14309,13 @@
         "chatNaming": "기본 채팅 이름 지정",
         "searchSelection": "기본 검색 선택"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "채팅",
         "decision": "판단",
         "image": "이미지",
-        "vision": "비전"
+        "vision": "비전",
+        "stt": "음성-텍스트 변환",
+        "tts": "텍스트-음성 변환"
       }
     },
     "payloadView": {

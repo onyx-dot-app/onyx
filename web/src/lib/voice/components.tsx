@@ -16,7 +16,7 @@ import { ConfirmationModalLayout } from "@opal/layouts";
 import { InputSingleComboBoxField, InputSingleSelectField } from "@opal/form";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTypeInField";
-import { InputHorizontal, InputVertical, toast } from "@opal/layouts";
+import { Content, InputHorizontal, InputVertical, toast } from "@opal/layouts";
 import { Section } from "@opal/layouts";
 import { SvgArrowExchange, SvgUnplug } from "@opal/icons";
 import { Button, InputSingleSelect, Text } from "@opal/components";
@@ -38,9 +38,13 @@ import {
 } from "@/lib/voice/svc";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import { useVoiceProviders } from "@/lib/voice/hooks";
+import { getVoiceProvider } from "@/lib/languageModels/utils";
+import {
+  CapabilityTags,
+  useCapabilityBadge,
+} from "@/lib/languageModels/capabilities";
 import {
   VOICE_MODELS,
-  getVoiceProviderDetail,
   resolveModelId,
   voiceProviderSupports,
   parseSttLanguages,
@@ -86,8 +90,19 @@ export function VoiceProviderSetupModal({
   const tInputSelect = useTranslations("common.inputSelect");
   const { appName } = useSettings();
   const onClose = useModalClose(onCloseProp);
-  const detail = getVoiceProviderDetail(providerType);
+  const detail = getVoiceProvider(providerType);
   const { providers } = useVoiceProviders();
+  const sttBadge = useCapabilityBadge("stt");
+  const ttsBadge = useCapabilityBadge("tts");
+  // The provider's models, each tagged with the direction it serves.
+  const providerModels = (["stt", "tts"] as const).flatMap((forMode) =>
+    VOICE_MODELS[forMode]
+      .filter((model) => model.providerType === providerType)
+      .map((model) => ({
+        model,
+        badge: forMode === "stt" ? sttBadge : ttsBadge,
+      }))
+  );
   const showStt =
     mode === "stt" ||
     (mode === "provider" && voiceProviderSupports(providerType, "stt"));
@@ -287,7 +302,7 @@ export function VoiceProviderSetupModal({
       const response = await upsertVoiceProvider({
         validation_mode: mode === "connection" ? "decision" : "voice",
         id: existingProvider?.id,
-        name: existingProvider?.name ?? detail.label,
+        name: existingProvider?.name ?? detail.savedName,
         provider_type: providerType,
         api_key: apiKeyChanged ? values.api_key : undefined,
         api_secret: apiSecretChanged ? values.api_secret : undefined,
@@ -360,17 +375,17 @@ export function VoiceProviderSetupModal({
                     ? tDecision("zoom.title")
                     : isEditing
                       ? t("setupModal.editHeader.title", {
-                          provider: detail.label,
+                          provider: detail.productName,
                         })
                       : t("setupModal.createHeader.title", {
-                          provider: detail.label,
+                          provider: detail.productName,
                         })
                 }
                 description={
                   providerType === "zoom"
                     ? tDecision("zoom.description")
                     : t("setupModal.header.description", {
-                        provider: detail.label,
+                        provider: detail.productName,
                       })
                 }
                 onClose={onClose}
@@ -400,7 +415,7 @@ export function VoiceProviderSetupModal({
                     subDescription={markdown(
                       t("setupModal.apiKey.description", {
                         url: detail.apiKeyUrl ?? "",
-                        provider: detail.label,
+                        provider: detail.companyName,
                       })
                     )}
                     withLabel="api_key"
@@ -419,7 +434,7 @@ export function VoiceProviderSetupModal({
                       subDescription={markdown(
                         t("setupModal.apiSecret.description", {
                           url: detail.apiKeyUrl ?? "",
-                          provider: detail.label,
+                          provider: detail.companyName,
                         })
                       )}
                       withLabel="api_secret"
@@ -432,6 +447,28 @@ export function VoiceProviderSetupModal({
                           existingProvider?.api_secret ?? undefined
                         }
                       />
+                    </InputVertical>
+                  )}
+
+                  {mode !== "connection" && providerModels.length > 0 && (
+                    <InputVertical title={t("setupModal.models.label")}>
+                      <Section gap={2} alignItems="stretch">
+                        {providerModels.map(({ model, badge }) => (
+                          <Section
+                            key={model.id}
+                            gap={0}
+                            alignItems="stretch"
+                            height="fit"
+                          >
+                            <Content
+                              font="main-ui-action"
+                              title={model.label}
+                              description={t(model.subtitleKey)}
+                            />
+                            <CapabilityTags badges={[badge]} />
+                          </Section>
+                        ))}
+                      </Section>
                     </InputVertical>
                   )}
 
@@ -516,7 +553,7 @@ export function VoiceProviderSetupModal({
                         subDescription={markdown(
                           t("setupModal.voice.description", {
                             docsLabel:
-                              detail.voiceDocsUrl?.label ?? detail.label,
+                              detail.voiceDocsUrl?.label ?? detail.companyName,
                             docsUrl:
                               detail.voiceDocsUrl?.url ?? detail.docsUrl ?? "",
                           })
@@ -711,7 +748,7 @@ export function DefaultVoiceModelSetting({
     ...connected
       .filter((p) => models.some((m) => m.providerType === p.provider_type))
       .map((p) => ({
-        title: getVoiceProviderDetail(p.provider_type).label,
+        title: getVoiceProvider(p.provider_type).productName,
         options: models
           .filter((m) => m.providerType === p.provider_type)
           .map((m) => ({

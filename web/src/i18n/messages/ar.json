@@ -9244,6 +9244,9 @@
           "label": "الصوت",
           "loadingPlaceholder": "جارٍ تحميل الأصوات...",
           "placeholder": "اختر صوتًا أو أدخل معرّف صوت"
+        },
+        "models": {
+          "label": "النماذج"
         }
       },
       "unexpectedError": {
@@ -9271,11 +9274,7 @@
         }
       },
       "providerCard": {
-        "ariaLabel": "مزود الصوت {provider}",
-        "capabilities": {
-          "stt": "تحويل الكلام إلى نص",
-          "tts": "تحويل النص إلى كلام"
-        }
+        "ariaLabel": "مزود الصوت {provider}"
       }
     },
     "webSearch": {
@@ -14310,11 +14309,13 @@
         "chatNaming": "تسمية الدردشة الافتراضية",
         "searchSelection": "اختيار البحث الافتراضي"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "الدردشة",
         "decision": "قرار",
         "image": "صورة",
-        "vision": "رؤية"
+        "vision": "رؤية",
+        "stt": "تحويل الكلام إلى نص",
+        "tts": "تحويل النص إلى كلام"
       }
     },
     "payloadView": {

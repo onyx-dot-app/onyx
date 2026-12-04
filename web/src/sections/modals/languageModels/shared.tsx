@@ -46,7 +46,6 @@ import { BaseLLMFormValues } from "@/sections/modals/languageModels/utils";
 import type { RichStr } from "@opal/types";
 import {
   Content,
-  ContentIndent,
   InputDivider,
   InputHorizontal,
   InputPadder,
@@ -76,7 +75,6 @@ import {
 } from "@opal/icons";
 import SvgOnyxLogo from "@opal/logos/onyx-logo";
 import {
-  Badge,
   Card,
   EmptyMessageCard,
   ShadowDiv,
@@ -85,9 +83,12 @@ import {
 } from "@opal/components";
 import {
   useDefaultRoleBadges,
-  useModelTypeBadge,
   type ModelRoleName,
 } from "@/lib/badges/components";
+import {
+  CapabilityTags,
+  useCapabilityBadge,
+} from "@/lib/languageModels/capabilities";
 import { ContentAction } from "@opal/layouts";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import useUsers from "@/hooks/useUsers";
@@ -600,30 +601,6 @@ function buildModelDescription(
   return parts.length > 0 ? parts.join("  ·  ") : undefined;
 }
 
-interface CapabilityTagsProps {
-  badges: BadgeProps[];
-}
-
-/** A model row's capability tags, on their own line under its title. */
-function CapabilityTags({ badges }: CapabilityTagsProps) {
-  if (badges.length === 0) return null;
-  return (
-    <ContentIndent font="main-ui-action">
-      <OpalSection
-        flexDirection="row"
-        justifyContent="start"
-        height="auto"
-        gap={0.25}
-        wrap
-      >
-        {badges.map((badge) => (
-          <Badge key={String(badge.title)} {...badge} />
-        ))}
-      </OpalSection>
-    </ContentIndent>
-  );
-}
-
 interface ModelRowProps {
   model: ModelConfiguration;
   /** The deployment roles this model holds, shown beside its title. */
@@ -658,9 +635,9 @@ function ModelRow({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const displayName = useModelDisplayName()(model);
   const description = buildModelDescription(model, displayName);
-  const decisionBadge = useModelTypeBadge("decision");
-  const visionBadge = useModelTypeBadge("vision");
-  const chatBadge = useModelTypeBadge("chat");
+  const decisionBadge = useCapabilityBadge("decision");
+  const visionBadge = useCapabilityBadge("vision");
+  const chatBadge = useCapabilityBadge("chat");
   const modelTypeBadges: BadgeProps[] = [
     ...(model.supports_chat !== false ? [chatBadge] : []),
     ...(model.supports_image_input ? [visionBadge] : []),
@@ -804,7 +781,7 @@ function ImageModelRow({
   onRename,
 }: ImageModelRowProps) {
   const t = useTranslations("admin.languageModels.modals");
-  const imageBadge = useModelTypeBadge("image");
+  const imageBadge = useCapabilityBadge("image");
   const roleBadges = useDefaultRoleBadges(defaultRoles);
   const toggle = () => onToggle(!checked);
   // A click that blurs and commits an inline rename reaches the row after the

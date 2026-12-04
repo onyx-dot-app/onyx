@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { InputHorizontal, toast } from "@opal/layouts";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
-import type { ModelCapability } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import { useAdminLanguageModelsWithImageModels } from "@/lib/languageModels/hooks";
 import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 import {

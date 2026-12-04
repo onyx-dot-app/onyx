@@ -11,7 +11,6 @@ import { AGGREGATOR_PROVIDERS } from "@/lib/languageModels/svc";
 import type {
   DefaultModel,
   FilterModelConfigurationsOptions,
-  ModelCapability,
   LLMOption,
   LLMOptionGroup,
   LLMProviderDescriptor,
@@ -19,6 +18,7 @@ import type {
   ReasoningEffortOverride,
   ProviderEntry,
 } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 
 // ---------------------------------------------------------------------------
 // Types

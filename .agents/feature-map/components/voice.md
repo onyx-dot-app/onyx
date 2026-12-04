@@ -230,8 +230,10 @@ the admin UI picks one.
 - `new-voice-provider` **A voice provider.** Copy `voice/providers/elevenlabs.py`; list the
   providers with `ls backend/onyx/voice/providers/`. Implement
   `VoiceProviderInterface`, add the class to `get_voice_provider`, and add its
-  details and models in `web/src/lib/voice/utils.ts` (`VOICE_PROVIDER_DETAILS`,
-  `VOICE_MODELS`, `VOICE_PROVIDER_TYPES`). The setup modal in
+  entry to `VOICE_PROVIDERS` in `web/src/lib/languageModels/constants.ts`
+  (product and company names, the saved name, links and model choices) and its
+  models to `VOICE_MODELS` and `VOICE_PROVIDER_TYPES` in
+  `web/src/lib/voice/utils.ts`. The setup modal in
   `web/src/lib/voice/components.tsx` reads them. Wrap each call in
   `traced_llm_call`. Override `session_policy()` if the vendor caps concurrent
   sessions, and return `STREAM_FAILED_ERROR` on stream failures.

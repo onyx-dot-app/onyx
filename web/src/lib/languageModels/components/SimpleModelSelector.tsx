@@ -20,10 +20,10 @@ import {
 } from "@/lib/languageModels/options";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import type {
-  ModelCapability,
   ModelOptionProvider,
   ModelPaging,
 } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 
 /** The select value of the Global Default row; `fromSelectValue` reads it as null. */
 const GLOBAL_DEFAULT_SELECT_VALUE = "global-default";
