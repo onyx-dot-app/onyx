@@ -10,7 +10,13 @@
 ## User experience
 
 - **A user** drops a file into the composer, a project or an agent. The upload
-  returns at once. The file shows "processing" until indexing finishes. A file
+  returns at once. While the request sends, the file card shows the percent
+  sent (`lib/projects/uploadProgress.ts`; the request uses `XMLHttpRequest`
+  for progress). In the composer, removing an uploading file cancels it with
+  no error toast. When no file of its batch is left, the request aborts if
+  part of its body is unsent; once the whole body is sent, it finishes and
+  the cancelled files are deleted with the delete endpoint. The
+  file shows "processing" until indexing finishes. A file
   that is too large, has too many tokens, has a password, or has no
   extractable text is rejected with a reason. Spreadsheets over the token limit
   are accepted but not indexed.
@@ -18,9 +24,9 @@
   PPTX are described by a vision model at indexing time, when an admin turns
   image analysis on. No step does OCR. A PDF image extraction failure is logged;
   extracted text remains available.
-- **Generated files**, such as images from the image tool or files from the
-  Python tool, show inline and can be downloaded by users who can read the
-  chat session.
+- **Generated files**, such as images from the image tool (and the files of
+  the removed Python tool in older chats), show inline and can be downloaded
+  by users who can read the chat session.
 - **Deleting a file** that is still in a project or on an agent does not
   delete it. The response lists the projects and agents to remove it from
   first.
@@ -79,13 +85,14 @@ process_user_file_impl                      user_file_processing/tasks.py
 link, unlink, share change -> needs_project_sync / needs_persona_sync
   project_sync_user_file_impl               rewrites project_ids, persona_ids and ACL on chunks
 DELETE /user/projects/file/{id} -> DELETING -> delete_user_file_impl
-  index delete -> blob + plaintext delete -> row delete
+  index delete -> preview + blob + plaintext delete -> row delete
 ```
 
 **Two ids.** `FileRecord.file_id` names a blob. `UserFile.id` is a UUID that
 the frontend, the model and the index use. `UserFile.file_id` holds the blob id
-by value, with no foreign key. `db/user_file.py:get_file_id_by_user_file_id`
-translates. `fetch_chat_file` accepts either id.
+by value, with no foreign key, and several user files can hold one blob id.
+`fetch_chat_file` accepts either id: it loads a user file by its id
+(`db/user_file.py:get_user_file_by_id`) and serves its blob.
 
 **One record for every backend.** `db/file_record.py:upsert_filerecord` writes
 the `FileRecord` row for every backend. The Postgres backend adds a
@@ -93,6 +100,14 @@ the `FileRecord` row for every backend. The Postgres backend adds a
 through `get_default_file_store` and never branch on the backend. The one
 exception is presigned URLs: only the cloud backends have them, so a caller
 checks `isinstance(store, PresignableFileStore)` first.
+
+The S3, GCS and Azure stores upload the object first, then write and commit
+the record through `file_store/file_store.py:record_uploaded_object`. When the
+record write or commit fails, it deletes the upload unless a committed record
+points at that object, then raises the original error. The S3 store also
+deletes the copy in the legacy MinIO store ([[#minio-dual-store]]). The Postgres
+store writes its large object in the record's transaction.
+
 `upsert_filerecord` also stamps a blob saved during a `USAGE_ONLY` incognito
 turn with its session id (`CURRENT_CONTENT_FREE_SESSION_ID_CONTEXTVAR`, set by
 `chat/execution.py:start_chat_turn`). The incognito cleanup finds blobs only
@@ -105,18 +120,141 @@ indexing adapter counts the extracted text, and the no-index path counts it
 with the default LLM tokenizer. [[projects]] reads the count for its fit check.
 
 **The indexing adapter.** `indexing/adapters/user_file_indexing_adapter.py`
-locks `UserFile` rows with `NOWAIT` and retries
-(`_acquire_user_file_locks`). It raises `UserFileDeletingSkip`, a
-`ConnectorStopSignal`, for a file that is being deleted, so a write cannot
-bring back a document that the delete path removes. On a secondary-index write
-its `post_index` changes no status and sends no notification; the primary pass
-does them ([[indexing-pipeline]]).
+holds the file's document write lock
+([[indexing-pipeline#no-transaction-across-index-write]]) for the whole
+batch. The delete task and the project sync take the same lock, so while it
+holds, they run before or after an indexing write, not during it. The adapter also locks
+`UserFile` rows with `NOWAIT` and retries (`_acquire_user_file_locks`), each
+time in a new short session. Its `lock_context` yields an opener that takes
+the row lock in a fresh transaction for each step: the pipeline takes it for
+the enrichment reads, releases it for the index write, the token count and the
+plaintext store (`after_index_write`), and takes it again for `post_index`.
+The pipeline and the task hold no session during the LLM, embedding, index or
+file-store calls. The row lock raises `UserFileDeletingSkip`, a
+`ConnectorStopSignal`, for a file that is gone or being deleted. A status
+change to `DELETING` does not wait for the write lock, so after the pipeline
+the task re-reads the file and, if it is gone or `DELETING`, deletes its
+chunks (and, on the primary pass, its plaintext) again. This re-read also
+recovers most writes that landed after a lost lock. On a secondary-index write `post_index` changes no status and sends
+no notification; the primary pass does them ([[indexing-pipeline]]).
 
 **Generated files.** The image tool (through
-`file_store/utils.py:save_files`) and the Python tool save blobs with
-`FileOrigin.CHAT_IMAGE_GEN` and the session stamp from
-`file_store/utils.py:chat_image_gen_metadata`. They get a `FileRecord` but no
-`UserFile`. The chat shows them through `/chat/file/{file_id}`.
+`file_store/utils.py:save_files`) saves blobs with
+`FileOrigin.CHAT_IMAGE_GEN` and the session stamp (as the removed Python tool did), through
+`file_store/utils.py:save_chat_output_file`. The sandbox tool
+`library_create_library_file` saves files from the user's VM with `FileOrigin.CHAT_ARTIFACT`
+(`tools/tool_implementations/sandbox/sandbox_tools.py:LibraryCreateLibraryFileTool`)
+through `db/chat.py:save_chat_artifact`. Each file is a version of an
+artifact: `db/models.py:ChatArtifact` is one VM path in one root chat
+session, with the chat's owner (`user_id`, set from the chat when the
+artifact is created),
+and `ChatArtifactVersion` numbers its files from 1 and holds each
+file's title and `version_reason` (a replace's, update's or restore's note).
+A delete (`library_manage_library`, after the user approves) removes
+an artifact (`db/chat.py:delete_chat_artifact`). Cleanup has one owner per
+level: `delete_chat_artifact_files` cleans up one version by its file id (its
+thumbnail and preview PDF, then its file, whose delete removes the version
+row, in the transaction that holds the version's row lock and finds no link
+left, so a preview that a conversion links meanwhile goes too or never
+links), and whatever belongs
+to the whole artifact runs after the commit that removes the artifact row,
+in every path that removes one. Other chats' cards of a deleted artifact
+keep their saved name, and their download is not found. A restore or update
+(`library_manage_library`) copies a version's file, thumbnail and preview PDF into new records
+(`db/chat.py:append_copied_artifact_version`), since the file store has no
+copy. An artifact's name
+is `ChatArtifact.name` once a rename (`library_manage_library`) sets it, else the
+`FileRecord.display_name` of the version that the read selects, by default the
+newest available one; every read of the name
+uses that one expression (`db/chat.py:_newest_available_version`), and a
+later publish of the path keeps it. The download's Content-Disposition keeps
+the record's name. The sandbox tools `library_list` and `library_prepare_materialize`
+([[code-execution]]) read these rows for the owner's chats that are not
+deleted; the default list order reads the index on `(user_id, updated_at
+DESC)`, and the other sorts read all of the owner's artifacts. The save writes the file record, upserts the artifact (its row
+lock serializes concurrent publishes of one path) and adds the next version in
+one commit. A replace (`library_replace_library_file`, or the artifact
+tool's publish with a url and file_path) adds the version to an existing
+artifact by ID instead (`ArtifactById`), also from another chat of the owner:
+the artifact keeps its chat, path, name and type (the file's extension must
+match), and the version's file joins the replacing chat's message files. The
+artifact tool's publish with a url and path is an update instead: it shows
+the generic tool card and attaches no file to the message. A PDF, PowerPoint or Word file of at most 20 MiB also gets a
+thumbnail: `HarnessSandbox.render_preview` draws a JPEG of its first page in
+the VM, and the save writes it first as a `FileOrigin.CHAT_ARTIFACT_THUMBNAIL`
+record that `ChatArtifactVersion.thumbnail_file_id` links (`ON DELETE SET
+NULL`: a version stays valid without it). A PowerPoint or Word file also gets
+the PDF of the same render, a `FileOrigin.CHAT_FILE_PREVIEW` record that
+`ChatArtifactVersion.preview_file_id` links the same way
+(`db/chat.py:save_chat_file_preview` owns its origin, type and name). A
+render that fails, raises or runs out of the publish budget, and a
+thumbnail or preview save that fails, leave the link null; they never fail
+the publish. A PDF over `RENDER_PREVIEW_MAX_PDF_BYTES` leaves only the
+preview out. They get a
+`FileRecord` but no `UserFile`. The chat shows them
+through `/chat/file/{file_id}`. `GET /chat/artifacts/{artifact_id}?version=N`
+(`server/query_and_chat/chat_backend.py:get_chat_artifact`) gives a version,
+by default the newest available, with its chat and how the user may open
+it (`access`): `owner` of the chat, `chat_reader` of it
+(`db/access.py:user_can_read_chat_session`, a public share), or, only for an
+explicit version, `file_only` for anyone who can download that version
+(`backend/onyx/access/access.py:user_can_access_chat_file`, such as a reader of another
+chat whose replace added it). Otherwise, and for a deleted chat, 404; the
+web opens an artifact link (`{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`)
+with it. A chat delete deletes a published file and its
+thumbnail through its artifact's versions, also when its response never saved; a saved response
+also lists it in `ChatMessage.files` ([[chat-persistence]]). The version rows
+cascade from the file record and the artifact, and the artifact from the chat
+session, so a chat delete must delete the files before the session.
+
+**Published file text and search.** Each artifact is one search document,
+`str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
+owner's current email as its only ACL entry, no projects, personas or document
+sets, and the link `tools/tool_implementations/sandbox/models.py:artifact_url` of its newest available
+version ([[internal-search]]). `ChatArtifact.index_status` (`PENDING`,
+`INDEXED`, `FAILED`, `REMOVED`) and `index_attempts` hold its state; a partial index on
+`PENDING` serves the beat. `save_chat_artifact` sets `PENDING` with no
+attempts, and the publish operation
+(`tools/tool_implementations/sandbox/artifact_operations.py:publish`)
+sends the indexing task after its commit
+(`indexing/chat_artifact_index.py:send_chat_artifact_index_tasks`). A failed
+publish makes the artifacts it keeps `PENDING` again, since the beat may have
+indexed the version it deleted. The task
+`background/celery/tasks/chat_artifact_indexing/tasks.py:process_single_chat_artifact`
+runs on the user file processing queue: it counts a pickup before the slow
+work (`db/chat.py:start_chat_artifact_indexing`; past
+`CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS` the artifact is `FAILED`), builds one
+`TextSection` per page from the text cache, and writes through
+`run_indexing_pipeline` with
+`indexing/adapters/chat_artifact_indexing_adapter.py`. The adapter holds the
+artifact's row while it writes. It writes and marks the row `INDEXED` only if
+no publish (`updated_at`), newer pickup or model swap (`index_attempts`)
+changed it since the pickup. The beat `check-for-chat-artifact-indexing` sends the `PENDING`
+rest at low priority, at most the shared queue's room below
+`USER_FILE_PROCESSING_MAX_QUEUE_DEPTH` each tick, and
+`db/swap_index.py:_perform_index_swap` makes every artifact that is not
+`REMOVED` `PENDING` again. A row is `INDEXED` only while its document holds
+the newest available version. Rows that existed before the column started
+`PENDING`, so the beat indexes them too; the rows of deleted chats started
+`REMOVED`. An email change makes the owner's artifacts that are not `REMOVED`
+`PENDING` (`db/users.py:reconcile_user_email__no_commit`), so their
+ACL gets the new email. An artifact with nothing to index has no document
+and is never `INDEXED`: a chat delete makes the chat's artifacts `REMOVED`,
+outside the beat's partial index, and one with no available version ends `FAILED`
+after its pickups. The text cache is `ARTIFACT_TEXT_FILE_PREFIX` + `file_id`
+(`FileOrigin.PLAINTEXT_CACHE`), written by
+`file_store/utils.py:get_or_extract_artifact_text`, the one entry point for
+a version's text. It extracts with
+`file_processing/extract_file_text.py:extract_text_pages` (PDF pages,
+PowerPoint slides, spreadsheet sheets; any other file as one text; no image
+captions), ends each page with a form feed, and keeps at most 10 M characters
+of a file up to 50 MiB. A version's file never changes
+([[#file-id-write-once]]), so its cached text never goes stale. The sandbox
+tools `library_read` and `library_find` ([[code-execution]]) read it.
+`library_search` (and the `artifact` tool's list with a
+query) searches these documents with `attached_document_ids` set to the
+artifacts that its database query keeps, with no ACL, and reports
+`content_indexed` from `index_status` ([[code-execution]]).
 
 **Serving.** `server/query_and_chat/chat_backend.py:fetch_chat_file` resolves
 the id, calls `backend/onyx/access/access.py:user_can_access_chat_file`, and
@@ -124,7 +262,38 @@ streams the blob. It sends `Content-Disposition: attachment` unless
 `file_store/serving.py` allows the type inline. It caches for a year with an
 ETag on the file id, because a file id never changes content
 ([[#file-id-write-once]]). With `?parsed=true`, a spreadsheet returns a JSON
-preview.
+preview. With `?preview=pdf`, a PowerPoint or Word file returns only the PDF
+that its preview row links, and the GET never writes:
+`ChatArtifactVersion.preview_file_id` or `UserFile.preview_file_id`
+(`chat/file_preview.py:resolve_chat_file_preview` finds the row; the route
+streams the link, or returns 409 `PREVIEW_NOT_READY` when the row has none).
+`POST /chat/file/{file_id}/preview` (`server/query_and_chat/chat_backend.py:make_chat_file_preview`,
+the same access check) returns the linked PDF, or converts the file and links
+the result (`chat/file_preview.py:convert_chat_file_preview_pdf`, which owns
+the flow; the route maps its errors), with `Cache-Control: private, no-store`
+and no ETag. The preview row is the file's artifact version, else the oldest
+of its user files that is not being deleted, whichever id the request used
+(`db/chat.py:get_chat_file_preview_row`, on `ix_user_file_file_id`: user
+files can share one file, so `user_file.file_id` is not unique), and the
+link updates that row by its key. The type is the record's MIME type when
+it converts, else the one that `guess_mime_type` gives the name. The
+conversion runs only in the sandbox of the file's owner
+(`ChatArtifact.user_id` or `UserFile.user_id`), whoever asks, so a reader
+cannot plant a preview and the PDF has the trust of the file; a publish
+converts in the publisher's sandbox, who is the owner. It runs
+`render_preview` from bytes, at most 20 MiB, without the first page, in a
+30 s budget from when the VM runs, and the flow saves the PDF and links it
+(`link_chat_file_preview`, only when the row has none, so a concurrent
+conversion returns and then deletes its own copy; a link that raises deletes
+it too). Both requests return 422 `PREVIEW_UNAVAILABLE` for another type or
+a file that no row owns (an output of the removed Python tool) or a user file that is being
+deleted. The POST also returns 422 for a larger file, a file that the
+converter rejects or does not convert within the budget, a PDF over
+`RENDER_PREVIEW_MAX_PDF_BYTES` or a deployment with no harness sandbox, and
+503 when the sandbox cannot start or be reached; other failures are 500.
+None of them is stored. The access check is the
+source file's; no branch of `user_can_access_chat_file` admits the preview's
+own id, so `/chat/file/{preview id}` is a 404.
 
 ---
 
@@ -133,18 +302,30 @@ preview.
 1. `read-check-404` **Every read checks the acting user, and denial is a
    404.** `backend/onyx/access/access.py:user_can_access_chat_file` admits, in order: the file owner;
    readers of an agent the file is attached to; readers of a session whose
-   `ChatMessage.files` lists it; readers of the session stamped on a generated
-   file; and the document ACL for connector files. A new kind of file must fit
+   `ChatMessage.files` lists it; readers of the session of a chat output file
+   (`configs/constants.py:CHAT_OUTPUT_FILE_ORIGINS`: the session stamped on a
+   generated image, the artifact's session of a published file and of its
+   thumbnail, which `db/access.py:get_chat_output_file_row` matches on
+   either version column);
+   and the document ACL for connector files. A new kind of file must fit
    one of these branches, or nobody can read it.
    `FileStore.presign_download` checks no user: a caller that hands a URL to
    anyone else must authorize first.
-2. `generated-file-session-stamp` **Every generated file must carry the
-   session stamp.** A `CHAT_IMAGE_GEN` file with no `chat_session_id` in
-   `file_metadata` is open to every signed-in user
-   (`backend/onyx/access/access.py:_user_can_access_chat_image_gen_file`). Files written before stamping
-   depend on this, so the open branch must stay. A new writer that forgets the
-   stamp creates an open file, and nothing fails. Use
-   `file_store/utils.py:chat_image_gen_metadata`.
+2. `generated-file-session-stamp` **Every generated image must carry the
+   session stamp, and every published file its artifact version.** A
+   `chat_session_id` in the `file_metadata` of a `CHAT_IMAGE_GEN` file gives
+   the file to every reader of that session: its owner, and everyone while
+   it is shared as `PUBLIC`. On any other origin the stamp grants nothing. A
+   `CHAT_IMAGE_GEN` file with no stamp is open to every signed-in user
+   (`backend/onyx/access/access.py:user_can_access_chat_file`). Unstamped
+   generated images depend on this, so the open branch must stay. A new writer
+   that forgets the stamp creates an open file, and nothing fails. Save
+   through `file_store/utils.py:save_chat_output_file`, which stamps the
+   file. A `CHAT_ARTIFACT` file, and a `CHAT_ARTIFACT_THUMBNAIL` file,
+   gets its chat from its version's artifact instead. Without a version, only a saved message that lists the file
+   gives access to it (`db/access.py:user_can_access_chat_message_file`), and
+   the chat's file list leaves it out. Save it through
+   `db/chat.py:save_chat_artifact`.
 3. `say-which-id` **Say which id you mean.** A new route or tool that accepts
    "a file id" must state whether it is a blob id or a `UserFile.id`. Pass a
    `UserFile.id` to `FileStore.read_file` and you get "not found" for a file
@@ -154,7 +335,8 @@ preview.
    `str(UserFile.id)`, and inline context cites the same id. Citations survive
    when a project crosses the fit limit ([[projects]]).
 5. `delete-order` **Delete in order: index, blobs, row.**
-   `background/celery/tasks/user_file_processing/tasks.py:delete_user_file_impl` keeps the row when a blob delete fails, because the
+   `background/celery/tasks/user_file_processing/tasks.py:delete_user_file_impl` deletes the preview PDF, the blob and the
+   plaintext, and keeps the row when a blob delete fails, because the
    row is the only handle a retry has. Blob deletes use
    `error_on_missing=False`, so a retry after a partial delete is safe.
    `server/features/projects/api.py:delete_user_file` refuses while any project or agent link exists and
@@ -170,7 +352,11 @@ preview.
    read; indexing does not.**
    `server/features/projects/projects_file_utils.py:categorize_uploaded_files` rejects a file with
    empty extracted text, except a PDF or DOCX with embedded images when image
-   analysis is on. `file_processing/extract_file_text.py:_extract_text_and_images`
+   analysis is on. A code or script file
+   (`file_processing/file_types.py:OnyxFileExtensions.SANDBOX_ONLY_EXTENSIONS`,
+   for example `.py`, `.ts`, `.sh`) must be text. Upload marks it `SKIPPED`, so
+   it is never indexed. The sets that connectors index do not include these
+   extensions. `file_processing/extract_file_text.py:_extract_text_and_images`
    catches every parser error and returns empty text. A parser crash during
    indexing can therefore give a `COMPLETED` file with no content, not
    `FAILED`: the chunker emits one empty chunk for an empty document
@@ -181,7 +367,11 @@ preview.
    `project_ids`, `persona_ids` and the ACL in place, with no new embedding.
    The beat task picks up only `COMPLETED` files. A file linked during
    processing gets its ids from the indexing adapter
-   (`db/user_file.py:fetch_user_project_ids_for_user_files`).
+   (`db/user_file.py:fetch_user_project_ids_for_user_files`). With a vector
+   DB, the sync clears the flags under the row lock only when the file's
+   projects, personas and access still match what it wrote. A change during
+   its index update keeps the flags up for the next run. With
+   `DISABLE_VECTOR_DB`, it clears them at once.
 9. `no-session-across-file-reads` **Do not hold an ORM session across file
    reads.** `db/user_file.py:capture_user_file_metadata` copies context file
    fields into `UserFileMetadata`, and `db/user_file.py:prepare_chat_file_inputs`
@@ -220,7 +410,28 @@ preview.
     instead, and the checkpoint row that saved them deletes them when it ends
     or is replaced; session hard delete removes every blob by that prefix
     ([[chat-persistence#checkpoints-for-approvals]]).
-13. `minio-dual-store` **While `S3_LEGACY_ENDPOINT_URL` is set, the S3 store
+13. `artifact-cleanup-levels` **A published file has two cleanup levels.**
+    Per version, `db/chat.py:delete_chat_artifact_files` deletes the
+    thumbnail and the preview PDF, then the text cache, then the file. Per artifact, the search
+    document goes after the commit that removes the artifact row or deletes
+    its chat or owner
+    (`indexing/chat_artifact_index.py:delete_chat_artifacts_from_index`, a
+    plain delete: a write that committed within the second before it can
+    leave owner-only chunks). The chat delete functions return the artifact
+    ids, and their callers delete after the commit: the chat delete routes
+    (soft and hard), the chat retention task and the clean-up of a failed
+    publish. The user delete collects the ids, and each version's files
+    under its row lock (`lock_chat_artifact_version_files`), in
+    `db/users.py:delete_user_from_db__no_commit` before the cascade from
+    the user removes the rows, and deletes both in `finish_user_delete`
+    (the files with the user's other files), which the admin delete
+    (`db/users.py:delete_user_from_db`) and the auth delete
+    (`backend/onyx/auth/users.py:UserManager.delete`) run after their commit. The index delete is not
+    in the per-version cleanup, because a failed publish that drops one
+    version must keep a live artifact's document. A new path that removes
+    artifact rows, or hides their chat, must call it after its commit, or the
+    owner's ordinary search keeps finding the file.
+14. `minio-dual-store` **While `S3_LEGACY_ENDPOINT_URL` is set, the S3 store
     serves two stores.** A deployment that upgrades from the bundled MinIO
     keeps it as a second, read-fallback store. `S3BackedFileStore` writes and
     deletes in both
@@ -255,7 +466,7 @@ preview.
   blobs, then the rows. No task deletes a `USER_FILE` blob or `FileRecord`
   that no `UserFile` references.
 - **Custom tool output has no session stamp.**
-  `tools/tool_implementations/custom/custom_tool.py` saves response files as
+  `tools/tool_implementations/api_app/rest_tool.py` saves response files as
   `FileOrigin.CHAT_UPLOAD` with no session. Such a file can be read only
   through the `ChatMessage.files` branch of [[#read-check-404]].
 - **Agent files ignore group shares when served.** See
@@ -265,7 +476,8 @@ preview.
 
 ## Dependencies
 
-- [[indexing-pipeline]]: `run_indexing_pipeline` for user files.
+- [[indexing-pipeline]]: `run_indexing_pipeline` for user files and
+  published files.
 - [[document-index]]: stores and filters the chunks.
 - [[llm-providers]]: tokenizers and the vision model for embedded images.
 - [[background-jobs]]: the user-file processing, sync and delete workers.
@@ -281,9 +493,9 @@ preview.
   in `OnyxFileExtensions`. Then check the upload branch in
   `categorize_uploaded_files` ([[#upload-rejects-indexing-does-not]]).
 - `add-generated-file-writer` **Add a generated-file writer.** Copy `file_store/utils.py:save_file_from_base64`:
-  save through `FileStore.save_file` with `FileOrigin.CHAT_IMAGE_GEN` and
-  `chat_image_gen_metadata` ([[#generated-file-session-stamp]]). List the
-  current writers with `git grep -n "FileOrigin.CHAT_IMAGE_GEN" backend/onyx`.
+  save through `file_store/utils.py:save_chat_output_file`
+  ([[#generated-file-session-stamp]]). List
+  the current writers with `git grep -n "save_chat_output_file(" backend/onyx`.
 - `add-storage-backend` **Add a storage backend.** Copy `file_store/gcs_file_store.py`. List the
   current backends in `file_store/file_store.py:get_default_file_store`.
   Implement every `FileStore` method, write the record through
@@ -297,7 +509,8 @@ preview.
   sent ([[#say-which-id]]). Then walk the branches of
   `user_can_access_chat_file` in order for that user: `user_file.user_id`,
   agent links, `chat_message.files`, the `chat_session_id` in
-  `file_record.file_metadata`, and the connector document ACL.
+  `file_record.file_metadata` (a published file: its version's artifact),
+  and the connector document ACL.
 - `investigate-file-processing` **Investigate a file stuck in processing, or
   `COMPLETED` with no answers.**
   Read `user_file.status`, `chunk_count` and the sync flags. Search the
@@ -314,6 +527,10 @@ preview.
   `test_upload_files` modules) covers upload rejection.
 - `backend/tests/external_dependency_unit/file_store/` covers the backends,
   the MinIO compatibility store and generated-file access.
+- `backend/tests/external_dependency_unit/indexing/test_chat_artifact_indexing.py`
+  covers published file indexing and the text cache, and
+  `backend/tests/external_dependency_unit/opensearch/test_chat_artifact_search.py`
+  covers their search access and deletes.
 - `backend/tests/integration/tests/projects/` covers upload, link and delete.
 - By hand: as a second user, request another user's upload and generated image
   through `/chat/file/{file_id}`. Both must return 404 unless the session is

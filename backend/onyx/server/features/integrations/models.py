@@ -1,10 +1,10 @@
 """Request and response shapes of the integration API."""
 
 from enum import Enum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from onyx.db.enums import (
     IntegrationAuthMethod,
@@ -13,7 +13,6 @@ from onyx.db.enums import (
     IntegrationOAuthProviderMode,
     MCPTransport,
     PluginInstallationPolicy,
-    SkillSharePermission,
 )
 from onyx.integrations.connection_models import IntegrationStatus
 from onyx.integrations.models import EffectivePolicy
@@ -24,6 +23,7 @@ from onyx.server.features.mcp.models import HeaderTemplate
 class IntegrationShape(str, Enum):
     MCP_SERVER = "mcp_server"
     OPENAPI = "openapi"
+    GRAPHQL = "graphql"
     PRESET = "preset"
     CUSTOM = "custom"
 
@@ -34,17 +34,41 @@ class CredentialField(BaseModel):
     secret: bool
 
 
-class IntegrationPluginRef(BaseModel):
-    plugin_id: UUID
-    plugin_name: str
-    scope: Literal["organization", "personal"]
+class MemberIntegrationState(str, Enum):
+    """What one user gets from an integration. The first that applies, in
+    this order."""
+
+    # The user has no access. Only a user who manages the integration gets
+    # such a row.
+    NO_ACCESS = "no_access"
+    # An admin turned the integration off for each user.
+    TURNED_OFF = "turned_off"
+    # The user has access and the integration is off for the user.
+    TURN_ON = "turn_on"
+    # On for the user, with no working connection: the user must sign in,
+    # or an admin must finish the setup (``status`` gives which).
+    SIGN_IN = "sign_in"
+    ON = "on"
+
+
+class IntegrationAccess(BaseModel):
+    """The access facts of one integration for the user who reads it."""
+
+    state: MemberIntegrationState
+    # The install setting for the user, with the group settings and the
+    # owner and share floor. The company setting when the user has no access.
+    installation_policy: PluginInstallationPolicy
+    # The saved on/off choice of the user. None: the user made no choice.
+    user_choice: bool | None
+    # The choice under the install setting. A Required integration is on,
+    # and a Default one is on until the user turns it off.
+    user_enabled: bool
     owner_email: str | None
-    installation_policy: PluginInstallationPolicy | None
-
-
-class MemberPluginRef(IntegrationPluginRef):
-    # The user's own on/off choice for the plugin.
-    enabled: bool
+    is_owner: bool
+    # The user can change the integration, its shares and its actions.
+    can_manage: bool
+    # The company setting is above Not available, so each user has access.
+    shared_with_everyone: bool
 
 
 class IntegrationActionView(BaseModel):
@@ -55,13 +79,13 @@ class IntegrationActionView(BaseModel):
     default_policy: EffectivePolicy
     admin_policy: EffectivePolicy | None
     effective_admin_policy: EffectivePolicy
-    # Craft asks before each call, whatever the policy is, unless Blocked.
+    # Onyx asks before each call, whatever the policy is, unless Blocked.
     always_asks: bool
 
 
 class MemberAction(IntegrationActionView):
-    # The user's saved Always allow.
-    user_policy: Literal["allow"] | None
+    # The user's own setting; None follows the admin.
+    user_policy: EffectivePolicy | None
 
 
 class MemberIntegration(BaseModel):
@@ -75,13 +99,15 @@ class MemberIntegration(BaseModel):
     auth_method: IntegrationAuthMethod | None
     credential_fields: list[CredentialField]
     status: IntegrationStatus
-    plugins: list[MemberPluginRef]
+    access: IntegrationAccess
     users_can_save_always_allow: bool
     credential_values: dict[str, str]
     external_app_id: int | None
     service_urls: list[str]
     mcp_server_id: int | None
     server_url: str | None
+    # For matching plugin servers on the server only; members never see it.
+    extra_server_urls: list[str] = Field(default=[], exclude=True)
 
 
 class MemberIntegrationDetail(MemberIntegration):
@@ -118,8 +144,60 @@ class McpServerConfigInput(BaseModel):
 
 
 class OpenApiConfigInput(BaseModel):
+    """A full OpenAPI document, or a base URL and endpoint lines
+    (``METHOD /path?query1&query2 Name``). With both, the lines edit the
+    given document; with lines only, they edit the stored document, or a new
+    one on a create."""
+
     shape: Literal[IntegrationShape.OPENAPI] = IntegrationShape.OPENAPI
-    openapi_spec: dict[str, Any]
+    # JSON or YAML text.
+    openapi_document: str | None = None
+    base_url: str | None = None
+    endpoints: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _document_or_lines(self) -> "OpenApiConfigInput":
+        if self.endpoints is None:
+            if self.openapi_document is None:
+                raise ValueError("Send an OpenAPI document or endpoint lines.")
+        elif not (self.base_url or "").strip():
+            raise ValueError("Send a base URL with the endpoint lines.")
+        return self
+
+
+class OpenApiConfigView(BaseModel):
+    shape: Literal[IntegrationShape.OPENAPI] = IntegrationShape.OPENAPI
+    openapi_document: str
+    base_url: str
+    # One line per operation, read from the document.
+    endpoints: list[str]
+    # On import, one "METHOD /path: reason" line for each operation that was
+    # dropped because no tool can call it.
+    skipped: list[str] = []
+
+
+class OpenApiEndpointsRequest(BaseModel):
+    """A spec to import: its text, or a URL that Onyx fetches."""
+
+    openapi_document: str | None = None
+    spec_url: str | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "OpenApiEndpointsRequest":
+        if (self.openapi_document is None) == (self.spec_url is None):
+            raise ValueError("Send the spec text or a spec URL.")
+        return self
+
+
+class GraphQLConfigInput(BaseModel):
+    shape: Literal[IntegrationShape.GRAPHQL] = IntegrationShape.GRAPHQL
+    endpoint_url: str
+    # The schema as SDL.
+    graphql_schema: str
+
+
+class GraphQLIntrospectRequest(BaseModel):
+    endpoint_url: str
 
 
 class PresetConfigInput(BaseModel):
@@ -128,13 +206,13 @@ class PresetConfigInput(BaseModel):
     organization_credentials: dict[str, str] | None = None
 
 
-class CustomConfigInput(BaseModel):
+class CustomConfigView(BaseModel):
     shape: Literal[IntegrationShape.CUSTOM] = IntegrationShape.CUSTOM
     upstream_url_patterns: list[str]
 
 
 IntegrationConfigInput = Annotated[
-    McpServerConfigInput | OpenApiConfigInput | PresetConfigInput | CustomConfigInput,
+    McpServerConfigInput | OpenApiConfigInput | GraphQLConfigInput | PresetConfigInput,
     Field(discriminator="shape"),
 ]
 
@@ -145,7 +223,11 @@ class PresetConfigView(BaseModel):
 
 
 IntegrationConfigView = Annotated[
-    McpServerConfigInput | OpenApiConfigInput | PresetConfigView | CustomConfigInput,
+    McpServerConfigInput
+    | OpenApiConfigView
+    | GraphQLConfigInput
+    | PresetConfigView
+    | CustomConfigView,
     Field(discriminator="shape"),
 ]
 
@@ -160,13 +242,51 @@ class AdminIntegration(BaseModel):
     enabled: bool
     auth_mode: IntegrationAuthMode
     auth_method: IntegrationAuthMethod | None
-    plugins: list[IntegrationPluginRef]
+    # The company install setting.
+    installation_policy: PluginInstallationPolicy
+    # What the user who reads the row gets from the integration.
+    access: IntegrationAccess
     created_by_email: str | None
     action_count: int
     needs_setup: bool
     setup_reason: str | None
     organization_status: IntegrationStatus | None
     can_manage: bool
+    # False when the user cannot manage it, or when Onyx provides the app.
+    can_delete: bool
+
+
+class IntegrationGroupShare(BaseModel):
+    group_id: int
+    group_name: str
+
+
+class IntegrationGroupSettingView(BaseModel):
+    group_id: int
+    group_name: str
+    installation_policy: PluginInstallationPolicy
+
+
+class IntegrationGroupSettingChange(BaseModel):
+    group_id: int
+    # None removes the setting; the group then gets the company setting.
+    installation_policy: PluginInstallationPolicy | None
+
+
+class IntegrationGroupSettingsUpdate(BaseModel):
+    """The groups to change. A group left out keeps its setting."""
+
+    group_settings: list[IntegrationGroupSettingChange]
+
+    @field_validator("group_settings")
+    @classmethod
+    def _one_change_for_each_group(
+        cls, value: list[IntegrationGroupSettingChange]
+    ) -> list[IntegrationGroupSettingChange]:
+        group_ids = [change.group_id for change in value]
+        if len(group_ids) != len(set(group_ids)):
+            raise ValueError("Each group can appear only one time.")
+        return value
 
 
 class AdminIntegrationDetail(AdminIntegration):
@@ -175,8 +295,11 @@ class AdminIntegrationDetail(AdminIntegration):
     header_template: dict[str, str] | None
     users_can_save_always_allow: bool
     oauth_client: OAuthClientView | None
-    # False when the user cannot manage it, or when Onyx provides the app.
-    can_delete: bool
+    group_settings: list[IntegrationGroupSettingView]
+    # The groups with a share. A shared group cannot be Not available.
+    group_shares: list[IntegrationGroupShare]
+    # Plugin MCP server URLs linked to this integration.
+    extra_server_urls: list[str]
 
 
 class PresetView(BaseModel):
@@ -184,11 +307,19 @@ class PresetView(BaseModel):
     name: str
     auth_methods: list[IntegrationAuthMethod | None]
     required_org_credential_fields: list[CredentialField]
-    setup_instructions: str | None
+    setup_steps: list[str]
+    # The vendor page where the admin creates the OAuth app.
+    setup_url: str | None
+    # The redirect URI to register with the service. None without OAuth.
+    callback_url: str | None
+    # The scopes the sign-in asks for.
+    scopes: list[str]
 
 
 class IntegrationCreate(BaseModel):
     for_organization: bool = False
+    # None means Available.
+    installation_policy: PluginInstallationPolicy | None = None
     name: str
     description: str | None = None
     auth_mode: IntegrationAuthMode
@@ -226,6 +357,14 @@ class IntegrationActionsUpdate(BaseModel):
     actions: dict[str, EffectivePolicy | None] = {}
 
 
+# A linked server URL is a plain URL; this caps what one row stores.
+MAX_SERVER_URL_LENGTH = 2048
+
+
+class ServerUrlRequest(BaseModel):
+    url: str = Field(max_length=MAX_SERVER_URL_LENGTH)
+
+
 class ConnectionFieldsRequest(BaseModel):
     fields: dict[str, str]
 
@@ -236,12 +375,13 @@ class ActionGrantsResponse(BaseModel):
 
 
 class ActionGrantsUpdate(BaseModel):
-    actions: dict[str, Literal["allow"] | None]
+    actions: dict[str, EffectivePolicy | None]
 
 
 class AgentIntegrationOption(BaseModel):
     id: int
     name: str
+    description: str | None
     kind: IntegrationKind
     shape: IntegrationShape
     # False: the agent cannot set Allow over an Ask of the admin.
@@ -249,58 +389,32 @@ class AgentIntegrationOption(BaseModel):
     actions: list[IntegrationActionView]
 
 
-class AgentPluginOption(BaseModel):
-    plugin_id: UUID
-    plugin_name: str
-    description: str
-    integrations: list[AgentIntegrationOption]
-
-
-class PluginEnableRequest(BaseModel):
+class IntegrationEnableRequest(BaseModel):
     enabled: bool
 
 
-class MemberPluginState(BaseModel):
-    plugin_id: UUID
-    enabled: bool
-    # The install setting for the user, with the group settings and the
-    # owner and share floor.
+class IntegrationInstallationPolicy(BaseModel):
+    # The company install setting.
     installation_policy: PluginInstallationPolicy
 
 
-class PluginInstallationPolicyUpdate(BaseModel):
-    installation_policy: PluginInstallationPolicy
+class IntegrationSharesUpdate(BaseModel):
+    """The new set of shares. A share that is not in the lists is removed.
+    A share gives use of the integration only."""
+
+    user_ids: list[UUID]
+    group_ids: list[int]
 
 
-class PluginUserShare(BaseModel):
+class IntegrationUserShare(BaseModel):
     user_id: UUID
-    permission: SkillSharePermission
-
-
-class PluginGroupShare(BaseModel):
-    group_id: int
-    permission: SkillSharePermission
-
-
-class PluginAccessUpdate(BaseModel):
-    """The new set of shares. A share that is not in the lists is removed."""
-
-    user_shares: list[PluginUserShare]
-    group_shares: list[PluginGroupShare]
-
-
-class PluginUserShareView(PluginUserShare):
     email: str
 
 
-class PluginGroupShareView(PluginGroupShare):
-    group_name: str
-
-
-class PluginAccessView(BaseModel):
-    plugin_id: UUID
-    user_shares: list[PluginUserShareView]
-    group_shares: list[PluginGroupShareView]
+class IntegrationSharesView(BaseModel):
+    integration_id: int
+    user_shares: list[IntegrationUserShare]
+    group_shares: list[IntegrationGroupShare]
 
 
 class IntegrationOAuthStartRequest(BaseModel):

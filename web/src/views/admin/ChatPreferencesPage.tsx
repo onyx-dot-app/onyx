@@ -26,16 +26,14 @@ import {
 } from "@opal/layouts";
 import { useSettings } from "@/lib/settings/hooks";
 import useCCPairs from "@/hooks/useCCPairs";
-import { Settings, toSettings } from "@/lib/settings/types";
+import type { Settings } from "@/lib/settings/types";
 import { LanguageSelect } from "@/lib/app/components";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import {
   SEARCH_TOOL_ID,
   IMAGE_GENERATION_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
-  PYTHON_TOOL_ID,
   OPEN_URL_TOOL_ID,
-  CODING_AGENT_TOOL_ID,
 } from "@/lib/tools/constants";
 import {
   EmptyMessageCard,
@@ -44,7 +42,6 @@ import {
   Text,
   Card,
   MessageCard,
-  Tooltip,
 } from "@opal/components";
 import { Modal } from "@opal/components";
 import { InputSwitch } from "@opal/components";
@@ -299,12 +296,6 @@ export default function ChatPreferencesPage() {
   const openURLTool = availableTools.find(
     (t) => t.in_code_tool_id === OPEN_URL_TOOL_ID
   );
-  const codeInterpreterTool = availableTools.find(
-    (t) => t.in_code_tool_id === PYTHON_TOOL_ID
-  );
-  const codingAgentTool = availableTools.find(
-    (t) => t.in_code_tool_id === CODING_AGENT_TOOL_ID
-  );
 
   // Connectors
   const { ccPairs } = useCCPairs();
@@ -334,19 +325,13 @@ export default function ChatPreferencesPage() {
 
   const saveSettings = useCallback(
     async (updates: Partial<Settings>) => {
-      const currentSettings = settings;
-      if (!currentSettings) return;
-
-      const newSettings: Settings = {
-        ...toSettings(currentSettings),
-        ...updates,
-      };
-
+      // Only the changed fields: the server keeps the rest, so overlapping
+      // saves do not write back each other's old values
       try {
         const response = await fetch("/api/admin/settings", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(newSettings),
+          body: JSON.stringify(updates),
         });
 
         if (!response.ok) {
@@ -361,7 +346,7 @@ export default function ChatPreferencesPage() {
         toast.error(t("toasts.settingsUpdateFailed"));
       }
     },
-    [settings, navigation, t]
+    [navigation, t]
   );
 
   return (
@@ -417,6 +402,18 @@ export default function ChatPreferencesPage() {
                 />
               </InputHorizontal>
               <InputHorizontal
+                title={t("browser.title")}
+                description={t("browser.description")}
+                withLabel
+              >
+                <InputSwitch
+                  checked={s.browser_enabled ?? true}
+                  onCheckedChange={(checked) => {
+                    void saveSettings({ browser_enabled: checked });
+                  }}
+                />
+              </InputHorizontal>
+              <InputHorizontal
                 title={t("autoScroll.title")}
                 description={t("autoScroll.description")}
                 withLabel
@@ -435,28 +432,19 @@ export default function ChatPreferencesPage() {
                 tag={!businessTier ? plans[Tier.BUSINESS].tag : betaTag}
                 description={t("searchMode.description")}
                 withLabel
+                disabled={!businessTier || uniqueSources.length === 0}
+                disabledTooltip={
+                  !businessTier
+                    ? plans[Tier.BUSINESS].tooltip
+                    : t("searchMode.noConnectorsTooltip")
+                }
               >
-                <Tooltip
-                  tooltip={
-                    !businessTier
-                      ? plans[Tier.BUSINESS].tooltip
-                      : uniqueSources.length === 0
-                        ? t("searchMode.noConnectorsTooltip")
-                        : undefined
-                  }
-                >
-                  <div>
-                    <InputSwitch
-                      checked={
-                        businessTier ? (s.search_ui_enabled ?? true) : false
-                      }
-                      onCheckedChange={(checked) => {
-                        void saveSettings({ search_ui_enabled: checked });
-                      }}
-                      disabled={!businessTier || uniqueSources.length === 0}
-                    />
-                  </div>
-                </Tooltip>
+                <InputSwitch
+                  checked={businessTier ? (s.search_ui_enabled ?? true) : false}
+                  onCheckedChange={(checked) => {
+                    void saveSettings({ search_ui_enabled: checked });
+                  }}
+                />
               </InputHorizontal>
               <InputHorizontal
                 title={t("autoDetectFilters.title")}
@@ -630,128 +618,71 @@ export default function ChatPreferencesPage() {
                         </Card>
                       )}
 
-                      <Disabled
-                        disabled={!imageGenTool}
-                        tooltip={t("tools.imageGeneration.disabledTooltip")}
-                      >
-                        <Card border="solid" rounding={4}>
-                          <InputHorizontal
-                            title={t("tools.imageGeneration.title")}
-                            description={t("tools.imageGeneration.description")}
-                            disabled={!imageGenTool}
-                            withLabel
-                          >
-                            <InputSwitch
-                              checked={
-                                imageGenTool
-                                  ? isToolEnabled(imageGenTool.id)
-                                  : false
-                              }
-                              onCheckedChange={(checked) =>
-                                imageGenTool &&
-                                void toggleTool(imageGenTool.id, checked)
-                              }
-                              disabled={!imageGenTool}
-                            />
-                          </InputHorizontal>
-                        </Card>
-                      </Disabled>
+                      <Card border="solid" rounding={4}>
+                        <InputHorizontal
+                          title={t("tools.imageGeneration.title")}
+                          description={t("tools.imageGeneration.description")}
+                          disabled={!imageGenTool}
+                          disabledTooltip={t(
+                            "tools.imageGeneration.disabledTooltip"
+                          )}
+                          withLabel
+                        >
+                          <InputSwitch
+                            checked={
+                              imageGenTool
+                                ? isToolEnabled(imageGenTool.id)
+                                : false
+                            }
+                            onCheckedChange={(checked) =>
+                              imageGenTool &&
+                              void toggleTool(imageGenTool.id, checked)
+                            }
+                          />
+                        </InputHorizontal>
+                      </Card>
 
-                      <Disabled disabled={!webSearchTool}>
-                        <Card border="solid" rounding={4}>
-                          <InputHorizontal
-                            title={t("tools.webSearch.title")}
-                            description={t("tools.webSearch.description")}
-                            disabled={!webSearchTool}
-                            withLabel
-                          >
-                            <InputSwitch
-                              checked={
-                                webSearchTool
-                                  ? isToolEnabled(webSearchTool.id)
-                                  : false
-                              }
-                              onCheckedChange={(checked) =>
-                                webSearchTool &&
-                                void toggleTool(webSearchTool.id, checked)
-                              }
-                              disabled={!webSearchTool}
-                            />
-                          </InputHorizontal>
-                        </Card>
-                      </Disabled>
+                      <Card border="solid" rounding={4}>
+                        <InputHorizontal
+                          title={t("tools.webSearch.title")}
+                          description={t("tools.webSearch.description")}
+                          disabled={!webSearchTool}
+                          withLabel
+                        >
+                          <InputSwitch
+                            checked={
+                              webSearchTool
+                                ? isToolEnabled(webSearchTool.id)
+                                : false
+                            }
+                            onCheckedChange={(checked) =>
+                              webSearchTool &&
+                              void toggleTool(webSearchTool.id, checked)
+                            }
+                          />
+                        </InputHorizontal>
+                      </Card>
 
-                      <Disabled disabled={!openURLTool}>
-                        <Card border="solid" rounding={4}>
-                          <InputHorizontal
-                            title={t("tools.openUrl.title")}
-                            description={t("tools.openUrl.description")}
-                            disabled={!openURLTool}
-                            withLabel
-                          >
-                            <InputSwitch
-                              checked={
-                                openURLTool
-                                  ? isToolEnabled(openURLTool.id)
-                                  : false
-                              }
-                              onCheckedChange={(checked) =>
-                                openURLTool &&
-                                void toggleTool(openURLTool.id, checked)
-                              }
-                              disabled={!openURLTool}
-                            />
-                          </InputHorizontal>
-                        </Card>
-                      </Disabled>
-
-                      <Disabled disabled={!codeInterpreterTool}>
-                        <Card border="solid" rounding={4}>
-                          <InputHorizontal
-                            title={t("tools.codeInterpreter.title")}
-                            description={t("tools.codeInterpreter.description")}
-                            disabled={!codeInterpreterTool}
-                            withLabel
-                          >
-                            <InputSwitch
-                              checked={
-                                codeInterpreterTool
-                                  ? isToolEnabled(codeInterpreterTool.id)
-                                  : false
-                              }
-                              onCheckedChange={(checked) =>
-                                codeInterpreterTool &&
-                                void toggleTool(codeInterpreterTool.id, checked)
-                              }
-                              disabled={!codeInterpreterTool}
-                            />
-                          </InputHorizontal>
-                        </Card>
-                      </Disabled>
-
-                      <Disabled disabled={!codingAgentTool}>
-                        <Card border="solid" rounding={4}>
-                          <InputHorizontal
-                            title={t("tools.codingAgent.title")}
-                            description={t("tools.codingAgent.description")}
-                            disabled={!codingAgentTool}
-                            withLabel
-                          >
-                            <InputSwitch
-                              checked={
-                                codingAgentTool
-                                  ? isToolEnabled(codingAgentTool.id)
-                                  : false
-                              }
-                              onCheckedChange={(checked) =>
-                                codingAgentTool &&
-                                void toggleTool(codingAgentTool.id, checked)
-                              }
-                              disabled={!codingAgentTool}
-                            />
-                          </InputHorizontal>
-                        </Card>
-                      </Disabled>
+                      <Card border="solid" rounding={4}>
+                        <InputHorizontal
+                          title={t("tools.openUrl.title")}
+                          description={t("tools.openUrl.description")}
+                          disabled={!openURLTool}
+                          withLabel
+                        >
+                          <InputSwitch
+                            checked={
+                              openURLTool
+                                ? isToolEnabled(openURLTool.id)
+                                : false
+                            }
+                            onCheckedChange={(checked) =>
+                              openURLTool &&
+                              void toggleTool(openURLTool.id, checked)
+                            }
+                          />
+                        </InputHorizontal>
+                      </Card>
                     </Section>
 
                     <MessageCard

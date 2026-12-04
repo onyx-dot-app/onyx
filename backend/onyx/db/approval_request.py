@@ -13,6 +13,7 @@ from onyx.db.models import (
     ChatSession,
     QuestionRequest,
 )
+from onyx.tools.models import is_builtin_action
 from onyx.utils.postgres_sanitization import sanitize_json_like, sanitize_string
 
 
@@ -32,7 +33,7 @@ def create_approval_request__no_commit(
     *,
     chat_session_id: UUID,
     chat_message_id: int,
-    integration_id: int,
+    integration_id: int | None,
     action_id: str,
     tool_call_id: str,
     tool_name: str,
@@ -71,6 +72,25 @@ def get_approval_request_for_user(
     )
 
 
+def approved_call_request(
+    db_session: Session, response_id: int, tool_call_id: str, action_id: str
+) -> ApprovalRequest | None:
+    """The approved request of a call of the response for the action, with
+    the card that the user approved; None when the call has no approved
+    request."""
+    return db_session.scalars(
+        select(ApprovalRequest)
+        .where(
+            ApprovalRequest.chat_message_id == response_id,
+            ApprovalRequest.tool_call_id == tool_call_id,
+            ApprovalRequest.action_id == action_id,
+            ApprovalRequest.decision == ApprovalDecision.APPROVED,
+        )
+        .order_by(ApprovalRequest.created_at.desc())
+        .limit(1)
+    ).first()
+
+
 def record_approval_decision__no_commit(
     db_session: Session,
     approval: ApprovalRequest,
@@ -80,7 +100,8 @@ def record_approval_decision__no_commit(
     """Decide a pending request. A session grant also approves the action's
     other pending requests in the chat, and turns the user's earlier approval
     of this request into a grant. A request that is no longer pending stays
-    as it is."""
+    as it is. A grant of a deleted integration's request approves no other
+    request."""
     decidable = ApprovalRequest.decision.is_(None)
     if decided_via == ApprovalDecidedVia.SESSION_GRANT:
         lock_session_grants__no_commit(db_session, approval.chat_session_id)
@@ -97,17 +118,27 @@ def record_approval_decision__no_commit(
         .values(decision=decision, decided_via=decided_via, decided_at=func.now())
         .returning(ApprovalRequest.id)
     )
-    if (
-        decided is None
-        or decided_via != ApprovalDecidedVia.SESSION_GRANT
-        or approval.integration_id is None
-    ):
+    if decided is not None and decided_via == ApprovalDecidedVia.SESSION_GRANT:
+        grant_session_to_pending_requests__no_commit(db_session, approval)
+
+
+def grant_session_to_pending_requests__no_commit(
+    db_session: Session, approval: ApprovalRequest
+) -> None:
+    """Approve, by the session grant of `approval`, the other pending
+    requests of its action in the chat. A built-in action matches the rows
+    with no integration and the same key; a deleted integration's request
+    matches none."""
+    builtin = is_builtin_action(approval.integration_id, approval.action_id)
+    if approval.integration_id is None and not builtin:
         return
     db_session.execute(
         update(ApprovalRequest)
         .where(
             ApprovalRequest.chat_session_id == approval.chat_session_id,
-            ApprovalRequest.integration_id == approval.integration_id,
+            ApprovalRequest.integration_id.is_(None)
+            if builtin
+            else ApprovalRequest.integration_id == approval.integration_id,
             ApprovalRequest.action_id == approval.action_id,
             ApprovalRequest.decision.is_(None),
         )
@@ -124,6 +155,8 @@ def get_approval_requests(
 ) -> dict[UUID, ApprovalRequest]:
     """The saved requests by ID; a deleted request is absent. Deleting its
     chat or response deletes a request."""
+    if not approval_ids:
+        return {}
     return {
         row.id: row
         for row in db_session.scalars(
@@ -157,19 +190,6 @@ def close_pending_approval_requests__no_commit(
             .values(decision=decision, decided_via=decided_via, decided_at=func.now())
             .returning(ApprovalRequest.id)
         ).all()
-    )
-
-
-def get_response_approval_requests(
-    db_session: Session, chat_message_ids: Collection[int]
-) -> list[ApprovalRequest]:
-    """The requests of these responses, in the order they were made."""
-    return list(
-        db_session.scalars(
-            select(ApprovalRequest)
-            .where(ApprovalRequest.chat_message_id.in_(chat_message_ids))
-            .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
-        )
     )
 
 

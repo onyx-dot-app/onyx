@@ -61,13 +61,6 @@ export enum PacketType {
   INTERMEDIATE_REPORT_DELTA = "intermediate_report_delta",
   INTERMEDIATE_REPORT_CITED_DOCS = "intermediate_report_cited_docs",
 
-  CODING_AGENT_START = "coding_agent_start",
-  CODING_AGENT_THINKING_DELTA = "coding_agent_thinking_delta",
-  CODING_AGENT_FINAL = "coding_agent_final",
-
-  BASH_TOOL_START = "bash_tool_start",
-  BASH_TOOL_DELTA = "bash_tool_delta",
-
   CODE_MODE_START = "code_mode_start",
   CODE_MODE_DELTA = "code_mode_delta",
 
@@ -79,6 +72,7 @@ export enum PacketType {
   TOOL_QUESTION_RESOLVED = "tool_question_resolved",
 }
 
+// Tool types of the removed Python tool, which saved chats still hold.
 export const CODE_INTERPRETER_TOOL_TYPES = {
   PYTHON: "python",
 } as const;
@@ -329,35 +323,6 @@ export interface IntermediateReportCitedDocs extends BaseObj {
   cited_docs: SearchDoc[] | null;
 }
 
-export interface CodingAgentStart extends BaseObj {
-  type: "coding_agent_start";
-  query: string;
-  repo: string | null;
-}
-
-export interface CodingAgentThinkingDelta extends BaseObj {
-  type: "coding_agent_thinking_delta";
-  content: string;
-}
-
-export interface CodingAgentFinal extends BaseObj {
-  type: "coding_agent_final";
-  answer: string;
-}
-
-export interface BashToolStart extends BaseObj {
-  type: "bash_tool_start";
-  cmd: string;
-}
-
-export interface BashToolDelta extends BaseObj {
-  type: "bash_tool_delta";
-  stdout: string;
-  stderr: string;
-  exit_code: number | null;
-  timed_out: boolean;
-}
-
 export type CodeModeStatus =
   "running" | "completed" | "failed" | "timed_out" | "terminated" | "cancelled";
 
@@ -400,17 +365,29 @@ export interface ToolApprovalRequest extends BaseObj {
   tool_name: string;
   display_name: string;
   arguments: Record<string, unknown>;
+  // False when the action asks each time: the card offers no "Approve for this chat".
+  can_approve_for_chat?: boolean;
   // The subagent that asks; null or absent for the root agent's own request.
   agent_name?: string | null;
+  // True for a VM command's request: the wider approval covers the rest of the command.
+  can_approve_for_command?: boolean;
+  app_name?: string | null;
+  expires_at?: string | null;
 }
 
 export interface ToolApprovalResolved extends BaseObj {
   type: "tool_approval_resolved";
   approval_id: string;
   // "approved_for_chat": approved by a grant for the chat's later calls of the tool.
+  // "approved_for_command": a VM command's app request, approved by a grant for the command.
   // "disabled": an approval found the tool disabled, so the call did not run.
   outcome:
-    "approved" | "approved_for_chat" | "rejected" | "disabled" | "cancelled";
+    | "approved"
+    | "approved_for_chat"
+    | "approved_for_command"
+    | "rejected"
+    | "disabled"
+    | "cancelled";
 }
 
 export type ToolApprovalObj = ToolApprovalRequest | ToolApprovalResolved;
@@ -427,12 +404,14 @@ export interface ToolQuestionItem {
   header: string;
   question: string;
   options: ToolQuestionOption[];
+  // The user can choose several options; otherwise at most one.
+  multi_select: boolean;
 }
 
 export interface ToolQuestionAnswer {
   question_id: string;
-  // A listed option, a note, or both.
-  option_label?: string | null;
+  // The chosen options in the question's order, a note, or both.
+  option_labels: string[];
   user_note?: string | null;
 }
 
@@ -514,15 +493,6 @@ export type ResearchAgentObj =
   | IntermediateReportCitedDocs
   | SectionEnd;
 
-export type CodingAgentObj =
-  | CodingAgentStart
-  | CodingAgentThinkingDelta
-  | CodingAgentFinal
-  | BashToolStart
-  | BashToolDelta
-  | SectionEnd
-  | PacketError;
-
 export type ObjTypes =
   | ChatObj
   | NewToolObj
@@ -535,7 +505,6 @@ export type ObjTypes =
   | CitationObj
   | DeepResearchPlanObj
   | ResearchAgentObj
-  | CodingAgentObj
   | CodeModeStart
   | CodeModeDelta
   | ToolApprovalObj

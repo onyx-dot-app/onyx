@@ -81,6 +81,7 @@ from onyx.connectors.google_utils.shared_constants import (
     GoogleOAuthAuthenticationMethod,
 )
 from onyx.connectors.pairing_access import validate_pairing_access
+from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.db.connector import (
     create_connector,
     delete_connector,
@@ -106,6 +107,7 @@ from onyx.db.connector_credential_pair import (
     verify_user_can_edit_connector,
     verify_user_can_manage_all_cc_pairs,
 )
+from onyx.db.connector_edit_requests import request_prune__no_commit
 from onyx.db.connector_event_inbox import get_active_event_cc_pairs
 from onyx.db.credentials import (
     create_credential,
@@ -895,6 +897,10 @@ def update_connector_files(
         indexing_start=connector.indexing_start,
     )
 
+    if file_ids_list:
+        # Commits with the file list, so a failed task send below keeps the
+        # request for the pruning beat.
+        request_prune__no_commit(db_session, cc_pair.id)
     updated_connector = update_connector(connector_id, connector_base, db_session)
     if updated_connector is None:
         raise OnyxError(
@@ -1630,6 +1636,10 @@ def _apply_federated_connector_status_filters(
 
 
 def _validate_connector_allowed(source: DocumentSource) -> None:
+    # The registry has the mock connector only in test mode.
+    if source == DocumentSource.MOCK_CONNECTOR and source not in CONNECTOR_CLASS_MAP:
+        raise ValueError("The mock connector is available only in test mode.")
+
     valid_connectors = [
         x for x in ENABLED_CONNECTOR_TYPES.replace("_", "").split(",") if x
     ]
@@ -2297,13 +2307,17 @@ def get_connectors(
 
 @router.get("/indexed-sources", tags=PUBLIC_API_TAGS)
 def get_indexed_sources(
+    include_ingestion_api: bool = False,
     # Filter vocabulary for search, not the admin connector surface — hence
     # READ_SEARCH rather than READ_CONNECTORS.
     _: User = Depends(require_permission(Permission.READ_SEARCH)),
     db_session: Session = Depends(get_session),
 ) -> IndexedSourcesResponse:
     sources = sorted(
-        fetch_unique_document_sources(db_session), key=lambda source: source.value
+        fetch_unique_document_sources(
+            db_session, include_ingestion_api=include_ingestion_api
+        ),
+        key=lambda source: source.value,
     )
     return IndexedSourcesResponse(sources=sources)
 
@@ -2372,7 +2386,7 @@ def submit_connector_request(
     # Send email notification (if email is configured)
     if EMAIL_CONFIGURED:
         try:
-            subject = "Onyx Craft Connector Request"
+            subject = "Onyx Connector Request"
             email_body_text = f"""A new connector request has been submitted:
 
 Connector Name: {connector_name}

@@ -208,7 +208,23 @@ recovery reader drops a continuation's `replay_end` packet. A repeated
 starts `recoverChatSession` with no stream when no reader runs. Another turn
 can hold the chat until this response resumes, such as a multi-model sibling's
 resume. The recovery reads status while the server processes, follows each new
-`current_stream`, and reloads the saved session once the server is idle. A subagent's request (`agent_name`) shows the label "{agent}
+`current_stream`, and reloads the saved session once the server is idle. A request from a scheduled task tool (`CronCreate` or
+`automations_create` with `kind: "scheduled_task_create"`, or
+`automations_update` with `kind: "scheduled_task_resume"`, an agent that
+turns a paused task on) shows a compact scheduled-task card
+(`components/chat/ScheduledTaskApproval.tsx:scheduledTaskApproval`). The
+card does not collapse. Its title is "Create scheduled task" or "Resume
+scheduled task"; the subtitle gives the server's schedule description and the
+timezone, after the task name for a resume. A two-line prompt preview
+expands only itself. The footer row has one meta line on the left and the
+buttons on the right; on a narrow card the meta line wraps above them. The
+meta line counts the integrations (with a logo stack and a sign-in warning
+glyph) and the skills; each count opens a bottom sheet that lists the items.
+A resume adds a link to the task page in the browser. The buttons are Create
+or Resume (one approval) and Reject. A decided card's record ("Approved:
+Create scheduled task") opens the schedule, prompt and meta line. Other tools, other arguments, or
+a payload that does not match show the generic `ApprovalPayload`. Approval
+text shows without bidi controls (`@onyx-ai/shared/utils:stripBidiControls`). A subagent's request (`agent_name`) shows the label "{agent}
 wants to run {tool}". It and its outcome arrive only in the session replay,
 never live in the answer's stream, and it never blocks a send. A decided agent
 that waits to resume counts in `has_active_subagents`, so a decision on an
@@ -221,8 +237,11 @@ with `awaiting_user`, and the timeline header reads "Waiting for your answer".
 `mobile/src/chat/toolQuestions.ts:readToolQuestions` reads
 `tool_question_request` and `tool_question_resolved` packets, which name no
 timeline step. `mobile/src/components/chat/ToolQuestionCard.tsx` shows one
-question per page with its options and an "Other" choice, one choice per
-question. Other answers with typed text in place of an option. A card with more than one question shows "Question N of M" and
+question per page with its options and an "Other" choice. A single-select
+question takes one choice: Other answers with typed text in place of an
+option. A question with `multi_select` shows checkboxes: the user toggles any
+options and can add an Other note without clearing them, and the answer sends
+every chosen label and the note. A card with more than one question shows "Question N of M" and
 Back and Next buttons; choices and notes stay when the user changes pages.
 Submit replaces Next on the last page, is enabled when each question has an
 option or a note, and names the unanswered questions. The card
@@ -267,7 +286,11 @@ them as `tool_options`. An OpenAPI or MCP tool is on or off through its plugins
 (`plugin_ids` from `GET /tool`), which the agent preferences save in
 `disabled_plugin_ids`; a built-in tool stays in `disabled_tool_ids`. The
 allow-list names every plugin of the agent (`api/plugins.ts:useAgentPluginIds`,
-`GET /plugins/agents/{id}`, the list the web reads), because `GET /tool` lists no MCP plugins. Sources
+`GET /plugins/agents/{id}`), because `GET /tool` lists no MCP plugins. Each
+"plugin id" that the app holds is an integration id as text: the backend
+keeps `plugin_ids`, `GET /plugins/agents/{id}`, `disabled_plugin_ids` and the
+`plugin` tool option as aliases for this app
+(`backend/onyx/tools/models.py:ToolOptions._read_plugin_entries`). Sources
 are tied to the search tool: turning a source on prefers search, and turning
 search off clears the sources.
 
@@ -375,7 +398,7 @@ search off clears the sources.
 
 - `add-tool-renderer` **Add a renderer for a tool.** Copy
   `components/chat/renderers/ReasoningRenderer.tsx`, and port the web renderer
-  from `web/src/app/app/message/messageComponents/timeline/renderers/` to the
+  from `web/src/lib/timeline/chat/renderers/` to the
   render-prop contract in `components/chat/renderers/timelineContract.ts`.
   Return it from the matching `null` slot in
   `components/chat/renderers/findRenderer.ts`

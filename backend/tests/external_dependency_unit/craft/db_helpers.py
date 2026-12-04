@@ -16,7 +16,8 @@ Conventions:
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import io
+import zipfile
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -36,29 +37,29 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationAuthMode,
     IntegrationOAuthProviderMode,
+    MarketplaceKind,
     PluginInstallationPolicy,
     SandboxStatus,
     SkillSharePermission,
 )
+from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.models import (
-    ActionApproval,
-    ActionReceipt,
     Connector,
     ConnectorCredentialPair,
     Credential,
     ExternalApp,
     Integration,
+    Integration__User,
     IntegrationActionPolicy,
     IntegrationOAuthClient,
+    Marketplace,
     Plugin,
-    Plugin__Integration,
     Plugin__User,
     Plugin__UserGroup,
+    PluginSkill,
     PluginVersion,
     Sandbox,
     Skill,
-    Skill__User,
-    Skill__UserGroup,
     User,
     User__UserGroup,
     UserGroup,
@@ -66,41 +67,19 @@ from onyx.db.models import (
 )
 from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.plugin import (
-    create_skill_plugin__no_commit,
+    free_plugin_name,
     get_or_create_organization_library__no_commit,
     get_or_create_user_uploads__no_commit,
-    legacy_skill_version_content,
-    set_plugin_preferences__no_commit,
+)
+from onyx.db.skill import (
+    create_custom_skill__no_commit,
+    list_chat_skills,
+    set_skill_installation_policy,
 )
 from onyx.db.users import assign_user_to_default_groups__no_commit
-
-
-def force_approval_created_at(
-    db_session: Session,
-    approval_id: UUID,
-    when: datetime,
-) -> None:
-    """Force an ``ActionApproval`` row's ``created_at`` timestamp."""
-    db_session.execute(
-        update(ActionApproval)
-        .where(ActionApproval.approval_id == approval_id)
-        .values(created_at=when)
-    )
-    db_session.commit()
-
-
-def force_receipt_created_at(
-    db_session: Session,
-    receipt_id: UUID,
-    when: datetime,
-) -> None:
-    """Force an ``ActionReceipt`` row's ``created_at`` timestamp."""
-    db_session.execute(
-        update(ActionReceipt)
-        .where(ActionReceipt.id == receipt_id)
-        .values(created_at=when)
-    )
-    db_session.commit()
+from onyx.file_store.file_store import get_default_file_store
+from onyx.skills.ingest import ingest_skill_bundle
+from onyx.skills.models import ChatSkill
 
 
 def make_user(
@@ -195,35 +174,82 @@ def make_skill(
     *,
     name: str | None = None,
     is_public: bool = False,
-    public_permission: SkillSharePermission = SkillSharePermission.VIEWER,
     author_user_id: UUID | None = None,
-    with_plugin: bool = True,
-) -> Skill:
-    """Create a single custom ``Skill`` row and its plugin. Without
-    ``with_plugin``, the skill has no plugin, as if an older server made it.
+    description: str = "d",
+    bundle_file_id: str | None = None,
+    bundle_sha256: str = "0" * 64,
+    marketplace_id: UUID | None = None,
+    is_valid: bool | None = True,
+) -> Plugin:
+    """Create the plugin of a custom skill: version 1 with one skill at the
+    root. A public skill is in the Organization library, published; others are
+    in the author's "My uploads". A public skill may have no author.
+    ``marketplace_id`` puts it in another marketplace, such as one from
+    ``make_org_marketplace``.
 
-    Bundle metadata (``bundle_file_id``, ``bundle_sha256``) is filled with
-    placeholder values; tests that need a real bundle should use the
-    ``seeded_skill`` fixture from ``conftest.py`` instead.
+    Without ``bundle_file_id`` the bundle fields hold placeholder values;
+    tests that need a real bundle should use the ``seeded_skill`` fixture
+    from ``conftest.py`` instead. The version is valid, as an upload records
+    it; ``is_valid=None`` makes a version that was never validated.
     """
     if author_user_id is None and not is_public:
         author_user_id = make_user(db_session, standard_account=True).id
-    skill = Skill(
-        id=uuid4(),
-        name=name or f"helper-skill-{uuid4().hex[:8]}",
-        description="d",
-        bundle_file_id=f"bundle-{uuid4().hex[:8]}",
-        bundle_sha256="0" * 64,
-        public_permission=public_permission if is_public else None,
+    skill_name = name or f"helper-skill-{uuid4().hex[:8]}"
+    if marketplace_id is None:
+        if is_public or author_user_id is None:
+            marketplace_id = get_or_create_organization_library__no_commit(db_session)
+        else:
+            marketplace_id = get_or_create_user_uploads__no_commit(
+                author_user_id, db_session
+            )
+    plugin_id = uuid4()
+    version_id = uuid4()
+    plugin = Plugin(
+        id=plugin_id,
+        name=free_plugin_name(marketplace_id, skill_name, db_session),
+        description=description,
+        marketplace_id=marketplace_id,
         author_user_id=author_user_id,
+        current_version_id=version_id,
+        published_version_id=version_id if is_public else None,
     )
-    db_session.add(skill)
+    db_session.add(plugin)
     db_session.flush()
-    if with_plugin:
-        create_skill_plugin__no_commit(
-            skill, legacy_skill_version_content(skill), None, db_session
+    db_session.add(
+        PluginVersion(
+            id=version_id,
+            plugin_id=plugin_id,
+            version_number=1,
+            bundle_file_id=bundle_file_id or f"bundle-{uuid4().hex[:8]}",
+            bundle_sha256=bundle_sha256,
+            is_valid=is_valid,
         )
-    return skill
+    )
+    db_session.flush()
+    db_session.add(
+        PluginSkill(
+            plugin_version_id=version_id,
+            path="",
+            frontmatter={"name": skill_name, "description": description},
+        )
+    )
+    db_session.flush()
+    return plugin
+
+
+def make_org_marketplace(db_session: Session) -> UUID:
+    """A GitHub marketplace with no owner. The organization sees its plugins
+    as published, so a published skill there can share a name with one in the
+    Organization library."""
+    marketplace = Marketplace(
+        id=uuid4(),
+        kind=MarketplaceKind.GITHUB,
+        name=f"org-marketplace-{uuid4().hex[:8]}",
+        repository=f"acme/skills-{uuid4().hex[:8]}",
+    )
+    db_session.add(marketplace)
+    db_session.flush()
+    return marketplace.id
 
 
 def set_current_version_validity(
@@ -261,21 +287,16 @@ def make_built_in_skill_row(
     built_in_skill_id: str,
     name: str | None = None,
     description: str = "test built-in",
-    is_public: bool = True,
 ) -> Skill:
     """Insert a built-in-style ``Skill`` row pointing at a
     ``built_in_skill_id``. Name defaults to ``built_in_skill_id`` (the
     default seeder convention), but can be overridden to test the
-    multi-row case where several skills share the same built-in id.
-    Bundle fields stay NULL (required by the XOR check constraint)."""
+    multi-row case where several skills share the same built-in id."""
     skill = Skill(
         id=uuid4(),
         name=name or built_in_skill_id,
         description=description,
         built_in_skill_id=built_in_skill_id,
-        bundle_file_id=None,
-        bundle_sha256=None,
-        public_permission=SkillSharePermission.VIEWER if is_public else None,
     )
     db_session.add(skill)
     db_session.flush()
@@ -288,7 +309,6 @@ def reset_built_in_skill_row(
     built_in_skill_id: str,
     name: str | None = None,
     description: str = "test built-in",
-    is_public: bool = True,
 ) -> Skill:
     """Idempotently (re)create a built-in row for ``built_in_skill_id``.
 
@@ -304,7 +324,6 @@ def reset_built_in_skill_row(
         built_in_skill_id=built_in_skill_id,
         name=name,
         description=description,
-        is_public=is_public,
     )
 
 
@@ -312,7 +331,7 @@ def make_external_app(
     db_session: Session,
     *,
     auth_template: dict[str, Any],
-    skill: Skill | None = None,
+    skill: Skill | Plugin | None = None,
     name: str | None = None,
     organization_credentials: dict[str, str] | None = None,
     app_type: ExternalAppType = ExternalAppType.CUSTOM,
@@ -322,8 +341,8 @@ def make_external_app(
 ) -> ExternalApp:
     """Insert an ``ExternalApp`` row and its integration, plus the preset
     OAuth client that holds ``organization_credentials`` and the admin rows
-    in ``action_policies`` (``{action_key: policy}``). The plugin of a custom
-    ``skill`` holds the integration. ``skill`` also gives the default name."""
+    in ``action_policies`` (``{action_key: policy}``). ``skill`` gives the
+    default name."""
     from tests.external_dependency_unit.integration_helpers import (
         make_app_integration,
     )
@@ -353,12 +372,6 @@ def make_external_app(
     app.enabled = enabled
     integration.enabled = enabled
     db_session.flush()
-    if (
-        skill is not None
-        and skill.is_custom
-        and db_session.get(Plugin, skill.id) is not None
-    ):
-        hold_external_app(db_session, app=app, plugin_id=skill.id)
     if action_policies:
         db_session.add_all(
             IntegrationActionPolicy(
@@ -378,68 +391,39 @@ def app_integration_id(db_session: Session, app: ExternalApp) -> int:
     return integration_id
 
 
-def hold_external_app(
-    db_session: Session, *, app: ExternalApp, plugin_id: UUID
+def give_app_to_user(
+    db_session: Session, *, app: ExternalApp, user: User, enabled: bool = True
 ) -> None:
-    """Make the plugin hold the integration of ``app``."""
-    db_session.add(
-        Plugin__Integration(
-            plugin_id=plugin_id, integration_id=app_integration_id(db_session, app)
-        )
+    """Share the integration of ``app`` with ``user``, with the user's on/off
+    choice set to ``enabled``."""
+    integration_id = app_integration_id(db_session, app)
+    db_session.execute(
+        pg_insert(Integration__User)
+        .values(integration_id=integration_id, user_id=user.id)
+        .on_conflict_do_nothing()
+    )
+    set_integration_preferences__no_commit(
+        user.id, [integration_id], enabled, db_session
     )
     db_session.flush()
-
-
-def make_app_plugin_for_user(
-    db_session: Session, *, app: ExternalApp, user: User, enabled: bool = True
-) -> Plugin:
-    """A private plugin of ``user`` that holds the integration of ``app``,
-    with the user's on/off choice set to ``enabled``."""
-    plugin = make_skillless_plugin(db_session, author_user_id=user.id)
-    hold_external_app(db_session, app=app, plugin_id=plugin.id)
-    set_plugin_preferences__no_commit(user.id, [plugin.id], enabled, db_session)
-    db_session.flush()
-    return plugin
 
 
 def share_skill_with_user(
     db_session: Session,
-    skill: Skill,
+    skill: Plugin,
     user: User,
     permission: SkillSharePermission = SkillSharePermission.VIEWER,
-) -> Skill__User:
-    """Insert a ``Skill__User`` share row, and the plugin share of a custom
-    skill."""
-    share = Skill__User(
-        skill_id=skill.id,
-        user_id=user.id,
-        permission=permission,
-    )
-    db_session.add(share)
-    db_session.flush()
-    if skill.is_custom:
-        share_plugin_with_user(db_session, skill.id, user.id, permission)
-    return share
+) -> None:
+    share_plugin_with_user(db_session, skill.id, user.id, permission)
 
 
 def share_skill_with_group(
     db_session: Session,
-    skill: Skill,
+    skill: Plugin,
     group: UserGroup,
     permission: SkillSharePermission = SkillSharePermission.VIEWER,
-) -> Skill__UserGroup:
-    """Insert a ``Skill__UserGroup`` share row, and the plugin share of a
-    custom skill."""
-    share = Skill__UserGroup(
-        skill_id=skill.id,
-        user_group_id=group.id,
-        permission=permission,
-    )
-    db_session.add(share)
-    db_session.flush()
-    if skill.is_custom:
-        share_plugin_with_group(db_session, skill.id, group.id, permission)
-    return share
+) -> None:
+    share_plugin_with_group(db_session, skill.id, group.id, permission)
 
 
 def share_plugin_with_user(
@@ -489,64 +473,6 @@ def share_plugin_with_group(
         )
     )
     db_session.flush()
-
-
-def make_skillless_plugin(
-    db_session: Session,
-    *,
-    author_user_id: UUID | None = None,
-    name: str | None = None,
-    published: bool = False,
-    installation_policy: PluginInstallationPolicy | None = None,
-    shared_user_ids: Iterable[UUID] = (),
-    shared_group_ids: Iterable[int] = (),
-) -> Plugin:
-    """A plugin with no skills, as an integration makes it: no plugin_skill
-    rows, a current version with no bundle, size or file count, and no legacy
-    skill row. Private (in the author's "My uploads") unless ``published``.
-    The shares are VIEWER rows. A private plugin with NOT_AVAILABLE and shares
-    is the row set the U1 migration writes for a private MCP server."""
-    if author_user_id is None and not published:
-        author_user_id = make_user(db_session, standard_account=True).id
-    marketplace_id = (
-        get_or_create_organization_library__no_commit(db_session)
-        if published or author_user_id is None
-        else get_or_create_user_uploads__no_commit(author_user_id, db_session)
-    )
-    plugin_id = uuid4()
-    version_id = uuid4()
-    plugin = Plugin(
-        id=plugin_id,
-        name=name or f"integration-{plugin_id.hex[:8]}",
-        description="",
-        marketplace_id=marketplace_id,
-        author_user_id=author_user_id,
-        installation_policy=installation_policy,
-        current_version_id=version_id,
-        published_version_id=version_id if published else None,
-    )
-    db_session.add(plugin)
-    db_session.flush()
-    db_session.add(
-        PluginVersion(
-            id=version_id,
-            plugin_id=plugin_id,
-            version_number=1,
-            bundle_file_id=None,
-            unpacked_size_bytes=None,
-            file_count=None,
-        )
-    )
-    db_session.flush()
-    for user_id in shared_user_ids:
-        share_plugin_with_user(
-            db_session, plugin_id, user_id, SkillSharePermission.VIEWER
-        )
-    for group_id in shared_group_ids:
-        share_plugin_with_group(
-            db_session, plugin_id, group_id, SkillSharePermission.VIEWER
-        )
-    return plugin
 
 
 def make_cc_pair(
@@ -614,3 +540,28 @@ def make_cc_pair(
         db_session.flush()
 
     return cc_pair
+
+
+def make_chat_custom_skill(
+    db_session: Session, author: User, files: dict[str, str]
+) -> tuple[ChatSkill, Plugin, str]:
+    """A custom skill of ``author`` from ``files`` (with SKILL.md), installed
+    by default, as chat lists it, with its plugin and bundle file ID for
+    cleanup."""
+    name = files["SKILL.md"].split("name: ", 1)[1].split("\n", 1)[0]
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as bundle_zip:
+        for path, content in files.items():
+            bundle_zip.writestr(path, content)
+    ingested = ingest_skill_bundle(
+        output.getvalue(), f"{name}.zip", get_default_file_store(), expected_name=name
+    )
+    created = create_custom_skill__no_commit(ingested, author, db_session)
+    set_skill_installation_policy(created, PluginInstallationPolicy.DEFAULT, db_session)
+    db_session.commit()
+    skill = next(
+        skill
+        for skill in list_chat_skills(db_session, author, with_sandbox=True)
+        if skill.name == name
+    )
+    return skill, created, ingested.bundle_file_id

@@ -5,53 +5,150 @@ Ask action, the credential of each call, and bot and eval runs."""
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.orm import Session
 
+from onyx.agents.tools import ToolInvocation
 from onyx.auth.users import get_anonymous_user
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.context.search.models import PersonaSearchInfo
 from onyx.db.enums import (
+    ExternalAppType,
     IntegrationActionPolicyValue,
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    IntegrationConnectionStatus,
     PluginInstallationPolicy,
+)
+from onyx.db.integration_connection import (
+    get_connection_by_id,
+    mark_connection_needs_reconnect__no_commit,
 )
 from onyx.db.models import (
     Integration,
-    Plugin,
+    Integration__User,
     User,
-    UserPluginPreference,
+    UserIntegrationPreference,
+)
+from onyx.integrations.chat_tools import (
+    _integration_tools,
+    build_integration_chat_tools,
 )
 from onyx.integrations.connection_models import ConnectionSecret
-from onyx.integrations.models import ActionSettings, ApprovalMode
+from onyx.integrations.models import ActionSettings, ApprovalMode, IntegrationConfig
+from onyx.integrations.registry import get_kind_handler
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM
+from onyx.llm.models import ToolResult
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
+    CustomToolCallSummary,
+    IntegrationChatRequest,
+    IntegrationEntry,
+    IntegrationLinkConfiguration,
     PersonaToolConfiguration,
-    PluginEntry,
-    PluginLinkConfiguration,
     ToolApprovalScope,
+    ToolContext,
     ToolOptions,
 )
 from onyx.tools.tool_constructor import CustomToolConfig, construct_tools
-from onyx.tools.tool_implementations.custom.custom_tool import CustomTool
+from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
-    hold_in_plugin,
+    give_access,
+    make_app_integration,
     make_mcp_integration,
     make_openapi_integration,
     set_policy,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
+from tests.external_dependency_unit.integrations.test_list_query_counts import (
+    _query_count,
+)
 
 AGENT_ID = 7
 ALLOW = IntegrationActionPolicyValue.ALLOW
 BLOCKED = IntegrationActionPolicyValue.BLOCKED
+
+
+@pytest.mark.parametrize("kind", ["api", "mcp"])
+def test_chat_tool_query_count_is_constant(
+    db_session: Session, user: User, integration_ids: list[int], kind: str
+) -> None:
+    links: list[IntegrationLinkConfiguration] = []
+    counts: list[int] = []
+    expected_configs: dict[int, IntegrationConfig] = {}
+    actual_configs: dict[int, IntegrationConfig | None] = {}
+    for size in (3, 10):
+        for _ in range(len(links), size):
+            factory = _openapi if kind == "api" else _mcp
+            integration = factory(
+                db_session,
+                integration_ids,
+                auth_mode=IntegrationAuthMode.SHARED,
+                auth_method=IntegrationAuthMethod.API_KEY,
+                header_template={"Authorization": "Bearer {api_key}"},
+            )
+            add_connection(
+                db_session,
+                integration,
+                None,
+                ConnectionSecret(fields={"api_key": "shared-key"}),
+            )
+            _access(db_session, [integration])
+            expected_configs[integration.id] = get_kind_handler(
+                integration.kind
+            ).load_config(integration, db_session)
+            links.append(
+                IntegrationLinkConfiguration(
+                    integration_id=integration.id, action_settings=ActionSettings()
+                )
+            )
+        request = IntegrationChatRequest(
+            persona_id=AGENT_ID,
+            integration_links=links,
+            approval_mode=ApprovalMode.INTERACTIVE,
+            chat_session_id=uuid4(),
+        )
+
+        def read(
+            expected: int = size, request: IntegrationChatRequest = request
+        ) -> None:
+            with patch(
+                "onyx.integrations.chat_tools._integration_tools",
+                wraps=_integration_tools,
+            ) as build:
+                tools = build_integration_chat_tools(db_session, user, request)
+            assert len(tools) == expected * 2
+            assert len(build.call_args_list) == expected
+            for call in build.call_args_list:
+                actual_configs[call.args[1].id] = call.kwargs.get("config")
+
+        counts.append(_query_count(db_session, [user], read))
+    assert counts[0] == counts[1], counts
+    assert actual_configs == expected_configs
+
+
+def test_chat_tools_without_linked_integrations(
+    db_session: Session, user: User
+) -> None:
+    assert (
+        build_integration_chat_tools(
+            db_session,
+            user,
+            IntegrationChatRequest(
+                persona_id=AGENT_ID,
+                integration_links=[],
+                approval_mode=ApprovalMode.INTERACTIVE,
+            ),
+        )
+        == []
+    )
+
 
 ORDERS_SPEC: dict[str, Any] = {
     "openapi": "3.0.0",
@@ -89,9 +186,7 @@ def integration_ids(
 
 @pytest.fixture
 def user(make_test_user: MakeTestUser) -> User:
-    member = make_test_user("chat_integration_tools")
-    member.enable_memory_tool = False
-    return member
+    return make_test_user("chat_integration_tools")
 
 
 def _mcp(db_session: Session, created: list[int], **kwargs: Any) -> Integration:
@@ -115,18 +210,16 @@ def _openapi(db_session: Session, created: list[int], **kwargs: Any) -> Integrat
     return integration
 
 
-def _plugin(
+def _access(
     db_session: Session,
     integrations: list[Integration],
     policy: PluginInstallationPolicy = PluginInstallationPolicy.DEFAULT,
-) -> Plugin:
-    return hold_in_plugin(
-        db_session, integrations, published=True, installation_policy=policy
-    )
+) -> None:
+    give_access(db_session, integrations, published=True, installation_policy=policy)
 
 
 def _configuration(
-    links: dict[UUID, dict[str, Any]], persona_id: int = AGENT_ID
+    links: dict[int, dict[str, Any]], persona_id: int = AGENT_ID
 ) -> PersonaToolConfiguration:
     return PersonaToolConfiguration(
         persona_id=persona_id,
@@ -138,12 +231,12 @@ def _configuration(
             attached_document_ids=[],
             hierarchy_node_ids=[],
         ),
-        plugin_links=[
-            PluginLinkConfiguration(
-                plugin_id=plugin_id,
+        integration_links=[
+            IntegrationLinkConfiguration(
+                integration_id=integration_id,
                 action_settings=ActionSettings.model_validate(settings),
             )
-            for plugin_id, settings in links.items()
+            for integration_id, settings in links.items()
         ],
     )
 
@@ -160,6 +253,7 @@ def _build(
         configuration=configuration,
         user=user,
         llm=MagicMock(spec=LLM),
+        enable_memory_tool=False,
         db_session=db_session,
         custom_tool_config=CustomToolConfig(chat_session_id=chat_session_id),
         approval_mode=mode,
@@ -168,14 +262,14 @@ def _build(
     return {tool.name: tool for tool in tools}
 
 
-def test_an_agent_offers_the_mcp_and_openapi_actions_of_its_plugins(
+def test_an_agent_offers_the_mcp_and_openapi_actions_of_its_integrations(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
     mcp = _mcp(db_session, integration_ids)
     api = _openapi(db_session, integration_ids)
-    plugin = _plugin(db_session, [mcp, api])
+    _access(db_session, [mcp, api])
 
-    tools = _build(db_session, user, _configuration({plugin.id: {}}))
+    tools = _build(db_session, user, _configuration({mcp.id: {}, api.id: {}}))
 
     assert set(tools) == {
         f"mcp__{mcp.id}__crm__search",
@@ -185,7 +279,7 @@ def test_an_agent_offers_the_mcp_and_openapi_actions_of_its_plugins(
     }
     assert all(tool.id is None for tool in tools.values())
     assert isinstance(tools[f"mcp__{mcp.id}__crm__search"], MCPTool)
-    assert isinstance(tools[f"custom__{api.id}__listOrders"], CustomTool)
+    assert isinstance(tools[f"custom__{api.id}__listOrders"], RestTool)
     # Read-only and GET run; each other action asks, keyed by the integration.
     approvals = {name: tool.approval for name, tool in tools.items()}
     assert approvals == {
@@ -204,13 +298,13 @@ def test_blocked_by_the_agent_or_the_admin_is_not_offered(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
     mcp = _mcp(db_session, integration_ids, tools=("search", "update", "delete"))
-    plugin = _plugin(db_session, [mcp])
+    _access(db_session, [mcp])
     set_policy(db_session, mcp.id, "delete", BLOCKED)
 
     tools = _build(
         db_session,
         user,
-        _configuration({plugin.id: {"actions": {"update": "blocked"}}}),
+        _configuration({mcp.id: {"actions": {"update": "blocked"}}}),
     )
 
     assert set(tools) == {f"mcp__{mcp.id}__crm__search"}
@@ -221,13 +315,13 @@ def test_an_agent_default_of_blocked_offers_only_listed_actions(
 ) -> None:
     """The shape the migration writes for an agent with some MCP tools."""
     mcp = _mcp(db_session, integration_ids, tools=("search", "update", "delete"))
-    plugin = _plugin(db_session, [mcp])
+    _access(db_session, [mcp])
 
     tools = _build(
         db_session,
         user,
         _configuration(
-            {plugin.id: {"default": "blocked", "actions": {"update": "inherit"}}}
+            {mcp.id: {"default": "blocked", "actions": {"update": "inherit"}}}
         ),
     )
 
@@ -257,19 +351,19 @@ def test_the_user_token_wins_over_a_literal_authorization_header(
         add_connection(
             db_session, integration, user.id, ConnectionSecret(access_token="mine")
         )
-    plugin = _plugin(db_session, [literal, templated])
+    _access(db_session, [literal, templated])
 
-    tools = _build(db_session, user, _configuration({plugin.id: {}}))
+    tools = _build(db_session, user, _configuration({literal.id: {}, templated.id: {}}))
 
     literal_tool = tools[f"custom__{literal.id}__listOrders"]
     templated_tool = tools[f"custom__{templated.id}__listOrders"]
-    assert isinstance(literal_tool, CustomTool)
-    assert isinstance(templated_tool, CustomTool)
+    assert isinstance(literal_tool, RestTool)
+    assert isinstance(templated_tool, RestTool)
     assert literal_tool.headers == {"Authorization": "Bearer mine", "X-Team": "blue"}
     assert templated_tool.headers == {"Authorization": "token mine"}
 
 
-def test_an_integration_with_no_usable_credential_offers_nothing(
+def test_an_integration_with_no_usable_credential_offers_no_action(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
     individual = _mcp(
@@ -286,10 +380,14 @@ def test_an_integration_with_no_usable_credential_offers_nothing(
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"X-Key": "{api_key}"},
     )
-    plugin = _plugin(db_session, [individual, shared])
-    configuration = _configuration({plugin.id: {}})
+    _access(db_session, [individual, shared])
+    configuration = _configuration({individual.id: {}, shared.id: {}})
 
-    assert _build(db_session, user, configuration) == {}
+    # Each gives only the tool that asks the user to connect.
+    assert set(_build(db_session, user, configuration)) == {
+        f"app__{individual.id}__connect",
+        f"app__{shared.id}__connect",
+    }
 
     add_connection(
         db_session, individual, user.id, ConnectionSecret(fields={"api_key": "mine"})
@@ -301,8 +399,101 @@ def test_an_integration_with_no_usable_credential_offers_nothing(
 
     assert len(tools) == 4
     orders = tools[f"custom__{shared.id}__listOrders"]
-    assert isinstance(orders, CustomTool)
+    assert isinstance(orders, RestTool)
     assert orders.headers == {"X-Key": "org"}
+
+
+def test_each_user_calls_with_their_own_key_and_everyone_with_the_org_key(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+) -> None:
+    """A personal key goes only with the calls of its user; a user with no
+    key gets the connect tool, never another user's key. The organization
+    key goes with every user's calls."""
+    personal = _openapi(
+        db_session,
+        integration_ids,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    shared = _openapi(
+        db_session,
+        integration_ids,
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    _access(db_session, [personal, shared])
+    alice, bob, carol = (make_test_user(name) for name in ("alice", "bob", "carol"))
+    for owner, key in ((alice, "alice-key"), (bob, "bob-key")):
+        add_connection(
+            db_session, personal, owner.id, ConnectionSecret(fields={"api_key": key})
+        )
+    add_connection(
+        db_session, shared, None, ConnectionSecret(fields={"api_key": "org-key"})
+    )
+    configuration = _configuration({personal.id: {}, shared.id: {}})
+
+    def keys(user: User) -> dict[str, str | None]:
+        tools = _build(db_session, user, configuration)
+        sent: dict[str, str | None] = {}
+        for integration in (personal, shared):
+            tool = tools.get(f"custom__{integration.id}__listOrders")
+            sent[integration.name] = (
+                tool.headers.get("X-Key") if isinstance(tool, RestTool) else None
+            )
+        if sent[personal.name] is None:
+            assert f"app__{personal.id}__connect" in tools
+        return sent
+
+    assert keys(alice) == {personal.name: "alice-key", shared.name: "org-key"}
+    assert keys(bob) == {personal.name: "bob-key", shared.name: "org-key"}
+    assert keys(carol) == {personal.name: None, shared.name: "org-key"}
+
+
+def test_a_rest_tool_that_gets_401_marks_its_connection(
+    db_session: Session, user: User, integration_ids: list[int]
+) -> None:
+    rest = _openapi(
+        db_session,
+        integration_ids,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Key": "{api_key}"},
+    )
+    _access(db_session, [rest])
+    connection = add_connection(
+        db_session, rest, user.id, ConnectionSecret(fields={"api_key": "revoked"})
+    )
+    tool = _build(db_session, user, _configuration({rest.id: {}}))[
+        f"custom__{rest.id}__listOrders"
+    ]
+    rejected = MagicMock()
+    rejected.is_redirect = False
+    rejected.status_code = 401
+    rejected.headers = {"Content-Type": "application/json"}
+    rejected.raw.read1.side_effect = [b"{}", b""]
+
+    with patch(
+        "onyx.tools.tool_implementations.http_request.ssrf_safe_request",
+        return_value=rejected,
+    ):
+        tool.run(
+            ToolInvocation(
+                call_id="orders",
+                arguments={},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            ToolContext(),
+        )
+
+    db_session.expire_all()
+    stored = get_connection_by_id(db_session, connection.id)
+    assert stored is not None
+    assert stored.status is IntegrationConnectionStatus.NEEDS_RECONNECT
 
 
 def test_a_disabled_integration_offers_nothing(
@@ -311,36 +502,36 @@ def test_a_disabled_integration_offers_nothing(
     mcp = _mcp(db_session, integration_ids)
     mcp.enabled = False
     db_session.commit()
-    plugin = _plugin(db_session, [mcp])
+    _access(db_session, [mcp])
 
-    assert _build(db_session, user, _configuration({plugin.id: {}})) == {}
+    assert _build(db_session, user, _configuration({mcp.id: {}})) == {}
 
 
-def test_a_plugin_the_user_cannot_see_gives_no_actions(
+def test_an_integration_with_no_access_gives_no_actions(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
     mcp = _mcp(db_session, integration_ids)
-    hidden = _plugin(db_session, [mcp], PluginInstallationPolicy.NOT_AVAILABLE)
+    _access(db_session, [mcp], PluginInstallationPolicy.NOT_AVAILABLE)
 
-    assert _build(db_session, user, _configuration({hidden.id: {}})) == {}
+    assert _build(db_session, user, _configuration({mcp.id: {}})) == {}
 
 
-def test_an_agent_plugin_the_user_turned_off_still_gives_its_actions(
+def test_an_agent_integration_the_user_turned_off_still_gives_its_actions(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
     """The on/off choice applies only to the default agent."""
     mcp = _mcp(db_session, integration_ids)
-    plugin = _plugin(db_session, [mcp], PluginInstallationPolicy.AVAILABLE)
+    _access(db_session, [mcp], PluginInstallationPolicy.AVAILABLE)
 
-    assert len(_build(db_session, user, _configuration({plugin.id: {}}))) == 2
+    assert len(_build(db_session, user, _configuration({mcp.id: {}}))) == 2
 
 
 def test_ask_actions_follow_the_approval_mode(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
     api = _openapi(db_session, integration_ids)
-    plugin = _plugin(db_session, [api])
-    configuration = _configuration({plugin.id: {}})
+    _access(db_session, [api])
+    configuration = _configuration({api.id: {}})
     create = f"custom__{api.id}__createOrder"
 
     interactive = _build(db_session, user, configuration)
@@ -354,6 +545,152 @@ def test_ask_actions_follow_the_approval_mode(
     assert evals[create].approval is None
 
 
+def test_a_preset_app_gives_a_tool_for_each_action_and_a_request_tool(
+    db_session: Session, user: User, integration_ids: list[int]
+) -> None:
+    app, _ = make_app_integration(
+        db_session,
+        app_type=ExternalAppType.LINEAR,
+        upstream_url_patterns=[r"https://api\.linear\.app/.*"],
+    )
+    integration_ids.append(app.id)
+    _access(db_session, [app])
+    read = f"app__{app.id}__linear_issues_read"
+    create = f"app__{app.id}__linear_issues_create"
+    request = f"app__{app.id}__request"
+    # The agent allows each action, and the user saved Always allow for each.
+    configuration = _configuration({app.id: {"default": "allow"}})
+    set_policy(
+        db_session,
+        app.id,
+        "unspecified",
+        IntegrationActionPolicyValue.ALLOW,
+        user_id=user.id,
+    )
+
+    interactive = _build(db_session, user, configuration)
+    no_approver = _build(db_session, user, configuration, ApprovalMode.NO_APPROVER)
+    evals = _build(db_session, user, configuration, ApprovalMode.RUN_WITHOUT_ASKING)
+    blocked = _build(
+        db_session,
+        user,
+        _configuration({app.id: {"actions": {"linear.issues.create": "blocked"}}}),
+    )
+
+    assert interactive[read].approval is None
+    assert interactive[create].approval is None
+    # No setting makes the other-request action run with no question.
+    assert interactive[request].approval == ToolApprovalScope(
+        integration_id=app.id, action_id="unspecified"
+    )
+    assert request not in no_approver and read in no_approver
+    assert request not in evals and create in evals
+    assert create not in blocked and read in blocked
+
+
+def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
+    db_session: Session, user: User, integration_ids: list[int]
+) -> None:
+    def app(
+        mode: IntegrationAuthMode,
+        app_type: ExternalAppType = ExternalAppType.LINEAR,
+    ) -> Integration:
+        integration, _ = make_app_integration(
+            db_session,
+            app_type=app_type,
+            upstream_url_patterns=[r"https://api\.linear\.app/.*"],
+            auth_mode=mode,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"Authorization": "Bearer {api_key}"},
+        )
+        integration_ids.append(integration.id)
+        return integration
+
+    # The user can connect the first app. Only an admin can set up the second
+    # or fix the rejected organization key of the third.
+    personal = app(IntegrationAuthMode.INDIVIDUAL)
+    shared = app(IntegrationAuthMode.SHARED)
+    rejected = app(IntegrationAuthMode.SHARED)
+    mark_connection_needs_reconnect__no_commit(
+        db_session,
+        add_connection(
+            db_session, rejected, None, ConnectionSecret(fields={"api_key": "old"})
+        ),
+        "The API key was rejected.",
+    )
+    db_session.commit()
+    rest = _openapi(
+        db_session,
+        integration_ids,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"Authorization": "Bearer {api_key}"},
+    )
+    # A URL-pattern custom app gives no chat tool.
+    url_glob = app(IntegrationAuthMode.INDIVIDUAL, ExternalAppType.CUSTOM)
+    _access(db_session, [personal, shared, rejected, rest, url_glob])
+
+    tools = _build(
+        db_session,
+        user,
+        _configuration(
+            {
+                personal.id: {},
+                shared.id: {},
+                rejected.id: {},
+                rest.id: {},
+                url_glob.id: {},
+            }
+        ),
+    )
+    blocked = _build(
+        db_session, user, _configuration({personal.id: {"default": "blocked"}})
+    )
+    # An agent that blocks by default but allows one action keeps the connect tool.
+    one_open = _build(
+        db_session,
+        user,
+        _configuration(
+            {rest.id: {"default": "blocked", "actions": {"listOrders": "allow"}}}
+        ),
+    )
+
+    assert set(tools) == {
+        f"app__{personal.id}__connect",
+        f"app__{shared.id}__connect",
+        f"app__{rejected.id}__connect",
+        f"app__{rest.id}__connect",
+    }
+    assert blocked == {}
+    assert set(one_open) == {f"app__{rest.id}__connect"}
+    for integration, user_can_connect in (
+        (personal, True),
+        (shared, False),
+        (rejected, False),
+        (rest, True),
+    ):
+        result = tools[f"app__{integration.id}__connect"].run(
+            ToolInvocation(
+                call_id="connect",
+                arguments={},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            ToolContext(),
+        )
+        assert isinstance(result, ToolResult)
+        assert isinstance(result.details, CustomToolCallSummary)
+        assert result.details.integration_id == integration.id
+        assert result.details.error is not None
+        # The chat shows the connect card only when the user can sign in.
+        assert result.details.error.is_auth_error is user_can_connect
+        assert ("an admin" in result.content) is not user_can_connect
+
+    # An admin who blocks every action also hides the connect tool.
+    set_policy(db_session, rest.id, "", BLOCKED)
+    assert _build(db_session, user, _configuration({rest.id: {}})) == {}
+
+
 def test_a_new_openapi_operation_asks_while_a_migrated_one_runs(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
@@ -362,9 +699,9 @@ def test_a_new_openapi_operation_asks_while_a_migrated_one_runs(
     migrated = _openapi(db_session, integration_ids)
     set_policy(db_session, migrated.id, "", ALLOW)
     new = _openapi(db_session, integration_ids)
-    plugin = _plugin(db_session, [migrated, new])
+    _access(db_session, [migrated, new])
 
-    tools = _build(db_session, user, _configuration({plugin.id: {}}))
+    tools = _build(db_session, user, _configuration({migrated.id: {}, new.id: {}}))
 
     assert tools[f"custom__{migrated.id}__createOrder"].approval is None
     assert tools[f"custom__{new.id}__createOrder"].approval == ToolApprovalScope(
@@ -387,12 +724,17 @@ def test_a_slack_channel_run_uses_shared_sign_in_and_the_bot_freeze(
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"X-Key": "{api_key}"},
     )
-    plugin = _plugin(db_session, [shared, individual])
+    _access(db_session, [shared, individual])
 
     tools = _build(
         db_session,
         anonymous,
-        _configuration({plugin.id: {"actions": {"update": "allow"}}}),
+        _configuration(
+            {
+                shared.id: {"actions": {"update": "allow"}},
+                individual.id: {"actions": {"update": "allow"}},
+            }
+        ),
         ApprovalMode.NO_APPROVER,
     )
 
@@ -403,43 +745,70 @@ def test_a_slack_channel_run_uses_shared_sign_in_and_the_bot_freeze(
     assert all(tool.approval is None for tool in tools.values())
 
 
-def test_an_anonymous_user_sees_only_organization_plugins(
+def test_a_share_of_the_integration_gives_its_actions_on_an_agent(
     db_session: Session,
-    # Set up first so the private plugin goes before its owner.
+    user: User,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+) -> None:
+    """On an agent that links a private integration, a user with a share of
+    the integration gets its actions. A user of the same agent with no access
+    gets none: the agent gives no access."""
+    owner = make_test_user("chat_share_owner")
+    no_access = make_test_user("chat_share_no_access")
+    mcp = _mcp(db_session, integration_ids)
+    give_access(db_session, [mcp], published=False, owner_user_id=owner.id)
+    db_session.add(Integration__User(integration_id=mcp.id, user_id=user.id))
+    db_session.commit()
+    configuration = _configuration({mcp.id: {}})
+
+    def actions(member: User, on: PersonaToolConfiguration) -> set[str]:
+        return {
+            name for name in _build(db_session, member, on) if f"__{mcp.id}__" in name
+        }
+
+    assert actions(user, configuration) == {
+        f"mcp__{mcp.id}__crm__search",
+        f"mcp__{mcp.id}__crm__update",
+    }
+    assert actions(no_access, configuration) == set()
+    # The share gives Available, which is off on the default agent until the
+    # user turns it on.
+    assert actions(user, _configuration({}, persona_id=DEFAULT_PERSONA_ID)) == set()
+
+
+def test_an_anonymous_user_gets_only_organization_integrations(
+    db_session: Session,
     make_test_user: MakeTestUser,
     integration_ids: list[int],
 ) -> None:
     owner = make_test_user("anonymous_private_owner")
     mcp = _mcp(db_session, integration_ids)
-    private = hold_in_plugin(
-        db_session, [mcp], published=False, author_user_id=owner.id
-    )
+    give_access(db_session, [mcp], published=False, owner_user_id=owner.id)
 
-    assert (
-        _build(db_session, get_anonymous_user(), _configuration({private.id: {}})) == {}
-    )
+    assert _build(db_session, get_anonymous_user(), _configuration({mcp.id: {}})) == {}
 
 
-def test_the_default_agent_uses_the_plugins_the_user_runs(
+def test_the_default_agent_uses_the_integrations_that_are_on(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
     on = _mcp(db_session, integration_ids)
     off = _openapi(db_session, integration_ids)
     available = _openapi(db_session, integration_ids)
-    on_plugin = _plugin(db_session, [on])
-    off_plugin = _plugin(db_session, [off])
-    _plugin(db_session, [available], PluginInstallationPolicy.AVAILABLE)
+    _access(db_session, [on])
+    _access(db_session, [off])
+    _access(db_session, [available], PluginInstallationPolicy.AVAILABLE)
     db_session.add(
-        UserPluginPreference(user_id=user.id, plugin_id=off_plugin.id, enabled=False)
+        UserIntegrationPreference(user_id=user.id, integration_id=off.id, enabled=False)
     )
     db_session.commit()
 
     tools = _build(
         db_session,
         user,
-        # The persona 0 link holds the bot freeze of the plugin.
+        # The persona 0 link holds the bot freeze of the integration.
         _configuration(
-            {on_plugin.id: {"actions": {"update": "blocked"}}},
+            {on.id: {"actions": {"update": "blocked"}}},
             persona_id=DEFAULT_PERSONA_ID,
         ),
     )
@@ -450,48 +819,43 @@ def test_the_default_agent_uses_the_plugins_the_user_runs(
     assert not any(f"__{available.id}__" in name for name in tools)
 
 
-def test_two_plugins_of_one_integration_keep_the_strictest_setting(
-    db_session: Session, user: User, integration_ids: list[int]
-) -> None:
-    mcp = _mcp(db_session, integration_ids)
-    loose = _plugin(db_session, [mcp])
-    strict = _plugin(db_session, [mcp])
-
-    tools = _build(
-        db_session,
-        user,
-        _configuration(
-            {
-                loose.id: {"actions": {"update": "allow"}},
-                strict.id: {"actions": {"update": "blocked"}},
-            }
-        ),
-    )
-
-    assert set(tools) == {f"mcp__{mcp.id}__crm__search"}
-
-
 def test_tool_options_cannot_drop_a_blocked_agent_link(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
     mcp = _mcp(db_session, integration_ids)
-    loose = _plugin(db_session, [mcp])
-    strict = _plugin(db_session, [mcp])
-    configuration = _configuration(
-        {
-            loose.id: {"actions": {"update": "allow"}},
-            strict.id: {"actions": {"update": "blocked"}},
-        }
-    )
+    _access(db_session, [mcp])
 
     tools = _build(
         db_session,
         user,
-        configuration,
-        tool_options=ToolOptions(allowed=[PluginEntry(plugin_id=loose.id)]),
+        _configuration({mcp.id: {"actions": {"update": "blocked"}}}),
+        tool_options=ToolOptions(
+            allowed=[IntegrationEntry(integration_id=mcp.id, actions=["update"])]
+        ),
     )
 
-    assert set(tools) == {f"mcp__{mcp.id}__crm__search"}
+    assert not any(f"__{mcp.id}__" in name for name in tools)
+
+
+def test_tool_options_cannot_drop_a_required_integration(
+    db_session: Session, user: User, integration_ids: list[int]
+) -> None:
+    """A member cannot turn a Required integration off, so tool options that leave
+    it out still give its actions."""
+    required = _mcp(db_session, integration_ids)
+    other = _openapi(db_session, integration_ids)
+    _access(db_session, [required], PluginInstallationPolicy.REQUIRED)
+    _access(db_session, [other])
+
+    tools = _build(
+        db_session,
+        user,
+        _configuration({required.id: {}, other.id: {}}),
+        tool_options=ToolOptions(allowed=[IntegrationEntry(integration_id=other.id)]),
+    )
+
+    assert any(f"__{required.id}__" in name for name in tools)
+    assert any(f"__{other.id}__" in name for name in tools)
 
 
 def test_an_onyx_login_integration_sends_the_login_token(
@@ -503,8 +867,8 @@ def test_an_onyx_login_integration_sends_the_login_token(
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.ONYX_LOGIN,
     )
-    plugin = _plugin(db_session, [api])
-    configuration = _configuration({plugin.id: {}})
+    _access(db_session, [api])
+    configuration = _configuration({api.id: {}})
 
     login_account = patch(
         "onyx.integrations.connections._live_login_account", return_value=MagicMock()
@@ -516,7 +880,9 @@ def test_an_onyx_login_integration_sends_the_login_token(
             return_value=None,
         ),
     ):
-        assert _build(db_session, user, configuration) == {}
+        assert set(_build(db_session, user, configuration)) == {
+            f"app__{api.id}__connect"
+        }
     with (
         login_account,
         patch(
@@ -527,5 +893,5 @@ def test_an_onyx_login_integration_sends_the_login_token(
         tools = _build(db_session, user, configuration)
 
     orders = tools[f"custom__{api.id}__listOrders"]
-    assert isinstance(orders, CustomTool)
+    assert isinstance(orders, RestTool)
     assert orders.headers == {"Authorization": "Bearer login-token"}

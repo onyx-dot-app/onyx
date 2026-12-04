@@ -72,6 +72,7 @@ func NewRootCommand() *cobra.Command {
 	cmd.AddCommand(NewLintCommand())
 	cmd.AddCommand(NewLogsCommand())
 	cmd.AddCommand(NewPullCommand())
+	cmd.AddCommand(NewStampCommand())
 	cmd.AddCommand(NewRunCICommand())
 	cmd.AddCommand(NewScreenshotDiffCommand())
 	cmd.AddCommand(NewStackCommand())
@@ -92,7 +93,7 @@ func NewRootCommand() *cobra.Command {
 		"quality":     {"test", "coverage", "type-coverage", "fmt", "lint", "check-getattr", "check-lazy-imports", "audit"},
 		"ci":          {"run-ci", "trace", "screenshot-diff"},
 		"maintenance": {"generate-compose", "openapi", "update-base-digests", "install-skill"},
-		"operations":  {"deploy", "release", "cherry-pick", "whois"},
+		"operations":  {"deploy", "release", "cherry-pick", "stamp", "whois"},
 	}
 	for _, group := range []struct{ id, title string }{{"local", "Local development:"}, {"infra", "Infrastructure and data:"}, {"quality", "Checks and tests:"}, {"ci", "CI diagnostics:"}, {"maintenance", "Generation and setup:"}, {"operations", "Release and operations:"}} {
 		cmd.AddGroup(&cobra.Group{ID: group.id, Title: group.title})

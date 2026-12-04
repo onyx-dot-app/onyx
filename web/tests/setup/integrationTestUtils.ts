@@ -1,3 +1,4 @@
+import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
 import type {
   AdminIntegration,
   AdminIntegrationDetail,
@@ -17,21 +18,15 @@ export function makeIntegration(
     enabled: true,
     auth_mode: "individual",
     auth_method: "oauth2",
-    plugins: [
-      {
-        plugin_id: "plugin-linear",
-        plugin_name: "Linear",
-        scope: "organization",
-        owner_email: null,
-        installation_policy: "AVAILABLE",
-      },
-    ],
+    installation_policy: "AVAILABLE",
+    access: makeAccess({ can_manage: true }),
     created_by_email: "admin@example.com",
     action_count: 3,
     needs_setup: false,
     setup_reason: null,
     organization_status: null,
     can_manage: true,
+    can_delete: true,
     ...overrides,
   };
 }
@@ -59,7 +54,9 @@ export function makeDetail(
       client_id: "client-1",
       has_client_secret: true,
     },
-    can_delete: true,
+    group_settings: [],
+    group_shares: [],
+    extra_server_urls: [],
     ...overrides,
   };
 }

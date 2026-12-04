@@ -18,9 +18,14 @@ from onyx.db.enums import (
     ApprovalDecision,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
+    PersonaSharePermission,
     PluginInstallationPolicy,
 )
 from onyx.db.integration import list_integration_actions
+from onyx.db.integration_policy import (
+    list_policy_rows,
+    list_session_granted_actions,
+)
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -28,9 +33,10 @@ from onyx.db.models import (
     Integration,
     IntegrationAction,
     Persona,
-    Persona__Plugin,
+    Persona__Integration,
+    Persona__User,
     User,
-    UserPluginPreference,
+    UserIntegrationPreference,
 )
 from onyx.integrations.models import (
     ActionSettings,
@@ -39,15 +45,17 @@ from onyx.integrations.models import (
 )
 from onyx.integrations.policy import (
     resolve_action_policies,
-    resolve_chat_action_policy,
+    resolve_chat_action_policies,
 )
+from onyx.tools.models import IntegrationEntry, ToolOptions
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
     create_test_persona,
+    share_persona_with_user,
 )
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
-    hold_in_plugin,
+    give_access,
     link_persona,
     make_mcp_integration,
     set_policy,
@@ -176,7 +184,7 @@ def _resolve(
     user_id: UUID | None,
     chat_session_id: UUID | None = None,
     action_key: str = ACTION,
-    link_settings: list[ActionSettings | None] | None = None,
+    linked: bool = True,
 ) -> EffectivePolicy:
     return resolve_action_policies(
         db_session,
@@ -184,10 +192,19 @@ def _resolve(
         actions=list_integration_actions(integration.id, db_session),
         action_keys=[action_key],
         user_id=user_id,
-        link_settings=[None] if link_settings is None else link_settings,
+        link_settings=ActionSettings() if linked else None,
         approval_mode=ApprovalMode.INTERACTIVE,
         chat_session_id=chat_session_id,
     )[action_key]
+
+
+def test_bulk_reads_of_no_integration_or_no_chat_are_empty(
+    world: PolicyWorld, integrations: list[int], db_session: Session
+) -> None:
+    assert list_policy_rows(db_session, [], world.user.id) == {}
+    assert list_session_granted_actions(db_session, None, integrations) == {
+        key: set() for key in integrations
+    }
 
 
 def test_the_stored_action_and_the_admin_rows_give_the_admin_value(
@@ -245,79 +262,82 @@ def test_an_unknown_action_key_asks_and_no_link_blocks(
     integration = _integration(db_session, integrations, Rows(), world)
 
     assert _resolve(db_session, integration, user_id=None, action_key="x") is E_ASK
-    assert _resolve(db_session, integration, user_id=None, link_settings=[]) is (
-        E_BLOCKED
-    )
+    assert _resolve(db_session, integration, user_id=None, linked=False) is E_BLOCKED
 
 
 def _recheck(
-    db_session: Session, integration: Integration, user: User, persona_id: int
+    db_session: Session,
+    integration: Integration,
+    user: User,
+    persona_id: int,
+    tool_options: ToolOptions | None = None,
+    action_key: str = "update",
 ) -> EffectivePolicy:
     chat_session = ChatSession(
-        id=uuid4(), user_id=user.id, persona_id=persona_id, description="recheck"
+        id=uuid4(),
+        user_id=user.id,
+        persona_id=persona_id,
+        description="recheck",
+        tool_options=tool_options,
     )
     db_session.add(chat_session)
     db_session.commit()
     try:
-        return resolve_chat_action_policy(
+        return resolve_chat_action_policies(
             db_session,
             integration=integration,
-            action_key="update",
+            action_keys=[action_key],
             user_id=user.id,
             chat_session_id=chat_session.id,
-        )
+        )[action_key]
     finally:
         db_session.delete(chat_session)
         db_session.commit()
 
 
-def test_the_approval_recheck_ignores_plugins_the_user_cannot_use(
+def test_the_approval_recheck_reads_the_integrations_the_user_can_use(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
     integrations: list[int],
     make_test_user: MakeTestUser,
 ) -> None:
-    """Chat tool construction offers an action through the plugins the user
-    can use, so a hidden or turned-off plugin must not block its approval."""
+    """Chat tool construction offers an action of an integration that the
+    user can use on the agent, so the approval check reads the same
+    integrations: the user's on/off choice counts only on the default agent,
+    and an integration with no access is Blocked."""
     user = make_test_user("policy_recheck")
-    integration, _ = make_mcp_integration(
-        db_session,
-        server_url="https://mcp.example.test/mcp",
-        name=f"recheck-{uuid4().hex[:8]}",
-        tools=("update",),
-    )
-    integrations.append(integration.id)
-    blocked = {"actions": {"update": "blocked"}}
-    visible = hold_in_plugin(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
-    hidden = hold_in_plugin(
-        db_session,
-        [integration],
-        installation_policy=PluginInstallationPolicy.NOT_AVAILABLE,
-    )
-    turned_off = hold_in_plugin(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+
+    def integration_with(policy: PluginInstallationPolicy) -> Integration:
+        integration, _ = make_mcp_integration(
+            db_session,
+            server_url="https://mcp.example.test/mcp",
+            name=f"recheck-{uuid4().hex[:8]}",
+            tools=("update",),
+        )
+        integrations.append(integration.id)
+        give_access(db_session, [integration], installation_policy=policy)
+        return integration
+
+    turned_off = integration_with(PluginInstallationPolicy.DEFAULT)
+    no_access = integration_with(PluginInstallationPolicy.NOT_AVAILABLE)
     db_session.add(
-        UserPluginPreference(user_id=user.id, plugin_id=turned_off.id, enabled=False)
+        UserIntegrationPreference(
+            user_id=user.id, integration_id=turned_off.id, enabled=False
+        )
     )
     db_session.commit()
     persona = create_test_persona(db_session, user)
     try:
-        link_persona(db_session, persona.id, visible.id)
-        link_persona(db_session, persona.id, hidden.id, blocked)
-        link_persona(db_session, DEFAULT_PERSONA_ID, turned_off.id, blocked)
+        link_persona(db_session, persona.id, turned_off.id)
+        link_persona(db_session, persona.id, no_access.id)
 
-        assert _recheck(db_session, integration, user, persona.id) is (
+        assert _recheck(db_session, turned_off, user, persona.id) is (
             EffectivePolicy.ASK
         )
-        assert _recheck(db_session, integration, user, DEFAULT_PERSONA_ID) is (
-            EffectivePolicy.ASK
+        assert _recheck(db_session, turned_off, user, DEFAULT_PERSONA_ID) is (
+            EffectivePolicy.BLOCKED
         )
-
-        link_persona(db_session, persona.id, turned_off.id, blocked)
-        assert _recheck(db_session, integration, user, persona.id) is (
+        assert _recheck(db_session, no_access, user, persona.id) is (
             EffectivePolicy.BLOCKED
         )
     finally:
@@ -326,7 +346,49 @@ def test_the_approval_recheck_ignores_plugins_the_user_cannot_use(
         db_session.commit()
 
 
-def test_the_approval_recheck_blocks_when_no_plugin_holds_the_integration(
+def test_a_chat_on_an_agent_the_user_lost_gets_no_integrations(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    integrations: list[int],
+    make_test_user: MakeTestUser,
+) -> None:
+    """The sandbox proxy reads these policies for the commands of a chat, so
+    after the user loses access to the custom agent of the chat, its Allow
+    links stop, and the default agent's integrations do not take over."""
+    owner = make_test_user("policy_lost_owner")
+    user = make_test_user("policy_lost_member")
+    integration, _ = make_mcp_integration(
+        db_session,
+        server_url="https://mcp.example.test/mcp",
+        name=f"lost-{uuid4().hex[:8]}",
+        tools=("update",),
+    )
+    integrations.append(integration.id)
+    give_access(
+        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
+    )
+    set_policy(db_session, integration.id, "update", ALLOW)
+    persona = create_test_persona(db_session, owner)
+    try:
+        link_persona(db_session, persona.id, integration.id)
+        share_persona_with_user(
+            db_session, persona, user, PersonaSharePermission.VIEWER
+        )
+        assert _recheck(db_session, integration, user, persona.id) is E_ALLOW
+        assert _recheck(db_session, integration, user, DEFAULT_PERSONA_ID) is E_ALLOW
+
+        db_session.query(Persona__User).filter(
+            Persona__User.persona_id == persona.id
+        ).delete()
+        db_session.commit()
+        assert _recheck(db_session, integration, user, persona.id) is E_BLOCKED
+    finally:
+        db_session.rollback()
+        db_session.query(Persona).filter(Persona.id == persona.id).delete()
+        db_session.commit()
+
+
+def test_the_approval_recheck_blocks_when_the_agent_has_no_link(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
     integrations: list[int],
@@ -340,24 +402,73 @@ def test_the_approval_recheck_blocks_when_no_plugin_holds_the_integration(
         tools=("update",),
     )
     integrations.append(integration.id)
-    plugin = hold_in_plugin(
+    give_access(
         db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
     )
     persona = create_test_persona(db_session, user)
     try:
-        link_persona(db_session, persona.id, plugin.id)
+        link_persona(db_session, persona.id, integration.id)
         assert _recheck(db_session, integration, user, persona.id) is (
             EffectivePolicy.ASK
         )
 
-        # The plugin is removed from the agent while an approval waits.
-        db_session.query(Persona__Plugin).filter(
-            Persona__Plugin.persona_id == persona.id
+        # The integration is removed from the agent while an approval waits.
+        db_session.query(Persona__Integration).filter(
+            Persona__Integration.persona_id == persona.id
         ).delete()
         db_session.commit()
         assert _recheck(db_session, integration, user, persona.id) is (
             EffectivePolicy.BLOCKED
         )
+    finally:
+        db_session.rollback()
+        db_session.query(Persona).filter(Persona.id == persona.id).delete()
+        db_session.commit()
+
+
+def test_the_chat_tool_options_narrow_the_policies_of_the_chat(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    integrations: list[int],
+    make_test_user: MakeTestUser,
+) -> None:
+    """The sandbox proxy reads these policies for the commands of a chat, so
+    an integration or action that the chat's tool options turn off is
+    Blocked, as its tool is not offered. A Required integration stays."""
+    user = make_test_user("policy_tool_options")
+
+    def integration_with(policy: PluginInstallationPolicy) -> Integration:
+        integration, _ = make_mcp_integration(
+            db_session,
+            server_url="https://mcp.example.test/mcp",
+            name=f"options-{uuid4().hex[:8]}",
+            tools=("update", "search"),
+        )
+        integrations.append(integration.id)
+        give_access(db_session, [integration], installation_policy=policy)
+        return integration
+
+    narrowed = integration_with(PluginInstallationPolicy.DEFAULT)
+    dropped = integration_with(PluginInstallationPolicy.DEFAULT)
+    required = integration_with(PluginInstallationPolicy.REQUIRED)
+    persona = create_test_persona(db_session, user)
+    options = ToolOptions(
+        allowed=[IntegrationEntry(integration_id=narrowed.id, actions=["search"])]
+    )
+    try:
+        for integration in (narrowed, dropped, required):
+            link_persona(db_session, persona.id, integration.id)
+
+        def policy(integration: Integration, action_key: str) -> EffectivePolicy:
+            return _recheck(
+                db_session, integration, user, persona.id, options, action_key
+            )
+
+        assert policy(narrowed, "search") is not E_BLOCKED
+        assert policy(narrowed, "update") is E_BLOCKED
+        assert policy(dropped, "update") is E_BLOCKED
+        assert policy(required, "update") is E_ASK
+        assert _recheck(db_session, dropped, user, persona.id) is E_ASK
     finally:
         db_session.rollback()
         db_session.query(Persona).filter(Persona.id == persona.id).delete()

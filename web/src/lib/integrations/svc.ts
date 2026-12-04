@@ -1,18 +1,22 @@
-import { parseErrorDetail } from "@/lib/fetcher";
+import { fetchErrorDetail, fetchErrorFrom } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   AdminIntegrationDetail,
+  GraphQLConfig,
   InstallationPolicy,
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
   IntegrationCreate,
+  IntegrationGroupSettingChange,
   IntegrationOAuthCallbackResult,
   IntegrationStatus,
   IntegrationUpdate,
+  IntegrationSharesUpdate,
+  IntegrationSharesView,
   MemberActionPolicies,
-  MemberPluginState,
-  PluginAccessUpdate,
-  PluginAccessView,
+  PolicyValue,
+  OpenApiConfigView,
+  MemberIntegration,
 } from "@/lib/integrations/types";
 
 type RequestBody =
@@ -22,10 +26,15 @@ type RequestBody =
   | { fields: Record<string, string> }
   | { organization: boolean; return_path: string }
   | { installation_policy: InstallationPolicy }
+  | { group_settings: IntegrationGroupSettingChange[] }
   | { enabled: boolean }
-  | PluginAccessUpdate
+  | IntegrationSharesUpdate
   | { code: string; state: string }
-  | { actions: Record<string, "allow" | null> };
+  | { actions: Record<string, "allow" | null> }
+  | { openapi_document: string }
+  | { spec_url: string }
+  | { endpoint_url: string }
+  | { url: string };
 
 async function request(
   url: string,
@@ -39,11 +48,35 @@ async function request(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    throw new Error(
-      await parseErrorDetail(res, `Request failed (${res.status})`)
-    );
+    const error = await fetchErrorFrom(res, `Request failed (${res.status})`);
+    error.message = fetchErrorDetail(error) ?? error.message;
+    throw error;
   }
   return res;
+}
+
+/** The base URL and endpoint lines of a spec to import. */
+export async function importOpenApiSpec(
+  body: { openapi_document: string } | { spec_url: string }
+): Promise<OpenApiConfigView> {
+  const res = await request(
+    `${SWR_KEYS.adminIntegrations}/openapi-import`,
+    "POST",
+    body
+  );
+  return res.json();
+}
+
+/** The schema of an endpoint that answers introspection with no sign-in. */
+export async function introspectGraphQL(
+  endpointUrl: string
+): Promise<GraphQLConfig> {
+  const res = await request(
+    `${SWR_KEYS.adminIntegrations}/graphql-introspect`,
+    "POST",
+    { endpoint_url: endpointUrl }
+  );
+  return res.json();
 }
 
 export async function createIntegration(
@@ -118,13 +151,26 @@ async function startOAuth(
   return body.authorization_url;
 }
 
-export async function setPluginInstallationPolicy(
-  pluginId: string,
+/** Sets the company install setting of an integration. */
+export async function setIntegrationInstallationPolicy(
+  id: number,
   installationPolicy: InstallationPolicy
 ): Promise<void> {
-  await request(SWR_KEYS.adminPluginInstallationPolicy(pluginId), "PUT", {
+  await request(SWR_KEYS.adminIntegrationInstallationPolicy(id), "PUT", {
     installation_policy: installationPolicy,
   });
+}
+
+/** Set the install setting of some groups. A group left out keeps its
+ * setting. */
+export async function setIntegrationGroupSettings(
+  id: number,
+  groupSettings: IntegrationGroupSettingChange[]
+): Promise<AdminIntegrationDetail> {
+  const res = await request(SWR_KEYS.adminIntegrationGroupSettings(id), "PUT", {
+    group_settings: groupSettings,
+  });
+  return res.json();
 }
 
 export function startOrganizationOAuth(
@@ -177,10 +223,10 @@ export async function completeIntegrationOAuth(
   return res.json();
 }
 
-/** Saves the user's "Always allow" choices: "allow" saves one, null clears it. */
-export async function saveAlwaysAllow(
+/** Saves the user's "Don't ask me" choices: "allow" saves one, null clears it. */
+export async function saveMemberActionPolicies(
   id: number,
-  actions: Record<string, "allow" | null>
+  actions: Record<string, PolicyValue | null>
 ): Promise<MemberActionPolicies> {
   const res = await request(SWR_KEYS.integrationActionPolicies(id), "PUT", {
     actions,
@@ -188,26 +234,42 @@ export async function saveAlwaysAllow(
   return res.json();
 }
 
-/** The user's on/off switch of a plugin that holds only integrations. */
-export async function setPluginEnabled(
-  pluginId: string,
+/** The user's on/off switch of an integration. */
+export async function setIntegrationEnabled(
+  id: number,
   enabled: boolean
-): Promise<MemberPluginState> {
-  const res = await request(`${SWR_KEYS.plugin(pluginId)}/enabled`, "PUT", {
+): Promise<MemberIntegration> {
+  const res = await request(`${SWR_KEYS.integration(id)}/enabled`, "PUT", {
     enabled,
   });
   return res.json();
 }
 
-export async function updatePluginAccess(
-  pluginId: string,
-  body: PluginAccessUpdate
-): Promise<PluginAccessView> {
-  const res = await request(SWR_KEYS.pluginAccess(pluginId), "PUT", body);
+export async function linkIntegrationServerUrl(
+  id: number,
+  url: string
+): Promise<string[]> {
+  const res = await request(SWR_KEYS.adminIntegrationServerUrls(id), "PUT", {
+    url,
+  });
   return res.json();
 }
 
-/** Moves a private plugin to the Organization library. */
-export async function publishPlugin(pluginId: string): Promise<void> {
-  await request(`${SWR_KEYS.plugin(pluginId)}/publish`, "POST");
+export async function unlinkIntegrationServerUrl(
+  id: number,
+  url: string
+): Promise<string[]> {
+  const res = await request(
+    `${SWR_KEYS.adminIntegrationServerUrls(id)}?${new URLSearchParams({ url })}`,
+    "DELETE"
+  );
+  return res.json();
+}
+
+export async function updateIntegrationShares(
+  id: number,
+  body: IntegrationSharesUpdate
+): Promise<IntegrationSharesView> {
+  const res = await request(SWR_KEYS.integrationAccess(id), "PUT", body);
+  return res.json();
 }

@@ -1,14 +1,16 @@
 import json
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
+from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, exists, inspect, select
+from sqlalchemy import Integer, column, delete, exists, func, inspect, select, values
 from sqlalchemy.orm import Session, aliased, joinedload, object_session, selectinload
 
 from onyx.agents.compaction import count_tokens, is_input_context
 from onyx.agents.execution_records import run_input_message_id
 from onyx.agents.models import (
     AgentInfo,
+    CompactionCheckpoint,
     InputMessageMetadata,
     InputSource,
     RunFailureKind,
@@ -34,6 +36,7 @@ from onyx.chat.models import (
     ToolRecordReference,
     ToolReplayData,
     accepted_input_messages,
+    read_message_rendering,
     recorded_mentions,
     skill_message_id,
 )
@@ -72,9 +75,11 @@ from onyx.db.models import (
     ChatResponseCheckpoint,
     ChatResponseItem,
     ChatSession,
+    Integration,
     QuestionRequest,
     StoredToolResult,
     ToolCall,
+    UnavailableStoredToolResult,
 )
 from onyx.db.question_request import get_response_question_requests
 from onyx.file_processing.file_types import guess_mime_type
@@ -85,10 +90,13 @@ from onyx.llm.models import (
     Message,
     UserMessage,
 )
+from onyx.llm.models import ToolCall as ModelToolCall
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.server.query_and_chat.chat_utils import mime_type_to_chat_file_type
-from onyx.tools.constants import SEND_MESSAGE_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import ToolCallInfo
+from onyx.tools.tool_implementations.subagents.shapes import (
+    AGENT_START_TOOL_NAMES,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_json_like, sanitize_string
 
@@ -101,7 +109,7 @@ def _extract_referenced_file_descriptors(
     tool_calls: list[ToolCallInfo],
     message_text: str,
 ) -> list[FileDescriptor]:
-    """Extract FileDescriptors for code interpreter files referenced in the message text."""
+    """Extract FileDescriptors for tool-generated files referenced in the message text."""
     descriptors: list[FileDescriptor] = []
     for tool_call_info in tool_calls:
         if not tool_call_info.generated_files:
@@ -311,15 +319,34 @@ def save_chat_turn(
 
     assistant_message.citations = citation_number_to_search_doc_id or None
 
-    # Preserve referenced generated files for subsequent turns. Unreferenced
-    # files remain intermediate artifacts.
-    if sanitized_message_text:
-        referenced = _extract_referenced_file_descriptors(
-            tool_calls, sanitized_message_text
-        )
-        if referenced:
-            existing_files = assistant_message.files or []
-            assistant_message.files = existing_files + referenced
+    # Preserve referenced generated files for subsequent turns; unreferenced
+    # ones remain intermediate artifacts. Published files are files of the
+    # message; the chat delete finds them through their artifacts either
+    # way. A terminal save can repeat, so a file already listed is not
+    # added again.
+    attached = [
+        *(
+            _extract_referenced_file_descriptors(tool_calls, sanitized_message_text)
+            if sanitized_message_text
+            else []
+        ),
+        *(
+            FileDescriptor(
+                id=file.file_id,
+                type=mime_type_to_chat_file_type(file.mime_type),
+                name=file.name,
+            )
+            for tool_call_info in tool_calls
+            for file in tool_call_info.published_files or []
+        ),
+    ]
+    existing_files = assistant_message.files or []
+    listed = {file["id"] for file in existing_files}
+    new_files = list(
+        {file["id"]: file for file in attached if file["id"] not in listed}.values()
+    )
+    if new_files:
+        assistant_message.files = existing_files + new_files
 
     db_session.commit()
 
@@ -374,6 +401,14 @@ def save_chat_response_to_db(
             else None
         )
         dumps = finish_checkpoint__no_commit(session, message_id)
+        processing_time = response.pre_answer_processing_time
+        # A run stopped before its answer has no answer start; it worked
+        # until the stop, so keep that time for the stopped header.
+        if response.cancelled and processing_time is None:
+            processing_time = max(
+                0.0,
+                (datetime.now(timezone.utc) - message.time_sent).total_seconds(),
+            )
         save_chat_turn(
             message_text=answer,
             reasoning_tokens=response.reasoning,
@@ -387,7 +422,7 @@ def save_chat_response_to_db(
             emitted_citations={
                 citation.citation_number for citation in response.citation_info
             },
-            pre_answer_processing_time=response.pre_answer_processing_time,
+            pre_answer_processing_time=processing_time,
             persist_content=keeps_content,
             response_record=response.response,
             presentation=response.presentation,
@@ -396,63 +431,99 @@ def save_chat_response_to_db(
     return answer
 
 
-def _child_responses(db_session: Session, response_ids: list[int]) -> list[ChatMessage]:
+def _child_responses(
+    db_session: Session, root_by_parent: dict[int, int]
+) -> list[ChatMessage]:
     question = aliased(ChatMessage)
+    parents = values(
+        column("parent_id", Integer), column("root_id", Integer), name="parents"
+    ).data(list(root_by_parent.items()))
+    ranked = (
+        select(
+            ChatMessage.id,
+            ChatResponseItem.step_index,
+            func.row_number()
+            .over(
+                partition_by=parents.c.root_id,
+                order_by=(ChatResponseItem.step_index, ChatMessage.id),
+            )
+            .label("rank"),
+        )
+        .join(question, ChatMessage.parent_message_id == question.id)
+        .join(ToolCall, question.invoking_tool_call_id == ToolCall.id)
+        .join(parents, ToolCall.parent_chat_message_id == parents.c.parent_id)
+        .join(
+            ChatResponseItem,
+            (ChatResponseItem.chat_message_id == ToolCall.parent_chat_message_id)
+            & (ChatResponseItem.step_index == ToolCall.turn_number),
+        )
+        .where(ChatMessage.response_status.is_not(None))
+        .subquery()
+    )
     return list(
         db_session.scalars(
             select(ChatMessage)
-            .join(question, ChatMessage.parent_message_id == question.id)
-            .join(ToolCall, question.invoking_tool_call_id == ToolCall.id)
-            .join(
-                ChatResponseItem,
-                (ChatResponseItem.chat_message_id == ToolCall.parent_chat_message_id)
-                & (ChatResponseItem.step_index == ToolCall.turn_number),
-            )
-            .where(
-                ToolCall.parent_chat_message_id.in_(response_ids),
-                ChatMessage.response_status.is_not(None),
-            )
+            .join(ranked, ranked.c.id == ChatMessage.id)
+            # Each root reads at most one run past its limit, to detect it.
+            .where(ranked.c.rank <= MAX_AGENT_HISTORY_RUNS + 1)
             .options(
                 joinedload(ChatMessage.chat_session),
                 joinedload(ChatMessage.parent_message).joinedload(
                     ChatMessage.invoking_tool_call
                 ),
                 selectinload(ChatMessage.response_items),
-                selectinload(ChatMessage.tool_calls),
+                # The replay reads these tool calls' search docs.
+                selectinload(ChatMessage.tool_calls).selectinload(ToolCall.search_docs),
             )
             # Stable display order; predecessor links determine child history.
-            .order_by(ChatResponseItem.step_index, ChatMessage.id)
-            .limit(MAX_AGENT_HISTORY_RUNS + 1)
+            .order_by(ranked.c.step_index, ChatMessage.id)
         )
     )
 
 
-def _load_child_responses(
-    db_session: Session, response_id: int
+def load_child_responses(
+    db_session: Session, responses: Collection[ChatMessage]
 ) -> dict[int, list[ChatMessage]]:
-    """Load each hierarchy level together before assembling the response tree."""
+    """The child responses of `responses`' response trees, by parent response.
+    Each hierarchy level of all trees loads together; each tree keeps its own
+    run limit."""
     children: dict[int, list[ChatMessage]] = {}
-    parents = [response_id]
-    visited = {response_id}
+    # A child response must be linked through one of its parent's tool calls.
+    root_by_response = {
+        response.id: response.id for response in responses if response.tool_calls
+    }
+    run_counts = dict.fromkeys(root_by_response, 1)
+    parents = dict(root_by_response)
     # Messages between agents add levels, so the run count bounds the walk.
     while parents:
         rows = _child_responses(db_session, parents)
-        parents = []
+        parents = {}
         for row in rows:
-            if len(visited) >= MAX_AGENT_HISTORY_RUNS or row.id in visited:
-                raise ValueError(
-                    "Response hierarchy exceeds its limit or contains a cycle"
-                )
             invocation = response_invocation(row)
             if invocation is None or invocation.parent_chat_message_id is None:
                 raise ValueError("Child response has no parent invocation")
+            root_id = root_by_response[invocation.parent_chat_message_id]
+            if run_counts[root_id] >= MAX_AGENT_HISTORY_RUNS or (
+                row.id in root_by_response
+            ):
+                raise ValueError(
+                    "Response hierarchy exceeds its limit or contains a cycle"
+                )
+            if isinstance(invocation.result, UnavailableStoredToolResult):
+                continue
             children.setdefault(invocation.parent_chat_message_id, []).append(row)
-            visited.add(row.id)
-            parents.append(row.id)
+            run_counts[root_id] += 1
+            root_by_response[row.id] = root_id
+            parents[row.id] = root_id
     return children
 
 
-def read_chat_execution(message: ChatMessage) -> ChatExecutionRecord | None:
+def read_chat_execution(
+    message: ChatMessage, child_responses: Mapping[int, list[ChatMessage]]
+) -> tuple[ChatExecutionRecord, dict[int, ToolCall]] | None:
+    """The saved execution of `message` and the tool call rows that its tool
+    records reference, by record id. `child_responses` holds the child
+    responses of responses that include this one (`load_child_responses`)."""
     if message.response_status is None or not record_mode_persists_content(
         message.chat_session.incognito_record_mode
     ):
@@ -462,10 +533,7 @@ def read_chat_execution(message: ChatMessage) -> ChatExecutionRecord | None:
         raise ValueError("Response content must be loaded inside its database session")
     presentation: dict[str, MessageRendering] = {}
     tool_records: list[ToolRecordReference] = []
-    # A child response must be linked through one of this message's tool calls.
-    children = (
-        _load_child_responses(db_session, message.id) if message.tool_calls else {}
-    )
+    tool_calls: dict[int, ToolCall] = {}
 
     def read(
         response: ChatMessage,
@@ -481,10 +549,13 @@ def read_chat_execution(message: ChatMessage) -> ChatExecutionRecord | None:
         message_ids_by_tool: dict[int, str] = {}
         for row in response.response_items:
             if row.rendering:
-                presentation[row.id] = MessageRendering.model_validate(row.rendering)
+                presentation[row.id] = read_message_rendering(row.rendering)
         for tool in response.tool_calls or []:
+            if isinstance(tool.result, UnavailableStoredToolResult):
+                continue
             assistant_message_id = message_ids_by_step[tool.turn_number]
             message_ids_by_tool[tool.id] = assistant_message_id
+            tool_calls[tool.id] = tool
             tool_records.append(
                 ToolRecordReference(
                     message_id=assistant_message_id,
@@ -492,7 +563,7 @@ def read_chat_execution(message: ChatMessage) -> ChatExecutionRecord | None:
                     record_id=tool.id,
                 )
             )
-        for child in children.get(response.id, []):
+        for child in child_responses.get(response.id, []):
             invocation = response_invocation(child)
             name = child.chat_session.agent_name
             if invocation is None or name is None:
@@ -507,8 +578,11 @@ def read_chat_execution(message: ChatMessage) -> ChatExecutionRecord | None:
         return record
 
     root = read(message, agent_session_path(db_session, message.chat_session))
-    return ChatExecutionRecord(
-        response=root, presentation=presentation, tool_records=tool_records
+    return (
+        ChatExecutionRecord(
+            response=root, presentation=presentation, tool_records=tool_records
+        ),
+        tool_calls,
     )
 
 
@@ -610,30 +684,7 @@ class _ResponseWriter:
             )
             response.token_count = count_tokens(response.message)
         if record.checkpoint is not None:
-            checkpoint = record.checkpoint.model_copy(
-                update={
-                    "summary": sanitize_string(record.checkpoint.summary),
-                    "covered_through_message_id": sanitize_string(
-                        record.checkpoint.covered_through_message_id
-                    ),
-                }
-            )
-            previous_summary = find_summary_for_ancestry(
-                self.db_session,
-                response.chat_session_id,
-                visible_message_ids(self.db_session, response),
-            )
-            if checkpoint != checkpoint_from_summary(previous_summary):
-                summary = ChatMessage(
-                    chat_session_id=response.chat_session_id,
-                    parent_message_id=response.id,
-                    message_type=MessageType.SUMMARY,
-                    message=checkpoint.summary,
-                    token_count=count_tokens(checkpoint.summary),
-                    last_summarized_message_id=checkpoint.covered_through_message_id,
-                )
-                self.db_session.add(summary)
-                self.db_session.flush()
+            save_summary__no_commit(self.db_session, response, record.checkpoint)
         for child in record.child_runs:
             self.store(child, response, depth + 1)
 
@@ -679,6 +730,39 @@ class _ResponseWriter:
         ):
             raise ValueError("Saved response belongs to another predecessor")
         return response
+
+
+def save_summary__no_commit(
+    db_session: Session, response: ChatMessage, checkpoint: CompactionCheckpoint
+) -> None:
+    """Save the checkpoint as a SUMMARY row under the response, unless the
+    summary that its branch already loads holds the same checkpoint."""
+    checkpoint = checkpoint.model_copy(
+        update={
+            "summary": sanitize_string(checkpoint.summary),
+            "covered_through_message_id": sanitize_string(
+                checkpoint.covered_through_message_id
+            ),
+        }
+    )
+    previous_summary = find_summary_for_ancestry(
+        db_session,
+        response.chat_session_id,
+        visible_message_ids(db_session, response),
+    )
+    if checkpoint == checkpoint_from_summary(previous_summary):
+        return
+    db_session.add(
+        ChatMessage(
+            chat_session_id=response.chat_session_id,
+            parent_message_id=response.id,
+            message_type=MessageType.SUMMARY,
+            message=checkpoint.summary,
+            token_count=count_tokens(checkpoint.summary),
+            last_summarized_message_id=checkpoint.covered_through_message_id,
+        )
+    )
+    db_session.flush()
 
 
 def reserve_child_response__no_commit(
@@ -790,6 +874,8 @@ def reserve_child_response__no_commit(
         token_count=0,
         message_type=MessageType.ASSISTANT,
         response_status=RunStatus.RUNNING,
+        # A child runs on its spawner's model
+        model_display_name=parent.model_display_name,
     )
     session.add(response)
     session.flush()
@@ -894,6 +980,13 @@ def read_response_steps(response: ChatMessage) -> list[StepRecord]:
                 or result.tool_name != call.name
             ):
                 raise ValueError("Response tool result has no matching call")
+            if isinstance(result, UnavailableStoredToolResult):
+                step.message.content = [
+                    part
+                    for part in step.message.content
+                    if not (isinstance(part, ModelToolCall) and part.id == call.id)
+                ]
+                continue
             if tool.operation_status is not None:
                 step.tools[call.id] = ToolExecutionRecord(
                     status=tool.operation_status,
@@ -936,7 +1029,9 @@ def _accepted_inputs(messages: list[UserMessage]) -> list[AcceptedChatInput]:
         mentions = recorded_mentions(message)
         skill_messages: list[PickedSkillMessage] = []
         for mention in mentions:
-            skill = skills.get(skill_message_id(message.id, mention.version_id))
+            skill = skills.get(
+                skill_message_id(message.id, mention.version_id, mention.path)
+            )
             if (
                 skill is None
                 or not isinstance(skill.metadata, PromptMetadata)
@@ -946,6 +1041,7 @@ def _accepted_inputs(messages: list[UserMessage]) -> list[AcceptedChatInput]:
             skill_messages.append(
                 PickedSkillMessage(
                     version_id=mention.version_id,
+                    path=mention.path,
                     content=sanitize_string(skill.text),
                     token_count=skill.metadata.token_count,
                 )
@@ -1218,7 +1314,7 @@ def read_response__no_commit(
             for doc in saved.search_docs or []
         },
         {
-            item.id: MessageRendering.model_validate(item.rendering)
+            item.id: read_message_rendering(item.rendering)
             for item in response.response_items
             if item.rendering is not None
         },
@@ -1274,30 +1370,52 @@ def save_response_record__no_commit(
 
 
 def read_suspended_response_replay(
-    db_session: Session, response_id: int
+    db_session: Session,
+    response_id: int,
+    *,
+    claimed: bool = False,
+    root_session_id: UUID | None = None,
 ) -> tuple[ChatExecutionRecord, ResponseReplayData]:
     """The saved output of a suspended response, to replay where its run
-    continues."""
+    continues. A `claimed` response is one whose resume already marked it
+    running, as an agent host's claim of a parked run does. Its requests are
+    still replayed. `root_session_id` is the chat that holds the requests of
+    a subagent's response; it defaults to the response's own session."""
     message = db_session.get(ChatMessage, response_id)
-    execution = read_chat_execution(message) if message is not None else None
-    if execution is None or execution.response.status != RunStatus.SUSPENDED:
+    if message is None:
         raise ValueError("The response is not suspended")
-    return execution, read_response_replay_data(execution, db_session)
+    read = read_chat_execution(message, load_child_responses(db_session, [message]))
+    if read is None or (not claimed and read[0].response.status != RunStatus.SUSPENDED):
+        raise ValueError("The response is not suspended")
+    execution, tool_calls = read
+    chat_approvals = load_chat_approvals(
+        db_session, root_session_id or message.chat_session_id, [message.id]
+    )
+    return execution, read_response_replay_data(
+        execution,
+        tool_calls,
+        message,
+        db_session,
+        chat_approvals,
+        show_requests=claimed,
+    )
 
 
 def read_response_replay_data(
     execution: ChatExecutionRecord,
+    tool_calls: Mapping[int, ToolCall],
+    root: ChatMessage,
     db_session: Session,
     chat_approvals: ChatApprovals | None = None,
+    show_requests: bool = False,
 ) -> ResponseReplayData:
     """Load detached display data for an already authorized response execution.
 
-    `chat_approvals` holds the requests of a page of responses that includes
-    this one (`load_chat_approvals`); it is read for this response when not
-    given."""
-    root = db_session.get(ChatMessage, int(execution.response.run_id))
-    if root is None:
-        raise ValueError("Chat response is unavailable")
+    `execution` and `tool_calls` are what `read_chat_execution` read from
+    `root`. `chat_approvals` holds the requests of a page of responses that
+    includes this one (`load_chat_approvals`); it is read for this response
+    when not given. `show_requests` replays the requests of a running
+    response whose stream starts with this replay."""
     if chat_approvals is None:
         chat_approvals = load_chat_approvals(
             db_session, root.chat_session_id, [root.id]
@@ -1321,7 +1439,7 @@ def read_response_replay_data(
             call.id
             for step in response.steps
             for call in step.message.tool_calls
-            if call.name in (SPAWN_AGENT_TOOL_NAME, SEND_MESSAGE_TOOL_NAME)
+            if call.name in AGENT_START_TOOL_NAMES
         }
         if shown:
             run_ids.append(response.run_id)
@@ -1336,7 +1454,7 @@ def read_response_replay_data(
         )
     # Only agent tools start background agents.
     starts_agents = any(
-        call.name in (SPAWN_AGENT_TOOL_NAME, SEND_MESSAGE_TOOL_NAME)
+        call.name in AGENT_START_TOOL_NAMES
         for step in execution.response.steps
         for call in step.message.tool_calls
     )
@@ -1346,23 +1464,12 @@ def read_response_replay_data(
     ):
         raise ValueError("Tool replay reference is not part of this response")
 
-    rows = (
-        db_session.execute(
-            select(ToolCall, ChatResponseItem.id)
-            .join(
-                ChatResponseItem,
-                (ChatResponseItem.chat_message_id == ToolCall.parent_chat_message_id)
-                & (ChatResponseItem.step_index == ToolCall.turn_number),
-            )
-            .where(ToolCall.id.in_(references))
-        ).all()
-        if references
-        else []
-    )
     # The session replay prefetches these tool calls' search docs; load them
     # only for calls that do not have them yet, in one query.
     unloaded_ids = [
-        tool.id for tool, _ in rows if "search_docs" in inspect(tool).unloaded
+        tool.id
+        for tool in tool_calls.values()
+        if "search_docs" in inspect(tool).unloaded
     ]
     if unloaded_ids:
         db_session.execute(
@@ -1370,31 +1477,25 @@ def read_response_replay_data(
             .where(ToolCall.id.in_(unloaded_ids))
             .options(selectinload(ToolCall.search_docs))
         ).all()
-    for tool, message_id in rows:
-        reference = references[tool.id]
-        if (
-            reference.message_id != message_id
-            or reference.tool_call_id != tool.tool_call_id
-        ):
-            raise ValueError(
-                "Tool replay reference does not match its accepted invocation"
-            )
+    for record_id, reference in references.items():
+        tool = tool_calls[record_id]
         search_docs = [
             translate_db_search_doc_to_saved_search_doc(document)
             for document in tool.search_docs or []
         ]
         for document in search_docs:
             documents.setdefault(document.document_id, document)
-        tools[(message_id, tool.tool_call_id)] = ToolReplayData(
+        tools[(reference.message_id, reference.tool_call_id)] = ToolReplayData(
             tool_id=tool.tool_id,
             search_docs=search_docs,
         )
-    if len(rows) != len(references):
-        raise ValueError("Accepted tool replay data is unavailable")
     # A running response's requests reach the client through its stream.
     approvals: dict[tuple[str, str], list[SavedToolApproval]] = {}
     status = execution.response.status
-    if accepted and (status.is_terminal or status == RunStatus.SUSPENDED):
+    shows_requests = (
+        show_requests or status.is_terminal or status == RunStatus.SUSPENDED
+    )
+    if accepted and shows_requests:
         for run_id in run_ids:
             for request in chat_approvals.requests.get(int(run_id), []):
                 approvals.setdefault((run_id, request.tool_call_id), []).append(request)
@@ -1484,9 +1585,16 @@ def load_chat_approvals(
         select(started.c.response_id, started.c.root_id, started.c.anchor_call_id)
     ).all()
     rows = db_session.execute(
-        select(ApprovalRequest, ChatMessage.chat_session_id, ChatSession.agent_name)
+        select(
+            ApprovalRequest,
+            ChatMessage.chat_session_id,
+            ChatSession.agent_name,
+            Integration.kind,
+            Integration.name,
+        )
         .join(ChatMessage, ChatMessage.id == ApprovalRequest.chat_message_id)
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+        .outerjoin(Integration, Integration.id == ApprovalRequest.integration_id)
         .where(
             ApprovalRequest.chat_session_id == chat_session_id,
             ApprovalRequest.chat_message_id.in_(
@@ -1495,9 +1603,11 @@ def load_chat_approvals(
         )
         .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
     ).all()
-    for request, session_id, agent_name in rows:
+    for request, session_id, agent_name, integration_kind, app_name in rows:
         approvals.requests.setdefault(request.chat_message_id, []).append(
-            SavedToolApproval.model_validate(request)
+            SavedToolApproval.model_validate(request).model_copy(
+                update={"integration_kind": integration_kind, "app_name": app_name}
+            )
         )
         if session_id != chat_session_id:
             approvals.agent_names[request.chat_message_id] = agent_name or ""

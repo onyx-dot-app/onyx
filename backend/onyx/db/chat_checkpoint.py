@@ -3,11 +3,12 @@
 from collections.abc import Collection
 from uuid import UUID
 
-from pydantic import JsonValue, TypeAdapter
+from pydantic import JsonValue, TypeAdapter, ValidationError
 from sqlalchemy import any_, exists, select, true, union
 from sqlalchemy.orm import Session, aliased
 
 from onyx.agents.models import InputSource, RunFailure, RunFailureKind, RunStatus
+from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.models import ParkedRun, ResponseCheckpoint, SavedCheckpoint
 from onyx.db.approval_request import close_pending_approval_requests__no_commit
 from onyx.db.chat import (
@@ -156,13 +157,14 @@ def claim_checkpoint__no_commit(
     row = session.get(ChatResponseCheckpoint, message_id, populate_existing=True)
     if row is None or response.response_status != RunStatus.SUSPENDED:
         return None
+    try:
+        data = ResponseCheckpoint.model_validate(row.state)
+    except ValidationError as error:
+        raise CheckpointVersionError("Checkpoint changed shape") from error
     row.ownership_version += 1
     response.response_status = RunStatus.RUNNING
     session.flush()
-    return SavedCheckpoint(
-        ownership_version=row.ownership_version,
-        data=ResponseCheckpoint.model_validate(row.state),
-    )
+    return SavedCheckpoint(ownership_version=row.ownership_version, data=data)
 
 
 def check_checkpoint_owner__no_commit(
@@ -201,13 +203,15 @@ def interrupt_response__no_commit(
     cancelled: bool = False,
     failure: RunFailure | None = None,
     keep_parked: bool = False,
+    only_parked: bool = False,
 ) -> list[str] | None:
     """Caller holds the response's cache lock and has verified that no owner remains.
 
     A cancelled response keeps `failure`, the reason its Stop gave, if any; a
     failed one keeps `failure`, or says that its owner stopped. Its approval
     requests and questions end, since no call waits for them anymore. With `keep_parked`, a
-    parked response, SUSPENDED with a checkpoint, stays as it is. Returns the dumps that its checkpoint
+    parked response, SUSPENDED with a checkpoint, stays as it is; with
+    `only_parked`, only a SUSPENDED response ends. Returns the dumps that its checkpoint
     owned, which the caller deletes after commit; None when the response did
     not end here.
     """
@@ -215,6 +219,7 @@ def interrupt_response__no_commit(
     if (
         response.response_status is None
         or response.response_status.is_terminal
+        or (only_parked and response.response_status != RunStatus.SUSPENDED)
         or (
             keep_parked
             and response.response_status == RunStatus.SUSPENDED

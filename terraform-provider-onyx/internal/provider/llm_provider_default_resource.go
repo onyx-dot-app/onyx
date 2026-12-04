@@ -39,8 +39,9 @@ type llmProviderDefaultResourceModel struct {
 	VisionModelName      types.String `tfsdk:"vision_model_name"`
 	ChatNamingProviderID types.String `tfsdk:"chat_naming_provider_id"`
 	ChatNamingModelName  types.String `tfsdk:"chat_naming_model_name"`
-	CraftProviderID      types.String `tfsdk:"craft_provider_id"`
-	CraftModelName       types.String `tfsdk:"craft_model_name"`
+	// Deprecated: state keeps the configured values, and nothing reaches Onyx.
+	CraftProviderID types.String `tfsdk:"craft_provider_id"`
+	CraftModelName  types.String `tfsdk:"craft_model_name"`
 	// The search selection pair needs Onyx v5.0.0 or later.
 	SearchSelectionProviderID types.String `tfsdk:"search_selection_provider_id"`
 	SearchSelectionModelName  types.String `tfsdk:"search_selection_model_name"`
@@ -68,14 +69,6 @@ var clearableDefaults = []clearableDefault{
 		clear:      (*client.Client).ClearDefaultChatNamingModel,
 	},
 	{
-		label:      "default Craft model",
-		providerID: func(m *llmProviderDefaultResourceModel) *types.String { return &m.CraftProviderID },
-		modelName:  func(m *llmProviderDefaultResourceModel) *types.String { return &m.CraftModelName },
-		remote:     func(l *client.LLMProviderList) *client.DefaultModel { return l.DefaultCraft },
-		set:        (*client.Client).SetDefaultCraftModel,
-		clear:      (*client.Client).ClearDefaultCraftModel,
-	},
-	{
 		label:      "default search selection model",
 		providerID: func(m *llmProviderDefaultResourceModel) *types.String { return &m.SearchSelectionProviderID },
 		modelName:  func(m *llmProviderDefaultResourceModel) *types.String { return &m.SearchSelectionModelName },
@@ -92,11 +85,11 @@ func (r *llmProviderDefaultResource) Metadata(_ context.Context, req resource.Me
 func (r *llmProviderDefaultResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "The deployment-wide default LLM model — a singleton pointer at one " +
-			"provider + model pair (plus optional vision, chat auto-naming, Craft and search selection " +
+			"provider + model pair (plus optional vision, chat auto-naming and search selection " +
 			"defaults). Managing it " +
 			"as its own resource lets `depends_on` ordering repoint the default before the provider " +
 			"holding it is deleted or shrunk. Onyx has no unset API for the text and vision defaults, " +
-			"so destroying this resource leaves them in place. Destroy clears the chat-naming, Craft " +
+			"so destroying this resource leaves them in place. Destroy clears the chat-naming " +
 			"and search selection defaults that the resource manages.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -141,19 +134,14 @@ func (r *llmProviderDefaultResource) Schema(_ context.Context, _ resource.Schema
 				},
 			},
 			"craft_provider_id": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Provider id for the default Onyx Craft model. Unset, Craft uses the " +
-					"default text model. Removing the pair clears the server value.",
-				Validators: []validator.String{
-					stringvalidator.AlsoRequires(path.MatchRoot("craft_model_name")),
-				},
+				Optional:            true,
+				DeprecationMessage:  craftRemovedDeprecation,
+				MarkdownDescription: "Deprecated: " + craftRemovedDeprecation,
 			},
 			"craft_model_name": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Default Onyx Craft model name.",
-				Validators: []validator.String{
-					stringvalidator.AlsoRequires(path.MatchRoot("craft_provider_id")),
-				},
+				DeprecationMessage:  craftRemovedDeprecation,
+				MarkdownDescription: "Deprecated: " + craftRemovedDeprecation,
 			},
 			"search_selection_provider_id": schema.StringAttribute{
 				Optional: true,
@@ -200,6 +188,8 @@ func (r *llmProviderDefaultResource) apply(ctx context.Context, plan, base llmPr
 	}
 	result.ProviderID = plan.ProviderID
 	result.ModelName = plan.ModelName
+	result.CraftProviderID = plan.CraftProviderID
+	result.CraftModelName = plan.CraftModelName
 
 	if plan.VisionProviderID.IsNull() {
 		// No server write: the vision default just stops being managed.

@@ -2,17 +2,21 @@
 the Codex exec contract with durable exec sessions, files, artifacts and the
 busy signals."""
 
+import io
+import json
+import os
 import threading
 import time
 from collections.abc import Callable, Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import grpc
 import pytest
 
 from onyx.cache.interface import CacheBackend
+from onyx.configs.constants import FileOrigin
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -30,26 +34,33 @@ from onyx.microvm.lifecycle import sandbox_daemon
 from onyx.microvm.models import (
     ExecCommand,
     ExecStarted,
+    FileListing,
     OutputStream,
     PlacedVm,
 )
 from onyx.microvm.models import ExecEvent as DaemonExecEvent
 from onyx.microvm.registry import get_sandbox_placement
-from onyx.server.features.build.sandbox import harness_base, harness_factory
-from onyx.server.features.build.sandbox.exec_output import (
-    ExecOutputBuffer,
-    cut_to_tokens,
+from onyx.sandbox_proxy import approval_cache
+from onyx.server.features.sandbox import (
+    daemon_harness,
+    harness_base,
+    harness_factory,
 )
-from onyx.server.features.build.sandbox.firecracker import (
+from onyx.server.features.sandbox.exec_output import (
+    ExecOutputBuffer,
+)
+from onyx.server.features.sandbox.firecracker import (
     harness_sandbox,
     harness_state,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.models import ExecSessionTable
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.firecracker.models import ExecSessionTable
+from onyx.server.features.sandbox.harness_base import (
     EXEC_DEFAULT_ENV,
+    ONYX_VM_FILES_ROOT,
+    TOOL_RESULTS_ROOT,
     ExecCapReachedError,
     ExecSessionEndedError,
     ExecSessionNotFoundError,
@@ -59,17 +70,16 @@ from onyx.server.features.build.sandbox.harness_base import (
     SandboxPathError,
     collect_exec_result,
     session_relative_path,
-    session_workspace,
+    session_tool_results,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
+    CHAT_SKILLS_PATH,
     ExecCommandResult,
     ExecEvent,
     ExecOutputDelta,
+    FileSet,
     HarnessSandboxRef,
-)
-from shared_configs.contextvars import (
-    CURRENT_TENANT_ID_CONTEXTVAR,
-    get_current_tenant_id,
+    session_workspace,
 )
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
@@ -141,9 +151,32 @@ def _run(events: Iterator[ExecEvent]) -> tuple[list[str], ExecCommandResult]:
     return deltas, result
 
 
+def _output(result: ExecCommandResult) -> str:
+    """The output of a command that printed less than the byte cap."""
+    assert not result.omitted_chars
+    return result.head + result.tail
+
+
 def _session_ref(ref: HarnessSandboxRef) -> HarnessSandboxRef:
     """Another chat session of the same sandbox."""
     return ref.model_copy(update={"session_id": uuid4()})
+
+
+class _Hold:
+    """A `CommandHold` that records the command and holds `holds` times."""
+
+    def __init__(self, holds: int = 0) -> None:
+        self.begun: list[UUID] = []
+        self._holds = holds
+
+    def begin(self, command_id: UUID) -> None:
+        self.begun.append(command_id)
+
+    def holds(self) -> bool:
+        if self._holds <= 0:
+            return False
+        self._holds -= 1
+        return True
 
 
 # Lifecycle
@@ -255,7 +288,7 @@ def test_a_replaced_vm_after_a_crash_is_initialized(
     node.agent.vms[str(ref.sandbox_id)].state = hostagent_pb2.VM_STATE_EXITED
 
     _, result = _run(sandbox.exec_command(ref, "echo back"))
-    assert result.output == "back\n"
+    assert _output(result) == "back\n"
     placement = get_sandbox_placement(tenant_cache, ref.sandbox_id)
     assert placement is not None and placement.attempt == 2
     assert node.agent.daemon_inits[str(ref.sandbox_id)] == placement.generation
@@ -311,12 +344,13 @@ def test_exec_command_returns_the_exit_and_output_of_a_short_command(
     new_ref: NewRef,
 ) -> None:
     ref = new_ref()
-    deltas, result = _run(sandbox.exec_command(ref, "echo hi there"))
+    hold = _Hold()
+    deltas, result = _run(sandbox.exec_command(ref, "echo hi there", hold=hold))
 
     assert result.exit_code == 0
     assert result.completion == "exited"
     assert result.session_id is None
-    assert result.output == "hi there\n"
+    assert _output(result) == "hi there\n"
     assert "".join(deltas) == "hi there\n"
 
     executions = node.agent.executions[str(ref.sandbox_id)].values()
@@ -325,6 +359,17 @@ def test_exec_command_returns_the_exit_and_output_of_a_short_command(
     # The daemon makes the session directory and uses it as the default cwd.
     assert command.session_id == str(ref.session_id)
     assert command.cwd == ""
+    # The proxy URL of the command carries the chat session, so the egress
+    # proxy applies the app policies of that chat, and the command, which the
+    # call began before the start.
+    assert len(hold.begun) == 1
+    proxy_url = f"http://{ref.session_id}.{hold.begun[0].hex}:x@127.0.0.1:3128"
+    assert command.env == {
+        "HTTP_PROXY": proxy_url,
+        "HTTPS_PROXY": proxy_url,
+        "http_proxy": proxy_url,
+        "https_proxy": proxy_url,
+    }
 
 
 def test_exec_command_reports_a_failed_command_and_relative_workdir(
@@ -335,7 +380,7 @@ def test_exec_command_reports_a_failed_command_and_relative_workdir(
     ref = new_ref()
     _, result = _run(sandbox.exec_command(ref, "fail 3", workdir="sub/dir"))
     assert result.exit_code == 3
-    assert result.output == "failed\n"
+    assert _output(result) == "failed\n"
     command = next(
         e
         for e in node.agent.executions[str(ref.sandbox_id)].values()
@@ -357,7 +402,7 @@ def test_a_running_command_gets_an_exec_session_that_another_pod_serves(
     started = time.monotonic()
     deltas, result = _run(pod_a.exec_command(ref, "cat", yield_time_ms=300))
     assert time.monotonic() - started >= 0.3
-    assert deltas == [] and result.output == ""
+    assert deltas == [] and _output(result) == ""
     assert result.exit_code is None and result.completion is None
     session = result.session_id
     assert session is not None
@@ -365,12 +410,12 @@ def test_a_running_command_gets_an_exec_session_that_another_pod_serves(
 
     # Another pod writes stdin and streams the new output.
     deltas, result = _run(pod_b.write_stdin(ref, session, "hello "))
-    assert "".join(deltas) == "hello " and result.output == "hello "
+    assert "".join(deltas) == "hello " and _output(result) == "hello "
     assert result.session_id == session
 
     # Only output after the last read comes back.
     _, result = _run(pod_a.write_stdin(ref, session, "world"))
-    assert result.output == "world"
+    assert _output(result) == "world"
     record_after = harness_state.get_exec_session(tenant_cache, ref.sandbox_id, session)
     assert record_after is not None and record_after.stdout_offset == len("hello world")
 
@@ -383,7 +428,7 @@ def test_an_empty_write_polls_until_the_command_ends(
     node: RunningFakeAgent,
     new_ref: NewRef,
 ) -> None:
-    monkeypatch.setattr(harness_sandbox, "POLL_MIN_YIELD_MS", 300)
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 300)
     ref = new_ref()
     _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
     session = result.session_id
@@ -397,16 +442,120 @@ def test_an_empty_write_polls_until_the_command_ends(
     started = time.monotonic()
     _, polled = _run(sandbox.write_stdin(ref, session))
     assert time.monotonic() - started >= 0.3
-    assert polled.session_id == session and polled.output == ""
+    assert polled.session_id == session and _output(polled) == ""
 
     # The command ends between polls: the poll returns its exit at once.
     sandbox_daemon(client_factory, sandbox._place(ref)).interact(
         execution_id, data=b"bye", close_stdin=True
     )
     _, ended = _run(sandbox.write_stdin(ref, session, yield_time_ms=10_000))
-    assert ended.exit_code == 0 and ended.output == "bye"
+    assert ended.exit_code == 0 and _output(ended) == "bye"
     assert ended.session_id is None
     assert harness_state.get_exec_session(tenant_cache, ref.sandbox_id, session) is None
+
+
+def test_the_app_grants_of_a_command_end_when_its_exit_is_seen(
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    new_ref: NewRef,
+) -> None:
+    """A grant covers the command while it runs. Once a call sees it exit, a
+    process that it left running gets no grant."""
+    ref = new_ref()
+    hold, other = _Hold(), uuid4()
+    _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250, hold=hold))
+    session = result.session_id
+    assert session is not None
+    command = hold.begun[0]
+    approval_cache.grant_command_actions(
+        command, ref.session_id, 7, ["issues.create"], tenant_cache
+    )
+    approval_cache.grant_command_actions(
+        other, ref.session_id, 7, ["issues.create"], tenant_cache
+    )
+    try:
+        _run(sandbox.write_stdin(ref, session))
+        assert approval_cache.command_grants_cover(
+            command, ref.session_id, 7, ["issues.create"], tenant_cache
+        )
+
+        execution_id = next(
+            e.execution_id
+            for e in node.agent.executions[str(ref.sandbox_id)].values()
+            if e.argv[-1:] == ["cat"]
+        )
+        sandbox_daemon(client_factory, sandbox._place(ref)).interact(
+            execution_id, data=b"", close_stdin=True
+        )
+        _, ended = _run(sandbox.write_stdin(ref, session, yield_time_ms=10_000))
+
+        assert ended.exit_code == 0
+        assert not approval_cache.command_grants_cover(
+            command, ref.session_id, 7, ["issues.create"], tenant_cache
+        )
+        assert approval_cache.command_grants_cover(
+            other, ref.session_id, 7, ["issues.create"], tenant_cache
+        )
+    finally:
+        approval_cache.drop_command_grants(command, tenant_cache)
+        approval_cache.drop_command_grants(other, tenant_cache)
+
+
+def test_a_held_command_waits_past_its_window_and_keeps_its_command_id(
+    monkeypatch: pytest.MonkeyPatch,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,  # noqa: ARG001
+    new_ref: NewRef,
+) -> None:
+    """A request of the command that waits for approval keeps the call open,
+    and a later poll of the command reports the same command ID."""
+    monkeypatch.setattr(daemon_harness, "_HOLD_WINDOW_SECONDS", 0.2)
+    ref = new_ref()
+    hold = _Hold(holds=2)
+
+    started = time.monotonic()
+    _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250, hold=hold))
+
+    assert time.monotonic() - started >= 0.25 + 2 * 0.2
+    session = result.session_id
+    assert session is not None and result.completion is None
+    poll = _Hold()
+    _run(sandbox.write_stdin(ref, session, "x", hold=poll))
+    assert poll.begun == hold.begun
+
+
+def test_an_exec_session_record_cached_before_command_ids_still_works(
+    tenant_cache: CacheBackend,
+    client_factory: InsecureClientFactory,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,  # noqa: ARG001
+    new_ref: NewRef,
+) -> None:
+    """A record cached before the upgrade has no command ID. Its command and
+    the other commands of the VM still take input, and its end drops no
+    grants."""
+    ref = new_ref()
+    _, old = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
+    _, new = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
+    assert old.session_id is not None and new.session_id is not None
+    key = harness_state.EXEC_SESSIONS_PREFIX + str(ref.sandbox_id)
+    table = json.loads(tenant_cache.get(key) or b"{}")
+    execution_id = table["sessions"][old.session_id]["execution_id"]
+    del table["sessions"][old.session_id]["command_id"]
+    tenant_cache.set(key, json.dumps(table))
+
+    assert _output(_run(sandbox.write_stdin(ref, new.session_id, "y"))[1]) == "y"
+    hold = _Hold()
+    _, wrote = _run(sandbox.write_stdin(ref, old.session_id, "x", hold=hold))
+    assert _output(wrote) == "x" and hold.begun == []
+
+    sandbox_daemon(client_factory, sandbox._place(ref)).interact(
+        execution_id, data=b"", close_stdin=True
+    )
+    _, ended = _run(sandbox.write_stdin(ref, old.session_id, yield_time_ms=10_000))
+    assert ended.exit_code == 0
 
 
 def test_a_stream_reset_at_the_agent_deadline_ends_the_yield_cleanly(
@@ -425,7 +574,7 @@ def test_a_stream_reset_at_the_agent_deadline_ends_the_yield_cleanly(
     assert harness_state.get_exec_session(tenant_cache, ref.sandbox_id, session)
 
     _, polled = _run(sandbox.write_stdin(ref, session, "hi", yield_time_ms=300))
-    assert polled.session_id == session and polled.output == "hi"
+    assert polled.session_id == session and _output(polled) == "hi"
 
 
 def test_a_character_split_between_polls_is_kept(
@@ -435,7 +584,7 @@ def test_a_character_split_between_polls_is_kept(
     node: RunningFakeAgent,
     new_ref: NewRef,
 ) -> None:
-    monkeypatch.setattr(harness_sandbox, "POLL_MIN_YIELD_MS", 250)
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 250)
     ref = new_ref()
     _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
     session = result.session_id
@@ -448,9 +597,9 @@ def test_a_character_split_between_polls_is_kept(
     daemon = sandbox_daemon(client_factory, sandbox._place(ref))
 
     daemon.interact(execution.execution_id, data="a€".encode()[:3])
-    assert _run(sandbox.write_stdin(ref, session))[1].output == "a"
+    assert _output(_run(sandbox.write_stdin(ref, session))[1]) == "a"
     daemon.interact(execution.execution_id, data="a€".encode()[3:])
-    assert _run(sandbox.write_stdin(ref, session))[1].output == "€"
+    assert _output(_run(sandbox.write_stdin(ref, session))[1]) == "€"
 
 
 @pytest.mark.usefixtures("node")
@@ -478,7 +627,7 @@ def test_the_yield_window_counts_from_the_start_and_the_write(
 
     # The default 250 ms window of a write starts after the write.
     _, echoed = _run(sandbox.write_stdin(ref, session, "hi"))
-    assert echoed.output == "hi"
+    assert _output(echoed) == "hi"
     assert echoed.wall_time_seconds >= 0.65
     _, interrupted = _run(sandbox.write_stdin(ref, session, "\x03"))
     assert interrupted.completion == "canceled"
@@ -535,7 +684,7 @@ def test_a_broken_output_stream_keeps_the_command_and_names_its_session(
 
     assert harness_state.get_exec_session(tenant_cache, ref.sandbox_id, session)
     _, polled = _run(sandbox.write_stdin(ref, session, yield_time_ms=250))
-    assert polled.session_id == session and polled.output == "hi"
+    assert polled.session_id == session and _output(polled) == "hi"
 
 
 def test_a_stop_during_a_broken_output_stream_still_kills_the_command(
@@ -619,6 +768,35 @@ def test_a_call_stopped_before_its_side_effect_does_nothing(
     assert [bytes(e.stdin_data) for e in executions] == [b""]
 
 
+def test_a_stop_during_the_hold_begin_does_nothing(
+    sandbox: FirecrackerHarnessSandbox, node: RunningFakeAgent, new_ref: NewRef
+) -> None:
+    """A Stop while `hold.begin` waits (on the last call's cleanup) starts
+    no command and writes nothing."""
+    ref = new_ref()
+    _, started = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
+    session = started.session_id
+    assert session is not None
+    signal = CancellationSignal()
+
+    class _StoppedInBegin(_Hold):
+        def begin(self, command_id: UUID) -> None:
+            super().begin(command_id)
+            signal.cancel()
+
+    with cancellation_scope(signal):
+        with pytest.raises(AgentCancelled):
+            _run(sandbox.exec_command(ref, "say never", hold=_StoppedInBegin()))
+    signal = CancellationSignal()
+    with cancellation_scope(signal):
+        with pytest.raises(AgentCancelled):
+            _run(sandbox.write_stdin(ref, session, "never", hold=_StoppedInBegin()))
+
+    executions = node.agent.executions[str(ref.sandbox_id)].values()
+    assert [e.argv[-1] for e in executions] == ["cat"]
+    assert [bytes(e.stdin_data) for e in executions] == [b""]
+
+
 def test_ctrl_c_sends_sigint_to_the_command(
     tenant_cache: CacheBackend,
     sandbox: FirecrackerHarnessSandbox,
@@ -641,7 +819,7 @@ def test_ctrl_c_sends_sigint_to_the_command(
     assert execution.signaled == sandboxd_pb2.CANCEL_SIGNAL_SIGINT
     assert result.completion == "canceled"
     assert result.exit_code is None and result.session_id is None
-    assert result.output == "last"
+    assert _output(result) == "last"
     assert harness_state.get_exec_session(tenant_cache, ref.sandbox_id, session) is None
 
 
@@ -697,21 +875,6 @@ def test_exec_sessions_end_when_the_vm_restarts(
     assert node.agent.create_calls == 2
 
 
-@pytest.mark.usefixtures("node")
-def test_output_is_cut_to_max_output_tokens_head_and_tail(
-    sandbox: FirecrackerHarnessSandbox,
-    new_ref: NewRef,
-) -> None:
-    ref = new_ref()
-    text = "a" * 200 + "z" * 200
-    _, result = _run(sandbox.exec_command(ref, f"echo {text}", max_output_tokens=20))
-    assert result.truncated
-    assert result.output.startswith("a" * 40)
-    assert result.output.rstrip("\n").endswith("z" * 39)
-    assert "tokens omitted" in result.output
-    assert result.original_token_count == (len(text) + 1 + 3) // 4
-
-
 def test_output_that_the_daemon_dropped_marks_the_buffer_truncated() -> None:
     buffer = ExecOutputBuffer()
     buffer.add(OutputStream.STDOUT, b"a")
@@ -725,43 +888,32 @@ def test_the_output_buffer_keeps_head_and_tail_bytes() -> None:
     assert buffer.add(OutputStream.STDOUT, b"0123") == "0123"
     assert buffer.add(OutputStream.STDOUT, b"456789abcdef") == "4"
     assert buffer.truncated
-    assert buffer.text() == "01234\n[... 6 bytes omitted ...]\n" + "bcdef"
+    assert (buffer.head, buffer.tail, buffer.omitted_chars) == ("01234", "bcdef", 6)
     # A multibyte character split across chunks streams whole.
     split = ExecOutputBuffer()
     assert split.add(OutputStream.STDERR, "é".encode()[:1]) == ""
     assert split.add(OutputStream.STDERR, "é".encode()[1:]) == "é"
-    assert cut_to_tokens("short", 10) == ("short", False)
     # A character split between the head and the tail stays whole.
     mixed = ExecOutputBuffer()
     mixed.add(OutputStream.STDOUT, "é".encode()[:1])
     mixed.add(OutputStream.STDERR, b"err")
     mixed.add(OutputStream.STDOUT, "é".encode()[1:])
-    assert mixed.text() == "erré"
+    assert mixed.head + mixed.tail == "erré"
     # A command that ends inside a character still shows the bytes.
     cut = ExecOutputBuffer()
     cut.add(OutputStream.STDOUT, b"ok\xc3")
     assert cut.finish() == "\ufffd"
-    assert cut.text() == "ok\ufffd"
+    assert cut.head + cut.tail == "ok\ufffd"
     # Bytes on each side of a gap never join into one character.
     gap = ExecOutputBuffer()
     gap.add(OutputStream.STDOUT, "é".encode()[:1])
     gap.add_gap(OutputStream.STDOUT, 5)
     gap.add(OutputStream.STDOUT, "é".encode()[1:])
-    assert "é" not in gap.text() and "5 bytes of stdout lost" in gap.text()
-    # The live preview stops at what the result can show: one token is 4
-    # bytes.
-    preview = ExecOutputBuffer(max_output_tokens=1)
-    assert preview.add(OutputStream.STDOUT, "aé".encode()) == "aé"
-    assert preview.add(OutputStream.STDOUT, b"bc") == "b"
-    assert preview.add(OutputStream.STDOUT, b"d") == ""
-    assert preview.text() == "aébcd"
-    # A character that does not fit closes the preview: no later text skips it.
-    closed = ExecOutputBuffer(max_output_tokens=1)
-    assert closed.add(OutputStream.STDOUT, "abcé".encode()) == "abc"
-    assert closed.add(OutputStream.STDOUT, b"d") == ""
+    gap_text = gap.head + gap.tail
+    assert "é" not in gap_text and "5 bytes of stdout lost" in gap_text
     boundary = ExecOutputBuffer(max_bytes=4)
     boundary.add(OutputStream.STDOUT, "aé".encode())
-    assert not boundary.truncated and boundary.text() == "aé"
+    assert not boundary.truncated and boundary.head + boundary.tail == "aé"
 
 
 # Files
@@ -787,6 +939,23 @@ def test_files_round_trip_in_the_session_directory(
     # The guest daemon cannot write mode 000; the call fails, not writes 0644.
     with pytest.raises(HarnessSandboxError, match="mode 000"):
         sandbox.write_file(ref, "notes/locked.txt", b"x", mode=0)
+
+
+@pytest.mark.usefixtures("node")
+def test_a_streamed_file_checks_its_size_before_its_first_chunk(
+    sandbox: FirecrackerHarnessSandbox,
+    new_ref: NewRef,
+) -> None:
+    ref = new_ref()
+    sandbox.write_file(ref, "downloads/a.bin", b"alpha")
+
+    assert b"".join(sandbox.stream_file(ref, "downloads/a.bin", max_bytes=5)) == (
+        b"alpha"
+    )
+    with pytest.raises(SandboxFileTooLargeError):
+        sandbox.stream_file(ref, "downloads/a.bin", max_bytes=4)
+    with pytest.raises(SandboxFileNotFoundError):
+        sandbox.stream_file(ref, "downloads/gone.bin", max_bytes=5)
 
 
 def test_stat_files_maps_the_daemon_facts_of_each_path(
@@ -848,51 +1017,257 @@ def test_stat_files_maps_the_daemon_facts_of_each_path(
 def test_file_paths_outside_the_session_directory_are_refused(path: str) -> None:
     ref = HarnessSandboxRef(tenant_id=TENANT_ID, sandbox_id=uuid4(), session_id=uuid4())
     with pytest.raises(SandboxPathError):
-        session_relative_path(ref, path)
-
-
-@pytest.mark.usefixtures("db_session", "initialize_file_store", "node")
-def test_publish_artifact_copies_a_session_file_to_the_file_store(
-    sandbox: FirecrackerHarnessSandbox,
-    new_ref: NewRef,
-) -> None:
-    ref = new_ref()
-    sandbox.write_file(ref, "out/report.csv", b"a,b\n1,2\n")
-
-    file_id = sandbox.publish_artifact(ref, "out/report.csv")
-    store = get_default_file_store()
-    try:
-        record = store.read_file_record(file_id)
-        assert record.display_name == "report.csv"
-        assert record.file_type == "text/csv"
-        assert store.read_file(file_id).read() == b"a,b\n1,2\n"
-    finally:
-        store.delete_file(file_id)
+        session_relative_path(ref.session_id, path)
 
 
 @pytest.mark.usefixtures("node")
-def test_publish_artifact_saves_under_the_sandbox_tenant(
-    monkeypatch: pytest.MonkeyPatch,
+def test_read_file_reads_the_session_and_the_onyx_root_and_only_regular_files(
     sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
     new_ref: NewRef,
 ) -> None:
     ref = new_ref()
-    sandbox.write_file(ref, "a.txt", b"x")
-    seen: list[str] = []
+    sandbox.write_file(ref, "out/report.csv", b"a,b\n")
+    chart = f"{ONYX_VM_FILES_ROOT}/out/chart.svg"
+    sandbox.write_file(ref, chart, b"<svg/>")
+    node.agent.files[(str(ref.sandbox_id), "", "/tmp/elsewhere.svg")] = b"<svg/>"
 
-    class Store:
-        def save_file(self, **_kwargs: object) -> str:
-            seen.append(get_current_tenant_id())
-            return "file-1"
+    assert sandbox.read_file(ref, chart, max_bytes=10) == b"<svg/>"
+    assert (
+        sandbox.read_file(
+            ref, f"{session_workspace(ref.session_id)}/out/report.csv", max_bytes=10
+        )
+        == b"a,b\n"
+    )
+    # Other absolute paths, and other sessions' directories, are refused.
+    for path in (
+        "/tmp/elsewhere.svg",
+        f"{session_workspace(_session_ref(ref).session_id)}/out/report.csv",
+        "../x",
+    ):
+        with pytest.raises(SandboxPathError, match="copy the file into the working"):
+            sandbox.read_file(ref, path, max_bytes=10)
+    for directory in ("out", f"{ONYX_VM_FILES_ROOT}/out"):
+        with pytest.raises(HarnessSandboxError, match="not a regular file"):
+            sandbox.read_file(ref, directory, max_bytes=10)
+    with pytest.raises(SandboxFileNotFoundError):
+        sandbox.read_file(ref, f"{ONYX_VM_FILES_ROOT}/missing.svg", max_bytes=10)
 
-    monkeypatch.setattr(harness_sandbox, "get_default_file_store", Store)
-    token = CURRENT_TENANT_ID_CONTEXTVAR.set("another_tenant")
+
+@pytest.mark.usefixtures("db_session", "initialize_file_store")
+def test_file_store_files_stream_into_the_vm_and_its_sessions(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    new_ref: NewRef,
+) -> None:
+    ref = new_ref()
+    data = os.urandom((5 << 20) // 2)
+    store = get_default_file_store()
+    file_id = store.save_file(
+        content=io.BytesIO(data),
+        display_name="big.bin",
+        file_origin=FileOrigin.OTHER,
+        file_type="application/octet-stream",
+    )
+    vm_path = f"{ONYX_VM_FILES_ROOT}/files/{file_id}/big.bin"
     try:
-        assert sandbox.publish_artifact(ref, "a.txt") == "file-1"
-        assert get_current_tenant_id() == "another_tenant"
+        with store.read_file(file_id, use_tempfile=True) as content:
+            sandbox.write_file(ref, vm_path, content)
+        with store.read_file(file_id, use_tempfile=True) as content:
+            sandbox.write_file(ref, "attachments/big.bin", content)
     finally:
-        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
-    assert seen == [TENANT_ID]
+        store.delete_file(file_id)
+
+    sandbox_id = str(ref.sandbox_id)
+    assert node.agent.files[(sandbox_id, "", vm_path)] == data
+    session_file = (sandbox_id, str(ref.session_id), "attachments/big.bin")
+    assert node.agent.files[session_file] == data
+    # Both writes streamed in data messages of at most 1 MiB.
+    chunked = [1 << 20, 1 << 20, len(data) - (2 << 20)]
+    assert node.agent.write_chunk_sizes[-2:] == [chunked, chunked]
+
+
+def test_onyx_root_file_calls_set_up_no_session(
+    monkeypatch: pytest.MonkeyPatch,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    new_ref: NewRef,
+    tenant_cache: CacheBackend,
+) -> None:
+    ref = new_ref()
+    path = f"{ONYX_VM_FILES_ROOT}/tool-results/call-1.txt"
+    sandbox.write_file(ref, path, b"first")
+    # Idempotent: a second write replaces the file.
+    sandbox.write_file(ref, f"{ONYX_VM_FILES_ROOT}/./tool-results/call-1.txt", b"x")
+    sandbox.write_file(
+        ref, f"{ONYX_VM_FILES_ROOT}/tool-results/call-2.txt", [b"a", b"b"]
+    )
+
+    assert node.agent.files[(str(ref.sandbox_id), "", path)] == b"x"
+    listings: list[FileListing] = []
+
+    def pick(listing: FileListing) -> list[str]:
+        listings.append(listing)
+        return [entry.path for entry in listing.entries if entry.path == path]
+
+    sandbox.delete_listed_files(
+        ref, f"{ONYX_VM_FILES_ROOT}/tool-results", pick, max_entries=1
+    )
+    assert listings[-1].truncated and len(listings[-1].entries) == 1
+    sandbox.write_file(ref, path, b"x")
+    places = 0
+    place = sandbox._place
+
+    def counted_place(placed_ref: HarnessSandboxRef) -> PlacedVm:
+        nonlocal places
+        places += 1
+        return place(placed_ref)
+
+    monkeypatch.setattr(sandbox, "_place", counted_place)
+    sandbox.delete_listed_files(
+        ref, f"{ONYX_VM_FILES_ROOT}/tool-results", pick, max_entries=10
+    )
+    # One VM lookup for the listing and its deletes.
+    assert places == 1
+    assert not listings[-1].truncated
+    assert sorted((entry.path, entry.size) for entry in listings[-1].entries) == [
+        (path, 1),
+        (f"{ONYX_VM_FILES_ROOT}/tool-results/call-2.txt", 2),
+    ]
+    assert (str(ref.sandbox_id), "", path) not in node.agent.files
+    assert not sandbox.delete_file(ref, path)
+    outside = f"{ONYX_VM_FILES_ROOT}/keep.txt"
+    sandbox.write_file(ref, outside, b"keep")
+    # A selected path that the listing did not return stays.
+    sandbox.delete_listed_files(
+        ref, f"{ONYX_VM_FILES_ROOT}/tool-results", lambda _: [outside], max_entries=10
+    )
+    assert node.agent.files[(str(ref.sandbox_id), "", outside)] == b"keep"
+    sandbox.delete_listed_files(
+        ref, f"{ONYX_VM_FILES_ROOT}/missing", pick, max_entries=10
+    )
+    placement = get_sandbox_placement(tenant_cache, ref.sandbox_id)
+    assert placement is not None
+    assert (
+        harness_state.sessions_on_instance(
+            tenant_cache, ref.sandbox_id, (placement.attempt, placement.generation)
+        )
+        == []
+    )
+
+
+def test_a_tool_result_written_after_its_session_purge_leaves_nothing(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    new_ref: NewRef,
+) -> None:
+    ref = new_ref()
+    other = _session_ref(ref)
+    sandbox.write_file(other, f"{session_tool_results(other.session_id)}/a.txt", b"x")
+    sandbox.purge_session(
+        tenant_id=ref.tenant_id, sandbox_id=ref.sandbox_id, session_id=ref.session_id
+    )
+
+    # A write that the purge missed, for example one that was in flight.
+    with pytest.raises(HarnessSandboxError, match="was deleted"):
+        sandbox.write_file(
+            ref, f"{session_tool_results(ref.session_id)}/late.txt", b"late"
+        )
+
+    paths = [
+        path for (_, _, path) in node.agent.files if path.startswith(TOOL_RESULTS_ROOT)
+    ]
+    assert paths == [f"{session_tool_results(other.session_id)}/a.txt"]
+
+
+def _start_command_and_spill(
+    sandbox: FirecrackerHarnessSandbox, node: RunningFakeAgent, ref: HarnessSandboxRef
+) -> str:
+    """Start a command that keeps running and write a tool result in the
+    session; the exec session ID. The daemon's call log starts empty."""
+    _, started = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
+    assert started.session_id is not None
+    sandbox.write_file(ref, f"{session_tool_results(ref.session_id)}/a.txt", b"x")
+    node.agent.daemon_calls.clear()
+    return started.session_id
+
+
+def _purge_calls(
+    node: RunningFakeAgent, ref: HarnessSandboxRef
+) -> list[tuple[str, str]]:
+    """The daemon calls of a purge of a session with a running command: a
+    running command could write the tool results again, so it stops first."""
+    [execution_id] = node.agent.cancel_calls
+    return [
+        ("Cancel", execution_id),
+        ("DeleteFile", session_tool_results(ref.session_id)),
+        ("DeleteFile", session_workspace(ref.session_id)),
+    ]
+
+
+def test_a_purge_cancels_the_session_commands_before_it_deletes_its_tool_results(
+    sandbox: FirecrackerHarnessSandbox, node: RunningFakeAgent, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    _start_command_and_spill(sandbox, node, ref)
+
+    sandbox.purge_session(
+        tenant_id=ref.tenant_id, sandbox_id=ref.sandbox_id, session_id=ref.session_id
+    )
+
+    assert node.agent.daemon_calls == _purge_calls(node, ref)
+
+
+def test_a_failed_record_lookup_still_runs_every_purge_step(
+    monkeypatch: pytest.MonkeyPatch,
+    tenant_cache: CacheBackend,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    new_ref: NewRef,
+) -> None:
+    ref = new_ref()
+    session = _start_command_and_spill(sandbox, node, ref)
+
+    def lookup_fails(*_args: object) -> bool:
+        raise RuntimeError("cache down")
+
+    monkeypatch.setattr(daemon_harness, "has_session_records", lookup_fails)
+
+    with pytest.raises(RuntimeError, match="cache down"):
+        sandbox.purge_session(
+            tenant_id=ref.tenant_id,
+            sandbox_id=ref.sandbox_id,
+            session_id=ref.session_id,
+        )
+
+    assert node.agent.daemon_calls == _purge_calls(node, ref)
+    assert harness_state.get_exec_session(tenant_cache, ref.sandbox_id, session) is None
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ONYX_VM_FILES_ROOT,
+        f"{ONYX_VM_FILES_ROOT}x/a.txt",
+        f"{ONYX_VM_FILES_ROOT}/../etc/passwd",
+        "/home/onyx/workspaces/s1/a.txt",
+    ],
+)
+def test_file_calls_refuse_paths_outside_the_session_and_the_onyx_root(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    new_ref: NewRef,
+    path: str,
+) -> None:
+    ref = new_ref()
+    with pytest.raises(SandboxPathError):
+        sandbox.write_file(ref, path, b"x")
+    with pytest.raises(SandboxPathError):
+        sandbox.delete_file(ref, path)
+    with pytest.raises(SandboxPathError):
+        sandbox.delete_listed_files(ref, path, lambda _listing: [], max_entries=10)
+    # Refused before the sandbox starts.
+    assert node.agent.create_calls == 0
 
 
 # Activity
@@ -976,12 +1351,13 @@ def test_the_factory_needs_harness_sandboxes(
 
 def test_collect_exec_result_reads_the_stream_to_its_end() -> None:
     result = ExecCommandResult(
-        output="x",
+        head="x",
+        tail="",
+        omitted_chars=0,
         session_id=None,
         exit_code=0,
         completion="exited",
         wall_time_seconds=0.1,
-        original_token_count=1,
         truncated=False,
     )
     finished: list[bool] = []
@@ -1006,7 +1382,7 @@ def test_a_failed_registration_stops_the_started_command(
     def fail(*_args: object, **_kwargs: object) -> None:
         raise harness_state.StateContentionError("contention")
 
-    monkeypatch.setattr(harness_sandbox, "put_exec_session", fail)
+    monkeypatch.setattr(daemon_harness, "put_exec_session", fail)
     with pytest.raises(harness_state.StateContentionError):
         _run(sandbox.exec_command(ref, "sleep 60", yield_time_ms=250))
     [command] = [
@@ -1048,7 +1424,7 @@ def test_a_start_without_an_answer_adopts_the_command_if_it_started(
     assert len(commands) == 1 and commands[0].result is None
     monkeypatch.undo()
     _, result = _run(sandbox.write_stdin(ref, result.session_id, "hi"))
-    assert result.output == "hi"
+    assert _output(result) == "hi"
 
 
 @pytest.mark.usefixtures("node")
@@ -1086,4 +1462,57 @@ def test_the_least_recently_used_exec_session_record_goes_over_the_cap(
     assert first and second and third
     with pytest.raises(ExecSessionNotFoundError):
         _run(sandbox.write_stdin(ref, first, "x"))
-    assert _run(sandbox.write_stdin(ref, second, "y"))[1].output == "y"
+    assert _output(_run(sandbox.write_stdin(ref, second, "y"))[1]) == "y"
+
+
+def test_a_skill_copies_once_per_version_and_vm(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    new_ref: NewRef,
+) -> None:
+    ref = new_ref()
+    sandbox_id = str(ref.sandbox_id)
+
+    def copied() -> dict[str, bytes]:
+        return {
+            key[2].removeprefix(CHAT_SKILLS_PATH + "/"): data
+            for key, data in node.agent.files.items()
+            if key[:2] == (sandbox_id, "") and key[2].startswith(CHAT_SKILLS_PATH)
+        }
+
+    v1: FileSet = {
+        "report/SKILL.md": b"# report",
+        "report/scripts/run.sh": b"#!/bin/sh\necho 1",
+        "report/data.bin": b"\x7fELF...",
+    }
+    assert sandbox.install_skill(ref, "report", "v1", v1)
+    assert copied() == {**v1, "report/.version": b"v1"}
+    folder = (sandbox_id, "", f"{CHAT_SKILLS_PATH}/report")
+    assert {
+        path: node.agent.file_modes[(*folder[:2], f"{folder[2]}/{path}")]
+        for path in ("SKILL.md", "scripts/run.sh", "data.bin")
+    } == {"SKILL.md": 0o644, "scripts/run.sh": 0o755, "data.bin": 0o755}
+    assert not sandbox.install_skill(ref, "report", "v1", v1)
+
+    assert sandbox.install_skill(ref, "report", "v2", {"report/SKILL.md": b"# v2"})
+    assert copied() == {"report/SKILL.md": b"# v2", "report/.version": b"v2"}
+
+    # A new VM instance has no skills.
+    vm = node.agent.vms[sandbox_id]
+    sandbox._client_factory.client(node.address).stop(
+        sandbox_id=sandbox_id, attempt=vm.attempt, generation=vm.generation
+    )
+    assert sandbox.install_skill(ref, "report", "v2", {"report/SKILL.md": b"# v2"})
+
+
+def test_a_skill_with_files_outside_its_folder_is_refused(
+    sandbox: FirecrackerHarnessSandbox,
+    new_ref: NewRef,
+) -> None:
+    ref = new_ref()
+    with pytest.raises(HarnessSandboxError):
+        sandbox.install_skill(
+            ref, "report", "v1", {"report/SKILL.md": b"", "other/x": b""}
+        )
+    with pytest.raises(HarnessSandboxError):
+        sandbox.install_skill(ref, "../report", "v1", {})

@@ -12,6 +12,7 @@ import { useUser } from "@/providers/UserProvider";
 import { useVoiceStatus } from "@/hooks/useVoiceStatus";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
 import { stripMarkdownForTTS as cleanTextForTTS } from "@/lib/voice/utils";
+import { fetchWebSocketToken } from "@/lib/websocketToken";
 
 // --- TTS Configuration Constants ---
 
@@ -22,8 +23,6 @@ const TTS_WS_PATH = "/voice/synthesize/stream";
 const TTS_WS_PATH_PROXIED = "/api/voice/synthesize/stream";
 
 /** API endpoint to fetch a short-lived WebSocket auth token */
-const WS_TOKEN_ENDPOINT = "/api/voice/ws-token";
-
 /** Delay before starting audio playback to buffer initial chunks (ms) */
 const AUDIO_START_DELAY_MS = 100;
 
@@ -210,7 +209,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const streamEndedRef = useRef(false);
 
   // Process next chunk from the pending queue
-  const processNextChunk = useCallback(() => {
+  const processNextChunk = useCallback(function processNextChunk() {
     if (
       isAppendingRef.current ||
       pendingChunksRef.current.length === 0 ||
@@ -237,7 +236,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Finalize the media stream when done
-  const finalizeStream = useCallback(() => {
+  const finalizeStream = useCallback(function finalizeStream() {
     if (pendingChunksRef.current.length > 0 || isAppendingRef.current) {
       setTimeout(() => finalizeStream(), FINALIZE_RETRY_DELAY_MS);
       return;
@@ -375,15 +374,15 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
 
     // Wait for MediaSource to be ready
     await new Promise<void>((resolve, reject) => {
-      if (!mediaSourceRef.current) {
+      const mediaSource = mediaSourceRef.current;
+      if (!mediaSource) {
         reject(new Error("MediaSource not initialized"));
         return;
       }
 
-      mediaSourceRef.current.onsourceopen = () => {
+      mediaSource.onsourceopen = () => {
         try {
-          sourceBufferRef.current =
-            mediaSourceRef.current!.addSourceBuffer("audio/mpeg");
+          sourceBufferRef.current = mediaSource.addSourceBuffer("audio/mpeg");
           sourceBufferRef.current.mode = "sequence";
 
           sourceBufferRef.current.onupdateend = () => {
@@ -397,7 +396,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
-      mediaSourceRef.current.onsourceclose = () => {
+      mediaSource.onsourceclose = () => {
         if (mediaSourceRef.current?.readyState === "closed") {
           reject(new Error("MediaSource closed unexpectedly"));
         }
@@ -446,14 +445,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   // Get WebSocket URL for TTS with authentication token
   const getWebSocketUrl = useCallback(async () => {
     // Fetch short-lived WS token
-    const tokenResponse = await fetch(WS_TOKEN_ENDPOINT, {
-      method: "POST",
-      credentials: "include",
-    });
-    if (!tokenResponse.ok) {
-      throw new Error("Failed to get WebSocket authentication token");
-    }
-    const { token }: { token: string } = await tokenResponse.json();
+    const token = await fetchWebSocketToken();
 
     // In development, the Next.js dev server (port 3000) does not proxy
     // WebSocket connections, so we connect directly to the backend (port 8080).

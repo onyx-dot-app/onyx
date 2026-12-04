@@ -118,6 +118,11 @@ def get_user_file_by_id(
 ) -> UserFile | None:
     """Fetch a UserFile row by id. Accepts str for callers whose input may not
     even be a UserFile id (e.g. a storage file_id) — those resolve to None."""
+    if isinstance(user_file_id, str):
+        try:
+            user_file_id = UUID(user_file_id)
+        except ValueError:
+            return None
     return db_session.query(UserFile).filter(UserFile.id == user_file_id).first()
 
 
@@ -127,15 +132,16 @@ def get_user_file_by_pk(db_session: Session, user_file_id: UUID) -> UserFile | N
     return db_session.get(UserFile, user_file_id)
 
 
-def lock_user_file_statuses_nowait(
-    db_session: Session, user_file_ids: Sequence[UUID]
+def lock_user_file_statuses(
+    db_session: Session, user_file_ids: Sequence[UUID], *, nowait: bool
 ) -> Sequence[Row[tuple[UUID, UserFileStatus]]]:
-    """Lock the given rows and return their (id, status). Raises OperationalError
-    when another transaction holds a lock on any of them."""
+    """Lock the given rows and return their (id, status). With nowait, raises
+    OperationalError when another transaction holds a lock on any of them;
+    otherwise waits for it."""
     stmt = (
         select(UserFile.id, UserFile.status)
         .where(UserFile.id.in_(user_file_ids))
-        .with_for_update(nowait=True)
+        .with_for_update(nowait=nowait)
     )
     return db_session.execute(stmt).all()
 
@@ -513,19 +519,23 @@ def prepare_chat_file_inputs(
     descriptors: list[FileDescriptor], db_session: Session
 ) -> list[ChatFileInput]:
     """Capture processing status before reading attachment content."""
-    user_file_ids: list[UUID] = []
+    # The lookup uses the canonical UUID string; clients may send other forms.
+    canonical_ids: dict[str, str] = {}
     for descriptor in descriptors:
         raw_id = descriptor.get("user_file_id")
         if raw_id:
             try:
-                user_file_ids.append(UUID(raw_id))
+                canonical_ids[raw_id] = str(UUID(raw_id))
             except ValueError:
                 logger.warning("Invalid user-file ID: %s", raw_id)
-    metadata = get_user_file_processing_info(user_file_ids, db_session)
+    metadata = get_user_file_processing_info(
+        [UUID(canonical) for canonical in canonical_ids.values()], db_session
+    )
     inputs: list[ChatFileInput] = []
     for descriptor in descriptors:
         tokens, status = metadata.get(
-            descriptor.get("user_file_id") or "", (0, UserFileStatus.COMPLETED)
+            canonical_ids.get(descriptor.get("user_file_id") or "", ""),
+            (0, UserFileStatus.COMPLETED),
         )
         inputs.append(
             ChatFileInput(
@@ -533,6 +543,7 @@ def prepare_chat_file_inputs(
                 token_count=tokens,
                 content_pending=status
                 in (UserFileStatus.PROCESSING, UserFileStatus.INDEXING),
+                indexed=status != UserFileStatus.SKIPPED,
             )
         )
     return inputs

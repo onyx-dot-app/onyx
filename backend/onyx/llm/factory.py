@@ -12,11 +12,15 @@ from onyx.db.llm import (
     can_user_access_llm_provider,
     fetch_default_model,
     fetch_existing_llm_provider,
+    fetch_first_llm_provider,
     fetch_model_configuration_by_id,
     fetch_user_group_ids,
 )
+from onyx.db.model_configuration import (
+    fetch_model_configuration_by_provider_id_and_name,
+)
 from onyx.db.models import LLMProvider as LLMProviderModel
-from onyx.db.models import Persona, SearchSettings, User
+from onyx.db.models import ModelConfiguration, Persona, SearchSettings, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import LlmProviderNames
@@ -26,6 +30,7 @@ from onyx.llm.interfaces import LLM, LlmRequestPolicy
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.llm.override_models import LLMOverride
+from onyx.llm.playground_models import is_offered_on_playground
 from onyx.llm.token_budget import TOKEN_COUNT_CACHE_SIZE
 from onyx.llm.utils import (
     get_max_input_tokens_from_llm_provider,
@@ -34,11 +39,16 @@ from onyx.llm.utils import (
 from onyx.llm.well_known_providers.constants import (
     PROVIDERS_WITH_SPECIAL_API_KEY_HANDLING,
 )
+from onyx.llm.well_known_providers.llm_provider_options import get_recommendations
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.server.manage.llm.models import LLMProviderView, ModelConfigurationView
-from onyx.server.usage_limits import check_llm_cost_limit_for_provider
+from onyx.server.usage_limits import (
+    check_llm_cost_limit_for_provider,
+    is_onyx_managed_api_key,
+)
 from onyx.utils.headers import build_llm_extra_headers
 from onyx.utils.logger import setup_logger
+from shared_configs.configs import IS_PLAYGROUND
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -100,8 +110,10 @@ def _resolve_provider_and_model(
     model_version_override: str | None,
     db_session: Session,
     model_configuration_override_id: int | None = None,
-) -> tuple[LLMProviderModel, str] | None:
-    """Resolve the (provider, model_name) pair for get_llm_for_persona.
+) -> tuple[LLMProviderModel, str, ModelConfiguration | None] | None:
+    """Resolve the provider, model name and that model's saved configuration
+    for get_llm_for_persona. The configuration is None when the provider has no
+    saved row for the name.
 
     Returns None when the override provider doesn't exist or the persona's
     configured model config is missing; the caller falls back to the default.
@@ -115,7 +127,7 @@ def _resolve_provider_and_model(
             db_session, model_configuration_override_id
         )
         if mc is not None and mc.llm_provider is not None:
-            return mc.llm_provider, mc.name
+            return mc.llm_provider, mc.name, mc
         logger.warning(
             "llm_override.model_configuration_id=%s not found; falling back to"
             " the default LLM.",
@@ -124,7 +136,9 @@ def _resolve_provider_and_model(
         return None
 
     if provider_name_override:
-        provider_model = fetch_existing_llm_provider(provider_name_override, db_session)
+        provider_model = fetch_existing_llm_provider(
+            provider_name_override, db_session, include_model_configurations=False
+        )
         if not provider_model:
             return None
         if model_version_override:
@@ -149,16 +163,25 @@ def _resolve_provider_and_model(
             )
             return None
         provider_model = model_config.llm_provider
-        model_name = model_version_override or model_config.name
+        if not model_version_override:
+            return provider_model, model_config.name, model_config
+        model_name = model_version_override
 
     if not provider_model or not model_name:
         return None
-    return provider_model, model_name
+    return (
+        provider_model,
+        model_name,
+        fetch_model_configuration_by_provider_id_and_name(
+            db_session, provider_model.id, model_name
+        ),
+    )
 
 
 def get_llm_for_persona(
     persona: Persona | None,
     user: User,
+    user_defaults: UserChatDefaults | None,
     llm_override: LLMOverride | None = None,
     additional_headers: dict[str, str] | None = None,
     policy_fn: Callable[[str], LlmRequestPolicy] | None = None,
@@ -167,12 +190,10 @@ def get_llm_for_persona(
     1. LLM override (model configuration id, else provider + model version)
     2. Persona's model configuration override
     3. Default LLM
-    """
-    user_defaults = UserChatDefaults(
-        temperature_default=user.temperature_default,
-        reasoning_effort_default=user.reasoning_effort_default,
-    )
 
+    `user_defaults` are the user's own chat defaults
+    (`UserPreferences.chat_defaults`); None applies none.
+    """
     if persona is None:
         logger.warning("No persona provided, using default LLM")
         return get_default_llm(policy_fn=policy_fn, user_defaults=user_defaults)
@@ -209,7 +230,7 @@ def get_llm_for_persona(
                 policy_fn=policy_fn,
                 user_defaults=user_defaults,
             )
-        provider_model, model = resolved
+        provider_model, model, model_config = resolved
 
         user_group_ids = fetch_user_group_ids(db_session, user)
 
@@ -236,17 +257,16 @@ def get_llm_for_persona(
         # Checked after access so a caller without access learns nothing about
         # the provider's models. A name with no saved configuration runs outside
         # visibility, price overrides and usage attribution.
-        if (
-            mc_id_override is None
-            and model_version_override
-            and not any(mc.name == model for mc in provider_model.model_configurations)
-        ):
+        if model_version_override and model_config is None:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
                 f"Model '{model}' is not configured on this provider.",
             )
 
-        llm_provider = LLMProviderView.from_model(provider_model)
+        llm_provider = LLMProviderView.from_model(
+            provider_model,
+            model_configurations=[model_config] if model_config else [],
+        )
 
     return llm_from_provider(
         model_name=model,
@@ -297,9 +317,28 @@ def get_default_llm_with_vision(
         )
         return llm_from_provider(
             model_name=default_model.name,
-            llm_provider=LLMProviderView.from_model(default_model.llm_provider),
+            llm_provider=LLMProviderView.from_model(
+                default_model.llm_provider, model_configurations=[default_model]
+            ),
             temperature=temperature,
             additional_headers=additional_headers,
+        )
+
+
+def _refuse_models_the_playground_does_not_offer(
+    llm_provider: LLMProviderView, model_name: str
+) -> None:
+    """On the playground, refuse a model on Onyx's keys that its price rule
+    does not offer. Hidden models are not shown, but a request can still name
+    one directly."""
+    if not IS_PLAYGROUND or not is_onyx_managed_api_key(llm_provider.api_key):
+        return
+    if not is_offered_on_playground(
+        llm_provider.provider, model_name, get_recommendations()
+    ):
+        raise OnyxError(
+            OnyxErrorCode.PLAYGROUND_RESTRICTED,
+            "This model is not available on the playground.",
         )
 
 
@@ -316,6 +355,7 @@ def llm_from_provider(
     )
     if model_configuration is not None and not model_configuration.supports_chat:
         raise ValueError("This model does not support chat requests")
+    _refuse_models_the_playground_does_not_offer(llm_provider, model_name)
     configured_max_input_tokens = (
         model_configuration.max_input_tokens if model_configuration else None
     )
@@ -387,7 +427,9 @@ def get_llm_for_contextual_rag(model_configuration_id: int) -> LLM:
             )
         return llm_from_provider(
             model_name=mc.name,
-            llm_provider=LLMProviderView.from_model(mc.llm_provider),
+            llm_provider=LLMProviderView.from_model(
+                mc.llm_provider, model_configurations=[mc]
+            ),
         )
 
 
@@ -418,12 +460,32 @@ def get_default_llm(
 
         return llm_from_provider(
             model_name=model.name,
-            llm_provider=LLMProviderView.from_model(model.llm_provider),
+            llm_provider=LLMProviderView.from_model(
+                model.llm_provider, model_configurations=[model]
+            ),
             temperature=temperature,
             additional_headers=additional_headers,
             policy_fn=policy_fn,
             user_defaults=user_defaults,
         )
+
+
+def _provider_view_within_cost_limit(
+    db_session: Session,
+    llm_provider: LLMProviderModel,
+    model_configurations: list[ModelConfiguration] | None = None,
+) -> LLMProviderView:
+    """The provider as a view an LLM can be built from. Raises when the tenant
+    is over its LLM cost limit on this provider's key."""
+    provider_view = LLMProviderView.from_model(
+        llm_provider, model_configurations=model_configurations
+    )
+    check_llm_cost_limit_for_provider(
+        db_session=db_session,
+        tenant_id=get_current_tenant_id(),
+        llm_provider_api_key=provider_view.api_key,
+    )
+    return provider_view
 
 
 def get_default_utility_llm(
@@ -435,15 +497,10 @@ def get_default_utility_llm(
         model = fetch_default_model(db_session, flow_type)
         if model is None:
             return None
-        provider = LLMProviderView.from_model(
-            model.llm_provider, model_configurations=[model]
+        provider = _provider_view_within_cost_limit(
+            db_session, model.llm_provider, model_configurations=[model]
         )
         model_name = model.name
-        check_llm_cost_limit_for_provider(
-            db_session=db_session,
-            tenant_id=get_current_tenant_id(),
-            llm_provider_api_key=provider.api_key,
-        )
 
     return llm_from_provider(
         model_name=model_name,
@@ -485,6 +542,17 @@ def get_decision_client(
             model_configuration_id=model.id,
             timeout=timeout,
         )
+
+
+def get_llm_for_provider(provider: str, model_name: str) -> LLM | None:
+    """An LLM on the tenant's setup of this provider (e.g. "openai"), with a
+    model the caller fixes in code instead of the admin's flow settings."""
+    with get_session_with_current_tenant() as db_session:
+        llm_provider = fetch_first_llm_provider(db_session, provider)
+        if llm_provider is None:
+            return None
+        provider_view = _provider_view_within_cost_limit(db_session, llm_provider)
+    return llm_from_provider(model_name=model_name, llm_provider=provider_view)
 
 
 def get_search_selection_llm(
@@ -588,11 +656,14 @@ def get_llm_tokenizer_encode_func(llm: LLM) -> Callable[[str], list[int]]:
 
 
 def get_llm_token_counter(llm: LLM) -> Callable[[str], int]:
-    tokenizer_encode_func = get_llm_tokenizer_encode_func(llm)
+    tokenizer_encode_func: Callable[[str], list[int]] | None = None
 
     # Keep prompt content local to this counter, never in a process-wide cache.
     @lru_cache(maxsize=TOKEN_COUNT_CACHE_SIZE)
     def count(text: str) -> int:
+        nonlocal tokenizer_encode_func
+        if tokenizer_encode_func is None:
+            tokenizer_encode_func = get_llm_tokenizer_encode_func(llm)
         return len(tokenizer_encode_func(text))
 
     return count

@@ -1,7 +1,9 @@
 import asyncio
 import os
+import threading
 import time
 import uuid
+import weakref
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, cast
 
@@ -28,9 +30,11 @@ from onyx.db.sso_provider import (
     fetch_sso_provider_by_name,
     fetch_sso_provider_by_name_async,
 )
+from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
+from onyx.utils.url import SSRFException, SSRFGuardAsyncClient
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -57,26 +61,26 @@ OIDC_DISCOVERY_CACHE_TTL_SECONDS: int = int(
 OIDC_DISCOVERY_NEGATIVE_TTL_SECONDS: int = 45
 
 # Per-discovery-URL locks so one IdP's hanging fetch never blocks another's.
-# Created on first use so they bind to the running event loop.
-_OIDC_DISCOVERY_LOCKS: Dict[str, asyncio.Lock] = {}
-_OIDC_DISCOVERY_LOCKS_GUARD: Optional[asyncio.Lock] = None
+# An asyncio lock works on one event loop only, and the sync refresh runs each
+# call on a new loop, so each loop has its own locks. A used lock refers to
+# its loop, so the locks are held weakly or the loop is never freed.
+_OIDC_DISCOVERY_LOCKS: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, weakref.WeakValueDictionary[str, asyncio.Lock]
+] = weakref.WeakKeyDictionary()
+_OIDC_DISCOVERY_LOCKS_GUARD = threading.Lock()
 
 
-def _get_discovery_locks_guard() -> asyncio.Lock:
-    """Lazy-init the meta-lock that protects the per-URL lock dict itself."""
-    global _OIDC_DISCOVERY_LOCKS_GUARD
-    if _OIDC_DISCOVERY_LOCKS_GUARD is None:
-        _OIDC_DISCOVERY_LOCKS_GUARD = asyncio.Lock()
-    return _OIDC_DISCOVERY_LOCKS_GUARD
-
-
-async def _get_discovery_lock(config_url: str) -> asyncio.Lock:
-    """Get-or-create the discovery lock for one discovery URL."""
-    async with _get_discovery_locks_guard():
-        lock = _OIDC_DISCOVERY_LOCKS.get(config_url)
+def _get_discovery_lock(config_url: str) -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    with _OIDC_DISCOVERY_LOCKS_GUARD:
+        locks = _OIDC_DISCOVERY_LOCKS.get(loop)
+        if locks is None:
+            locks = weakref.WeakValueDictionary()
+            _OIDC_DISCOVERY_LOCKS[loop] = locks
+        lock = locks.get(config_url)
         if lock is None:
             lock = asyncio.Lock()
-            _OIDC_DISCOVERY_LOCKS[config_url] = lock
+            locks[config_url] = lock
         return lock
 
 
@@ -139,7 +143,7 @@ async def _get_oidc_token_endpoint(config_url: str) -> Optional[str]:
     hit, cached = _cached_token_endpoint(config_url)
     if hit:
         return await _revalidate_cached_endpoint(cached)
-    async with await _get_discovery_lock(config_url):
+    async with _get_discovery_lock(config_url):
         # Re-check inside the lock — another coroutine may have populated
         # the cache while we were waiting to acquire it.
         hit, cached = _cached_token_endpoint(config_url)
@@ -147,7 +151,9 @@ async def _get_oidc_token_endpoint(config_url: str) -> Optional[str]:
             return await _revalidate_cached_endpoint(cached)
         token_endpoint: Optional[str] = None
         try:
-            async with httpx.AsyncClient() as client:
+            async with SSRFGuardAsyncClient(
+                outbound_ssrf_params(get_security_settings().ssrf_protection_level)
+            ) as client:
                 response = await client.get(config_url, timeout=10.0)
                 response.raise_for_status()
                 config: Dict[str, Any] = response.json()
@@ -157,10 +163,11 @@ async def _get_oidc_token_endpoint(config_url: str) -> Optional[str]:
                     validate_idp_url, raw_endpoint, field="token_endpoint"
                 )
                 token_endpoint = raw_endpoint
-        except (httpx.HTTPError, ValueError) as e:
+        except (httpx.HTTPError, ValueError, SSRFException) as e:
             # ValueError covers json.JSONDecodeError on a non-JSON body, and
-            # UnsafeSSOUrl when the document names a non-public endpoint. Both
-            # leave token_endpoint unset, so refresh declines to post the secret.
+            # UnsafeSSOUrl when the document names a non-public endpoint.
+            # SSRFException is a connection the SSRF setting refuses. All leave
+            # token_endpoint unset, so refresh declines to post the secret.
             logger.warning("Failed to fetch OIDC discovery document: %s", e)
         _OIDC_TOKEN_ENDPOINT_CACHE[config_url] = (token_endpoint, time.monotonic())
         return token_endpoint
@@ -302,7 +309,9 @@ async def _request_login_token_refresh(
     context: _RefreshContext, refresh_token: str
 ) -> Optional[RefreshedLoginToken]:
     """POST the refresh grant. None when the IdP refuses it."""
-    async with httpx.AsyncClient() as client:
+    async with SSRFGuardAsyncClient(
+        outbound_ssrf_params(get_security_settings().ssrf_protection_level)
+    ) as client:
         response = await client.post(
             context.token_endpoint,
             data={

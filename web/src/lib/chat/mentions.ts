@@ -9,8 +9,9 @@ import type { PickerSections } from "@/lib/skills/picker";
 /** Opens the chat's `@` menu; a picked mention shows as `@name` in the text. */
 export const MENTION_TRIGGER = "@";
 
-/** The `@` menu's match: the skills whose name starts with the query,
- * ignoring case. */
+/** The `@` menu's match: the skills whose full name or last `:` segment
+ * starts with the query, ignoring case. `@rev` and `@review-kit:` both find
+ * `review-kit:review`. */
 export function filterMentionEntries(
   entries: PickerSections,
   query: string
@@ -18,9 +19,13 @@ export function filterMentionEntries(
   const prefix = query.toLowerCase();
   return {
     ...entries,
-    skills: entries.skills.filter((skill) =>
-      skill.name.toLowerCase().startsWith(prefix)
-    ),
+    skills: entries.skills.filter((skill) => {
+      const name = skill.name.toLowerCase();
+      return (
+        name.startsWith(prefix) ||
+        name.slice(name.lastIndexOf(":") + 1).startsWith(prefix)
+      );
+    }),
   };
 }
 

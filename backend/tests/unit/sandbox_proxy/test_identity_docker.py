@@ -23,6 +23,7 @@ def _make_container(
     component: str | None = "craft-sandbox",
     ip: str | None = "172.18.0.5",
     network: str = _DEFAULT_NETWORK,
+    kind: str | None = "harness",
 ) -> MagicMock:
     """Mock that quacks like ``docker.models.containers.Container``.
 
@@ -30,6 +31,8 @@ def _make_container(
     property; we need to assign to it to seed the test fixture.
     """
     labels: dict[str, str] = {}
+    if kind is not None:
+        labels["onyx.app/sandbox-kind"] = kind
     if component is not None:
         labels["onyx.app/component"] = component
     if sandbox_id is not None:
@@ -101,6 +104,11 @@ def test_identity_from_container_rejects_wrong_component_label() -> None:
         )
         is None
     )
+
+
+def test_identity_from_container_ignores_leftover_craft_containers() -> None:
+    container = _make_container(kind=None)
+    assert _identity_from_container(container, _DEFAULT_NETWORK) is None
 
 
 def test_identity_from_container_rejects_missing_sandbox_id() -> None:

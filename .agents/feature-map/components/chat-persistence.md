@@ -49,8 +49,13 @@
   its own.
 - **An API caller** reads a session with `GET /chat/get-chat-session/{id}`. The
   response holds the messages and, for each answer, the packets that rebuild
-  it. A send that names a parent off the active branch fails with "not on the
-  latest mainline".
+  it. A latest-page load and a shared chat's load also hold
+  `published_files`: the latest version of each artifact (every publish of
+  one path) that the chat owns, on every branch. The list follows the owning
+  chat: it holds the versions that other chats add to this chat's files, and
+  leaves out the versions that this chat adds to other chats' files. A send
+  that names a
+  parent off the active branch fails with "not on the latest mainline".
 
 ---
 
@@ -97,7 +102,9 @@ ChatResponsePersistence.save               chat/persistence.py; for USAGE_ONLY i
     save_chat_response_to_db               db/chat_response.py: checks the record
                                            mode, drops the checkpoint, then:
       save_chat_turn                       ONE commit: text, SearchDoc rows, links,
-                                           citations, final records
+                                           citations, final records, the
+                                           response's published files in
+                                           ChatMessage.files
 GET /chat/get-chat-session/{id}
   get_chat_message_page_ids                with `limit`: one page of the current
                                            branch and the children of its messages;
@@ -106,6 +113,24 @@ GET /chat/get-chat-session/{id}
                                            (db/chat_response.py:waiting_approval_reply_ids)
   get_chat_messages_by_session             that page, or all branches without
                                            `limit`; two ToolCall levels
+  get_chat_published_files                 latest-page and shared loads only; one
+                                           query of the chat's chat_artifact rows
+                                           (by chat_session_id: the root chat,
+                                           which subagents share) joined to
+                                           their versions and file records: the
+                                           latest version of each artifact
+                                           (a LATERAL newest-version subquery,
+                                           db/chat.py:_newest_available_version,
+                                           which library_list shares), by first
+                                           publish (ChatArtifact.created_at,
+                                           then ID), with its artifact_id and
+                                           version. The path comes from the
+                                           artifact, the title from the
+                                           version, the name from the
+                                           subquery's effective name (a
+                                           rename's ChatArtifact.name, else
+                                           the file record's). Versions whose object is
+                                           missing (file_size -1) are left out
   translate_assistant_message_to_packets   runtime rows: read_chat_execution,
                                            read_response_replay_data ->
                                            chat/presentation.py:replay_response;
@@ -139,7 +164,7 @@ those pointers from the root gives the active conversation
 (`db/chat.py:set_as_latest_chat_message`). A multi-model pick sets
 `preferred_response_id` and moves the same pointer (`db/chat.py:set_preferred_response`).
 
-**Child sessions.** When a research, coding or background sub-agent runs in a
+**Child sessions.** When a research or background subagent runs in a
 content-persisting chat, `reserve_child_response__no_commit` creates a
 `ChatSession` with `spawned_by_message_id` set to the parent response. It
 copies the root's user, agent, Slack flag and record mode. A child session has
@@ -177,7 +202,9 @@ the assistant's call order, not completion order. `tool_id`, `tab_index` and
 **Replay.** Neither path re-runs anything. A runtime response replays through
 `chat/presentation.py:replay_response`, which uses the same message and tool
 renderers as the live stream and reads typed results, not the tool catalog.
-It excludes background child output from the `spawn_agent` card. The parent
+It excludes background child output from the cards of the tools that start
+background agents (`tools/tool_implementations/subagents/shapes.py:AGENT_START_TOOL_NAMES`: the spawn tool
+of either family and `send_message`). The parent
 receives that output as a message before its next model call.
 `ChatInput` is the inbox: pending human and agent messages, and unread child
 results. Each message is in exactly
@@ -224,9 +251,13 @@ finished results wake a recipient only while its queue is not paused and its
 latest run did not fail; an agent's queue pauses when its latest run was
 stopped (`db/chat_inputs.py:wakes_for_results`).
 
-The root's `wait_agents` call ends its turn when it is the step's only call and a named
-agent, or any agent, still runs.
-Its saved `tool_call` result (`AgentWaitDetails`) is the only record of the wait. It holds
+The root's `wait_agent` call ends its turn when it is the step's only call and a named
+agent, or any agent, still runs. A shape without a wait tool (`AgentShape.wait_name` is
+None, the Claude shape) holds no results: each finished result wakes the idle root at once.
+An agent reads each result as an `<agent_notification>` user message whose JSON holds the
+agent's path, status, answer, error when it failed, and `still_running`: the paths of the
+agents that it started and that still run (`chat/run_store.py:agent_result_message`, from the
+unread results of unfinished runs), so a root of any shape knows what it still waits for. A wait call's saved `tool_call` result (`AgentWaitDetails`) is the only record of the wait. It holds
 the root's unread results from those agents' runs that belong to its root response or an
 earlier one. `wakes_for_results` applies one rule to an idle root: a finished result that no
 wait holds wakes it at once; held results wake it together once none of their wait's runs is
@@ -252,7 +283,7 @@ message, for human and agent messages. The source check uses `IS TRUE`, so a
 row with a NULL required field fails it.
 Accepted result inputs reference their source response; reconstructed history
 retains that provenance across compaction. Reserving a child response that its
-caller marks as result-delivering (a `spawn_agent` child, or any run started from
+caller marks as result-delivering (a child of a spawn tool, `SPAWN_TOOL_NAMES`, or any run started from
 the inbox) adds an `agent_result` row for the child's spawner
 (`db/chat_response.py:reserve_child_response__no_commit`). A child reservation
 is a running response; `chat/run_store.py:ChatRunStore` commits it with its owner
@@ -272,9 +303,11 @@ unread results arrive, including nested parents
 consumes them. Each run of a child delivers its own result to the child's spawner,
 whichever agent's message started it, except a run that `interrupt_agent` stops:
 its row is deleted first (`db/chat_inputs.py:withdraw_agent_result__no_commit`),
-so it wakes no agent. A run that Stop subagents stops keeps its row for the root
-but records `STOPPED_BY_USER`, so it wakes no agent either; the root reads it as a
-notice at its next step. Agent messages to the root have no target run; a root run
+so it wakes no agent. A run that the `stop-subagents` route stops keeps its row for
+its spawner but records `STOPPED_BY_USER`, so it wakes no agent either; the spawner
+reads it as a notice at its next step. A child that finishes, or reaches its deadline, after the route
+returns and before its owner's control poll reads the Stop, records the Stop too:
+`ChatRunStore._save_output` reads the Stop key before it saves a terminal child. Agent messages to the root have no target run; a root run
 reads them at its next step, and dispatch never starts a root run for them. The runtime suspends a subagent before
 completion while its unread results include running children
 (`RunOwnership.delegated_runs`).
@@ -296,11 +329,15 @@ legacy response replays through the builders in
 `server/query_and_chat/session_loading.py:translate_assistant_message_to_packets`:
 tool steps grouped by `turn_number`, the answer as one delta, citations in
 order of first use, and a stop packet. It picks a builder per tool by
-`in_code_tool_id`, with a custom-tool fallback. A runtime answer with tool
-calls adds a child-response query and a tool-replay query to session load.
+`in_code_tool_id`, with a custom-tool fallback.
 `get_chat_session` prefetches the tool calls' search docs and loads their tools
-in one query (`server/query_and_chat/session_loading.py:load_session_tools`);
-do not add per-message or per-call queries. A reload shows a `RUNNING` row as it is, with the steps saved so far.
+in one query (`server/query_and_chat/session_loading.py:load_session_tools`).
+It loads the child responses of the whole page together, with a fixed set of
+queries per hierarchy level: the child rows and their eager loads
+(`db/chat_response.py:load_child_responses`). Each response tree keeps its own
+`MAX_AGENT_HISTORY_RUNS` limit. `read_chat_execution` reads those rows and
+returns the tool calls that `read_response_replay_data` replays.
+Do not add per-message or per-call queries. A reload shows a `RUNNING` row as it is, with the steps saved so far.
 A failed answer's error comes from `ChatMessage.response_failure` through
 `chat/errors.py:chat_error` (code, retryable flag, model and provider), and
 falls back to `ChatMessage.error` on legacy rows
@@ -324,7 +361,7 @@ Content-persisting sessions retain PostgreSQL evidence for replay and citations.
 `USAGE_ONLY` sessions store no conversation content there. Their temporary history
 can lose evidence before model compaction under the retention limits below.
 
-**Incognito.** Chat does not start subagents, deep research, or coding agents in
+**Incognito.** Chat does not start subagents or deep research in
 incognito. Temporary history retains root messages and response receipts for
 idempotent saves. It does not index child conversations. A session pins `incognito_record_mode` when it is created
 (`chat/incognito.py:resolve_incognito_record_mode`, read past the settings
@@ -381,24 +418,48 @@ pending set (`retry_incognito_teardowns`).
 parked responses, which nothing can decide anymore
 (`server/query_and_chat/chat_backend.py:_end_parked_responses`): their
 requests, checkpoints and program dumps go. After the commit, both delete
-routes call `server/features/build/sandbox/firecracker/purge.py:purge_deleted_chat_sessions`:
+routes call `server/features/sandbox/firecracker/purge.py:purge_deleted_chat_sessions`:
 when the user has a sandbox row, it purges each chat's sandbox directory and
 saves. A single delete purges before it returns; delete-all purges in a
 background thread. The purge is best effort: a failure is logged and the
 delete stands. A chat deleted during its first sandbox call can leave its
 directory until the VM stops.
 Hard delete
-(`HARD_DELETE_CHATS` or the `hard_delete` parameter) runs
+(`HARD_DELETE_CHATS` or the `hard_delete` parameter; the playground ignores the
+parameter, since its per-user image limit counts the images of the user's chats,
+see [[rate-and-usage-limits]]) runs
 `db/chat.py:delete_messages_and_files_from_chat_session` over the session and
-its child sessions: message files, checkpoint blobs, then messages (tool calls,
+its child sessions: first the files, thumbnails and preview PDFs of the root
+session's `chat_artifact` versions, through `delete_chat_artifact_files` (this covers a
+response that ended without its save, such as an interrupted parked one),
+then message files (`save_chat_turn` also adds each
+publishing call's `PublishedFiles` to the response's `ChatMessage.files`
+in its one save), except a file that is still a `chat_artifact_version` file
+or thumbnail: this chat's versions are gone by then, so it belongs to another
+chat's artifact that a replace from this chat versioned, and that chat's
+delete deletes it (one query per message batch). Deleting the owning chat
+deletes such a version, and the other chat's card then gets not-found. Then
+the checkpoint blobs by file ID prefix under the root
+session ID, then messages (tool calls,
 response items and checkpoints cascade), then `SearchDoc` rows no message links
-to. The EE task
+to. `delete_chat_artifact_files` deletes each thumbnail and preview PDF before
+its file (a published file's delete cascades to its version, which links
+them). It deletes the file in the transaction that holds the version's row
+lock (`lock_chat_artifact_version_files`) and finds no link left, so a
+`link_chat_file_preview` that runs meanwhile waits and then links nothing.
+It keeps the file when one of those deletes fails, so the next hard
+delete retries them all. It raises after a failure, which stops the hard delete before
+the message files. The failed-publish clean-up
+(`delete_unpublished_chat_artifacts`) and the model's delete of one artifact
+(`delete_chat_artifact`, which holds the artifact's row lock throughout, so a
+publish during it waits and then makes a new artifact) use it too, and keep the
+artifact of a kept file. The EE task
 `ee/onyx/background/celery/tasks/ttl_management/tasks.py:perform_ttl_management_task`
 hard-deletes in batches the sessions whose last activity, child sessions
 included, is older than the window (`db/chat.py:get_chat_sessions_older_than`).
 It purges no sandbox files itself. When the chain ends, it queues the sweep
-that purges the Craft Firecracker session saves the window no longer keeps,
-deleted chats' saves included ([[craft-sandboxes]]).
+that purges the harness session saves of chats that are gone
+([[craft-sandboxes]]).
 A change to `maximum_chat_retention_days` needs the Enterprise tier, and the
 Community downgrade clears it ([[billing]]).
 
@@ -453,7 +514,7 @@ Community downgrade clears it ([[billing]]).
    clears citations and skips sources and tool calls when `persist_content` is
    false, and `save_response_content` keeps only `response_status`. Error text
    becomes a generic message. A question keeps its `mentions` record (for a
-   skill, its name and version id) in a content-free session, because a
+   skill, its name, version id and skill path) in a content-free session, because a
    mention identifies a record, not conversation content. The skill text is
    content: a content-free row leaves `chat_message.skill_messages` empty,
    and temporary history keeps the skill messages.
@@ -469,7 +530,9 @@ Community downgrade clears it ([[billing]]).
    filters.** Owner history skips incognito; workspace surfaces skip only
    content-free sessions (`db/chat.py:content_persisting_sessions_filter`).
    Every read also skips child sessions (`spawned_by_message_id IS NULL`) and
-   summary rows (`db/chat.py:visible_chat_messages_filter`). A new list,
+   summary rows (`db/chat.py:visible_chat_messages_filter`). Owner history,
+   search and delete-all skip scheduled-run chats
+   (`db/chat.py:not_a_scheduled_run_chat`, [[craft-scheduled-tasks#run-link-hides-chat]]). A new list,
    search or export query that omits one of these leaks rows. Search applies
    the incognito filter to both halves of its union
    (`db/chat_search.py:search_chat_sessions`). Usage exports keep child
@@ -501,8 +564,9 @@ Community downgrade clears it ([[billing]]).
    `chat/renderer.py:question_resolved`
    ([[mcp-and-custom-tools#chat-approval-records-replay]]).
    Runtime replay uses `chat/presentation.py:overall_stop`: a `CANCELLED`
-   response with a `DEADLINE` failure gets `timed_out`; other cancellations get
-   `user_cancelled`. Lost admission, lost ownership lease and control failures
+   response with a `DEADLINE` failure gets `timed_out`, and one with an
+   `APPROVAL_EXPIRED` failure (a scheduled run that nobody approved in time)
+   gets `approval_expired`; other cancellations get `user_cancelled`. Lost admission, lost ownership lease and control failures
    still cancel without a classified failure and replay like Stop. History keeps
    deadline cancellations out of error fields, so clients retain the partial answer.
    Preparation timeouts also save a minimal runtime record. Legacy replay
@@ -514,14 +578,19 @@ Community downgrade clears it ([[billing]]).
    runtime replay; `USAGE_ONLY` sessions still take the legacy path.
    The legacy marker is what
    `db/chat_response.py:save_chat_response_to_db` appends. Legacy dispatch is
-   on the class name ([[tools-framework#replay-by-class-name]]), and its
-   `run_python` builder parses the saved result JSON
+   on the class name ([[tools-framework#replay-by-class-name]]). The removed
+   Python tool has no row (migration `78c400af5cba`), so legacy replay draws
+   a call without a row as a Python step when its saved response is
+   `{stdout, stderr, ...}` and its arguments have `code`
+   (`server/query_and_chat/session_loading.py:create_python_tool_packets`). Runtime replay still
+   draws saved `run_python` results
    ([[code-execution#run-python-result-json]]).
 9. `tool-id-not-foreign-key` **`ToolCall.tool_id` is not a foreign key.**
-   After a tool is deleted, runtime replay still shows its calls from the
-   typed result, but legacy replay skips them, and the steps vanish from a
-   reloaded chat silently. Code mode has no tool row: `persistence.tool_ids`
-   maps `execute_code` and `wait_code` to None, and their calls save with a
+   Runtime replay skips a call and its child steps when the stored result type
+   is unknown. Legacy replay skips a call when its catalog row is missing,
+   except a saved call of the removed Python tool.
+   Both keep the separately saved assistant answer. Code mode has no tool row: `persistence.tool_ids`
+   maps the run and wait tools to None, and their calls save with a
    NULL `tool_id`.
 10. `shared-read-hides-deleted` **A shared read never returns a deleted
     session.** `db/chat.py:get_chat_session_by_id` adds `deleted IS FALSE`
@@ -688,8 +757,9 @@ Community downgrade clears it ([[billing]]).
 - `investigate-reload-differs` **Investigate "the reload looks different from
   the live answer".** Fetch
   `/api/chat/get-chat-session/{id}` through the frontend and compare its
-  `packets` for the answer with the live stream. On a legacy row, missing tool
-  steps point at a deleted tool ([[#tool-id-not-foreign-key]]). On any row they
+  `packets` for the answer with the live stream. If a legacy tool step is missing,
+  check whether its tool row still exists
+  ([[#tool-id-not-foreign-key]]). Missing steps on any row
   can point at a missing replay branch ([[#replay-matches-live-stream]]). A tab
   that shows its start but no result has no saved result: query
   `tool_call.operation_status` and `result` for the response (`turn_number` is

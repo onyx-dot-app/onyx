@@ -40,9 +40,10 @@ type settingsResource struct {
 // EEFeaturesEnabled, GPUEnabled, SeatCount and UsedSeats. Backend env vars
 // overwrite HideQueryHistoryFromAdminPanel and ShowExtraConnectors on every
 // read. OpenSearchIndexingEnabled is deprecated and always true.
-// ImageAnalysisMaxSizeMB is deprecated. The provider no longer sends it to
-// Onyx or reads it back, so state keeps the value from the config and plans
-// show no change for configs that still set it.
+// ImageAnalysisMaxSizeMB, CraftDefaultEnabled and CraftInstructions are
+// deprecated. The provider no longer sends them to Onyx or reads them back,
+// so state keeps the value from the config and plans show no change for
+// configs that still set them.
 type settingsResourceModel struct {
 	ID                                types.String  `tfsdk:"id"`
 	CompanyName                       types.String  `tfsdk:"company_name"`
@@ -220,14 +221,13 @@ func (r *settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			"craft_default_enabled": schema.BoolAttribute{
 				Optional:            true,
-				MarkdownDescription: "Workspace default for Onyx Craft access (per-user overrides win).",
+				DeprecationMessage:  craftRemovedDeprecation,
+				MarkdownDescription: "Deprecated: " + craftRemovedDeprecation,
 			},
 			"craft_instructions": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Workspace-wide instructions injected into every Craft agent (max 4000 chars).",
-				Validators: []validator.String{
-					stringvalidator.LengthAtMost(4000),
-				},
+				DeprecationMessage:  craftRemovedDeprecation,
+				MarkdownDescription: "Deprecated: " + craftRemovedDeprecation,
 			},
 			"application_status": schema.StringAttribute{
 				Computed:            true,
@@ -349,12 +349,6 @@ func patchBodyFromPlan(plan settingsResourceModel) map[string]any {
 	if !plan.DisableDefaultAssistant.IsNull() {
 		body["disable_default_assistant"] = plan.DisableDefaultAssistant.ValueBool()
 	}
-	if !plan.CraftDefaultEnabled.IsNull() {
-		body["craft_default_enabled"] = plan.CraftDefaultEnabled.ValueBool()
-	}
-	if !plan.CraftInstructions.IsNull() {
-		body["craft_instructions"] = plan.CraftInstructions.ValueString()
-	}
 	return body
 }
 
@@ -429,12 +423,6 @@ func refreshSettingsModel(model *settingsResourceModel, server *client.Settings)
 	}
 	if !model.DisableDefaultAssistant.IsNull() {
 		model.DisableDefaultAssistant = types.BoolPointerValue(server.DisableDefaultAssistant)
-	}
-	if !model.CraftDefaultEnabled.IsNull() {
-		model.CraftDefaultEnabled = types.BoolValue(server.CraftDefaultEnabled)
-	}
-	if !model.CraftInstructions.IsNull() {
-		model.CraftInstructions = types.StringPointerValue(server.CraftInstructions)
 	}
 
 	model.ApplicationStatus = types.StringValue(server.ApplicationStatus)

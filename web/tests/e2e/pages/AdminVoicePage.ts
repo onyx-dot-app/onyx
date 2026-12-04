@@ -37,7 +37,7 @@ export class AdminVoicePage {
   }
 
   get languageSelect(): Locator {
-    return this.modal.getByLabel("Spoken Language");
+    return this.modal.getByRole("combobox", { name: "Spoken Language" });
   }
 
   get connectButton(): Locator {

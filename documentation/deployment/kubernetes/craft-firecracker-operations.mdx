@@ -1,10 +1,10 @@
 ---
 title: "Firecracker Operations"
-description: "Upgrade, drain, rotate, purge, monitor, and troubleshoot Craft Firecracker sandboxes"
+description: "Upgrade, drain, rotate, purge, monitor, and troubleshoot Firecracker sandboxes"
 icon: "wrench"
 ---
 
-This page is for operators who run [Craft on Firecracker](/deployment/kubernetes/craft-firecracker).
+This page is for operators who run [Firecracker sandboxes](/deployment/kubernetes/craft-firecracker).
 It gives the procedures for upgrades, node drains, secret rotation, and data purge, and one runbook for each alert.
 
 The examples use the default names. Change them to match your install:
@@ -57,9 +57,14 @@ The host agent, the root drive, and the template name follow the Onyx version. A
 <Steps>
   <Step title="Upgrade with Helm">
     ```bash
-    helm upgrade onyx onyx/onyx -n onyx --kube-context "$CTX" --values onyx-values.yaml --values craft-fc-values.yaml \
-      --values craft-fc-secrets.yaml --version <chart version>
+    # Before Onyx v6: also pass --values craft-fc-values.yaml --values craft-fc-secrets.yaml
+    helm upgrade onyx onyx/onyx -n onyx --kube-context "$CTX" --values onyx-values.yaml --version <chart version>
     ```
+
+    Pass every values file that your install uses.
+    An install from before Onyx v6 has `craft-fc-values.yaml` and `craft-fc-secrets.yaml`. Keep them in each upgrade,
+    because they hold settings such as `craft.hostAgent.dataDir` and the registration value.
+    A new install on Onyx v6 or later can have no Firecracker values files: then pass only `onyx-values.yaml`.
 
     The host agent DaemonSet replaces one pod at a time.
   </Step>
@@ -139,6 +144,63 @@ kubectl $K annotate node <node> cluster-autoscaler.kubernetes.io/scale-down-disa
   onyx.app/craft-fc-scale-down-guard-
 ```
 
+### Add KVM nodes for microVM demand
+
+{/* depends: chart 0.14.0 (craft.hostAgent.nodeDemand) */} The cluster autoscaler adds a node only for a pending pod.
+microVMs are not pods, so by default the autoscaler never adds a KVM node for them. To let microVM demand add KVM nodes,
+turn on node demand:
+
+```yaml
+craft:
+  hostAgent:
+    nodeDemand:
+      enabled: true
+      headroomVms: 30 # free microVM slots to keep
+      minNodes: 1
+```
+
+The chart then runs a Deployment of pause pods in the host agent namespace, one pod on each KVM node. Every 30 seconds,
+the heavy worker sets its replicas to the number of KVM nodes that microVM demand needs:
+
+```text
+ceil((microVM slots in use + headroomVms) / craft.hostAgent.maxVms)
+```
+
+The count is between `minNodes` and `maxNodes`, and it is never less than the number of nodes that run microVMs.
+A pause pod on a node that takes no new microVMs adds one to the count,
+so that the autoscaler adds a node to replace it. Such a node has stopped reporting, or drains while it runs microVMs.
+The count uses only live nodes that accept new microVMs, from their state reports.
+While a registered node has stopped reporting, the count does not go down.
+
+- When the count goes up, a pause pod cannot be scheduled, and the autoscaler adds a KVM node.
+- When the count goes down, the autoscaler can remove a node that has no pause pod and no microVMs.
+  The scale-down guard keeps each node that runs microVMs.
+
+The maximum size of the KVM node group is the real limit. Set it to the most KVM nodes that you will pay for.
+`maxNodes` (default 1000) only stops a bad count.
+
+Node demand needs:
+
+- Celery beat and the heavy worker. The chart refuses node demand with `vectorDB.enabled=false`.
+- A cluster autoscaler on the KVM node group. Karpenter is not supported, because it does not read the scale-down guard.
+- `craft.hostAgent.maxVms` above 0. The count measures demand in microVM slots, not memory or disk.
+  If nodes refuse microVMs with `CAPACITY_MEMORY` before they are full, lower `maxVms`. For `CAPACITY_DISK`,
+  add nodes or disk by hand.
+- A node group that the autoscaler can grow from its current size. Keep the minimum size at 1 or more,
+  unless your autoscaler can read the `onyx.app/kvm` label and taint of an empty group.
+
+The chart gives the release service account (`serviceAccount.name`, and `craft.extraBoundServiceAccounts`)
+`get` and `patch` on the scale of this one Deployment, and `list` on pods in the host agent namespace.
+The heavy worker uses that account. The pause pods use the PriorityClass value -1: they never preempt other pods.
+The autoscaler ignores pending pods below `--expendable-pods-priority-cutoff` (default -10),
+so if you set `nodeDemand.priorityClassName`, keep its value above that cutoff.
+
+To see the count, read the heavy worker metrics `onyx_sandbox_fc_node_demand_desired_nodes`,
+`onyx_sandbox_fc_node_demand_live_nodes`, `onyx_sandbox_fc_node_demand_vm_slots_used`,
+and `onyx_sandbox_fc_node_demand_vm_slots_free`.
+The heavy worker logs `sandbox_fc_node_demand_scaled` when it changes the replicas,
+and `sandbox_fc_node_demand_failed` when a pass fails. A failed pass changes nothing, and the next pass tries again.
+
 ## Rotate the certificates
 
 The host agent reads its certificate files again on the next connection after they change, so it needs no restart.
@@ -152,8 +214,8 @@ and the clients restart by themselves:
 ```bash
 kubectl $K -n $NS delete secret onyx-craft-fc-host-agent-tls
 kubectl $K -n $REL delete secret onyx-craft-fc-host-agent-client-tls
-helm upgrade onyx onyx/onyx -n onyx --kube-context "$CTX" --values onyx-values.yaml \
-  --values craft-fc-values.yaml --values craft-fc-secrets.yaml --version <chart version>
+# Pass the same values files as in Upgrade Onyx
+helm upgrade onyx onyx/onyx -n onyx --kube-context "$CTX" --values onyx-values.yaml --version <chart version>
 ```
 
 The Secret names start with the release name (`onyx` here). New calls to the host agents fail until the upgrade ends.
@@ -166,8 +228,8 @@ or when the sandbox proxy host or `craft.hostAgent.relayTls.serverName` changes:
 ```bash
 kubectl $K -n $NS delete secret onyx-craft-fc-host-agent-relay-tls
 kubectl $K -n $REL delete secret onyx-sandbox-proxy-relay-tls
-helm upgrade onyx onyx/onyx -n onyx --kube-context "$CTX" --values onyx-values.yaml \
-  --values craft-fc-values.yaml --values craft-fc-secrets.yaml --version <chart version>
+# Pass the same values files as in Upgrade Onyx
+helm upgrade onyx onyx/onyx -n onyx --kube-context "$CTX" --values onyx-values.yaml --version <chart version>
 ```
 
 For your own certificates (`existingSecret`):
@@ -219,9 +281,9 @@ The registration value lets host agents register their node signing keys. Change
     | Namespace | You set | Change |
     | --- | --- | --- |
     | Release | `auth.sandboxNodeRegistration.existingSecret` | Your Secret |
-    | Release | No `existingSecret` | `auth.sandboxNodeRegistration.values` in your private values file |
+    | Release | No `existingSecret` | `auth.sandboxNodeRegistration.values` in your private values file. If the chart made the value, set a new value there of 32 characters or more. |
     | Host agent | `craft.hostAgent.registrationExistingSecret` | Your Secret |
-    | Host agent | No `registrationExistingSecret` | Nothing. The chart copies `auth.sandboxNodeRegistration.values`. |
+    | Host agent | No `registrationExistingSecret` | Nothing. The chart copies the release value. |
 
     Do not edit the Secrets that the chart makes. Then run `helm upgrade`.
   </Step>
@@ -267,13 +329,12 @@ the changes after the last save of each session are lost.
 
 The API server deletes the Firecracker data of a session or a user when you delete them in Onyx:
 
-- **Craft session delete.** The API server deletes the saves of the session from the file store,
-  and the session directory on the running microVM. It cancels the commands of the session.
-  The artifacts that the session published stay.
 - **User delete.** The API server stops the microVM of the user. The host agent removes the microVM disk.
-  The API server deletes all saves and published artifacts of the user's sandbox from the file store.
+  The API server deletes all saves of the user's sandbox from the file store.
 - **Chat retention.** {/* depends: #17841 */} When a session had no activity for the retention window
   (`maximum_chat_retention_days`), chat retention also deletes its saves from the file store.
+- **Published files.** The files that the model published in a chat go with the messages of the chat:
+  a hard delete of the chat and chat retention delete them from the file store.
 
 A save that is in progress during the delete does not commit, and the API server deletes its archive.
 If a delete step fails,
@@ -306,6 +367,7 @@ Each alert links to its runbook below:
 | [CraftFcSessionTransferFailures](#craftfcsessiontransferfailures) | Session saves or restores fail |
 | [CraftFcRelayErrors](#craftfcrelayerrors) | microVM egress fails |
 | [CraftFcNodeMemoryLow](#craftfcnodememorylow) | A node is near its memory limit |
+| [CraftFcVMOOMKills](#craftfcvmoomkills) | The kernel stopped a microVM for memory |
 | [CraftFcTemplateUnusable](#craftfctemplateunusable) | A node cannot start microVMs for a template |
 
 ### Logs
@@ -466,7 +528,9 @@ The dashboard row "Node memory and disk" shows the trend.
 
 **Fix.**
 
-- Capacity on all nodes: add KVM nodes.
+- Capacity on all nodes: add KVM nodes. For `CAPACITY_VM_SLOTS`, you can also turn on
+  [node demand](#add-kvm-nodes-for-microvm-demand). With node demand on,
+  check that the node group is not at its maximum size.
 - Capacity on one node: look for microVMs that should have stopped (`agent List`). Stop the microVMs that the API
   server does not know.
 - `CAPACITY_DISK`: look for large files in `<data directory>/captures` and old templates in
@@ -555,8 +619,37 @@ Compare "Guest memory allocated vs node memory" on the dashboard.
 - [Drain the node](#drain-a-node) if one node stays full and other nodes have space.
 - Stop the microVMs that the API server does not know.
 
-**Contact Onyx support** when the kernel stops microVMs on the node (`EXITED` in `agent List`),
+**Contact Onyx support** when the kernel stops microVMs on the node ([CraftFcVMOOMKills](#craftfcvmoomkills)),
 or when processes other than microVMs use the memory.
+
+### CraftFcVMOOMKills
+
+**Meaning.** The kernel stopped a microVM on one node in the last 15 minutes because it ran out of memory.
+One microVM used more than its memory,
+the microVMs together used more than the limit of their host slice (`craft.hostAgent.sliceMemoryPercent`),
+or the node ran out of memory.
+
+**Check.**
+
+```bash
+agent NodeInfo   # mem_available_mib, mem_starting_mib
+agent List       # stopped microVMs are EXITED
+dmesg | grep 'oom-kill:'   # on the node
+```
+
+The `oom-kill:` line tells which limit stopped the microVM:
+
+- `constraint=CONSTRAINT_MEMCG` with `oom_memcg=/fcvms.slice/fcvm-<id>.scope`: the microVM's own memory.
+- `constraint=CONSTRAINT_MEMCG` with `oom_memcg=/fcvms.slice`: the slice limit.
+- `constraint=CONSTRAINT_NONE`: the node ran out of memory.
+
+**Fix.**
+
+- Set `craft.hostAgent.startingMemDivisor` to `1`, so that a starting microVM counts at its full memory.
+- Lower `craft.hostAgent.maxVms`, or add KVM nodes.
+- If the node ran out of memory, lower `craft.hostAgent.sliceMemoryPercent` and check what else uses node memory.
+
+**Contact Onyx support** when microVMs are still stopped with `startingMemDivisor: 1`.
 
 ### CraftFcTemplateUnusable
 

@@ -66,6 +66,168 @@ def test_fixed_values_and_schema_defaults_pass(line: str) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("imports", "iterable"),
+    [
+        ("from onyx.configs.constants import DocumentSource", "DocumentSource"),
+        ("from onyx.configs.constants import DocumentSource as Source", "Source"),
+        ("import onyx.configs.constants", "onyx.configs.constants.DocumentSource"),
+        ("import onyx.configs.constants as constants", "constants.DocumentSource"),
+    ],
+)
+@pytest.mark.parametrize(
+    "loop",
+    [
+        "for source in {iterable}:\n        op.execute(insert(t).values(source=source.value))",
+        "op.bulk_insert(t, [{{'source': s.value}} for s in {iterable}])",
+        "op.bulk_insert(t, [{{'source': s.value}} for s in list({iterable})])",
+    ],
+)
+def test_loops_over_app_imports_are_flagged(
+    imports: str, iterable: str, loop: str
+) -> None:
+    source = f"{imports}\n\n\n{_in_upgrade(loop.format(iterable=iterable))}"
+    assert check_migration_determinism.find_run_dependent_values(source) == [5]
+
+
+_IMPORT = "from onyx.configs.constants import DocumentSource\n\n\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        (
+            "from onyx.configs.constants import DocumentSource\n"
+            "SOURCES: list[DocumentSource] = list(DocumentSource)\n\n\n"
+            + _in_upgrade("for s in SOURCES:\n        pass"),
+            6,
+        ),
+        (
+            _IMPORT + "def upgrade() -> None:\n"
+            "    members = list(DocumentSource)\n"
+            "    for s in [*members]:\n"
+            "        pass\n",
+            6,
+        ),
+        # The alias of an alias comes first in the file.
+        (
+            _IMPORT + "def upgrade() -> None:\n"
+            "    copied = sorted(members)\n"
+            "    for s in copied:\n"
+            "        pass\n\n\n"
+            "members = list(DocumentSource)\n",
+            6,
+        ),
+        (
+            _IMPORT + "def upgrade() -> None:\n"
+            "    if (members := list(DocumentSource)):\n"
+            "        for s in members:\n"
+            "            pass\n",
+            6,
+        ),
+        (_IMPORT + _in_upgrade("for s in map(str, DocumentSource):\n        pass"), 5),
+        (
+            "import itertools\n"
+            + _IMPORT
+            + _in_upgrade("for s in itertools.chain(DocumentSource):\n        pass"),
+            6,
+        ),
+        (
+            "import itertools as it\n"
+            + _IMPORT
+            + _in_upgrade("for s in it.chain(DocumentSource):\n        pass"),
+            6,
+        ),
+        (
+            "from itertools import chain as flatten\n"
+            + _IMPORT
+            + _in_upgrade("for s in flatten(DocumentSource):\n        pass"),
+            6,
+        ),
+        (
+            "from onyx.tools import registry\n\n\n"
+            + _in_upgrade("for name in {**registry.get_tools()}:\n        pass"),
+            5,
+        ),
+        (
+            "from onyx.tools import registry\n\n\n"
+            + _in_upgrade("for name in dict(**registry.TOOLS):\n        pass"),
+            5,
+        ),
+        (
+            "from itertools import *\n"
+            + _IMPORT
+            + _in_upgrade("for key, group in groupby(DocumentSource):\n        pass"),
+            6,
+        ),
+        (
+            "from onyx.tools import registry\n\n\n"
+            + _in_upgrade(
+                "for name, tool in registry.get_tools().items():\n        pass"
+            ),
+            5,
+        ),
+    ],
+)
+def test_loops_over_derived_app_values_are_flagged(source: str, line: int) -> None:
+    assert check_migration_determinism.find_run_dependent_values(source) == [line]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'SOURCES = ("SLACK", "WEB")\n\n\n'
+        + _in_upgrade(
+            "for name in SOURCES:\n        op.execute(insert(t).values(source=name))"
+        ),
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        + _in_upgrade("op.execute(insert(t).values(source=DocumentSource.SLACK.name))"),
+        "from onyx.db.enums import Reason\n\n\n"
+        + _in_upgrade(
+            "for column in (sa.Column('c', sa.Enum(Reason)),):\n"
+            "        op.add_column('t', column)"
+        ),
+        # Rows a query returns exist already; one member filters them.
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        "def upgrade() -> None:\n"
+        "    table = sa.table('t', sa.column('source', sa.Enum(DocumentSource)))\n"
+        "    for row in bind.execute(\n"
+        "        sa.select(table).where(table.c.source == DocumentSource.SLACK.name)\n"
+        "    ):\n"
+        "        pass\n",
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        + _in_upgrade(
+            "for row in bind.execute(sa.text('SELECT 1').bindparams("
+            "source=DocumentSource.SLACK.name)):\n        pass"
+        ),
+        # An alias that only downgrade makes.
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        + _in_upgrade("for row in rows:\n        pass")
+        + "\n\ndef downgrade() -> None:\n    rows = list(DocumentSource)\n",
+        # A keyword argument is not followed, so a local helper is not either.
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        + _in_upgrade("for s in members(values=DocumentSource):\n        pass"),
+        # Rows a query over an app model returns exist already.
+        "from onyx.db.models import Connector\n\n\n"
+        + _in_upgrade(
+            "for c in session.query(Connector).filter(Connector.id.in_(ids)).all():\n"
+            "        pass"
+        ),
+        # A local function named like an itertools one is not one.
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        + _in_upgrade("for s in chain(DocumentSource):\n        pass"),
+        "from itertools import count\n\n\n"
+        + _in_upgrade("for n in zip(count(), (1, 2)):\n        pass"),
+        "from onyx.configs.constants import DocumentSource\n\n\n"
+        + _in_upgrade(
+            "for s in DocumentSource:  # migration-determinism: allow\n        pass"
+        ),
+    ],
+)
+def test_loops_over_revision_values_pass(source: str) -> None:
+    assert check_migration_determinism.find_run_dependent_values(source) == []
+
+
 def test_marker_exempts_only_its_own_value() -> None:
     source = (
         "def upgrade() -> None:\n    op.execute(\n"

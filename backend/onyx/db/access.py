@@ -2,13 +2,15 @@
 
 from uuid import UUID
 
-from sqlalchemy import Row, and_, or_, select
 from sqlalchemy import cast as sa_cast
+from sqlalchemy import or_, select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import FileOrigin
+from onyx.configs.constants import CHAT_OUTPUT_FILE_ORIGINS, FileOrigin
 from onyx.db.models import (
+    ChatArtifact,
+    ChatArtifactVersion,
     ChatMessage,
     ChatSession,
     ChatSessionSharedStatus,
@@ -67,21 +69,20 @@ def user_can_access_persona_attached_file(
 def user_can_access_chat_message_file(
     db_session: Session, file_id: str, user_id: UUID
 ) -> bool:
-    """Return True if `file_id` is in `ChatMessage.files` of a session the
-    user owns or that is shared as `ChatSessionSharedStatus.PUBLIC`.
+    """Return True if `file_id` is in `ChatMessage.files` of a session that
+    is not deleted and that the user owns or that is shared as
+    `ChatSessionSharedStatus.PUBLIC`.
     """
     chat_file_stmt = (
         select(ChatMessage.id)
         .join(ChatSession, ChatMessage.chat_session_id == ChatSession.id)
         .where(ChatSession.spawned_by_message_id.is_(None))
         .where(ChatMessage.files.op("@>")([{"id": file_id}]))
+        .where(ChatSession.deleted.is_(False))
         .where(
             or_(
                 ChatSession.user_id == user_id,
-                and_(
-                    ChatSession.shared_status == ChatSessionSharedStatus.PUBLIC,
-                    ChatSession.deleted.is_(False),
-                ),
+                ChatSession.shared_status == ChatSessionSharedStatus.PUBLIC,
             )
         )
         .limit(1)
@@ -89,36 +90,54 @@ def user_can_access_chat_message_file(
     return db_session.execute(chat_file_stmt).first() is not None
 
 
-def get_chat_image_gen_file_metadata_row(
+def get_chat_output_file_row(
     db_session: Session, file_id: str
-) -> Row[tuple[JSON_ro]] | None:
-    """Return None when `file_id` is not a `CHAT_IMAGE_GEN` file. The row is
-    returned, not its value, because the metadata itself can be NULL.
-    """
-    return db_session.execute(
-        select(FileRecord.file_metadata).where(
-            FileRecord.file_id == file_id,
-            FileRecord.file_origin == FileOrigin.CHAT_IMAGE_GEN,
+) -> tuple[FileOrigin, JSON_ro, UUID | None] | None:
+    """The origin, metadata and artifact's chat of a chat output file
+    (`CHAT_OUTPUT_FILE_ORIGINS`); None for any other file. A published file
+    and its thumbnail reach the chat through their version's artifact. The
+    metadata itself can be NULL."""
+    return (
+        db_session.execute(
+            select(
+                FileRecord.file_origin,
+                FileRecord.file_metadata,
+                ChatArtifact.chat_session_id,
+            )
+            .select_from(FileRecord)
+            # On the literal, so each column's unique index serves the match.
+            .outerjoin(
+                ChatArtifactVersion,
+                or_(
+                    ChatArtifactVersion.file_id == file_id,
+                    ChatArtifactVersion.thumbnail_file_id == file_id,
+                ),
+            )
+            .outerjoin(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
+            .where(
+                FileRecord.file_id == file_id,
+                FileRecord.file_origin.in_(CHAT_OUTPUT_FILE_ORIGINS),
+            )
         )
-    ).first()
+        .tuples()
+        .first()
+    )
 
 
 def user_can_read_chat_session(
     db_session: Session, chat_session_id: UUID, user_id: UUID
 ) -> bool:
-    """Return True if the user owns the session or it is shared as
-    `ChatSessionSharedStatus.PUBLIC`.
+    """Return True if the session is not deleted and the user owns it or it
+    is shared as `ChatSessionSharedStatus.PUBLIC`.
     """
     stmt = (
         select(ChatSession.id)
         .where(ChatSession.id == chat_session_id)
+        .where(ChatSession.deleted.is_(False))
         .where(
             or_(
                 ChatSession.user_id == user_id,
-                and_(
-                    ChatSession.shared_status == ChatSessionSharedStatus.PUBLIC,
-                    ChatSession.deleted.is_(False),
-                ),
+                ChatSession.shared_status == ChatSessionSharedStatus.PUBLIC,
             )
         )
         .limit(1)
@@ -145,12 +164,11 @@ def get_document_ids_from_file_connector_config(
     via one credential must not be denied because we sampled a doc from
     another.
 
-    TODO(delete-me): exists only because the File connector leaves
-    `Document.file_id=NULL` for non-tabular uploads (see comment in
-    `onyx/connectors/file/connector.py`). The `@>` lookup also can't use
-    a btree index, so every fast-path miss does a JSONB scan. Once the
-    connector stamps `Document.file_id` unconditionally and a backfill
-    runs, this helper and its caller branch can go away.
+    TODO(delete-me): exists only because File connector documents indexed
+    before the connector stamped `Document.file_id` on every upload keep
+    `Document.file_id=NULL`. The `@>` lookup also can't use a btree index,
+    so every fast-path miss does a JSONB scan. Once a backfill runs, this
+    helper and its caller branch can go away.
     """
     cc_pair_keys = db_session.execute(
         select(

@@ -1,12 +1,7 @@
 import { expect, Page, test } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { loginAs, loginAsWorkerUser } from "@tests/e2e/utils/auth";
-import {
-  selectModelFromInputPopover,
-  sendMessage,
-  startNewChat,
-  verifyCurrentModel,
-} from "@tests/e2e/utils/chatActions";
+import { sendMessage, startNewChat } from "@tests/e2e/utils/chatActions";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
 type SendChatMessagePayload = {
@@ -203,7 +198,7 @@ test.describe("LLM Runtime Selection", () => {
     await loginWithCleanCookies(page, "admin");
 
     const persistenceProviderName = uniqueName("PW Runtime Persist Provider");
-    const persistenceModelName = `persist-runtime-model-${Date.now()}`;
+    const persistenceModelName = uniqueName("persist-runtime-model");
     const persistenceProviderId = await createLlmProvider(page, {
       name: persistenceProviderName,
       provider: "openai",
@@ -216,7 +211,8 @@ test.describe("LLM Runtime Selection", () => {
     ]);
 
     await loginWithCleanCookies(page, testInfo.workerIndex);
-    await new ChatPage(page).goto();
+    const chat = new ChatPage(page);
+    await chat.goto();
 
     let turn = 0;
     await page.route("**/api/chat/send-chat-message", async (route) => {
@@ -228,10 +224,7 @@ test.describe("LLM Runtime Selection", () => {
       });
     });
 
-    const selectedModelDisplay = await selectModelFromInputPopover(page, [
-      persistenceModelName,
-    ]);
-    await verifyCurrentModel(page, selectedModelDisplay);
+    const selectedModelDisplay = await chat.switchModel(persistenceModelName);
 
     const firstPayload = await sendMessageAndCapturePayload(
       page,
@@ -246,10 +239,7 @@ test.describe("LLM Runtime Selection", () => {
     expect(page.url()).toContain("chatId=");
 
     await page.reload();
-    await page.waitForLoadState("networkidle");
-    await page.waitForSelector("#onyx-chat-input-textbox", { timeout: 15000 });
-
-    await verifyCurrentModel(page, selectedModelDisplay);
+    await chat.expectModelPill(selectedModelDisplay);
 
     const secondPayload = await sendMessageAndCapturePayload(
       page,
@@ -274,12 +264,6 @@ test.describe("LLM Runtime Selection", () => {
         body: buildMockStreamResponse(turn),
       });
     });
-
-    // Keep this aligned with the existing stable regenerate flow test.
-    const initialModelDisplay = await selectModelFromInputPopover(page, [
-      "GPT-6 Luna",
-    ]);
-    await verifyCurrentModel(page, initialModelDisplay);
 
     const initialPayload = await sendMessageAndCapturePayload(
       page,
@@ -327,26 +311,17 @@ test.describe("LLM Runtime Selection", () => {
       timeout: 20000,
     });
 
+    const chatPage = new ChatPage(page);
     const messageSwitcher = page
       .getByTestId("MessageSwitcher/container")
       .first();
     await expect(messageSwitcher).toBeVisible({ timeout: 10000 });
     await expect(messageSwitcher).toContainText("2/2");
 
-    await messageSwitcher
-      .locator("..")
-      .locator("svg")
-      .first()
-      .locator("..")
-      .click();
+    await chatPage.selectPreviousVersion();
     await expect(messageSwitcher).toContainText("1/2");
 
-    await messageSwitcher
-      .locator("..")
-      .locator("svg")
-      .last()
-      .locator("..")
-      .click();
+    await chatPage.selectNextVersion();
     await expect(messageSwitcher).toContainText("2/2");
 
     expect(regeneratePayload.llm_override?.model_version).toBeTruthy();
@@ -361,7 +336,7 @@ test.describe("LLM Runtime Selection", () => {
   }, testInfo) => {
     await loginWithCleanCookies(page, "admin");
 
-    const sharedModelName = `shared-runtime-model-${Date.now()}`;
+    const sharedModelName = uniqueName("shared-runtime-model");
     const openAiProviderName = uniqueName("PW Runtime OpenAI");
     const anthropicProviderName = uniqueName("PW Runtime Anthropic");
 
@@ -459,7 +434,7 @@ test.describe("LLM Runtime Selection", () => {
 
     const client = new OnyxApiClient(page.request);
     const restrictedGroupName = uniqueName("PW Runtime Restricted Group");
-    const restrictedModelName = `restricted-runtime-model-${Date.now()}`;
+    const restrictedModelName = uniqueName("restricted-runtime-model");
     const restrictedProviderName = uniqueName("PW Runtime Restricted Provider");
 
     let groupId: number;

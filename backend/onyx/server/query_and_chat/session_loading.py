@@ -10,10 +10,6 @@ from sqlalchemy.orm import Session
 from onyx.chat.citation_utils import extract_citation_order_from_text
 from onyx.chat.models import ChatApprovals
 from onyx.chat.presentation import replay_response
-from onyx.coding_agent.tool_definitions import (
-    CODING_AGENT_QUERY_KEY,
-    CODING_AGENT_REPO_KEY,
-)
 from onyx.configs.constants import MessageType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc
 from onyx.db.chat import (
@@ -21,7 +17,7 @@ from onyx.db.chat import (
     translate_db_search_doc_to_saved_search_doc,
 )
 from onyx.db.chat_response import read_chat_execution, read_response_replay_data
-from onyx.db.models import ChatMessage, Tool
+from onyx.db.models import ChatMessage, Tool, ToolCall
 from onyx.db.tools import get_tools_by_ids
 from onyx.deep_research.tool_definitions import (
     RESEARCH_AGENT_IN_CODE_ID,
@@ -32,8 +28,6 @@ from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
     AgentResponseStart,
     CitationInfo,
-    CodingAgentFinal,
-    CodingAgentStart,
     CustomToolArgs,
     CustomToolDelta,
     CustomToolStart,
@@ -61,16 +55,12 @@ from onyx.server.query_and_chat.streaming_models import (
     SectionEnd,
 )
 from onyx.tools.models import CustomToolErrorInfo, GeneratedImage
-from onyx.tools.tool_implementations.coding_agent.coding_agent_tool import (
-    CodingAgentTool,
-)
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.logger import setup_logger
@@ -334,44 +324,6 @@ def create_research_agent_packets(
     return packets
 
 
-def create_coding_agent_packets(
-    query: str,
-    repo: str,
-    answer: str | None,
-    turn_index: int,
-    tab_index: int = 0,
-) -> list[Packet]:
-    """Recreate the packet stream for a saved coding-agent tool call.
-
-    Mirrors what the live ``CodingAgentTool`` emits:
-    - ``CodingAgentStart(query, repo)`` opens the agent's section.
-    - ``CodingAgentFinal(answer)`` carries the inner agent's answer, which
-      the renderer displays as the agent's "Response" step.
-    - ``SectionEnd`` marks completion.
-
-    The outer chat-message bubble (rendered from ``chat_message.message`` via
-    ``create_message_packets`` at ``max_tool_turn + 1``) is the regular chat
-    agent's answer — separate from the coding agent's response, which stays
-    inside the agent's own timeline section.
-
-    Bash sub-calls aren't persisted (they're not top-level tool calls), so
-    they aren't replayed here — the renderer shows "Coding Task" only.
-    """
-    placement = Placement(turn_index=turn_index, tab_index=tab_index)
-    packets: list[Packet] = [
-        Packet(placement=placement, obj=CodingAgentStart(query=query, repo=repo)),
-    ]
-
-    if answer:
-        packets.append(
-            Packet(placement=placement, obj=CodingAgentFinal(answer=answer)),
-        )
-
-    packets.append(Packet(placement=placement, obj=SectionEnd()))
-
-    return packets
-
-
 def create_fetch_packets(
     fetch_docs: list[SavedSearchDoc],
     urls: list[str],
@@ -451,34 +403,42 @@ def create_memory_packets(
 
 
 def create_python_tool_packets(
-    code: str,
-    stdout: str,
-    stderr: str,
-    file_ids: list[str],
-    turn_index: int,
-    tab_index: int = 0,
-) -> list[Packet]:
-    """Recreate PythonToolStart + PythonToolDelta + SectionEnd from the stored
-    tool call data so the frontend can display both the code and its output
-    on page reload."""
-    packets: list[Packet] = []
+    tool_call: ToolCall, turn_index: int, tab_index: int = 0
+) -> list[Packet] | None:
+    """The packets of a saved call of the removed Python tool, whose tool row
+    is gone; None when the call is not one. Its saved response is
+    `{stdout, stderr, generated_files}`, with `exit_code` in later ones."""
+    try:
+        response = json.loads(tool_call.tool_call_response)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(response, dict) or not {"stdout", "stderr"} <= response.keys():
+        return None
+    code = tool_call.tool_call_arguments.get("code")
+    if not isinstance(code, str):
+        return None
+    generated_files = response.get("generated_files")
+    file_ids = [
+        str(file["file_link"]).rsplit("/", 1)[-1]
+        for file in (generated_files if isinstance(generated_files, list) else [])
+        if isinstance(file, dict) and file.get("file_link")
+    ]
+    exit_code = response.get("exit_code")
     placement = Placement(turn_index=turn_index, tab_index=tab_index)
-
-    packets.append(Packet(placement=placement, obj=PythonToolStart(code=code)))
-
-    packets.append(
+    return [
+        Packet(placement=placement, obj=PythonToolStart(code=code)),
         Packet(
             placement=placement,
             obj=PythonToolDelta(
-                stdout=stdout,
-                stderr=stderr,
+                stdout=str(response["stdout"]),
+                stderr=str(response["stderr"]),
                 file_ids=file_ids,
+                # A bool is an int in Python, and is not an exit code.
+                exit_code=exit_code if type(exit_code) is int else None,
             ),
-        )
-    )
-
-    packets.append(Packet(placement=placement, obj=SectionEnd()))
-    return packets
+        ),
+        Packet(placement=placement, obj=SectionEnd()),
+    ]
 
 
 def create_search_packets(
@@ -552,6 +512,8 @@ def translate_assistant_message_to_packets(
     tools_by_id: Mapping[int, Tool],
     db_session: Session,
     chat_approvals: ChatApprovals | None = None,
+    *,
+    child_responses: Mapping[int, list[ChatMessage]],
 ) -> list[Packet]:
     """
     Translates an assistant message and tool calls to packet format.
@@ -559,13 +521,17 @@ def translate_assistant_message_to_packets(
     The final answer and citations are also a "step".
 
     `tools_by_id` holds the tools of the message's tool calls (see
-    `load_session_tools`), and `chat_approvals` the approval requests and
-    questions of the page's responses (see `load_chat_approvals`), so a session replay does not query them per
-    message.
+    `load_session_tools`), `chat_approvals` the approval requests and
+    questions of the page's responses (see `load_chat_approvals`), and
+    `child_responses` their child responses (see `load_child_responses`), so a
+    session replay does not query them per message.
     """
-    execution = read_chat_execution(chat_message)
-    if execution is not None:
-        replay = read_response_replay_data(execution, db_session, chat_approvals)
+    read = read_chat_execution(chat_message, child_responses)
+    if read is not None:
+        execution, tool_calls = read
+        replay = read_response_replay_data(
+            execution, tool_calls, chat_message, db_session, chat_approvals
+        )
         return replay_response(
             execution.response,
             replay.tools,
@@ -618,7 +584,6 @@ def translate_assistant_message_to_packets(
             # Process each tool call in this turn (single pass).
             turn_tool_packets: list[Packet] = []
             for tool_call in tool_calls_in_turn:
-                # Here we do a try because some tools may get deleted before the session is reloaded.
                 try:
                     tool = (
                         tools_by_id.get(tool_call.tool_id)
@@ -626,7 +591,12 @@ def translate_assistant_message_to_packets(
                         else None
                     )
                     if tool is None:
-                        raise ValueError("Tool by specified id does not exist")
+                        python_packets = create_python_tool_packets(
+                            tool_call, turn_num, tool_call.tab_index
+                        )
+                        if python_packets is not None:
+                            turn_tool_packets.extend(python_packets)
+                        continue
 
                     # Handle different tool types
                     if tool.in_code_tool_id in [
@@ -706,27 +676,6 @@ def translate_assistant_message_to_packets(
                             )
                         )
 
-                    elif tool.in_code_tool_id == CodingAgentTool.__name__:
-                        coding_query = cast(
-                            str,
-                            tool_call.tool_call_arguments.get(CODING_AGENT_QUERY_KEY)
-                            or "",
-                        )
-                        coding_repo = cast(
-                            str,
-                            tool_call.tool_call_arguments.get(CODING_AGENT_REPO_KEY)
-                            or "",
-                        )
-                        turn_tool_packets.extend(
-                            create_coding_agent_packets(
-                                query=coding_query,
-                                repo=coding_repo,
-                                answer=tool_call.tool_call_response,
-                                turn_index=turn_num,
-                                tab_index=tool_call.tab_index,
-                            )
-                        )
-
                     elif tool.in_code_tool_id == MemoryTool.__name__:
                         if tool_call.tool_call_response:
                             memory_data = json.loads(tool_call.tool_call_response)
@@ -743,41 +692,6 @@ def translate_assistant_message_to_packets(
                                     index=memory_data.get("index"),
                                 )
                             )
-
-                    elif tool.in_code_tool_id == PythonTool.__name__:
-                        code = cast(
-                            str,
-                            tool_call.tool_call_arguments.get("code", ""),
-                        )
-                        stdout = ""
-                        stderr = ""
-                        file_ids: list[str] = []
-                        if tool_call.tool_call_response:
-                            try:
-                                response_data = json.loads(tool_call.tool_call_response)
-                                stdout = response_data.get("stdout", "")
-                                stderr = response_data.get("stderr", "")
-                                generated_files = response_data.get(
-                                    "generated_files", []
-                                )
-                                file_ids = [
-                                    f.get("file_link", "").split("/")[-1]
-                                    for f in generated_files
-                                    if f.get("file_link")
-                                ]
-                            except (json.JSONDecodeError, KeyError):
-                                # Fall back to raw response as stdout
-                                stdout = tool_call.tool_call_response
-                        turn_tool_packets.extend(
-                            create_python_tool_packets(
-                                code=code,
-                                stdout=stdout,
-                                stderr=stderr,
-                                file_ids=file_ids,
-                                turn_index=turn_num,
-                                tab_index=tool_call.tab_index,
-                            )
-                        )
 
                     else:
                         # Custom tool or unknown tool

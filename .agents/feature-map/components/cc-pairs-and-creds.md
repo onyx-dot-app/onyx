@@ -138,8 +138,7 @@ rules, [[permission-sync]]), `connectors/factory.py:validate_ccpair_for_user`
 (the credential use rule, then the pairing checks of
 [[connector-capability-checks]]), then `add_credential_to_connector`. Each then,
 unless the pair is `PAUSED`, sends `CHECK_FOR_INDEXING` at once so the first attempt does not wait for the
-beat. Craft's user library calls `add_credential_to_connector` directly for its
-own private pair ([[craft-sessions]]).
+beat.
 
 **Pause and resume.** `backend/onyx/server/documents/cc_pair.py:update_cc_pair_status`
 takes the pair's row lock (`lock_connector_credential_pair_row`) and holds it
@@ -330,6 +329,9 @@ on the admin routes.
 - **Connector and credential are separate rows.** One admin can index several
   spaces with one credential, and several admins can run one config with their
   own credentials (`ConnectorCredentialPair` docstring).
+- **Manual prune requests survive dispatch loss.** The route stores the request
+  before it sends the task. A blocked dispatch returns success with a queued
+  message. The beat retries, with three attempts per explicit request.
 - **The pause route returns at once.** It sets signals and lets running tasks
   stop themselves, so the admin does not wait on a worker.
 - **Resolve without retry keeps `is_resolved` false.** Resolving a run adds a

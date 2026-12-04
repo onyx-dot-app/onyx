@@ -18,6 +18,7 @@ from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.cache.locks import cache_shared_lock
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
+    ApiAppType,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationConnectionStatus,
@@ -26,9 +27,9 @@ from onyx.db.enums import (
     IntegrationOAuthProviderMode,
 )
 from onyx.db.integration import (
+    get_api_app_for_integration,
     get_external_app_for_integration,
     get_mcp_server_for_integration,
-    get_openapi_tool_for_integration,
     lock_integration__no_commit,
 )
 from onyx.db.integration_connection import (
@@ -81,6 +82,7 @@ from onyx.integrations.connection_models import (
     secret_fingerprint,
 )
 from onyx.oauth.authorization_attempt import canonical_json_fingerprint
+from onyx.server.features.integrations.models import CredentialField
 from onyx.server.features.mcp.models import (
     DENYLISTED_MCP_HEADERS,
     merge_mcp_headers,
@@ -91,11 +93,19 @@ from onyx.server.features.mcp.oauth import (
     make_integration_oauth_provider,
     oauth_error_from_response,
     oauth_token_from_response,
+    oauth_token_from_secret,
 )
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
-from onyx.tools.tool_implementations.custom.openapi_parsing import openapi_to_url
+from onyx.server.security.models import outbound_ssrf_params
+from onyx.server.security.store import get_security_settings
+from onyx.tools.tool_implementations.api_app.openapi_parsing import (
+    openapi_to_url,
+    parse_openapi_document,
+)
+from onyx.utils.encryption import reject_masked_credentials
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
+from onyx.utils.url import SSRFGuardClient
 
 logger = setup_logger()
 
@@ -111,6 +121,13 @@ _LOGIN_REFRESH_WINDOW_S = 300
 # "{{" and "}}" are literal braces; "{name}" is a placeholder.
 _TEMPLATE_TOKEN_RE = re.compile(r"\{\{|\}\}|\{([^{}]+)\}")
 _PERMANENT_REFRESH_STATUSES = frozenset({400, 401})
+_CLIENT_CREDENTIALS_PERMANENT_ERRORS = frozenset(
+    {"invalid_client", "unauthorized_client", "invalid_scope", "invalid_grant"}
+)
+CLIENT_CREDENTIALS_REJECTED_REASON = (
+    "The token endpoint refused the client ID, client secret or scopes. "
+    "Fix the sign-in settings"
+)
 
 
 class MissingHeaderValueError(OnyxError):
@@ -174,7 +191,7 @@ def _connection_or_problem(
     if (
         record.expires_at is not None
         and record.expires_at <= datetime.now(timezone.utc)
-        and (refresh or not record.secret.refresh_token)
+        and (refresh or not _can_renew(integration, record.secret))
     ):
         return ConnectionProblem(
             code=ConnectionState.NEEDS_RECONNECT, reason=SIGN_IN_EXPIRED_REASON
@@ -194,6 +211,7 @@ def resolve_connection(
     db_session: Session,
     *,
     refresh: bool = True,
+    connections: Mapping[tuple[int, UUID | None], IntegrationConnection] | None = None,
 ) -> ResolvedConnection | ConnectionProblem:
     """The credential for one call by ``acting_user``, or why there is none.
     The caller always gives the acting user: the chat user, the sandbox
@@ -205,9 +223,15 @@ def resolve_connection(
         return ResolvedConnection(
             integration_id=integration.id, connection_id=None, secret=None
         )
-    organization, user_row = get_connection_with_organization(
-        db_session, integration.id, user.id if user is not None else None
-    )
+    if connections is None:
+        organization, user_row = get_connection_with_organization(
+            db_session, integration.id, user.id if user is not None else None
+        )
+    else:
+        organization = connections.get((integration.id, None))
+        user_row = (
+            connections.get((integration.id, user.id)) if user is not None else None
+        )
     resolved = _resolve_by_mode(
         integration, user, organization, user_row, db_session, refresh
     )
@@ -279,6 +303,15 @@ def _with_legacy_defaults(
             and integration.header_template
             and _fills_template(integration, defaults, signed_in_user)
         ):
+            organization_record = read_connection(organization)
+            if (
+                organization_record.status
+                is IntegrationConnectionStatus.NEEDS_RECONNECT
+            ):
+                return ConnectionProblem(
+                    code=ConnectionState.NEEDS_RECONNECT,
+                    reason=_needs_reconnect_reason(integration, organization_record),
+                )
             return ResolvedConnection(
                 integration_id=integration.id,
                 connection_id=organization.id,
@@ -338,6 +371,17 @@ def _resolve_by_mode(
         )
 
     if integration.auth_mode is IntegrationAuthMode.SHARED:
+        if (
+            integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
+            and organization is None
+            and refresh
+        ):
+            problem = _connect_client_credentials_under_lock(integration)
+            if problem is not None:
+                return problem
+            organization, _ = get_connection_with_organization(
+                db_session, integration.id, None
+            )
         return _connection_or_problem(
             integration,
             organization,
@@ -613,7 +657,7 @@ def _refresh_connection(
     db_session: Session,
 ) -> None:
     secret = record.secret
-    if not secret.refresh_token:
+    if not _can_renew(integration, secret):
         if (
             record.expires_at is not None
             and record.expires_at <= datetime.now(timezone.utc)
@@ -626,7 +670,7 @@ def _refresh_connection(
         return
 
     try:
-        grant = _request_refreshed_grant(integration, connection, secret, db_session)
+        grant = _request_refreshed_grant(integration, connection, record, db_session)
     except _RefreshTemporaryError as error:
         logger.warning(
             "integration_connection.refresh.temporary connection_id=%s error=%s",
@@ -671,14 +715,19 @@ def _refresh_connection(
 def _request_refreshed_grant(
     integration: Integration,
     connection: IntegrationConnection,
-    secret: ConnectionSecret,
+    record: ConnectionRecord,
     db_session: Session,
 ) -> RefreshedGrant:
+    secret = record.secret
     oauth_client = get_oauth_client(db_session, integration.id)
     if oauth_client is None:
         raise _RefreshTemporaryError("the integration has no OAuth client")
+    if integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
+        return _client_credentials_grant(oauth_client)
     if integration.kind is IntegrationKind.MCP:
-        return _refresh_with_mcp_sdk(integration, connection, oauth_client, db_session)
+        return _refresh_with_mcp_sdk(
+            integration, connection, record, oauth_client, db_session
+        )
     if oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET:
         return _refresh_with_preset(integration, secret, oauth_client, db_session)
     return _refresh_with_token_url(secret, oauth_client)
@@ -704,9 +753,11 @@ def _send_token_request(request: httpx.Request, *, mcp: bool) -> httpx.Response:
                 return response
 
         return run_async_sync_no_cancel(_send())
-    validate_oauth_endpoint_url(str(request.url))
-    with httpx.Client(
-        timeout=_TOKEN_REQUEST_TIMEOUT_S, follow_redirects=False
+    validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
+    with SSRFGuardClient(
+        outbound_ssrf_params(get_security_settings().ssrf_protection_level),
+        timeout=_TOKEN_REQUEST_TIMEOUT_S,
+        follow_redirects=False,
     ) as client:
         return client.send(request)
 
@@ -720,7 +771,9 @@ def _expires_in(value: object) -> float | None:
         return None
 
 
-def _grant_from_token_response(request: httpx.Request, mcp: bool) -> RefreshedGrant:
+def _grant_from_token_response(
+    request: httpx.Request, mcp: bool, *, client_credentials: bool = False
+) -> RefreshedGrant:
     try:
         response = _send_token_request(request, mcp=mcp)
     except (httpx.HTTPError, OnyxError, ValueError) as error:
@@ -729,6 +782,16 @@ def _grant_from_token_response(request: httpx.Request, mcp: bool) -> RefreshedGr
     oauth_error, _ = oauth_error_from_response(
         response.content, response.headers.get("content-type")
     )
+    # With client credentials, the client settings are the whole sign-in.
+    if client_credentials and (
+        (
+            isinstance(oauth_error, str)
+            and oauth_error in _CLIENT_CREDENTIALS_PERMANENT_ERRORS
+        )
+        or (response.status_code in _PERMANENT_REFRESH_STATUSES and oauth_error is None)
+    ):
+        detail = f" ({oauth_error})" if oauth_error else ""
+        raise _RefreshPermanentError(CLIENT_CREDENTIALS_REJECTED_REASON + detail)
     # Other OAuth errors, such as invalid_client, come from the client
     # settings, not from a revoked grant. An admin can fix them.
     if oauth_error == "invalid_grant" or (
@@ -800,19 +863,167 @@ def _refresh_with_token_url(
     return _grant_from_token_response(request, mcp=False)
 
 
+def _client_credentials_grant(oauth_client: IntegrationOAuthClient) -> RefreshedGrant:
+    """A new token from the client credentials grant (RFC 6749 4.4), with
+    the client ID and secret in the form body."""
+    client_id, client_secret = _client_credentials(oauth_client)
+    if not oauth_client.token_url or not client_id or not client_secret:
+        raise _RefreshPermanentError(
+            "Add the token URL, the client ID and the client secret."
+        )
+    data = {
+        "grant_type": "client_credentials",
+        "client_id": client_id,
+        "client_secret": client_secret,
+    }
+    if oauth_client.scopes:
+        data["scope"] = " ".join(oauth_client.scopes)
+    request = httpx.Request(
+        "POST",
+        oauth_client.token_url,
+        data=data,
+        headers={"Accept": "application/json"},
+    )
+    return _grant_from_token_response(request, mcp=True, client_credentials=True)
+
+
+def _can_renew(integration: Integration, secret: ConnectionSecret) -> bool:
+    return bool(secret.refresh_token) or (
+        integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
+    )
+
+
+def _save_client_credentials_grant__no_commit(
+    db_session: Session, integration_id: int, grant: RefreshedGrant
+) -> IntegrationConnection:
+    return upsert_connection__no_commit(
+        db_session,
+        integration_id=integration_id,
+        user_id=None,
+        secret=grant.secret.model_dump(mode="json"),
+        expires_at=expiry_from_expires_in(grant.expires_in, datetime.now(timezone.utc)),
+        granted_scopes=None,
+    )
+
+
+def connect_client_credentials__no_commit(
+    integration: Integration, db_session: Session
+) -> IntegrationConnection:
+    """Get a token for the organization connection in the caller's session,
+    so a create or a settings change checks the client settings before it
+    commits. Raises when the token endpoint refuses them. Holds the client
+    row until the caller commits, so a concurrent settings save cannot be
+    overwritten with a token from the old settings."""
+    oauth_client = get_oauth_client(db_session, integration.id, for_update=True)
+    if oauth_client is None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Add the token URL, the client ID and the client secret.",
+        )
+    try:
+        grant = _client_credentials_grant(oauth_client)
+    except _RefreshPermanentError as error:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, error.reason) from error
+    except _RefreshTemporaryError as error:
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY,
+            f"Could not get a token from the token URL: {error}",
+        ) from error
+    return _save_client_credentials_grant__no_commit(db_session, integration.id, grant)
+
+
+def _connect_client_credentials_under_lock(
+    integration: Integration,
+) -> ConnectionProblem | None:
+    """Get the first token of the organization connection. Writes in its own
+    session under the refresh lock, so concurrent calls make one request. A
+    refused client sets Needs reconnect; a temporary error leaves no row."""
+    try:
+        with cache_shared_lock(
+            connection_refresh_lock_name(integration.id, None),
+            max_time_lock_held_s=_REFRESH_LOCK_LEASE_S,
+            wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
+            logger=logger,
+        ):
+            with get_session_with_current_tenant() as db_session:
+                # A settings change holds this row until it commits.
+                oauth_client = get_oauth_client(
+                    db_session, integration.id, for_update=True
+                )
+                organization, _ = get_connection_with_organization(
+                    db_session, integration.id, None
+                )
+                if organization is not None:
+                    return None
+                if oauth_client is None:
+                    return ConnectionProblem(
+                        code=ConnectionState.NOT_SET_UP,
+                        reason=not_set_up_reason(integration),
+                    )
+                try:
+                    grant = _client_credentials_grant(oauth_client)
+                except _RefreshTemporaryError as error:
+                    logger.warning(
+                        "integration_connection.client_credentials.temporary "
+                        "integration_id=%s error=%s",
+                        integration.id,
+                        error,
+                    )
+                    return ConnectionProblem(
+                        code=ConnectionState.NOT_SET_UP,
+                        reason=f"Onyx could not get a token for {integration.name}. "
+                        "Try again later.",
+                    )
+                except _RefreshPermanentError as error:
+                    connection = upsert_connection__no_commit(
+                        db_session,
+                        integration_id=integration.id,
+                        user_id=None,
+                        secret=ConnectionSecret().model_dump(mode="json"),
+                        expires_at=None,
+                        granted_scopes=None,
+                    )
+                    mark_connection_needs_reconnect__no_commit(
+                        db_session, connection, error.reason
+                    )
+                    db_session.commit()
+                    return None
+                _save_client_credentials_grant__no_commit(
+                    db_session, integration.id, grant
+                )
+                db_session.commit()
+                logger.info(
+                    "integration_connection.client_credentials.connected "
+                    "integration_id=%s",
+                    integration.id,
+                )
+    except CacheLockAcquisitionError:
+        logger.info(
+            "integration_connection.client_credentials.lock_contended "
+            "integration_id=%s",
+            integration.id,
+        )
+    return None
+
+
 def sign_in_host(integration: Integration, db_session: Session) -> str | None:
     """Where the credentials go: the MCP server URL, or the OpenAPI server
-    URL, the app URL patterns and the preset host values."""
+    URL, the GraphQL endpoint URL, the app URL patterns and the preset host
+    values."""
     if integration.kind is IntegrationKind.MCP:
         mcp_server = get_mcp_server_for_integration(integration.id, db_session)
         return mcp_server.server_url if mcp_server is not None else None
     destinations: dict[str, JsonValue] = {}
-    tool = get_openapi_tool_for_integration(integration.id, db_session)
-    if tool is not None and tool.openapi_schema is not None:
+    api_app = get_api_app_for_integration(integration.id, db_session)
+    if api_app is not None and api_app.openapi_document is not None:
         try:
-            destinations["openapi_url"] = openapi_to_url(tool.openapi_schema)
+            destinations["openapi_url"] = openapi_to_url(
+                parse_openapi_document(api_app.openapi_document)
+            )
         except ValueError:
             destinations["openapi_url"] = None
+    elif api_app is not None and api_app.api_type is ApiAppType.GRAPHQL:
+        destinations["graphql_url"] = api_app.base_url
     app = get_external_app_for_integration(integration.id, db_session)
     if app is not None:
         destinations["upstream_url_patterns"] = sorted(app.upstream_url_patterns)
@@ -901,6 +1112,7 @@ def _refresh_with_preset(
 def _refresh_with_mcp_sdk(
     integration: Integration,
     connection: IntegrationConnection,
+    record: ConnectionRecord,
     oauth_client: IntegrationOAuthClient,
     db_session: Session,
 ) -> RefreshedGrant:
@@ -915,7 +1127,11 @@ def _refresh_with_mcp_sdk(
         storage,
     )
     try:
-        request = run_async_sync_no_cancel(provider.build_refresh_request())
+        request = run_async_sync_no_cancel(
+            provider.build_refresh_request(
+                oauth_token_from_secret(record.secret, record.granted_scopes)
+            )
+        )
     except Exception as error:
         raise _RefreshTemporaryError(f"could not build refresh: {error}") from error
     if request is None:
@@ -923,13 +1139,21 @@ def _refresh_with_mcp_sdk(
     return _grant_from_token_response(request, mcp=True)
 
 
+_OAUTH_CLIENT_METHODS = frozenset(
+    {IntegrationAuthMethod.OAUTH2, IntegrationAuthMethod.CLIENT_CREDENTIALS}
+)
+
+
 def oauth_client_configured(
     integration: Integration, oauth_client: IntegrationOAuthClient | None
 ) -> bool:
-    if integration.auth_method is not IntegrationAuthMethod.OAUTH2:
+    if integration.auth_method not in _OAUTH_CLIENT_METHODS:
         return True
     if oauth_client is None:
         return False
+    if integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
+        client_id, client_secret = _client_credentials(oauth_client)
+        return bool(oauth_client.token_url and client_id and client_secret)
     if oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY:
         return True
     client_id, _ = _client_credentials(oauth_client)
@@ -973,7 +1197,7 @@ def integration_statuses(
         [
             integration.id
             for integration in integrations
-            if integration.auth_method is IntegrationAuthMethod.OAUTH2
+            if integration.auth_method in _OAUTH_CLIENT_METHODS
         ],
     )
     signed_in_user = _signed_in(user)
@@ -1047,6 +1271,31 @@ def header_field_keys(header_template: Mapping[str, str]) -> list[str]:
     return keys
 
 
+def credential_fields_json(
+    fields: list[CredentialField] | None,
+    header_template: Mapping[str, str] | None,
+    stored: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]] | None:
+    """The stored credential fields: the given fields, then a secret field
+    for each other placeholder of the template."""
+    if fields is not None:
+        stored = [field.model_dump() for field in fields]
+    if not header_template:
+        return stored if fields is not None else None
+    kept = {field.get("key"): field for field in stored or []}
+    template_fields = [
+        kept.get(key) or {"key": key, "label": key.replace("_", " "), "secret": True}
+        for key in header_field_keys(header_template)
+    ]
+    if fields is not None:
+        listed = {field["key"] for field in stored or []}
+        return [
+            *(stored or []),
+            *(f for f in template_fields if f["key"] not in listed),
+        ]
+    return template_fields or None
+
+
 def check_connection_mode(integration: Integration, for_organization: bool) -> None:
     if for_organization != (integration.auth_mode is IntegrationAuthMode.SHARED):
         raise OnyxError(
@@ -1058,6 +1307,43 @@ def check_connection_mode(integration: Integration, for_organization: bool) -> N
                 else "a connection for each user."
             ),
         )
+
+
+def _is_header_safe(value: str) -> bool:
+    """Whether every HTTP client of Onyx can send ``value`` in a header:
+    printable ASCII. httpx, the MCP client, encodes header text as ASCII."""
+    return value.isascii() and value.isprintable()
+
+
+def checked_credential_fields(
+    integration: Integration, fields: Mapping[str, str]
+) -> dict[str, str]:
+    """The credential fields with no outer whitespace. Each field needs a
+    value that an HTTP header can carry; other keys are refused."""
+    keys = credential_field_keys(integration)
+    unknown = sorted(set(fields) - set(keys))
+    if unknown:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Unknown fields: " + ", ".join(unknown)
+        )
+    fields = {key: value.strip() for key, value in fields.items()}
+    missing = [key for key in keys if not fields.get(key)]
+    if missing:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Fill in: " + ", ".join(missing))
+    unsendable = sorted(
+        key for key, value in fields.items() if not _is_header_safe(value)
+    )
+    if unsendable:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "These fields have characters that cannot be sent: "
+            + ", ".join(unsendable),
+        )
+    try:
+        reject_masked_credentials(dict(fields))
+    except ValueError as error:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
+    return fields
 
 
 def connect_with_fields__no_commit(
@@ -1077,15 +1363,7 @@ def connect_with_fields__no_commit(
             f"{integration.name} does not sign in with an API key.",
         )
     check_connection_mode(integration, for_organization=user is None)
-    keys = credential_field_keys(integration)
-    unknown = sorted(set(fields) - set(keys))
-    if unknown:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT, "Unknown fields: " + ", ".join(unknown)
-        )
-    missing = [key for key in keys if not fields.get(key, "").strip()]
-    if missing:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Fill in: " + ", ".join(missing))
+    fields = checked_credential_fields(integration, fields)
     upsert_connection__no_commit(
         db_session,
         integration_id=integration.id,

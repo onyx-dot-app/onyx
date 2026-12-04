@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from pydantic import BaseModel, ConfigDict
 
-from onyx.server.features.build.configs import SANDBOX_BACKEND, SandboxBackend
+from onyx.configs.sandbox_configs import SANDBOX_BACKEND, SandboxBackend
 from onyx.utils.logger import setup_logger
 
 _CA_KEY_SIZE_BITS = 4096

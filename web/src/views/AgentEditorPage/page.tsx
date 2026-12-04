@@ -14,7 +14,7 @@ import {
   Tooltip,
   useCreateModal,
 } from "@opal/components";
-import { Hoverable, Disabled } from "@opal/core";
+import { Hoverable } from "@opal/core";
 import { FullAgent, PersonaSharingStatus } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
 import { Formik, Form, FieldArray } from "formik";
@@ -42,10 +42,8 @@ import {
 import {
   IMAGE_GENERATION_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
-  PYTHON_TOOL_ID,
   SEARCH_TOOL_ID,
   OPEN_URL_TOOL_ID,
-  CODING_AGENT_TOOL_ID,
 } from "@/lib/tools/constants";
 import { Collapsible, Text } from "@opal/components";
 import { InputSwitchField } from "@opal/form";
@@ -74,8 +72,8 @@ import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
 import { createAgent, updateAgent } from "@/lib/agents/svc";
 import { AgentUpsertParameters } from "@/lib/agents/types";
 import { useAvailableTools } from "@/lib/tools/hooks";
-import AgentPluginsSection from "@/sections/agents/AgentPluginsSection";
-import { draftFromLink, toPluginInput } from "@/lib/agents/plugins";
+import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
+import { draftFromLink, toIntegrationInput } from "@/lib/agents/integrations";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
@@ -90,6 +88,7 @@ import { ConfirmationModalLayout } from "@opal/layouts";
 import { ShareAgentModal, type ShareDraftState } from "@/lib/agents/components";
 import AgentKnowledgePane from "@/sections/knowledge/AgentKnowledgePane";
 import { Permission } from "@/lib/types";
+import { MinimalOnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
@@ -498,16 +497,13 @@ export default function AgentEditorPage({
   const { allRecentFiles, beginUpload } = useProjectsContext();
   const { data: documentSets } = useDocumentSets();
   const userFilesModal = useCreateModal();
-  const [presentingDocument, setPresentingDocument] = useState<{
-    document_id: string;
-    semantic_identifier: string;
-  } | null>(null);
+  const [presentingDocument, setPresentingDocument] =
+    useState<MinimalOnyxDocument | null>(null);
 
   // Check if the *BUILT-IN* tools are available.
   // The built-in tools are:
   // - image-gen
   // - web-search
-  // - code-interpreter
   const { tools: availableTools, isLoading: isToolsLoading } =
     useAvailableTools();
   const searchTool = availableTools?.find(
@@ -521,12 +517,6 @@ export default function AgentEditorPage({
   );
   const openURLTool = availableTools?.find(
     (t) => t.in_code_tool_id === OPEN_URL_TOOL_ID
-  );
-  const codeInterpreterTool = availableTools?.find(
-    (t) => t.in_code_tool_id === PYTHON_TOOL_ID
-  );
-  const codingAgentTool = availableTools?.find(
-    (t) => t.in_code_tool_id === CODING_AGENT_TOOL_ID
   );
   const isImageGenerationAvailable = !!imageGenTool;
   const imageGenerationDisabledTooltip = isImageGenerationAvailable
@@ -599,19 +589,7 @@ export default function AgentEditorPage({
         (tool) => tool.in_code_tool_id === OPEN_URL_TOOL_ID
       ) ??
         false),
-    code_interpreter:
-      !!codeInterpreterTool &&
-      (existingAgent?.tools?.some(
-        (tool) => tool.in_code_tool_id === PYTHON_TOOL_ID
-      ) ??
-        false),
-    coding_agent:
-      !!codingAgentTool &&
-      (existingAgent?.tools?.some(
-        (tool) => tool.in_code_tool_id === CODING_AGENT_TOOL_ID
-      ) ??
-        false),
-    plugins: (existingAgent?.plugins ?? []).map(draftFromLink),
+    integrations: (existingAgent?.integrations ?? []).map(draftFromLink),
 
     // Sharing
     shared_user_ids: existingAgent?.users?.map((user) => user.id) ?? [],
@@ -703,12 +681,6 @@ export default function AgentEditorPage({
       if (values.open_url && openURLTool) {
         toolIds.push(openURLTool.id);
       }
-      if (values.code_interpreter && codeInterpreterTool) {
-        toolIds.push(codeInterpreterTool.id);
-      }
-      if (values.coding_agent && codingAgentTool) {
-        toolIds.push(codingAgentTool.id);
-      }
 
       // Build submission data
       const submissionData: AgentUpsertParameters = {
@@ -727,7 +699,7 @@ export default function AgentEditorPage({
           values.default_model_configuration_id ?? null,
         starter_messages: finalAgentStarterMessages,
         tool_ids: toolIds,
-        plugins: values.plugins.map(toPluginInput),
+        integrations: values.integrations.map(toIntegrationInput),
         // uploaded_image: null, // Already uploaded separately
         remove_image: values.remove_image ?? false,
         uploaded_image_id: values.uploaded_image_id,
@@ -874,6 +846,7 @@ export default function AgentEditorPage({
     setPresentingDocument({
       document_id: `project_file__${file.file_id}`,
       semantic_identifier: file.name,
+      file_id: file.file_id,
     });
   }
 
@@ -1061,6 +1034,7 @@ export default function AgentEditorPage({
                       setPresentingDocument({
                         document_id: `project_file__${file.file_id}`,
                         semantic_identifier: file.name,
+                        file_id: file.file_id,
                       });
                     }}
                   />
@@ -1381,112 +1355,56 @@ export default function AgentEditorPage({
                         description={t("editor.actions.description")}
                       >
                         <Section gap={2} alignItems="stretch">
-                          <Disabled
-                            disabled={!isImageGenerationAvailable}
-                            tooltip={imageGenerationDisabledTooltip}
-                          >
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="image_generation"
-                                title={t(
-                                  "editor.actions.imageGeneration.title"
-                                )}
-                                description={t(
-                                  "editor.actions.imageGeneration.description"
-                                )}
-                                disabled={!isImageGenerationAvailable}
-                              >
-                                <InputSwitchField
-                                  name="image_generation"
-                                  disabled={!isImageGenerationAvailable}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
+                          <Card border="solid" rounding={4}>
+                            <InputHorizontal
+                              withLabel="image_generation"
+                              title={t("editor.actions.imageGeneration.title")}
+                              description={t(
+                                "editor.actions.imageGeneration.description"
+                              )}
+                              disabled={!isImageGenerationAvailable}
+                              disabledTooltip={imageGenerationDisabledTooltip}
+                            >
+                              <InputSwitchField name="image_generation" />
+                            </InputHorizontal>
+                          </Card>
 
-                          <Disabled disabled={!webSearchTool}>
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="web_search"
-                                title={t("editor.actions.webSearch.title")}
-                                description={t(
-                                  "editor.actions.webSearch.description"
-                                )}
-                                disabled={!webSearchTool}
-                              >
-                                <InputSwitchField
-                                  name="web_search"
-                                  disabled={!webSearchTool}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
+                          <Card border="solid" rounding={4}>
+                            <InputHorizontal
+                              withLabel="web_search"
+                              title={t("editor.actions.webSearch.title")}
+                              description={t(
+                                "editor.actions.webSearch.description"
+                              )}
+                              disabled={!webSearchTool}
+                            >
+                              <InputSwitchField name="web_search" />
+                            </InputHorizontal>
+                          </Card>
 
-                          <Disabled disabled={!openURLTool}>
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="open_url"
-                                title={t("editor.actions.openUrl.title")}
-                                description={t(
-                                  "editor.actions.openUrl.description"
-                                )}
-                                disabled={!openURLTool}
-                              >
-                                <InputSwitchField
-                                  name="open_url"
-                                  disabled={!openURLTool}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
-
-                          <Disabled disabled={!codeInterpreterTool}>
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="code_interpreter"
-                                title={t(
-                                  "editor.actions.codeInterpreter.title"
-                                )}
-                                description={t(
-                                  "editor.actions.codeInterpreter.description"
-                                )}
-                                disabled={!codeInterpreterTool}
-                              >
-                                <InputSwitchField
-                                  name="code_interpreter"
-                                  disabled={!codeInterpreterTool}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
-
-                          <Disabled disabled={!codingAgentTool}>
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="coding_agent"
-                                title={t("editor.actions.codingAgent.title")}
-                                description={t(
-                                  "editor.actions.codingAgent.description"
-                                )}
-                                disabled={!codingAgentTool}
-                              >
-                                <InputSwitchField
-                                  name="coding_agent"
-                                  disabled={!codingAgentTool}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
+                          <Card border="solid" rounding={4}>
+                            <InputHorizontal
+                              withLabel="open_url"
+                              title={t("editor.actions.openUrl.title")}
+                              description={t(
+                                "editor.actions.openUrl.description"
+                              )}
+                              disabled={!openURLTool}
+                            >
+                              <InputSwitchField name="open_url" />
+                            </InputHorizontal>
+                          </Card>
 
                           <Divider
                             paddingPerpendicular={1}
                             paddingParallel={0}
                           />
-                          <AgentPluginsSection
-                            value={values.plugins}
-                            onChange={(plugins) =>
-                              setFieldValue("plugins", plugins)
+                          <AgentIntegrationsSection
+                            value={values.integrations}
+                            onChange={(integrations) =>
+                              setFieldValue("integrations", integrations)
                             }
+                            sharingStatus={sharingStatus}
                           />
                         </Section>
                       </Collapsible>

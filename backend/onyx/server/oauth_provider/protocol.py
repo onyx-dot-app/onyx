@@ -26,7 +26,7 @@ from starlette.types import Message
 
 from onyx.auth.constants import (
     NO_STORE_HEADERS,
-    OAUTH_PROVIDER_SCOPE,
+    OAUTH_PROVIDER_SCOPES,
 )
 from onyx.auth.oauth_provider import (
     OAuthProviderTokenKind,
@@ -47,6 +47,7 @@ from onyx.server.oauth_provider.provider import (
     OAuthClientMetadataUnavailable,
     OnyxOAuthProvider,
 )
+from onyx.utils.audit import AuditAction, AuditOutcome, emit_audit_event
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
@@ -160,7 +161,7 @@ async def metadata(request: Request) -> Response:
             "token_endpoint": f"{issuer}/token",
             "registration_endpoint": f"{issuer}/register",
             "revocation_endpoint": f"{issuer}/revoke",
-            "scopes_supported": [OAUTH_PROVIDER_SCOPE],
+            "scopes_supported": list(OAUTH_PROVIDER_SCOPES),
             "response_types_supported": ["code"],
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "token_endpoint_auth_methods_supported": ["none"],
@@ -192,7 +193,7 @@ async def register(request: Request) -> Response:
         if "token_endpoint_auth_method" not in payload:
             payload["token_endpoint_auth_method"] = "none"
         if "scope" not in payload:
-            payload["scope"] = OAUTH_PROVIDER_SCOPE
+            payload["scope"] = " ".join(OAUTH_PROVIDER_SCOPES)
         client_metadata = OAuthClientMetadata.model_validate(payload)
         client = OAuthClientInformationFull(
             **client_metadata.model_dump(),
@@ -208,6 +209,17 @@ async def register(request: Request) -> Response:
         return _oauth_error("invalid_client_metadata", "Invalid client metadata")
     except _UNAVAILABLE_ERRORS:
         return _service_unavailable()
+    # Registration is anonymous, so the event has no actor.
+    emit_audit_event(
+        AuditAction.OAUTH_CLIENT_REGISTER,
+        AuditOutcome.SUCCESS,
+        resource_type="oauth_client",
+        resource_id=client.client_id,
+        extra={
+            "client_name": client.client_name,
+            "redirect_uris": [str(uri) for uri in client.redirect_uris or []],
+        },
+    )
     return JSONResponse(
         client.model_dump(mode="json", exclude_none=True),
         status_code=HTTPStatus.CREATED,

@@ -19,10 +19,12 @@ from onyx.agents.models import (
     PreparedStep,
     ReleaseFailed,
     RunFailureKind,
+    RunHooks,
     RunState,
     RunStatus,
     ToolCallContext,
     ToolResultAmendment,
+    ToolResultContext,
 )
 from onyx.agents.runtime import Agent, Run
 from onyx.agents.tools import (
@@ -34,7 +36,7 @@ from onyx.agents.tools import (
     PendingToolInput,
     ToolInvocation,
 )
-from onyx.llm.cancellation import AgentCancelled, CancellationSignal
+from onyx.llm.cancellation import AgentCancelled, CancellationSignal, check_cancelled
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_response import (
     ChatCompletionDeltaToolCall,
@@ -109,7 +111,7 @@ def _agent(
                 execute=execute,
             )
         ],
-        on_finish=hook,
+        feature=RunHooks(on_finish=hook),
     )
 
 
@@ -374,12 +376,14 @@ def test_an_amendment_reaches_its_call_when_the_provider_repeats_call_ids(
                 execute=lambda _invocation: ToolResult(content=next(step)),
             )
         ],
-        on_finish=close_first,
-        prepare_step=(
-            lambda _input: PreparedStep(assemble_messages=_without_tool_steps)
-        )
-        if compacted
-        else None,
+        feature=RunHooks(
+            on_finish=close_first,
+            prepare_step=(
+                lambda _input: PreparedStep(assemble_messages=_without_tool_steps)
+            )
+            if compacted
+            else None,
+        ),
     )
     run, _events, saved = _run(agent)
     assert run.status == RunStatus.COMPLETE
@@ -458,8 +462,7 @@ def test_suspend_hook_amends_results_before_the_run_suspends() -> None:
             )
             for name in ("cell", "approve")
         ],
-        before_tool_call=gate,
-        on_suspend=hook,
+        feature=RunHooks(before_tool_call=gate, on_suspend=hook),
     )
     coordinator = AgentCoordinator()
     run = agent.start(max_steps=2, coordinator=coordinator, on_event=events.append)
@@ -508,11 +511,13 @@ def test_suspend_hook_stopped_by_cancellation_finishes_the_run() -> None:
                 execute=lambda _invocation: ToolResult(content="running"),
             )
         ],
-        before_tool_call=lambda _context: PendingToolInput(
-            request_id="permission", prompt="Proceed?", mode=InputMode.EXECUTE
+        feature=RunHooks(
+            before_tool_call=lambda _context: PendingToolInput(
+                request_id="permission", prompt="Proceed?", mode=InputMode.EXECUTE
+            ),
+            on_suspend=stop,
+            on_finish=finish,
         ),
-        on_suspend=stop,
-        on_finish=finish,
     )
     coordinator = AgentCoordinator()
     run = agent.start(
@@ -608,11 +613,13 @@ def test_a_suspend_hook_failure_fails_the_run_unless_the_user_stopped_it(
                 execute=lambda _invocation: ToolResult(content="running"),
             )
         ],
-        before_tool_call=lambda _context: PendingToolInput(
-            request_id="permission", prompt="Proceed?", mode=InputMode.EXECUTE
+        feature=RunHooks(
+            before_tool_call=lambda _context: PendingToolInput(
+                request_id="permission", prompt="Proceed?", mode=InputMode.EXECUTE
+            ),
+            on_suspend=suspend,
+            on_finish=finish,
         ),
-        on_suspend=suspend,
-        on_finish=finish,
     )
     coordinator = AgentCoordinator()
     run = agent.start(
@@ -721,8 +728,8 @@ def test_a_failing_on_drained_hook_still_leaves_the_run_idle_and_reusable(
                 execute=lambda _invocation: ToolResult(content="approved"),
             )
         ],
-        before_tool_call=gate,
         on_drained=on_drained,
+        feature=RunHooks(before_tool_call=gate),
     )
     for _ in range(2):
         run = agent.start(max_steps=2)
@@ -875,3 +882,108 @@ def test_the_on_drained_hook_of_a_suspension_waits_for_a_parked_child() -> None:
         assert drained == [True]
     finally:
         assert coordinator.close(3)
+
+
+def test_amended_and_recorded_results_go_through_prepare_tool_result() -> None:
+    prepared: list[tuple[str, bool, int]] = []
+
+    def prepare(context: ToolResultContext) -> ToolResult:
+        prepared.append(
+            (context.result.text, context.amended, len(context.step_results))
+        )
+        return context.result.model_copy(
+            update={"content": f"prepared {context.result.text}"}
+        )
+
+    agent = Agent(
+        FakeModelClient(_call_then(_answer)),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(name="cell", description="", parameters={}),
+                execute=lambda _invocation: ToolResult(content="running"),
+            )
+        ],
+        feature=RunHooks(on_finish=FinishHook(), prepare_tool_result=prepare),
+    )
+    run, events, saved = _run(agent)
+
+    # Amendments do not count toward a step budget.
+    assert prepared == [("running", False, 0), ("closed", True, 0)]
+    amended = [event for event in events if isinstance(event, ToolResultAmendedEvent)]
+    assert [event.result.text for event in amended] == ["prepared closed"]
+    for state in (saved[0], run.snapshot()):
+        result = state.steps[0].tools[CALL_ID].result
+        assert result is not None and result.text == "prepared closed"
+
+
+@pytest.mark.parametrize("error", [AgentCancelled, RuntimeError])
+def test_an_amendment_whose_preparation_fails_applies_as_the_hook_made_it(
+    error: type[BaseException],
+) -> None:
+    def prepare(context: ToolResultContext) -> ToolResult:
+        if context.amended:
+            raise error()
+        return context.result
+
+    agent = Agent(
+        FakeModelClient(_call_then(_answer)),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(name="cell", description="", parameters={}),
+                execute=lambda _invocation: ToolResult(content="running"),
+            )
+        ],
+        feature=RunHooks(on_finish=FinishHook(), prepare_tool_result=prepare),
+    )
+    run, events, saved = _run(agent)
+
+    assert run.status == RunStatus.COMPLETE
+    amended = [event for event in events if isinstance(event, ToolResultAmendedEvent)]
+    assert [event.result.text for event in amended] == ["closed"]
+    for state in (saved[-1], run.snapshot()):
+        result = state.steps[0].tools[CALL_ID].result
+        assert result is not None and result.text == "closed"
+
+
+def test_a_stopped_run_applies_its_amendments_without_preparing_them() -> None:
+    # A preparation that does slow work (a spill) checks the run's signal, so
+    # a Stop reaches it after the run's loop ended.
+    cancellation = CancellationSignal()
+
+    def prepare(context: ToolResultContext) -> ToolResult:
+        if context.amended:
+            check_cancelled()
+        return context.result.model_copy(
+            update={"content": f"prepared {context.result.text}"}
+        )
+
+    def reply(
+        request: GenerationRequest, signal: CancellationSignal
+    ) -> AssistantMessage:
+        if request.messages and isinstance(request.messages[-1], ToolResultMessage):
+            cancellation.cancel()
+            signal.check()
+        return AssistantMessage(
+            content=[ToolCall(id=CALL_ID, name="cell", arguments={})]
+        )
+
+    agent = Agent(
+        FakeModelClient(reply),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(name="cell", description="", parameters={}),
+                execute=lambda _invocation: ToolResult(content="running"),
+            )
+        ],
+        feature=RunHooks(on_finish=FinishHook(), prepare_tool_result=prepare),
+    )
+    run, events, saved = _run(agent, cancellation=cancellation)
+
+    assert run.status == RunStatus.CANCELLED
+    amended = [event for event in events if isinstance(event, ToolResultAmendedEvent)]
+    assert [event.result.text for event in amended] == ["closed"]
+    result = saved[-1].steps[0].tools[CALL_ID].result
+    assert result is not None and result.text == "closed"

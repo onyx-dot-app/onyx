@@ -7,6 +7,7 @@ import { contextualMenuWidthToCss, spacingToRem } from "@opal/shared";
 import { Divider, ShadowDiv } from "@opal/components";
 import type { ContextualMenuWidth, Spacing, WithoutStyles } from "@opal/types";
 import { Section } from "@opal/layouts";
+import { ModalPortalContext } from "@opal/components/modal/context";
 
 /**
  * Popover Root Component
@@ -108,8 +109,6 @@ interface PopoverContentProps extends WithoutStyles<
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
 > {
   width?: PopoverWidth;
-  /** Portal container. Set to a DOM element to render inside it (e.g. inside a modal). */
-  container?: HTMLElement | null;
   /** Inner padding, as a {@link Spacing} step (`N / 4` rem). @default 1 */
   padding?: Spacing;
   /** Gap between children, as a {@link Spacing} step (`N / 4` rem). @default 0 */
@@ -118,7 +117,6 @@ interface PopoverContentProps extends WithoutStyles<
 }
 function PopoverContent({
   width = "fit",
-  container,
   align = "center",
   sideOffset = 4,
   // Defaulted here rather than written before the spread: a spread copies a
@@ -131,32 +129,37 @@ function PopoverContent({
   ...props
 }: PopoverContentProps) {
   return (
-    <PopoverPrimitive.Portal container={container}>
-      <PopoverPrimitive.Content
-        ref={ref}
-        align={align}
-        sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
-        className={cn(
-          "bg-background-neutral-00 z-popover rounded-12 border shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-          "flex flex-col",
-          "max-h-(--radix-popover-content-available-height)",
-          "max-w-(--radix-popover-content-available-width)",
-          "overflow-hidden",
-          width === "fit" && "w-fit",
-          width === "trigger" && "w-(--radix-popover-trigger-width)"
-        )}
-        style={{
-          padding: spacingToRem(padding),
-          gap: spacingToRem(gap),
-          width:
-            typeof width === "number"
-              ? contextualMenuWidthToCss(width)
-              : undefined,
-        }}
-        {...props}
-      />
-    </PopoverPrimitive.Portal>
+    // The popover portals to the body, above the modal, and runs its own
+    // focus scope. Popups inside it portal to the body too, so they paint
+    // above it.
+    <ModalPortalContext.Provider value={null}>
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content
+          ref={ref}
+          align={align}
+          sideOffset={sideOffset}
+          collisionPadding={collisionPadding}
+          className={cn(
+            "bg-background-neutral-00 z-popover rounded-12 border shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+            "flex flex-col",
+            "max-h-(--radix-popover-content-available-height)",
+            "max-w-(--radix-popover-content-available-width)",
+            "overflow-hidden",
+            width === "fit" && "w-fit",
+            width === "trigger" && "w-(--radix-popover-trigger-width)"
+          )}
+          style={{
+            padding: spacingToRem(padding),
+            gap: spacingToRem(gap),
+            width:
+              typeof width === "number"
+                ? contextualMenuWidthToCss(width)
+                : undefined,
+          }}
+          {...props}
+        />
+      </PopoverPrimitive.Portal>
+    </ModalPortalContext.Provider>
   );
 }
 

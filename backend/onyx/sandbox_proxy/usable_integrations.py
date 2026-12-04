@@ -4,27 +4,29 @@ enabled integration of a tenant, cached for a short time."""
 import threading
 import time
 from collections.abc import Callable, Hashable
-from typing import Any
 from uuid import UUID
 
 from cachetools import TTLCache
 from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.enums import IntegrationKind
+from onyx.db.enums import ApiAppType, IntegrationKind
 from onyx.db.integration import (
+    list_enabled_api_apps,
     list_enabled_external_apps,
     list_enabled_mcp_server_urls,
-    list_enabled_openapi_schemas,
 )
-from onyx.db.models import ExternalApp
+from onyx.db.models import ApiApp, ExternalApp
 from onyx.integrations.craft import load_usable_integration_ids
 from onyx.integrations.models import UsableIntegrationIds
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
     IntegrationMatchTarget,
     parse_target,
 )
-from onyx.tools.tool_implementations.custom.openapi_parsing import openapi_to_url
+from onyx.tools.tool_implementations.api_app.openapi_parsing import (
+    openapi_to_url,
+    parse_openapi_document,
+)
 
 CACHE_TTL_S = 30.0
 
@@ -84,24 +86,19 @@ def load_match_targets(
 ) -> tuple[IntegrationMatchTarget, ...]:
     """One query for each kind table, for each enabled integration or for only
     ``only_integration_id``. An integration with an unusable URL matches
-    nothing; one with settings that do not parse gets a ``load_error``."""
+    nothing; one with settings or a URL that do not parse gets a
+    ``load_error``."""
     targets: list[IntegrationMatchTarget] = []
     for integration_id, server_url in list_enabled_mcp_server_urls(
         db_session, only_integration_id
     ):
-        endpoint = parse_target(integration_id, server_url)
-        if endpoint is not None:
-            targets.append(
-                IntegrationMatchTarget(
-                    integration_id=integration_id,
-                    kind=IntegrationKind.MCP,
-                    endpoint=endpoint,
-                )
-            )
-    for integration_id, schema in list_enabled_openapi_schemas(
+        target = mcp_match_target(integration_id, server_url)
+        if target is not None:
+            targets.append(target)
+    for integration_id, api_app in list_enabled_api_apps(
         db_session, only_integration_id
     ):
-        target = openapi_match_target(integration_id, schema)
+        target = api_app_match_target(integration_id, api_app)
         if target is not None:
             targets.append(target)
     targets.extend(
@@ -111,6 +108,32 @@ def load_match_targets(
         )
     )
     return tuple(targets)
+
+
+def mcp_match_target(
+    integration_id: int,
+    server_url: str,
+    kind: IntegrationKind = IntegrationKind.MCP,
+) -> IntegrationMatchTarget | None:
+    """An MCP server, or the endpoint of a GraphQL app."""
+    try:
+        endpoint = parse_target(integration_id, server_url)
+    except ValueError as e:
+        return _broken_target(integration_id, kind, _bad_url(e))
+    if endpoint is None:
+        return None
+    return IntegrationMatchTarget(
+        integration_id=integration_id, kind=kind, endpoint=endpoint
+    )
+
+
+def api_app_match_target(
+    integration_id: int, app: ApiApp
+) -> IntegrationMatchTarget | None:
+    if app.api_type is ApiAppType.REST:
+        return openapi_match_target(integration_id, app.openapi_document)
+    target = mcp_match_target(integration_id, app.base_url, IntegrationKind.API)
+    return target.model_copy(update={"graphql": True}) if target else None
 
 
 def app_match_target(integration_id: int, app: ExternalApp) -> IntegrationMatchTarget:
@@ -127,17 +150,20 @@ def app_match_target(integration_id: int, app: ExternalApp) -> IntegrationMatchT
 
 
 def openapi_match_target(
-    integration_id: int, schema: dict[str, Any] | None
+    integration_id: int, document: str | None
 ) -> IntegrationMatchTarget | None:
-    if schema is None:
+    if document is None:
         return _broken_api_target(
             integration_id, f"Integration {integration_id} has no API settings."
         )
     try:
-        base_url = openapi_to_url(schema)
+        base_url = openapi_to_url(parse_openapi_document(document))
     except ValueError as e:
         return _broken_api_target(integration_id, str(e))
-    endpoint = parse_target(integration_id, base_url)
+    try:
+        endpoint = parse_target(integration_id, base_url)
+    except ValueError as e:
+        return _broken_api_target(integration_id, _bad_url(e))
     if endpoint is None:
         return None
     return IntegrationMatchTarget(
@@ -145,7 +171,17 @@ def openapi_match_target(
     )
 
 
+def _bad_url(error: ValueError) -> str:
+    return f"The integration URL is not valid: {error}"
+
+
 def _broken_api_target(integration_id: int, error: str) -> IntegrationMatchTarget:
+    return _broken_target(integration_id, IntegrationKind.API, error)
+
+
+def _broken_target(
+    integration_id: int, kind: IntegrationKind, error: str
+) -> IntegrationMatchTarget:
     return IntegrationMatchTarget(
-        integration_id=integration_id, kind=IntegrationKind.API, load_error=error
+        integration_id=integration_id, kind=kind, load_error=error
     )

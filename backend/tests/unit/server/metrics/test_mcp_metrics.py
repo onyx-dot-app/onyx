@@ -22,6 +22,7 @@ from onyx.server.metrics.mcp_common import MCPToolCallStatus
 from onyx.server.metrics.mcp_server import MCPAuthResult, MCPServerToolName
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from tests.unit.onyx.mcp_server.tool_result import tool_payload
 
 _MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
 
@@ -39,6 +40,7 @@ def _mcp_tool(credentials: CallCredentials = _NO_AUTH) -> MCPTool:
     return MCPTool(
         integration_id=1,
         integration_name="Customer MCP",
+        integration_description=None,
         server_url="https://mcp.example",
         transport=None,
         tool_name="lookup",
@@ -123,7 +125,7 @@ def test_client_records_reauthentication_required_as_auth_error() -> None:
         response = tool.run(_invocation(), ToolContext())
 
     assert isinstance(response, ToolResult)
-    assert "from the Plugins page" in response.text
+    assert "in Customize > Integrations" in response.text
     record.assert_called_once()
     assert record.call_args.kwargs["status"] == MCPToolCallStatus.AUTH_ERROR
     assert response.is_error
@@ -171,7 +173,7 @@ def test_server_empty_state_is_success() -> None:
         patch.object(search, "record_mcp_server_tool_outcome") as outcome,
         patch.object(search, "record_mcp_search_results") as results,
     ):
-        response = asyncio.run(search.search_indexed_documents("query"))
+        response = tool_payload(asyncio.run(search.search_indexed_documents("query")))
 
     assert response["results"] == []
     outcome.assert_called_once()

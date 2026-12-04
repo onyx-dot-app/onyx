@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from mcp.types import Tool as MCPLibTool
 from mitmproxy import http
@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationActionSource,
+    IntegrationAuthMethod,
+    IntegrationKind,
     MCPTransport,
 )
 from onyx.db.integration import (
@@ -19,11 +21,17 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.call_credentials import (
+    mark_credential_rejected,
     mcp_oauth_provider,
     mcp_oauth_server,
     resolve_call_credentials,
 )
-from onyx.integrations.connections import ConnectionProblem
+from onyx.integrations.connection_models import ConnectionSecret
+from onyx.integrations.connections import (
+    ConnectionProblem,
+    MissingHeaderValueError,
+    render_headers,
+)
 from onyx.integrations.kinds.base import IntegrationKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
@@ -44,7 +52,9 @@ from onyx.sandbox_proxy.resolvers.mcp_matching import (
 from onyx.server.features.mcp.client import (
     discover_mcp_tools,
     has_auth_rejection_response,
+    has_unauthorized_response,
 )
+from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.tools.interface import Tool
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.utils.logger import setup_logger
@@ -111,7 +121,17 @@ def fetch_mcp_actions(
             ),
         )
     except Exception as error:
-        if has_auth_rejection_response(error):
+        reauthentication = isinstance(error, MCPReauthenticationRequired)
+        rejected_token_fingerprint = (
+            error.rejected_token_fingerprint
+            if isinstance(error, MCPReauthenticationRequired)
+            else None
+        )
+        if rejected_token_fingerprint is not None or has_unauthorized_response(error):
+            mark_credential_rejected(
+                credentials, rejected_token_fingerprint=rejected_token_fingerprint
+            )
+        if reauthentication or has_auth_rejection_response(error):
             raise OnyxError(
                 OnyxErrorCode.CREDENTIAL_INVALID,
                 f"{integration.name} refused the credential. Reconnect it and try again.",
@@ -120,12 +140,59 @@ def fetch_mcp_actions(
     return mcp_action_specs(tools)
 
 
+def check_mcp_credential_fields(
+    integration: Integration,
+    fields: Mapping[str, str],
+    user_email: str | None,
+    db_session: Session,
+) -> None:
+    """Ask the MCP server of an API key integration for its tools with the
+    headers that ``fields`` give. Raises CREDENTIAL_INVALID when the server
+    refuses them. Other failures only log, so a save does not wait for a
+    server that is down."""
+    if (
+        integration.kind is not IntegrationKind.MCP
+        or integration.auth_method is not IntegrationAuthMethod.API_KEY
+    ):
+        return
+    server = get_mcp_server_for_integration(integration.id, db_session)
+    if server is None:
+        return
+    try:
+        headers = render_headers(
+            integration.header_template,
+            ConnectionSecret(fields=dict(fields)),
+            extra_values={"user_email": user_email} if user_email else None,
+        )
+    except MissingHeaderValueError:
+        # The save refuses the missing fields with its own message.
+        return
+    try:
+        discover_mcp_tools(
+            server.server_url,
+            headers,
+            transport=server.transport or MCPTransport.STREAMABLE_HTTP,
+        )
+    except Exception as error:
+        if has_auth_rejection_response(error):
+            raise OnyxError(
+                OnyxErrorCode.CREDENTIAL_INVALID,
+                f"{integration.name} refused the key. Check it and try again.",
+            ) from error
+        logger.warning(
+            "Could not check the key of integration %s: %s", integration.id, error
+        )
+
+
 def mcp_action_specs(tools: Sequence[MCPLibTool]) -> list[IntegrationActionSpec]:
     """One spec for each tool name; the first tool of a name wins."""
     specs: dict[str, IntegrationActionSpec] = {}
     for tool in tools:
         if tool.name and tool.name not in specs:
-            specs[tool.name] = mcp_tool_action_spec(tool)
+            try:
+                specs[tool.name] = mcp_tool_action_spec(tool)
+            except ValueError as e:
+                raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     return list(specs.values())
 
 
@@ -163,6 +230,10 @@ class McpServerKindHandler(IntegrationKindHandler):
         self, integration: Integration, db_session: Session
     ) -> McpServerConfig:
         server = self._server(integration, db_session)
+        return self.config_from_server(server)
+
+    @staticmethod
+    def config_from_server(server: MCPServer) -> McpServerConfig:
         return McpServerConfig(
             mcp_server_id=server.id,
             server_url=server.server_url,
@@ -178,7 +249,11 @@ class McpServerKindHandler(IntegrationKindHandler):
     ) -> list[Tool]:
         if not actions:
             return []
-        server = self._server(integration, db_session)
+        server = (
+            ctx.config
+            if isinstance(ctx.config, McpServerConfig)
+            else self.load_config(integration, db_session)
+        )
         oauth_server = mcp_oauth_server(
             integration, ctx.credentials, server.transport, db_session
         )
@@ -186,6 +261,7 @@ class McpServerKindHandler(IntegrationKindHandler):
             MCPTool(
                 integration_id=integration.id,
                 integration_name=integration.name,
+                integration_description=integration.description,
                 server_url=server.server_url,
                 transport=server.transport,
                 tool_name=action.key,
@@ -197,7 +273,6 @@ class McpServerKindHandler(IntegrationKindHandler):
                 oauth_server=oauth_server,
                 additional_headers=ctx.mcp_headers,
                 approval=ctx.approval_for(action.key),
-                plugin_ids=ctx.plugin_ids,
             )
             for action in actions
         ]

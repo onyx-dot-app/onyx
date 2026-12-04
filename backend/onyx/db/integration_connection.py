@@ -12,29 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import IntegrationConnectionStatus
-from onyx.db.models import (
-    IntegrationConnection,
-    IntegrationOAuthClient,
-    Plugin__Integration,
-)
-from onyx.db.plugin_access import visible_plugin_ids
-
-
-def user_can_see_integration(
-    db_session: Session, integration_id: int, user_id: UUID
-) -> bool:
-    """True when a plugin the user can see holds the integration."""
-    return (
-        db_session.scalar(
-            select(Plugin__Integration.integration_id)
-            .where(
-                Plugin__Integration.integration_id == integration_id,
-                Plugin__Integration.plugin_id.in_(visible_plugin_ids(user_id)),
-            )
-            .limit(1)
-        )
-        is not None
-    )
+from onyx.db.models import IntegrationConnection, IntegrationOAuthClient
 
 
 def get_connection(
@@ -103,14 +81,22 @@ def list_connections(
 
 
 def get_connection_by_id(
-    db_session: Session, connection_id: int, *, for_update: bool = False
+    db_session: Session,
+    connection_id: int,
+    *,
+    for_update: bool = False,
+    skip_locked: bool = False,
 ) -> IntegrationConnection | None:
+    """With ``skip_locked``, a row that another transaction holds reads as
+    None instead of waiting."""
     stmt = select(IntegrationConnection).where(
         IntegrationConnection.id == connection_id
     )
     if for_update:
         # The locked read replaces what the session holds for the row.
-        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        stmt = stmt.with_for_update(skip_locked=skip_locked).execution_options(
+            populate_existing=True
+        )
     return db_session.scalars(stmt).one_or_none()
 
 

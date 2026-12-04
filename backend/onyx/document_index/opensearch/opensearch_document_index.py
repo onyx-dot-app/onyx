@@ -1,6 +1,7 @@
 import contextvars
 import json
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -34,15 +35,21 @@ from onyx.document_index.chunk_content_enrichment import (
     generate_enriched_content_for_chunk_text,
 )
 from onyx.document_index.interfaces import (
+    ContentMatchCount,
+    ContentMatchDateField,
+    ContentMatchKey,
+    ContentMatchRequest,
     DocumentIndex,
     DocumentInsertionRecord,
     DocumentSectionRequest,
     IndexingMetadata,
+    KeywordTermCounts,
     MetadataUpdateRequest,
     SecondaryIndexDocumentMissingError,
     TenantState,
 )
 from onyx.document_index.opensearch.client import (
+    SEARCH_TIMEOUT_ERRORS,
     OpenSearchClient,
     OpenSearchDocumentMissingError,
     OpenSearchIndexClient,
@@ -51,7 +58,11 @@ from onyx.document_index.opensearch.client import (
     is_cluster_block_error,
 )
 from onyx.document_index.opensearch.cluster_settings import OPENSEARCH_CLUSTER_SETTINGS
-from onyx.document_index.opensearch.constants import OpenSearchSearchType
+from onyx.document_index.opensearch.constants import (
+    DEFAULT_MAX_CHUNK_SIZE,
+    DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW,
+    OpenSearchSearchType,
+)
 from onyx.document_index.opensearch.schema import (
     ACCESS_CONTROL_LIST_FIELD_NAME,
     CC_PAIR_IDS_FIELD_NAME,
@@ -71,12 +82,14 @@ from onyx.document_index.opensearch.schema import (
     get_opensearch_doc_chunk_id,
 )
 from onyx.document_index.opensearch.search import (
+    CONTENT_MATCH_DATE_FIELD_NAMES,
     DocumentQuery,
     get_min_max_normalization_pipeline_name_and_config,
     get_normalization_pipeline_name_and_config,
     get_zscore_normalization_pipeline_name_and_config,
 )
 from onyx.indexing.models import DocMetadataAwareIndexChunk
+from onyx.natural_language_processing.english_stopwords import strip_stopwords
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
 from onyx.utils.text_processing import remove_invalid_unicode_chars
@@ -97,6 +110,9 @@ _PORT_ORPHAN_DELETE_BATCH_SIZE = 1000
 # clauses, so a fetch stays well under indices.query.bool.max_clause_count
 # (1024 on Cloud).
 _MAX_CHUNK_KEYS_PER_FETCH = 100
+
+# Distinct document IDs per page of a content count.
+_CONTENT_COUNT_PAGE_SIZE = 1000
 
 # Chunk IDs logged per direction when the cc-pair access shadow comparison
 # finds a disagreement.
@@ -624,7 +640,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 # Most likely the deletion has not propagated through the index
                 # yet ("version_conflict_engine_exception ... document already
                 # exists"). Refresh the index and try one more time. We do not
-                # refresh after every delete because this may become expensive.
+                # refresh after each of these deletes because this may become
+                # expensive.
                 logger.warning(
                     "Failed to bulk index documents: %s. Refreshing index and trying again.",
                     e,
@@ -685,7 +702,9 @@ class OpenSearchDocumentIndex(DocumentIndex):
             document_id=document_id,
             tenant_state=self._tenant_state,
         )
-
+        # delete_by_query only matches refreshed chunks. Refresh first so that
+        # chunks written just before this delete do not survive it.
+        self._client.refresh_index()
         return self._client.delete_by_query(query_body)
 
     def delete_documents(self, document_ids: list[str]) -> int:
@@ -695,6 +714,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
             document_ids=document_ids,
             tenant_state=self._tenant_state,
         )
+        # As in delete: chunks written just before must not survive.
+        self._client.refresh_index()
         return self._client.delete_by_query(query_body)
 
     def get_documents_with_any_chunk(self, document_ids: list[str]) -> set[str]:
@@ -995,6 +1016,53 @@ class OpenSearchDocumentIndex(DocumentIndex):
             results.extend(inference_chunks)
         return results
 
+    def leading_chunks_retrieval(
+        self,
+        filters: IndexFilters,
+        max_chunk_index: int,
+    ) -> list[InferenceChunk]:
+        # Without it, the query would read the start of every document.
+        if not filters.attached_document_ids:
+            raise ValueError("Set attached_document_ids to choose the documents.")
+        # The other knowledge filters are joined to it with OR and would add
+        # documents outside the list.
+        if (
+            filters.hierarchy_node_ids
+            or filters.document_set
+            or filters.persona_id_filter is not None
+            or filters.project_id_filter is not None
+        ):
+            raise ValueError("Only attached_document_ids may choose the documents.")
+        # One query returns at most this many chunks.
+        if (
+            len(filters.attached_document_ids) * (max_chunk_index + 1)
+            > DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW
+        ):
+            raise ValueError("Too many chunks requested for one query.")
+        self._log_cc_pair_access_shadow_disagreement(filters)
+        query_body = DocumentQuery.get_from_document_id_query(
+            document_id=None,
+            tenant_state=self._tenant_state,
+            index_filters=filters,
+            include_hidden=False,
+            max_chunk_size=DEFAULT_MAX_CHUNK_SIZE,
+            min_chunk_index=0,
+            max_chunk_index=max_chunk_index,
+        )
+        search_hits: list[SearchHit[DocumentChunkWithoutVectors]] = self._client.search(
+            body=query_body,
+            search_pipeline_id=None,
+            search_type=OpenSearchSearchType.DOC_ID_RETRIEVAL,
+        )
+        return cleanup_content_for_chunks(
+            [
+                convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned(
+                    search_hit.document_chunk, None, {}
+                )
+                for search_hit in search_hits
+            ]
+        )
+
     def _log_cc_pair_access_shadow_disagreement(
         self, filters: IndexFilters, document_ids: list[str] | None = None
     ) -> None:
@@ -1255,6 +1323,74 @@ class OpenSearchDocumentIndex(DocumentIndex):
 
         return inference_chunks
 
+    def count_keyword_terms(self, query: str) -> KeywordTermCounts:
+        # The keyword text hybrid_retrieval matches. Title and content share
+        # one analyzer, so one field covers both.
+        terms = self._client.analyze(
+            " ".join(strip_stopwords(query)) or query, field=CONTENT_FIELD_NAME
+        )
+        return KeywordTermCounts(total=len(terms), distinct=len(set(terms)))
+
+    def match_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        date_field: ContentMatchDateField,
+        descending: bool,
+        after: ContentMatchKey | None,
+        limit: int,
+    ) -> list[ContentMatchKey]:
+        body = DocumentQuery.get_content_match_query(
+            request=request,
+            tenant_state=self._tenant_state,
+            date_field=date_field,
+            descending=descending,
+            after=after,
+            limit=limit,
+        )
+        return self._client.search_for_document_date_keys(
+            body=body,
+            date_field_name=CONTENT_MATCH_DATE_FIELD_NAMES[date_field],
+            search_type=OpenSearchSearchType.CONTENT_MATCH,
+        )
+
+    def count_phrase_terms(self, phrase: str) -> int:
+        # A content match analyzes the phrase as it is, with no stopword list
+        # of its own. Title and content share one analyzer.
+        return len(self._client.analyze(phrase, field=CONTENT_FIELD_NAME))
+
+    def count_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        max_count: int,
+        deadline: float | None = None,
+    ) -> ContentMatchCount:
+        count = 0
+        after_document_id: str | None = None
+        while True:
+            try:
+                page = self._client.search_for_document_id_page(
+                    body=DocumentQuery.get_content_count_query(
+                        request=request,
+                        tenant_state=self._tenant_state,
+                        after_document_id=after_document_id,
+                        page_size=_CONTENT_COUNT_PAGE_SIZE,
+                    ),
+                    search_type=OpenSearchSearchType.CONTENT_COUNT,
+                )
+            except SEARCH_TIMEOUT_ERRORS:
+                # Keep the pages already counted; with none, the call fails.
+                if after_document_id is None:
+                    raise
+                return ContentMatchCount(count=count, is_complete=False)
+            count += len(page.document_ids)
+            if len(page.document_ids) < _CONTENT_COUNT_PAGE_SIZE:
+                return ContentMatchCount(count=count, is_complete=True)
+            if count >= max_count or (
+                deadline is not None and time.monotonic() >= deadline
+            ):
+                return ContentMatchCount(count=count, is_complete=False)
+            after_document_id = page.after_document_id
+
     def semantic_retrieval(
         self,
         query_embedding: Embedding,
@@ -1461,6 +1597,13 @@ class OpenSearchIndexPair(DocumentIndex):
             chunk_requests, filters, batch_retrieval
         )
 
+    def leading_chunks_retrieval(
+        self,
+        filters: IndexFilters,
+        max_chunk_index: int,
+    ) -> list[InferenceChunk]:
+        return self._primary.leading_chunks_retrieval(filters, max_chunk_index)
+
     def hybrid_retrieval(
         self,
         query: str,
@@ -1489,6 +1632,32 @@ class OpenSearchIndexPair(DocumentIndex):
         return self._primary.keyword_retrieval(
             query, filters, num_to_retrieve, include_hidden=include_hidden
         )
+
+    def count_keyword_terms(self, query: str) -> KeywordTermCounts:
+        return self._primary.count_keyword_terms(query)
+
+    def match_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        date_field: ContentMatchDateField,
+        descending: bool,
+        after: ContentMatchKey | None,
+        limit: int,
+    ) -> list[ContentMatchKey]:
+        return self._primary.match_documents_by_content(
+            request, date_field, descending, after, limit
+        )
+
+    def count_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        max_count: int,
+        deadline: float | None = None,
+    ) -> ContentMatchCount:
+        return self._primary.count_documents_by_content(request, max_count, deadline)
+
+    def count_phrase_terms(self, phrase: str) -> int:
+        return self._primary.count_phrase_terms(phrase)
 
     def semantic_retrieval(
         self,

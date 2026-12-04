@@ -65,6 +65,7 @@ from onyx.connectors.models import (
 from onyx.db.enums import HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
@@ -323,9 +324,12 @@ def _perform_jql_search_v2(
 
 def _fails_the_whole_run(error: Exception) -> bool:
     """True for errors that every issue would hit: bad credentials, missing
-    permissions, or a rate limit the client could not wait out. The Cloud bulk
-    fetch raises these as a raw ``JiraApiError``."""
-    if isinstance(error, (CredentialExpiredError, InsufficientPermissionsError)):
+    permissions, a destination the security settings refuse, or a rate limit
+    the client could not wait out. The Cloud bulk fetch raises these as a raw
+    ``JiraApiError``."""
+    if isinstance(
+        error, (CredentialExpiredError, InsufficientPermissionsError, SSRFException)
+    ):
         return True
     return (
         isinstance(error, JiraApiError)
@@ -515,28 +519,21 @@ class JiraConnector(
             raise ConnectorMissingCredentialError("Jira")
         return self._source_operations
 
-    def _get_project_permissions(
-        self, project_key: str, add_prefix: bool = False
-    ) -> Any:
+    def _get_project_permissions(self, project_key: str) -> Any:
         """Get project permissions with caching.
 
         Args:
             project_key: The Jira project key
-            add_prefix: When True, prefix group IDs with source type (for indexing path).
-                       When False (default), leave unprefixed (for permission sync path).
 
         Returns:
             The external access permissions for the project
         """
-        # Use different cache keys for prefixed vs unprefixed to avoid mixing
-        cache_key = f"{project_key}:{'prefixed' if add_prefix else 'unprefixed'}"
-        if cache_key not in self._project_permissions_cache:
-            self._project_permissions_cache[cache_key] = get_project_permissions(
+        if project_key not in self._project_permissions_cache:
+            self._project_permissions_cache[project_key] = get_project_permissions(
                 source_operations=self.source_operations,
                 jira_project=project_key,
-                add_prefix=add_prefix,
             )
-        return self._project_permissions_cache[cache_key]
+        return self._project_permissions_cache[project_key]
 
     def _is_epic(self, issue: JiraIssue) -> bool:
         """Check if issue is an Epic. A parent reference has the same shape
@@ -815,7 +812,6 @@ class JiraConnector(
             if include_permissions:
                 document.external_access = self._get_project_permissions(
                     project_key,  # ty: ignore[invalid-argument-type]
-                    add_prefix=True,  # Indexing path - prefix here
                 )
             yield document
 
@@ -1079,9 +1075,8 @@ class JiraConnector(
                 slim_doc_batch.append(
                     SlimDocument(
                         id=doc_id,
-                        # Permission sync path - don't prefix, upsert_document_external_perms handles it
                         external_access=(
-                            self._get_project_permissions(project_key, add_prefix=False)
+                            self._get_project_permissions(project_key)
                             if include_permissions
                             else None
                         ),
@@ -1146,10 +1141,8 @@ class JiraConnector(
                 self._handle_jira_connector_settings_error(e)
 
     def _handle_jira_connector_settings_error(self, e: Exception) -> None:
-        """Helper method to handle Jira API errors consistently.
-
-        Extracts error messages from the Jira API response for all status codes when possible,
-        providing more user-friendly error messages.
+        """Maps a validation error onto the validation-exception family. The
+        message names the HTTP status; the response body goes to the log only.
 
         Args:
             e: The exception raised by the Jira API
@@ -1157,10 +1150,14 @@ class JiraConnector(
         Raises:
             CredentialExpiredError: If the status code is 401
             InsufficientPermissionsError: If the status code is 403
-            ConnectorValidationError: For other HTTP errors with extracted error messages
+            ConnectorValidationError: For other HTTP errors
         """
         status_code = e.status_code if isinstance(e, JiraApiError) else None
-        logger.error("Jira API error during validation: %s", e)
+        logger.error(
+            "Jira API error during validation: %s body=%s",
+            e,
+            e.body[:1000] if isinstance(e, JiraApiError) and e.body else None,
+        )
 
         # Handle specific status codes with appropriate exceptions
         if status_code == 401:
@@ -1176,15 +1173,13 @@ class JiraConnector(
                 "Validation failed due to Jira rate-limits being exceeded. Please try again later."
             )
 
-        # Try to extract original error message from the response
-        error_message = e.body if isinstance(e, JiraApiError) else None
-        if error_message is None:
+        if not isinstance(e, JiraApiError) or e.body is None:
             raise UnexpectedValidationError(
                 f"Unexpected Jira error during validation: {e}"
             )
 
         raise ConnectorValidationError(
-            f"Validation failed due to Jira error: {error_message}"
+            f"Validation failed due to a Jira error (HTTP {status_code})."
         )
 
     @override

@@ -1,7 +1,9 @@
 """add question request
 
 Create question_request for the questions that a chat response's agent asks
-the user, with their answers.
+the user, with their answers. The foreign keys to chat_session and
+chat_message wait for their open transactions, and chat writes queue behind
+that wait, so the change runs with a bounded lock wait.
 
 Revision ID: 2bb0e564ae2d
 Revises: ff11c4042c42
@@ -9,59 +11,17 @@ Create Date: 2026-11-17 10:55:07.301651
 
 """
 
-import logging
-import time
-from collections.abc import Callable
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.exc import DBAPIError
 
-logger = logging.getLogger("alembic.runtime.migration")
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "2bb0e564ae2d"
 down_revision = "ff11c4042c42"
 branch_labels = None
 depends_on = None
-
-# Alembic runs all pending revisions of a schema in one transaction, so while
-# this retries, the locks of earlier revisions stay held. Keep the budget short.
-_LOCK_TIMEOUT = "5s"
-_LOCK_ATTEMPTS = 6
-_RETRY_DELAY_S = 2
-# SQLSTATE lock_not_available: the error a lock_timeout raises.
-_LOCK_NOT_AVAILABLE = "55P03"
-
-
-def _with_bounded_lock_wait(change: Callable[[], None]) -> None:
-    """Run a change with a bounded lock wait. The foreign keys to
-    chat_session and chat_message wait for their open transactions, and chat
-    writes queue behind that wait; each attempt runs in a savepoint, so a
-    lock timeout retries instead of failing the migration."""
-    bind = op.get_bind()
-    for attempt in range(1, _LOCK_ATTEMPTS + 1):
-        try:
-            with bind.begin_nested():
-                bind.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
-                change()
-            break
-        except DBAPIError as e:
-            # psycopg2 and SQLAlchemy's asyncpg adapter both set `pgcode` on
-            # the driver error, but the DBAPI error type does not declare it.
-            pgcode = getattr(e.orig, "pgcode", None)  # ods: ignore[getattr]
-            if attempt == _LOCK_ATTEMPTS or pgcode != _LOCK_NOT_AVAILABLE:
-                raise
-            logger.warning(
-                "A question_request change timed out waiting for a lock "
-                "(attempt %s/%s). Retrying in %ss.",
-                attempt,
-                _LOCK_ATTEMPTS,
-                _RETRY_DELAY_S,
-            )
-            time.sleep(_RETRY_DELAY_S)
-    bind.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def _create_question_request() -> None:
@@ -108,8 +68,14 @@ def _create_question_request() -> None:
 
 
 def upgrade() -> None:
-    _with_bounded_lock_wait(_create_question_request)
+    with_bounded_lock_wait(
+        op.get_bind(), _create_question_request, "Creating question_request"
+    )
 
 
 def downgrade() -> None:
-    _with_bounded_lock_wait(lambda: op.drop_table("question_request"))
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.drop_table("question_request"),
+        "Dropping question_request",
+    )

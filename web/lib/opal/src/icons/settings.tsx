@@ -10,7 +10,7 @@ const SvgSettings = ({ size, ...props }: IconProps) => (
     stroke="currentColor"
     {...props}
   >
-    <g clipPath="url(#clip0_16_2873)">
+    <g>
       <path
         d="M8.00001 9.99999C9.10457 9.99999 10 9.10456 10 7.99999C10 6.89542 9.10457 5.99999 8.00001 5.99999C6.89544 5.99999 6.00001 6.89542 6.00001 7.99999C6.00001 9.10456 6.89544 9.99999 8.00001 9.99999Z"
         strokeWidth={1.5}
@@ -24,11 +24,6 @@ const SvgSettings = ({ size, ...props }: IconProps) => (
         strokeLinejoin="round"
       />
     </g>
-    <defs>
-      <clipPath id="clip0_16_2873">
-        <rect width={16} height={16} fill="white" />
-      </clipPath>
-    </defs>
   </svg>
 );
 export default SvgSettings;

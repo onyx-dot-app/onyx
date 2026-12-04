@@ -1,0 +1,411 @@
+import {
+  render,
+  screen,
+  waitForHighlightedCode,
+} from "@tests/setup/test-utils";
+import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import {
+  CustomToolErrorInfo,
+  CustomToolPacket,
+  CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+  PacketType,
+} from "@/app/app/services/streamingModels";
+import { SvgGitHub } from "@opal/logos";
+import { STEP_ICONS } from "@/lib/timeline/icons";
+import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
+import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
+
+const mockIntegration: {
+  current: { preset_id: string | null; name: string } | null;
+} = {
+  current: null,
+};
+
+jest.mock("@/lib/integrations/hooks", () => ({
+  useToolIntegration: () => ({
+    integrationId: mockIntegration.current ? 4 : null,
+    integration: mockIntegration.current,
+  }),
+}));
+
+const placement = { turn_index: 0, tab_index: 0 };
+
+function packets(
+  error: CustomToolErrorInfo | null,
+  toolName = "get_meta_data",
+  displayName = "get_meta_data",
+  responseType = "text"
+): CustomToolPacket[] {
+  return [
+    {
+      placement,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: toolName,
+        display_name: displayName,
+      },
+    },
+    {
+      placement,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: toolName,
+        response_type: responseType,
+        error,
+      },
+    },
+    { placement, obj: { type: PacketType.SECTION_END } },
+  ] as CustomToolPacket[];
+}
+
+function withData(
+  responseType: string,
+  data: Record<string, unknown>,
+  toolName = "mcp__4__reports__get_meta_data"
+): CustomToolPacket[] {
+  return packets(null, toolName, "get_meta_data", responseType).map((packet) =>
+    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+      ? ({ ...packet, obj: { ...packet.obj, data } } as CustomToolPacket)
+      : packet
+  );
+}
+
+function renderStatus(
+  error: CustomToolErrorInfo | null,
+  toolName?: string,
+  displayName?: string,
+  responseType?: string
+) {
+  renderPackets(packets(error, toolName, displayName, responseType));
+}
+
+function renderPackets(toolPackets: CustomToolPacket[]) {
+  render(
+    <CustomToolRenderer
+      packets={toolPackets}
+      nestedCalls={[]}
+      state={{}}
+      onComplete={jest.fn()}
+      renderType={RenderType.FULL}
+      animate={false}
+      stopPacketSeen
+    >
+      {(results) => (
+        <div>
+          {results.map((result, index) => (
+            <div
+              key={index}
+              data-surface={result.surfaceBackground}
+              data-collapsible={String(result.supportsCollapsible)}
+            >
+              {/* The header a done step shows. */}
+              {toPlainString(result.doneStatus ?? result.status ?? "")}
+              {result.content}
+            </div>
+          ))}
+        </div>
+      )}
+    </CustomToolRenderer>
+  );
+}
+
+function stepIcon(): unknown {
+  let icon: unknown = null;
+  render(
+    <CustomToolRenderer
+      packets={packets(null)}
+      nestedCalls={[]}
+      state={{}}
+      onComplete={jest.fn()}
+      renderType={RenderType.FULL}
+      animate={false}
+      stopPacketSeen={false}
+    >
+      {(results) => {
+        icon = results[0]?.icon;
+        return <></>;
+      }}
+    </CustomToolRenderer>
+  );
+  return icon;
+}
+
+describe("CustomToolRenderer", () => {
+  afterEach(() => {
+    mockIntegration.current = null;
+  });
+
+  test("a call of a preset integration shows the integration's logo", () => {
+    mockIntegration.current = { preset_id: "GITHUB", name: "GitHub" };
+    expect(stepIcon()).toBe(SvgGitHub);
+  });
+
+  test("a call of an integration names it in the title, with no code span", () => {
+    mockIntegration.current = { preset_id: null, name: "Acme *Tracker*" };
+    renderStatus(null);
+    expect(
+      screen.getByText("Executed get_meta_data in Acme *Tracker*")
+    ).toBeInTheDocument();
+  });
+
+  test("an integration with a blank name keeps the tool's code span", () => {
+    mockIntegration.current = { preset_id: null, name: "  " };
+    renderStatus(null);
+    expect(screen.getByText("Executed get_meta_data")).toBeInTheDocument();
+  });
+
+  test("a response shows without the envelope the backend sends it in", async () => {
+    renderPackets(withData("json", { tool_result: { plan: "team" } }));
+    expect(screen.getByText("plan:")).toBeInTheDocument();
+    expect(screen.queryByText(/tool_result/)).not.toBeInTheDocument();
+    await waitForHighlightedCode("json");
+  });
+
+  test("an API tool's response keeps a field named like the envelope", async () => {
+    renderPackets(
+      withData("json", { tool_result: "kept" }, "custom__4__get_meta_data")
+    );
+    expect(screen.getByText("tool_result:")).toBeInTheDocument();
+    await waitForHighlightedCode("json");
+  });
+
+  test("a title drops the bidi controls of its names", () => {
+    mockIntegration.current = { preset_id: null, name: "Acme\u202e" };
+    renderStatus(null, "get", "get\u202e_meta");
+    expect(screen.getByText("Executed get_meta in Acme")).toBeInTheDocument();
+  });
+
+  test("a tool's own error shows as plain text", () => {
+    renderPackets(
+      withData(CUSTOM_TOOL_ERROR_RESPONSE_TYPE, { error: "Issue 3 is locked" })
+    );
+    expect(screen.getByText("Issue 3 is locked")).toBeInTheDocument();
+    expect(screen.queryByText("error:")).not.toBeInTheDocument();
+  });
+
+  function connectPackets(labels: string[] | null): CustomToolPacket[] {
+    const [start, , end] = packets(null, "app__9__connect", "GitHub");
+    const question = {
+      placement,
+      obj: {
+        type: PacketType.TOOL_QUESTION_REQUEST,
+        question_request_id: "connect-1",
+        tool_call_id: "call-1",
+        questions: [
+          {
+            id: "connect",
+            header: "Connect",
+            question: "Connect GitHub to continue.",
+            options: [],
+            multi_select: false,
+            connect: { integration_id: 9, name: "GitHub" },
+          },
+        ],
+      },
+    };
+    const resolved = labels && {
+      placement,
+      obj: {
+        type: PacketType.TOOL_QUESTION_RESOLVED,
+        question_request_id: "connect-1",
+        outcome: "answered",
+        answered_via: "card",
+        answers: [{ question_id: "connect", option_labels: labels }],
+      },
+    };
+    return [start, question, ...(resolved ? [resolved, end] : [])].filter(
+      Boolean
+    ) as unknown as CustomToolPacket[];
+  }
+
+  test.each<[string, string[] | null, string]>([
+    ["waits", null, "Waiting for you to connect GitHub"],
+    ["connected", ["Connect"], "Connected GitHub"],
+    ["did not connect", ["Not now"], "GitHub was not connected"],
+  ])("a call whose user %s says so, with no body", (_, labels, title) => {
+    renderPackets(connectPackets(labels));
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
+  });
+
+  test("a call with no integration, or a custom one, keeps the tool icon", () => {
+    expect(stepIcon()).toBe(STEP_ICONS.tool);
+    mockIntegration.current = { preset_id: null, name: "Reports API" };
+    expect(stepIcon()).toBe(STEP_ICONS.tool);
+  });
+
+  test("shows a blocked destination as blocked on the error surface", () => {
+    const message =
+      "The get_meta_data tool could not run because its destination is not allowed.";
+    renderStatus({
+      is_auth_error: false,
+      is_unreachable: false,
+      status_code: null,
+      message,
+    });
+
+    expect(screen.getByText("get_meta_data was blocked")).toBeInTheDocument();
+    expect(screen.queryByText(/completed/)).not.toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(
+      screen.getByText("get_meta_data was blocked").closest("[data-surface]")
+    ).toHaveAttribute("data-surface", "error");
+    expect(
+      screen.getByText("get_meta_data was blocked").closest("[data-surface]")
+    ).toHaveAttribute("data-collapsible", "false");
+  });
+
+  test("shows an unreachable server as unreachable, not blocked", () => {
+    const message =
+      "The get_meta_data tool could not reach its server (timed out).";
+    renderStatus({
+      is_auth_error: false,
+      is_unreachable: true,
+      status_code: null,
+      message,
+    });
+
+    const status = screen.getByText("get_meta_data could not reach its server");
+    expect(screen.queryByText(/was blocked/)).not.toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(status.closest("[data-surface]")).toHaveAttribute(
+      "data-surface",
+      "error"
+    );
+  });
+
+  test("shows a sign-in failure without a status code as failed, not blocked", () => {
+    renderStatus({
+      is_auth_error: true,
+      is_unreachable: false,
+      status_code: null,
+      message: "Reconnect in Customize > Integrations.",
+    });
+
+    expect(screen.getByText("get_meta_data failed")).toBeInTheDocument();
+    expect(screen.queryByText(/was blocked/)).not.toBeInTheDocument();
+  });
+
+  test("shows an HTTP failure with its status code", () => {
+    renderStatus({
+      is_auth_error: false,
+      is_unreachable: false,
+      status_code: 502,
+      message: "Bad",
+    });
+
+    expect(screen.queryByText(/completed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/was blocked/)).not.toBeInTheDocument();
+    expect(screen.getByText(/502/)).toBeInTheDocument();
+  });
+
+  test("shows a call rejected without details as failed, not executed", () => {
+    renderStatus(null, undefined, undefined, CUSTOM_TOOL_ERROR_RESPONSE_TYPE);
+
+    expect(screen.getByText("get_meta_data failed")).toBeInTheDocument();
+    expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
+  });
+
+  test.each([
+    // A server name that contains `__`.
+    ["mcp__3__my__srv__create_issue", "create_issue"],
+    // A long name that normalization truncated and hashed.
+    [
+      "mcp__3__a_very_long_server_name_for_the_issue_tracker_9f3a1c2b7d4e",
+      "Create issue",
+    ],
+  ])("labels the call %s with its display name", (toolName, displayName) => {
+    renderStatus(
+      {
+        is_auth_error: false,
+        is_unreachable: true,
+        status_code: null,
+        message: "Timed out",
+      },
+      toolName,
+      displayName
+    );
+
+    expect(
+      screen.getByText(`${displayName} could not reach its server`)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(toolName))).not.toBeInTheDocument();
+  });
+
+  test.each(["rejected", "disabled", "cancelled"] as const)(
+    "shows a call whose approval ended %s as not run",
+    (outcome) => {
+      renderPackets([
+        {
+          placement,
+          obj: {
+            type: PacketType.CUSTOM_TOOL_START,
+            tool_name: "create_ticket",
+            display_name: "Create a ticket",
+          },
+        },
+        {
+          placement,
+          obj: {
+            type: PacketType.TOOL_APPROVAL_REQUEST,
+            approval_id: "a1",
+            tool_call_id: "call-1",
+            tool_name: "create_ticket",
+            display_name: "Create a ticket",
+            arguments: {},
+            agent_name: null,
+          },
+        },
+        {
+          placement,
+          obj: {
+            type: PacketType.TOOL_APPROVAL_RESOLVED,
+            approval_id: "a1",
+            outcome,
+          },
+        },
+        { placement, obj: { type: PacketType.SECTION_END } },
+      ] as unknown as CustomToolPacket[]);
+
+      expect(screen.getByText("Create a ticket was blocked")).toBeVisible();
+      expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
+    }
+  );
+
+  test("a rejected request of a background agent leaves its starting call run", () => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "spawn_agent",
+          display_name: "Start an agent",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.TOOL_APPROVAL_REQUEST,
+          approval_id: "a1",
+          tool_call_id: "call-1",
+          tool_name: "create_ticket",
+          display_name: "Create a ticket",
+          arguments: {},
+          agent_name: "mailer",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.TOOL_APPROVAL_RESOLVED,
+          approval_id: "a1",
+          outcome: "rejected",
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as unknown as CustomToolPacket[]);
+
+    expect(screen.queryByText(/was blocked/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Executed/)).toBeVisible();
+  });
+});

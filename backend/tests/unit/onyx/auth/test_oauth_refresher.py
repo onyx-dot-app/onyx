@@ -1,3 +1,5 @@
+import asyncio
+import gc
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -81,7 +83,7 @@ async def test_refresh_oauth_token_success(
     mock_oauth_account.refresh_token = "old_refresh_token"
 
     # Patch at the module level where it's actually being used
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         # Configure the context manager
         client_instance = mock_client
         client_class_mock.return_value.__aenter__.return_value = client_instance
@@ -125,7 +127,7 @@ async def test_refresh_oauth_token_failure(
     mock_oauth_account.refresh_token = "old_refresh_token"
 
     # Patch at the module level where it's actually being used
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         # Configure the context manager
         client_class_mock.return_value.__aenter__.return_value = mock_client
 
@@ -499,10 +501,6 @@ async def test_resolve_token_endpoint_openid_via_discovery(
 ) -> None:
     """For OIDC ("openid"), the token endpoint is read from the discovery doc."""
     monkeypatch.setattr(oauth_refresher, "_OIDC_TOKEN_ENDPOINT_CACHE", {})
-    # Reset the locks so they get created in the current test's event loop;
-    # without this, a prior test's lock could be bound to a different loop.
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS_GUARD", None)
     monkeypatch.setattr(
         oauth_refresher,
         "OPENID_CONFIG_URL",
@@ -519,7 +517,7 @@ async def test_resolve_token_endpoint_openid_via_discovery(
     mock_client = AsyncMock()
     mock_client.get.return_value = discovery_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         endpoint = await _resolve_token_endpoint("openid")
 
@@ -545,8 +543,6 @@ async def test_resolve_token_endpoint_openid_cache_ttl_expiry(
     """An expired cache entry triggers a fresh discovery fetch."""
     import time as _time
 
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS_GUARD", None)
     monkeypatch.setattr(
         oauth_refresher,
         "OPENID_CONFIG_URL",
@@ -576,7 +572,7 @@ async def test_resolve_token_endpoint_openid_cache_ttl_expiry(
     mock_client = AsyncMock()
     mock_client.get.return_value = discovery_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         endpoint = await _resolve_token_endpoint("openid")
 
@@ -612,8 +608,6 @@ async def test_resolve_token_endpoint_openid_invalid_json(
 ) -> None:
     """A non-JSON discovery body degrades to None instead of crashing."""
     monkeypatch.setattr(oauth_refresher, "_OIDC_TOKEN_ENDPOINT_CACHE", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS_GUARD", None)
     monkeypatch.setattr(
         oauth_refresher,
         "OPENID_CONFIG_URL",
@@ -629,7 +623,7 @@ async def test_resolve_token_endpoint_openid_invalid_json(
     mock_client = AsyncMock()
     mock_client.get.return_value = discovery_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         endpoint = await _resolve_token_endpoint("openid")
 
@@ -654,8 +648,6 @@ async def test_resolve_token_endpoint_openid_concurrent_fetches_coalesce(
     import asyncio as _asyncio
 
     monkeypatch.setattr(oauth_refresher, "_OIDC_TOKEN_ENDPOINT_CACHE", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS_GUARD", None)
     monkeypatch.setattr(
         oauth_refresher,
         "OPENID_CONFIG_URL",
@@ -682,7 +674,7 @@ async def test_resolve_token_endpoint_openid_concurrent_fetches_coalesce(
     mock_client = AsyncMock()
     mock_client.get.side_effect = slow_get
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
 
         first = _asyncio.create_task(_resolve_token_endpoint("openid"))
@@ -740,7 +732,7 @@ async def test_refresh_oauth_token_openid_provider(
     mock_client = AsyncMock()
     mock_client.post.return_value = token_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         result = await refresh_oauth_token(
             mock_user, mock_oauth_account, mock_db_session, mock_user_manager
@@ -948,3 +940,42 @@ async def test_resolve_context_null_row_config_returns_none(
 
     context = await _resolve_refresh_context(MagicMock(), "keycloak")
     assert context is None
+
+
+def test_discovery_under_contention_works_on_each_new_event_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_url = "https://idp.example.com/.well-known/openid-configuration"
+
+    async def slow_get(*_args: Any, **_kwargs: Any) -> MagicMock:
+        await asyncio.sleep(0.01)  # test-flakes: allow keep the lock held
+        response = MagicMock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"token_endpoint": "https://idp.example.com/t"}
+        return response
+
+    mock_client = AsyncMock()
+    mock_client.get.side_effect = slow_get
+
+    async def two_concurrent_discoveries() -> list[str | None]:
+        oauth_refresher._OIDC_TOKEN_ENDPOINT_CACHE.pop(config_url, None)
+        return list(
+            await asyncio.gather(
+                oauth_refresher._get_oidc_token_endpoint(config_url),
+                oauth_refresher._get_oidc_token_endpoint(config_url),
+            )
+        )
+
+    monkeypatch.setattr(oauth_refresher, "_OIDC_TOKEN_ENDPOINT_CACHE", {})
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
+        client_class_mock.return_value.__aenter__.return_value = mock_client
+        for _ in range(2):
+            assert asyncio.run(two_concurrent_discoveries()) == [
+                "https://idp.example.com/t",
+                "https://idp.example.com/t",
+            ]
+    # A used lock refers to its loop; a lock kept here would keep the loop.
+    gc.collect()
+    assert all(
+        len(locks) == 0 for locks in oauth_refresher._OIDC_DISCOVERY_LOCKS.values()
+    )

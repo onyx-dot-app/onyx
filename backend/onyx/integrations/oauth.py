@@ -25,7 +25,6 @@ from onyx.db.enums import (
 from onyx.db.integration import (
     get_integration_by_id,
     get_mcp_server_for_integration,
-    list_integration_plugin_rows,
     lock_integration__no_commit,
 )
 from onyx.db.integration_connection import (
@@ -53,6 +52,7 @@ from onyx.integrations.connections import (
     sign_in_host,
     sign_in_settings_for,
 )
+from onyx.integrations.presets import PRESET_OAUTH_REDIRECT_URI
 from onyx.integrations.service import manages_integration
 from onyx.oauth.authorization_attempt import (
     AuthorizationAttemptStore,
@@ -83,9 +83,7 @@ from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
 
 logger = setup_logger()
 
-# The redirect URIs admins registered with each service before the
-# integration tables. Keep them, so no OAuth app needs a new registration.
-_PRESET_REDIRECT_URI = f"{WEB_DOMAIN}/craft/v1/apps/oauth/callback"
+# The legacy manual OAuth redirect URI; see PRESET_OAUTH_REDIRECT_URI.
 _MANUAL_REDIRECT_URI = f"{WEB_DOMAIN}/oauth-config/callback"
 
 
@@ -102,7 +100,7 @@ def integration_oauth_redirect_uri(
     if integration.kind is IntegrationKind.MCP:
         return mcp_oauth_redirect_uri()
     if oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET:
-        return _PRESET_REDIRECT_URI
+        return PRESET_OAUTH_REDIRECT_URI
     return _MANUAL_REDIRECT_URI
 
 
@@ -132,7 +130,7 @@ def _configuration_fingerprint(
 
 
 def _check_may_connect(
-    integration: Integration, user: User, db_session: Session, token_may_manage: bool
+    integration: Integration, user: User, token_may_manage: bool
 ) -> bool:
     """Returns whether the connection is the organization connection.
     ``token_may_manage`` is False when the token of the request does not
@@ -150,10 +148,7 @@ def _check_may_connect(
             f"{integration.name} does not use OAuth sign-in.",
         )
     if integration.auth_mode is IntegrationAuthMode.SHARED:
-        plugins = list_integration_plugin_rows([integration.id], db_session)[
-            integration.id
-        ]
-        if not token_may_manage or not manages_integration(user, plugins):
+        if not token_may_manage or not manages_integration(user, integration):
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                 f"Only an admin can connect {integration.name} for the organization.",
@@ -270,9 +265,7 @@ def start_integration_oauth(
     *,
     token_may_manage: bool = True,
 ) -> str:
-    for_organization = _check_may_connect(
-        integration, user, db_session, token_may_manage
-    )
+    for_organization = _check_may_connect(integration, user, token_may_manage)
     oauth_client = _oauth_client_or_raise(integration, db_session)
     attempt = IntegrationOAuthAttemptPayload(
         integration_id=integration.id,
@@ -347,6 +340,9 @@ def _start_mcp(
             owner_id,
             load_stored_tokens=False,
             cimd_enabled=oauth_client.cimd_enabled,
+            check_settings_unchanged=lambda session: _lock_and_check_settings_unchanged(
+                integration.id, attempt, session
+            ),
         )
 
     if oauth_client.provider_mode is not IntegrationOAuthProviderMode.DISCOVERY:
@@ -473,9 +469,7 @@ def complete_integration_oauth(
     integration = get_integration_by_id(payload.integration_id, db_session)
     if integration is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "The integration no longer exists.")
-    for_organization = _check_may_connect(
-        integration, user, db_session, token_may_manage
-    )
+    for_organization = _check_may_connect(integration, user, token_may_manage)
     if for_organization != payload.for_organization:
         _raise_settings_changed()
     oauth_client = _check_settings_unchanged(integration, payload, db_session)

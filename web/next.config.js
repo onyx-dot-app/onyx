@@ -1,5 +1,5 @@
 // Always require withSentryConfig
-const { withSentryConfig } = require("@sentry/nextjs");
+const { withSentryConfig } = require("@sentry/nextjs/config");
 const { PHASE_DEVELOPMENT_SERVER } = require("next/constants");
 const createNextIntlPlugin = require("next-intl/plugin");
 
@@ -76,12 +76,19 @@ const nextConfig = {
   },
   async rewrites() {
     return [
+      // Integration OAuth apps are registered with this redirect URI, so it
+      // stays. Proxy still sees this path.
       {
-        source:
-          "/api/build/sessions/:sessionId/webapp/_next/:hmrEndpoint(hmr|webpack-hmr)",
+        source: "/craft/v1/apps/oauth/callback",
+        destination: "/mcp/oauth/callback",
+      },
+      // The chat browser's websocket: in dev the page's
+      // origin passes the upgrade and the auth cookie on to the backend
+      {
+        source: "/api/chat/sessions/:sessionId/browser/ws",
         destination: `${
           process.env.INTERNAL_URL || "http://localhost:8080"
-        }/build/sessions/:sessionId/webapp/_next/:hmrEndpoint`,
+        }/chat/sessions/:sessionId/browser/ws`,
       },
       {
         source: "/ph_ingest/static/:path*",
@@ -137,6 +144,17 @@ const nextConfig = {
         destination: "/app/:path*",
         permanent: true,
       },
+      // Released CLI binaries open these settings paths.
+      {
+        source: "/app/settings/general",
+        destination: "/app/settings/account",
+        permanent: true,
+      },
+      {
+        source: "/app/settings/accounts-access",
+        destination: "/app/settings/third-party-access",
+        permanent: true,
+      },
       // Legacy /assistants → /agents redirects (added in PR #8869).
       // Preserves backward compatibility for bookmarks, shared links, and
       // hardcoded URLs that still reference the old /assistants paths.
@@ -144,11 +162,6 @@ const nextConfig = {
       {
         source: "/admin/assistants",
         destination: "/admin/agents",
-        permanent: true,
-      },
-      {
-        source: "/admin/craft/instructions",
-        destination: "/admin/craft/preferences",
         permanent: true,
       },
       // Old plugin and action pages. Their ids are not integration ids.
@@ -182,6 +195,98 @@ const nextConfig = {
         destination: "/admin/integrations",
         permanent: false,
       },
+      // Marketplaces moved into a section of the Plugins page.
+      {
+        source: "/app/customize/plugins/marketplaces",
+        destination: "/app/customize/plugins#marketplaces",
+        permanent: true,
+      },
+      // The member plugin and skill pages moved to Customize. Next.js passes
+      // the query of the old URL on to the new one.
+      {
+        source: "/app/plugins",
+        destination: "/app/customize/plugins",
+        permanent: false,
+      },
+      {
+        source: "/app/plugins/:pluginId",
+        destination: "/app/customize/plugins/:pluginId",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/skills",
+        destination: "/app/customize/skills",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/skills/new",
+        destination: "/app/customize/skills/new",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/skills/edit/:id",
+        destination: "/app/customize/skills/:id?edit=1",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/plugins",
+        destination: "/app/customize/integrations",
+        permanent: false,
+      },
+      // Craft was removed. Its task pages go to Scheduled Tasks (a task keeps
+      // its id), its skill and plugin pages to Customize, its app pages to
+      // Integrations, its admin pages to Chat Preferences, and the rest to
+      // chat. The OAuth callback above is a rewrite and must not redirect.
+      {
+        source: "/craft/v1/tasks",
+        destination: "/app/scheduled-tasks",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/new",
+        destination: "/app/scheduled-tasks/new",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/:taskId",
+        destination: "/app/scheduled-tasks/:taskId",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/tasks/:taskId/edit",
+        destination: "/app/scheduled-tasks/:taskId/edit",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/apps",
+        destination: "/app/customize/integrations",
+        permanent: false,
+      },
+      {
+        source: "/craft/v1/apps/:page(admin|manage)",
+        destination: "/admin/integrations",
+        permanent: false,
+      },
+      {
+        source: "/craft",
+        destination: "/app",
+        permanent: false,
+      },
+      {
+        source: "/craft/:path((?!v1/apps/oauth/callback$).*)",
+        destination: "/app",
+        permanent: false,
+      },
+      {
+        source: "/admin/craft/:path*",
+        destination: "/admin/chat-preferences",
+        permanent: false,
+      },
+      {
+        source: "/admin/configuration/craft",
+        destination: "/admin/chat-preferences",
+        permanent: false,
+      },
       {
         source: "/admin/assistants/:path*",
         destination: "/admin/agents/:path*",
@@ -212,7 +317,12 @@ const nextConfig = {
       },
       {
         source: "/admin/configuration/code-interpreter",
-        destination: "/admin/code-interpreter",
+        destination: "/admin/chat-preferences",
+        permanent: true,
+      },
+      {
+        source: "/admin/code-interpreter",
+        destination: "/admin/chat-preferences",
         permanent: true,
       },
       {
@@ -257,13 +367,6 @@ const nextConfig = {
       {
         source: "/admin/indexing/status",
         destination: "/admin/indexing-status",
-        permanent: true,
-      },
-      // Replaces the redirect page that used to live at
-      // /admin/configuration/craft, kept for /admin/craft/access bookmarks.
-      {
-        source: "/admin/configuration/craft",
-        destination: "/admin/craft/access",
         permanent: true,
       },
       // Legacy /admin/actions/* → /admin/*. Only `mcp` and `open-api` held a

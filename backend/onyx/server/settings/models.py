@@ -15,12 +15,11 @@ from onyx.configs.app_configs import (
 from onyx.configs.constants import QueryHistoryType
 from onyx.db.enums import PluginPublishingPolicy, SupportedLanguage
 from onyx.server.features.notifications.models import NotificationResponse
+from onyx.server.playground import PlaygroundRestrictedFeature
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 
 DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB = 200
 DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB = 10000
-
-CRAFT_INSTRUCTIONS_MAX_LENGTH = 4000
 
 
 class PageType(str, Enum):
@@ -126,11 +125,7 @@ class Settings(BaseModel):
     # Default Assistant settings
     disable_default_assistant: bool | None = False
 
-    # Workspace default for Craft access; per-user User.craft_enabled
-    # overrides win. The deployment-level Craft gate still applies on top.
-    craft_default_enabled: bool = True
-
-    # Workspace UI language for users without a stored User.language.
+    # Workspace UI language for users without a stored UserPreferences.language.
     default_language: SupportedLanguage = SupportedLanguage.EN
 
     # Workspace-wide switch for the LLM gateway (/api/gateway — direct model
@@ -138,18 +133,16 @@ class Settings(BaseModel):
     # every gateway route rejects requests. Default on.
     llm_gateway_enabled: bool = True
 
+    # Workspace-wide switch for the chat browser: the agent's browser tools
+    # in the chat VM and the live view of its tabs. Default on.
+    browser_enabled: bool = True
+
     # Who can publish skills to the organization. Organization-wide skill
     # managers always publish at once.
     plugin_publishing: PluginPublishingPolicy = PluginPublishingPolicy.OPEN
     # Whether members can share skills with people and groups.
     # Organization-wide skill managers always can.
     plugin_sharing: bool = True
-
-    # Workspace-wide instructions injected into every Craft agent's AGENTS.md
-    # as an "Organization instructions" section.
-    craft_instructions: str | None = Field(
-        default=None, max_length=CRAFT_INSTRUCTIONS_MAX_LENGTH
-    )
 
     # Seat usage - populated by license enforcement when seat limit is exceeded
     seat_count: int | None = None
@@ -165,29 +158,26 @@ class UserSettings(Settings):
     notifications: list[NotificationResponse]
     needs_reindexing: bool
     tenant_id: str = POSTGRES_DEFAULT_SCHEMA
-    # Feature flag for Onyx Craft (Build Mode) - used for server-side redirects
-    onyx_craft_enabled: bool = False
-    # Deployment-level Craft availability, ignoring the per-user admin toggle.
-    # Gates visibility of the admin per-user Craft controls.
-    onyx_craft_available: bool = False
-    # Craft is switched on but the tier is too low: show the upgrade prompt.
-    onyx_craft_requires_upgrade: bool = False
-    # Dev/debug flag: when true, the FE renders a button that streams the
-    # user's sandbox pod's opencode-serve logs. Gated by the
-    # ENABLE_OPENCODE_DEBUGGING env var; never set in prod.
-    opencode_debugging_enabled: bool = False
     # True when a vector database (OpenSearch) is available.
     # False when DISABLE_VECTOR_DB is set — connectors, RAG search, and
     # document sets are unavailable.
     vector_db_enabled: bool = True
     # HIDE_ONYX_BRANDING env var, honored only on the Enterprise tier.
     hide_onyx_branding: bool = False
+    # True when the user's chats can use the browser: a signed-in user,
+    # harness sandboxes run in this deployment and browser_enabled is on.
+    chat_browser_available: bool = False
     # True when hooks are available: single-tenant EE deployments only.
     hooks_enabled: bool = False
     # True on the playground deployment (IS_PLAYGROUND env var). The web app
     # reads this instead of a build-time flag, so cloud and playground share
     # one web image.
     is_playground: bool = False
+    # The features the playground restricts (onyx/server/playground.py). Empty
+    # elsewhere. The web app disables each page and control from this list.
+    playground_restrictions: list[PlaygroundRestrictedFeature] = Field(
+        default_factory=list
+    )
     # Application version, read from the ONYX_VERSION env var at startup.
     version: str | None = None
     # Git details of the server's build (server/settings/build_info.py).

@@ -6,6 +6,7 @@ httpx transport validates every hop, and the store-time error message steers
 operators to the right remedy."""
 
 import asyncio
+import socket
 
 import httpx
 import pytest
@@ -16,16 +17,16 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.mcp import ssrf as mcp_ssrf
 from onyx.server.security.models import SecuritySettings, SSRFProtectionLevel
 from onyx.server.security.store import _build_env_defaults
-from onyx.utils.url import SSRFException
+from onyx.utils.url import SSRFException, SSRFGuardAsyncClient, SSRFGuardAsyncTransport
 
-# IP literals (and the named host localhost, blocked by name) so validation never
+# IP literals (and a metadata name, blocked by name) so validation never
 # performs real DNS.
-NAMED_BLOCKED = ["http://localhost:9000/mcp"]  # in BLOCKED_HOSTNAMES
+NAMED_BLOCKED = ["http://metadata.google.internal/computeMetadata/v1/"]
 METADATA_AND_UNSPECIFIED = [
     "http://169.254.169.254/latest/meta-data/",  # cloud metadata (link-local)
     "http://0.0.0.0/mcp",  # unspecified
 ]
-LOOPBACK = ["http://127.0.0.1:8010/mcp"]
+LOOPBACK = ["http://127.0.0.1:8010/mcp", "http://localhost:9000/mcp"]
 PRIVATE_HOSTS = [
     "http://10.0.0.5/mcp",
     "http://192.168.1.10:3000/mcp",
@@ -85,6 +86,30 @@ def test_disabled_allows_loopback(url: str, monkeypatch: pytest.MonkeyPatch) -> 
     assert mcp_ssrf.validate_mcp_outbound_url(url) == url
 
 
+def test_localhost_follows_the_loopback_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The name localhost is loopback: refused where loopback is, reachable at
+    Disabled."""
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 9000))
+        ],
+    )
+    url = "http://localhost:9000/mcp"
+    for level in (
+        SSRFProtectionLevel.VALIDATE_ALL,
+        SSRFProtectionLevel.ALLOW_PRIVATE_NETWORK,
+    ):
+        _set_level(monkeypatch, level)
+        with pytest.raises(SSRFException):
+            mcp_ssrf.validate_mcp_outbound_url(url)
+    _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
+    assert mcp_ssrf.validate_mcp_outbound_url(url) == url
+
+
 @pytest.mark.parametrize("url", ALWAYS_BLOCKED)
 def test_disabled_still_blocks_metadata_and_named_hosts(
     url: str, monkeypatch: pytest.MonkeyPatch
@@ -122,22 +147,44 @@ def test_allow_private_network_still_blocks_metadata_and_named_hosts(
         mcp_ssrf.validate_mcp_outbound_url(url)
 
 
-def test_factory_uses_guard_transport() -> None:
+def test_factory_returns_a_guarded_client() -> None:
     client = mcp_ssrf.mcp_ssrf_httpx_client_factory(headers={"X-Test": "1"})
     try:
         assert client.follow_redirects is True
-        assert isinstance(client._transport, mcp_ssrf._SSRFGuardAsyncTransport)
+        assert isinstance(client, SSRFGuardAsyncClient)
+        assert isinstance(client._transport, SSRFGuardAsyncTransport)
     finally:
         asyncio.run(client.aclose())
 
 
-def test_transport_blocks_before_network() -> None:
-    """A redirect hop to an internal address is rejected at the transport layer,
-    so validation fires before any socket is opened."""
-    transport = mcp_ssrf._SSRFGuardAsyncTransport()
-    request = httpx.Request("GET", "http://169.254.169.254/latest/meta-data/")
+@pytest.mark.parametrize(
+    "url", ["http://169.254.169.254/latest/meta-data/", "http://10.0.0.5/mcp"]
+)
+def test_client_refuses_an_internal_target_before_connecting(url: str) -> None:
+    async def run() -> None:
+        async with mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
+            await client.get(url)
+
     with pytest.raises(SSRFException):
-        asyncio.run(transport.handle_async_request(request))
+        asyncio.run(run())
+
+
+def test_client_follows_the_level_it_was_built_at(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """At Disabled a loopback server is not refused; the closed port fails the
+    connection instead."""
+    _set_level(monkeypatch, SSRFProtectionLevel.DISABLED)
+
+    async def run(port: int) -> None:
+        async with mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
+            await client.get(f"http://127.0.0.1:{port}/mcp")
+
+    # The bound socket does not listen and holds the port, so the connection
+    # is refused and no other process can take the port.
+    with socket.socket() as probe, pytest.raises(httpx.ConnectError):
+        probe.bind(("127.0.0.1", 0))
+        asyncio.run(run(probe.getsockname()[1]))
 
 
 def test_oauth_challenge_transport_delegates_same_url_posts(
@@ -168,10 +215,10 @@ def test_oauth_challenge_transport_delegates_same_url_posts(
 
 
 @pytest.mark.parametrize(
-    "url", ["http://localhost:9000/mcp", "http://169.254.169.254/x"]
+    "url", ["http://metadata.google.internal/x", "http://169.254.169.254/x"]
 )
 def test_error_hint_for_never_allowed_omits_remedy(url: str) -> None:
-    """Named hosts (localhost) and link-local/metadata can't be opted into, so
+    """Metadata names and link-local addresses can't be opted into, so
     the message must not dangle the SSRF setting as a remedy."""
     with pytest.raises(OnyxError) as exc_info:
         mcp_ssrf.validate_mcp_url(url, "server_url", require_https=False)
@@ -193,15 +240,21 @@ def test_error_hint_for_private_points_at_allow_private_network() -> None:
     assert "never permitted" not in detail
 
 
-def test_error_hint_for_loopback_points_at_disabled() -> None:
+@pytest.mark.parametrize("url", LOOPBACK)
+def test_error_hint_for_loopback_points_at_disabled(url: str) -> None:
     """Loopback reaches the app host itself, so it needs the Disabled level."""
     with pytest.raises(OnyxError) as exc_info:
-        mcp_ssrf.validate_mcp_url(
-            "http://127.0.0.1:8010/mcp", "server_url", require_https=False
-        )
+        mcp_ssrf.validate_mcp_url(url, "server_url", require_https=False)
     detail = exc_info.value.detail
     assert "SSRF Protection to Disabled" in detail
     assert "never permitted" not in detail
+
+
+def test_a_malformed_url_is_a_field_error() -> None:
+    with pytest.raises(OnyxError) as exc_info:
+        mcp_ssrf.validate_mcp_url("http://[::1", "server_url", require_https=False)
+    assert exc_info.value.error_code == OnyxErrorCode.INVALID_INPUT
+    assert "server_url" in exc_info.value.detail
 
 
 def test_store_time_allows_loopback_when_disabled(
@@ -230,41 +283,3 @@ def test_oauth_endpoint_rejects_http_at_store_time() -> None:
 
 def test_server_url_allows_http() -> None:
     mcp_ssrf.validate_mcp_url("http://8.8.8.8/mcp", "server_url", require_https=False)
-
-
-def test_async_guard_offloads_validation_and_preserves_tenant_context(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import threading
-
-    from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
-
-    validation_threads: list[int] = []
-    tenant_ids: list[str | None] = []
-    loop_threads: list[int] = []
-
-    def validate(url: str) -> str:
-        validation_threads.append(threading.get_ident())
-        tenant_ids.append(CURRENT_TENANT_ID_CONTEXTVAR.get())
-        return url
-
-    async def send(
-        _transport: httpx.AsyncHTTPTransport, request: httpx.Request
-    ) -> httpx.Response:
-        loop_threads.append(threading.get_ident())
-        return httpx.Response(200, request=request)
-
-    async def run() -> None:
-        token = CURRENT_TENANT_ID_CONTEXTVAR.set("discovery-test-tenant")
-        try:
-            async with mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
-                await client.get("https://example.com/mcp")
-        finally:
-            CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
-
-    monkeypatch.setattr(mcp_ssrf, "validate_mcp_outbound_url", validate)
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", send)
-    asyncio.run(run())
-    assert len(validation_threads) == 1
-    assert validation_threads[0] != loop_threads[0]
-    assert tenant_ids == ["discovery-test-tenant"]

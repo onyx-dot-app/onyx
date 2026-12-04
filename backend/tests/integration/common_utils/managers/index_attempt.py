@@ -203,7 +203,7 @@ class IndexAttemptManager:
             print(
                 f"Waiting for IndexAttempt {index_attempt_id} to complete. elapsed={elapsed:.2f} timeout={timeout}"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def get_all_index_attempts(

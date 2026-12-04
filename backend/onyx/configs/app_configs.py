@@ -19,6 +19,20 @@ from shared_configs.configs import MULTI_TENANT
 logger = setup_logger()
 
 
+def _int_env(name: str, default: int) -> int | None:
+    """Parse an int env var: ``default`` when unset, None when the value is
+    not an integer. A bad value is logged and turns off what depends on it,
+    so it does not stop the import of this module."""
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        logger.error("%s=%r is not an integer", name, raw)
+        return None
+
+
 def _non_negative_int_env(name: str, default: int) -> int:
     """Parse an int env var, falling back to ``default`` when unset or negative."""
     value = int(os.environ.get(name) or default)
@@ -213,6 +227,15 @@ DISPOSABLE_EMAIL_DOMAINS_URL = os.environ.get(
     "https://disposable.github.io/disposable-email-domains/domains.json",
 )
 
+# Free-mail domains (gmail, proton and the like) the playground refuses at
+# sign-up, on top of the curated list in onyx/auth/free_mail_email_validator.py.
+# Plain text, one domain per line. Set to empty string to use the curated list
+# alone. Only the playground downloads it.
+FREE_MAIL_DOMAINS_URL = os.environ.get(
+    "FREE_MAIL_DOMAINS_URL",
+    "https://f.hubspotusercontent40.net/hubfs/2832391/Marketing/Lead-Capture/free-domains-2.csv",
+)
+
 # Captcha cookie TTL — how long a verified captcha token remains valid in
 # the browser cookie before the user has to solve another challenge. Sized
 # to comfortably cover one Google OAuth round-trip (typically <10s) while
@@ -345,6 +368,14 @@ MOBILE_SSO_CODE_PREFIX = "mobile_sso_code:"
 MOBILE_SSO_CODE_TTL_SECONDS = int(os.environ.get("MOBILE_SSO_CODE_TTL_SECONDS") or 60)
 if MOBILE_SSO_CODE_TTL_SECONDS < 1:
     raise ValueError("MOBILE_SSO_CODE_TTL_SECONDS must be >= 1")
+# Sign in with a link sent by email, next to the password form and SSO. Off by
+# default. Needs a working email sender (SMTP or SendGrid).
+MAGIC_LINK_ENABLED = os.environ.get("MAGIC_LINK_ENABLED", "").lower() == "true"
+# The emailed link carries a random token; the shared cache holds the token's
+# hash for this long. Long enough to open the inbox on another device, short
+# enough that a forwarded or leaked email is soon useless.
+MAGIC_LINK_TOKEN_PREFIX = "magic_link:"
+MAGIC_LINK_TTL_SECONDS = 15 * 60
 # Deep-link URIs the SSO completion is allowed to 302 to. Defaults to the app's
 # custom scheme; override (comma-separated) to add Universal/App Links later.
 _DEFAULT_MOBILE_REDIRECT_URIS = frozenset({"onyx://auth/callback"})
@@ -384,6 +415,11 @@ METRICS_AUTH_TOKEN = os.environ.get("METRICS_AUTH_TOKEN") or ""
 # Explicit opt-out: expose /metrics with no authentication. Only honored as a
 # deliberate choice, since auth is otherwise required by default.
 DISABLE_METRICS_AUTH = os.environ.get("DISABLE_METRICS_AUTH", "").lower() == "true"
+
+# Prometheus multiprocess mode: set it when one server runs several worker
+# processes (for example uvicorn --workers). prometheus_client keeps each
+# process's metrics in files there, and /metrics merges all of them.
+PROMETHEUS_MULTIPROC_DIR = os.environ.get("PROMETHEUS_MULTIPROC_DIR") or None
 
 # Explicit opt-in: serve the interactive API docs and schema (/openapi.json,
 # /docs, /redoc) publicly with no authentication. Default off so the API surface
@@ -1102,6 +1138,22 @@ PORT_SWAP_VERIFY_DOCS_PER_UNIT = _non_negative_int_env(
 PORT_SWAP_VERIFY_RETRY_DELAY_S = _non_negative_int_env(
     "PORT_SWAP_VERIFY_RETRY_DELAY_S", 300
 )
+# Pre-swap warm-up on single-tenant deployments: vector queries on the new index load
+# its vectors into memory before the swap. A run stops at the first limit it reaches,
+# or when a batch's median latency is at or under the target. 0 queries turns it off,
+# and so does a value that is not an integer.
+_pre_swap_warmup_max_queries = _int_env("PRE_SWAP_WARMUP_MAX_QUERIES", 500)
+_pre_swap_warmup_max_seconds = _int_env("PRE_SWAP_WARMUP_MAX_SECONDS", 900)
+_pre_swap_warmup_target_ms = _int_env("PRE_SWAP_WARMUP_TARGET_MS", 500)
+PRE_SWAP_WARMUP_MAX_QUERIES = (
+    0
+    if _pre_swap_warmup_max_queries is None
+    or _pre_swap_warmup_max_seconds is None
+    or _pre_swap_warmup_target_ms is None
+    else max(0, _pre_swap_warmup_max_queries)
+)
+PRE_SWAP_WARMUP_MAX_SECONDS = max(0, _pre_swap_warmup_max_seconds or 0)
+PRE_SWAP_WARMUP_TARGET_MS = max(0, _pre_swap_warmup_target_ms or 0)
 
 # Old-index reclamation (post-reindex deletion of the now-PAST index).
 # Master switch: when False the reclaim beat task and every dispatched task no-op.
@@ -1142,6 +1194,27 @@ except ValueError:
         _CELERY_WORKER_DOCFETCHING_CONCURRENCY_DEFAULT
     )
 
+# Threads of one docconversion worker. Each thread converts one stub batch,
+# and a conversion parses on one core, so scale with pods, not with threads.
+# A value that is not an integer gives the default.
+_docconversion_concurrency = _int_env("CELERY_WORKER_DOCCONVERSION_CONCURRENCY", 2)
+CELERY_WORKER_DOCCONVERSION_CONCURRENCY = max(
+    1, 2 if _docconversion_concurrency is None else _docconversion_concurrency
+)
+# The most stub batches of one index attempt that are sent to conversion and
+# not converted yet. It bounds the conversion queue for each attempt.
+_docconversion_window_batches = _int_env("DOCCONVERSION_WINDOW_BATCHES", 32)
+DOCCONVERSION_WINDOW_BATCHES = max(
+    1, 32 if _docconversion_window_batches is None else _docconversion_window_batches
+)
+
+# The watchdog checks the conversion chain of an attempt when no task has
+# dispatched stub batches for this long.
+_docconversion_stall_seconds = _int_env("DOCCONVERSION_STALL_SECONDS", 300)
+DOCCONVERSION_STALL_SECONDS = max(
+    1, 300 if _docconversion_stall_seconds is None else _docconversion_stall_seconds
+)
+
 CELERY_WORKER_PRIMARY_CONCURRENCY = int(
     os.environ.get("CELERY_WORKER_PRIMARY_CONCURRENCY") or 4
 )
@@ -1163,12 +1236,17 @@ CELERY_WORKER_USER_FILE_PROCESSING_CONCURRENCY = int(
     os.environ.get("CELERY_WORKER_USER_FILE_PROCESSING_CONCURRENCY") or 2
 )
 
-# Concurrency for the dedicated Craft scheduled-tasks worker. Each thread can
-# run one headless agent fire at a time, so this caps simultaneous in-flight
-# scheduled runs per pod. Default is intentionally modest because each fire
-# can be long-running (LLM + tool calls in a sandbox).
+# Threads of the scheduled-tasks worker: the scheduled runs that one pod runs
+# at the same time. A run is a chat turn that mostly waits on LLM and tool I/O.
 CELERY_WORKER_SCHEDULED_TASKS_CONCURRENCY = int(
-    os.environ.get("CELERY_WORKER_SCHEDULED_TASKS_CONCURRENCY") or 4
+    os.environ.get("CELERY_WORKER_SCHEDULED_TASKS_CONCURRENCY") or 32
+)
+
+# Each task fires a fixed number of seconds (from its id) inside this window
+# after its cron time, so tasks with the same schedule do not all start at
+# once. 0 turns the offset off.
+SCHEDULED_TASK_FIRE_WINDOW_SECONDS = max(
+    0, int(os.environ.get("SCHEDULED_TASK_FIRE_WINDOW_SECONDS") or 300)
 )
 
 # The maximum number of tasks that can be queued up to sync to the document index
@@ -1386,12 +1464,60 @@ except ValueError:
     )
     GOOGLE_DRIVE_CONVERSION_WORKERS = _GOOGLE_DRIVE_CONVERSION_WORKERS_DEFAULT
 
+# Files and site pages the SharePoint connector converts at once in one
+# docconversion task. Each conversion makes one download, and with permission
+# sync one or more permission reads, so this sets the requests in flight. The
+# shared Graph limiter paces them. The
+# SharePoint download host caps the rate, not the threads: on a test tenant,
+# 4 threads converted as many documents per minute as 16, with a quarter of
+# the limiter waiters and less memory.
+SHAREPOINT_CONVERSION_WORKERS = max(
+    1, _int_env("SHAREPOINT_CONVERSION_WORKERS", 4) or 4
+)
+
+# Folders of one drive that the SharePoint connector lists at once on a full
+# pass. Each one is a children page in flight.
+SHAREPOINT_LISTING_WORKERS = max(1, _int_env("SHAREPOINT_LISTING_WORKERS", 8) or 8)
+
 # Max bytes buffered for the Google Docs advanced (Docs-API structural-JSON)
 # fetch. Native Docs report no `size`, so the fetch can't be checked from
 # metadata; larger Docs are indexed via the basic text export.
 GOOGLE_DRIVE_ADVANCED_PARSE_MAX_BYTES = int(
     os.environ.get("GOOGLE_DRIVE_ADVANCED_PARSE_MAX_BYTES") or 50 * 1024 * 1024
 )
+
+# Google's quota model for the Drive API of the customer's GCP project: "units"
+# (each call has a cost in quota units) or "requests" (each call counts as one).
+GOOGLE_DRIVE_QUOTA_MODEL = (
+    os.environ.get("GOOGLE_DRIVE_QUOTA_MODEL") or "units"
+).lower()
+# The budgets for one minute. Set them to the quotas of the GCP project.
+_drive_quota_per_project = _int_env(
+    "GOOGLE_DRIVE_QUOTA_PER_PROJECT",
+    12_000 if GOOGLE_DRIVE_QUOTA_MODEL == "requests" else 1_000_000,
+)
+_drive_quota_per_user = _int_env(
+    "GOOGLE_DRIVE_QUOTA_PER_USER",
+    12_000 if GOOGLE_DRIVE_QUOTA_MODEL == "requests" else 325_000,
+)
+_docs_reads_per_project = _int_env("GOOGLE_DOCS_READS_PER_PROJECT", 3_000)
+_docs_reads_per_user = _int_env("GOOGLE_DOCS_READS_PER_USER", 300)
+_limiter_budgets_valid = None not in (
+    _drive_quota_per_project,
+    _drive_quota_per_user,
+    _docs_reads_per_project,
+    _docs_reads_per_user,
+)
+GOOGLE_DRIVE_QUOTA_PER_PROJECT = _drive_quota_per_project or 0
+GOOGLE_DRIVE_QUOTA_PER_USER = _drive_quota_per_user or 0
+GOOGLE_DOCS_READS_PER_PROJECT = _docs_reads_per_project or 0
+GOOGLE_DOCS_READS_PER_USER = _docs_reads_per_user or 0
+
+# The workers that index Google Drive share one budget of Google API calls for
+# each credential, kept in Redis, so that many workers do not each find
+# Google's quota through 429 answers. A budget that is not an integer turns the
+# limiter off.
+SOURCE_API_LIMITER_ENABLED = _limiter_budgets_valid
 
 # Cap the total text retained per file across a connector's extracted sections,
 # bounding worker memory when a source can't be size-checked before fetch —
@@ -1420,14 +1546,6 @@ OUTLOOK_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD = int(
 # Largest file posted in a channel that the Teams connector downloads and extracts.
 TEAMS_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD = int(
     os.environ.get("TEAMS_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD", 20 * 1024 * 1024)
-)
-
-# When True, group sync enumerates every Azure AD group in the tenant (expensive).
-# When False (default), only groups found in site role assignments are synced.
-# This is the default; the SharePoint connector's "exhaustive_ad_enumeration"
-# config field overrides it per connector.
-SHAREPOINT_EXHAUSTIVE_AD_ENUMERATION = (
-    os.environ.get("SHAREPOINT_EXHAUSTIVE_AD_ENUMERATION", "").lower() == "true"
 )
 
 AIRTABLE_ATTACHMENT_SIZE_THRESHOLD = int(
@@ -1751,40 +1869,6 @@ DEFAULT_LLM_OUTPUT_COST_PER_MTOK = max(
 #####
 # Tool Configs
 #####
-# Code Interpreter Service Configuration
-CODE_INTERPRETER_BASE_URL = os.environ.get(
-    "CODE_INTERPRETER_BASE_URL", "http://localhost:8000"
-)
-
-CODE_INTERPRETER_DEFAULT_TIMEOUT_MS = int(
-    os.environ.get("CODE_INTERPRETER_DEFAULT_TIMEOUT_MS") or 60_000
-)
-
-CODE_INTERPRETER_MAX_OUTPUT_LENGTH = int(
-    os.environ.get("CODE_INTERPRETER_MAX_OUTPUT_LENGTH") or 50_000
-)
-
-# Backstop on per-execution file staging. Session files accumulate over a chat
-# (generated artifacts get carried forward), and staging each one is a blocking
-# object-store read + upload in the request worker; an unbounded set can block
-# longer than the api-server liveness window. Cap by count and cumulative bytes
-# and drop the overflow (oldest first).
-CODE_INTERPRETER_MAX_STAGED_FILES = int(
-    os.environ.get("CODE_INTERPRETER_MAX_STAGED_FILES") or 25
-)
-
-CODE_INTERPRETER_MAX_STAGED_BYTES = int(
-    os.environ.get("CODE_INTERPRETER_MAX_STAGED_BYTES") or 100 * 1024 * 1024
-)
-
-# Bounds the fan-out of both staging phases — reading files from the object
-# store and uploading cache misses to the sandbox — so neither blocks the
-# request worker serially nor overwhelms a backend with a burst. Each I/O call
-# is individually bounded by its own per-request timeout.
-CODE_INTERPRETER_STAGING_CONCURRENCY = int(
-    os.environ.get("CODE_INTERPRETER_STAGING_CONCURRENCY") or 8
-)
-
 # Per-call MCP read timeout; configurable since some tools (e.g. data-agent
 # servers) run longer than the default.
 MCP_TOOL_CALL_TIMEOUT_SECONDS = int(

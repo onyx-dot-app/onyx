@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
+from onyx.configs.chat_configs import DISABLE_POSTGRES_QUERY_TOOL
 from onyx.configs.model_configs import GEN_AI_TEMPERATURE
 from onyx.context.search.models import BaseFilters
 from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
@@ -28,16 +29,17 @@ from onyx.tools.models import (
     ToolConfiguration,
     ToolOptions,
 )
-from onyx.tools.tool_implementations.coding_agent.coding_agent_tool import (
-    CodingAgentTool,
-)
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
-from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
+from onyx.tools.tool_implementations.open_url.open_url_tool import (
+    OPEN_URL_SHAPES,
+    OpenURLTool,
+)
+from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
+from onyx.tools.tool_implementations.postgres.scope import build_document_scope
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.logger import setup_logger
@@ -137,10 +139,45 @@ def should_disable_open_url_web_fetch(
     )
 
 
+def postgres_query_tool_for_turn(
+    tools: list[Tool],
+    user: User,
+    configuration: PersonaToolConfiguration,
+    search_tool_config: SearchToolConfig | None,
+    custom_tool_config: CustomToolConfig | None,
+) -> PostgresTool | None:
+    """The postgres_query tool for a turn that has internal search, scoped to
+    the same knowledge; None without search or when the deployment turns the
+    tool off."""
+    if DISABLE_POSTGRES_QUERY_TOOL or not any(
+        isinstance(tool, SearchTool) for tool in tools
+    ):
+        return None
+    return PostgresTool(
+        user=user,
+        current_chat_session_id=(
+            custom_tool_config.chat_session_id if custom_tool_config else None
+        ),
+        scope=build_document_scope(
+            persona_search=configuration.search,
+            user_selected_filters=(
+                search_tool_config.user_selected_filters if search_tool_config else None
+            ),
+            project_id_filter=(
+                search_tool_config.project_id_filter if search_tool_config else None
+            ),
+            persona_id_filter=(
+                search_tool_config.persona_id_filter if search_tool_config else None
+            ),
+        ),
+    )
+
+
 def construct_tools(
     configuration: PersonaToolConfiguration,
     user: User,
     llm: LLM,
+    enable_memory_tool: bool,
     db_session: Session | None = None,
     search_tool_config: SearchToolConfig | None = None,
     custom_tool_config: CustomToolConfig | None = None,
@@ -160,6 +197,7 @@ def construct_tools(
             db_session=db_session,
             user=user,
             llm=llm,
+            enable_memory_tool=enable_memory_tool,
             selection_llm_factory=selection_llm_factory,
             search_tool_config=search_tool_config,
             custom_tool_config=custom_tool_config,
@@ -175,6 +213,7 @@ def _construct_tools_impl(
     db_session: Session,
     user: User,
     llm: LLM,
+    enable_memory_tool: bool,
     search_tool_config: SearchToolConfig | None = None,
     custom_tool_config: CustomToolConfig | None = None,
     file_reader_tool_config: FileReaderToolConfig | None = None,
@@ -277,6 +316,7 @@ def _construct_tools_impl(
                         chat_session_id=_require_chat_session_id(
                             custom_tool_config, ImageGenerationTool.__name__
                         ),
+                        user_id=user.id,
                     )
                 )
 
@@ -307,6 +347,7 @@ def _construct_tools_impl(
                             document_index=document_index,
                             user=user,
                             web_fetch_disabled=open_url_web_fetch_disabled,
+                            shape=OPEN_URL_SHAPES[llm.config.tool_family],
                         )
                     )
                 except RuntimeError as e:
@@ -314,26 +355,6 @@ def _construct_tools_impl(
                     raise ValueError(
                         "Open URL tool requires a web content provider, please contact your Onyx admin to get it configured!"
                     ) from e
-
-            # Handle Python/Code Interpreter Tool
-            elif tool_cls.__name__ == PythonTool.__name__:
-                tools.append(
-                    PythonTool(
-                        tool_id=db_tool_model.id,
-                        chat_session_id=_require_chat_session_id(
-                            custom_tool_config, PythonTool.__name__
-                        ),
-                    )
-                )
-
-            # Handle Coding Agent Tool
-            elif tool_cls.__name__ == CodingAgentTool.__name__:
-                tools.append(
-                    CodingAgentTool(
-                        tool_id=db_tool_model.id,
-                        llm=llm,
-                    )
-                )
 
             # Handle File Reader Tool
             elif tool_cls.__name__ == FileReaderTool.__name__:
@@ -361,7 +382,7 @@ def _construct_tools_impl(
 
     # Always inject MemoryTool when the user has the memory tool enabled,
     # bypassing persona tool associations and the tool options
-    if user.enable_memory_tool:
+    if enable_memory_tool:
         try:
             memory_tool_db_model = get_builtin_tool(db_session, MemoryTool)
             memory_tool = MemoryTool(
@@ -374,19 +395,27 @@ def _construct_tools_impl(
                 "MemoryTool not found in the database. Run the latest alembic migration to seed it."
             )
 
+    postgres_tool = postgres_query_tool_for_turn(
+        tools, user, configuration, search_tool_config, custom_tool_config
+    )
+    if postgres_tool is not None:
+        tools.append(postgres_tool)
+
     custom_tool_config = custom_tool_config or CustomToolConfig()
     integration_tools = build_integration_chat_tools(
         db_session,
         user,
         IntegrationChatRequest(
             persona_id=configuration.persona_id,
-            plugin_links=configuration.plugin_links,
+            integration_links=configuration.integration_links,
             approval_mode=approval_mode,
             chat_session_id=custom_tool_config.chat_session_id,
             message_id=custom_tool_config.message_id,
             additional_headers=custom_tool_config.additional_headers or {},
             mcp_headers=custom_tool_config.mcp_headers,
-            allowed_plugins=tool_options.allowed_plugins() if tool_options else None,
+            allowed_integrations=(
+                tool_options.allowed_integrations() if tool_options else None
+            ),
         ),
     )
     return tools + integration_tools

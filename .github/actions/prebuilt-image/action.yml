@@ -1,7 +1,7 @@
 name: "Prebuilt Image"
 description: >-
-  Finds an image that an earlier run built from the same inputs, so a pull
-  request build can skip. With save-key and save-digest set, records the image
+  Finds an image that an earlier run built from the same inputs, so the caller
+  can skip the build. With save-key and save-digest set, records the image
   that this run built instead.
 inputs:
   name:
@@ -19,10 +19,17 @@ inputs:
     description: "Everything else that changes the image: build args, platforms"
     required: false
     default: ""
+  extra-paths:
+    description: "The files that set the build options, such as target and build args. Not used when saving."
+    required: false
+    default: ""
   image-repo:
     description: "Repository that holds the image, from runs-on/action. Not used when saving."
     required: false
     default: ""
+  persist-pr-digest:
+    description: "Persist digests from main and same-repository PRs as workflow artifacts. Requires actions: read."
+    default: "false"
   save-key:
     description: "The save-key output of the find call"
     required: false
@@ -34,7 +41,7 @@ inputs:
 outputs:
   digest:
     description: "Digest of a reusable image in image-repo, or empty when the caller must build"
-    value: ${{ steps.verify.outputs.digest }}
+    value: ${{ steps.verify.outputs.digest || steps.artifact.outputs.digest }}
   save-key:
     description: "Cache key to save this run's build under, or empty when the image inputs cannot be hashed"
     value: ${{ steps.key.outputs.save-key }}
@@ -50,10 +57,17 @@ runs:
         CONTEXT: ${{ inputs.context }}
         DOCKERFILE: ${{ inputs.dockerfile }}
         BUILD_CONFIG: ${{ inputs.build-config }}
+        EXTRA_PATHS: ${{ inputs.extra-paths }}
         RUN_SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}
       run: |
         set -euo pipefail
-        paths=("$DOCKERFILE" "$CONTEXT/.dockerignore")
+        ignore="$CONTEXT/.dockerignore"
+        if [ -f "$DOCKERFILE.dockerignore" ]; then
+          ignore="$DOCKERFILE.dockerignore"
+        fi
+        paths=("$DOCKERFILE" "$ignore")
+        read -r -a extras <<< "$EXTRA_PATHS"
+        paths+=("${extras[@]}")
         if grep -Eiq -- '--mount=type=bind|^[[:space:]]*(COPY|ADD)[[:space:]].*\[' "$DOCKERFILE"; then
           paths+=("$CONTEXT")
         else
@@ -75,6 +89,13 @@ runs:
           done < <(sed -e ':a' -e '/\\$/N; s/\\\n//; ta' "$DOCKERFILE" \
             | grep -Ei '^[[:space:]]*(COPY|ADD)[[:space:]]' | grep -v -- '--from=')
         fi
+        # A literal root directory after the last exception is always excluded.
+        # Other patterns conservatively keep files in the key.
+        if [ -f "$ignore" ]; then
+          while IFS= read -r dir; do
+            paths+=(":(top,exclude,literal)${CONTEXT#./}/${dir}")
+          done < <(awk '/^[[:space:]]*!/ { count=0 } /^\/[a-zA-Z0-9_-]+\/$/ { dirs[++count]=substr($0,2,length($0)-2) } END { for (i=1; i<=count; i++) print dirs[i] }' "$ignore")
+        fi
         hash=$({ git ls-files -s -- "${paths[@]}"; printf '%s' "$BUILD_CONFIG"; } \
           | sha256sum | cut -c1-32)
         echo "Inputs of the $NAME image:"
@@ -83,11 +104,22 @@ runs:
         echo "prefix=${prefix}" >> "$GITHUB_OUTPUT"
         echo "save-key=${prefix}${RUN_SUFFIX}" >> "$GITHUB_OUTPUT"
 
+    - name: Restore a retained image digest
+      id: artifact
+      if: >-
+        inputs.persist-pr-digest == 'true' && steps.key.outputs.prefix != '' &&
+        (github.event_name == 'pull_request' ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCKER_NO_CACHE != 'true'))
+      uses: ./.github/actions/prebuilt-image/artifact
+      with:
+        prefix: ${{ steps.key.outputs.prefix }}
+        repository: ${{ inputs.image-repo }}
+
     # Fork pull requests can write RunsOn's S3 cache and the ECR cache. They
-    # cannot write a main branch entry in GitHub's cache, so the digests live
-    # there. Push runs on main always build, so the newest main entry stays fresh.
+    # cannot write a main branch entry in GitHub's cache.
     - name: Restore the digest of an earlier build
-      if: github.event_name == 'pull_request' && steps.key.outputs.prefix != ''
+      id: restore
+      if: github.event_name == 'pull_request' && steps.key.outputs.prefix != '' && steps.artifact.outputs.digest == ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .prebuilt-image/${{ inputs.name }}
@@ -97,7 +129,7 @@ runs:
     # The ECR cache can expire an untagged image, so confirm it still exists.
     - name: Check that the image still exists
       id: verify
-      if: inputs.save-digest == ''
+      if: steps.restore.outputs.cache-matched-key != ''
       shell: bash
       env:
         DIGEST_FILE: .prebuilt-image/${{ inputs.name }}/digest
@@ -105,6 +137,9 @@ runs:
       run: |
         if [ -f "$DIGEST_FILE" ]; then
           digest=$(cat "$DIGEST_FILE")
+          if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            exit 0
+          fi
           if docker buildx imagetools inspect "${IMAGE_REPO}@${digest}" > /dev/null; then
             echo "Reusing ${IMAGE_REPO}@${digest}"
             echo "digest=${digest}" >> "$GITHUB_OUTPUT"
@@ -112,14 +147,17 @@ runs:
         fi
 
     - name: Write the digest of this build
+      id: write-digest
       if: inputs.save-digest != '' && inputs.save-key != ''
       shell: bash
       env:
         NAME: ${{ inputs.name }}
         DIGEST: ${{ inputs.save-digest }}
+        SAVE_KEY: ${{ inputs.save-key }}
       run: |
         mkdir -p ".prebuilt-image/${NAME}"
         echo "$DIGEST" > ".prebuilt-image/${NAME}/digest"
+        echo "prefix=${SAVE_KEY%"$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"}" >> "$GITHUB_OUTPUT"
 
     - name: Save the digest of this build
       if: inputs.save-digest != '' && inputs.save-key != ''
@@ -127,3 +165,14 @@ runs:
       with:
         path: .prebuilt-image/${{ inputs.name }}
         key: ${{ inputs.save-key }}
+
+    # Only a new main build starts the seven-day retention window for shared images.
+    - name: Persist the verified image digest
+      if: >-
+        inputs.persist-pr-digest == 'true' &&
+        (steps.write-digest.outputs.prefix != '' || (github.event_name == 'pull_request' &&
+        (steps.verify.outputs.digest != '' || steps.artifact.outputs.digest != '')))
+      uses: ./.github/actions/prebuilt-image/artifact
+      with:
+        prefix: ${{ steps.write-digest.outputs.prefix || steps.key.outputs.prefix }}
+        digest: ${{ inputs.save-digest || steps.verify.outputs.digest || steps.artifact.outputs.digest }}

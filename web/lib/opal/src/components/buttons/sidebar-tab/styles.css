@@ -20,7 +20,9 @@
    =========================================================================== */
 
 .opal-sidebar-tab {
-  @apply relative;
+  /* `isolate` keeps the overlay's and actions' z-indexes inside the tab, so
+     they never paint over modals or lightboxes. */
+  @apply relative isolate;
 
   --sidebar-tab-label-opacity: 1;
   --sidebar-tab-label-visibility: visible;
@@ -59,6 +61,12 @@
 
 .opal-sidebar-tab__spacer {
   @apply flex shrink-0 items-stretch;
+}
+
+@media (hover: none) {
+  .opal-sidebar-tab:has([data-touch-run-marker]) .opal-sidebar-tab__spacer {
+    padding-inline-end: 1.25rem;
+  }
 }
 
 /* The fold wrapper holds the label and `rightChildren`, so both fade as one.

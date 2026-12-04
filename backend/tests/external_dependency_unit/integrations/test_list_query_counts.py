@@ -2,6 +2,7 @@
 for all integrations, so their query count does not grow with the number of
 integrations."""
 
+import json
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -13,18 +14,32 @@ from sqlalchemy import event
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode
-from onyx.db.models import Integration, User
+from onyx.db.enums import (
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
+    IntegrationOAuthProviderMode,
+)
+from onyx.db.models import Integration, Persona, Persona__Integration, User
 from onyx.integrations.connections import connect_with_fields__no_commit
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
     IntegrationCreate,
     McpServerConfigInput,
+    OAuthClientInput,
     OpenApiConfigInput,
 )
+from onyx.server.features.persona.api import get_persona
 from onyx.server.features.tool import api as tool_api
 from tests.external_dependency_unit.conftest import MakeTestUser
-from tests.external_dependency_unit.integration_helpers import delete_integrations
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    give_access,
+    make_openapi_integration,
+)
+from tests.external_dependency_unit.integrations.conftest import (
+    TOKEN_URL,
+    FakeTokenEndpoint,
+)
 
 
 def _openapi_spec(name: str) -> dict[str, Any]:
@@ -67,8 +82,9 @@ def _query_count(
     return len(statements)
 
 
-def _add_integrations(db_session: Session, admin: User, member: User) -> list[int]:
-    ids: list[int] = []
+def _add_integrations(
+    db_session: Session, admin: User, member: User, ids: list[int]
+) -> None:
     for _ in range(5):
         name = f"count-api-{uuid4().hex[:8]}"
         detail = admin_api.create_integration(
@@ -78,7 +94,9 @@ def _add_integrations(db_session: Session, admin: User, member: User) -> list[in
                 auth_mode=IntegrationAuthMode.SHARED,
                 auth_method=IntegrationAuthMethod.API_KEY,
                 header_template={"X-Api-Key": "{api_key}"},
-                config=OpenApiConfigInput(openapi_spec=_openapi_spec(name)),
+                config=OpenApiConfigInput(
+                    openapi_document=json.dumps(_openapi_spec(name))
+                ),
             ),
             admin,
             db_session,
@@ -106,6 +124,30 @@ def _add_integrations(db_session: Session, admin: User, member: User) -> list[in
             ).id
             for _ in range(3)
         )
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools", return_value=[]
+    ):
+        ids.append(
+            admin_api.create_integration(
+                IntegrationCreate(
+                    for_organization=True,
+                    name=f"count-mcp-cc-{uuid4().hex[:8]}",
+                    auth_mode=IntegrationAuthMode.SHARED,
+                    auth_method=IntegrationAuthMethod.CLIENT_CREDENTIALS,
+                    config=McpServerConfigInput(
+                        server_url="https://mcp.example.com/mcp"
+                    ),
+                    oauth_client=OAuthClientInput(
+                        provider_mode=IntegrationOAuthProviderMode.MANUAL,
+                        token_url=TOKEN_URL,
+                        client_id="client",
+                        client_secret="secret",
+                    ),
+                ),
+                admin,
+                db_session,
+            ).id
+        )
     for index in range(2):
         detail = admin_api.create_integration(
             IntegrationCreate(
@@ -127,7 +169,6 @@ def _add_integrations(db_session: Session, admin: User, member: User) -> list[in
                 integration, member, {"api_key": "mine"}, db_session
             )
             db_session.commit()
-    return ids
 
 
 @pytest.fixture
@@ -154,7 +195,11 @@ def created(
 
 
 def test_list_views_do_not_query_once_per_integration(
-    db_session: Session, admin: User, member: User, created: list[int]
+    db_session: Session,
+    admin: User,
+    member: User,
+    created: list[int],
+    token_endpoint: FakeTokenEndpoint,  # noqa: ARG001
 ) -> None:
     views: dict[str, tuple[list[User], Callable[[], object]]] = {
         "admin list": (
@@ -171,14 +216,58 @@ def test_list_views_do_not_query_once_per_integration(
         ),
         "GET /tool": ([member], lambda: tool_api.list_tools(db_session, member)),
     }
-    created.extend(_add_integrations(db_session, admin, member))
+    _add_integrations(db_session, admin, member, created)
     before = {
         name: _query_count(db_session, users, read)
         for name, (users, read) in views.items()
     }
-    created.extend(_add_integrations(db_session, admin, member))
+    _add_integrations(db_session, admin, member, created)
     after = {
         name: _query_count(db_session, users, read)
         for name, (users, read) in views.items()
     }
     assert after == before
+
+
+def test_persona_detail_batches_openapi_snapshots(
+    db_session: Session, admin: User, created: list[int]
+) -> None:
+    persona = Persona(name="snapshot-count", description="", user_id=admin.id)
+    db_session.add(persona)
+    db_session.commit()
+    counts: list[int] = []
+    expected: dict[int, dict[str, Any]] = {}
+    try:
+        for size in (2, 10):
+            for i in range(len(created), size):
+                integration, tool = make_openapi_integration(
+                    db_session, openapi_schema=_openapi_spec(str(i))
+                )
+                created.append(integration.id)
+                give_access(db_session, [integration], owner_user_id=admin.id)
+                db_session.add(
+                    Persona__Integration(
+                        persona_id=persona.id, integration_id=integration.id
+                    )
+                )
+                db_session.flush()
+                # An agent response carries no header values.
+                expected[tool.id] = (
+                    tool_api.openapi_tool_snapshot(tool, integration, db_session)
+                    .model_copy(update={"custom_headers": None})
+                    .model_dump()
+                )
+            db_session.commit()
+
+            def read(expected_size: int = size) -> None:
+                snapshot = get_persona(persona.id, admin, db_session)
+                assert len(snapshot.tools) == expected_size
+                assert {
+                    tool.id: tool.model_dump() for tool in snapshot.tools
+                } == expected
+
+            counts.append(_query_count(db_session, [admin], read))
+        assert counts[0] == counts[1], counts
+    finally:
+        db_session.delete(persona)
+        db_session.commit()

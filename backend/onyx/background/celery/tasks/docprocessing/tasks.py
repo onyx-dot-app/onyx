@@ -1,5 +1,6 @@
 import gc
 import os
+import threading
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -42,6 +43,10 @@ from onyx.background.celery.tasks.models import DocProcessingContext
 from onyx.background.indexing.checkpointing_utils import (
     cleanup_checkpoint,
     get_index_attempts_with_old_checkpoints,
+)
+from onyx.background.indexing.conversion_recovery import (
+    ConversionChainState,
+    check_conversion_chain,
 )
 from onyx.background.indexing.index_attempt_utils import (
     cleanup_index_attempts,
@@ -131,6 +136,7 @@ from onyx.db.search_settings import (
     port_reindex_in_progress,
 )
 from onyx.db.swap_index import check_and_perform_index_swap
+from onyx.db.targeted_reindex import fail_stale_targeted_reindex_jobs
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.document_batch_storage import (
     DocumentBatchStorage,
@@ -138,7 +144,11 @@ from onyx.file_store.document_batch_storage import (
 )
 from onyx.file_store.staging import cleanup_staged_files_for_attempt
 from onyx.redis.redis_connector import RedisConnector
-from onyx.redis.redis_docprocessing import RedisDocprocessing
+from onyx.redis.redis_docprocessing import (
+    RedisDocprocessing,
+    incr_conversion_recovery_misses,
+    reset_conversion_recovery_misses,
+)
 from onyx.redis.redis_hierarchy import invalidate_hierarchy_cache_for_source
 from onyx.redis.redis_pool import (
     SCAN_ITER_COUNT_DEFAULT,
@@ -149,6 +159,9 @@ from onyx.redis.redis_pool import (
 from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
 from onyx.redis.redis_utils import is_fence
 from onyx.redis.tenant_redis_client import TenantRedisClient
+from onyx.server.features.suggested_questions.scheduling import (
+    request_refresh_for_new_documents,
+)
 from onyx.server.metrics.connector_health_metrics import (
     on_connector_error_state_change,
     on_connector_indexing_success,
@@ -167,13 +180,45 @@ from shared_configs.configs import (
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
     INDEX_ATTEMPT_INFO_CONTEXTVAR,
+    get_current_tenant_id,
 )
 
 logger = setup_logger()
 
+# A collection scans every tracked object, and most of them are the modules and
+# mappers a worker loads once. Those stay frozen between full collections, so
+# the collection after each batch scans only what the batches made.
+FULL_GC_INTERVAL_SECONDS = 300.0
+_last_full_gc_at: float | None = None
+_full_gc_lock = threading.Lock()
+
+
+def _collect_batch_garbage() -> None:
+    global _last_full_gc_at
+    now = time.monotonic()
+    with _full_gc_lock:
+        full = (
+            _last_full_gc_at is None
+            or now - _last_full_gc_at >= FULL_GC_INTERVAL_SECONDS
+        )
+        if full:
+            _last_full_gc_at = now
+    if not full:
+        gc.collect()
+        return
+    # Objects of a batch that runs in another thread are frozen too. The next
+    # full collection takes them back, so no cycle outlives one interval.
+    gc.unfreeze()
+    gc.collect()
+    gc.freeze()
+
+
 # Heartbeat timeout: if no heartbeat received for 30 minutes, consider it dead.
 # This should be much longer than INDEXING_WORKER_HEARTBEAT_INTERVAL (30s).
 HEARTBEAT_TIMEOUT_SECONDS = 30 * 60  # 30 minutes
+# The watchdog fails an attempt with a stuck conversion chain after this many
+# runs in a row in which a restart sent nothing.
+CONVERSION_RECOVERY_MAX_MISSES = 2
 # How long a NOT_STARTED attempt must sit before we scan the broker.
 # After this window we check Redis directly — if the task is still there we
 # leave it alone, so this threshold does not cause false positives for
@@ -213,6 +258,7 @@ def validate_active_indexing_attempts(
     logger.info("Validating active indexing attempts")
 
     with get_session_with_current_tenant() as db_session:
+        fail_stale_targeted_reindex_jobs(db_session)
         # Find all active indexing attempts
         active_attempts = get_in_progress_index_attempts_with_task(db_session)
 
@@ -226,6 +272,27 @@ def validate_active_indexing_attempts(
             fresh_attempt = get_index_attempt(db_session, attempt.id)
             if not fresh_attempt or fresh_attempt.status.is_terminal():
                 continue
+
+            # A conversion chain that broke is started again here. The
+            # restart counts as a heartbeat.
+            chain_state = ConversionChainState.IDLE
+            if fresh_attempt.uses_conversion_stage:
+                try:
+                    chain_state = check_conversion_chain(
+                        current_app,
+                        celery_get_broker_client(current_app),
+                        index_attempt_id=fresh_attempt.id,
+                        tenant_id=get_current_tenant_id(),
+                    )
+                    if chain_state != ConversionChainState.STUCK:
+                        reset_conversion_recovery_misses(
+                            get_redis_client(), fresh_attempt.id
+                        )
+                except Exception:
+                    task_logger.exception(
+                        f"Failed to check the conversion chain of attempt {fresh_attempt.id}"
+                    )
+                db_session.refresh(fresh_attempt)
 
             # Check if this attempt has been updated with heartbeat tracking
             if fresh_attempt.last_heartbeat_time is None:
@@ -273,6 +340,26 @@ def validate_active_indexing_attempts(
                 )
                 continue
 
+            if chain_state in (
+                ConversionChainState.HEALTHY,
+                ConversionChainState.BUSY,
+            ):
+                # The task that sends the next stub batches still exists, or
+                # a conversion task of the attempt runs or waits in a queue.
+                continue
+            if chain_state == ConversionChainState.STUCK:
+                # Stub batches wait and a restart sent nothing. Fail only
+                # when that repeats, so one bad read does not end the attempt.
+                misses = incr_conversion_recovery_misses(
+                    get_redis_client(), fresh_attempt.id
+                )
+                if misses < CONVERSION_RECOVERY_MAX_MISSES:
+                    task_logger.warning(
+                        f"Conversion chain of attempt {fresh_attempt.id} is stuck: "
+                        f"miss {misses} of {CONVERSION_RECOVERY_MAX_MISSES}"
+                    )
+                    continue
+
             # Heartbeat is stale. If docfetching has finished (total_batches is
             # set), use the Redis counters to decide whether to invalidate:
             #
@@ -282,12 +369,22 @@ def validate_active_indexing_attempts(
             #
             # If total_batches is not set yet, docfetching is still running;
             # fall through to immediate invalidation (base timeout elapsed).
-            if fresh_attempt.total_batches is not None:
+            #
+            # The conversion chain check above judges the conversion stage
+            # by its live entries and queued tasks. Its counters can be left
+            # by killed workers or expired tasks, so they do not count here.
+            if chain_state == ConversionChainState.STUCK:
+                # The restarts sent nothing in each try. A pending count that
+                # an expired task left must not keep the attempt waiting.
+                failure_reason = (
+                    f"Heartbeat stale for {heartbeat_timeout_seconds}s and the "
+                    f"conversion chain could not be restarted"
+                )
+            elif fresh_attempt.total_batches is not None:
                 in_flight = 0
                 pending = 0
                 try:
-                    r = get_redis_client()
-                    rd = RedisDocprocessing(fresh_attempt.id, r)
+                    rd = RedisDocprocessing(fresh_attempt.id, get_redis_client())
                     in_flight = rd.in_flight()
                     pending = rd.pending()
                 except Exception:
@@ -689,6 +786,9 @@ def check_indexing_completion(
                 docs_indexed=attempt.new_docs_indexed or 0,
                 success_timestamp=attempt.time_updated.timestamp(),
             )
+            if attempt.new_docs_indexed:
+                # A safety net for the per-batch request above.
+                request_refresh_for_new_documents(tenant_id)
 
             # Clear repeated error state on success
             if cc_pair.in_repeated_error_state:
@@ -1997,6 +2097,32 @@ def _docprocessing_task(
         safe_record_single_event(
             IndexAttemptStage.BATCH_LOAD, index_attempt_id, batch_load_ms
         )
+        if documents is not None and not documents:
+            # The conversion stage stores a batch that gave no document, so a
+            # stopped worker loses no batch. Count it complete. The count
+            # comes first, as for a batch with documents: the stored batch is
+            # the durable record until the count commits, so a stop before
+            # the count leaves it to be sent again. A delete error after the
+            # count must not count the batch again, so it is only logged; the
+            # attempt's cleanup removes the batch.
+            with get_session_with_current_tenant() as db_session:
+                IndexingCoordination.update_batch_completion_and_docs(
+                    db_session=db_session,
+                    index_attempt_id=index_attempt_id,
+                    total_docs_indexed=0,
+                    new_docs_indexed=0,
+                    total_chunks=0,
+                )
+            try:
+                storage.delete_batch_by_num(batch_num)
+            except Exception:
+                task_logger.warning(
+                    "Could not delete the empty batch %s of attempt %s",
+                    batch_num,
+                    index_attempt_id,
+                    exc_info=True,
+                )
+            return
         if not documents:
             task_logger.error(f"No documents found for batch {batch_num}")
             return
@@ -2116,7 +2242,6 @@ def _docprocessing_task(
             index_to_secondary=index_to_secondary,
             tenant_id=tenant_id,
             document_batch=documents,
-            request_id=index_attempt_metadata.request_id,
             adapter=adapter,
             from_beginning=from_beginning,
             skip_spreadsheet_content=SKIP_SPREADSHEET_CONTENT,
@@ -2126,13 +2251,15 @@ def _docprocessing_task(
         # Track chunk indexing usage for cloud usage limits
         if USAGE_LIMITS_ENABLED and index_pipeline_result.total_chunks > 0:
             try:
-                from onyx.db.usage import UsageType, increment_usage
+                from onyx.db.usage import UsageType
+                from onyx.server.usage_limits import record_usage
 
                 with get_session_with_current_tenant() as usage_db_session:
-                    increment_usage(
+                    record_usage(
                         db_session=usage_db_session,
                         usage_type=UsageType.CHUNKS_INDEXED,
                         amount=index_pipeline_result.total_chunks,
+                        tenant_id=tenant_id,
                     )
                     usage_db_session.commit()
             except Exception as e:
@@ -2192,6 +2319,9 @@ def _docprocessing_task(
 
         # Clean up this batch after successful processing
         storage.delete_batch_by_num(batch_num)
+        if index_pipeline_result.new_docs:
+            # Lets the first indexed batch start the first suggested questions.
+            request_refresh_for_new_documents(tenant_id)
         safe_record_single_event(
             IndexAttemptStage.FINALIZATION,
             index_attempt_id,
@@ -2206,7 +2336,7 @@ def _docprocessing_task(
         # the except block under PERSISTENT_INDEXING needs to safely inspect it.
         documents = None
         with time_stage(IndexAttemptStage.GC_COLLECT, index_attempt_id):
-            gc.collect()
+            _collect_batch_garbage()
 
         # FIX: Log final memory usage to track problematic tenants/CC pairs
         emit_process_memory(

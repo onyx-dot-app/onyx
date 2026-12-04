@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { SvgUsers, SvgLogOut } from "@opal/icons";
@@ -161,17 +161,13 @@ export default function EditServiceAccountModal({
   };
 
   const displayName = apiKey.api_key_name || t("table.name.unnamed");
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-  const contentRef = useCallback((node: HTMLDivElement | null) => {
-    setContentEl(node);
-  }, []);
 
   return (
     <Modal
       open
       onOpenChange={(isOpen) => !isOpen && !isSubmitting && onClose()}
     >
-      <Modal.Content width="sm" ref={contentRef}>
+      <Modal.Content width="sm">
         <Modal.Header
           icon={SvgUsers}
           title={t("editModal.title", { name: displayName })}
@@ -188,11 +184,7 @@ export default function EditServiceAccountModal({
               justifyContent="start"
               className="bg-background-tint-02 rounded-08"
             >
-              <Dropdown
-                open={popoverOpen}
-                onOpenChange={setPopoverOpen}
-                container={contentEl}
-              >
+              <Dropdown open={popoverOpen} onOpenChange={setPopoverOpen}>
                 <Dropdown.Trigger asChild typeIn behavior="open">
                   <InputTypeIn
                     value={searchTerm}

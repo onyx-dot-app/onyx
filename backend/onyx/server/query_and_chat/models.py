@@ -22,7 +22,12 @@ from onyx.server.features.action_policies.models import DecisionBody
 from onyx.server.query_and_chat.streaming_models import Packet, StreamingError
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
+from onyx.tools.tool_implementations.sandbox.models import PublishedFileView
+from onyx.utils.datetime import is_known_timezone
+from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_string
+
+logger = setup_logger()
 
 AUTO_PLACE_AFTER_LATEST_MESSAGE = -1
 
@@ -38,6 +43,7 @@ class MessageOrigin(str, Enum):
     WIDGET = "widget"
     DISCORDBOT = "discordbot"
     MOBILE = "mobile"
+    DESKTOP = "desktop"
     UNKNOWN = "unknown"
     UNSET = "unset"
 
@@ -179,6 +185,15 @@ class SendMessageRequest(BaseModel):
         ),
     )
 
+    accepts_chat_session_name: bool = Field(
+        default=False,
+        description=(
+            "Set to true to receive a `chat_session_name` line when the server "
+            "names a new chat. The server names a new chat from its first "
+            "question while it answers, whether or not this is set."
+        ),
+    )
+
     # Placement information for the message in the conversation tree:
     # - -1: auto-place after latest message in chain
     # - null: regeneration from root (first message)
@@ -194,6 +209,10 @@ class SendMessageRequest(BaseModel):
     # When False, returns ChatFullResponse with complete data
     stream: bool = True
 
+    # The streamed wire format. 1 (default): chat's packets. 2: ACP updates
+    # (see acp_stream.py). Single-model streams only; others stay on 1.
+    protocol_version: Literal[1, 2] = 1
+
     # When False, disables citation generation:
     # - Citation markers like [1], [2] are removed from response text
     # - No CitationInfo packets are emitted during streaming
@@ -203,6 +222,25 @@ class SendMessageRequest(BaseModel):
     # (not shown in chat history). Used e.g. by the Chrome extension to pass
     # the current tab URL when "Read this tab" is enabled.
     additional_context: str | None = None
+
+    timezone: str = Field(
+        default="UTC",
+        description=(
+            "The user's IANA time zone, such as America/Los_Angeles. The date "
+            "in the model's instructions and the schedules of the tasks that "
+            "the chat creates use it. No time zone, or a name that the server "
+            "does not know, uses UTC."
+        ),
+    )
+
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def known_timezone(cls, value: object) -> str:
+        if isinstance(value, str) and is_known_timezone(value):
+            return value
+        if value is not None:
+            logger.warning("Unknown chat time zone %r; the chat uses UTC", value)
+        return "UTC"
 
     @model_validator(mode="before")
     @classmethod
@@ -330,6 +368,8 @@ class PendingChatMessageRequest(BaseModel):
 class ChatRenameRequest(BaseModel):
     chat_session_id: UUID
     name: str | None = None
+    # With no name: replace a saved name too, instead of returning it.
+    regenerate: bool = False
 
 
 class ChatSessionUpdateRequest(BaseModel):
@@ -401,6 +441,11 @@ class QuestionAnswersResponse(BaseModel):
     # The stream that continues the question's response, when the answer
     # started it or found it running; None while the response still waits.
     continuation: CurrentStreamInfo | None = None
+
+
+class StopSubagentsRequest(BaseModel):
+    # Stops this agent and the agents below it; None stops every agent.
+    agent_id: UUID | None = None
 
 
 class StopSubagentsResponse(BaseModel):
@@ -497,6 +542,38 @@ class ChatSessionProcessingStatus(BaseModel):
     approvals_version: str = ""
 
 
+class ChatSubagent(BaseModel):
+    """A background agent that the chat's selected branch started."""
+
+    id: UUID
+    # The agent tree path, such as `/root/researcher`
+    path: str
+    # None before its first run starts
+    status: RunStatus | None
+    stopped_by_user: bool
+    # When its current or latest run started
+    started_at: datetime | None = None
+    # Its current or latest run; another run on another branch has another id
+    latest_run_id: int | None = None
+    # The live stream of its running response (`.../agents/{id}/stream`)
+    stream_id: int | None = None
+    # The tool that its running response last called
+    activity_tool: str | None = None
+    # The model of its current or latest run
+    model: str | None = None
+    # How long its latest run worked, once saved
+    duration_seconds: float | None = None
+
+
+class ChatSubagentHistory(BaseModel):
+    """A background agent's saved conversation, as a chat session's."""
+
+    messages: list[ChatMessageDetail]
+    packets: list[list[Packet]]
+    # The live stream of its running response; its saved packets lag it
+    stream: CurrentStreamInfo | None = None
+
+
 class ChatSessionDetailResponse(BaseModel):
     chat_session_id: UUID
     description: str | None
@@ -521,6 +598,11 @@ class ChatSessionDetailResponse(BaseModel):
     incognito: bool = False
     # Set on a paged load when the current branch has messages before the page.
     has_older_messages: bool = False
+    # The files published in the chat, also by its subagents: the latest
+    # version of each artifact, by first publish
+    # (db/chat.py:get_chat_published_files).
+    # Set on a latest-page load and on a shared chat's load.
+    published_files: list[PublishedFileView] | None = None
     # The owner's saved tool options; NULL means the agent's tools.
     tool_options: ToolOptions | None = None
     # The status route's `approvals_version` for the requests this load shows.
@@ -556,3 +638,23 @@ class ChatSearchResponse(BaseModel):
     groups: list[ChatSessionGroup]
     has_more: bool
     next_page: int | None = None
+
+
+class BrowserUploadResponse(BaseModel):
+    """Paths of uploaded files, relative to the chat session directory."""
+
+    paths: list[str]
+
+
+# How a user may open an artifact link (GET /chat/artifacts/{artifact_id}):
+# owner, the owning chat; chat_reader, the chat's shared view; file_only, the
+# version alone, which a chat that the user can read holds.
+ChatArtifactAccess = Literal["owner", "chat_reader", "file_only"]
+
+
+class ChatArtifactFile(PublishedFileView):
+    """A version of a published file, with the chat that owns it and how
+    the user may open it (GET /chat/artifacts/{artifact_id})."""
+
+    chat_id: UUID
+    access: ChatArtifactAccess

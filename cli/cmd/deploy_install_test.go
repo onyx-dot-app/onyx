@@ -55,12 +55,64 @@ func TestDeployInstallLegacyFlagsRedirect(t *testing.T) {
 	}
 }
 
-func TestDeployInstallRejectsLiteWithCraft(t *testing.T) {
+func TestDeployInstallRejectsLiteWithStandard(t *testing.T) {
 	ios, _, _ := testutil.TestIOStreams()
 	cmd := newDeployInstallCmd(ios)
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true
-	cmd.SetArgs([]string{"--lite", "--include-craft", "--dry-run"})
+	cmd.SetArgs([]string{"--lite", "--standard", "--dry-run"})
+
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "cannot be used together") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDeployInstallExplainsTheRemovedCraftFlag(t *testing.T) {
+	ios, _, _ := testutil.TestIOStreams()
+	cmd := newDeployInstallCmd(ios)
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--include-craft", "--dry-run"})
+
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "Craft was removed") ||
+		!strings.Contains(err.Error(), "--include-sandbox") {
+		t.Fatalf("err = %v", err)
+	}
+	var exitErr *exitcodes.ExitError
+	if !errors.As(err, &exitErr) || exitErr.Code != exitcodes.BadRequest {
+		t.Errorf("exit code = %v, want BadRequest", err)
+	}
+	if f := cmd.Flags().Lookup("include-craft"); f == nil || !f.Hidden {
+		t.Error("--include-craft must stay a hidden flag")
+	}
+}
+
+func TestDeployInstallSandboxDryRun(t *testing.T) {
+	t.Setenv("ONYX_DEPLOYMENT_DIR", "")
+	t.Setenv("INSTALL_PREFIX", "")
+	ios, out, _ := testutil.TestIOStreams()
+	cmd := newDeployInstallCmd(ios)
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--include-sandbox", "--sandbox-docker-runtime", "runsc", "--dry-run",
+		"--tag", "v6.0.0", "--dir", filepath.Join(t.TempDir(), "onyx")})
+
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if got := out.String(); !strings.Contains(got, "Chat sandbox containers: true") {
+		t.Errorf("dry run does not show the sandbox overlay:\n%s", got)
+	}
+}
+
+func TestDeployInstallRejectsLiteWithSandbox(t *testing.T) {
+	ios, _, _ := testutil.TestIOStreams()
+	cmd := newDeployInstallCmd(ios)
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--lite", "--include-sandbox", "--dry-run"})
 
 	err := cmd.Execute()
 	if err == nil || !strings.Contains(err.Error(), "cannot be used together") {
@@ -75,7 +127,7 @@ func TestInstallOnyxIsAnAlias(t *testing.T) {
 		t.Fatalf("Use = %q", alias.Use)
 	}
 	// Same flag surface as deploy install.
-	for _, name := range []string{"lite", "include-craft", "tag", "local", "offline", "no-prompt", "dry-run", "verbose", "no-wait", "dir", "force"} {
+	for _, name := range []string{"lite", "standard", "include-sandbox", "sandbox-docker-runtime", "tag", "local", "offline", "no-prompt", "dry-run", "verbose", "no-wait", "dir", "force"} {
 		if alias.Flags().Lookup(name) == nil {
 			t.Errorf("alias missing --%s", name)
 		}

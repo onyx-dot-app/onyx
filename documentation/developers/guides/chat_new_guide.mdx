@@ -24,7 +24,7 @@ You can receive a streaming response or one complete response.
 | `message` | The user message to send to the Agent. |
 | `llm_override` | Pass an object to override the default LLM settings for this request. If `None`, you will get the default Onyx behavior. <br/><br/>You can pass or exclude any of the following fields: <br/>• `model_configuration_id` – the exact model configuration to use. Preferred over the name-based fields, since provider display names are not unique <br/>• `model_provider` <br/>• `model_version` – must match a model configured on the resolved provider. If it does not, the request is rejected with `INVALID_INPUT`: an HTTP `400` when `stream=false`, or an error packet with `"error_code": "INVALID_INPUT"` when streaming (the default). If no provider resolves, or you cannot use that provider, Onyx uses the default LLM instead. Onyx does not check `model_version` when you pass `model_configuration_id` <br/>• `temperature` <br/>• `display_name` – label shown for the model in the UI; falls back to `model_version` |
 | `llm_overrides` | Two or three `llm_override` objects to run in parallel (multi-model mode), one per model. <br/><br/>**Requires `stream=true`.** Sending more than one entry with `stream=false` fails with `400 {"error_code": "INVALID_INPUT"}`. A list with a single entry is ignored — use `llm_override` for an ordinary single-model request. |
-| `tool_options` | Narrows the built-in tools and the Plugins that the Agent can use for this request, and sets an optional preference. See [Tool options](#tool-options). Omit the field or pass `null` to allow every tool and Plugin of the Agent. |
+| `tool_options` | Narrows the built-in tools and the Integrations that the Agent can use for this request, and sets an optional preference. See [Tool options](#tool-options). Omit the field or pass `null` to allow every tool and Integration of the Agent. |
 | `file_descriptors` | A list of files to include with your request. Each entry is `{"id": ..., "type": ..., "name": ...}`. Upload files with [POST /user/projects/file/upload](/developers/api_reference/projects/upload_user_files) and read them back with [GET /user/projects/file/{file_id}](/developers/api_reference/projects/get_user_file). |
 | `internal_search_filters` | Send the filters as `tool_options.internal_search_filters`. The top-level field is still accepted; do not send both. Filters narrow down the internal search results used by the Agent. All filter arguments are optional and can be combined: <br/><br/>• `source_type` – Source types like `web`, `slack`, `google_drive`, `confluence` <br/>• `document_set` – The name of the document sets to search within <br/>• `created_at_range` / `updated_at_range` – An inclusive window, `{"start": ..., "end": ...}`, in ISO 8601 format: `YYYY-MM-DDTHH:MM:SSZ`. Either bound may be omitted to leave that side open; naive timestamps are treated as UTC <br/>• `tags` – A list of `{"tag_key": ..., "tag_value": ...}` objects <br/><br/>**Note:** `time_cutoff` is still accepted as a deprecated alias for the start of `updated_at_range`. |
 | `deep_research` | Enables Deep Research mode for this request. <br/><br/>**Note:** This mode uses many more tokens than a normal request. |
@@ -32,6 +32,7 @@ You can receive a streaming response or one complete response.
 | `parent_message_id` | The ID of the parent message in the chat history. Omit it (or pass `-1`) to place the new message after the latest message in the session. Pass a specific message ID to branch from that point. <br/><br/>**Warning:** If set to `null`, the new message starts from the root of the session, as the first message. |
 | `chat_session_id` | To continue an existing conversation, pass the chat session ID. If left blank, Onyx creates a new chat session from `chat_session_info`. Pass only one of `chat_session_id` and `chat_session_info`. |
 | `chat_session_info` | Settings for a new chat session. They apply to every message in the session. Leave fields blank to use defaults. <br/><br/>• `persona_id` – The ID of the Agent to use. Defaults to `0`, the default Agent <br/>• `project_id` – ID of a Project if the chat should be scoped to a Project <br/>• `incognito` – Start the session in incognito mode. The request fails with an error when incognito is not available to the user. It is never silently downgraded to an ordinary chat <br/>• `incognito_session_id` – The session ID you already used when uploading files, so the new session owns those files. Ignored unless `incognito` is true |
+| `accepts_chat_session_name` | Defaults to `false`. Onyx names a new chat from its first question while it answers, whether or not you set this. Set it to `true` to receive the name on the stream: one `{"chat_session_id": ..., "chat_session_name": ...}` line, sent when the name is saved. The line can come before, during, or after the answer packets. It does not come if the stream ends first; read the name with the chat session instead. |
 | `stream` | Defaults to `true`. If true, Onyx responds with an SSE stream of packets, the same set the Onyx UI uses. You assemble the answer, reasoning tokens, and tool calls from the streamed packets. If false, Onyx returns one `ChatFullResponse` JSON object. |
 | `include_citations` | Defaults to `true`. If false, Onyx removes citation markers such as `[1]` from the answer text and does not emit `citation_info` packets. |
 | `additional_context` | A string of extra context injected into the LLM call for this request. The model sees it, but Onyx does **not store it** and it does not appear in chat history.<br></br>Use it for request-scoped information such as the user's current page URL or session metadata.<br></br>Pass `null` or omit the field to send no additional context. |
@@ -43,12 +44,12 @@ You can receive a streaming response or one complete response.
 
 | Field | Description |
 |-------|-------------|
-| `allowed` | A list of entries. Each entry keeps one built-in tool or one Plugin of the Agent, and the Agent cannot use what the list leaves out. Pass an empty list to disable all tools and Plugins. Omit the field or pass `null` to allow everything. <br/><br/>• `{"type": "capability", "tool_id": 3}` – a built-in tool, by its ID <br/>• `{"type": "plugin", "plugin_id": "...", "actions": ["..."]}` – a Plugin. `actions` is optional and keeps only the Actions it names. Omit it to keep each Action of the Plugin |
-| `preferred` | One tool to prefer when it helps answer this request. The Agent can use other tools or answer without one. <br/><br/>• `{"type": "capability", "tool_id": 3}` – a built-in tool <br/>• `{"type": "action", "plugin_id": "...", "action": "..."}` – one Action of a Plugin |
+| `allowed` | A list of entries. Each entry keeps one built-in tool or one Integration of the Agent, and the Agent cannot use what the list leaves out. Pass an empty list to disable all tools and Integrations. Omit the field or pass `null` to allow everything. <br/><br/>• `{"type": "capability", "tool_id": 3}` – a built-in tool, by its ID <br/>• `{"type": "integration", "integration_id": 12, "actions": ["..."]}` – an Integration, by its ID. `actions` is optional and keeps only the Actions it names. Omit it to keep each Action of the Integration |
+| `preferred` | One tool to prefer when it helps answer this request. The Agent can use other tools or answer without one. <br/><br/>• `{"type": "capability", "tool_id": 3}` – a built-in tool <br/>• `{"type": "action", "integration_id": 12, "action": "..."}` – one Action of an Integration |
 | `internal_search_filters` | The internal search filters, as in the table above. |
 
 List the built-in tools and their IDs with the [GET /tool](/developers/api_reference/actions/list_tools) endpoint.
-In the same list, each MCP or OpenAPI Action has `plugin_ids`, the Plugins that hold it.
+In the same list, each MCP or OpenAPI Action has `integration_id`, the ID of its Integration.
 The Action key is the MCP tool name or the OpenAPI `operationId`.
 
 The options only narrow what the Agent can use. An Action that an admin or the Agent blocks stays blocked.
@@ -57,7 +58,7 @@ To save options on a chat, send them to `PATCH /chat/chat-session/{chat_session_
 Messages that Onyx starts in that chat, such as queued messages and background agents, use the saved options.
 A field that the body does not set keeps its saved value.
 
-This request allows only web search and the `listOrders` Action of one Plugin, and prefers that Action:
+This request allows only web search and the `listOrders` Action of one Integration, and prefers that Action:
 
 ```json
 {
@@ -65,9 +66,9 @@ This request allows only web search and the `listOrders` Action of one Plugin, a
   "tool_options": {
     "allowed": [
       {"type": "capability", "tool_id": 3},
-      {"type": "plugin", "plugin_id": "6f1c2b9e-1d4a-4f7e-9a51-2b8c0d3e4f5a", "actions": ["listOrders"]}
+      {"type": "integration", "integration_id": 12, "actions": ["listOrders"]}
     ],
-    "preferred": {"type": "action", "plugin_id": "6f1c2b9e-1d4a-4f7e-9a51-2b8c0d3e4f5a", "action": "listOrders"}
+    "preferred": {"type": "action", "integration_id": 12, "action": "listOrders"}
   }
 }
 ```
@@ -140,13 +141,6 @@ class StreamingType(Enum):
     INTERMEDIATE_REPORT_DELTA = "intermediate_report_delta"
     INTERMEDIATE_REPORT_CITED_DOCS = "intermediate_report_cited_docs"
 
-    CODING_AGENT_START = "coding_agent_start"
-    CODING_AGENT_THINKING_DELTA = "coding_agent_thinking_delta"
-    CODING_AGENT_FINAL = "coding_agent_final"
-
-    BASH_TOOL_START = "bash_tool_start"
-    BASH_TOOL_DELTA = "bash_tool_delta"
-
     CODE_MODE_START = "code_mode_start"
     CODE_MODE_DELTA = "code_mode_delta"
 
@@ -154,8 +148,11 @@ class StreamingType(Enum):
     WRITE_STDIN_START = "write_stdin_start"
     EXEC_OUTPUT_DELTA = "exec_output_delta"
     EXEC_END = "exec_end"
+    FILE_TOOL_PROGRESS = "file_tool_progress"
     APPLY_PATCH_START = "apply_patch_start"
     APPLY_PATCH_END = "apply_patch_end"
+    PUBLISH_FILES_START = "publish_files_start"
+    PUBLISH_FILES_END = "publish_files_end"
 ```
 
 ### Non-streaming Response
@@ -183,6 +180,24 @@ class ChatFullResponse(BaseModel):
     pending_tool_approvals: list[ToolApprovalRequest] = []
 ```
 
+Each `ToolCallResponse` of a call that published files lists them in `published_files`.
+The calls that publish are `library_create_library_file` and `library_replace_library_file`,
+and a publish of the `artifact` tool, which Claude models get. Each entry has the fields `file_id`, `artifact_id`,
+`version`, `chat_id`, `name`, `title`, `path`, `size`, `mime_type`, and `thumbnail_file_id`.
+`chat_id` is the chat that owns the artifact, which can differ from the chat that ran the call.
+Every publish of one `path` in a chat is a version of one artifact.
+It has the same `artifact_id` and the next `version`, from 1.
+A replace adds the next version and keeps the file's `artifact_id`, `chat_id`, and `path`.
+A message saved before files had versions has `artifact_id` and `version` set to null.
+`thumbnail_file_id` is a JPEG of the first page of a PDF, PowerPoint, or Word file.
+It is null for other files and for a file that did not render. To show a PowerPoint or Word file as a PDF,
+call [`GET /chat/file/{file_id}?preview=pdf`](/developers/api_reference/chat/fetch_chat_file).
+It returns the stored PDF. If the response is 409 with error code `PREVIEW_NOT_READY`,
+call `POST /chat/file/{file_id}/preview`. It returns the stored PDF, or converts the file, stores the PDF,
+and returns it. The conversion can take some seconds. Both calls return 404 for a file that you cannot read.
+A 422 with error code `PREVIEW_UNAVAILABLE` means that the file has no PDF preview.
+A 503 from the `POST` means that you can try again.
+
 ## Tool Approvals
 
 An MCP Action with the **Ask** approval policy does not run until the user approves the call.
@@ -208,10 +223,14 @@ The packet has these fields:
 | `display_name` | The tool name to show to the user. |
 | `arguments` | The arguments of the call. Show them to the user before they decide. |
 | `agent_name` | The name of the background agent that made the request, or `null` for the answer's own calls. |
+| `can_approve_for_chat` | `false` when the action asks each time, such as a request to an app that matches no action. Then hide the option to approve for the chat session: `approve_session` approves only this call. |
+| `can_approve_for_command` | `true` when the request comes from a command in the chat's VM and `approve_command` applies to it. See [Approvals of VM commands](#approvals-of-vm-commands). |
+| `app_name` | The app of a VM command's request, or `null`. |
+| `expires_at` | The time when a VM command's request expires, or `null`. |
 
 A request waits until the user decides. Other calls of the answer can continue while it waits.
-When only approval requests remain, Onyx saves the answer,
-and the stream ends with a `stop` packet whose `stop_reason` is `awaiting_user`. That stop does not end the requests.
+Onyx saves approval requests only when no other part of the answer runs.
+Then the stream ends with a `stop` packet whose `stop_reason` is `awaiting_user`. That stop does not end the requests.
 Keep them open for a decision. After the decisions, the answer continues in a new stream.
 See [Send a decision](#send-a-decision). In a turn that compares models,
 one answer can wait while the other answers continue in the same stream.
@@ -223,6 +242,7 @@ A `tool_approval_resolved` packet with `approval_id` and `outcome` ends each req
 |-----------|---------|
 | `approved` | The user approved the call, and it runs. |
 | `approved_for_chat` | The user approved the tool for the chat session, with this request or an earlier one, and the call runs. |
+| `approved_for_command` | The user approved the action for the rest of a VM command, and the request goes out. |
 | `rejected` | The user rejected the call, or stopped the answer while the call waited. It did not run. |
 | `disabled` | The user approved the call, but the tool became disabled while the call waited. The call did not run. |
 | `cancelled` | The call stopped waiting without a decision, for example because its code mode program ended or held too much data to pause. |
@@ -230,6 +250,8 @@ A `tool_approval_resolved` packet with `approval_id` and `outcome` ends each req
 Stop applies only while the answer runs. When you stop a running answer,
 Onyx rejects each call of the answer that waits.
 The stream sends the `tool_approval_resolved` packet with `rejected` before its `stop` packet.
+A request of a VM command is different:
+it ends with `cancelled` (see [Approvals of VM commands](#approvals-of-vm-commands)).
 If you close the stream after you send the stop, read the chat session to get the outcomes.
 After the stream ends with `awaiting_user`, a stop does not end the wait, and the requests still wait.
 A stop without a `stream_id` still pauses the queue of the chat session:
@@ -260,6 +282,33 @@ From the decision until the agent finishes or waits for approval again, `has_act
 To show the agent's later requests, read the status once after the decision. While `has_active_subagents` is `true`,
 read the status again every few seconds. Read the chat session again each time `approvals_version` changes.
 
+### Approvals of VM commands
+
+On a deployment with chat VMs, the agent runs commands in the user's VM with the `exec_command` tool.
+A command can call a connected app. When the action has the **Ask** policy, Onyx holds the request,
+and the stream sends a `tool_approval_request` packet at the call of the command, while the command runs.
+`can_approve_for_chat` is `false`, and `arguments` has the `method` and the `path` of the request.
+It also has the `body` when the body is JSON or form data of 64 KB or less. For a different body, such as an upload,
+it has `body_bytes`, the size of the body, in place of `body`. A request with no body has neither field.
+The call does not return while a request of its command waits.
+The request expires at `expires_at` if the user does not decide.
+
+- `approve_once` sends the request.
+- `approve_command` sends the request, and the later requests of the same action from the same command,
+  until the command exits. A request of a different action asks again.
+  A process that the command leaves running after it exits does not get this approval.
+  It is not available when `can_approve_for_command` is `false`.
+- `reject` refuses the request. The command gets a `403` response.
+- `approve_session` is the same as `approve_once`. Onyx keeps no chat-wide approval for these requests.
+
+The decision continues no answer, so `continuation` is `null`. A request waits for 180 seconds by default. After that,
+or when the user stops the answer, the command gets a `403` response,
+and the `tool_approval_resolved` packet has `cancelled`. Only a streamed answer can ask.
+A command that runs in the background with no call that waits on it, a command of a background agent,
+and a command of a send-message request with `stream` set to `false` or `origin` set to `desktop` cannot ask.
+A request that an `approve_command` decision of its running command covers still goes out.
+Their requests get a `403` response with the error `approval_needs_tool`. These requests are not in the saved answer.
+
 ### Approvals in saved answers
 
 `GET /chat/get-chat-session/{chat_session_id}` returns the approval packets of each answer that has ended or that waits
@@ -285,6 +334,9 @@ Call `POST /chat/approvals/{approval_id}/decision` with one of these bodies:
 
 - `{"decision": "approve_once"}` approves this call.
 - `{"decision": "approve_session"}` approves this call and later calls of the same tool in the chat session.
+  When the request's `can_approve_for_chat` is `false`, it approves only this call.
+- `{"decision": "approve_command"}` applies only to a VM command's request.
+  See [Approvals of VM commands](#approvals-of-vm-commands).
 - `{"decision": "reject"}` rejects this call.
 
 Each body can also have `mcp_headers`,
@@ -304,6 +356,7 @@ and `decided_via`:
 | `USER` | The user's decision for this call. |
 | `SESSION_GRANT` | `approve_session` approved this call, from this request or an earlier request for the same tool in the chat session. |
 | `POLICY` | The tool is disabled now, so Onyx saved `REJECTED` for your approval. The `outcome` is `disabled`. |
+| `COMMAND_GRANT` | `approve_command` approved this request, from this request or an earlier request of the same command. |
 
 Only the user who owns the chat session can decide. Other users get a `404`.
 A repeated decision returns `200` with the saved decision, also after the answer ends or the tool's policy changes.
@@ -317,13 +370,16 @@ Onyx starts that stream before the decision call returns, and `continuation` in 
 | `continuation.stream_id` | The ID of the new stream. It is not a message ID. |
 | `continuation.response_ids` | The IDs of the assistant messages that the stream writes, in model order for a turn that compares models. |
 
+A decision made while another part of the answer runs applies in the stream you read.
+That stream can still stop with `awaiting_user` when another request has no decision.
+A request of a background program that the user decides while the model writes the final answer ends with the answer,
+and its call does not run.
+
 `continuation` names a stream when a continuation stream of the answer runs after the decision.
-That can be the stream that you already read: a continued answer that asks again,
-when the user decides while that stream still runs.
 Ignore a `continuation` whose `stream_id` is the stream that you read. It is `null` in these cases:
 
 - The decision leaves other requests of the answer open, and no continuation stream of the answer runs.
-- The answer's first stream still runs. For example, the decision came before that stream ended with `awaiting_user`. Keep reading the current stream.
+- The answer's first stream still runs.
 - Another stream of the chat runs, such as another answer of a turn that compares models.
   The continuation starts when that stream ends. Read the status, as described below.
 - The request is a background agent's request.
@@ -387,7 +443,7 @@ A new message to the session gets a `409` with `APPROVAL_PENDING` while the answ
 
 ## Questions
 
-The agent can ask the user 1-3 multiple-choice questions when the reply changes its work.
+The agent can ask the user 1-4 multiple-choice questions when the reply changes its work.
 The response then waits for the user, as it does for an approval. A question has no time limit.
 A question can pause any API turn, so read `tool_question_request` packets,
 or `pending_tool_questions` with `stream=false`. The Slack and Discord bots, anonymous users,
@@ -399,7 +455,7 @@ The stream sends a `tool_question_request` packet at the call's placement, with 
 |-------|-------------|
 | `question_request_id` | The ID to send with the answers. |
 | `tool_call_id` | The ID of the tool call that asks. |
-| `questions` | The questions. Each has an `id`, a short `header`, the `question` text, and 2-3 `options` with a `label` and a `description`. |
+| `questions` | The questions. Each has an `id`, a short `header`, the `question` text, 2-4 `options` with a `label` and a `description`, and `multi_select`. When `multi_select` is `true`, the user can choose more than one option. |
 
 When only approval requests and questions remain,
 the stream ends with a `stop` packet whose `stop_reason` is `awaiting_user`. With `stream=false`,
@@ -407,8 +463,9 @@ the response lists the questions that wait in `pending_tool_questions`, with the
 
 Send the answers with `POST /chat/question-requests/{question_request_id}/answers`. Use one of these bodies:
 
-- Answers from a card: `{"answers": [{"question_id": "scope", "option_label": "Company", "user_note": "EU only"}]}`.
-  Answer each question once, with one of its option labels, a note, or both.
+- Answers from a card: `{"answers": [{"question_id": "scope", "option_labels": ["Company"], "user_note": "EU only"}]}`.
+  Answer each question once, with its option labels, a note, or both. Give one option label at most,
+  or more than one for a question with `multi_select`.
 - A message that the user typed instead: `{"message": "Only Ana and Raj"}`.
   It answers every question of the response that waits, and the agent reads it as the user typed it.
   While an approval request of the same response waits, a message gets a `409` with `APPROVAL_PENDING`.

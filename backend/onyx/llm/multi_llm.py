@@ -56,6 +56,7 @@ from onyx.llm.interfaces import (
 )
 from onyx.llm.model_capabilities import (
     OPENAI_API_PROVIDERS,
+    PROVIDERS_WITHOUT_NONE_TOOL_CHOICE,
     ReasoningParamStyle,
     anthropic_identity_is_always_thinking,
     anthropic_identity_turns_thinking_off_between_tools,
@@ -69,7 +70,7 @@ from onyx.llm.model_capabilities import (
     is_true_openai_model,
     model_is_reasoning_model,
     model_prefers_auto_tool_choice,
-    model_requires_auto_tool_choice,
+    model_supports_none_tool_choice,
     openai_chat_tools_require_reasoning_none,
     openai_chat_variant_rejects_reasoning,
     openai_model_rejects_reasoning_effort,
@@ -802,6 +803,28 @@ def _warn_dropped_env_only_keys(
     )
 
 
+def prepare_request_messages(
+    request: GenerationRequest, config: LLMConfig
+) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
+    messages, request_prefix = serialize_request(request, config)
+    # request_prefix counts the request's messages, which cache_split_stats
+    # walks. cacheable_prefix counts the provider messages; it is smaller
+    # when the leading system messages are merged into one.
+    cacheable_prefix = request_prefix
+    if not get_provider_adapter(config).caches_leading_system_messages_separately():
+        messages, cacheable_prefix = merge_leading_system_messages(
+            messages, cacheable_prefix
+        )
+    if cacheable_prefix:
+        messages = process_with_prompt_cache(
+            llm_config=config,
+            cacheable_prefix=messages[:cacheable_prefix],
+            suffix=messages[cacheable_prefix:],
+            continuation=False,
+        )
+    return messages, cache_split_stats(request, request_prefix)
+
+
 class LitellmLLM(LLM):
     """Generate assistant messages and expose provider responses for gateways."""
 
@@ -978,7 +1001,9 @@ class LitellmLLM(LLM):
             return
         # Import here to avoid circular imports
         from onyx.db.engine.sql_engine import get_session_with_current_tenant
-        from onyx.db.usage import UsageType, increment_usage
+        from onyx.db.usage import UsageType
+        from onyx.server.usage_limits import record_usage
+        from shared_configs.contextvars import get_current_tenant_id
 
         provider = self._custom_llm_provider or self._model_provider
 
@@ -998,7 +1023,9 @@ class LitellmLLM(LLM):
                 cost_cents = input_cents + output_cents
                 if cost_cents <= 0:
                     return
-                increment_usage(db_session, UsageType.LLM_COST, cost_cents)
+                record_usage(
+                    db_session, UsageType.LLM_COST, cost_cents, get_current_tenant_id()
+                )
                 db_session.commit()
         except Exception as e:
             # Log but don't fail the LLM call if tracking fails
@@ -1127,14 +1154,13 @@ class LitellmLLM(LLM):
         ):
             tool_choice = ToolChoiceOptions.AUTO
 
-        # These native adapters drop NONE. Omit schemas but retain history;
-        # Onyx or LiteLLM serializes prior calls and results for each provider.
-        if tool_choice == ToolChoiceOptions.NONE and self._model_provider in {
-            LlmProviderNames.BEDROCK,
-            LlmProviderNames.BEDROCK_CONVERSE,
-            LlmProviderNames.OLLAMA,
-            LlmProviderNames.OLLAMA_CHAT,
-        }:
+        # A raw NONE request to these adapters omits the schemas, because they
+        # cannot forbid calls; the history keeps prior calls and results.
+        # Shared requests send AUTO with their tools instead (_prepare_tools).
+        if (
+            tool_choice == ToolChoiceOptions.NONE
+            and self._model_provider in PROVIDERS_WITHOUT_NONE_TOOL_CHOICE
+        ):
             tools = None
 
         # If no tools are provided, tool_choice should be None
@@ -2150,40 +2176,19 @@ class LitellmLLM(LLM):
             if model_prefers_auto_tool_choice(model_names):
                 tools = [tool for tool in tools if tool.name == choice.name]
                 choice = ToolChoiceOptions.AUTO
-        if choice == ToolChoiceOptions.NONE and model_requires_auto_tool_choice(
-            model_names
+        # Tools stay declared so the cached prefix and the history's calls stay
+        # valid. Where NONE cannot be sent, the agent runtime denies any call.
+        if choice == ToolChoiceOptions.NONE and not model_supports_none_tool_choice(
+            self.config.model_provider, model_names
         ):
-            tools = []
+            choice = ToolChoiceOptions.AUTO
         return tools, choice
-
-    def _prepare_request(
-        self, request: GenerationRequest
-    ) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
-        config = self.config
-        messages, request_prefix = serialize_request(request, config)
-        # request_prefix counts the request's messages, which cache_split_stats
-        # walks. cacheable_prefix counts the provider messages; it is smaller
-        # when the leading system messages are merged into one.
-        cacheable_prefix = request_prefix
-        if not get_provider_adapter(config).caches_leading_system_messages_separately():
-            messages, cacheable_prefix = merge_leading_system_messages(
-                messages, cacheable_prefix
-            )
-        if cacheable_prefix:
-            messages, _ = process_with_prompt_cache(
-                llm_config=config,
-                cacheable_prefix=messages[:cacheable_prefix],
-                suffix=messages[cacheable_prefix:],
-                continuation=False,
-                with_metadata=False,
-            )
-        return messages, cache_split_stats(request, request_prefix)
 
     def invoke(
         self, request: GenerationRequest, context: GenerationContext | None = None
     ) -> AssistantMessage:
         context = context or GenerationContext()
-        messages, cache_stats = self._prepare_request(request)
+        messages, cache_stats = prepare_request_messages(request, self.config)
         definitions, tool_choice = self._prepare_tools(request)
         tools = serialize_tools(definitions) or None
         with (
@@ -2217,7 +2222,7 @@ class LitellmLLM(LLM):
                 # A completed response survives its deadline, but explicit Stop wins.
                 if signal.cancelled:
                     raise AgentCancelled()
-                return to_assistant_message(response, request)
+                return to_assistant_message(response, request, tool_choice)
             except (Exception, AgentCancelled) as error:
                 span.set_error(
                     {
@@ -2236,7 +2241,7 @@ class LitellmLLM(LLM):
         context = context or GenerationContext()
         operation = ProviderOperation()
         accumulator = MessageAccumulator(request.tools)
-        messages, cache_stats = self._prepare_request(request)
+        messages, cache_stats = prepare_request_messages(request, self.config)
         definitions, tool_choice = self._prepare_tools(request)
         tools = serialize_tools(definitions) or None
         with (
@@ -2277,6 +2282,7 @@ class LitellmLLM(LLM):
                         )
                     ),
                     request,
+                    tool_choice,
                 )
                 for event in events:
                     signal.check()

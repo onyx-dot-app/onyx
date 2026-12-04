@@ -2,11 +2,11 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, Field, JsonValue, PrivateAttr
 
 from onyx.chat.mention_models import RecordedMention
 from onyx.context.search.models import SearchDoc
-from onyx.server.features.build.sandbox.models import ExecCompletionName
+from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.models import CustomToolErrorInfo, GeneratedImage
 from onyx.tools.tool_implementations.code_mode.models import CodeModeStatus
@@ -17,6 +17,8 @@ from onyx.tools.tool_implementations.question.models import (
 from onyx.tools.tool_implementations.sandbox.models import (
     ApplyPatchFileChange,
     FileToolName,
+    PublishedFileView,
+    PublishFileArgument,
 )
 
 
@@ -28,6 +30,8 @@ class StreamingError(BaseModel):
     )
     is_retryable: bool = True  # Hint to frontend if retry might help
     details: dict | None = None  # Additional context (tool name, model name, etc.)
+    # True when classified from an LLM provider failure. Process-local: never serialized.
+    _from_llm: bool = PrivateAttr(default=False)
 
 
 class StreamCursor(BaseModel):
@@ -82,19 +86,15 @@ class StreamingType(Enum):
     MEMORY_TOOL_DELTA = "memory_tool_delta"
     MEMORY_TOOL_NO_ACCESS = "memory_tool_no_access"
 
+    POSTGRES_TOOL_START = "postgres_tool_start"
+    POSTGRES_TOOL_DOCUMENTS = "postgres_tool_documents"
+
     DEEP_RESEARCH_PLAN_START = "deep_research_plan_start"
     DEEP_RESEARCH_PLAN_DELTA = "deep_research_plan_delta"
     RESEARCH_AGENT_START = "research_agent_start"
     INTERMEDIATE_REPORT_START = "intermediate_report_start"
     INTERMEDIATE_REPORT_DELTA = "intermediate_report_delta"
     INTERMEDIATE_REPORT_CITED_DOCS = "intermediate_report_cited_docs"
-
-    CODING_AGENT_START = "coding_agent_start"
-    CODING_AGENT_THINKING_DELTA = "coding_agent_thinking_delta"
-    CODING_AGENT_FINAL = "coding_agent_final"
-
-    BASH_TOOL_START = "bash_tool_start"
-    BASH_TOOL_DELTA = "bash_tool_delta"
 
     CODE_MODE_START = "code_mode_start"
     CODE_MODE_DELTA = "code_mode_delta"
@@ -103,8 +103,11 @@ class StreamingType(Enum):
     WRITE_STDIN_START = "write_stdin_start"
     EXEC_OUTPUT_DELTA = "exec_output_delta"
     EXEC_END = "exec_end"
+    FILE_TOOL_PROGRESS = "file_tool_progress"
     APPLY_PATCH_START = "apply_patch_start"
     APPLY_PATCH_END = "apply_patch_end"
+    PUBLISH_FILES_START = "publish_files_start"
+    PUBLISH_FILES_END = "publish_files_end"
 
 
 class BaseObj(BaseModel):
@@ -122,6 +125,8 @@ class SectionEnd(BaseObj):
 # The stop reason of a response whose run waits for the user: approval
 # decisions or answers to its questions. It continues in a new stream after them.
 AWAITING_USER = "awaiting_user"
+# A system cancel ended the response while its approval requests waited.
+APPROVAL_EXPIRED = "approval_expired"
 
 
 class OverallStop(BaseObj):
@@ -276,6 +281,8 @@ class OpenUrlDocuments(BaseObj):
     type: Literal["open_url_documents"] = StreamingType.OPEN_URL_DOCUMENTS.value
 
     documents: list[SearchDoc]
+    # The requested URLs (as in `open_url_urls`) that these documents answer.
+    urls: list[str] = Field(default_factory=list)
 
 
 # Image generation starting, needs to allocate a placeholder block for it on the UI
@@ -309,6 +316,8 @@ class PythonToolDelta(BaseObj):
     stdout: str = ""
     stderr: str = ""
     file_ids: list[str] = []
+    # None when the result holds no exit code.
+    exit_code: int | None = None
 
 
 # Custom tool being called, first allocate a placeholder block for it on the UI
@@ -335,6 +344,8 @@ class CustomToolDelta(BaseObj):
 
     tool_name: str
     tool_id: int | None = None
+    # Set for a tool with no tool row: the integration of the action.
+    integration_id: int | None = None
     response_type: str
     # For non-file responses
     data: dict | list | str | int | float | bool | None = None
@@ -350,6 +361,19 @@ class ToolCallArgumentDelta(BaseObj):
 
     tool_type: str
     argument_deltas: dict[str, Any]
+
+
+class FileToolProgress(BaseObj):
+    """The files a file tool call's arguments name while the model streams
+    them; the call's start packet follows. A call sends one only when the
+    files change. A `write` or `edit` card names its file; an `apply_patch`
+    card shows the count and list of files.
+    """
+
+    type: Literal["file_tool_progress"] = StreamingType.FILE_TOOL_PROGRESS.value
+    tool_name: FileToolName
+    # The files the arguments name so far, in order.
+    paths: list[str]
 
 
 ################################################
@@ -389,6 +413,26 @@ class MemoryToolDelta(BaseObj):
 
 class MemoryToolNoAccess(BaseObj):
     type: Literal["memory_tool_no_access"] = StreamingType.MEMORY_TOOL_NO_ACCESS.value
+
+
+################################################
+# Postgres Tool Packets
+################################################
+class PostgresToolStart(BaseObj):
+    type: Literal["postgres_tool_start"] = StreamingType.POSTGRES_TOOL_START.value
+
+    # The call's arguments, for the step's query summary.
+    query: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class PostgresToolDocuments(BaseObj):
+    type: Literal["postgres_tool_documents"] = (
+        StreamingType.POSTGRES_TOOL_DOCUMENTS.value
+    )
+    documents: list[SearchDoc]
+    # Set for a failed query, which has no documents: the tool's rejection
+    # text, or empty for a failure whose text is a raw exception.
+    error: str | None = None
 
 
 ################################################
@@ -434,40 +478,11 @@ class IntermediateReportCitedDocs(BaseObj):
 
 
 ################################################
-# Coding Agent Packets
 ################################################
-class CodingAgentStart(BaseObj):
-    type: Literal["coding_agent_start"] = StreamingType.CODING_AGENT_START.value
-    query: str
-    repo: str
-
-
-class CodingAgentThinkingDelta(BaseObj):
-    type: Literal["coding_agent_thinking_delta"] = (
-        StreamingType.CODING_AGENT_THINKING_DELTA.value
-    )
-    content: str
-
-
-class CodingAgentFinal(BaseObj):
-    type: Literal["coding_agent_final"] = StreamingType.CODING_AGENT_FINAL.value
-    answer: str
 
 
 ################################################
-# Bash Tool Packets
 ################################################
-class BashToolStart(BaseObj):
-    type: Literal["bash_tool_start"] = StreamingType.BASH_TOOL_START.value
-    cmd: str
-
-
-class BashToolDelta(BaseObj):
-    type: Literal["bash_tool_delta"] = StreamingType.BASH_TOOL_DELTA.value
-    stdout: str = ""
-    stderr: str = ""
-    exit_code: int | None = None
-    timed_out: bool = False
 
 
 ################################################
@@ -475,14 +490,14 @@ class BashToolDelta(BaseObj):
 ################################################
 # Nested tool calls use their own packets at sub_turn_index = call index.
 class CodeModeStart(BaseObj):
-    """Starts one observation of a cell: `execute_code` or `wait_code`."""
+    """Starts one observation of a cell: a run or a wait call."""
 
     type: Literal["code_mode_start"] = StreamingType.CODE_MODE_START.value
-    # Empty for wait_code.
+    # Empty for a wait call.
     code: str
-    # From the call arguments: None for execute_code, whose cell gets its id when it runs.
+    # From the call arguments: None for a run call, whose cell gets its id when it runs.
     cell_id: int | None = None
-    # 0 starts a cell (execute_code); 1 continues one (wait_code). The final delta
+    # 0 starts a cell (a run call); 1 continues one (a wait call). The final delta
     # carries the exact observation number.
     observation: int = 0
 
@@ -524,7 +539,7 @@ class WriteStdinStart(BaseObj):
     chars: str
 
 
-# Live output of exec_command and write_stdin (stdout and stderr in arrival
+# Live output of the shell tools (stdout and stderr in arrival
 # order): a preview that exec_end's output replaces.
 class ExecOutputDelta(BaseObj):
     type: Literal["exec_output_delta"] = StreamingType.EXEC_OUTPUT_DELTA.value
@@ -533,8 +548,9 @@ class ExecOutputDelta(BaseObj):
 
 class ExecEnd(BaseObj):
     type: Literal["exec_end"] = StreamingType.EXEC_END.value
-    # The output that the model got (cut to its token budget, head and tail).
-    # None only with an error.
+    # The output that the model got (cut to its character budget, head and
+    # tail), or, when it went to the sandbox VM, its head and tail with a
+    # plain note. None only with an error.
     output: str | None = None
     exit_code: int | None = None
     # None while the command runs, or when it ended in a way the sandbox
@@ -562,6 +578,23 @@ class ApplyPatchEnd(BaseObj):
     error: str | None = None
 
 
+# The files that a publishing call asks for, as the model wrote them
+# (chat/renderer.py:publish_card_files).
+class PublishFilesStart(BaseObj):
+    type: Literal["publish_files_start"] = StreamingType.PUBLISH_FILES_START.value
+    # Empty when the arguments are not valid, for example cut off.
+    files: list[PublishFileArgument] = []
+    description: str | None = None
+
+
+class PublishFilesEnd(BaseObj):
+    type: Literal["publish_files_end"] = StreamingType.PUBLISH_FILES_END.value
+    # In the order of the start's files; each downloads from /chat/file/{file_id}.
+    files: list[PublishedFileView] = []
+    # Set when the call failed; it published no file then.
+    error: str | None = None
+
+
 # A tool call waits for the user's decision; placed with the call's tool packets.
 class ToolApprovalRequest(BaseObj):
     type: Literal["tool_approval_request"] = StreamingType.TOOL_APPROVAL_REQUEST.value
@@ -571,19 +604,35 @@ class ToolApprovalRequest(BaseObj):
     tool_name: str
     display_name: str
     arguments: dict[str, JsonValue]
+    # Whether the card offers "approve for this chat".
+    can_approve_for_chat: bool = True
     # The background agent that asks; its request shows in the reply's call
     # that started the agent and waits whether or not the reply ended. None for
     # the reply's own runs.
     agent_name: str | None = None
+    # An app request of the command that an exec_command or write_stdin call
+    # waits on: the card offers "approve for this command" in place of "approve
+    # for this chat", which it never offers.
+    can_approve_for_command: bool = False
+    # The integration of a chat tool call's request, or the app of a
+    # command's request. None when the integration is gone.
+    app_name: str | None = None
+    # When such a request expires.
+    expires_at: datetime | None = None
 
 
 # How a tool approval request ended: the user's decision, an approval of the
 # action for the rest of the chat session (approved_for_chat: this request's or
-# an earlier request's), an approval that the action policy blocked or a
-# request deleted with its tool's server (disabled), or the call stopped
-# waiting because its run or program stopped.
+# an earlier request's) or of a command (approved_for_command), an approval
+# that the action policy blocked or a request deleted with its tool's server
+# (disabled), or the call stopped waiting because its run or program stopped.
 ToolApprovalOutcome = Literal[
-    "approved", "approved_for_chat", "rejected", "disabled", "cancelled"
+    "approved",
+    "approved_for_chat",
+    "approved_for_command",
+    "rejected",
+    "disabled",
+    "cancelled",
 ]
 
 
@@ -656,6 +705,8 @@ PacketObj = Union[
     MemoryToolStart,
     MemoryToolDelta,
     MemoryToolNoAccess,
+    PostgresToolStart,
+    PostgresToolDocuments,
     # Reasoning Packets
     ReasoningStart,
     ReasoningDelta,
@@ -671,13 +722,6 @@ PacketObj = Union[
     IntermediateReportStart,
     IntermediateReportDelta,
     IntermediateReportCitedDocs,
-    # Coding Agent Packets
-    CodingAgentStart,
-    CodingAgentThinkingDelta,
-    CodingAgentFinal,
-    # Bash Tool Packets
-    BashToolStart,
-    BashToolDelta,
     # Code Mode Packets
     CodeModeStart,
     CodeModeDelta,
@@ -686,8 +730,11 @@ PacketObj = Union[
     WriteStdinStart,
     ExecOutputDelta,
     ExecEnd,
+    FileToolProgress,
     ApplyPatchStart,
     ApplyPatchEnd,
+    PublishFilesStart,
+    PublishFilesEnd,
 ]
 
 

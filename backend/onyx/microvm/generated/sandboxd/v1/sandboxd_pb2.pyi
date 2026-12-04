@@ -1,5 +1,5 @@
-# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob e1058659bfa041427464d0b9ca393ddd72a92c4f)
-# at commit f7b5fd347a by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 1f734b2c927287620f006a68e99723a5557598ee)
+# at commit 3be401fe6a by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import duration_pb2 as _duration_pb2
@@ -36,6 +36,7 @@ class ErrorReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     LIMIT_EXCEEDED: _ClassVar[ErrorReason]
     ARCHIVE_INVALID: _ClassVar[ErrorReason]
     EXECUTION_CAP_REACHED: _ClassVar[ErrorReason]
+    BROWSER_START_FAILED: _ClassVar[ErrorReason]
 
 class OutputStream(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -106,6 +107,7 @@ FILE_EXISTS: ErrorReason
 LIMIT_EXCEEDED: ErrorReason
 ARCHIVE_INVALID: ErrorReason
 EXECUTION_CAP_REACHED: ErrorReason
+BROWSER_START_FAILED: ErrorReason
 OUTPUT_STREAM_UNSPECIFIED: OutputStream
 STDOUT: OutputStream
 STDERR: OutputStream
@@ -743,21 +745,59 @@ class RestoreSessionResponse(_message.Message):
     roots: _containers.RepeatedScalarFieldContainer[str]
     def __init__(self, files: _Optional[int] = ..., directories: _Optional[int] = ..., expanded_bytes: _Optional[int] = ..., roots: _Optional[_Iterable[str]] = ...) -> None: ...
 
+class InstallSkillHeader(_message.Message):
+    __slots__ = ("name", "version", "size_bytes", "sha256", "limits")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    VERSION_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    SHA256_FIELD_NUMBER: _ClassVar[int]
+    LIMITS_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    version: str
+    size_bytes: int
+    sha256: str
+    limits: ArchiveLimits
+    def __init__(self, name: _Optional[str] = ..., version: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ...) -> None: ...
+
+class InstallSkillRequest(_message.Message):
+    __slots__ = ("header", "data")
+    HEADER_FIELD_NUMBER: _ClassVar[int]
+    DATA_FIELD_NUMBER: _ClassVar[int]
+    header: InstallSkillHeader
+    data: bytes
+    def __init__(self, header: _Optional[_Union[InstallSkillHeader, _Mapping]] = ..., data: _Optional[bytes] = ...) -> None: ...
+
+class InstallSkillResponse(_message.Message):
+    __slots__ = ("installed", "files", "expanded_bytes")
+    INSTALLED_FIELD_NUMBER: _ClassVar[int]
+    FILES_FIELD_NUMBER: _ClassVar[int]
+    EXPANDED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    installed: bool
+    files: int
+    expanded_bytes: int
+    def __init__(self, installed: bool = ..., files: _Optional[int] = ..., expanded_bytes: _Optional[int] = ...) -> None: ...
+
 class BrowserStartRequest(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("profile_session_id",)
+    PROFILE_SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    profile_session_id: str
+    def __init__(self, profile_session_id: _Optional[str] = ...) -> None: ...
 
 class BrowserStartResponse(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("service_protocol",)
+    SERVICE_PROTOCOL_FIELD_NUMBER: _ClassVar[int]
+    service_protocol: int
+    def __init__(self, service_protocol: _Optional[int] = ...) -> None: ...
 
 class BrowserStopRequest(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
 class BrowserStopResponse(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("stopped",)
+    STOPPED_FIELD_NUMBER: _ClassVar[int]
+    stopped: bool
+    def __init__(self, stopped: bool = ...) -> None: ...
 
 class ManagedStatusRequest(_message.Message):
     __slots__ = ("mount",)

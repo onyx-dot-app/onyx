@@ -29,6 +29,8 @@ export interface TableRowProps extends WithoutStyles<
   selected?: boolean;
   /** Disables interaction and applies disabled styling */
   disabled?: boolean;
+  /** Keeps the resting surface but drops hover and pressed states. */
+  passive?: boolean;
   /** When provided, makes this row sortable via @dnd-kit */
   sortableId?: string;
   /** Show drag handle overlay. Defaults to true when sortableId is set. */
@@ -43,6 +45,7 @@ interface RowSurfaceProps {
   prominence?: TableProminence;
   selected?: boolean;
   disabled?: boolean;
+  passive?: boolean;
   onClick?: React.MouseEventHandler<HTMLTableRowElement>;
   children: React.ReactElement;
 }
@@ -52,6 +55,7 @@ function RowSurface({
   prominence,
   selected,
   disabled,
+  passive,
   onClick,
   children,
 }: RowSurfaceProps) {
@@ -62,6 +66,7 @@ function RowSurface({
       prominence={prominence}
       state={selected ? "selected" : "empty"}
       disabled={disabled}
+      passive={passive}
       onClick={onClick}
     >
       {children}
@@ -79,6 +84,7 @@ function SortableTableRow({
   prominence,
   selected,
   disabled,
+  passive,
   onClick,
   ref: _externalRef,
   children,
@@ -107,6 +113,7 @@ function SortableTableRow({
       prominence={prominence}
       selected={selected}
       disabled={disabled}
+      passive={passive}
       onClick={onClick}
     >
       <tr
@@ -164,6 +171,7 @@ export default function TableRow({
   prominence,
   selected,
   disabled,
+  passive,
   onClick,
   ref,
   ...props
@@ -176,6 +184,7 @@ export default function TableRow({
         prominence={prominence}
         selected={selected}
         disabled={disabled}
+        passive={passive}
         onClick={onClick}
         ref={ref}
         {...props}
@@ -188,6 +197,7 @@ export default function TableRow({
       prominence={prominence}
       selected={selected}
       disabled={disabled}
+      passive={passive}
       onClick={onClick}
     >
       <tr

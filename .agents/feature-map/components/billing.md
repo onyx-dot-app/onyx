@@ -98,7 +98,8 @@ and `/api/admin/billing` on self-hosted
 `/tenants/*` billing routes or `/proxy/*`, and `backend/ee/onyx/main.py` does not
 mount `/admin/billing/*`, so they 404. The routes the control plane calls
 (`backend/ee/onyx/server/tenants/control_plane_api.py`: product gating, tier
-update) stay mounted. The admin sidebar hides Plans & Billing and Upgrade Plan
+update, and on the playground the usage-limit push from
+[[rate-and-usage-limits]]) stay mounted. The admin sidebar hides Plans & Billing and Upgrade Plan
 when `settings.is_playground` is set (`web/src/lib/admin-routes.ts`,
 `web/src/lib/admin-sidebar-utils.ts:buildItems`).
 
@@ -156,18 +157,22 @@ one commit (`backend/ee/onyx/db/community_downgrade.py`):
   already in flight can write some rows back; they grant nothing on a public pair.
 - `remove_custom_user_groups__no_commit` deletes the non-default groups directly,
   not through group sync. First it makes their shared agents, document sets, LLM
-  providers, MCP servers and plugins public. A plugin, with or without a skill
-  row, is published when it has a `plugin__user_group` row with a permission
+  providers, MCP servers and plugins public. A plugin is published when it has a `plugin__user_group` row with a permission
   for a removed group and no `NOT_AVAILABLE` setting; a name clash takes the
   next free name, and the log names each published plugin ([[skills]]). A
+  synced plugin (GitHub marketplace) is not moved: the group's members get a
+  `plugin__user` share instead. A
   plugin already in the Organization library as `NOT_AVAILABLE` stays so: its
-  group members lose it. Members who held admin rights through
+  group members lose it. An integration keeps its company setting: each member
+  of a removed group that had access (a share, or a group setting above
+  `NOT_AVAILABLE`) gets a user share. Members who held admin rights through
   a removed group join Admin, and members left in no default group join Basic.
 - `disable_paid_features__no_commit` deletes token budgets, marks hooks deleted,
   turns off standard answers, sets every SCIM token inactive and removes API keys
   through `backend/onyx/db/api_key.py:remove_all_api_keys__no_commit`.
 
-Then `downgrade_to_community` clears the LLM provider listing cache (listings are
+After the commit, `downgrade_to_community` runs `finish_user_delete` for the
+removed API-key users. Then it clears the LLM provider listing cache (listings are
 cached per group set), resets the enterprise settings, clears chat retention and
 deletes the license. The enterprise settings reset
 (`backend/ee/onyx/server/enterprise_settings/store.py:reset_settings`) also

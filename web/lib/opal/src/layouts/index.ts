@@ -22,6 +22,15 @@ export {
   type ContentActionProps,
 } from "@opal/layouts/content-action/components";
 
+/* Toolbar */
+export { Toolbar, type ToolbarProps } from "@opal/layouts/toolbar/components";
+
+/* SplitCard */
+export {
+  SplitCard,
+  type SplitCardProps,
+} from "@opal/layouts/split-card/components";
+
 /* Card */
 export { Card, type CardHeaderProps } from "@opal/layouts/cards/components";
 
@@ -95,7 +104,10 @@ export type {
 
 /* SidebarLayouts */
 export * as SidebarLayouts from "@opal/layouts/sidebar/components";
-export { type SidebarRootProps } from "@opal/layouts/sidebar/components";
+export {
+  type SidebarRootProps,
+  type SidebarRailProps,
+} from "@opal/layouts/sidebar/components";
 export { useSidebarFolded } from "@opal/layouts/sidebar/context";
 
 /* AuthLayouts */

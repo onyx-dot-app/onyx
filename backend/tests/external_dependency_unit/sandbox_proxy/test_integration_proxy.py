@@ -1,10 +1,9 @@
 """The sandbox proxy on the integration tables: which integration a request
-belongs to, the credential it gets, the policy of a Craft session and of a
-scheduled run, approval rows and session grants."""
+belongs to, the credential it gets, the policy of a chat command and its
+approval rows. Also the integration catalog of a scheduled task."""
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 from collections.abc import Generator
 from typing import Any
@@ -12,45 +11,34 @@ from uuid import UUID, uuid4
 
 import pytest
 from mitmproxy import http
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
-from onyx.configs.slack_configs import slack_url_pattern
+from onyx.configs.slack_configs import SLACK_API_URL, slack_url_pattern
 from onyx.db.enums import (
     ActionPolicy,
-    ApprovalDecidedVia,
-    ApprovalDecision,
-    BuildSessionStatus,
     ExternalAppType,
     IntegrationActionPolicyValue,
     IntegrationAuthMethod,
     IntegrationAuthMode,
     PluginInstallationPolicy,
-    ScheduledTaskRunStatus,
-    ScheduledTaskTriggerSource,
 )
 from onyx.db.models import (
     ActionApproval,
-    BuildSession,
+    ChatSession,
     Integration,
     IntegrationActionPolicy,
     MCPServer,
-    Plugin,
     ScheduledTask,
-    ScheduledTask__Plugin,
-    ScheduledTaskRun,
+    ScheduledTask__Integration,
     User,
-    UserPluginPreference,
 )
-from onyx.db.scheduled_task import get_scheduled_task_id_for_session
 from onyx.external_apps.matching.engine import (
-    WHOLE_DOMAIN_ACTION_TYPE,
     AllMatchedActions,
 )
 from onyx.integrations.connection_models import ConnectionSecret
-from onyx.integrations.craft import list_task_plugin_views
-from onyx.integrations.models import EffectivePolicy, LinkValue
+from onyx.integrations.craft import list_task_integration_views
+from onyx.integrations.models import ApiShape, EffectivePolicy, LinkValue
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import (
     CredentialInjectionDispatcher,
@@ -63,21 +51,22 @@ from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
 from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIdentityResolver
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
-from onyx.server.features.build.configs import MCP_SESSION_TAG_HEADER
-from onyx.server.features.build.sandbox.util.mcp_config import (
-    resolve_craft_mcp_servers,
-)
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.db.agent_sharing_helpers import (
+    create_test_persona,
+)
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
-    hold_in_plugin,
+    give_access,
+    link_persona,
     make_app_integration,
     make_mcp_integration,
     make_openapi_integration,
+    set_policy,
+    turn_off_integrations,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
-from tests.unit.sandbox_proxy.conftest import StubResolver, make_flow
 
 TENANT = POSTGRES_DEFAULT_SCHEMA
 
@@ -103,9 +92,9 @@ def _host() -> str:
     return f"api-{uuid4().hex[:8]}.example.com"
 
 
-def _run(db_session: Session, integrations: list[Integration]) -> Plugin:
-    """A published plugin that each user runs by default."""
-    return hold_in_plugin(
+def _run(db_session: Session, integrations: list[Integration]) -> None:
+    """Each user has the integrations on by default."""
+    give_access(
         db_session,
         integrations,
         published=True,
@@ -168,12 +157,8 @@ def _sandbox(user: User) -> ResolvedSandbox:
     )
 
 
-def _evaluate(
-    request: http.Request, user: User, scheduled_task_id: UUID | None = None
-) -> Any:
-    return IntegrationRequestEvaluator().evaluate(
-        request, TENANT, user.id, scheduled_task_id
-    )
+def _evaluate(request: http.Request, user: User) -> Any:
+    return IntegrationRequestEvaluator().evaluate(request, TENANT, user.id)
 
 
 def _headers(request: http.Request, user: User, matched: Any) -> dict[str, str]:
@@ -193,7 +178,7 @@ class _UnusedIdentity(SandboxIdentityResolver):
     def resolve_sandbox(self, src_ip: str) -> ResolvedSandbox | None:  # noqa: ARG002
         raise AssertionError("not used")
 
-    def resolve_session_by_id(
+    def resolve_chat_session(
         self,
         session_id: UUID,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002
@@ -213,16 +198,16 @@ def _addon() -> GateAddon:
     )
 
 
-def _session_ctx(db_session: Session, user: User) -> SessionContext:
-    session = BuildSession(
-        id=uuid4(),
-        user_id=user.id,
-        status=BuildSessionStatus.ACTIVE,
-        last_activity_at=dt.datetime.now(dt.timezone.utc),
+def _chat_ctx(db_session: Session, user: User, integration_id: int) -> SessionContext:
+    """A command of a chat whose agent links the integration."""
+    agent = create_test_persona(db_session, user)
+    link_persona(db_session, agent.id, integration_id)
+    chat = ChatSession(
+        id=uuid4(), user_id=user.id, persona_id=agent.id, description="proxy chat"
     )
-    db_session.add(session)
+    db_session.add(chat)
     db_session.commit()
-    return _sandbox(user).with_session(session.id)
+    return _sandbox(user).with_session(chat.id, chat_command_id=uuid4())
 
 
 def test_sandbox_calls_a_preset_app_a_custom_app_and_an_mcp_server(
@@ -262,9 +247,7 @@ def test_sandbox_calls_a_preset_app_a_custom_app_and_an_mcp_server(
     )
     add_connection(db_session, mcp, user.id, ConnectionSecret(access_token="mcp-tok"))
 
-    slack_request = _request(
-        "https://slack.com/api/chat.postMessage", b'{"channel": "C1"}'
-    )
+    slack_request = _request(f"{SLACK_API_URL}chat.postMessage", b'{"channel": "C1"}')
     matched = _evaluate(slack_request, user)
     assert isinstance(matched, AllMatchedActions)
     assert matched.target.integration_id == slack.id
@@ -315,16 +298,14 @@ def test_a_request_to_a_moved_endpoint_gets_no_credential(
     add_connection(db_session, mcp, user.id, ConnectionSecret(access_token="mcp-tok"))
     request = _request(f"https://{old_host}/mcp", _tool_call("update"))
     evaluator = IntegrationRequestEvaluator(usable)
-    assert isinstance(
-        evaluator.evaluate(request, TENANT, user.id, None), AllMatchedActions
-    )
+    assert isinstance(evaluator.evaluate(request, TENANT, user.id), AllMatchedActions)
 
     server = db_session.get(MCPServer, mcp.mcp_server_id)
     assert server is not None
     server.server_url = f"https://{_host()}/mcp"
     db_session.commit()
 
-    matched = evaluator.evaluate(request, TENANT, user.id, None)
+    matched = evaluator.evaluate(request, TENANT, user.id)
     assert isinstance(matched, AllMatchedActions)
     ctx = InjectionContext(sandbox=_sandbox(user), matched_actions=matched)
     with pytest.raises(CredentialUnavailableError):
@@ -419,22 +400,22 @@ def test_the_match_targets_reload_after_the_cache_time(
     ctx = InjectionContext(
         sandbox=_sandbox(user), matched_actions=None, protocol_target=None
     )
-    assert evaluator.evaluate(request, TENANT, user.id, None) is None
+    assert evaluator.evaluate(request, TENANT, user.id) is None
 
     mcp = _mcp(db_session, created, f"https://{host}/mcp")
     _run(db_session, [mcp])
-    assert evaluator.evaluate(request, TENANT, user.id, None) is None
+    assert evaluator.evaluate(request, TENANT, user.id) is None
     assert not resolver.claims(request, ctx)
 
     now[0] += 31
-    matched = evaluator.evaluate(request, TENANT, user.id, None)
+    matched = evaluator.evaluate(request, TENANT, user.id)
     assert isinstance(matched, AllMatchedActions)
     assert matched.target.integration_id == mcp.id
     assert resolver.claims(request, ctx)
 
     mcp.enabled = False
     db_session.commit()
-    assert evaluator.evaluate(request, TENANT, user.id, None) is None
+    assert evaluator.evaluate(request, TENANT, user.id) is None
 
 
 def test_an_integration_the_user_does_not_run_is_not_matched(
@@ -444,11 +425,8 @@ def test_an_integration_the_user_does_not_run_is_not_matched(
     mcp = _mcp(db_session, created, f"https://{host}/mcp")
     app_host = _host()
     app = _custom_app(db_session, created, app_host)
-    plugin = _run(db_session, [mcp, app])
-    db_session.add(
-        UserPluginPreference(user_id=user.id, plugin_id=plugin.id, enabled=False)
-    )
-    db_session.commit()
+    _run(db_session, [mcp, app])
+    turn_off_integrations(db_session, user.id, [mcp, app])
 
     request = _request(f"https://{host}/mcp", _tool_call("search"))
     assert _evaluate(request, user) is None
@@ -488,310 +466,68 @@ def test_an_unparsable_mcp_body_is_blocked(
     assert matched.governing_action.policy is ActionPolicy.DENY
 
 
-def _task_run(
-    db_session: Session, user: User, session_id: UUID, links: dict[UUID, Any]
-) -> ScheduledTask:
+def _task(db_session: Session, user: User, links: dict[int, Any]) -> ScheduledTask:
     task = ScheduledTask(
         user_id=user.id,
         name="Report",
         prompt="Create a report",
-        cron_expression="0 9 * * *",
+        rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
         editor_mode="advanced",
     )
     db_session.add(task)
     db_session.flush()
     db_session.add_all(
-        [
-            ScheduledTaskRun(
-                task_id=task.id,
-                session_id=session_id,
-                status=ScheduledTaskRunStatus.RUNNING,
-                trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
-            ),
-            *(
-                ScheduledTask__Plugin(
-                    scheduled_task_id=task.id,
-                    plugin_id=plugin_id,
-                    action_settings=settings,
-                )
-                for plugin_id, settings in links.items()
-            ),
-        ]
+        ScheduledTask__Integration(
+            scheduled_task_id=task.id,
+            integration_id=integration_id,
+            action_settings=settings,
+        )
+        for integration_id, settings in links.items()
     )
     db_session.commit()
     return task
 
 
-def test_a_scheduled_task_calls_only_the_integrations_of_its_plugins(
+def test_the_task_catalog_shows_the_inherited_policies(
     db_session: Session, created: list[int], user: User
 ) -> None:
-    task_host = _host()
-    in_task = _mcp(db_session, created, f"https://{task_host}/mcp")
-    other_host = _host()
-    other = _mcp(db_session, created, f"https://{other_host}/mcp")
-    task_plugin = _run(db_session, [in_task])
-    _run(db_session, [other])
-    ctx = _session_ctx(db_session, user)
-    _task_run(
-        db_session,
-        user,
-        ctx.session_id,
-        {task_plugin.id: {"default": "inherit", "actions": {"update": "allow"}}},
-    )
-    addon = _addon()
+    mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
+    _run(db_session, [mcp])
+    task = _task(db_session, user, {mcp.id: {}})
 
-    allowed = _evaluate(
-        _request(f"https://{task_host}/mcp", _tool_call("update")), user
-    )
-    run_ctx, resolved = addon._resolve_request_policies(ctx, allowed)
-    assert run_ctx.scheduled_context is not None
-    # The pre-approval of the task runs with no approval wait.
-    assert resolved.governing_action.policy is ActionPolicy.ALWAYS
-    assert addon._task_can_use_app(ctx, allowed.target)
-
-    blocked = _evaluate(
-        _request(f"https://{other_host}/mcp", _tool_call("search")), user
-    )
-    _, resolved = addon._resolve_request_policies(ctx, blocked)
-    assert resolved.governing_action.policy is ActionPolicy.DENY
-    assert not addon._task_can_use_app(ctx, blocked.target)
-
-
-def test_a_scheduled_task_ask_ignores_the_owners_always_allow(
-    db_session: Session, created: list[int], user: User
-) -> None:
-    host = _host()
-    mcp = _mcp(db_session, created, f"https://{host}/mcp")
-    plugin = _run(db_session, [mcp])
-    db_session.add(
-        IntegrationActionPolicy(
-            integration_id=mcp.id,
-            action="update",
-            user_id=user.id,
-            policy=IntegrationActionPolicyValue.ALLOW,
-        )
-    )
-    db_session.commit()
-    ctx = _session_ctx(db_session, user)
-    addon = _addon()
-    request = _request(f"https://{host}/mcp", _tool_call("update"))
-    _, resolved = addon._resolve_request_policies(ctx, _evaluate(request, user))
-    assert resolved.governing_action.policy is ActionPolicy.ALWAYS
-
-    run_ctx = _session_ctx(db_session, user)
-    task = _task_run(
-        db_session,
-        user,
-        run_ctx.session_id,
-        {plugin.id: {"default": "inherit", "actions": {"update": "ask"}}},
-    )
-    _, resolved = addon._resolve_request_policies(
-        run_ctx, _evaluate(request, user, task.id)
-    )
-    assert resolved.governing_action.policy is ActionPolicy.ASK
-
-
-def test_a_scheduled_task_plugin_that_inherits_does_not_block(
-    db_session: Session, created: list[int], user: User
-) -> None:
-    host = _host()
-    mcp = _mcp(db_session, created, f"https://{host}/mcp")
-    plugin = _run(db_session, [mcp])
-    ctx = _session_ctx(db_session, user)
-    task = _task_run(db_session, user, ctx.session_id, {plugin.id: {}})
-    addon = _addon()
-
-    for action, policy in (
-        ("search", ActionPolicy.ALWAYS),
-        ("update", ActionPolicy.ASK),
-    ):
-        request = _request(f"https://{host}/mcp", _tool_call(action))
-        _, resolved = addon._resolve_request_policies(
-            ctx, _evaluate(request, user, task.id)
-        )
-        assert resolved.governing_action.policy is policy
     shown = {
         action.key: action.integration_policy
-        for view in list_task_plugin_views(db_session, user, task.id)
-        for integration in view.integrations
+        for integration in list_task_integration_views(db_session, user, task.id)
         if integration.id == mcp.id
         for action in integration.actions
     }
     assert shown == {"search": EffectivePolicy.ALLOW, "update": EffectivePolicy.ASK}
 
 
-def test_an_ask_action_in_a_session_opens_an_approval_with_the_integration(
+def test_an_ask_action_in_a_chat_opens_an_approval_with_the_integration(
     db_session: Session, created: list[int], user: User
 ) -> None:
     host = _host()
     mcp = _mcp(db_session, created, f"https://{host}/mcp")
     _run(db_session, [mcp])
-    ctx = _session_ctx(db_session, user)
+    ctx = _chat_ctx(db_session, user, mcp.id)
     addon = _addon()
     matched = _evaluate(_request(f"https://{host}/mcp", _tool_call("update")), user)
-    run_ctx, resolved = addon._resolve_request_policies(ctx, matched)
-    assert run_ctx.scheduled_context is None
+    resolved = addon._resolve_request_policies(ctx, matched)
     assert resolved.governing_action.policy is ActionPolicy.ASK
 
-    approval_id = addon._persist_approval_row(ctx, resolved)
+    approval_id = addon._persist_approval_row(ctx, resolved, resolved.payload)
     addon._parked.remove(TENANT, approval_id)
     db_session.expire_all()
     row = db_session.get(ActionApproval, approval_id)
     assert row is not None
     assert row.integration_id == mcp.id
+    assert (row.chat_session_id, row.command_id) == (
+        ctx.session_id,
+        ctx.chat_command_id,
+    )
     # An integration made after the upgrade has no old identity row.
     assert row.gated_app_id is None
-
-
-def test_a_session_grant_approves_the_same_actions_of_the_integration(
-    db_session: Session, created: list[int], user: User
-) -> None:
-    host = _host()
-    mcp = _mcp(db_session, created, f"https://{host}/mcp")
-    other_host = _host()
-    other = _mcp(db_session, created, f"https://{other_host}/mcp")
-    _run(db_session, [mcp, other])
-    ctx = _session_ctx(db_session, user)
-    addon = _addon()
-    matched = _evaluate(_request(f"https://{host}/mcp", _tool_call("update")), user)
-    _, resolved = addon._resolve_request_policies(ctx, matched)
-    db_session.add(
-        ActionApproval(
-            session_id=ctx.session_id,
-            integration_id=mcp.id,
-            actions=[a.model_dump(mode="json") for a in resolved.actions],
-            app_name=mcp.name,
-            payload={},
-            decision=ApprovalDecision.APPROVED,
-            decided_via=ApprovalDecidedVia.SESSION_GRANT,
-        )
-    )
-    db_session.commit()
-
-    applied = addon._apply_session_grant(ctx, resolved)
-    assert applied is not None
-    assert (
-        db_session.scalar(
-            select(ActionApproval.integration_id).where(
-                ActionApproval.approval_id == applied
-            )
-        )
-        == mcp.id
-    )
-    other_matched = _evaluate(
-        _request(f"https://{other_host}/mcp", _tool_call("update")), user
-    )
-    _, other_resolved = addon._resolve_request_policies(ctx, other_matched)
-    assert addon._apply_session_grant(ctx, other_resolved) is None
-
-
-def test_the_craft_mcp_config_lists_only_connected_integrations_of_enabled_plugins(
-    db_session: Session, created: list[int], user: User
-) -> None:
-    open_mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
-    unconnected = _mcp(
-        db_session,
-        created,
-        f"https://{_host()}/mcp",
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.API_KEY,
-        header_template={"Authorization": "Bearer {api_key}"},
-    )
-    connected = _mcp(
-        db_session,
-        created,
-        f"https://{_host()}/mcp",
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        auth_method=IntegrationAuthMethod.API_KEY,
-        header_template={"Authorization": "Bearer {api_key}"},
-    )
-    turned_off = _mcp(db_session, created, f"https://{_host()}/mcp")
-    _run(db_session, [open_mcp, unconnected, connected])
-    off_plugin = _run(db_session, [turned_off])
-    db_session.add(
-        UserPluginPreference(user_id=user.id, plugin_id=off_plugin.id, enabled=False)
-    )
-    db_session.commit()
-    add_connection(
-        db_session, connected, user.id, ConnectionSecret(fields={"api_key": "k"})
-    )
-
-    listed = {
-        config.integration_id for config in resolve_craft_mcp_servers(db_session, user)
-    }
-    assert {open_mcp.id, connected.id} <= listed
-    assert unconnected.id not in listed
-    assert turned_off.id not in listed
-
-
-def test_a_scheduled_run_matches_a_task_plugin_that_the_owner_turned_off(
-    db_session: Session, created: list[int], user: User
-) -> None:
-    host = _host()
-    mcp = _mcp(db_session, created, f"https://{host}/mcp")
-    plugin = _run(db_session, [mcp])
-    db_session.add(
-        UserPluginPreference(user_id=user.id, plugin_id=plugin.id, enabled=False)
-    )
-    db_session.commit()
-    ctx = _session_ctx(db_session, user)
-    task = _task_run(
-        db_session,
-        user,
-        ctx.session_id,
-        {plugin.id: {"actions": {"update": "allow"}}},
-    )
-    request = _request(f"https://{host}/mcp", _tool_call("update"))
-
-    assert _evaluate(request, user) is None
-    matched = _evaluate(request, user, task.id)
-    assert isinstance(matched, AllMatchedActions)
-    assert matched.target.integration_id == mcp.id
-    _, resolved = _addon()._resolve_request_policies(ctx, matched)
-    assert resolved.governing_action.policy is ActionPolicy.ALWAYS
-
-    # The gate finds the task from the session tag of the run.
-    gate = GateAddon(
-        destination_policy=parse_destination_policy(""),
-        identity=StubResolver(session_by_id=ctx.session_id),
-        request_evaluator=IntegrationRequestEvaluator(),
-        cache_factory=lambda tenant: get_cache_backend(tenant_id=tenant),
-        proxy_instance_id="proxy-test",
-        credential_dispatcher=CredentialInjectionDispatcher([]),
-    )
-    request.headers[MCP_SESSION_TAG_HEADER] = str(ctx.session_id)
-    flow = make_flow(host=host)
-    flow.request = request
-    run_matched = gate._evaluate(flow, ctx.without_session())
-    assert isinstance(run_matched, AllMatchedActions)
-    assert run_matched.target.integration_id == mcp.id
-    # The resolver injects for the matched integration of the run, and lets
-    # the run reach the server host.
-    assert _headers(request, user, run_matched) == {}
-    assert IntegrationResolver().allows_destination(_sandbox(user), "https", host, 443)
-
-
-def test_a_scheduled_run_ignores_a_plugin_that_is_not_on_the_task(
-    db_session: Session, created: list[int], user: User
-) -> None:
-    host = _host()
-    in_task = _mcp(db_session, created, f"https://{host}/mcp")
-    # Turned on by the owner, with the same URL, but not on the task.
-    _run(db_session, [_mcp(db_session, created, f"https://{host}/mcp")])
-    plugin = _run(db_session, [in_task])
-    ctx = _session_ctx(db_session, user)
-    task = _task_run(
-        db_session,
-        user,
-        ctx.session_id,
-        {plugin.id: {"actions": {"update": "allow"}}},
-    )
-
-    matched = _evaluate(
-        _request(f"https://{host}/mcp", _tool_call("update")), user, task.id
-    )
-    assert isinstance(matched, AllMatchedActions)
-    assert matched.target.integration_id == in_task.id
 
 
 def test_the_task_catalog_locks_a_task_allow_that_the_policy_ignores(
@@ -808,39 +544,42 @@ def test_the_task_catalog_locks_a_task_allow_that_the_policy_ignores(
 
     locked = {
         (integration.id, action.key): action.locked
-        for view in list_task_plugin_views(db_session, user, None)
-        for integration in view.integrations
+        for integration in list_task_integration_views(db_session, user, None)
         for action in integration.actions
     }
     assert locked[(open_mcp.id, "update")] is False
     assert locked[(no_always_allow.id, "update")] is True
 
 
-def test_the_task_catalog_shows_that_a_custom_app_always_asks(
+def test_the_task_catalog_lists_what_chat_can_run(
     db_session: Session, created: list[int], user: User
 ) -> None:
-    custom = _custom_app(db_session, created, _host())
-    _run(db_session, [custom])
-    db_session.add(
-        IntegrationActionPolicy(
-            integration_id=custom.id,
-            action=WHOLE_DOMAIN_ACTION_TYPE,
-            user_id=None,
-            policy=IntegrationActionPolicyValue.ALLOW,
-        )
+    host = _host()
+    openapi, _ = make_openapi_integration(
+        db_session,
+        openapi_schema={
+            "openapi": "3.0.0",
+            "info": {"title": "Orders", "description": "Orders", "version": "1"},
+            "servers": [{"url": f"https://{host}/v1"}],
+            "paths": {
+                "/orders": {
+                    "get": {"operationId": "listOrders", "summary": "List orders"}
+                }
+            },
+        },
     )
-    db_session.commit()
+    created.append(openapi.id)
+    mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
+    custom = _custom_app(db_session, created, _host())
+    _run(db_session, [openapi])
+    _run(db_session, [mcp, custom])
 
-    (action,) = [
-        action
-        for view in list_task_plugin_views(db_session, user, None)
-        for integration in view.integrations
-        if integration.id == custom.id
-        for action in integration.actions
-    ]
-    assert action.key == WHOLE_DOMAIN_ACTION_TYPE
-    assert action.integration_policy is EffectivePolicy.ASK
-    assert action.locked is True
+    listed = {
+        integration.id
+        for integration in list_task_integration_views(db_session, user, None)
+    }
+    assert {mcp.id, openapi.id} <= listed
+    assert custom.id not in listed
 
 
 def test_the_task_catalog_ignores_the_owners_always_allow(
@@ -860,77 +599,167 @@ def test_the_task_catalog_ignores_the_owners_always_allow(
 
     policies = {
         (integration.id, action.key): action.integration_policy
-        for view in list_task_plugin_views(db_session, user, None)
-        for integration in view.integrations
+        for integration in list_task_integration_views(db_session, user, None)
         for action in integration.actions
     }
     assert policies[(mcp.id, "update")] is EffectivePolicy.ASK
 
 
-def test_a_scheduled_session_config_lists_the_task_plugins_the_owner_turned_off(
+def test_the_task_catalog_keeps_an_integration_that_an_admin_turned_off(
     db_session: Session, created: list[int], user: User
 ) -> None:
     mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
-    other = _mcp(db_session, created, f"https://{_host()}/mcp")
-    plugin = _run(db_session, [mcp])
-    _run(db_session, [other])
-    db_session.add(
-        UserPluginPreference(user_id=user.id, plugin_id=plugin.id, enabled=False)
-    )
-    db_session.commit()
-    ctx = _session_ctx(db_session, user)
-    task = _task_run(
-        db_session,
-        user,
-        ctx.session_id,
-        {plugin.id: {"actions": {"update": "blocked"}}},
-    )
-
-    interactive = {
-        config.integration_id: config.disabled_tools
-        for config in resolve_craft_mcp_servers(db_session, user)
-    }
-    scheduled = {
-        config.integration_id: config.disabled_tools
-        for config in resolve_craft_mcp_servers(
-            db_session,
-            user,
-            get_scheduled_task_id_for_session(db_session, ctx.session_id),
-        )
-    }
-
-    assert mcp.id not in interactive
-    assert interactive[other.id] == ()
-    # The task settings decide the tools, as in the proxy.
-    assert scheduled[mcp.id] == ("update",)
-    assert other.id not in scheduled
-    assert get_scheduled_task_id_for_session(db_session, ctx.session_id) == task.id
-
-
-def test_the_task_catalog_keeps_a_plugin_with_no_enabled_integration(
-    db_session: Session, created: list[int], user: User
-) -> None:
-    mcp = _mcp(db_session, created, f"https://{_host()}/mcp")
-    plugin = _run(db_session, [mcp])
-    ctx = _session_ctx(db_session, user)
-    task = _task_run(
-        db_session,
-        user,
-        ctx.session_id,
-        {plugin.id: {"actions": {"update": "allow", "removed": "allow"}}},
+    _run(db_session, [mcp])
+    task = _task(
+        db_session, user, {mcp.id: {"actions": {"update": "allow", "removed": "allow"}}}
     )
     mcp.enabled = False
     db_session.commit()
 
     views = {
-        view.plugin_id: view
-        for view in list_task_plugin_views(db_session, user, task.id)
+        view.id: view for view in list_task_integration_views(db_session, user, task.id)
     }
 
-    assert views[plugin.id].enabled
-    assert views[plugin.id].integrations == []
-    # A key that no integration has any more is left out, so a save that
+    assert views[mcp.id].enabled
+    assert views[mcp.id].runnable is False
+    # A key that the integration has no more is left out, so a save that
     # sends the settings back passes the action check.
-    settings = views[plugin.id].action_settings
+    settings = views[mcp.id].action_settings
     assert settings is not None
     assert settings.actions == {"update": LinkValue.ALLOW}
+
+
+def test_a_chat_session_takes_the_policies_of_its_chat(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """A command of a chat gets the policies of the agent of that chat. A
+    request that is no operation stays Ask even with a saved Always allow, so
+    the gate refuses it, and an admin block stays a block."""
+    host = _host()
+    rest, _ = make_openapi_integration(
+        db_session,
+        openapi_schema={
+            "openapi": "3.0.0",
+            "info": {"title": "Items", "description": "Items", "version": "1"},
+            "servers": [{"url": f"https://{host}"}],
+            "paths": {
+                "/items": {"post": {"operationId": "createItem", "summary": "Create"}},
+                "/items/{id}": {
+                    "get": {"operationId": "readItem", "summary": "Read"},
+                    "delete": {"operationId": "deleteItem", "summary": "Delete"},
+                },
+            },
+        },
+    )
+    created.append(rest.id)
+    _run(db_session, [rest])
+    set_policy(db_session, rest.id, "createItem", IntegrationActionPolicyValue.BLOCKED)
+    set_policy(
+        db_session,
+        rest.id,
+        "unspecified",
+        IntegrationActionPolicyValue.ALLOW,
+        user_id=user.id,
+    )
+    agent = create_test_persona(db_session, user)
+    link_persona(db_session, agent.id, rest.id, {"actions": {"readItem": "blocked"}})
+    chat = ChatSession(
+        id=uuid4(),
+        user_id=user.id,
+        persona_id=agent.id,
+        description="proxy chat",
+    )
+    db_session.add(chat)
+    db_session.commit()
+    chat_ctx = _sandbox(user).with_session(chat.id, chat_command_id=uuid4())
+    addon = _addon()
+
+    def policy(method: str, path: str) -> ActionPolicy:
+        matched = _evaluate(_request(f"https://{host}{path}", method=method), user)
+        assert matched.target.api_shape is ApiShape.OPENAPI
+        resolved = addon._resolve_request_policies(chat_ctx, matched)
+        return resolved.governing_action.policy
+
+    assert policy("GET", "/items/7") is ActionPolicy.DENY
+    assert policy("POST", "/items") is ActionPolicy.DENY
+    assert policy("DELETE", "/items/7") is ActionPolicy.ASK
+    assert policy("GET", "/other") is ActionPolicy.ASK
+
+
+def test_a_chat_matches_the_linked_integrations_of_its_agent(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """A custom agent uses its linked integrations whether the user turned
+    them on or not, so a command of its chat matches a linked app that is
+    off."""
+    host = _host()
+    app = _custom_app(db_session, created, host)
+    _run(db_session, [app])
+    turn_off_integrations(db_session, user.id, [app])
+    agent = create_test_persona(db_session, user)
+    link_persona(db_session, agent.id, app.id)
+    chat = ChatSession(
+        id=uuid4(), user_id=user.id, persona_id=agent.id, description="linked"
+    )
+    db_session.add(chat)
+    db_session.commit()
+    request = _request(f"https://{host}/items")
+
+    matched = IntegrationRequestEvaluator().evaluate(request, TENANT, user.id, chat.id)
+
+    assert isinstance(matched, AllMatchedActions)
+    assert matched.target.integration_id == app.id
+    # A URL-pattern app has no chat tool that the gate can name.
+    assert matched.target.api_shape is ApiShape.URL_PATTERN
+    assert _evaluate(request, user) is None
+    assert (
+        IntegrationRequestEvaluator().evaluate(request, TENANT, user.id, uuid4())
+        is None
+    )
+
+
+def test_a_command_gets_only_the_sandbox_owners_credential(
+    db_session: Session,
+    created: list[int],
+    user: User,
+    make_test_user: MakeTestUser,
+) -> None:
+    """The proxy injects the personal key of the sandbox's owner, never the
+    key of another user. A sandbox cannot borrow the agent of another
+    user's chat by sending that chat's tag."""
+    host = _host()
+    app = _custom_app(
+        db_session,
+        created,
+        host,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        header_template={"X-Api-Key": "{api_key}"},
+    )
+    _run(db_session, [app])
+    other = make_test_user("integration_proxy_other")
+    no_key = make_test_user("integration_proxy_no_key")
+    for owner, key in ((user, "my-key"), (other, "other-key")):
+        add_connection(
+            db_session, app, owner.id, ConnectionSecret(fields={"api_key": key})
+        )
+    request = _request(f"https://{host}/items", method="GET")
+
+    for owner, key in ((user, "my-key"), (other, "other-key")):
+        assert _headers(request, owner, _evaluate(request, owner)) == {"X-Api-Key": key}
+    with pytest.raises(CredentialUnavailableError):
+        _headers(request, no_key, _evaluate(request, no_key))
+
+    # The other user's chat links the app, which this user turned off.
+    turn_off_integrations(db_session, user.id, [app])
+    agent = create_test_persona(db_session, other)
+    link_persona(db_session, agent.id, app.id)
+    others_chat = ChatSession(
+        id=uuid4(), user_id=other.id, persona_id=agent.id, description="other"
+    )
+    db_session.add(others_chat)
+    db_session.commit()
+    assert (
+        IntegrationRequestEvaluator().evaluate(request, TENANT, user.id, others_chat.id)
+        is None
+    )

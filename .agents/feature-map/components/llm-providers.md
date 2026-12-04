@@ -81,7 +81,12 @@ provider. MANAGE_LLMS bypasses the group check, never the agent check.
 | groups only | every user | group members and MANAGE_LLMS holders |
 | groups and agents | every user, only with a listed agent | group check and agent check |
 
-**Building the client.** `llm/factory.py:llm_from_provider` resolves
+**Building the client.** The factories and the public search API build the
+`LLMProviderView` from the chosen model's saved configuration only. That
+configuration applies even to a dated variant that provider listings hide.
+`ModelConfiguration.llm_model_flows` loads with `lazy="selectin"`, so every
+view reads flows in one query per batch of models, not one per model.
+`llm/factory.py:llm_from_provider` resolves
 `max_input_tokens` (configured value, else the model catalog) and temperature
 (session, then model default, then user default, then `GEN_AI_TEMPERATURE`). It
 rejects a model without CHAT capability. It calls `policy_fn` with the
@@ -110,12 +115,14 @@ check themselves and skip the user access check. An admin designation applies
 to every user.
 
 **Setting a default.** `db/llm.py:update_default_model` clears the old default
-and sets the new one in one transaction. CHAT_NAMING, SEARCH_SELECTION and
-CRAFT are pointer flows: `db/llm.py:update_default_pointer_model` requires a
+and sets the new one in one transaction. CHAT_NAMING and SEARCH_SELECTION
+are pointer flows: `db/llm.py:update_default_pointer_model` requires a
 CHAT-capable model and creates the flow row if it is missing. Setting a default
 makes the model visible, except for the flows in `_HIDDEN_DEFAULT_FLOW_TYPES`.
 So a hidden model can be the naming, selection or decision model and stay out
 of the chat picker.
+Stored CRAFT flow rows stay, but `db/llm.py:fetch_default_flows_by_model_id` skips
+them, so they never block hiding or removing a model.
 
 **The wrapper.** `llm/multi_llm.py:LitellmLLM` has two layers. `invoke_raw` and
 `stream_raw` return provider chunks (`ModelResponseStream`). `invoke` and
@@ -137,9 +144,8 @@ reasoning, temperature, or explicit-cache kwarg, `_completion` retries without i
 (`_retry_attempts`). A cache fallback also removes the breakpoint markers. It
 never drops tools, tool choice or messages during that retry; the one message
 edit is the removal of rejected `reasoning_items`
-([[#openai-reasoning-items-replay]]). Separately, final-answer
-requests omit tool definitions for native Bedrock and Ollama adapters that cannot
-enforce `NONE`. Prior tool evidence stays in the messages. `_track_llm_cost` counts
+([[#openai-reasoning-items-replay]]). Typed requests with tool choice `NONE`
+keep their tool definitions ([[#none-tool-choice-keeps-tools]]). `_track_llm_cost` counts
 cost only when usage limits are on and the key is Onyx-managed. Per-user usage comes from
 spans, not from this call.
 
@@ -159,6 +165,25 @@ call takes the lock.
 capabilities. It fetches each provider's `price_table/<provider>.json` from the
 `main` branch on GitHub, with a TTL and a negative cache. The vendored copy is
 the floor when the fetch fails or `ONYX_AIRGAPPED` is set.
+
+**Playground models.** On the playground (`IS_PLAYGROUND`), every tenant runs on
+Onyx's keys, so `llm/playground_models.py` bounds the models by price, not by
+name. A model is offered when it is recommended, has a catalog price, and costs
+at most `PLAYGROUND_MAX_OUTPUT_COST_PER_MTOK` per million output tokens. A
+provider's default is its recommended default if that costs at most
+`PLAYGROUND_DEFAULT_MAX_OUTPUT_COST_PER_MTOK`, else the most expensive offered
+model under it. Both limits are env settings in `shared_configs/configs.py`,
+read at startup. Tenant provisioning
+(`ee/onyx/server/tenants/provisioning.py:configure_default_api_keys`) shows only
+offered models, picks that default, and skips Vertex, whose cost is not counted
+toward the spend limit. On every auto-update sync, the playground re-applies
+the rule to each provider's models
+(`backend/onyx/llm/well_known_providers/auto_update_service.py:_offered_on_playground`):
+a model hidden on release appears once it qualifies, and a retired one stays
+hidden. A chat default that stops qualifying is then replaced by the first
+provider's playground default (`_replace_unoffered_chat_default`). Craft's fallback
+uses the same default, and `llm/factory.py:llm_from_provider` refuses a model on Onyx's
+keys the rule does not offer. Cloud is unchanged.
 
 **Router models.** A `ModelConfiguration` with `is_router` (for example
 `openrouter/auto`) has no price. `LitellmLLM._routed_model` reads the model the
@@ -228,7 +253,7 @@ build their own clients.
    each agent's default model) and the Community downgrade. Search for
    `invalidate_provider_listing_cache` to find every caller.
 9. `personal-default-string-format` **Deleting a provider clears personal
-   defaults by string match.** `User.default_model` stores
+   defaults by string match.** `UserPreferences.default_model` stores
    `<display name>__<provider type>__<model>`. `db/llm.py:remove_llm_provider`
    clears matching values, and for a nameless provider it matches both the
    empty name and the provider id. A new writer of that string must use the
@@ -295,6 +320,25 @@ build their own clients.
     or tool call did not survive, because the API rejects a lone item. The
     Anthropic `thinking_blocks` rule is separate: a block type needs the route
     that can read it.
+17. `none-tool-choice-keeps-tools` **A typed `NONE` request keeps its tools.**
+    `LitellmLLM._prepare_tools` sends the request's tool definitions with a
+    `NONE` choice. (A named choice on Claude, Qwen or GLM sends only the named
+    tool.) `llm/model_capabilities.py:model_supports_none_tool_choice`
+    says whether the provider and model can take `NONE`: Bedrock, Bedrock
+    Converse, Ollama and Ollama Chat cannot (`PROVIDERS_WITHOUT_NONE_TOOL_CHOICE`),
+    and Qwen and GLM deployments can reject it. Those requests send `AUTO`. The
+    agent runtime denies any call that comes back ([[core-chat-loop#stopping-tools]]).
+    Decoding follows the choice that was sent (`llm/model_response.py:_provider_may_call`):
+    after `AUTO`, a call written as text is recovered so the runtime can deny it,
+    and call-like text that names no declared tool stays part of the answer;
+    after `NONE`, all call-like text stays part of the answer.
+    Only the providers that receive `AUTO` reuse the whole cached prefix on a
+    final step. Claude through Anthropic, Vertex, OpenRouter or a proxy receives
+    `NONE`, and its prompt cache counts a changed tool choice as a change to the
+    messages, so the message history misses on that step. Raw calls
+    (`invoke_raw`, `stream_raw`, used by the gateway) do not send `AUTO` for
+    `NONE`: `_completion` omits the schemas of a `NONE` request to the providers
+    in `PROVIDERS_WITHOUT_NONE_TOOL_CHOICE` and sends `NONE` to other models.
 
 ---
 

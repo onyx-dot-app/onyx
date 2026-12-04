@@ -1,12 +1,11 @@
 # Plugins
 
-> The admin and member surfaces for MCP servers and OpenAPI actions, the
-> Plugins pages that also host Craft apps, and the rules that decide whether a
-> plugin is on in Default Chat.
+> The admin and member surfaces for MCP servers and OpenAPI actions, the Plugins
+> pages that also host external apps, and the rules that decide whether a plugin
+> is on in Default Chat.
 
 **Verified against:** `a4e97fcea1` (2026-10-29)
-**Edition:** CE. Craft apps and Craft availability appear only when Craft is
-available. MCP approval settings do not need Craft.
+**Edition:** CE.
 Group or user restriction needs EE.
 
 ---
@@ -14,18 +13,64 @@ Group or user restriction needs EE.
 ## User experience
 
 - **An admin** opens the Agents & Plugins sidebar section. Admin >
-  Integrations (`/admin/integrations`) lists the MCP servers and apps from
-  `GET /admin/integrations`, with Name, Type, Sign-in, Access and Status, a
-  kind filter, search and "Needs setup". "Add" asks for the kind (MCP server,
-  OpenAPI app, app from a preset, custom app; the last two only with Craft),
-  then posts the kind's form to `POST /admin/integrations`. Only a global
-  action manager sees "For the organization"; everyone else adds "For me".
-  Admin > Plugins (`/admin/plugins`) lists the plugins that hold integrations,
-  built from the `plugins` refs of that list
-  (`sections/integrations/AdminPluginsPage.tsx`). Each Organization library
-  plugin has an install setting select, which a global action manager changes
-  through `PUT /admin/plugins/{id}/installation-policy`. The detail page
-  `/admin/integrations/[id]` has Overview (name, description, switch),
+  Integrations (`/admin/integrations`, the same `CustomizeLayout` header as
+  Customize, with kind pills All, MCP servers, Apps) lists the MCP servers and apps from
+  `GET /admin/integrations`, with Name (under it the "No access" reason for a
+  manager with no access of its own, else the description, else the owner of a
+  private one) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
+  status badge only when not ready, then Install Setting and the row menu
+  (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
+  header menu: View details in a table row, Turn on for an integration that is off, Uninstall; the name and description have no edit control)
+  (ten to a page through `sections/customize/AdminTable.tsx`, the same
+  `SearchableTable` as Admin Skills and Plugins: the search in the bar above
+  the rows, the selected count at its start, and the `AdminBulkMenu` "…"
+  with Uninstall, which calls `DELETE /admin/integrations/{id}` per selected
+  row; rows use `AdminNameCell`, and an integration with no brand logo gets
+  its type icon tinted by `sections/customize/skillIcon.tsx:stableTint`; below it `sections/integrations/RequestedIntegrations.tsx`
+  lists `GET /admin/integrations/requested`, from
+  `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
+  published versions of Organization library and company marketplace plugins,
+  one row per `mcp_server_match_key`, filtered by the page search, with an
+  Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only) (Install Setting is shown as Not
+  available and locked while `needs_setup`; `PUT .../installation-policy`
+  and `PUT .../group-settings` refuse a change then, and the stored setting applies after setup); a type filter and
+  search. The "Add"
+  menu (here and on the Customize Integrations tab) has MCP server, Custom
+  API and From catalog. Built-in apps (presets) are added from From catalog
+  or the Customize Integrations catalog: each opens the add form at that preset's setup (`start.kind:
+  "preset"`), with or without Craft. Onyx suggests no
+  public MCP servers; admins add those themselves.
+  The catalog (`sections/integrations/useIntegrationCatalog.ts`) leaves out a preset whose `preset_id` is in `GET /admin/integrations`,
+  because a built-in app has only one app row.
+  Each opens the two-step
+  add form: a name and a URL, then the detected sign-in, which posts to
+  `POST /admin/integrations`. On both lists the form is a subpage
+  under an Integrations > Create breadcrumb, at
+  `/app/customize/integrations/new` or `/admin/integrations/new` (`?kind=api`,
+  `?preset=<id>`, or the prefill of a plugin link;
+  `lib/customize/paths.ts:addIntegrationHref`). Both lists render
+  `sections/integrations/AddIntegrationPage.tsx`, which parses the URL with
+  `sections/integrations/AddIntegrationForm.tsx:parseAddIntegrationStart` and shows "not available"
+  for a catalog app that is already added. The admin integration
+  page (`sections/integrations/IntegrationDetailPage.tsx`) is a subpage that
+  `sections/integrations/IntegrationsPage.tsx` renders in place of the list;
+  `web/src/app/admin/integrations/layout.tsx` keeps that page mounted. Only a
+  global action manager sees "For the organization" (under Advanced); everyone
+  else adds "For me".
+  The install setting select (`sections/integrations/IntegrationInstallSetting.tsx`,
+  in the list) is the company setting; a global action
+  manager changes it through `PUT /admin/integrations/{id}/installation-policy`.
+  Not available keeps the integration private: its owner and its shares use it.
+  A plugin holds skills only. The detail page header's Share opens
+  `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the people
+  shares of a private integration, and for a global action manager the
+  install setting and Group Access (`SkillGroupAccess`, through
+  `PUT /admin/integrations/{id}/group-settings`). Save stores them in that
+  order; Overview shows them as facts. The member list shows an integration with a group setting as No
+  access to a user outside those groups, below the usable ones; a private
+  integration stays hidden. The detail page
+  `/admin/integrations/[id]` has Overview (name, description, owner, install
+  setting, switch),
   Configuration (sign-in settings, the preset account settings and the
   organization connection) and Actions ("Default for new actions", then
   Read-only and Write actions, each Allow, Ask or Blocked). The tabs stay
@@ -38,24 +83,145 @@ Group or user restriction needs EE.
   other. A scoped action manager can edit a plugin but cannot change Default
   Chat. When a server needs sign-in, enabling it opens authentication first.
   If sign-in fails or is cancelled, the tools stay off.
-- **A member** opens Plugins (`/app/plugins`) from the sidebar or the
-  composer's Actions menu: one list of custom-skill plugins and plugins that
-  hold integrations, in Organization library, My uploads and Shared with you,
-  with All, Skills and Integrations filters and search. A plugin page
-  (`/app/plugins/[pluginId]`) has Overview, Skills, Integrations and Versions;
-  a tab with nothing to show is hidden. The Integrations tab shows one status
-  per integration: Connected, Not connected (Connect), Needs reconnect (the
-  reason and Reconnect) or Not set up ("Ask your admin"). When the admin lets
-  users save it, each action that asks offers "Always allow". A member with
-  manage:actions adds a personal integration ("For me" only); its plugin goes
-  to My uploads. The Overview tab has the user's on/off switch ("Use this
-  plugin"), off with a reason when the plugin is Required. The owner of a
-  private plugin that holds only integrations gets Share and Publish; Publish
-  is off for a user without global manage:actions.
-- **In chat**, the tools popover lists the current agent's plugins that hold
-  integrations and switches each one; the choice is saved for the agent. An
-  "integrations need sign-in" prompt lists the integrations of the plugins
-  that are on and need the user to connect. An integration with no usable
+- **A member** opens Customize (`/app/customize`, sidebar "Customize"; `/app/plugins`,
+  `/app/plugins/[id]` and `/craft/v1/plugins` redirect here with their query in
+  `web/next.config.js`). It has three path tabs: Skills (first, and where
+  `/app/customize` opens), Integrations and Plugins (`/app/customize/plugins`).
+  The sidebar lists the first 10 installed items of the open tab in one
+  Installed section, then View all to `/installed` when there are more
+  (`sections/customize/CustomizeSidebarContent.tsx`, from the same SWR hooks
+  as the pages, so no extra requests). Each tab page is a catalog of what the
+  user has not installed, drawn for all three tabs by one component
+  (`sections/customize/CustomizeList.tsx:CustomizeCatalog`; each page only maps
+  its data to card groups): source pills under the title (All, then Shared
+  with you, which also holds organization items, then each other source; pills
+  that overflow scroll and fade at the right edge). The admin Skills, Plugins
+  and Integrations pages share `sections/customize/CustomizeList.tsx:AdminListLayout` for the
+  header and pills. The Installed view, opened from View all in the sidebar and shown
+  there as a selected Installed (N) pill, is the route
+  `/app/customize/{tab}/installed` (`lib/customize/paths.ts:installedHref`):
+  the same header, with the installed items as cards in sections by group
+  (integrations by kind) and a filter button over those groups. The catalog has one section per source (its title opens the source; at most 9 cards),
+  and cards in three columns with the icon, name, description and a + button.
+  The Plugins catalog takes each plugin of
+  `lib/plugins/directory.ts:memberPluginEntries` that is not installed, with
+  one source per marketplace; its + installs in one click. The Installed
+  subpage groups the installed plugins as Created by you (the user's own,
+  published or not), From marketplaces, From your organization and Shared
+  with you, and for a manager Private to other users
+  (`lib/customize/plugins.ts:groupPlugins`), with a search, a group
+  filter and a row menu (Uninstall, Share). Install and Uninstall are the only states
+  (`sections/customize/SkillInstallButton.tsx`; Required when the user cannot
+  change it). A row opens on a single click only, as on
+  Skills (`openOnSingleClick`). Its Add menu has Upload plugin and Add
+  marketplace, with no Create a skill. On the tab, Upload plugin opens the
+  upload form (`sections/plugins/UploadPluginForm.tsx` through `sections/plugins/UploadPluginFlow.tsx`) as a
+  subpage at `?create=` (`lib/customize/paths.ts:createPluginHref`) under a
+  Plugins > Create breadcrumb, on both panels. Upload New Version opens the
+  same form at the plugin's `?upload=`, under a plugin > Upload New
+  Version breadcrumb. The list leaves out skill-kind entries (one
+  SKILL.md at the bundle root; they are on Skills), and an admin's list
+  leaves out the plugins that are not `member_visible`. A card or row opens the plugin
+  as a subpage: `web/src/app/app/customize/plugins/layout.tsx` keeps the page
+  mounted, `[pluginId]/page.tsx` renders nothing, and the page renders
+  `sections/plugins/MemberPluginDetailPage.tsx` in place of the catalog, which
+  `CustomizeDetailLayout` draws in `CustomizePanel` under Plugins > plugin
+  (Plugins > marketplace > plugin for a synced one). It has Share, a "..." menu
+  (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
+  Delete Plugin) and Install or Uninstall in its header. When the user cannot
+  change it (`pluginSwitch` blocked), Overview says why as text. A needed integration that is
+  not added links an organization-wide manager to `/admin/integrations/new`
+  with the owner set to the organization and `return_to` the plugin page.
+  Admin Panel → Plugins (`/admin/plugins`, full admin panel access) renders the
+  same page (`CustomizePluginsPage`): the Customize header
+  (`sections/customize/CustomizeLayout.tsx`) with Add, source pills
+  (All, Organization library for every plugin outside a marketplace, then each
+  marketplace by name) with the Manage marketplaces button at their right end,
+  the shared admin table with the search and the bulk "…" menu in its bar, every plugin, also the ones that are
+  not `member_visible`, except the plugins of another user's personal GitHub
+  marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the
+  marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). The admin panel shows the
+  plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
+  source pills show the group (marketplace, owner, Organization library).
+  Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
+  selected; the others show a disabled checkbox. The selection gets the Admin
+  Skills bulk actions (`sections/skills/usePluginBulkActions.tsx`: Share,
+  Enable for me, Disable for me, Delete with a confirm that lists the
+  plugins, all through `POST /plugins/bulk`), with plugin copy
+  (`plugins.bulk`). Share takes the row menu's rule (`canShareSkill`: never
+  a personal marketplace's plugin), and **Everyone** needs
+  `canChangeOrganizationAccess` for every selected row (never a synced one).
+  A row's Delete opens the same confirm for that plugin.
+  Search (on both Plugins pages, one matcher in `lib/customize/plugins.ts`) also matches the names
+  of the skills in a plugin, the owner email and the shared group names, as Admin Skills did. A source pill clears the selection. A failed `GET /plugins`
+  shows an error in place of the list; the marketplaces stay reachable.
+  `/admin/plugins/[pluginId]` opens `MemberPluginDetailPage` as a subpage in place of the admin table
+  (`web/src/app/admin/plugins/layout.tsx` keeps it mounted). These pages read their panel from the path
+  (`lib/customize/hooks.ts:usePanel`), so the links, back links, the
+  upload redirect and the delete redirect stay in the admin panel
+  (`lib/customize/paths.ts:pluginHref`, `pluginsHref`, `marketplacesHref`). A plugin holds custom skills only; there is no
+  "Add integration" in its Add menu. Integrations
+  (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
+  `app/app/customize/integrations/layout.tsx` so it stays mounted) is the
+  catalog of the integrations the user has not installed. The installed ones
+  (`lib/customize/integrations.ts:integrationGroup` "on": on and working;
+  Required first, then by name) are under Installed in the sidebar and on
+  the Installed pill (`/app/customize/integrations/installed`), as cards by
+  source with their kind and state, and a kind filter (MCP, API, GraphQL, App). There is no
+  separate sign-in state: an integration that is on but needs the user's own
+  sign-in (missing or expired) is "available", so it shows in the catalog as
+  Not installed. Each installed row is a logo, the name, a type chip and one status line
+  ("Installed for you" or "Installed for your organization" in green, then
+  "using Shared/Personal access" with a tooltip; `IntegrationStatus`, shared
+  with the integration page). A row has no menu; the page's "..." menu
+  (`IntegrationMenu`) holds Disconnect for a Required or admin-turned-off one,
+  and Share and Publish for a private one. Install turns the integration on and, when it
+  needs the user's account, signs in through `IntegrationConnectButton`
+  (`onBeforeConnect`; a failed or cancelled sign-in turns it off again).
+  Uninstall turns it off and deletes the user's own connection. The catalog
+  sources are Shared with you (organization and shared integrations; the
+  member API cannot tell a group setting from a share), Created by you and,
+  for a user with manage:actions, Onyx: the presets not added yet
+  (`sections/integrations/useIntegrationCatalog.ts`, shared with the add
+  form). A card shows the kind, with "Shared by <owner>" or "Waiting for an
+  admin" when it applies. Its + installs an integration that needs no sign-in
+  in place; one that needs a sign-in opens the integration page, and a
+  preset card opens the add form at that preset. Onyx suggests no public MCP
+  servers. No access, Turned off and not-set-up integrations are not shown. The header has a gear to `/admin/integrations`
+  for that user. Each logo comes from `sections/integrations/integrationLogo.ts`
+  (preset, then server host, then a brand word in the name, else the kind's
+  icon), also on the admin list and detail page.
+  `GET /integrations` returns the integrations the user can use, then each
+  one an admin made available only to groups the user is not in. Those come
+  as No access rows with no configuration, connection or owner
+  (`integrations/service.py:_no_access_views`); the member page does not
+  show them. A private integration stays hidden. A user who manages a private
+  integration (`access.can_manage`) gets a "..." menu with Share
+  (`sections/plugins/ShareIntegrationModal.tsx`: specific people, groups in
+  EE, no permission picker, `PUT /integrations/{id}/access`) and Publish to Org
+  (`PUT /admin/integrations/{id}/installation-policy` with `AVAILABLE`, off
+  without global manage:actions). A row opens
+  `/app/customize/integrations/[id]` (`sections/customize/CustomizeIntegrationPage.tsx`)
+  as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the logo, name,
+  description, server URL (MCP only) and status line, one fixed control (Install, Uninstall, or a
+  Required badge, so nothing shifts) with the "..." menu, then Actions
+  (`sections/plugins/AlwaysAllowList.tsx`:
+  read then write actions in cards, each with the admin's Allow, Ask or
+  Blocked, as an Allow/Ask/Blocked icon toggle
+  (`sections/actions/PolicyToggle.tsx`) that shows the user's own value, else
+  the admin's; Allow is disabled where the user cannot save it; the Set all
+  toggle shows the overall value, or none when mixed, and changes all at once;
+  admin-blocked actions are only a count) and a folded
+  Advanced (type, sign-in, owner). There are no tabs; a `?tab=` link is
+  ignored. The admin sets the
+  policy only on `/admin/integrations/[id]`. A plugin that holds one skill
+  opens that skill's page. When the admin lets users save it, each action that asks offers
+  Allow (saved as Always allow). A member with manage:actions adds a private integration
+  ("For me" only) from the Integrations Add menu.
+- **In chat**, the tools popover lists the current agent's integrations
+  (`sections/plugins/ChatIntegrationsPopover.tsx`) and switches each one; the
+  choice is saved for the agent. An "integrations need sign-in" prompt lists
+  the integrations that are on and need the user to connect. An integration with no usable
   credential gives the model no action, so the user can keep chatting.
 
 ---
@@ -73,10 +239,8 @@ Its neighbours own:
 - [[agents-personas]]: the default assistant and its `Persona__Tool` rows.
 - [[chat-preferences]]: Admin > Chat Preferences, the other editor of the
   Default Chat tool list.
-- [[craft-admin]]: the Craft app admin routes, the external-app admin page
-  and the external-app editor components. The Plugins pages host them.
-- [[craft-external-apps]]: what a Craft action policy means at request time,
-  and approvals.
+- [[craft-external-apps]]: what an action policy means at request time in the
+  sandbox proxy, and approvals.
 - [[chat-frontend]]: the composer that hosts the plugin menu.
 
 ---
@@ -85,30 +249,98 @@ Its neighbours own:
 
 **Admin flow.** `web/src/sections/integrations/IntegrationsPage.tsx` lists
 integrations. `web/src/lib/integrations/hooks.ts`, `web/src/lib/integrations/svc.ts`
-and `web/src/lib/integrations/types.ts` follow the integration API. The add dialog
-(`sections/integrations/AddIntegrationModal.tsx`) probes an MCP URL
-through `POST /admin/mcp/probe` to suggest the sign-in, and uses
-`AddOpenAPIActionModal` as the schema step. The Actions tab
+and `web/src/lib/integrations/types.ts` follow the integration API. The add form
+(`sections/integrations/AddIntegrationForm.tsx`, opened by
+`sections/integrations/AddIntegrationMenu.tsx`) asks for a name and a URL, then detects the rest. An
+MCP URL goes through `POST /admin/mcp/probe` for the transport and the
+sign-in. A custom API URL or uploaded spec goes through
+`sections/integrations/detectApi.ts`: `POST /admin/integrations/openapi-import`,
+then `POST /admin/integrations/graphql-introspect`, else a REST base URL that
+takes endpoint lines (`EndpointLinesField`). Only a 400 answer means "not
+this kind": a non-2xx answer to the spec GET is a 400, so detection tries
+GraphQL next. A 502 (the URL is blocked, times out or fails to connect, or the
+GraphQL POST gives a non-2xx answer) stops detection and opens REST setup with
+a warning that holds the server's detail (`detected.restUnreachable`). A 413
+from the import of a URL (an answer over 5 MB, read before Onyx knows if it is
+a spec) also opens REST setup, with `detected.restTooLarge`. Any other failure
+(no permission, an Onyx error, a 413 for an uploaded file or a GraphQL
+schema) stops detection with an error. An import
+`VALIDATION_ERROR` (a spec that Onyx cannot add) stops there and shows under
+the URL. Step 2 lists the endpoints that the import skipped, and asks for the
+base URL when the spec has no single http(s) server URL. With an upload, the entered
+URL is the base URL, prefilled for the admin to check. A catalog card fills a preset. Step 2 shows the sign-in mode; the method, OAuth
+client, header template, transport and owner are under Advanced. The Actions tab
 (`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
 `allow|ask|blocked`.
 
-**Member flow.** `web/src/sections/plugins/MemberPluginsPage.tsx` and
-`web/src/sections/plugins/MemberPluginDetailPage.tsx` read only member endpoints: the user's skills
-(`GET /skills`, as the Skills page) and `GET /integrations`.
-`lib/plugins/directory.ts:memberPluginEntries` joins them by plugin id (a
-custom skill's id is its plugin id). The API decides which plugins the user
-sees, and each ref's `installation_policy` is the user's own setting (group
-overrides and shares included). `lib/plugins/directory.ts:pluginSwitch` gives
-the switch state, locked for Required: a skill plugin uses `PUT /skills/{id}/enabled`, a plugin that holds only
-integrations `PUT /plugins/{id}/enabled`. `sections/plugins/SharePluginModal.tsx`
-reads and replaces the shares through `/plugins/{id}/access`.
-`sections/plugins/IntegrationConnectionRow.tsx` shows the
-status of one integration and its action; the API key form
-(`web/src/sections/plugins/IntegrationCredentialsModal.tsx`, which the Craft
-setup card also opens) renders `CredentialFieldInputs` from `credential_fields`
+**Member flow.** `web/src/sections/customize/` (the three tabs, in the
+Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`
+read only member endpoints: the user's skills
+(`GET /plugins`, as the Skills page) and `GET /integrations`.
+`lib/plugins/directory.ts:memberPluginEntries` makes one plugin of each custom
+skill (a custom skill's id is its plugin id). `GET /plugins` also lists
+uploaded plugins: each row has `kind` (`skill` or `plugin`) and
+`available_count` of `needed_count` integrations. A `kind: plugin` row and
+`GET /plugins/{id}` add `plugin`: the skills, the plugin.json fields and the
+needs with their state for the user ([[skills#plugin-upload]]). The plugin page's Overview shows "N of M
+integrations available" (the list row shows the description); a `kind: plugin` page reads `GET /plugins/{id}`
+(`lib/plugins/hooks.ts:usePluginDetail`) for its Skills and Integrations tabs
+and does not redirect to the skill page. A skill row sets
+`?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
+SKILL.md under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
+`kind: plugin` rows, and the skill page redirects a `kind: plugin` id here
+(`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
+shows each need: `lib/plugins/needs.ts:liveNeedState` reads the state of the
+matched integration from `GET /integrations`, so a row follows a switch or a
+sign-in at once, and `needAction` maps the state to one action (Turn on,
+Connect, Add for your team with `newIntegrationHref` filling the add form, or
+the "Ask an admin" note; other states have only the badge). The add form
+opened from a need (`start.kind: "prefill"`) shows
+`sections/integrations/UseExistingSuggestion.tsx` when an integration the user
+manages has the same brand logo as the server
+(`sections/integrations/integrationLogo.ts:serverBrandLogo`, host then name); "Use <name>" links the
+need's URL to it (`PUT /admin/integrations/{id}/server-urls`, stored in
+`integration.extra_server_urls`). `plugin_needs.need_views` matches on
+`utils/url.py:mcp_server_match_key` (the normalized URL without the fragment
+or the `client` parameter; other query parameters stay, sorted) against each MCP integration's `server_url` and every integration's
+linked URLs. Each `GET /plugins` row carries `integration_ids` (the matched
+integrations), which the integration page reads for "Used by N plugins";
+the admin Overview tab lists the linked URLs
+(`sections/integrations/LinkedServerUrls.tsx`, from `AdminIntegrationDetail.extra_server_urls`;
+`MemberIntegration.extra_server_urls` is `exclude=True`, for server-side matching only), with remove. `lib/plugins/directory.ts:pluginSwitch` gives its switch
+(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`;
+a skill whose name another skill uses shows the `name_in_use` warning); when the response leaves a supported need not
+on, `sections/modals/plugins/PluginTurnOnModal.tsx` lists the needs. Each integration row carries `access`; its
+`installation_policy` is the user's own setting (group settings and shares
+included). `sections/plugins/ShareIntegrationModal.tsx` reads and replaces the
+shares through `/integrations/{id}/access`; it reuses `AddPeoplePicker` with
+no permission menu.
+`sections/plugins/IntegrationConnectModal.tsx` shows the
+status of each integration and its action; the API key form
+(`web/src/sections/plugins/IntegrationCredentialsModal.tsx`) renders `CredentialFieldInputs` from `credential_fields`
 and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path.
 `web/src/sections/plugins/AlwaysAllowList.tsx` reads and writes `/action-policies/integration/{id}`.
+
+**Required gate.** `sections/integrations/RequiredIntegrationGate.tsx`, mounted
+in `app/app/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
+extension new tab and side panel), covers the page while `lib/integrations/connect.ts:requiredSignIns` returns rows: the user's
+`access.installation_policy` is REQUIRED, `access.state` is `sign_in`, and
+`connectAction` is not null. An integration only an admin can fix never blocks.
+Each row reuses `IntegrationConnectButton` and shows `status.reason` when it needs a reconnect. A row
+stays after it connects (`status.state` is `connected`), and a count shows how many
+rows are connected. A row that stops being required with no connection leaves the
+gate. Continue opens when no row needs a sign-in. An admin can continue at once; the
+choice is kept in `sessionStorage` for the browser tab. After a member's
+connect attempt fails or is abandoned (`IntegrationConnectButton` `onConnectFailed`:
+an OAuth error or cancel, or the credentials modal closed), the gate shows an
+"ask your admin" line and Skip for now, which uses the same `sessionStorage` key. The gate renders nothing for
+an anonymous user, until the first `GET /integrations` succeeds (a failed refresh
+keeps the last list), and on an OAuth callback path
+(`lib/oauth/desktopCallback.ts:isOAuthCallbackPath`), so a sign-in can finish.
+`lib/oauth/launch.ts:launchOAuth` cancels an attempt when this page has focus and the
+sign-in tab is closed (checked on focus and every second), so the Connect button resets.
+The gate is UI only: the chat API does not check Required integrations.
 
 **Member OAuth.** `lib/integrations/connect.ts:connectWithOAuth` calls
 `POST /integrations/{id}/oauth/start` (`organization: false`, the page as
@@ -117,43 +349,58 @@ web, the system browser in the desktop app. When the browser blocks the tab,
 it loads the provider in the same tab. Each redirect URI
 (`/craft/v1/apps/oauth/callback` for presets, `/oauth-config/callback` for
 manual clients, `/mcp/oauth/callback` for MCP) renders
-`sections/oauth/IntegrationOAuthCallback.tsx`. It posts `{code, state}` to
+`sections/oauth/IntegrationOAuthCallback.tsx`. The preset URI is a
+`next.config.js` rewrite to `/mcp/oauth/callback`; the Craft page is gone.
+It posts `{code, state}` to
 `POST /integrations/oauth/callback`, reports to the waiting tab, and goes to
-`return_path` (a path of this app) or `/app/plugins`.
+`return_path` (a path of this app) or `/app/customize/integrations`.
 
 **Default Chat at turn time.** Chat reads no tool preference row.
 `integrations/chat_tools.py:build_integration_chat_tools` gives the default
-assistant the integrations of each plugin the user runs (visible and enabled in
-`db/plugin_access.py:load_user_plugin_states`), with the settings of its
-persona 0 link. A custom agent uses each plugin of its links that the user can
-see, whatever the user's on/off choice. `PATCH /tool/{id}/preferences` sets
-the on/off of the plugins that hold the custom tool. The member routes send that choice as
-`enabled` on each plugin ref, and the chat popover of the default agent shows
-only the plugins that are on. On the web,
-`lib/plugins/chat.ts:effectiveChatPreference` names a built-in tool of the agent,
-else a saved plugin action (`tool_options.preferred` with `type: "action"`)
-whose plugin is on. The web has no control that sets an action preference; it
+assistant each integration that is on for the user
+(`db/integration_access.py:load_user_integration_states`), with the settings
+of its persona 0 link. A custom agent uses each integration of its links that
+the user has access to, whatever the user's on/off choice. The plugin of a
+link gives no access; its id only names the integration
+([[mcp-and-custom-tools#access-grants-default-chat-only]]).
+`PATCH /tool/{id}/preferences` sets the user's on/off choice on the
+integration of the custom tool. The member routes send that choice as
+`access.user_enabled`, and `GET /integrations/agents/0` lists only the
+integrations that are on. On the web,
+`lib/tools/chat.ts:effectiveChatPreference` names a built-in tool of the agent,
+else a saved integration action (`tool_options.preferred` with `type: "action"`
+and `integration_id`) whose integration is on. The web has no control that sets an action preference; it
 keeps one that another client saved, and pinning a built-in tool releases it.
 
 **Tool options of an existing chat.** The server owns them.
 `lib/tools/hooks.ts:useToolConfiguration` reads them from the chat-session detail
 (`tool_options`, held in the chat session store). The composer keeps built-in
-tool states by tool id and plugin states by plugin id. The plugins are the
-agent's (`lib/plugins/hooks.ts:useAgentPluginIds`): `GET /plugins/agents/{id}`
-(`integrations/plugin_settings.py:agent_plugin_ids`) returns the plugins that
-chat tool construction reads (`integrations/policy.py:agent_plugin_settings`). A failed read
+tool states by tool id and integration states by integration id. The
+integrations are the agent's (`lib/integrations/hooks.ts:useAgentIntegrationIds`):
+`GET /integrations/agents/{id}`
+(`integrations/access.py:agent_integration_ids_for_user`) returns the integrations that
+chat tool construction reads (`integrations/policy.py:agent_link_settings_by_integration`). A failed read
 leaves the list null, not empty, so the composer never sends an allow-list
-that leaves out every plugin. The agent viewer passes its own agent id, and
-the composer reads and saves that agent's plugins. A switch in
-`ChatPluginsPopover` calls `setPluginEnabled`, which also saves the agent's
-`disabled_plugin_ids` (`lib/plugins/hooks.ts:useAgentPluginPreferences`,
+that leaves out every integration. The agent viewer passes its own agent id,
+and the composer reads and saves that agent's integrations. A switch in
+`ChatIntegrationsPopover` calls `setIntegrationEnabled`, which also saves the
+agent's `disabled_integration_ids`
+(`lib/integrations/hooks.ts:useAgentIntegrationPreferences`,
 `PATCH /user/assistant/{id}/preferences`); a chat that does not exist yet
 starts from them, and so does an existing chat whose `allowed` is null. When something is off, `allowed` names each built-in tool
-that is on and each plugin of the agent that is on, because the server leaves
-out each plugin that the list does not name.
+that is on and each integration of the agent that is on (`{type: "integration",
+integration_id}`), because the server leaves out each integration that the
+list does not name.
 `sections/plugins/IntegrationConnectPrompt.tsx` is the chat connect prompt. It
 reads the integration statuses again when the user opens it. A tool sign-in
-card (`web/src/app/app/message/messageComponents/CustomToolAuthCard.tsx`) also reads them again; a turn does not.
+card (`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`) also reads them again; a turn does not.
+The card names the call's integration. A tool step's title names it too
+("Executed get_me in GitHub"), and a step of a preset integration shows the
+integration's logo. All resolve the integration through `useToolIntegration`
+(`web/src/lib/integrations/hooks.ts`): from the call's integration ID, which
+each result of an integration tool carries, else the tool list. A tool's
+qualified name is no source, since saved chats hold names with other IDs. An MCP tool's step shows the tool's output without the
+`tool_result` or `error` object the backend sends it in.
 
 When a signed-in user changes tools or filters in an existing chat, the store
 keeps the change as an unconfirmed edit, and the chat's save loop PATCHes
@@ -172,27 +419,30 @@ only the configuration of a chat that does not exist yet.
 
 ## Contracts and traps
 
-1. `default-chat-is-persona-tool` **Default Chat for an integration is the
-   install setting of its plugin.** Built-in tools are `Persona__Tool` rows on
-   the default assistant. The `/admin/tool/custom` aliases map
-   `default_chat_enabled` to DEFAULT
+1. `default-chat-is-persona-tool` **Default Chat for an integration is its
+   company install setting** (`integration.installation_policy`). Built-in
+   tools are `Persona__Tool` rows on the default assistant. The
+   `/admin/tool/custom` aliases map `default_chat_enabled` to DEFAULT
    (`server/features/tool/api.py:_set_default_chat`).
-2. `default-chat-full-admin-only` **Only `FULL_ADMIN_PANEL_ACCESS` changes
-   Default Chat.** `server/features/tool/api.py:_check_default_chat_permission`
-   and the `/admin/default-assistant` routes enforce it. An omitted
-   `default_chat_enabled` leaves the selection unchanged.
+2. `default-chat-full-admin-only` **Only `FULL_ADMIN_PANEL_ACCESS` changes the
+   built-in tools of Default Chat.**
+   `server/features/tool/api.py:_check_default_chat_permission` and the
+   `/admin/default-assistant` routes enforce it. An omitted
+   `default_chat_enabled` leaves the selection unchanged. Integrations reach
+   Default Chat another way: an organization-wide action manager sets an
+   install setting of Installed or Required, for the company or a group
+   (`PUT /admin/integrations/{id}/installation-policy` and `.../group-settings`),
+   and each user's on/off choice applies.
 3. `default-assistant-lock` **Built-in tool writes follow the default-assistant
    lock rule.** [[agents-personas]] owns that rule. On the web,
    `web/src/lib/agents/hooks.ts:enqueueDefaultAssistantSave` orders saves from
    every hook instance.
 4. `missing-preference-means-enabled` **A missing preference row means
    enabled.** Both preference tables default to true. Preferences apply only to
-   Default Chat and Craft; custom agents ignore them.
+   Default Chat; custom agents ignore them.
    `server/features/tool/api.py:update_tool_user_preferences` sets the
-   user's choice on the plugins that hold the custom tool.
-   Craft no longer reads `enabled_in_craft`: the sandbox proxy and the Craft
-   MCP config use the integrations of the plugins the user runs
-   (`integrations/craft.py:list_runnable_integrations`).
+   user's choice on the integration of the custom tool
+   (`user_integration_preference`).
 5. `openapi-enabled-default-chat-only` **OpenAPI tools use `Tool.enabled` only
    for Default Chat.** `server/features/tool/models.py:CustomToolCreate`
    rejects `enabled=false`. A row stored with `enabled=false`
@@ -205,8 +455,10 @@ only the configuration of a chat that does not exist yet.
    never writes `Persona__Tool` or agent settings. A new action follows the
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
-   Only the admin's Enabled switch on the Overview tab (`PATCH
-   /admin/integrations/{id}` with `enabled`) changes it. A query flag alone must
+   Only `PATCH /admin/integrations/{id}` with `enabled` changes it. The admin
+   page has no control to turn one off (uninstall it instead); an integration
+   that is off shows Off, a "Turn on" button in the detail page header and a
+   "Turn on" item in its table row menu. A query flag alone must
    never enable tools for the whole workspace.
 8. `connection-status-is-credential-state` **`connection_status` is credential
    state, not a UI decision.** It is `not_connected`, `connected` or
@@ -221,26 +473,27 @@ only the configuration of a chat that does not exist yet.
     `redirects()` in `web/next.config.js` sends `/admin/mcp-actions*`,
     `/admin/openapi-actions`, `/admin/craft/apps` and
     `/admin/plugins/{mcp,openapi,external-app}/[id]` to `/admin/integrations`.
+    `/admin/plugins` itself is the admin Plugins page now.
     A server, tool or app id is not an integration id, so they go to the list,
     not a detail. New links go to `/admin/integrations`.
-11. `action-policies-mcp-and-craft` **Action policies apply to Craft and to MCP
+11. `action-policies-mcp-and-craft` **Action policies apply to the sandbox proxy and to MCP
     and OpenAPI tools in Chat.** The Allow, Ask and Blocked
-    settings in the plugin editors go to the Craft proxy
+    settings in the plugin editors go to the sandbox proxy
     ([[craft-external-apps]]) and to the chat approval gate
     ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
     `integrations/chat_tools.py:build_integration_chat_tools` gives each
-    integration tool, `CustomTool` too, the approval scope of an Ask action and
+    integration tool, REST and GraphQL too, the approval scope of an Ask action and
     leaves out a Blocked action. The Actions tab
     (`web/src/sections/integrations/IntegrationActionsTab.tsx`) shows the
-    policies with or without Craft, and so does the "Users Can Save Always
+    policies, and so does the "Users Can Save Always
     Allow" switch on the Configuration tab. The member "Always allow" list
-    (`sections/plugins/AlwaysAllowList.tsx`) shows for an integration whose
-    `users_can_save_always_allow` is on and offers the switch only for an
-    action whose admin policy is Ask. It reads and writes
+    (`sections/plugins/AlwaysAllowList.tsx`) shows the policy of each
+    action to members, who can set Ask or Blocked on any action the admin
+    does not block. `users_can_save_always_allow` only controls whether an
+    Ask action can be set to Allow. It reads and writes
     `/action-policies/integration/{id}` (`server/features/integrations/api.py`),
-    which checks plugin visibility but not Craft. The Craft catalog list
-    (`/build/action-policies`) and task choices cover the integrations of the
-    plugins the user runs (`integrations/craft.py:list_task_plugin_views`). The
+    which checks plugin visibility. Task choices cover the integrations that
+    the user has on (`integrations/craft.py:list_task_integration_views`). The
     plugin UI must not show
     read or write badges to members.
 
@@ -254,7 +507,6 @@ only the configuration of a chat that does not exist yet.
   Both use `web/src/lib/agents/hooks.ts:useDefaultAssistantConfiguration` and
   write through `PATCH /admin/default-assistant/tools`.
 - [[chat-frontend]]: hosts the Actions menu and the credentials prompt.
-- [[craft-admin]]: the Craft app admin routes behind the external-app pages.
 - [[craft-external-apps]]: the meaning of the approval settings in the same UI.
 - [[auth-and-identity]]: OpenAPI per-tool OAuth status for member connections.
 
@@ -265,14 +517,13 @@ only the configuration of a chat that does not exist yet.
 - `integration-kind-form` **An add form for a new integration kind.** Add the
   shape to `IntegrationShape` in `web/src/lib/integrations/types.ts`, its
   `config` to `IntegrationConfig`, and a branch in
-  `web/src/sections/integrations/AddIntegrationModal.tsx:config`. Add its label under
-  `admin.integrations.shape` in all nine locales.
+  `web/src/sections/integrations/AddIntegrationForm.tsx:config`. Add its label under
+  `admin.integrations.shape` in all nine locales, and its icon to
+  `INTEGRATION_SHAPE_ICONS` in `web/src/sections/integrations/integrationLabels.ts`.
 - `mcp-auth-type-ui` **The UI for a new MCP auth type.** Add the admin sign-in
   fields in `web/src/sections/integrations/signIn.ts`, the method to
   `connectAction` in `web/src/lib/integrations/connect.ts`, and a branch in
-  `web/src/sections/plugins/IntegrationConnectionRow.tsx:connect`. The Craft
-  connect card (`web/src/app/craft/components/setup-requests/SetupCard.tsx`)
-  signs in with the integration id of the member list (`GET /integrations`).
+  `web/src/sections/plugins/IntegrationConnectButton.tsx:connect`.
 - `investigate-missing-default-chat-tool` **Investigate "a plugin is on, but its
   tool is missing in Default Chat".** Check, in order: the tool has a
   `Persona__Tool` row on the default assistant
@@ -287,8 +538,13 @@ only the configuration of a chat that does not exist yet.
 - Web unit tests sit next to the code in `web/src/sections/plugins/`,
   `web/src/sections/actions/` and `web/src/lib/plugins/`.
 - Backend: `backend/tests/external_dependency_unit/integrations/test_integrations_api.py`,
-  `backend/tests/external_dependency_unit/integrations/test_plugin_settings_api.py`
+  `backend/tests/external_dependency_unit/integrations/test_integration_access_api.py`
   and `backend/tests/integration/tests/integrations/test_integrations_api.py`.
 - Playwright: `web/tests/e2e/mcp/`: the default agent, connecting from a
   plugin page and from the chat prompt (API key and OAuth), plugin access, and
   Always allow (`web/tests/e2e/mcp/mcp_tool_approval.spec.ts`).
+  `web/tests/e2e/integrations/` covers custom API apps against a local mock
+  upstream (`web/tests/e2e/utils/apiAppUpstream.ts`): the add flow from a spec
+  URL, a YAML upload and GraphQL introspection, a catalog app's member
+  sign-in, and Allow and Ask actions in chat with the member's key
+  (`web/tests/e2e/integrations/api_app_chat.spec.ts`).

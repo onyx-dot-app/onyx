@@ -10,7 +10,7 @@ import json
 from collections.abc import Generator
 from threading import Event, Lock
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -36,12 +36,13 @@ from onyx.db.chat import (
     delete_messages_and_files_from_chat_session,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import PluginInstallationPolicy
+from onyx.db.enums import ChatSessionSharedStatus, PluginInstallationPolicy
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     ChatResponseCheckpoint,
     ChatSession,
+    Integration,
     User,
 )
 from onyx.llm.cancellation import CancellationSignal
@@ -77,14 +78,14 @@ from tests.external_dependency_unit.chat.test_parked_agent_handoff import (
     ACTION,
     _gated,
 )
-from tests.external_dependency_unit.chat.test_wait_agents import (
+from tests.external_dependency_unit.chat.test_wait_agent import (
     ScriptedLLM,
     _wait_until,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
-    hold_in_plugin,
+    give_access,
     make_mcp_integration,
 )
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
@@ -93,6 +94,14 @@ from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
 _NO_HEADERS = Request({"type": "http", "headers": []})
 # Two models of one turn; the patched model factory serves both.
 _TWO_MODELS = [LLMOverride(model_version="a"), LLMOverride(model_version="b")]
+
+
+@pytest.fixture(autouse=True)
+def direct_tools() -> Generator[None, None, None]:
+    """The scripted model calls the gated tool directly, so code mode is off;
+    see the `code_mode` fixture in tests/external_dependency_unit/conftest.py."""
+    with patch("onyx.chat.agent.CODE_MODE_ENABLED", False):
+        yield
 
 
 class Script:
@@ -229,7 +238,7 @@ def turns(
         name=f"continuations_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    hold_in_plugin(
+    give_access(
         db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
     )
     chat = ChatSession(
@@ -456,6 +465,39 @@ def test_the_latest_page_reaches_back_to_a_waiting_reply(
             db_session=session,
         )
         assert len(older.messages) <= 2
+
+
+def test_a_shared_replay_does_not_name_the_integration(
+    turns: ApprovalTurns, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner's replay names the integration of a waiting request; a shared
+    view does not, as the viewer may not have access to it."""
+    stops = turns.start(monkeypatch, Script(turns.tool))
+    assert [stop.stop_reason for stop in stops] == [AWAITING_USER]
+    [request] = turns.requests()
+    with get_session_with_current_tenant() as session:
+        session.get_one(
+            ChatSession, turns.chat_session_id
+        ).shared_status = ChatSessionSharedStatus.PUBLIC
+        session.commit()
+        name = session.get_one(Integration, request.integration_id).name
+
+        def app_names(is_shared: bool) -> list[str | None]:
+            detail = get_chat_session(
+                turns.chat_session_id,
+                is_shared=is_shared,
+                user=turns.user,
+                db_session=session,
+            )
+            return [
+                packet.obj.app_name
+                for packets in detail.packets
+                for packet in packets
+                if isinstance(packet.obj, ToolApprovalRequest)
+            ]
+
+        assert app_names(is_shared=False) == [name]
+        assert app_names(is_shared=True) == [None]
 
 
 def test_two_decided_roots_are_not_agents(

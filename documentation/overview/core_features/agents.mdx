@@ -28,8 +28,9 @@ such as checking documents against a security policy or filling out an RFP from 
 
 ## Creating an Agent
 
-Open **Agents** in the sidebar, then select **Explore Agents** to browse Agents shared with you or to create your own.
-Admins manage all Agents at **Admin Panel → Agents**, and edit the default Agent that powers plain chats.
+Select **Agents** in the rail, the thin column at the far left. The page shows the Agents shared with you,
+and you can create your own. The sidebar lists your pinned Agents. Admins manage all Agents at **Admin Panel → Agents**,
+and edit the default Agent that powers plain chats.
 
 <Note>
   In the Community Edition, every user can create Agents. In the Enterprise Edition,
@@ -86,13 +87,13 @@ You can also set a **Knowledge Cutoff Date** so the Agent ignores older document
 ### Actions
 
 <Note>
-  Web Search, Image Generation, Voice,
-  and Code Interpreter must be set up in the Admin Panel before Agents can use them.
+  Web Search, Image Generation, and Voice must be set up in the Admin Panel before Agents can use them.
 </Note>
 
 Actions let an Agent do more than answer from text. The built-in actions are **Internal Search**, **Web Search**,
-**Image Generation**, **Code Interpreter**, **Coding Agent**, and **Open URL**.
-[Plugins](/overview/core_features/plugins) add MCP and OpenAPI actions that work with external applications.
+**Image Generation**, and **Open URL**. When the deployment runs chat sandboxes,
+an Agent can also run commands and Python code in the user's sandbox. [Plugins](/overview/core_features/plugins)
+add MCP and OpenAPI actions that work with external applications.
 
 Common plugin actions:
 - Update a ticket status based on the conversation.

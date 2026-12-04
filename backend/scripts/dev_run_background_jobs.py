@@ -29,8 +29,6 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=primary@%n",
-        "-Q",
-        "celery",
     ]
 
     cmd_worker_light = [
@@ -43,8 +41,6 @@ def run_jobs() -> None:
         "--prefetch-multiplier=8",
         "--loglevel=INFO",
         "--hostname=light@%n",
-        "-Q",
-        "vespa_metadata_sync,connector_deletion,doc_permissions_upsert,checkpoint_cleanup,index_attempt_cleanup,index_reclaim,capability_checks_draft",
     ]
 
     cmd_worker_docprocessing = [
@@ -57,7 +53,18 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docprocessing@%n",
-        "--queues=docprocessing,port",
+    ]
+
+    cmd_worker_docconversion = [
+        "celery",
+        "-A",
+        "onyx.background.celery.versioned_apps.docconversion",
+        "worker",
+        "--pool=threads",
+        "--concurrency=2",
+        "--prefetch-multiplier=1",
+        "--loglevel=INFO",
+        "--hostname=docconversion@%n",
     ]
 
     cmd_worker_docfetching = [
@@ -70,7 +77,6 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docfetching@%n",
-        "--queues=connector_doc_fetching",
     ]
 
     cmd_worker_heavy = [
@@ -83,8 +89,6 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=heavy@%n",
-        "-Q",
-        "connector_pruning,connector_doc_permissions_sync,connector_external_group_sync,csv_generation,sandbox,capability_checks",
     ]
 
     cmd_worker_monitoring = [
@@ -97,8 +101,6 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=monitoring@%n",
-        "-Q",
-        "monitoring",
     ]
 
     cmd_worker_user_file_processing = [
@@ -111,8 +113,6 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=user_file_processing@%n",
-        "-Q",
-        "user_file_processing,user_file_project_sync,user_file_delete,user_file_port",
     ]
 
     cmd_worker_scheduled_tasks = [
@@ -125,8 +125,6 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=scheduled_tasks@%n",
-        "-Q",
-        "scheduled_tasks",
     ]
 
     cmd_beat = [
@@ -142,6 +140,7 @@ def run_jobs() -> None:
         ("LIGHT", cmd_worker_light),
         ("DOCPROCESSING", cmd_worker_docprocessing),
         ("DOCFETCHING", cmd_worker_docfetching),
+        ("DOCCONVERSION", cmd_worker_docconversion),
         ("HEAVY", cmd_worker_heavy),
         ("MONITORING", cmd_worker_monitoring),
         ("USER_FILE_PROCESSING", cmd_worker_user_file_processing),

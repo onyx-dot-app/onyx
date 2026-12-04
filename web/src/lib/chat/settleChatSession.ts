@@ -6,10 +6,20 @@ import {
   getMessageByMessageId,
 } from "@/app/app/services/messageTree";
 import { FetchError } from "@/lib/fetcher";
-import { mergeLatestChatPage } from "@/lib/chat/pagedSession";
+import {
+  mergeLatestChatPage,
+  reloadChatPublishedFiles,
+} from "@/lib/chat/pagedSession";
+import { type ChatLoad, startChatLoad } from "@/lib/chat/publishedFiles";
 import type { ChatHistoryPage } from "@/lib/chat/types";
 import type { Packet } from "@/app/app/services/streamingModels";
-import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import {
+  openBrowserInChat,
+  useChatSessionStore,
+  type SessionError,
+} from "@/app/app/stores/useChatSessionStore";
+import { packetRecipient } from "@/lib/chat/packetReads";
+import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { asksUser, readWaitingToolRequests } from "@/lib/chat/toolApprovals";
 import {
   CHAT_STATUS_POLL_MS,
@@ -28,7 +38,16 @@ interface SettleChatSessionOptions {
   streamUnavailable?: boolean;
   /** The reader failed before its first batch, so its answers are unread. */
   streamUnread?: boolean;
+  /** A send failed before it attached a reader. */
+  preparationError?: SessionError;
 }
+
+// Tools whose calls can change the chat's published files without file
+// packets. An artifact list or read reloads the list too.
+const PUBLISHED_FILE_TOOL_NAMES = new Set([
+  "library_manage_library",
+  "artifact",
+]);
 
 /** The rows a stream writes, in model-index order; null when one is missing. */
 function streamResponses(
@@ -211,7 +230,7 @@ const refreshingSessions = new Map<
   {
     refresh: Promise<void>;
     controller: AbortController;
-    reader: Promise<void> | undefined;
+    reader: Promise<SessionError | void> | undefined;
   }
 >();
 
@@ -219,12 +238,13 @@ const refreshingSessions = new Map<
  * Load and follow a turn the server started while this session had no
  * reader. Incognito keeps its content locally: only its answers that hold
  * approval requests or questions take their saved copies, which only a chat
- * that saves content has.
+ * that saves content has. `savedLoad` is a latest page that the caller
+ * loaded already, with its load (`startChatLoad`).
  */
 export function refreshChatSession(
   sessionId: string,
   errorMessage: string,
-  savedSession?: BackendChatSession
+  savedLoad?: { page: BackendChatSession; chatLoad: ChatLoad }
 ): Promise<void> {
   const session = useChatSessionStore.getState().sessions.get(sessionId);
   if (!session) return Promise.resolve();
@@ -244,7 +264,10 @@ export function refreshChatSession(
   };
   const refresh = (async () => {
     try {
-      const saved = savedSession ?? (await fetchSettledChatSession(sessionId));
+      const chatLoad =
+        savedLoad?.chatLoad ?? startChatLoad(session.messageTree);
+      const saved =
+        savedLoad?.page ?? (await fetchSettledChatSession(sessionId));
       const store = useChatSessionStore.getState();
       const current = store.sessions.get(sessionId);
       if (!current || !ownsRefresh()) return;
@@ -267,7 +290,9 @@ export function refreshChatSession(
               ? undefined
               : current.messageTree.get(answer.latestChildNodeId)?.messageId;
           if (next == null) continue;
-          const page = await fetchSettledChatSession(sessionId, next);
+          const page = await fetchSettledChatSession(sessionId, {
+            beforeMessageId: next,
+          });
           for (const [nodeId, copy] of savedAnswers(page, [answer]))
             copies.set(nodeId, copy);
         }
@@ -276,9 +301,8 @@ export function refreshChatSession(
         const messageTree = new Map(latest.messageTree);
         for (const [nodeId, copy] of copies)
           if (asksUser(copy.packets)) messageTree.set(nodeId, copy);
-        store.updateSessionData(sessionId, {
+        store.applyLoadedSession(sessionId, saved, chatLoad, {
           messageTree,
-          approvalsVersion: saved.approvals_version,
         });
         if (saved.current_stream)
           followChatStream(sessionId, saved.current_stream, errorMessage);
@@ -292,11 +316,10 @@ export function refreshChatSession(
         stream
       );
       const busy = Boolean(saved.is_processing || saved.current_stream);
-      store.updateSessionData(sessionId, {
+      store.applyLoadedSession(sessionId, saved, chatLoad, {
         messageTree,
         hasOlderMessages: merged.hasOlderMessages,
         selectedNodeIdForDocDisplay: merged.selectedNodeIdForDocDisplay,
-        approvalsVersion: saved.approvals_version,
         chatState: busy ? "streaming" : "input",
         sendAcknowledged: stream ? Promise.resolve(stream) : undefined,
         readerFinished: undefined,
@@ -340,6 +363,7 @@ export async function settleChatSession({
   refreshHistory = true,
   streamUnavailable = false,
   streamUnread = false,
+  preparationError,
 }: SettleChatSessionOptions): Promise<void> {
   const session = useChatSessionStore.getState().sessions.get(sessionId);
   const sendAcknowledged = session?.sendAcknowledged;
@@ -364,10 +388,22 @@ export async function settleChatSession({
       }
       if (!ownsSettlement()) return;
     }
+    let sendError: SessionError | void = preparationError;
     if (readerFinished) {
-      await readerFinished;
+      sendError = await readerFinished;
       if (!ownsSettlement()) return;
     }
+    // Keep the rejected send visible without marking the followed run failed.
+    const handoffError: SessionError | undefined = sendError
+      ? { ...sendError, affectsRunStatus: false }
+      : undefined;
+    const preserveHandoffError = () => {
+      if (handoffError) {
+        useChatSessionStore
+          .getState()
+          .setUncaughtError(sessionId, handoffError);
+      }
+    };
     // A reader that lost a running stream reattaches: from its saved cursor,
     // or from the start into reset rows. The received rows stay on screen
     // until the replay delivers its first batch.
@@ -403,9 +439,10 @@ export async function settleChatSession({
           useChatSessionStore.getState().updateSessionData(sessionId, {
             chatState: "streaming",
             uncaughtError:
-              current.uncaughtError?.error === errorMessage
+              handoffError ??
+              (current.uncaughtError?.error === errorMessage
                 ? null
-                : current.uncaughtError,
+                : current.uncaughtError),
           });
           void followChatSession({
             sessionId,
@@ -431,6 +468,7 @@ export async function settleChatSession({
         local.chatState !== "cancelling" &&
         streamResponses(local.messageTree, next)
       ) {
+        preserveHandoffError();
         followChatStream(sessionId, next, errorMessage);
         return;
       }
@@ -438,16 +476,26 @@ export async function settleChatSession({
       if (!ownsSettlement()) return;
     }
     if (next) {
+      preserveHandoffError();
       await refreshChatSession(sessionId, errorMessage);
       return;
     }
+    // The saved history brings the chat's published files with it.
+    let historyLoaded = false;
     if (refreshHistory || mode === "recovery") {
+      const chatLoad = startChatLoad(
+        useChatSessionStore.getState().sessions.get(sessionId)?.messageTree
+      );
       const settled = session?.incognito
         ? undefined
         : await fetchSettledChatSession(sessionId);
       if (!ownsSettlement()) return;
       if (settled?.is_processing || settled?.current_stream) {
-        await refreshChatSession(sessionId, errorMessage, settled);
+        preserveHandoffError();
+        await refreshChatSession(sessionId, errorMessage, {
+          page: settled,
+          chatLoad,
+        });
         return;
       }
       const store = useChatSessionStore.getState();
@@ -459,11 +507,12 @@ export async function settleChatSession({
         const latestType = getLatestMessageChain(merged.messageTree).at(
           -1
         )?.type;
-        store.updateSessionData(sessionId, {
+        historyLoaded = true;
+        store.applyLoadedSession(sessionId, settled, chatLoad, {
           ...merged,
-          approvalsVersion: settled.approvals_version,
           uncaughtError:
-            latestType === "assistant" || latestType === "error"
+            current.uncaughtError?.affectsRunStatus !== false &&
+            (latestType === "assistant" || latestType === "error")
               ? null
               : current.uncaughtError,
         });
@@ -539,16 +588,38 @@ export async function settleChatSession({
       }
     }
     const store = useChatSessionStore.getState();
-    if (store.sessions.get(sessionId)?.uncaughtError?.error === errorMessage) {
-      store.setUncaughtError(sessionId, null);
-    }
+    const uncaughtError = store.sessions.get(sessionId)?.uncaughtError ?? null;
     store.updateSessionData(sessionId, {
+      uncaughtError:
+        sendError ??
+        (uncaughtError?.error === errorMessage ? null : uncaughtError),
       chatState: "input",
       regenerationState: null,
       streamingStartTime: undefined,
       sendAcknowledged: undefined,
       readerFinished: undefined,
     });
+    const tree = useChatSessionStore
+      .getState()
+      .sessions.get(sessionId)?.messageTree;
+    if (
+      !historyLoaded &&
+      stream &&
+      tree &&
+      streamResponses(tree, stream)?.some((response) =>
+        response.packets.some(
+          (packet) =>
+            packet.obj.type === "custom_tool_delta" &&
+            PUBLISHED_FILE_TOOL_NAMES.has(packet.obj.tool_name)
+        )
+      )
+    )
+      void reloadChatPublishedFiles(sessionId).catch((error: unknown) =>
+        console.error("Could not reload the chat's published files", {
+          sessionId,
+          error,
+        })
+      );
   } catch (error) {
     if (!ownsSettlement()) return;
     console.error("Could not confirm chat completion", error);
@@ -778,12 +849,14 @@ export async function followChatSession({
         continue;
       }
       contentSeen = true;
-      const modelIndex = packet.placement.model_index;
-      if (!multiModel) accumulated[0]!.push(packet);
-      // The overall stop has no model and ends every answer.
-      else if (modelIndex == null && packet.obj.type === "stop")
+      // A live browser_open start shows the Browser tab; a replayed one
+      // does not
+      if (!restoring && isBrowserOpenStart(packet.obj))
+        openBrowserInChat(sessionId);
+      const recipient = packetRecipient(packet, responses.length);
+      if (recipient === "all")
         for (const output of accumulated) output.push(packet);
-      else accumulated[modelIndex ?? 0]?.push(packet);
+      else if (recipient !== null) accumulated[recipient]!.push(packet);
     }
   } catch (error) {
     if (error instanceof FetchError && error.status === 404)

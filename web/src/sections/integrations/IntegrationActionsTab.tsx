@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { useTranslations } from "next-intl";
@@ -9,7 +9,7 @@ import { ContentAction, Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgRefreshCw } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import { memberPluginHref } from "@/lib/plugins/directory";
+import { integrationHref } from "@/lib/customize/paths";
 import PolicyEditor, {
   type PolicyEditorItem,
 } from "@/sections/actions/PolicyEditor";
@@ -23,6 +23,7 @@ import type {
   AdminIntegrationDetail,
   IntegrationAction,
   IntegrationActionsResponse,
+  IntegrationActionsUpdate,
   PolicyValue,
 } from "@/lib/integrations/types";
 
@@ -40,19 +41,43 @@ function savedDraft(data: IntegrationActionsResponse): Draft {
   };
 }
 
-function isDirty(
-  draft: Draft | null,
-  data: IntegrationActionsResponse
-): boolean {
-  if (draft === null) return false;
-  const saved = savedDraft(data);
+/** The saved values with the admin's edits on top. A revalidation of `data`
+ * shows the newer values of the rows the admin did not edit. */
+function withEdits(saved: Draft, edits: IntegrationActionsUpdate): Draft {
+  return {
+    defaultPolicy:
+      edits.default_policy === undefined
+        ? saved.defaultPolicy
+        : edits.default_policy,
+    actions: { ...saved.actions, ...edits.actions },
+  };
+}
+
+/** The edits that differ from the saved values. A save sends only these, so a
+ * save from a stale page keeps the newer settings of the other rows. */
+function changes(
+  edits: IntegrationActionsUpdate,
+  saved: Draft
+): IntegrationActionsUpdate {
+  const update: IntegrationActionsUpdate = {
+    actions: Object.fromEntries(
+      Object.entries(edits.actions).filter(
+        ([key, value]) => key in saved.actions && value !== saved.actions[key]
+      )
+    ),
+  };
+  if (
+    edits.default_policy !== undefined &&
+    edits.default_policy !== saved.defaultPolicy
+  )
+    update.default_policy = edits.default_policy;
+  return update;
+}
+
+function hasChanges(update: IntegrationActionsUpdate): boolean {
   return (
-    draft.defaultPolicy !== saved.defaultPolicy ||
-    data.actions.some(
-      (action) =>
-        (draft.actions[action.key] ?? null) !==
-        (saved.actions[action.key] ?? null)
-    )
+    update.default_policy !== undefined ||
+    Object.keys(update.actions).length > 0
   );
 }
 
@@ -69,13 +94,20 @@ export default function IntegrationActionsTab({
   const { data, error, isLoading, mutate } = useAdminIntegrationActions(
     integration.id
   );
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [edits, setEdits] = useState<IntegrationActionsUpdate>({
+    actions: {},
+  });
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  // An edit that newer saved values already match is dropped, so a later
+  // change of that row is not covered by it.
+  useEffect(() => {
+    if (data) setEdits((previous) => changes(previous, savedDraft(data)));
+  }, [data]);
   const navigation = useNavigation();
   const readOnly = !integration.can_manage;
   const isMcp = integration.shape === "mcp_server";
-  const dirty = data ? isDirty(draft, data) : false;
+  const dirty = data ? hasChanges(changes(edits, savedDraft(data))) : false;
   const unsavedChanges = useUnsavedChangesGuard({ isDirty: dirty });
 
   if (isLoading) return <IconLoader />;
@@ -89,9 +121,21 @@ export default function IntegrationActionsTab({
       </Section>
     );
 
-  const current = draft ?? savedDraft(data);
+  const saved = savedDraft(data);
+  const current = withEdits(saved, edits);
 
-  // Craft asks for an action that always asks, even when it is set to Allow.
+  // An edit back to the saved value is dropped, so a later revalidation
+  // shows the newer value of that row and a save leaves it as it is.
+  function setDraft(next: Draft) {
+    setEdits(
+      changes(
+        { default_policy: next.defaultPolicy, actions: next.actions },
+        saved
+      )
+    );
+  }
+
+  // Onyx asks for an action that always asks, even when it is set to Allow.
   function applied(action: IntegrationAction, value: PolicyValue): PolicyValue {
     return action.always_asks && value === "allow" ? "ask" : value;
   }
@@ -107,13 +151,17 @@ export default function IntegrationActionsTab({
       .includes(search)
   );
   const readActions = shown.filter((action) => action.read_only === true);
-  const writeActions = shown.filter((action) => action.read_only !== true);
+  const writeActions = shown.filter((action) => action.read_only === false);
+  const otherActions = shown.filter((action) => action.read_only === null);
 
   function items(actions: IntegrationAction[]): PolicyEditorItem[] {
     return actions.map((action) => ({
       id: action.key,
       name: action.display_name,
-      description: action.description ?? "",
+      description:
+        action.description && action.description !== action.display_name
+          ? action.description
+          : "",
       defaultPolicy: fallback(action),
       disabledPolicies: action.always_asks ? ["allow"] : undefined,
       note: action.always_asks
@@ -161,17 +209,12 @@ export default function IntegrationActionsTab({
   async function save() {
     setBusy(true);
     try {
-      const next = await updateIntegrationActions(integration.id, {
-        default_policy: current.defaultPolicy,
-        actions: Object.fromEntries(
-          data?.actions.map((action) => [
-            action.key,
-            current.actions[action.key] ?? null,
-          ]) ?? []
-        ),
-      });
+      const next = await updateIntegrationActions(
+        integration.id,
+        changes(edits, saved)
+      );
       await mutate(next, { revalidate: false });
-      setDraft(null);
+      setEdits({ actions: {} });
       toast.success(t("saved"));
     } catch (saveError) {
       toast.error(
@@ -212,20 +255,22 @@ export default function IntegrationActionsTab({
     <Section gap={4} alignItems="stretch" height="auto">
       <Section
         flexDirection="row"
-        justifyContent="between"
+        justifyContent={data.actions.length > 0 ? "between" : "end"}
         gap={2}
         wrap
         height="auto"
       >
-        <Section width="auto" height="auto">
-          <InputTypeIn
-            icon="search"
-            aria-label={t("search")}
-            placeholder={t("search")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </Section>
+        {data.actions.length > 0 && (
+          <Section width="auto" height="auto">
+            <InputTypeIn
+              icon="search"
+              aria-label={t("search")}
+              placeholder={t("search")}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </Section>
+        )}
         <Section flexDirection="row" width="auto" height="auto" gap={2}>
           {isMcp && (
             <Button
@@ -292,18 +337,9 @@ export default function IntegrationActionsTab({
             individual ? (
               <Button
                 prominence="secondary"
-                onClick={() =>
-                  navigation.go(
-                    integration.plugins[0]
-                      ? memberPluginHref(
-                          integration.plugins[0].plugin_id,
-                          "integrations"
-                        )
-                      : "/app/plugins"
-                  )
-                }
+                onClick={() => navigation.go(integrationHref(integration.id))}
               >
-                {t("connectFirst.openPlugins")}
+                {t("connectFirst.openIntegration")}
               </Button>
             ) : (
               <Button prominence="secondary" onClick={onOpenConfiguration}>
@@ -321,13 +357,18 @@ export default function IntegrationActionsTab({
           {[
             {
               id: "read",
-              title: t("readOnly", { count: readActions.length }),
+              title: t("readOnly"),
               actions: readActions,
             },
             {
               id: "write",
-              title: t("write", { count: writeActions.length }),
+              title: t("write"),
               actions: writeActions,
+            },
+            {
+              id: "other",
+              title: t("other"),
+              actions: otherActions,
             },
           ].map((group) =>
             group.actions.length === 0 ? null : (

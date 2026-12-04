@@ -147,13 +147,27 @@ def test_uncataloged_name_falls_back_to_chat(
 
 def test_image_generation_models_skip_pruned_and_dated_snapshots() -> None:
     models = model_catalog.iter_image_generation_models(LlmProviderNames.OPENAI)
-    assert "gpt-image-2" in models
+    assert "gpt-image-2.5-flare" in models
+    assert "gpt-image-2" not in models  # deprecated upstream
     assert "gpt-image-1" not in models
     assert "dall-e-3" not in models
     assert "gpt-image-2-2026-04-21" not in models
     assert "gpt-image-1.5" not in models
     assert "gpt-image-1.5-2025-12-16" not in models
     assert all("/" not in model for model in models)
+
+
+def test_image_generation_models_skip_bedrock_end_of_life_models() -> None:
+    """Bedrock returns 404 for these models; the feed still lists them."""
+    models = model_catalog.iter_image_generation_models(LlmProviderNames.BEDROCK)
+    assert "stability.stable-image-core-v1:1" in models
+    for retired in (
+        "amazon.titan-image-generator-v1",
+        "stability.sd3-large-v1:0",
+        "stability.stable-image-core-v1:0",
+        "stability.stable-image-ultra-v1:0",
+    ):
+        assert retired not in models
 
 
 def test_is_recommended_image_model_follows_the_listing_provider() -> None:

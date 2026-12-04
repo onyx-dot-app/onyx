@@ -11,7 +11,6 @@ from onyx.llm.prompt_cache.providers.anthropic import AnthropicPromptCacheProvid
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.providers.noop import NoOpPromptCacheProvider
 from onyx.llm.prompt_cache.providers.openai import OpenAIPromptCacheProvider
-from onyx.llm.prompt_cache.providers.vertex import VertexAIPromptCacheProvider
 
 logger = logging.getLogger(__name__)
 
@@ -103,14 +102,7 @@ def _adapter_for_bedrock(llm_config: LLMConfig) -> PromptCacheProvider:
 
 
 def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
-    """Get the appropriate prompt cache provider adapter for a given provider.
-
-    Args:
-        provider: Provider name (e.g., "openai", "anthropic", "vertex_ai")
-
-    Returns:
-        PromptCacheProvider instance for the given provider
-    """
+    """The prompt cache adapter for the config's provider and model."""
     if llm_config.model_provider in (LlmProviderNames.OPENAI, LlmProviderNames.AZURE):
         # Azure serves OpenAI models with the same explicit cache breakpoints.
         return OpenAIPromptCacheProvider()
@@ -125,7 +117,13 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
         # models are not over-marked.
         return _adapter_for_bedrock(llm_config)
     elif llm_config.model_provider == LlmProviderNames.VERTEX_AI:
-        return VertexAIPromptCacheProvider()
+        # Claude on Vertex AI takes the Anthropic Messages API, so LiteLLM
+        # forwards cache_control. Gemini caches implicitly.
+        if is_claude_model(
+            model_identity_names(llm_config.model_name, llm_config.deployment_name)
+        ):
+            return AnthropicPromptCacheProvider()
+        return NoOpPromptCacheProvider()
     elif llm_config.model_provider == LlmProviderNames.OPENROUTER:
         model_name = llm_config.model_name or ""
         if model_name.startswith(OPENROUTER_ANTHROPIC_PREFIX):
@@ -138,13 +136,8 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
                 "Prompt caching enabled for OpenRouter Google/Gemini model: %s",
                 model_name,
             )
-            # NOTE: Reusing VertexAIPromptCacheProvider is safe today because it
-            # only does implicit caching (no message mutation). These requests go
-            # through OpenRouter, not the Vertex SDK.
-            # TODO: once Vertex explicit caching (context-cache block IDs) lands,
-            # split this out into a dedicated OpenRouter Google provider so the
-            # Vertex-specific behavior doesn't leak into OpenRouter requests.
-            return VertexAIPromptCacheProvider()
+            # Gemini caches implicitly with unchanged messages.
+            return NoOpPromptCacheProvider()
         elif model_name.startswith(OPENROUTER_OPENAI_PREFIX):
             logger.debug(
                 "Prompt caching enabled for OpenRouter OpenAI model: %s", model_name

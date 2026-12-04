@@ -25,6 +25,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from onyx.access.utils import build_ext_group_names_for_storage
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import HierarchyNode as PydanticHierarchyNode
 from onyx.db.enums import HierarchyNodeType, IndexingStatus
@@ -55,6 +56,23 @@ SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS: set[DocumentSource] = {
     DocumentSource.NOTION,
     DocumentSource.CONFLUENCE,
 }
+
+
+def hierarchy_node_own_document_id() -> ColumnElement[str | None]:
+    """The document that a hierarchy node is, such as a Confluence page, or
+    NULL. The indexing links a node to its document only when both are in one
+    batch. A page that gains its node later (its first child) keeps
+    `document_id` NULL, so the raw id, which equals the document id for these
+    sources, finds the document too."""
+    return func.coalesce(
+        HierarchyNode.document_id,
+        case(
+            (
+                HierarchyNode.source.in_(SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS),
+                HierarchyNode.raw_node_id,
+            ),
+        ),
+    )
 
 
 def _get_source_display_name(source: DocumentSource) -> str:
@@ -330,7 +348,11 @@ def upsert_hierarchy_node(
             else None
         )
         external_user_group_ids = (
-            list(node.external_access.external_user_group_ids)
+            list(
+                build_ext_group_names_for_storage(
+                    node.external_access.external_user_group_ids, source
+                )
+            )
             if node.external_access.external_user_group_ids
             else None
         )
@@ -691,6 +713,21 @@ def filter_accessible_hierarchy_node_ids(
     )
 
 
+def get_accessible_hierarchy_node(
+    db_session: Session,
+    node_id: int,
+    user_email: str,
+    external_group_ids: list[str],
+    user_id: UUID | None = None,
+) -> HierarchyNode | None:
+    """The node, or None when it does not exist or the user cannot access it."""
+    if not filter_accessible_hierarchy_node_ids(
+        db_session, [node_id], user_email, external_group_ids, user_id=user_id
+    ):
+        return None
+    return get_hierarchy_node_by_id(db_session, node_id)
+
+
 def get_document_parent_hierarchy_node_ids(
     db_session: Session,
     document_ids: list[str],
@@ -803,7 +840,11 @@ def update_hierarchy_node_permissions(
 
     existing_node.is_public = is_public
     existing_node.external_user_emails = external_user_emails
-    existing_node.external_user_group_ids = external_user_group_ids
+    existing_node.external_user_group_ids = (
+        list(build_ext_group_names_for_storage(external_user_group_ids, source))
+        if external_user_group_ids
+        else None
+    )
 
     if commit:
         db_session.commit()
@@ -1450,19 +1491,7 @@ def get_subtree_document_counts_for_cc_pair(
         .join(Document, Document.parent_hierarchy_node_id == subtree.c.node_id)
         .join(pair_document, and_(pair_document.id == Document.id, indexed_for_pair))
     )
-    # The indexing links a node to its document only when both are in one
-    # batch. A page that gains its node later (its first child) keeps
-    # document_id NULL, so the raw id, which equals the document id for these
-    # sources, finds the document too.
-    root_own_document_id = func.coalesce(
-        HierarchyNode.document_id,
-        case(
-            (
-                HierarchyNode.source.in_(SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS),
-                HierarchyNode.raw_node_id,
-            ),
-        ),
-    )
+    root_own_document_id = hierarchy_node_own_document_id()
     root_documents = (
         select(HierarchyNode.id.label("root_id"))
         .join(

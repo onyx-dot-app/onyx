@@ -3,10 +3,10 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, and_, delete, func, select, update
-from sqlalchemy.orm import InstrumentedAttribute, Session, aliased, load_only
-from sqlalchemy.sql.elements import KeyedColumnElement
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from onyx.db.enums import (
+    ApiAppType,
     ExternalAppType,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
@@ -14,29 +14,31 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     IntegrationKind,
     IntegrationOAuthProviderMode,
-    MarketplaceKind,
     MCPTransport,
+    PluginInstallationPolicy,
 )
 from onyx.db.external_app import delete_external_app__no_commit
 from onyx.db.models import (
+    ApiApp,
     ExternalApp,
     Integration,
+    Integration__UserGroup,
     IntegrationAction,
     IntegrationActionPolicy,
     IntegrationConnection,
     IntegrationOAuthClient,
-    Marketplace,
     MCPServer,
-    Plugin,
-    Plugin__Integration,
-    PluginSkill,
-    PluginVersion,
     Tool,
-    User,
 )
 from onyx.db.utils import UnsetType, is_set
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import read_oauth_client
-from onyx.integrations.models import IntegrationActionSpec, IntegrationPluginRow
+from onyx.integrations.models import IntegrationActionSpec
+from onyx.tools.tool_implementations.api_app.openapi_parsing import (
+    inline_path_parameters,
+    openapi_to_url,
+)
 
 
 def get_integration_by_id(
@@ -105,15 +107,15 @@ def list_enabled_mcp_server_urls(
     )
 
 
-def list_enabled_openapi_schemas(
+def list_enabled_api_apps(
     db_session: Session, integration_id: int | None = None
-) -> list[tuple[int, dict[str, Any] | None]]:
-    """``(integration_id, openapi_schema)`` of each enabled OpenAPI integration,
-    or of only ``integration_id``."""
+) -> list[tuple[int, ApiApp]]:
+    """``(integration_id, api_app)`` of each enabled REST or GraphQL app, or of
+    only ``integration_id``."""
     return list(
         db_session.execute(
-            select(Integration.id, Tool.openapi_schema)
-            .join(Tool, Tool.id == Integration.tool_id)
+            select(Integration.id, ApiApp)
+            .join(ApiApp, ApiApp.id == Integration.api_app_id)
             .where(_enabled(integration_id))
             .order_by(Integration.id)
         ).tuples()
@@ -145,6 +147,32 @@ def get_openapi_tool_for_integration(
             Integration.id == integration_id,
             Tool.openapi_schema.is_not(None),
         )
+    )
+
+
+def list_api_apps_by_integration(
+    integration_ids: Collection[int], db_session: Session
+) -> dict[int, ApiApp]:
+    if not integration_ids:
+        return {}
+    return dict(
+        db_session.execute(
+            select(Integration.id, ApiApp)
+            .join(ApiApp, ApiApp.id == Integration.api_app_id)
+            .where(Integration.id.in_(integration_ids))
+        )
+        .tuples()
+        .all()
+    )
+
+
+def get_api_app_for_integration(
+    integration_id: int, db_session: Session
+) -> ApiApp | None:
+    return db_session.scalar(
+        select(ApiApp)
+        .join(Integration, Integration.api_app_id == ApiApp.id)
+        .where(Integration.id == integration_id)
     )
 
 
@@ -191,6 +219,41 @@ def get_openapi_tool_with_integration(
     return (row[0], row[1], row[2]) if row is not None else None
 
 
+def _mcp_tools_with_integration() -> Select[
+    tuple[Tool, Integration, IntegrationConnection]
+]:
+    return (
+        select(Tool, Integration, IntegrationConnection)
+        .join(Integration, Integration.mcp_server_id == Tool.mcp_server_id)
+        .outerjoin(
+            IntegrationConnection,
+            (IntegrationConnection.integration_id == Integration.id)
+            & IntegrationConnection.user_id.is_(None),
+        )
+    )
+
+
+def list_mcp_tools_with_integration(
+    db_session: Session,
+) -> list[tuple[Tool, Integration, IntegrationConnection | None]]:
+    """Each MCP tool row with its integration and organization connection."""
+    return [
+        (tool, integration, organization)
+        for tool, integration, organization in db_session.execute(
+            _mcp_tools_with_integration().order_by(Tool.id)
+        ).tuples()
+    ]
+
+
+def get_mcp_tool_with_integration(
+    tool_id: int, db_session: Session
+) -> tuple[Tool, Integration, IntegrationConnection | None] | None:
+    row = db_session.execute(
+        _mcp_tools_with_integration().where(Tool.id == tool_id)
+    ).one_or_none()
+    return (row[0], row[1], row[2]) if row is not None else None
+
+
 def list_integration_actions(
     integration_id: int, db_session: Session
 ) -> list[IntegrationAction]:
@@ -218,28 +281,14 @@ def count_integration_actions(
     return counts
 
 
-def list_action_summaries(
+def list_integration_actions_by_id(
     integration_ids: Collection[int], db_session: Session
 ) -> dict[int, list[IntegrationAction]]:
-    """The actions of each integration with only the columns a view shows,
-    in action order."""
-    actions: dict[int, list[IntegrationAction]] = {
-        integration_id: [] for integration_id in integration_ids
-    }
+    actions: dict[int, list[IntegrationAction]] = {key: [] for key in integration_ids}
     if not integration_ids:
         return actions
     for action in db_session.scalars(
         select(IntegrationAction)
-        .options(
-            load_only(
-                IntegrationAction.integration_id,
-                IntegrationAction.key,
-                IntegrationAction.display_name,
-                IntegrationAction.description,
-                IntegrationAction.read_only,
-                IntegrationAction.default_policy,
-            )
-        )
         .where(IntegrationAction.integration_id.in_(integration_ids))
         .order_by(IntegrationAction.id)
     ):
@@ -261,6 +310,47 @@ def list_external_apps_by_integration(
         )
         .tuples()
         .all()
+    )
+
+
+def get_extra_server_urls(
+    integration_ids: Collection[int], db_session: Session
+) -> dict[int, list[str]]:
+    if not integration_ids:
+        return {}
+    return {
+        integration_id: list(urls)
+        for integration_id, urls in db_session.execute(
+            select(Integration.id, Integration.extra_server_urls).where(
+                Integration.id.in_(integration_ids),
+                func.cardinality(Integration.extra_server_urls) > 0,
+            )
+        ).tuples()
+    }
+
+
+def organization_integration_ids(db_session: Session) -> set[int]:
+    """The integrations that reach people beyond their owner: an install
+    setting other than Not available, for the company or for a group."""
+    group_setting = (
+        select(Integration__UserGroup.integration_id)
+        .where(
+            Integration__UserGroup.installation_policy.is_not(None),
+            Integration__UserGroup.installation_policy
+            != PluginInstallationPolicy.NOT_AVAILABLE,
+        )
+        .scalar_subquery()
+    )
+    return set(
+        db_session.scalars(
+            select(Integration.id).where(
+                (
+                    Integration.installation_policy
+                    != PluginInstallationPolicy.NOT_AVAILABLE
+                )
+                | Integration.id.in_(group_setting)
+            )
+        )
     )
 
 
@@ -295,12 +385,34 @@ def _apply_spec(action: IntegrationAction, spec: IntegrationActionSpec) -> None:
 
 def lock_integration__no_commit(integration_id: int, db_session: Session) -> None:
     """Locks the integration row, then expires the session, so the reads that
-    follow see what other transactions committed before the lock."""
+    follow see what other transactions committed before the lock. Raises
+    NOT_FOUND when another transaction deleted the row."""
     db_session.flush()
-    db_session.execute(
+    locked = db_session.scalar(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )
     db_session.expire_all()
+    if locked is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found.")
+
+
+def integration_action_from_spec(
+    integration_id: int, spec: IntegrationActionSpec
+) -> IntegrationAction:
+    """A new row, not added to any session."""
+    return IntegrationAction(
+        integration_id=integration_id,
+        key=spec.key,
+        source=spec.source,
+        display_name=spec.display_name,
+        description=spec.description,
+        read_only=spec.read_only,
+        default_policy=spec.default_policy,
+        input_schema=spec.input_schema,
+        output_schema=spec.output_schema,
+        http_method=spec.http_method,
+        path_template=spec.path_template,
+    )
 
 
 def replace_integration_actions__no_commit(
@@ -308,9 +420,13 @@ def replace_integration_actions__no_commit(
     source: IntegrationActionSource,
     specs: Sequence[IntegrationActionSpec],
     db_session: Session,
+    *,
+    keep_policies: bool = False,
 ) -> None:
     """Locks the integration row, so two syncs of one integration run one at a
-    time. If two specs have the same key, the first one wins."""
+    time. If two specs have the same key, the first one wins. The policies of
+    removed actions go too, unless ``keep_policies``: the specs are not the
+    server's list because the server did not answer."""
     db_session.execute(
         select(Integration.id).where(Integration.id == integration_id).with_for_update()
     )
@@ -328,89 +444,37 @@ def replace_integration_actions__no_commit(
         if existing is not None:
             _apply_spec(existing, spec)
             continue
-        db_session.add(
-            IntegrationAction(
-                integration_id=integration_id,
-                key=spec.key,
-                source=spec.source,
-                display_name=spec.display_name,
-                description=spec.description,
-                read_only=spec.read_only,
-                default_policy=spec.default_policy,
-                input_schema=spec.input_schema,
-                output_schema=spec.output_schema,
-                http_method=spec.http_method,
-                path_template=spec.path_template,
-            )
-        )
+        db_session.add(integration_action_from_spec(integration_id, spec))
 
-    stale_ids = [
-        action.id
+    stale = {
+        key: action.id
         for key, action in existing_by_key.items()
         if action.source == source and key not in kept_keys
-    ]
-    if stale_ids:
+    }
+    if stale:
         db_session.execute(
             delete(IntegrationAction)
-            .where(IntegrationAction.id.in_(stale_ids))
+            .where(IntegrationAction.id.in_(stale.values()))
+            .execution_options(synchronize_session="fetch")
+        )
+    if not keep_policies:
+        # A policy of a removed action must not come back with the action.
+        removed: ColumnElement[bool] = IntegrationActionPolicy.action.in_(stale.keys())
+        if source is IntegrationActionSource.MCP:
+            # Also the policies that a failed MCP sync kept without their
+            # actions. Other sources keep policies without actions on purpose,
+            # such as the other-request action of a REST app.
+            removed = and_(
+                # The "" row is the default for new actions.
+                IntegrationActionPolicy.action != "",
+                IntegrationActionPolicy.action.not_in(kept_keys),
+            )
+        db_session.execute(
+            delete(IntegrationActionPolicy)
+            .where(IntegrationActionPolicy.integration_id == integration_id, removed)
             .execution_options(synchronize_session="fetch")
         )
     db_session.flush()
-
-
-def list_integration_plugin_rows(
-    integration_ids: Collection[int], db_session: Session
-) -> dict[int, list[IntegrationPluginRow]]:
-    """The plugins that hold each integration, in plugin name order. The
-    install setting falls back to the marketplace default."""
-    rows: dict[int, list[IntegrationPluginRow]] = {
-        integration_id: [] for integration_id in integration_ids
-    }
-    if not integration_ids:
-        return rows
-    owner_email: KeyedColumnElement[str] = User.__table__.c.email
-    for (
-        integration_id,
-        plugin_id,
-        name,
-        description,
-        kind,
-        author_user_id,
-        email,
-        policy,
-        default_policy,
-    ) in db_session.execute(
-        select(
-            Plugin__Integration.integration_id,
-            Plugin.id,
-            Plugin.name,
-            Plugin.description,
-            Marketplace.kind,
-            Plugin.author_user_id,
-            owner_email,
-            Plugin.installation_policy,
-            Marketplace.default_installation_policy,
-        )
-        .join(Plugin, Plugin.id == Plugin__Integration.plugin_id)
-        .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
-        .outerjoin(User, User.__table__.c.id == Plugin.author_user_id)
-        .where(Plugin__Integration.integration_id.in_(integration_ids))
-        .order_by(Plugin.name, Plugin.id)
-    ).tuples():
-        in_library = kind == MarketplaceKind.ORGANIZATION_LIBRARY
-        rows[integration_id].append(
-            IntegrationPluginRow(
-                integration_id=integration_id,
-                plugin_id=plugin_id,
-                plugin_name=name,
-                plugin_description=description,
-                in_organization_library=in_library,
-                author_user_id=author_user_id,
-                owner_email=None if in_library else email,
-                installation_policy=policy or default_policy,
-            )
-        )
-    return rows
 
 
 def list_integrations_by_ids(
@@ -427,30 +491,6 @@ def list_integrations_by_ids(
     )
 
 
-def list_integration_ids_held_by_plugins(
-    plugin_ids: Select[tuple[UUID]] | Collection[UUID], db_session: Session
-) -> list[int]:
-    return list(
-        db_session.scalars(
-            select(Plugin__Integration.integration_id)
-            .where(Plugin__Integration.plugin_id.in_(plugin_ids))
-            .distinct()
-            .order_by(Plugin__Integration.integration_id)
-        ).all()
-    )
-
-
-def plugin_holds_integration(plugin_id: UUID, db_session: Session) -> bool:
-    return (
-        db_session.scalar(
-            select(Plugin__Integration.integration_id)
-            .where(Plugin__Integration.plugin_id == plugin_id)
-            .limit(1)
-        )
-        is not None
-    )
-
-
 def lock_integration(integration_id: int, db_session: Session) -> Integration | None:
     return db_session.scalars(
         select(Integration).where(Integration.id == integration_id).with_for_update()
@@ -461,7 +501,8 @@ def insert_integration__no_commit(
     *,
     name: str,
     description: str | None,
-    created_by_user_id: UUID | None,
+    owner_user_id: UUID | None,
+    installation_policy: PluginInstallationPolicy,
     auth_mode: IntegrationAuthMode,
     auth_method: IntegrationAuthMethod | None,
     credential_fields: list[dict[str, Any]] | None,
@@ -469,17 +510,23 @@ def insert_integration__no_commit(
     mcp_server_id: int | None = None,
     external_app_id: int | None = None,
     tool_id: int | None = None,
+    api_app_id: int | None = None,
     db_session: Session,
 ) -> Integration:
-    """Insert the integration of a kind row. Exactly one kind row id is set."""
+    """Insert the integration of a kind row. Exactly one kind row id is set.
+    The caller writes the document of an OpenAPI integration with
+    ``write_openapi_document__no_commit``; a GraphQL app passes
+    ``api_app_id``."""
     integration = Integration(
         kind=IntegrationKind.MCP if mcp_server_id is not None else IntegrationKind.API,
         mcp_server_id=mcp_server_id,
         external_app_id=external_app_id,
         tool_id=tool_id,
+        api_app_id=api_app_id,
         name=name,
         description=description,
-        created_by_user_id=created_by_user_id,
+        owner_user_id=owner_user_id,
+        installation_policy=installation_policy,
         auth_mode=auth_mode,
         auth_method=auth_method,
         credential_fields=credential_fields,
@@ -561,6 +608,48 @@ def create_openapi_tool_row__no_commit(
     return tool
 
 
+def write_openapi_document__no_commit(
+    integration: Integration,
+    document: str,
+    spec: dict[str, Any],
+    db_session: Session,
+) -> None:
+    """The one writer of an OpenAPI app's document. ``api_app`` stores the
+    text as given; for one release the tool row also gets the parsed object
+    in the shape the previous release reads, so a version rollback still
+    finds it. Creates the ``api_app`` row on the
+    first write."""
+    tool = get_openapi_tool_for_integration(integration.id, db_session)
+    if tool is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "The OpenAPI schema is missing.")
+    tool.openapi_schema = inline_path_parameters(spec)
+    app = (
+        db_session.get(ApiApp, integration.api_app_id)
+        if integration.api_app_id is not None
+        else None
+    )
+    if app is None:
+        app = ApiApp(api_type=ApiAppType.REST)
+        db_session.add(app)
+    app.base_url = openapi_to_url(spec)
+    app.openapi_document = document
+    db_session.flush()
+    integration.api_app_id = app.id
+
+
+def create_graphql_app_row__no_commit(
+    *, endpoint_url: str, graphql_schema: str, db_session: Session
+) -> ApiApp:
+    app = ApiApp(
+        api_type=ApiAppType.GRAPHQL,
+        base_url=endpoint_url,
+        graphql_schema=graphql_schema,
+    )
+    db_session.add(app)
+    db_session.flush()
+    return app
+
+
 def create_external_app_row__no_commit(
     *,
     name: str,
@@ -640,37 +729,12 @@ def delete_integration__no_commit(
     integration: Integration, db_session: Session
 ) -> None:
     """Delete the integration and then its kind row. The connections,
-    actions, policies, OAuth client and plugin links go by cascade. A plugin
-    that held only this integration and no skill goes too."""
-    other_link = aliased(Plugin__Integration)
-    other_integration = (
-        select(other_link.integration_id)
-        .where(
-            other_link.plugin_id == Plugin.id,
-            other_link.integration_id != integration.id,
-        )
-        .exists()
-    )
-    any_skill = (
-        select(PluginSkill.id)
-        .join(PluginVersion, PluginVersion.id == PluginSkill.plugin_version_id)
-        .where(PluginVersion.plugin_id == Plugin.id)
-        .exists()
-    )
-    emptied_plugin_ids = list(
-        db_session.scalars(
-            select(Plugin.id)
-            .join(Plugin__Integration, Plugin__Integration.plugin_id == Plugin.id)
-            .where(
-                Plugin__Integration.integration_id == integration.id,
-                ~other_integration,
-                ~any_skill,
-            )
-        ).all()
-    )
+    actions, policies, OAuth client, shares, choices and links go by
+    cascade."""
     mcp_server_id = integration.mcp_server_id
     tool_id = integration.tool_id
     external_app_id = integration.external_app_id
+    api_app_id = integration.api_app_id
     db_session.delete(integration)
     db_session.flush()
     server = db_session.get(MCPServer, mcp_server_id) if mcp_server_id else None
@@ -679,16 +743,12 @@ def delete_integration__no_commit(
     tool = db_session.get(Tool, tool_id) if tool_id else None
     if tool is not None:
         db_session.delete(tool)
+    app = db_session.get(ApiApp, api_app_id) if api_app_id else None
+    if app is not None:
+        db_session.delete(app)
     if external_app_id is not None:
         delete_external_app__no_commit(db_session, external_app_id)
     db_session.flush()
-    if emptied_plugin_ids:
-        db_session.execute(
-            delete(Plugin)
-            .where(Plugin.id.in_(emptied_plugin_ids))
-            .execution_options(synchronize_session="fetch")
-        )
-        db_session.flush()
 
 
 def set_policy_rows__no_commit(

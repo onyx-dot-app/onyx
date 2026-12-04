@@ -10,13 +10,13 @@ import pytest
 
 from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.chat.models import PendingChatMessage
-from onyx.coding_agent.tool_definitions import CODING_AGENT_TOOL_NAME
 from onyx.configs.constants import MessageType
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
     ChatSessionDetailResponse,
     ChatSessionProcessingStatus,
+    ChatSubagent,
     PendingChatMessageRequest,
 )
 from onyx.tools.constants import SEND_MESSAGE_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
@@ -308,7 +308,7 @@ def test_background_agent_result_wakes_the_idle_chat(
                 ToolCall(
                     id="spawn-research",
                     name="spawn_agent",
-                    arguments={"name": "research", "instruction": child_task},
+                    arguments={"task_name": "research", "message": child_task},
                 )
             ]
         ),
@@ -416,6 +416,84 @@ def test_background_agent_result_wakes_the_idle_chat(
     assert {request.body["model"] for request in root_requests} == {CHOSEN_MODEL}
 
 
+def _agents(session_id: UUID, user: DATestUser) -> list[ChatSubagent]:
+    response = client.get(
+        f"{API_SERVER_URL}/chat/chat-session/{session_id}/agents",
+        headers=user.headers,
+    )
+    response.raise_for_status()
+    return [ChatSubagent.model_validate(agent) for agent in response.json()]
+
+
+def test_the_agent_list_follows_a_background_agent(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """The chat's agent list shows a spawned agent with its instruction, running
+    while it works and complete once it finishes."""
+    nonce = uuid4().hex
+    child_task = f"Count the stars. {uuid4().hex}"
+    mock_llm.conversation(
+        nonce,
+        Reply(
+            tool_calls=[
+                ToolCall(
+                    id="spawn-counter",
+                    name="spawn_agent",
+                    arguments={"task_name": "counter", "message": child_task},
+                )
+            ]
+        ),
+        Reply(
+            text="Counting started.",
+            conditions=RequestConditions(has_results_for=["spawn-counter"]),
+        ),
+        Reply(text="Done counting."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    mock_llm.conversation(
+        child_task,
+        Reply(text="Seven stars.", pause_after_first_chunk=child_task),
+        conditions=RequestConditions(prompt_contains=[child_task]),
+    )
+    session = ChatSessionManager.create(user_performing_action=admin_user)
+    assert _agents(session.id, admin_user) == []
+    try:
+        started = ChatSessionManager.send_message(
+            session.id,
+            f"Count in the background. {nonce}",
+            admin_user,
+            accepts_follow_ups=True,
+        )
+        assert started.error is None
+        _wait_until(
+            lambda: bool(mock_llm.requests_in(child_task)), "the child is running"
+        )
+        [running] = _agents(session.id, admin_user)
+        assert running.path == "/root/counter"
+        assert running.status == RunStatus.RUNNING
+        assert not running.stopped_by_user
+    finally:
+        mock_llm.release_gate(child_task)
+
+    _wait_until(
+        lambda: (
+            [agent.status for agent in _agents(session.id, admin_user)]
+            == [RunStatus.COMPLETE]
+        ),
+        "the child completes",
+    )
+
+    # The child's result wakes the root, which uses its last scripted reply
+    def root_answered() -> bool:
+        detail = _detail(session.id, admin_user)
+        return (
+            "Done counting." in _texts(detail, MessageType.ASSISTANT)
+            and not detail.is_processing
+        )
+
+    _wait_until(root_answered, "the root answers the child's result")
+
+
 @requires_code_mode(True)
 def test_a_background_agent_runs_programs_in_code_mode(
     admin_user: DATestUser, mock_llm: MockLLMScript
@@ -431,7 +509,7 @@ def test_a_background_agent_runs_programs_in_code_mode(
                 ToolCall(
                     id="spawn-compute",
                     name=SPAWN_AGENT_TOOL_NAME,
-                    arguments={"name": "compute", "instruction": child_task},
+                    arguments={"task_name": "compute", "message": child_task},
                 )
             ],
             conditions=RequestConditions(
@@ -505,32 +583,34 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
             "auth_method": None,
             "config": {
                 "shape": "openapi",
-                "openapi_spec": {
-                    "openapi": "3.0.0",
-                    "info": {
-                        "title": "Ping",
-                        "description": "Ping",
-                        "version": "1.0.0",
-                    },
-                    "servers": [{"url": "https://example.com"}],
-                    "paths": {
-                        "/ping": {
-                            "get": {
-                                "summary": "Ping the service",
-                                "operationId": "ping",
-                                "responses": {"200": {"description": "ok"}},
+                "openapi_document": json.dumps(
+                    {
+                        "openapi": "3.0.0",
+                        "info": {
+                            "title": "Ping",
+                            "description": "Ping",
+                            "version": "1.0.0",
+                        },
+                        "servers": [{"url": "https://example.com"}],
+                        "paths": {
+                            "/ping": {
+                                "get": {
+                                    "summary": "Ping the service",
+                                    "operationId": "ping",
+                                    "responses": {"200": {"description": "ok"}},
+                                }
                             }
-                        }
-                    },
-                },
+                        },
+                    }
+                ),
             },
         },
         admin_user,
     )
-    integration_id, plugin_id = created.id, created.plugins[0].plugin_id
+    integration_id = created.id
     tool_name = normalize_external_tool_name(f"custom__{integration_id}__ping")
     persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
-    link_persona(persona.id, plugin_id, {})
+    link_persona(persona.id, integration_id, {})
     mock_llm.conversation(
         nonce,
         Reply(text="Answer without the tool."),
@@ -559,7 +639,13 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
         for message, allowed, answer in (
             (
                 enabled,
-                [{"type": "plugin", "plugin_id": str(plugin_id), "actions": ["ping"]}],
+                [
+                    {
+                        "type": "integration",
+                        "integration_id": integration_id,
+                        "actions": ["ping"],
+                    }
+                ],
                 "Answer with the tool.",
             ),
             (blocked, [], "Answer without the tool again."),
@@ -664,4 +750,4 @@ def test_incognito_chat_has_no_child_agents(
         ).raise_for_status()
     normal_request, private_request = mock_llm.requests_in(nonce)
     assert SUBAGENT_TOOLS <= set(normal_request.tools)
-    assert not {*SUBAGENT_TOOLS, CODING_AGENT_TOOL_NAME} & set(private_request.tools)
+    assert not SUBAGENT_TOOLS & set(private_request.tools)

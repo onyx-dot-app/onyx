@@ -2,7 +2,7 @@
 
 > Turns a prompt, and optional reference images, into an image through one
 > admin-chosen provider. It serves the `generate_image` chat tool and a
-> standalone endpoint that the CLI and Craft use.
+> standalone endpoint that the CLI uses.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
 **Edition:** CE. EE tenant provisioning creates a default config from the
@@ -17,8 +17,8 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
   the image appears in the answer. The user can ask for changes to an image
   they attached or to one that the assistant made, and the model uses it as a
   reference. After an image call, the assistant can continue with other tools
-  or generate another image before answering. Generated images from all steps
-  appear once above the answer. With code mode on, a program can generate
+  or generate another image before answering. Each generated image appears
+  once, inline right after the step that made it, in stream order. With code mode on, a program can generate
   images too, and they show the same way.
 - **An admin** opens the image generation admin page. It lists the image
   models of each connected LLM provider. The recommended view, the default,
@@ -34,7 +34,7 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
 - **With no default config**, the model is not offered the tool. The user sees
   no error. A complete config with a rejected key passes this check and fails
   when the tool runs, with an error that the user can see.
-- **An API caller**, such as `onyx-cli image` inside a Craft sandbox, calls
+- **An API caller**, such as `onyx-cli image` inside a chat sandbox, calls
   `POST /image-generation/generate`. It gets a 404 when no provider is set up,
   and a 429 when too many generations wait.
 
@@ -53,7 +53,7 @@ It does not own:
   ([[file-store-and-user-files]]).
 - How the timeline and the answer show the images ([[chat-frontend]]).
 - The chat cycle and its tool-call limit ([[core-chat-loop]]).
-- The Craft `image-generation` skill, which calls the CLI ([[skills]]). The
+- The built-in `image-generation` skill, which calls the CLI ([[skills]]). The
   skill is offered only when `is_image_generation_configured` is true.
 
 ---
@@ -121,6 +121,18 @@ checks the config before it starts the stream. It then sends whitespace every
 JSON body: the images or an `{error_code, detail}` envelope. It returns base64
 and saves no files. The caller needs `Permission.GENERATE_IMAGE`.
 
+**Playground image limit.** On the playground, the chat image tool checks the
+user's images for the whole trial before it generates
+(`tools/tool_implementations/images/image_generation_tool.py:ImageGenerationTool._check_image_limit`).
+It counts the image files the tool saved in the user's chat sessions. The
+limit is soft on purpose: calls in one model step still run in parallel and
+reserve nothing, so calls that start together all pass and a user can end a
+few images over the limit. That is accepted so trial users see the tool make
+several images at once. Deleting a chat does not give its images back: the
+playground ignores the delete route's `hard_delete` parameter. A refusal becomes the tool's answer, so the model tells the
+user. The standalone endpoint, which Craft uses through `onyx-cli image`, is
+not limited: Craft has its own limits.
+
 ---
 
 ## Contracts and traps
@@ -137,7 +149,7 @@ and saves no files. The caller needs `Permission.GENERATE_IMAGE`.
    only that the fields are present. It does not call the provider. A wrong key
    shows the tool and fails at run time.
 3. `image-ends-tool-phase` **Image generation does not end the tool phase.**
-   `chat/agent.py:ChatAgent._prepare_step` keeps tools available after successful
+   `chat/agent.py:ChatFeature._prepare_step` keeps tools available after successful
    or failed image calls. The final cycle disables tool calls
    ([[core-chat-loop#stopping-tools]]). When reminders
    are on, a result with generated images adds `IMAGE_GEN_REMINDER` without
@@ -174,8 +186,9 @@ and saves no files. The caller needs `Permission.GENERATE_IMAGE`.
 8. `frontend-packet-names` **Frontend packet names do not match the backend
    names.** The web enum calls the finished-image packet
    `IMAGE_GENERATION_TOOL_DELTA`, but its value is `"image_generation_final"`
-   (`web/src/app/app/services/streamingModels.ts`). The renderer treats "start
-   with no end" as running. An empty final packet shows "No images
+   (`web/src/app/app/services/streamingModels.ts`). The model's prompt streams
+   first as `tool_call_argument_delta` with `tool_type` `generate_image`, before
+   the start packet. The renderer treats a call with no end as running. An empty final packet shows "No images
    generated"; a call that ends with no final packet (Stop, or an interrupted
    code mode program) shows as stopped. Match packets by their string value.
 9. `one-image-per-chat-call` **The chat tool makes one image per call.**

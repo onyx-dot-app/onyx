@@ -12,13 +12,15 @@ from onyx.access.utils import (
     prefix_user_email,
 )
 from onyx.configs.constants import (
+    CHAT_ARTIFACT_FILE_ORIGINS,
     CHAT_SESSION_ID_FILE_METADATA_KEY,
     PUBLIC_DOC_PAT,
     DocumentSource,
+    FileOrigin,
 )
 from onyx.context.search.models import CCPairAccessMode, InferenceChunk
 from onyx.db.access import (
-    get_chat_image_gen_file_metadata_row,
+    get_chat_output_file_row,
     get_document_ids_for_file,
     get_document_ids_from_file_connector_config,
     user_can_access_chat_message_file,
@@ -167,6 +169,16 @@ def censor_chunks_for_user(
     )(chunks=chunks, user=user)
 
 
+def get_censoring_enabled_sources() -> set[DocumentSource]:
+    """Sources whose access EE decides per user at read time (see
+    censor_chunks_for_user). Empty without EE."""
+    return fetch_ee_implementation_or_noop(
+        "onyx.external_permissions.sync_params",
+        "get_all_censoring_enabled_sources",
+        set(),
+    )()
+
+
 def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> bool:
     _source_should_fetch_permissions_during_indexing_func = cast(
         Callable[[DocumentSource], bool],
@@ -177,6 +189,18 @@ def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> b
         ),
     )
     return _source_should_fetch_permissions_during_indexing_func(source)
+
+
+def source_fetches_permissions_on_every_index(source: DocumentSource) -> bool:
+    fetches_on_every_index = cast(
+        Callable[[DocumentSource], bool],
+        fetch_ee_implementation_or_noop(
+            "onyx.external_permissions.sync_params",
+            "source_fetches_permissions_on_every_index",
+            False,
+        ),
+    )
+    return fetches_on_every_index(source)
 
 
 def get_access_for_user_files(
@@ -255,8 +279,9 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
       or directly shared via `Persona.users`).
     - `ChatMessage.files` of a session the user owns or that is shared as
       `ChatSessionSharedStatus.PUBLIC`.
-    - `FileRecord` with origin `CHAT_IMAGE_GEN` whose stamped chat session the
-      user may read (owned, or shared as `PUBLIC`).
+    - A chat output file whose chat session the user may read (owned, or
+      shared as `PUBLIC`): a generated image by its stamped session, a
+      published file and its thumbnail by their artifact's chat.
     - `Document` whose ACL grants access (covers connector-ingested files).
 
     TODO(auth-perf): split `/chat/file` into per-asset-class endpoints so the
@@ -272,36 +297,33 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     if user_can_access_chat_message_file(db_session, file_id, user.id):
         return True
 
-    # Generated images never reach ChatMessage.files, and a code-interpreter file
-    # reaches it only when the reply cites the id, so this branch is the real
-    # access path for them. Kept above the connector branch so previews hit a PK
-    # lookup.
-    chat_image_gen_row = get_chat_image_gen_file_metadata_row(db_session, file_id)
-    if chat_image_gen_row is not None:
-        return _user_can_access_chat_image_gen_file(
-            chat_image_gen_row.file_metadata, user, db_session
+    # Generated images never reach ChatMessage.files, a saved Python tool file
+    # reaches it only when the reply cites the id, and a published file only
+    # when its response is saved, so the stamp and the artifact are the real
+    # access paths for them. Kept above the connector branch so
+    # previews hit a PK lookup.
+    record = get_chat_output_file_row(db_session, file_id)
+    if record is not None:
+        origin, file_metadata, artifact_session_id = record
+        if origin in CHAT_ARTIFACT_FILE_ORIGINS:
+            return artifact_session_id is not None and user_can_read_chat_session(
+                db_session, artifact_session_id, user.id
+            )
+        raw_session_id = (
+            file_metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
+            if isinstance(file_metadata, dict)
+            else None
         )
+        if raw_session_id is None:
+            # An unstamped generated image is open to every signed-in user.
+            return origin == FileOrigin.CHAT_IMAGE_GEN
+        try:
+            chat_session_id = UUID(str(raw_session_id))
+        except ValueError:
+            return False
+        return user_can_read_chat_session(db_session, chat_session_id, user.id)
 
     return _user_can_access_connector_file(file_id, user, db_session)
-
-
-def _user_can_access_chat_image_gen_file(
-    file_metadata: object, user: User, db_session: Session
-) -> bool:
-    raw_session_id = (
-        file_metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
-        if isinstance(file_metadata, dict)
-        else None
-    )
-    if raw_session_id is None:
-        # Written before generated files were stamped with their session.
-        return True
-    try:
-        chat_session_id = UUID(str(raw_session_id))
-    except ValueError:
-        return False
-
-    return user_can_read_chat_session(db_session, chat_session_id, user.id)
 
 
 def _user_can_access_connector_file(
@@ -312,10 +334,10 @@ def _user_can_access_connector_file(
 
     Two lookup paths:
     1. `Document.file_id == file_id` — fast path; set by most connectors
-       and by tabular File-connector uploads.
+       and by File-connector uploads.
     2. `Connector.connector_specific_config['file_locations']` — fallback
-       for non-tabular File-connector uploads (which leave
-       `Document.file_id=NULL`). Documents under one cc_pair share its
+       for File-connector uploads indexed before the connector stamped
+       `Document.file_id` (which keep `Document.file_id=NULL`). Documents under one cc_pair share its
        ACL, so any one representative document answers the question.
 
     `FileRecord.file_origin` is deliberately not consulted: the stamp has

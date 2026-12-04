@@ -1,4 +1,4 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { act, render, screen, setupUser } from "@tests/setup/test-utils";
 import { InputDatePicker } from "@opal/components";
 
 function renderEmpty() {
@@ -169,7 +169,7 @@ it("Escape on the calendar button returns focus to the first segment", async () 
     />
   );
 
-  screen.getByRole("button", { name: "Open calendar" }).focus();
+  act(() => screen.getByRole("button", { name: "Open calendar" }).focus());
   await user.keyboard("{Escape}");
   expect(screen.getByLabelText("Month")).toHaveFocus();
 });

@@ -15,8 +15,6 @@ from onyx.configs.app_configs import APP_API_PREFIX
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 PUBLIC_ENDPOINT_SPECS = [
-    # Tenant-scoped, expiring read-only capability; cookies do not authorize access.
-    ("/build/static-preview/{token}/{path:path}", {"GET"}),
     # Built-in API docs / schema. These routes only exist when ENABLE_PUBLIC_DOCS
     # is set (see get_application); they are gated off by default so the API
     # surface is not exposed publicly. When the flag is off the routes are not
@@ -63,6 +61,10 @@ PUBLIC_ENDPOINT_SPECS = [
     # no user dependency by design (the code IS the credential), so it must be
     # declared public to satisfy the startup public-route assertion.
     ("/auth/mobile/sso/exchange", {"POST"}),
+    # /request only mails a link and
+    # /redeem is authenticated by the one-time token in its body.
+    ("/auth/magic-link/request", {"POST"}),
+    ("/auth/magic-link/redeem", {"POST"}),
     ("/users/me", {"GET"}),
     ("/users/me", {"PATCH"}),
     ("/users/{id}", {"GET"}),
@@ -105,9 +107,6 @@ PUBLIC_ENDPOINT_SPECS = [
     # Firecracker host agents; the handler checks a JWT from the node's key.
     ("/microvm/node/state", {"POST"}),
     ("/microvm/node/deregister", {"POST"}),
-    # craft webapp proxy — access enforced per-session via sharing_scope in handler
-    ("/build/sessions/{session_id}/webapp", {"GET"}),
-    ("/build/sessions/{session_id}/webapp/{path:path}", {"GET"}),
 ]
 
 

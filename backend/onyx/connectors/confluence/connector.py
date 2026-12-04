@@ -81,6 +81,7 @@ from onyx.connectors.models import (
 from onyx.db.enums import HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 # Potential Improvements
@@ -1016,9 +1017,7 @@ class ConfluenceConnector(
         yield from self._yield_space_hierarchy_nodes()
 
         space_level_access: dict[str, ExternalAccess] = (
-            get_all_space_permissions(
-                self.source_operations, self.is_cloud, add_prefix=True
-            )
+            get_all_space_permissions(self.source_operations, self.is_cloud)
             if include_permissions
             else {}
         )
@@ -1079,7 +1078,6 @@ class ConfluenceConnector(
                     doc_or_failure.id,
                     page.get("restrictions") or {},
                     page.get("ancestors", []),
-                    add_prefix=True,
                 ) or space_level_access.get(space_key)
             yield doc_or_failure
 
@@ -1397,8 +1395,9 @@ class ConfluenceConnector(
                 raise InsufficientPermissionsError(
                     "Insufficient permissions to access Confluence resources (HTTP 403)."
                 )
+            logger.warning("Confluence validation failed: %s", e)
             raise UnexpectedValidationError(
-                f"Unexpected Confluence error (status={status_code}): {e}"
+                f"Unexpected Confluence error (HTTP {status_code})."
             )
         except Exception as e:
             raise UnexpectedValidationError(
@@ -1448,6 +1447,8 @@ class ConfluenceConnector(
         try:
             spaces_iter = source_operations.list_spaces(limit=1, fast=True)
             first_space = next(spaces_iter, None)
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning(
                 "Skipping REST space-permissions admin probe; could not "
@@ -1469,7 +1470,7 @@ class ConfluenceConnector(
                 space_key=first_space_key,
                 fast=True,
             )
-        except InsufficientPermissionsError:
+        except (InsufficientPermissionsError, SSRFException):
             raise
         except Exception as e:
             # Any other failure here is unexpected but not necessarily a

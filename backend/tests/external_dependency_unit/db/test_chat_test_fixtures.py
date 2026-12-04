@@ -79,7 +79,7 @@ def test_temporary_provider_restores_default_after_failure(
     db_session: Session, has_default: bool
 ) -> None:
     # The outer scope also restores whatever default existed before this test.
-    with temporary_default_llm_provider(db_session):
+    with temporary_default_llm_provider(db_session, "test"):
         original = fetch_default_model(db_session, LLMModelFlowType.CHAT)
         assert original is not None
         original_id = original.id
@@ -94,7 +94,7 @@ def test_temporary_provider_restores_default_after_failure(
             db_session.commit()
         try:
             with pytest.raises(RuntimeError, match="test failed"):
-                with temporary_default_llm_provider(db_session):
+                with temporary_default_llm_provider(db_session, "test"):
                     current = fetch_default_model(db_session, LLMModelFlowType.CHAT)
                     assert current is not None
                     temporary_id = current.llm_provider_id
@@ -156,20 +156,22 @@ def test_user_cleanup_removes_persona_links(
 
 def test_temporary_provider_cleans_up_failed_setup(db_session: Session) -> None:
     original_setup = conftest.ensure_default_llm_provider
-    with temporary_default_llm_provider(db_session):
+    with temporary_default_llm_provider(db_session, "test"):
         original = fetch_default_model(db_session, LLMModelFlowType.CHAT)
         assert original is not None
         original_id = original.id
         created_names: list[str] = []
 
-        def fail_after_setup(session: Session, provider_name: str) -> None:
+        def fail_after_setup(
+            session: Session, provider_name: str, api_key: str
+        ) -> None:
             created_names.append(provider_name)
-            original_setup(session, provider_name)
+            original_setup(session, provider_name, api_key)
             raise RuntimeError("setup failed")
 
         with patch.object(conftest, "ensure_default_llm_provider", fail_after_setup):
             with pytest.raises(RuntimeError, match="setup failed"):
-                with temporary_default_llm_provider(db_session):
+                with temporary_default_llm_provider(db_session, "test"):
                     pytest.fail("setup must fail before yielding")
 
         restored = fetch_default_model(db_session, LLMModelFlowType.CHAT)

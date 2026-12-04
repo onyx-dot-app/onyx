@@ -162,6 +162,58 @@ def test_cosmetic_change_has_no_steps() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        DocumentSource.SHAREPOINT,
+        DocumentSource.ONEDRIVE,
+        DocumentSource.OUTLOOK,
+        DocumentSource.TEAMS,
+    ],
+)
+def test_a_microsoft_ru_per_minute_change_needs_no_reindex(
+    source: DocumentSource,
+) -> None:
+    current = _current(source, {})
+    plan = _plan(current, connector_specific_config={"ru_per_minute": 1250})
+
+    assert plan.steps == []
+    assert [
+        (change.field_name, change.field_class) for change in plan.field_changes
+    ] == [("ru_per_minute", FieldClass.COSMETIC)]
+
+
+def test_gmail_group_added_needs_no_step() -> None:
+    """New group mail is split out as it is indexed. The default rule for a
+    behavior field would propose a full re-index of every mailbox."""
+    current = _current(
+        DocumentSource.GMAIL, {"collaborative_inbox_groups": ["a@example.com"]}
+    )
+    plan = _plan(
+        current,
+        connector_specific_config={
+            "collaborative_inbox_groups": ["a@example.com", "b@example.com"]
+        },
+    )
+
+    assert plan.steps == []
+
+
+def test_gmail_group_removed_reindexes() -> None:
+    """Only a full re-index puts a removed group's mail back into the thread
+    documents."""
+    current = _current(
+        DocumentSource.GMAIL,
+        {"collaborative_inbox_groups": ["a@example.com", "b@example.com"]},
+    )
+    plan = _plan(
+        current,
+        connector_specific_config={"collaborative_inbox_groups": ["b@example.com"]},
+    )
+
+    assert _kinds(plan) == [EditStepKind.FULL_REINDEX]
+
+
 # Scope directions
 
 

@@ -1,7 +1,10 @@
 """The public tool routes. Built-in tools come from the ``tool`` table. A
-custom tool is an ``api`` integration with an OpenAPI schema: the routes read
-and write the integration and return the id of its OpenAPI ``tool`` row."""
+custom tool is an ``api`` integration with a REST ``api_app``: the routes read
+and write the integration and return the id of its OpenAPI ``tool`` row. The
+admin custom-tool routes are deprecated: use ``/admin/integrations``. A later
+release removes them."""
 
+import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -20,18 +23,23 @@ from onyx.db.enums import (
     PluginInstallationPolicy,
 )
 from onyx.db.integration import (
+    get_mcp_tool_with_integration,
     get_openapi_tool_for_integration,
     get_openapi_tool_with_integration,
-    list_integration_plugin_rows,
+    list_api_apps_by_integration,
+    list_mcp_tools_with_integration,
     list_openapi_tools_with_integration,
+)
+from onyx.db.integration_access import (
+    load_user_integration_states,
+    set_integration_preferences__no_commit,
 )
 from onyx.db.integration_connection import (
     get_connection,
+    list_connections,
     upsert_connection__no_commit,
 )
-from onyx.db.models import Integration, IntegrationConnection, Tool, User
-from onyx.db.plugin import lock_plugin, set_plugin_preferences__no_commit
-from onyx.db.plugin_access import get_visible_plugin_ids, load_user_plugin_states
+from onyx.db.models import ApiApp, Integration, IntegrationConnection, Tool, User
 from onyx.db.tools import get_tools, get_tools_by_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -40,9 +48,13 @@ from onyx.integrations.connection_models import (
     literal_header_value,
     read_connection_secret,
 )
-from onyx.integrations.connections import literal_headers
-from onyx.integrations.models import IntegrationPluginRow
+from onyx.integrations.connections import (
+    MissingHeaderValueError,
+    literal_headers,
+    render_headers,
+)
 from onyx.integrations.service import (
+    check_api_document_size,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
@@ -67,9 +79,10 @@ from onyx.server.features.tool.models import (
 )
 from onyx.server.features.tool.tool_visibility import should_expose_tool_to_fe
 from onyx.tools.built_in_tools import get_built_in_tool_by_id
-from onyx.tools.tool_implementations.custom.openapi_parsing import (
+from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     MethodSpec,
     openapi_to_method_specs,
+    parse_openapi_document,
 )
 from onyx.utils.encryption import mask_string
 
@@ -124,6 +137,19 @@ def _auth_settings(
     )
 
 
+def _method_specs(definition: dict[str, Any]) -> list[MethodSpec]:
+    """The operations of ``definition``. A custom tool needs at least one,
+    unlike a REST integration."""
+    check_api_document_size(json.dumps(definition), "spec")
+    validate_openapi_definition(definition)
+    methods = openapi_to_method_specs(definition)
+    if not methods:
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR, "No methods found in OpenAPI schema"
+        )
+    return methods
+
+
 def _refuse_oauth_config(oauth_config_id: int | None) -> None:
     if oauth_config_id is not None:
         raise OnyxError(
@@ -146,20 +172,18 @@ def _check_default_chat_permission(enabled: bool | None, user: User) -> None:
 def _set_default_chat(
     integration: Integration, enabled: bool | None, db_session: Session
 ) -> None:
-    """Default Chat availability is the install setting of the plugins that
-    hold the integration: Installed by default, or Available."""
+    """Default Chat availability is the company install setting of the
+    integration. On makes it Installed by default for each user, unless it
+    is Required. Off makes an integration that is Installed by default or
+    Required Available; a private integration stays private. The caller
+    locked the integration."""
     if enabled is None:
         return
-    for row in list_integration_plugin_rows([integration.id], db_session)[
-        integration.id
-    ]:
-        plugin = lock_plugin(row.plugin_id, db_session)
-        if plugin is not None:
-            plugin.installation_policy = (
-                PluginInstallationPolicy.DEFAULT
-                if enabled
-                else PluginInstallationPolicy.AVAILABLE
-            )
+    is_default_chat = integration.installation_policy in _DEFAULT_CHAT_POLICIES
+    if enabled and not is_default_chat:
+        integration.installation_policy = PluginInstallationPolicy.DEFAULT
+    elif not enabled and is_default_chat:
+        integration.installation_policy = PluginInstallationPolicy.AVAILABLE
     db_session.flush()
 
 
@@ -175,17 +199,16 @@ def _stored_headers(
     """The headers a call sends, with the organization values filled in. A
     migrated tool keeps its headers on the organization connection."""
     secret = _organization_secret(organization)
-    fields = secret.fields
     headers = literal_headers(secret.headers)
     for name, template in (integration.header_template or {}).items():
         if template == _BEARER_TEMPLATE and name.lower() == "authorization":
             continue
-        if template.startswith("{") and template.endswith("}"):
-            value = fields.get(template[1:-1])
-            if value is not None:
-                headers[name] = value
+        try:
+            headers.update(
+                render_headers({name: template}, ConnectionSecret(fields=secret.fields))
+            )
+        except MissingHeaderValueError:
             continue
-        headers[name] = template
     return headers
 
 
@@ -217,16 +240,17 @@ def _alias_snapshot(
     tool: Tool,
     integration: Integration,
     organization: IntegrationConnection | None,
-    plugins: list[IntegrationPluginRow],
-    *,
-    user_enabled: bool = True,
-    permissions: dict[str, bool] | None = None,
+    api_app: ApiApp | None,
 ) -> ToolSnapshot:
     return ToolSnapshot(
         id=tool.id,
         name=integration.name,
         description=integration.description or "",
-        definition=tool.openapi_schema,
+        definition=(
+            parse_openapi_document(api_app.openapi_document)
+            if api_app is not None and api_app.openapi_document is not None
+            else None
+        ),
         display_name=integration.name,
         in_code_tool_id=None,
         custom_headers=[
@@ -234,21 +258,17 @@ def _alias_snapshot(
             for name, value in _stored_headers(integration, organization).items()
         ],
         passthrough_auth=integration.auth_method is IntegrationAuthMethod.ONYX_LOGIN,
-        mcp_server_id=None,
+        mcp_server_id=tool.mcp_server_id,
         user_id=(
-            str(integration.created_by_user_id)
-            if integration.created_by_user_id is not None
+            str(integration.owner_user_id)
+            if integration.owner_user_id is not None
             else None
         ),
         oauth_config_id=None,
         oauth_config_name=None,
         enabled=integration.enabled,
-        user_enabled_in_chat=user_enabled,
-        default_chat_enabled=any(
-            plugin.installation_policy in _DEFAULT_CHAT_POLICIES for plugin in plugins
-        ),
-        permissions=permissions or {},
-        plugin_ids=[plugin.plugin_id for plugin in plugins],
+        default_chat_enabled=integration.installation_policy in _DEFAULT_CHAT_POLICIES,
+        integration_id=integration.id,
     )
 
 
@@ -264,13 +284,27 @@ def _openapi_tool_or_404(
 def openapi_tool_snapshot(
     tool: Tool, integration: Integration, db_session: Session
 ) -> ToolSnapshot:
-    plugins = list_integration_plugin_rows([integration.id], db_session)[integration.id]
-    return _alias_snapshot(
-        tool, integration, get_connection(db_session, integration.id, None), plugins
-    )
+    return openapi_tool_snapshots([(tool, integration)], db_session)[0]
 
 
-@admin_router.post("/custom", tags=PUBLIC_API_TAGS)
+def openapi_tool_snapshots(
+    tools: Sequence[tuple[Tool, Integration]], db_session: Session
+) -> list[ToolSnapshot]:
+    integration_ids = [integration.id for _, integration in tools]
+    connections = list_connections(db_session, integration_ids, None)
+    api_apps = list_api_apps_by_integration(integration_ids, db_session)
+    return [
+        _alias_snapshot(
+            tool,
+            integration,
+            connections.get((integration.id, None)),
+            api_apps.get(integration.id),
+        )
+        for tool, integration in tools
+    ]
+
+
+@admin_router.post("/custom", tags=PUBLIC_API_TAGS, deprecated=True)
 def create_custom_tool(
     tool_data: CustomToolCreate,
     db_session: Session = Depends(get_session),
@@ -280,6 +314,8 @@ def create_custom_tool(
 ) -> ToolSnapshot:
     _check_default_chat_permission(tool_data.default_chat_enabled, user)
     _refuse_oauth_config(tool_data.oauth_config_id)
+    document = json.dumps(tool_data.definition)
+    _method_specs(tool_data.definition)
     auth = _auth_settings(tool_data.custom_headers or [], tool_data.passthrough_auth)
     integration = create_integration__no_commit(
         user,
@@ -291,7 +327,7 @@ def create_custom_tool(
             auth_method=auth.auth_method,
             credential_fields=auth.credential_fields,
             header_template=auth.header_template,
-            config=OpenApiConfigInput(openapi_spec=tool_data.definition),
+            config=OpenApiConfigInput(openapi_document=document),
         ),
         db_session,
     )
@@ -304,7 +340,7 @@ def create_custom_tool(
     return openapi_tool_snapshot(tool, integration, db_session)
 
 
-@admin_router.put("/custom/{tool_id}", tags=PUBLIC_API_TAGS)
+@admin_router.put("/custom/{tool_id}", tags=PUBLIC_API_TAGS, deprecated=True)
 def update_custom_tool(
     tool_id: int,
     tool_data: CustomToolUpdate,
@@ -326,7 +362,9 @@ def update_custom_tool(
     if tool_data.description is not None:
         update.description = tool_data.description
     if tool_data.definition is not None:
-        update.config = OpenApiConfigInput(openapi_spec=tool_data.definition)
+        document = json.dumps(tool_data.definition)
+        _method_specs(tool_data.definition)
+        update.config = OpenApiConfigInput(openapi_document=document)
 
     organization_fields: dict[str, str] = {}
     if tool_data.custom_headers is not None or tool_data.passthrough_auth is not None:
@@ -371,7 +409,7 @@ def update_custom_tool(
     return openapi_tool_snapshot(tool, integration, db_session)
 
 
-@admin_router.delete("/custom/{tool_id}", tags=PUBLIC_API_TAGS)
+@admin_router.delete("/custom/{tool_id}", tags=PUBLIC_API_TAGS, deprecated=True)
 def delete_custom_tool(
     tool_id: int,
     db_session: Session = Depends(get_session),
@@ -392,13 +430,12 @@ class ValidateToolResponse(BaseModel):
     methods: list[MethodSpec]
 
 
-@admin_router.post("/custom/validate", tags=PUBLIC_API_TAGS)
+@admin_router.post("/custom/validate", tags=PUBLIC_API_TAGS, deprecated=True)
 def validate_tool(
     tool_data: ValidateToolRequest,
     _: User = Depends(require_permission(Permission.MANAGE_ACTIONS, allow_scope=True)),
 ) -> ValidateToolResponse:
-    validate_openapi_definition(tool_data.definition)
-    return ValidateToolResponse(methods=openapi_to_method_specs(tool_data.definition))
+    return ValidateToolResponse(methods=_method_specs(tool_data.definition))
 
 
 def _openapi_snapshots(
@@ -408,36 +445,36 @@ def _openapi_snapshots(
     *,
     include_managed: bool,
 ) -> list[ToolSnapshot]:
-    plugin_rows = list_integration_plugin_rows(
+    states = {
+        state.integration_id: state
+        for state in load_user_integration_states([user.id], db_session)
+    }
+    api_apps = list_api_apps_by_integration(
         [integration.id for _, integration, _ in tools], db_session
     )
-    states = {
-        state.plugin_id: state
-        for state in load_user_plugin_states([user.id], db_session)
-    }
     snapshots: list[ToolSnapshot] = []
     for tool, integration, organization in tools:
-        plugins = plugin_rows[integration.id]
-        visible = [plugin for plugin in plugins if plugin.plugin_id in states]
-        can_manage = manages_integration(user, plugins)
-        if not visible and not (include_managed and can_manage):
+        state = states.get(integration.id)
+        can_manage = manages_integration(user, integration)
+        if state is None and not (include_managed and can_manage):
             continue
         if not include_managed and not integration.enabled:
             continue
-        snapshots.append(
-            _alias_snapshot(
-                tool,
-                integration,
-                organization,
-                plugins,
-                user_enabled=any(states[p.plugin_id].enabled for p in visible)
-                if visible
-                else True,
-                permissions=(
-                    tool_permissions(can_manage=can_manage) if include_managed else None
-                ),
+        if tool.mcp_server_id is not None:
+            snapshot = ToolSnapshot.from_model(tool, integration_id=integration.id)
+        else:
+            snapshot = _alias_snapshot(
+                tool, integration, organization, api_apps.get(integration.id)
             )
+        snapshot.user_enabled_in_chat = state.turned_on if state is not None else True
+        snapshot.default_chat_enabled = (
+            integration.installation_policy in _DEFAULT_CHAT_POLICIES
         )
+        if include_managed:
+            snapshot.permissions = tool_permissions(can_manage=can_manage)
+        if not can_manage:
+            snapshot.custom_headers = None
+        snapshots.append(snapshot)
     return snapshots
 
 
@@ -463,9 +500,14 @@ def get_custom_tool(
     tools = get_tools_by_ids([tool_id], db_session)
     if tools and tools[0].in_code_tool_id is not None:
         return ToolSnapshot.from_model(tools[0])
+    row = get_openapi_tool_with_integration(
+        tool_id, db_session
+    ) or get_mcp_tool_with_integration(tool_id, db_session)
+    if row is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Tool with ID {tool_id} not found")
     snapshots = _openapi_snapshots(
         user,
-        [_openapi_tool_or_404(tool_id, db_session)],
+        [row],
         db_session,
         include_managed=True,
     )
@@ -474,7 +516,7 @@ def get_custom_tool(
         return snapshots[0]
     raise OnyxError(
         OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-        "You can only view actions you manage, or ones a plugin you can see holds.",
+        "You can only view actions you manage, or ones you have access to.",
     )
 
 
@@ -485,22 +527,22 @@ def update_tool_user_preferences(
     db_session: Session = Depends(get_session),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> ToolUserPreferences:
-    """Turn the plugins that hold the custom tool on or off for the user."""
+    """Turn the integration of the custom tool on or off for the user."""
+    tools = get_tools_by_ids([tool_id], db_session)
+    if tools and (
+        tools[0].in_code_tool_id is not None or tools[0].mcp_server_id is not None
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Only OpenAPI plugins support these preferences",
+        )
     _, integration, _ = _openapi_tool_or_404(tool_id, db_session)
-    visible = get_visible_plugin_ids(user.id, db_session)
-    plugin_ids = [
-        row.plugin_id
-        for row in list_integration_plugin_rows([integration.id], db_session)[
-            integration.id
-        ]
-        if row.plugin_id in visible
-    ]
-    if not plugin_ids:
+    if not load_user_integration_states([user.id], db_session, [integration.id]):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "Plugin is not available"
         )
-    set_plugin_preferences__no_commit(
-        user.id, plugin_ids, request.enabled_in_chat, db_session
+    set_integration_preferences__no_commit(
+        user.id, [integration.id], request.enabled_in_chat, db_session
     )
     db_session.commit()
     return ToolUserPreferences(enabled_in_chat=request.enabled_in_chat)
@@ -525,7 +567,8 @@ def list_tools(
         built_in.append(ToolSnapshot.from_model(tool))
     return built_in + _openapi_snapshots(
         user,
-        list_openapi_tools_with_integration(db_session),
+        list_openapi_tools_with_integration(db_session)
+        + list_mcp_tools_with_integration(db_session),
         db_session,
         include_managed=False,
     )

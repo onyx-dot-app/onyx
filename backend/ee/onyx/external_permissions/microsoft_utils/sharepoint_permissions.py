@@ -6,15 +6,12 @@ from pydantic import BaseModel
 from ee.onyx.db.external_perm import ExternalUserGroup
 from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
     ResolvedEntraGroup,
-    enumerate_entra_groups,
     expand_entra_group,
     list_nested_entra_groups,
     normalize_email,
-    resolve_entra_group_name,
+    resolve_entra_group_id,
 )
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
-from onyx.configs.constants import DocumentSource
 from onyx.connectors.microsoft_utils.drive_items import DriveItemData
 from onyx.connectors.microsoft_utils.graph_errors import MicrosoftGraphError
 from onyx.connectors.microsoft_utils.models import (
@@ -37,6 +34,7 @@ from onyx.connectors.microsoft_utils.sharepoint_principals import (
 from onyx.connectors.microsoft_utils.sharepoint_rest import (
     SharepointPermissionReader,
 )
+from onyx.connectors.models import ConnectorStopSignal
 from onyx.db.enums import HierarchyNodeType
 from onyx.utils.logger import setup_logger
 
@@ -73,6 +71,8 @@ def _is_public_item(
 
     try:
         scopes = reader.list_sharing_link_scopes(item=drive_item)
+    except ConnectorStopSignal:
+        raise
     except Exception as e:
         logger.error("Failed to check if item %s is public: %s", drive_item.id, e)
         return False
@@ -87,10 +87,20 @@ def _assigned_group(
     reader: SharepointPermissionReader,
     site_url: str,
     principal: SharepointPrincipal,
-) -> SharepointGroup:
-    """A group principal, named the way its external group is stored."""
+) -> SharepointGroup | None:
+    """A group principal, named the way its external group is stored. None for
+    an Entra group that Entra does not know, which grants no one."""
     if principal.principal_type == SharepointPrincipalType.ENTRA_GROUP:
-        name = resolve_entra_group_name(reader, principal.login_name, principal.title)
+        if is_public_login_name(principal.login_name):
+            name = principal.login_name
+        else:
+            group_id = resolve_entra_group_id(reader, principal.login_name)
+            if group_id is None:
+                logger.warning(
+                    "Skipping unresolved Entra group %s", principal.login_name
+                )
+                return None
+            name = group_id
     else:
         name = _get_site_scoped_group_name(site_url, principal.title)
     return SharepointGroup(
@@ -116,7 +126,9 @@ def _collect_principals(
                     "User don't have a user principal name: %s", principal.login_name
                 )
         elif principal.principal_type in GROUP_PRINCIPAL_TYPES:
-            groups.add(_assigned_group(reader, site_url, principal))
+            group = _assigned_group(reader, site_url, principal)
+            if group is not None:
+                groups.add(group)
     return _AssignedPrincipals(groups=groups, user_emails=user_emails)
 
 
@@ -133,7 +145,7 @@ def _as_sharepoint_groups(groups: set[ResolvedEntraGroup]) -> set[SharepointGrou
         SharepointGroup(
             login_name=group.id,
             principal_type=SharepointPrincipalType.ENTRA_GROUP,
-            name=group.name,
+            name=group.id,
         )
         for group in groups
     }
@@ -235,7 +247,7 @@ def _get_cached_group_expansion(
     permission_cache: SharepointPermissionCache,
 ) -> SharepointGroupExpansion:
     cache_key = _group_cache_key(site_url, group)
-    cached_expansion = permission_cache.group_expansions.get(cache_key)
+    cached_expansion = permission_cache.get_group_expansion(cache_key)
     if cached_expansion is not None:
         return cached_expansion
 
@@ -256,7 +268,7 @@ def _get_cached_group_expansion(
         nested_groups = set()
 
     expansion = SharepointGroupExpansion(nested_groups=nested_groups)
-    permission_cache.group_expansions[cache_key] = expansion
+    permission_cache.set_group_expansion(cache_key, expansion)
     return expansion
 
 
@@ -297,7 +309,6 @@ def _get_external_access_from_securable(
     site_url: str,
     securable: SharepointSecurable,
     permission_cache: SharepointPermissionCache,
-    add_prefix: bool = False,
 ) -> ExternalAccess:
     assignments = reader.list_role_assignments(site_url=site_url, securable=securable)
     principals = _collect_principals(reader, site_url, granting_members(assignments))
@@ -315,13 +326,7 @@ def _get_external_access_from_securable(
             is_public=True,
         )
 
-    group_ids: set[str] = set()
-    for group_name in resolved_groups.group_ids:
-        if add_prefix:
-            group_name = build_ext_group_name_for_onyx(
-                group_name, DocumentSource.SHAREPOINT
-            )
-        group_ids.add(group_name.lower())
+    group_ids = {group_name.lower() for group_name in resolved_groups.group_ids}
 
     logger.info("User emails: %s", len(principals.user_emails))
     logger.info("Group IDs: %s", len(group_ids))
@@ -338,7 +343,6 @@ def get_external_access_from_sharepoint(
     list_id: str | None,
     drive_item: DriveItemData | None,
     site_page: dict[str, Any] | None,
-    add_prefix: bool = False,
     treat_sharing_link_as_public: bool = False,
     permission_cache: SharepointPermissionCache | None = None,
 ) -> ExternalAccess:
@@ -372,7 +376,23 @@ def get_external_access_from_sharepoint(
         site_url,
         securable,
         permission_cache,
-        add_prefix,
+    )
+
+
+def get_securable_external_access_from_sharepoint(
+    reader: SharepointPermissionReader,
+    site_url: str,
+    securable: SharepointSecurable,
+    permission_cache: SharepointPermissionCache | None = None,
+) -> ExternalAccess:
+    """The access that the role assignments of ``securable`` give. For a file
+    with no role assignments of its own, the securable it inherits them from
+    gives the same access as a read of the file."""
+    return _get_external_access_from_securable(
+        reader,
+        site_url,
+        securable,
+        permission_cache or SharepointPermissionCache(),
     )
 
 
@@ -408,40 +428,51 @@ def get_hierarchy_node_external_access_from_sharepoint(
         site_url,
         securable,
         permission_cache,
-        add_prefix=True,
     )
 
 
 def get_sharepoint_external_groups(
-    reader: SharepointPermissionReader,
-    site_url: str,
-    enumerate_all_ad_groups: bool = False,
+    reader: SharepointPermissionReader, site_url: str
 ) -> list[ExternalUserGroup]:
+    """The groups that the site's role assignments name, with their members.
+    Groups that only a file or folder names are expanded by the caller."""
     assignments = reader.list_role_assignments(
         site_url=site_url,
         securable=SharepointSecurable(kind=SharepointSecurableKind.SITE),
     )
     groups = {
-        _assigned_group(reader, site_url, member)
+        group
         for member in granting_members(assignments)
         if member.principal_type in GROUP_PRINCIPAL_TYPES
+        and (group := _assigned_group(reader, site_url, member)) is not None
     }
     groups_and_members: GroupsResult = _get_groups_and_members_recursively(
         reader, site_url, groups, is_group_sync=True
     )
-
-    external_user_groups: list[ExternalUserGroup] = [
+    return [
         ExternalUserGroup(id=group_name, user_emails=list(emails))
         for group_name, emails in groups_and_members.groups_to_emails.items()
     ]
 
-    if not enumerate_all_ad_groups:
-        logger.info(
-            "Skipping exhaustive Azure AD group enumeration. Only groups found in site role assignments are included."
+
+def get_entra_external_groups(
+    reader: SharepointPermissionReader, group_ids: set[str]
+) -> list[ExternalUserGroup]:
+    """The given Entra groups and each group inside them, with their member
+    emails. A group that Entra no longer has yields nothing."""
+    groups = {
+        SharepointGroup(
+            login_name=group_id,
+            principal_type=SharepointPrincipalType.ENTRA_GROUP,
+            name=group_id,
         )
-        return external_user_groups
-
-    already_resolved = set(groups_and_members.groups_to_emails.keys())
-    external_user_groups.extend(enumerate_entra_groups(reader, already_resolved))
-
-    return external_user_groups
+        for group_id in group_ids
+    }
+    # Entra groups never read the site, so no site URL is needed.
+    groups_and_members = _get_groups_and_members_recursively(
+        reader, "", groups, is_group_sync=True
+    )
+    return [
+        ExternalUserGroup(id=group_id, user_emails=list(emails))
+        for group_id, emails in groups_and_members.groups_to_emails.items()
+    ]

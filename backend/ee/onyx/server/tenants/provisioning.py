@@ -34,6 +34,7 @@ from ee.onyx.server.tenants.schema_management import (
     drop_schema,
     run_alembic_migrations,
 )
+from onyx.auth.free_mail_email_validator import is_free_mail_email
 from onyx.configs.app_configs import (
     ANTHROPIC_DEFAULT_API_KEY,
     AUTO_PROVISION_DEFAULT_LLM_PROVIDERS,
@@ -65,6 +66,10 @@ from onyx.db.search_settings import get_secondary_search_settings
 from onyx.db.tenant_shard import clear_tenant_placement, record_tenant_placement
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.playground_models import (
+    is_offered_on_playground,
+    playground_default_model,
+)
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
 from onyx.llm.well_known_providers.constants import (
     ANTHROPIC_PROVIDER_NAME,
@@ -195,6 +200,9 @@ PLAYGROUND_REFUSAL_CODES = {
 }
 # The control plane did not answer, so the rules could not run.
 PLAYGROUND_CHECK_FAILED_CODE = "PLAYGROUND_CHECK_FAILED"
+# Not a work address: the web asks for one. Decided here, without the
+# control plane, since it depends on the address alone.
+PLAYGROUND_FREE_MAIL_CODE = "PLAYGROUND_FREE_MAIL"
 
 
 async def fetch_sign_up_domain_state(email: str) -> SignUpDomainState:
@@ -215,12 +223,34 @@ async def fetch_sign_up_domain_state(email: str) -> SignUpDomainState:
     return SignUpDomainState(response.json()["state"])
 
 
+def check_playground_address(email: str) -> None:
+    """Refuses an address the playground never gives a tenant: a free-mail
+    domain is not one company, so the domain rules do not apply and the
+    control plane is not asked. Decided by the address alone, so the magic
+    link runs it before it sends anything.
+    """
+    if is_free_mail_email(email):
+        logger.info(
+            "Playground sign-up refused: free-mail domain %s",
+            email.rsplit("@", 1)[-1].lower(),
+        )
+        raise OnyxError(OnyxErrorCode.REGISTRATION_DISABLED, PLAYGROUND_FREE_MAIL_CODE)
+
+
+def is_team_choice_refusal(error: OnyxError) -> bool:
+    """The one refusal the person can answer: a team from the domain has a
+    running trial, and they may start a new one instead of joining it."""
+    return error.detail == PLAYGROUND_REFUSAL_CODES[SignUpDomainState.ACTIVE_TENANT]
+
+
 async def check_playground_sign_up(email: str, start_new_team: bool) -> None:
-    """Refuses a playground sign-up the control plane rules out.
+    """Refuses a playground sign-up that is not from a work address, or that
+    the control plane rules out.
 
     `active_tenant` passes when the person chose to start a new team. A
     control plane that cannot answer refuses too: no tenant without the rules.
     """
+    check_playground_address(email)
     try:
         state = await fetch_sign_up_domain_state(email)
     except Exception:
@@ -426,12 +456,41 @@ def _build_model_configuration_upsert_requests(
     return [
         ModelConfigurationUpsertRequest(
             name=model_configuration.name,
-            is_visible=model_configuration.is_visible,
+            # The playground shows only the models its price rule offers.
+            is_visible=(
+                is_offered_on_playground(
+                    provider_name, model_configuration.name, recommendations
+                )
+                if IS_PLAYGROUND
+                else model_configuration.is_visible
+            ),
             max_input_tokens=model_configuration.max_input_tokens,
             supports_image_input=model_configuration.supports_image_input,
         )
         for model_configuration in model_configurations
     ]
+
+
+def _default_model_name(
+    provider_name: str, recommendations: LLMRecommendations, fallback: str
+) -> str | None:
+    """The model a new tenant's provider defaults to: the recommended default,
+    or on the playground the default its price rule picks. None on the
+    playground when the rule offers no default for this provider: the
+    uncapped recommendation would be refused by the playground's model check."""
+    if IS_PLAYGROUND:
+        playground_default = playground_default_model(provider_name, recommendations)
+        if playground_default is None:
+            logger.warning(
+                "No playground default model for %s within the price limit",
+                provider_name,
+            )
+        return playground_default
+    default_model = recommendations.get_default_model(provider_name)
+    if default_model is None:
+        logger.error("No default model found for %s in recommendations", provider_name)
+        return fallback
+    return default_model.name
 
 
 def configure_default_api_keys(db_session: Session) -> None:
@@ -441,7 +500,9 @@ def configure_default_api_keys(db_session: Session) -> None:
 
     has_set_default_provider = False
 
-    def _upsert(request: LLMProviderUpsertRequest, default_model: str) -> None:
+    def _upsert(request: LLMProviderUpsertRequest, default_model: str | None) -> None:
+        """Create or update the provider. The first provider with a default
+        model sets the tenant's chat default."""
         nonlocal has_set_default_provider
         try:
             if request.name:
@@ -457,7 +518,7 @@ def configure_default_api_keys(db_session: Session) -> None:
             if existing:
                 request.id = existing.id
             provider = upsert_llm_provider(request, db_session)
-            if not has_set_default_provider:
+            if not has_set_default_provider and default_model is not None:
                 update_default_model(
                     provider_id=provider.id,
                     model=default_model,
@@ -470,13 +531,8 @@ def configure_default_api_keys(db_session: Session) -> None:
 
     # Configure OpenAI provider
     if OPENAI_DEFAULT_API_KEY and AUTO_PROVISION_DEFAULT_LLM_PROVIDERS:
-        default_model = recommendations.get_default_model(OPENAI_PROVIDER_NAME)
-        if default_model is None:
-            logger.error(
-                "No default model found for %s in recommendations", OPENAI_PROVIDER_NAME
-            )
-        default_model_name = (
-            default_model.name if default_model else DEFAULT_OPENAI_MODEL
+        default_model_name = _default_model_name(
+            OPENAI_PROVIDER_NAME, recommendations, DEFAULT_OPENAI_MODEL
         )
 
         openai_provider = LLMProviderUpsertRequest(
@@ -506,13 +562,9 @@ def configure_default_api_keys(db_session: Session) -> None:
 
     # Configure Anthropic provider
     if ANTHROPIC_DEFAULT_API_KEY and AUTO_PROVISION_DEFAULT_LLM_PROVIDERS:
-        default_model = recommendations.get_default_model(ANTHROPIC_PROVIDER_NAME)
-        if default_model is None:
-            logger.error(
-                "No default model found for %s in recommendations",
-                ANTHROPIC_PROVIDER_NAME,
-            )
-        default_model_name = default_model.name if default_model else "claude-sonnet-5"
+        default_model_name = _default_model_name(
+            ANTHROPIC_PROVIDER_NAME, recommendations, "claude-sonnet-5"
+        )
 
         anthropic_provider = LLMProviderUpsertRequest(
             name="Anthropic",
@@ -531,15 +583,13 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(ANTHROPIC_DEFAULT_API_KEY unset or AUTO_PROVISION_DEFAULT_LLM_PROVIDERS=false)"
         )
 
-    # Configure Vertex AI provider
-    if VERTEXAI_DEFAULT_CREDENTIALS:
-        default_model = recommendations.get_default_model(VERTEXAI_PROVIDER_NAME)
-        if default_model is None:
-            logger.error(
-                "No default model found for %s in recommendations",
-                VERTEXAI_PROVIDER_NAME,
-            )
-        default_model_name = default_model.name if default_model else "gemini-2.5-pro"
+    # Configure Vertex AI provider. Not on the playground: Vertex calls use
+    # credentials, not an API key, so their cost is not counted toward the
+    # playground's spend limit.
+    if VERTEXAI_DEFAULT_CREDENTIALS and not IS_PLAYGROUND:
+        default_model_name = _default_model_name(
+            VERTEXAI_PROVIDER_NAME, recommendations, "gemini-2.5-pro"
+        )
 
         # Vertex AI uses custom_config for credentials and location
         custom_config = {
@@ -560,18 +610,15 @@ def configure_default_api_keys(db_session: Session) -> None:
         _upsert(vertexai_provider, default_model_name)
     else:
         logger.info(
-            "VERTEXAI_DEFAULT_CREDENTIALS not set, skipping Vertex AI provider configuration"
+            "Skipping Vertex AI provider configuration "
+            "(VERTEXAI_DEFAULT_CREDENTIALS unset, or this is the playground)"
         )
 
     # Configure OpenRouter provider
     if OPENROUTER_DEFAULT_API_KEY and AUTO_PROVISION_DEFAULT_LLM_PROVIDERS:
-        default_model = recommendations.get_default_model(OPENROUTER_PROVIDER_NAME)
-        if default_model is None:
-            logger.error(
-                "No default model found for %s in recommendations",
-                OPENROUTER_PROVIDER_NAME,
-            )
-        default_model_name = default_model.name if default_model else "z-ai/glm-4.7"
+        default_model_name = _default_model_name(
+            OPENROUTER_PROVIDER_NAME, recommendations, "z-ai/glm-4.7"
+        )
 
         # For OpenRouter, we use the visible models from recommendations as model_configurations
         # since OpenRouter models are dynamic (fetched from their API)
@@ -579,7 +626,13 @@ def configure_default_api_keys(db_session: Session) -> None:
         model_configurations = [
             ModelConfigurationUpsertRequest(
                 name=model.name,
-                is_visible=True,
+                is_visible=(
+                    is_offered_on_playground(
+                        OPENROUTER_PROVIDER_NAME, model.name, recommendations
+                    )
+                    if IS_PLAYGROUND
+                    else True
+                ),
                 max_input_tokens=None,
                 display_name=model.display_name,
             )

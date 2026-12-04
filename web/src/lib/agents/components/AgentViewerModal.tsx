@@ -17,13 +17,8 @@ import {
   SvgUser,
 } from "@opal/icons";
 import { EmptyMessageCard } from "@opal/components";
-import { InputSwitch } from "@opal/components";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import type { ComposedMessage } from "@/lib/chat/types";
-import AppInputBar from "@/sections/input/AppInputBar";
-import { useChatSessionQueue } from "@/lib/chat/hooks";
-import { useLlmManager } from "@/lib/hooks";
-import { useToolConfiguration } from "@/lib/tools/hooks";
+import { InputSwitch } from "@opal/components";
 import { formatMmDdYyyy } from "@/lib/dateUtils";
 import { useProjectsContext } from "@/lib/projects/providers";
 import { FileCard } from "@/sections/cards/FileCard";
@@ -32,58 +27,25 @@ import { getDisplayName } from "@/lib/languageModels/utils";
 import { useLanguageModelsForAgent } from "@/lib/languageModels/hooks";
 import { Interactive } from "@opal/core";
 import { useSettings } from "@/lib/settings/hooks";
+import { useMemberIntegrations } from "@/lib/integrations/hooks";
 
-function ViewerPluginCard({ name }: { name: string }) {
+interface ViewerIntegrationCardProps {
+  name: string;
+  /** False: the user has no access, so a chat runs without it. */
+  usable: boolean;
+}
+
+function ViewerIntegrationCard({ name, usable }: ViewerIntegrationCardProps) {
+  const t = useTranslations("agents.modals");
   return (
     <Card border="solid" rounding={4} padding={4}>
-      <Content font="main-ui-action" icon={SvgActions} title={name} />
+      <Content
+        font="main-ui-action"
+        icon={SvgActions}
+        title={name}
+        description={usable ? undefined : t("viewer.actions.noAccess")}
+      />
     </Card>
-  );
-}
-
-/**
- * Floating ChatInputBar below the AgentViewerModal.
- * On submit, navigates to the agent's chat with the message pre-filled.
- */
-interface AgentChatInputProps {
-  agent: FullAgent;
-  onSubmit: (composed: ComposedMessage) => void;
-}
-function AgentChatInput({ agent, onSubmit }: AgentChatInputProps) {
-  const llmManager = useLlmManager(undefined, agent);
-  // Over the listing, so the URL says nothing about the chat this would
-  // start; the agent is named here instead.
-  const toolConfiguration = useToolConfiguration(agent.id);
-  // A preview starts a new chat, so it has no pending input.
-  const queue = useChatSessionQueue(false);
-
-  // This send navigates in order to send, so the configuration is left where
-  // that page will find it rather than travelling with the call. Closing the
-  // viewer without sending leaves nothing behind.
-  const submit = useCallback(
-    (composed: ComposedMessage) => {
-      toolConfiguration.handOffToNewChatWith(agent.id);
-      onSubmit(composed);
-    },
-    [toolConfiguration, agent.id, onSubmit]
-  );
-
-  return (
-    // Its own instance, so source toggles made while previewing an agent do not
-    // reach the chat this modal opened over.
-    <AppInputBar
-      toolConfiguration={toolConfiguration}
-      onSubmit={submit}
-      llmManager={llmManager}
-      chatState="input"
-      activeAgent={agent}
-      stopGenerating={() => {}}
-      handleFileUpload={() => {}}
-      deepResearchEnabled={false}
-      toggleDeepResearch={() => {}}
-      disabled={false}
-      queue={queue}
-    />
   );
 }
 
@@ -98,7 +60,7 @@ function AgentChatInput({ agent, onSubmit }: AgentChatInputProps) {
  * - Modal presentation instead of full page
  * - Read-only display (no form inputs, switches, or editable fields)
  * - Static text/badges instead of form controls
- * - Designed to be opened from AgentCard when clicking on the card body
+ * - Designed to be opened from an agent's row in the Agents list
  *
  * Sections displayed (mirroring AgentEditorPage):
  * - Agent info: name, description, avatar
@@ -119,20 +81,16 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
   const { allRecentFiles } = useProjectsContext();
   const { llmProviders } = useLanguageModelsForAgent(agent.id);
   const { appName } = useSettings();
+  const { data: memberIntegrations } = useMemberIntegrations();
 
-  const handleStartChat = useCallback(
-    ({ message, mentions }: ComposedMessage) => {
+  // A conversation starter opens a chat with this agent and sends it.
+  const startChat = useCallback(
+    (message: string) => {
       const params = new URLSearchParams({
         [SEARCH_PARAM_NAMES.AGENT_ID]: String(agent.id),
         [SEARCH_PARAM_NAMES.USER_PROMPT]: message,
         [SEARCH_PARAM_NAMES.SEND_ON_LOAD]: "true",
       });
-      // Skill mentions travel as skill names.
-      const skills = mentions
-        .filter((mention) => mention.type === "skill")
-        .map((mention) => mention.name);
-      if (skills.length > 0)
-        params.set(SEARCH_PARAM_NAMES.SKILLS, skills.join(","));
       navigation.go(`/app?${params.toString()}`);
     },
     [agent.id, navigation]
@@ -143,8 +101,13 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
     (agent.hierarchy_nodes && agent.hierarchy_nodes.length > 0) ||
     (agent.user_file_ids && agent.user_file_ids.length > 0);
 
-  const plugins = agent.plugins ?? [];
-  const hasActions = plugins.length > 0;
+  const integrations = agent.integrations ?? [];
+  const hasActions = integrations.length > 0;
+  const usableIds = new Set(
+    (memberIntegrations ?? [])
+      .filter((integration) => integration.access.state !== "no_access")
+      .map((integration) => integration.id)
+  );
   const defaultModel = getDisplayName(agent, llmProviders ?? []);
 
   return (
@@ -154,11 +117,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
         if (!open) onClose();
       }}
     >
-      <Modal.Content
-        width="lg"
-        height="lg"
-        bottomSlot={<AgentChatInput agent={agent} onSubmit={handleStartChat} />}
-      >
+      <Modal.Content width="lg" height="lg">
         <Modal.Header
           icon={(props) => <AgentAvatar agent={agent} {...props} size={24} />}
           title={agent.name}
@@ -235,10 +194,14 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
           <Collapsible title={t("viewer.actions.title")}>
             {hasActions ? (
               <Section gap={2} alignItems="start">
-                {plugins.map((plugin) => (
-                  <ViewerPluginCard
-                    key={plugin.plugin_id}
-                    name={plugin.plugin_name}
+                {integrations.map((integration) => (
+                  <ViewerIntegrationCard
+                    key={integration.integration_id}
+                    name={integration.integration_name}
+                    usable={
+                      memberIntegrations === undefined ||
+                      usableIds.has(integration.integration_id)
+                    }
                   />
                 ))}
               </Section>
@@ -317,12 +280,7 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
                 {agent.starter_messages.map((starter, index) => (
                   <Interactive.Stateless
                     key={index}
-                    onClick={() =>
-                      handleStartChat({
-                        message: starter.message,
-                        mentions: [],
-                      })
-                    }
+                    onClick={() => startChat(starter.message)}
                     prominence="tertiary"
                   >
                     <Interactive.Container>

@@ -12,7 +12,7 @@
 ## User experience
 
 - **A user** sees a feed of notifications: a new release, a shared agent,
-  files ready, a Craft task that failed or waits for approval, an
+  files ready, a scheduled task that failed or waits for approval, an
   announcement. The user dismisses one or all of them. A dismissed
   notification stays dismissed after a reload.
 - **A WARNING or ERROR notification** also stays in view until the user
@@ -43,10 +43,12 @@ web bell and banner queue.
 Producers own the decision to notify. [[cc-pairs-and-creds]] and
 [[indexing-pipeline]] raise and clear connector alerts. [[agents-personas]]
 notifies on sharing. [[file-store-and-user-files]] notifies when files are
-ready. [[craft-scheduled-tasks]] notifies on task failure.
-[[craft-external-apps]] notifies on a pending approval (`APPROVAL_REQUESTED`,
-from the egress proxy). [[billing]] owns the license state that the expiry
-warning reads. The admin banner editor sits on the theme page
+ready. [[craft-scheduled-tasks]] notifies when a run fails or waits for approval.
+Migration `d50e6cd658ac` deleted the stored Craft approval requests and the
+Craft feature announcement.
+[[document-index]] notifies full admins of critical
+OpenSearch cluster issues (`OPENSEARCH_CLUSTER_ISSUE`). [[billing]] owns the
+license state that the expiry warning reads. The admin banner editor sits on the theme page
 ([[whitelabelling-and-theme]]).
 
 ---
@@ -57,7 +59,7 @@ warning reads. The admin banner editor sits on the theme page
 producer ── create_notification / batch_create_notifications ── INSERT ... ON CONFLICT DO NOTHING
                                                                   (unique on user, type, additional_data)
 GET /notifications ── page 0: lazy ensures ── feed (caller's own rows only)
-   ├─ unfiltered: build-mode intro, permissions migration, release notes
+   ├─ unfiltered: permissions migration, release notes
    └─ SYSTEM_ANNOUNCEMENT and LICENSE_EXPIRY_WARNING (throttled on the banner poll)
 web: bell (useNotifications) + banner queue (min_severity=warning, buildBannerQueue)
 ```
@@ -142,7 +144,7 @@ banner queue adds it to its list.
    inserts can both succeed. A new producer must choose per-user or global
    before it ships.
 6. `web-enum-mirrored` **The web enum mirrors `NotificationType` by hand.** A
-   new type needs a value in `web/src/lib/notifications/interfaces.ts`, an
+   new type needs a value in `web/src/lib/notifications/types.ts`, an
    icon, and a `bannerTypeConfig` entry in
    `web/src/sections/banners/BannerQueue.tsx` if it needs its own link or
    aggregate text. Severity alone decides whether it shows as a banner.
@@ -151,17 +153,20 @@ banner queue adds it to its list.
    the aggregate text by type. A producer that writes a different shape under
    an existing type breaks the card of that type.
 8. `read-ensure-no-refresh` **A read-path ensure must not refresh
-   `last_shown`.** The ensures in `server/features/notifications/utils.py` and
-   the build-mode intro pass `refresh_existing=False` to `create_notification`,
+   `last_shown`.** The ensures in `server/features/notifications/utils.py`
+   pass `refresh_existing=False` to `create_notification`,
    so repeated GETs return the same response. A new ensure must do the same.
 
 ---
 
 ## Known issues
 
-- **Two scheduled-task types have no producer.**
-  `SCHEDULED_TASK_AWAITING_APPROVAL` and `SCHEDULED_TASK_PRE_APPROVED_ACTION`
-  are defined in `configs/constants.py:NotificationType` but never created.
+- **`SCHEDULED_TASK_PRE_APPROVED_ACTION` has no producer.** It is defined in
+  `configs/constants.py:NotificationType` but never created.
+  `SCHEDULED_TASK_AWAITING_APPROVAL` comes from
+  `db/scheduled_task.py:sync_chat_run__no_commit`, and
+  `db/scheduled_task.py:mark_run_status` dismisses it when the run leaves
+  AWAITING_APPROVAL.
 - **`TRIAL_ENDS_TWO_DAYS` and `REINDEX` have no producer in this
   repository.** `backend/onyx/server/settings/api.py:get_settings_notifications` reads the
   global trial row and an admin's `REINDEX` rows, but no backend code creates

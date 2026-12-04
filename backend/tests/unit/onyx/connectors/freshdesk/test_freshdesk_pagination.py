@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 
 from onyx.connectors.freshdesk import connector as freshdesk_connector
 from onyx.connectors.freshdesk.connector import FreshdeskConnector
@@ -73,7 +74,12 @@ class TestPaginationWindowRoll:
         )
         captured_params: list[dict[str, Any]] = []
 
-        def fake_get(url: str, auth: tuple, params: dict) -> Any:  # noqa: ARG001
+        def fake_get(
+            session: requests.Session,  # noqa: ARG001
+            url: str,  # noqa: ARG001
+            auth: tuple,  # noqa: ARG001
+            params: dict,
+        ) -> Any:
             captured_params.append(dict(params))
             return next(responses)
 
@@ -86,6 +92,7 @@ class TestPaginationWindowRoll:
         # values don't have to be real.
         connector.api_key = "fake-key"
         connector.domain = "example"
+        connector._session = requests.Session()
 
         all_tickets = [t for batch in connector._fetch_tickets() for t in batch]
 

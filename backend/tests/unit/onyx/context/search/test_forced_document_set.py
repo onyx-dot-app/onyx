@@ -2,7 +2,7 @@
 
 Covers the name verifier (disabled when multitenant/unset, logs an error for a
 missing name) and that _build_index_filters applies the scope only when the
-Search-UI force flag is set. The DB is mocked so these run without external deps.
+Search UI passes the forced scope. The DB is mocked so these run without external deps.
 """
 
 from types import SimpleNamespace
@@ -66,9 +66,8 @@ def test_missing_name_is_logged_but_still_returned(
     assert errors and "Typo" in str(errors[0]), "a missing name must log an error"
 
 
-def _build_filters(monkeypatch: pytest.MonkeyPatch, *, force: bool) -> IndexFilters:
-    """Call _build_index_filters with the resolver stubbed to return ["Eng"]."""
-    monkeypatch.setattr(pipeline, "get_forced_document_set_names", lambda _db: ["Eng"])
+def _build_filters(*, force: bool) -> IndexFilters:
+    """Call _build_index_filters with the forced scope ["Eng"] when `force`."""
     return pipeline._build_index_filters(
         user_provided_filters=None,
         user=cast(User, SimpleNamespace(is_anonymous=False)),
@@ -80,21 +79,17 @@ def _build_filters(monkeypatch: pytest.MonkeyPatch, *, force: bool) -> IndexFilt
         acl_filters=UserAccessFilters(
             access_control_list=["user_email:test@example.com"], cc_pair_access=None
         ),
-        force_configured_document_set_scope=force,
+        forced_document_set=["Eng"] if force else None,
     )
 
 
-def test_build_index_filters_applies_scope_with_flag(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Search UI path (flag on) → the forced scope is set on IndexFilters."""
-    filters = _build_filters(monkeypatch, force=True)
+def test_build_index_filters_applies_a_given_forced_scope() -> None:
+    """Search UI path (a forced scope) → the scope is set on IndexFilters."""
+    filters = _build_filters(force=True)
     assert filters.forced_document_set == ["Eng"]
 
 
-def test_build_index_filters_no_scope_without_flag(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Chat / other callers (flag off) → the forced scope is NOT applied."""
-    filters = _build_filters(monkeypatch, force=False)
+def test_build_index_filters_no_scope_when_none() -> None:
+    """Chat / other callers (no forced scope) → no scope is applied."""
+    filters = _build_filters(force=False)
     assert filters.forced_document_set is None

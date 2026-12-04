@@ -76,9 +76,29 @@ The preload makes startup longer. The extra time is the preloaded file size divi
 
 - The setting applies to indexes that Onyx creates. An existing index keeps its settings until a reindex
   creates a new index.
-- Onyx does not set it when `USING_AWS_MANAGED_OPENSEARCH` is `true`.
+- Onyx does not set it when `USING_AWS_MANAGED_OPENSEARCH` is `true`, because Amazon OpenSearch Service ignores it.
 - Give OpenSearch enough memory to hold the preloaded files. If memory is too small, OpenSearch removes them
   from memory again during search. See [Resourcing](/deployment/getting_started/resourcing).
+
+## Switching to a new index after a reindex
+
+The preload does not run when a reindex switches search to the new index. Before the switch,
+Onyx runs vector queries on the new index to load it into memory. This makes the first searches after the switch faster.
+This step applies to the **Re-index All Connectors Then Switch** and **Re-index Active Connectors Then Switch** options,
+not to **Switch Before Re-index**.
+
+The step stops when the queries are fast or when it reaches a limit. Set these variables to change the limits:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PRE_SWAP_WARMUP_MAX_QUERIES` | `500` | The most queries in one run. `0` turns off the step. |
+| `PRE_SWAP_WARMUP_MAX_SECONDS` | `900` | The time budget of the queries in seconds. |
+| `PRE_SWAP_WARMUP_TARGET_MS` | `500` | The step stops when the median of 25 queries is at or below this time in milliseconds. |
+
+A value that is not an integer turns off the step. If the step fails, the switch continues without it.
+
+The switch can wait longer than the time budget. It also waits for the step to start and for the last query to finish.
+If the step does not start, Onyx starts it again after the time budget plus 7 minutes.
 
 ## If using your own managed OpenSearch
 
