@@ -6,7 +6,11 @@ import useSWR, { useSWRConfig } from "swr";
 import { toast } from "@opal/layouts";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
-import { promptInsert, resourceFiles } from "@/lib/integrations/mcpContext";
+import {
+  promptInsert,
+  resourceFiles,
+  splitAttachable,
+} from "@/lib/integrations/mcpContext";
 import {
   completeMcpArgument,
   getMcpPrompt,
@@ -371,6 +375,13 @@ export function useMcpContextActions({
       integration.kind === "mcp" && integration.status.state === "connected"
   );
 
+  function attach(files: File[]): void {
+    const { attachable, untyped } = splitAttachable(files);
+    if (untyped.length > 0)
+      toast.error(t("toasts.untypedFile", { names: untyped.join(", ") }));
+    if (attachable.length > 0) onAttachFiles(attachable);
+  }
+
   async function attachResource(
     integrationId: number,
     request: McpResourceReadRequest
@@ -385,7 +396,7 @@ export function useMcpContextActions({
       } else if (currentScope() !== scope) {
         toast.error(t("toasts.chatChanged"));
       } else {
-        onAttachFiles(files);
+        attach(files);
       }
     } catch (error) {
       toast.error(t("toasts.readFailed", { error: errorText(error) }));
@@ -423,8 +434,7 @@ export function useMcpContextActions({
         return;
       }
       if (inserted.text) onInsertPrompt(inserted.text);
-      const files = [...inserted.files, ...linked.flat()];
-      if (files.length > 0) onAttachFiles(files);
+      attach([...inserted.files, ...linked.flat()]);
     } catch (error) {
       toast.error(t("toasts.promptFailed", { error: errorText(error) }));
     }

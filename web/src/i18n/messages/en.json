@@ -12092,6 +12092,7 @@
         },
         "toasts": {
           "emptyResource": "The resource has no content.",
+          "untypedFile": "Chat cannot attach a file of unknown type: {names}",
           "readFailed": "Could not attach the resource: {error}",
           "promptFailed": "Could not use the prompt: {error}",
           "chatChanged": "You moved to another chat, so Onyx did not add it."

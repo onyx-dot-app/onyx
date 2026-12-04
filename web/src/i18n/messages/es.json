@@ -12092,6 +12092,7 @@
         },
         "toasts": {
           "emptyResource": "El recurso no tiene contenido.",
+          "untypedFile": "El chat no puede adjuntar un archivo de tipo desconocido: {names}",
           "readFailed": "No se pudo adjuntar el recurso: {error}",
           "promptFailed": "No se pudo usar el prompt: {error}",
           "chatChanged": "Cambiaste a otro chat, así que Onyx no lo añadió."

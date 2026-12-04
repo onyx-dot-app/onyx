@@ -30,6 +30,31 @@ function contentFile(
   return null;
 }
 
+const UNTYPED_MEDIA_TYPE = "application/octet-stream";
+
+/** The files that chat can attach, and the names of untyped binary files,
+ * which an upload refuses as an unsupported type. */
+export function splitAttachable(files: File[]): {
+  attachable: File[];
+  untyped: string[];
+} {
+  const attachable: File[] = [];
+  const untyped: string[] = [];
+  for (const file of files) {
+    const dot = file.name.lastIndexOf(".");
+    const extension = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : "";
+    if (
+      file.type === UNTYPED_MEDIA_TYPE &&
+      (extension === "" || extension === "bin")
+    ) {
+      untyped.push(file.name);
+    } else {
+      attachable.push(file);
+    }
+  }
+  return { attachable, untyped };
+}
+
 /** Each part of a resource as a file to attach, as an upload would be. */
 export function resourceFiles(read: McpResourceRead): File[] {
   return read.contents.flatMap((part) => {

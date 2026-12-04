@@ -12092,6 +12092,7 @@
         },
         "toasts": {
           "emptyResource": "このリソースには内容がありません。",
+          "untypedFile": "種類が不明なファイルはチャットに添付できません: {names}",
           "readFailed": "リソースを添付できませんでした: {error}",
           "promptFailed": "プロンプトを使用できませんでした: {error}",
           "chatChanged": "別のチャットに移動したため、Onyx は追加しませんでした。"

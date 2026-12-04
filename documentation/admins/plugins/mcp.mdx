@@ -297,7 +297,7 @@ The menu shows each MCP server of the agent that the user is connected to. The s
 
 | Group | Effect |
 | --- | --- |
-| **Resources** | Onyx reads the resource and attaches it to the message as a file. Binary content, such as an image, becomes a file of its type. |
+| **Resources** | Onyx reads the resource and attaches it to the message as a file. Binary content, such as an image, becomes a file of its type. Chat cannot attach binary content that has no type, and shows an error for it. |
 | **Resource Templates** | A dialog asks for each variable of the resource URI. Onyx puts the values in the URI, reads the resource, and attaches it. |
 | **Prompts** | A dialog asks for the arguments of the prompt. Onyx puts the prompt text in the message box, where the user can change it. Files and images in the prompt are attached to the message. If the prompt has assistant messages, each text starts with its role. |
 
@@ -307,7 +307,8 @@ The user can also type a value that is not in the list.
 To attach a resource that the server does not list, paste its URI into the search field, then click **Attach**.
 For example, use the URI of a resource link in a tool result.
 
-Onyx reads with the sign-in of the user, as for a tool call.
+Onyx reads with the sign-in of the user, as for a tool call. If the server refuses the sign-in,
+the user must reconnect the server, as after a refused tool call.
 A user who cannot use the server in a chat with the agent cannot read from it. The **SSRF Protection** setting applies.
 Onyx refuses a resource or a prompt that is larger than 20 MB or that has more than 20 parts.
 The file upload limits also apply to each attached file.

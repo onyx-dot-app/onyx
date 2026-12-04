@@ -32,6 +32,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.access import agent_integration_ids_for_user
 from onyx.integrations.call_credentials import (
+    mark_credential_rejected,
     mcp_oauth_provider,
     mcp_oauth_server,
     resolve_call_credentials,
@@ -58,6 +59,7 @@ from onyx.server.features.mcp.client import (
     complete_mcp_argument,
     get_mcp_prompt,
     has_auth_rejection_response,
+    has_unauthorized_response,
     http_status,
     is_unreachable_error,
     jsonrpc_error,
@@ -145,9 +147,8 @@ def call_mcp_server[R](
     call: Callable[[str, dict[str, str], MCPTransport, OAuthClientProvider | None], R],
 ) -> R:
     """Run one client function against the target; each failure becomes an
-    OnyxError. A refusal does not mark the credential rejected: like the
-    tool listing, these calls lack the headers that a chat request can
-    add."""
+    OnyxError. A sign-in that the server refuses gets Needs reconnect, as in
+    a tool call."""
     try:
         return call(
             target.server_url,
@@ -163,6 +164,19 @@ def call_mcp_server[R](
             target.integration_id,
             error,
         )
+        rejected_token_fingerprint = (
+            error.rejected_token_fingerprint
+            if isinstance(error, MCPReauthenticationRequired)
+            else None
+        )
+        if has_unauthorized_response(error) or rejected_token_fingerprint is not None:
+            try:
+                mark_credential_rejected(
+                    target.credentials,
+                    rejected_token_fingerprint=rejected_token_fingerprint,
+                )
+            except Exception:
+                logger.exception("Could not record rejected MCP credentials")
         if has_auth_rejection_response(error) or isinstance(
             error, MCPReauthenticationRequired
         ):

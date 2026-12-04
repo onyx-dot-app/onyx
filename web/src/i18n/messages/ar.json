@@ -12092,6 +12092,7 @@
         },
         "toasts": {
           "emptyResource": "لا يحتوي المورد على أي محتوى.",
+          "untypedFile": "لا يمكن للدردشة إرفاق ملف من نوع غير معروف: {names}",
           "readFailed": "تعذّر إرفاق المورد: {error}",
           "promptFailed": "تعذّر استخدام الموجّه: {error}",
           "chatChanged": "انتقلت إلى محادثة أخرى، لذلك لم يُضفه Onyx."

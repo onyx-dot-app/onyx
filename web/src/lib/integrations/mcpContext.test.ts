@@ -1,4 +1,8 @@
-import { promptInsert, resourceFiles } from "@/lib/integrations/mcpContext";
+import {
+  promptInsert,
+  resourceFiles,
+  splitAttachable,
+} from "@/lib/integrations/mcpContext";
 import type {
   McpPromptMessage,
   McpPromptResult,
@@ -114,5 +118,47 @@ describe("resourceFiles", () => {
     expect(new Uint8Array(await files[1]!.arrayBuffer())).toEqual(
       new Uint8Array([..."raw\u0001bytes"].map((c) => c.charCodeAt(0)))
     );
+  });
+});
+
+describe("splitAttachable", () => {
+  it("keeps untyped binary files out of the upload", () => {
+    const files = resourceFiles({
+      integration_id: 1,
+      integration_name: "Server",
+      uri: "docs://raw",
+      contents: [
+        {
+          uri: "docs://raw",
+          mime_type: null,
+          file_name: "raw.bin",
+          text: null,
+          blob: "AAE=",
+        },
+        {
+          uri: "docs://report",
+          mime_type: "application/octet-stream",
+          file_name: "report.pdf",
+          text: null,
+          blob: "AAE=",
+        },
+        {
+          uri: "docs://notes",
+          mime_type: null,
+          file_name: "notes",
+          text: "Notes.",
+          blob: null,
+        },
+      ],
+    });
+
+    const { attachable, untyped } = splitAttachable(files);
+
+    expect(untyped).toEqual(["raw.bin"]);
+    // A known extension still uploads, and text has a type.
+    expect(attachable.map((file) => file.name)).toEqual([
+      "report.pdf",
+      "notes",
+    ]);
   });
 });
