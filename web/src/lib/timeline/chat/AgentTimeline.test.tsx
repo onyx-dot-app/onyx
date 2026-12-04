@@ -133,7 +133,9 @@ describe("AgentTimeline's handover to the run card", () => {
     expect(await screen.findByText("all tests passed")).toBeVisible();
 
     await act(async () =>
-      view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />)
+      view.rerender(
+        <AgentTimeline turnGroups={longRun} chatState={{ agent }} />
+      )
     );
 
     // The card's title names the running step, so both buttons share a name.
@@ -162,7 +164,9 @@ describe("AgentTimeline's handover to the run card", () => {
     ).toHaveFocus();
 
     await act(async () =>
-      view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />)
+      view.rerender(
+        <AgentTimeline turnGroups={longRun} chatState={{ agent }} />
+      )
     );
 
     expect(

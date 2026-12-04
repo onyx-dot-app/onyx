@@ -1,5 +1,6 @@
 import {
-  act,  render,
+  act,
+  render,
   screen,
   setupUser,
   waitFor,
