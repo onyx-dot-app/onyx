@@ -6589,10 +6589,11 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "Mode auto",
-          "description": "Ajoute une option Auto au sélecteur de modèle qui choisit le modèle le plus adapté à chaque message.",
           "noRoutersTooltip": "Aucun modèle routeur trouvé. Activez d'abord un modèle routeur sur un fournisseur de passerelle.",
-          "noRoutersError": "Aucun modèle routeur trouvé : les utilisateurs ne peuvent pas sélectionner Auto. Activez un modèle routeur chez un fournisseur de passerelle."
+          "noRoutersError": "Aucun modèle routeur trouvé : les utilisateurs ne peuvent pas sélectionner Auto. Activez un modèle routeur chez un fournisseur de passerelle.",
+          "disable": {
+            "label": "Désactiver le mode automatique"
+          }
         },
         "target": {
           "title": "Modèle de routage",
@@ -6626,8 +6627,7 @@
           "description": "Utilisé pour générer des images dans les sessions.",
           "error": "Impossible de modifier le modèle d'image par défaut",
           "noDefault": {
-            "label": "Aucun par défaut",
-            "description": "(Désactiver la génération d'images)"
+            "label": "Désactiver la génération d'images"
           }
         }
       },
@@ -9159,14 +9159,14 @@
         "stt": {
           "description": "Transcrit la parole en texte dans les discussions.",
           "noDefault": {
-            "label": "Aucun par défaut"
+            "label": "Désactiver la parole en texte"
           },
           "title": "Modèle de parole en texte"
         },
         "tts": {
           "description": "Lit à voix haute les réponses du chat.",
           "noDefault": {
-            "label": "Aucun par défaut"
+            "label": "Désactiver le texte en parole"
           },
           "title": "Modèle de texte en parole"
         }

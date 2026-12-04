@@ -6589,10 +6589,11 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "Modo automático",
-          "description": "Agrega una opción Auto al selector de modelos que elige el modelo más adecuado para cada mensaje.",
           "noRoutersTooltip": "No se encontraron modelos de router. Primero habilite un modelo de router en un proveedor de puerta de enlace.",
-          "noRoutersError": "No se encontraron modelos enrutadores, así que los usuarios no pueden seleccionar Auto. Habilita un modelo enrutador en un proveedor de gateway."
+          "noRoutersError": "No se encontraron modelos enrutadores, así que los usuarios no pueden seleccionar Auto. Habilita un modelo enrutador en un proveedor de gateway.",
+          "disable": {
+            "label": "Desactivar modo automático"
+          }
         },
         "target": {
           "title": "Modelo de enrutamiento",
@@ -6626,8 +6627,7 @@
           "description": "Se usa para generar imágenes en las sesiones.",
           "error": "No se pudo cambiar el modelo de imagen predeterminado",
           "noDefault": {
-            "label": "Sin predeterminado",
-            "description": "(Desactivar la generación de imágenes)"
+            "label": "Desactivar generación de imágenes"
           }
         }
       },
@@ -9159,14 +9159,14 @@
         "stt": {
           "description": "Transcribe la voz a texto en los chats.",
           "noDefault": {
-            "label": "Sin predeterminado"
+            "label": "Desactivar voz a texto"
           },
           "title": "Modelo de voz a texto"
         },
         "tts": {
           "description": "Lee en voz alta las respuestas del chat.",
           "noDefault": {
-            "label": "Sin predeterminado"
+            "label": "Desactivar texto a voz"
           },
           "title": "Modelo de texto a voz"
         }

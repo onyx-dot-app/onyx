@@ -6589,10 +6589,11 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "Auto Mode",
-          "description": "Add an Auto option to the model picker that picks the best-fit model for each message.",
           "noRoutersTooltip": "No router models found. Enable a router model on a gateway provider first.",
-          "noRoutersError": "No router models found, so users can't select Auto. Enable a router model on a gateway provider."
+          "noRoutersError": "No router models found, so users can't select Auto. Enable a router model on a gateway provider.",
+          "disable": {
+            "label": "Disable Auto Mode"
+          }
         },
         "target": {
           "title": "Router Model",
@@ -6626,8 +6627,7 @@
           "description": "Used to generate images in sessions.",
           "error": "Could not change the default image model",
           "noDefault": {
-            "label": "No Default",
-            "description": "(Disable Image Generation)"
+            "label": "Disable Image Generation"
           }
         }
       },
@@ -9159,14 +9159,14 @@
         "stt": {
           "description": "Transcribes speech to text in chats.",
           "noDefault": {
-            "label": "No Default"
+            "label": "Disable Speech to Text"
           },
           "title": "Speech to Text Model"
         },
         "tts": {
           "description": "Speaks chat responses aloud.",
           "noDefault": {
-            "label": "No Default"
+            "label": "Disable Text to Speech"
           },
           "title": "Text to Speech Model"
         }
