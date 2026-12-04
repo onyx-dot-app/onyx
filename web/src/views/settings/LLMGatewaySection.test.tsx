@@ -166,11 +166,19 @@ describe("LLMGatewaySection", () => {
       error: new Error("models unavailable"),
     } as unknown as ReturnType<typeof useLanguageModels>);
 
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     render(<LLMGatewaySection />);
 
     expect(screen.getByText("Playground Limit")).toBeInTheDocument();
     expect(
       screen.queryByText("Could not load LLM Gateway")
     ).not.toBeInTheDocument();
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to load LLM Gateway models",
+      expect.any(Error)
+    );
+    consoleError.mockRestore();
   });
 });

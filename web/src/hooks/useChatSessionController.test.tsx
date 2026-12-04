@@ -422,7 +422,11 @@ test("a reload replays the current stream into the rows it names, from its start
 
 test("a reload keeps the Sources on the answer they showed", async () => {
   window.sessionStorage.clear();
-  const answer = (nodeId: number, parentNodeId: number | null): Message => ({
+  const answer = (
+    nodeId: number,
+    parentNodeId: number | null,
+    childNodeId: number | null = null
+  ): Message => ({
     nodeId,
     messageId: nodeId,
     type: "assistant",
@@ -431,13 +435,13 @@ test("a reload keeps the Sources on the answer they showed", async () => {
     packets: [],
     toolCall: null,
     parentNodeId,
-    childrenNodeIds: [nodeId + 1],
-    latestChildNodeId: nodeId + 1,
+    childrenNodeIds: childNodeId === null ? [] : [childNodeId],
+    latestChildNodeId: childNodeId,
   });
   jest.mocked(processRawChatHistory).mockImplementation(
     () =>
       new Map([
-        [1, answer(1, null)],
+        [1, answer(1, null, 2)],
         [2, answer(2, 1)],
       ])
   );
@@ -878,7 +882,10 @@ test("Stop targets a reloaded multi-model stream without replay", async () => {
   mountController();
   await waitFor(() => expect(waitForChatResponseEnd).toHaveBeenCalled());
   expect(resumeStream).not.toHaveBeenCalled();
-  const stopping = stopChatSession("session", "Check failed");
+  let stopping: ReturnType<typeof stopChatSession> | undefined;
+  act(() => {
+    stopping = stopChatSession("session", "Check failed");
+  });
   await waitFor(() =>
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/chat/stop-chat-session/session",
@@ -931,7 +938,10 @@ test("Stop targets the replay response and waits for its incognito tail", async 
   jest.mocked(waitForChatResponseEnd).mockResolvedValue(null);
   mountController();
   await waitFor(() => expect(resumeStream).toHaveBeenCalled());
-  const stopping = stopChatSession("session", "Check failed");
+  let stopping: ReturnType<typeof stopChatSession> | undefined;
+  act(() => {
+    stopping = stopChatSession("session", "Check failed");
+  });
   await waitFor(() =>
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/chat/stop-chat-session/session",

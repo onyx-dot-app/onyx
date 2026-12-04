@@ -1,11 +1,16 @@
 import type { Components } from "react-markdown";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitForHighlightedCode,
+} from "@tests/setup/test-utils";
 import { AnswerMarkdown } from "@/lib/answerText/components";
 import { ResponseCursorScope } from "@/lib/timeline/components/Response";
 
 const OPEN_CODE = "Intro.\n\n```python\nx = 1";
 
-test("the cursor marker hides while the last block is open code", () => {
+test("the cursor marker hides while the last block is open code", async () => {
   const { container, rerender } = render(
     <ResponseCursorScope working>
       <AnswerMarkdown content={OPEN_CODE} streaming cursor />
@@ -27,6 +32,7 @@ test("the cursor marker hides while the last block is open code", () => {
     </ResponseCursorScope>
   );
   expect(kinds()).toEqual(["text"]);
+  await waitForHighlightedCode("python");
 });
 
 test.each([
@@ -55,11 +61,12 @@ test.each([
   }
 });
 
-test("the inline cursor hides while the last block is open code", () => {
+test("the inline cursor hides while the last block is open code", async () => {
   const { container } = render(
     <AnswerMarkdown content={OPEN_CODE} streaming cursor />
   );
   expect(container.querySelector(".animate-pulse")).toBeNull();
+  await waitForHighlightedCode("python");
 });
 
 test("finished blocks do not re-render while the answer streams", () => {
@@ -101,7 +108,7 @@ test("a fenced code block opts out of the answer's prose styles", async () => {
   expect(block.closest(".prose")).not.toBeNull();
 });
 
-test("a streaming answer renders the same text as a finished one", () => {
+test("a streaming answer renders the same text as a finished one", async () => {
   const content = [
     "# Results",
     "The first paragraph has **bold** text.",
@@ -123,6 +130,7 @@ test("a streaming answer renders the same text as a finished one", () => {
     (element.textContent ?? "").replace(/\s+/g, "");
   expect(text(streamed)).toBe(text(finished));
   expect(streamed.querySelectorAll(".prose")).toHaveLength(1);
+  await waitForHighlightedCode("python");
 });
 
 test("a fence title names the code block", async () => {
