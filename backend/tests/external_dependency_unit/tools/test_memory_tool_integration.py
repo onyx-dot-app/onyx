@@ -136,6 +136,7 @@ def test_str_replace(user: User, db_session: Session) -> None:
         ("- Uses a.*b regex\n- Uses aXXb", "a.*b", "c", "- Uses c regex\n- Uses aXXb"),
         ("- a\n- b\n- c", "- b", "", "- a\n- c"),
         ("- Likes tea and coffee\n- b", " and coffee", "", "- Likes tea\n- b"),
+        ("- a\n- b", "- b", "", "- a"),
     ],
     ids=[
         "unicode_markdown",
@@ -144,6 +145,7 @@ def test_str_replace(user: User, db_session: Session) -> None:
         "regex_chars",
         "whole_line",
         "end_of_line",
+        "last_line",
     ],
 )
 def test_str_replace_is_literal(
