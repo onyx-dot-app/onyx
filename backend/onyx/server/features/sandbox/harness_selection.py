@@ -6,8 +6,8 @@ A sandbox stays on its backend while it runs there: a container record
 keeps it on the container backend, and a Firecracker placement keeps it on
 Firecracker while the placement's own node is registered and reports. A
 sandbox that runs on neither starts on Firecracker when a live node serves
-the template and accepts new VMs (not draining), else on the container
-backend. A short choice mark (`set_if_absent`; one per placement that a
+the template and accepts new VMs (not draining) and the tenant is not
+limited to containers (`tenant_mode`), else on the container backend. A short choice mark (`set_if_absent`; one per placement that a
 start replaces) makes concurrent calls agree. Errors of the chosen backend, such as a
 Firecracker capacity error, reach the caller: there is no fallback to the
 other backend. Sessions come back from their saves on either backend.
@@ -47,6 +47,10 @@ from onyx.server.features.sandbox.models import (
     RenderFileBytes,
     RenderSessionFile,
     SandboxPathInfo,
+)
+from onyx.server.features.sandbox.tenant_mode import (
+    TenantSandboxMode,
+    tenant_sandbox_mode,
 )
 
 _CHOICE_PREFIX = "sandbox_harness:backend:"
@@ -156,7 +160,11 @@ class SelectingHarnessSandbox(HarnessSandbox):
             choose_backend(
                 sandbox.tenant_id,
                 sandbox.sandbox_id,
-                firecracker_available=self._firecracker_available,
+                firecracker_available=lambda: (
+                    tenant_sandbox_mode(sandbox.tenant_id)
+                    is not TenantSandboxMode.CONTAINER
+                    and self._firecracker_available()
+                ),
             )
         ]
 

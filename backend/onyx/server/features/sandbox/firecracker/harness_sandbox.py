@@ -228,9 +228,9 @@ class FirecrackerHarnessSandbox(
         )
 
         # A placement on a live node runs (or restarts) the counted VM;
-        # anything else starts a new one, which the fair-use limits check.
+        # anything else starts a new one, which the admission checks.
         admission: AbstractContextManager[None] = nullcontext()
-        if fair_use.SANDBOX_FAIR_USE_LIMITS_ENABLED and not self._placed_on_live_node(
+        if not self._placed_on_live_node(
             shared_cache, tenant_cache, sandbox.sandbox_id
         ):
             admission = fair_use.sandbox_start_admission(

@@ -12,6 +12,9 @@ A tenant is paying or non-paying from its billing (EE
 Non-paying sandboxes also stop sooner when idle
 (`SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS`).
 
+A tenant that ops turned off (`tenant_mode`) gets no new start at all, also
+with the limits off.
+
 Only a new start is checked (`sandbox_start_admission`, called by each
 backend before it creates a VM or container); a running sandbox is never
 stopped by a limit. A refused start raises `SandboxBusyError`, which the
@@ -60,6 +63,10 @@ from onyx.microvm.registry import get_live_node, get_sandbox_placement
 from onyx.server.features.sandbox.container.state import get_container_record
 from onyx.server.features.sandbox.harness_base import HarnessSandboxError
 from onyx.server.features.sandbox.models import SandboxTier, TenantSandboxPlan
+from onyx.server.features.sandbox.tenant_mode import (
+    TenantSandboxMode,
+    tenant_sandbox_mode,
+)
 from onyx.server.metrics.sandbox_fair_use import (
     SandboxStartOutcome,
     record_non_paying_usage,
@@ -95,6 +102,10 @@ class SandboxBusyError(HarnessSandboxError):
     def __init__(self, message: str, outcome: SandboxStartOutcome) -> None:
         super().__init__(message)
         self.outcome: SandboxStartOutcome = outcome
+
+
+class SandboxTurnedOffError(HarnessSandboxError):
+    """Ops turned sandboxes off for the tenant."""
 
 
 def get_tenant_sandbox_plan(tenant_id: str) -> TenantSandboxPlan:  # noqa: ARG001
@@ -417,7 +428,16 @@ def sandbox_start_admission(
     succeeds deletes it. A failed start keeps it when `start_may_run()` (its
     VM or container may still run); the mark then expires after
     `START_MARK_SECONDS`, by which time such a VM is adopted into a
-    placement or stopped as an orphan."""
+    placement or stopped as an orphan.
+
+    Raises SandboxTurnedOffError for a tenant that ops turned off."""
+    if tenant_sandbox_mode(tenant_id) is TenantSandboxMode.OFF:
+        logger.info(
+            "sandbox_start_refused tenant=%s sandbox=%s reason=tenant_off",
+            tenant_id,
+            sandbox_id,
+        )
+        raise SandboxTurnedOffError("Sandboxes are turned off for this workspace.")
     if not SANDBOX_FAIR_USE_LIMITS_ENABLED:
         yield
         return

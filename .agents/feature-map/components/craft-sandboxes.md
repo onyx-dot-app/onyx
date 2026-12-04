@@ -386,6 +386,16 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `<tag>-<key hash[:12]>` and the hash differs per node, so
   `backend/onyx/microvm/models.py:NodeInfo.template` takes an exact version or that node's newest
   compatible template of the tag.
+- Per-tenant sandbox mode for ops (`.../sandbox/tenant_mode.py`): PostHog
+  multivariate flag `onyx-chat-sandbox-tenant-mode` read through
+  `feature_variant_for_tenant`, cached 60 s per process. Variant `off`:
+  `availability.sandbox_tools_available` and `browser_tools_available` say
+  no for the tenant, and `sandbox_start_admission` raises
+  `SandboxTurnedOffError` before any start, also with the fair-use limits
+  off. Running sandboxes are not stopped and resumed parked runs keep their
+  tools. Variant `container`: `SelectingHarnessSandbox.backend_for` starts
+  new sandboxes on the container backend; without one the tools are off.
+  No variant, no PostHog or a failed read: on.
 - Fair-use limits (`.../sandbox/fair_use.py`, on by default only with
   `MULTI_TENANT`, `SANDBOX_FAIR_USE_LIMITS_ENABLED`; settings in
   `backend/onyx/configs/sandbox_configs.py`): each backend checks a new
