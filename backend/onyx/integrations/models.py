@@ -3,6 +3,7 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
+from mcp.client.auth import OAuthClientProvider
 from pydantic import BaseModel, ConfigDict, InstanceOf, field_validator
 
 from onyx.db.enums import (
@@ -285,3 +286,16 @@ class NeedCounts(BaseModel):
     available_count: int
     needed_count: int
     integration_ids: list[int] = []
+
+
+class MCPContextTarget(BaseModel):
+    """One user's connection to one MCP server."""
+
+    integration_id: int
+    integration_name: str
+    server_url: str
+    transport: MCPTransport
+    credentials: CallCredentials
+    oauth: OAuthClientProvider | None
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)

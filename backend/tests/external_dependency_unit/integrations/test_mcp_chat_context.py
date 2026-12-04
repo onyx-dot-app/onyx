@@ -14,16 +14,25 @@ from fastmcp.server.dependencies import get_http_headers
 from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel import Server
 from mcp.types import (
+    BlobResourceContents,
     Completion,
     CompletionArgument,
     CompletionContext,
+    EmbeddedResource,
+    GetPromptRequestParams,
+    GetPromptResult,
+    ImageContent,
     ListPromptsResult,
     ListResourcesResult,
     PaginatedRequestParams,
     Prompt,
+    PromptMessage,
     PromptReference,
     Resource,
+    ResourceLink,
     ResourceTemplateReference,
+    TextContent,
+    TextResourceContents,
 )
 from sqlalchemy.orm import Session
 
@@ -128,6 +137,9 @@ def _context_server() -> FastMCP:
         context: CompletionContext | None,
     ) -> Completion | list[str] | None:
         if isinstance(ref, ResourceTemplateReference) and argument.name == "color":
+            if argument.value == "*":
+                # A total in place of hasMore: more matches than it sends.
+                return Completion(values=COLORS[:1], total=len(COLORS))
             return [c for c in COLORS if c.startswith(argument.value)]
         if isinstance(ref, PromptReference) and argument.name == "tone":
             # The other arguments narrow the answer.
@@ -162,10 +174,58 @@ def _no_templates_server() -> Server:
     ) -> ListPromptsResult:
         return ListPromptsResult(prompts=[Prompt(name="hello")])
 
+    async def get_prompt(
+        _ctx: ServerRequestContext[Any], _params: GetPromptRequestParams
+    ) -> GetPromptResult:
+        pixel = base64.b64encode(PIXEL_PNG).decode()
+        return GetPromptResult(
+            description="Mixed content",
+            messages=[
+                PromptMessage(
+                    role="user", content=TextContent(type="text", text="Look:")
+                ),
+                PromptMessage(
+                    role="user",
+                    content=ImageContent(
+                        type="image", data=pixel, mime_type="image/png"
+                    ),
+                ),
+                PromptMessage(
+                    role="assistant",
+                    content=EmbeddedResource(
+                        type="resource",
+                        resource=TextResourceContents(
+                            uri="docs://notes.md",
+                            mime_type="text/markdown",
+                            text="# Notes",
+                        ),
+                    ),
+                ),
+                PromptMessage(
+                    role="user",
+                    content=EmbeddedResource(
+                        type="resource",
+                        resource=BlobResourceContents(uri="docs://raw", blob=pixel),
+                    ),
+                ),
+                PromptMessage(
+                    role="user",
+                    content=ResourceLink(
+                        type="resource_link",
+                        uri="docs://linked",
+                        name="linked",
+                        title="Linked Doc",
+                        mime_type="text/plain",
+                    ),
+                ),
+            ],
+        )
+
     return Server(
         "No templates server",
         on_list_resources=list_resources,
         on_list_prompts=list_prompts,
+        on_get_prompt=get_prompt,
     )
 
 
@@ -317,6 +377,11 @@ def test_a_user_lists_reads_and_completes_with_every_page(
         == "search printer page 1"
     )
 
+    # A required variable left empty would read another resource.
+    with pytest.raises(OnyxError) as missing:
+        _read(user, integration, uri_template="colors://{color}/hex", arg_color="")
+    assert missing.value.error_code is OnyxErrorCode.INVALID_INPUT
+
     # A tool can link to a resource that resources/list does not show.
     linked = _read(user, integration, uri="hidden://from-a-tool")
     assert linked.contents[0].text == "hidden from-a-tool"
@@ -332,6 +397,19 @@ def test_a_user_lists_reads_and_completes_with_every_page(
         user,
     )
     assert template_values.values == ["green"]
+    assert not template_values.has_more
+
+    counted = api.complete_mcp_context_argument(
+        integration.id,
+        MCPCompletionRequest(
+            persona_id=DEFAULT_PERSONA_ID,
+            uri_template="colors://{color}/hex",
+            argument_name="color",
+            value="*",
+        ),
+        user,
+    )
+    assert (counted.values, counted.has_more) == (["red"], True)
 
     def tones(context_arguments: dict[str, str]) -> list[str]:
         return api.complete_mcp_context_argument(
@@ -413,6 +491,60 @@ def test_a_server_without_a_template_list_still_lists_the_rest(
     assert [resource.uri for resource in view.resources] == ["docs://only"]
     assert view.resource_templates == []
     assert [prompt.name for prompt in view.prompts] == ["hello"]
+
+
+def test_a_prompt_keeps_each_content_type(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+    no_templates_server_url: str,
+) -> None:
+    user = make_test_user("mcp-context-prompt-content")
+    integration = _integration(db_session, integration_ids, no_templates_server_url)
+    request = MCPPromptRequest(persona_id=DEFAULT_PERSONA_ID, name="hello")
+
+    result = api.get_mcp_context_prompt(integration.id, request, user)
+    assert result.description == "Mixed content"
+    assert [
+        (m.role, m.type, m.file_name, m.mime_type, m.uri) for m in result.messages
+    ] == [
+        ("user", "text", None, None, None),
+        ("user", "file", "hello-2.png", "image/png", None),
+        ("assistant", "file", "notes.md", "text/markdown", "docs://notes.md"),
+        ("user", "file", "raw", None, "docs://raw"),
+        ("user", "resource_link", None, "text/plain", "docs://linked"),
+    ]
+    image, notes, raw, link = result.messages[1:]
+    assert base64.b64decode(image.data or "") == PIXEL_PNG
+    assert (notes.text, notes.data) == ("# Notes", None)
+    assert base64.b64decode(raw.data or "") == PIXEL_PNG
+    assert link.name == "Linked Doc"
+
+    # Names and URIs count toward the size bound, not only the data.
+    with patch("onyx.integrations.mcp_context.MAX_MCP_CONTEXT_BYTES", 200):
+        with pytest.raises(OnyxError) as error:
+            api.get_mcp_context_prompt(integration.id, request, user)
+    assert error.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
+    with patch("onyx.integrations.mcp_context.MAX_MCP_CONTEXT_PARTS", 4):
+        with pytest.raises(OnyxError) as error:
+            api.get_mcp_context_prompt(integration.id, request, user)
+    assert error.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
+
+
+def test_a_listing_above_the_bounds_is_refused(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+    context_server_url: str,
+) -> None:
+    user = make_test_user("mcp-context-big-listing")
+    integration = _integration(db_session, integration_ids, context_server_url)
+
+    for name, bound in (("MAX_MCP_CONTEXT_ITEMS", 3), ("MAX_MCP_CONTEXT_BYTES", 500)):
+        with patch(f"onyx.integrations.mcp_context.{name}", bound):
+            with pytest.raises(OnyxError) as error:
+                api.get_mcp_context(integration.id, DEFAULT_PERSONA_ID, user)
+        assert error.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
 
 
 def test_each_user_reads_with_their_own_key(

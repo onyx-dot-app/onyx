@@ -21,7 +21,6 @@ from mcp.types import (
     TextContent,
     TextResourceContents,
 )
-from pydantic import BaseModel, ConfigDict
 from uritemplate import URITemplate
 from uritemplate.variable import Operator, VariableValueDict
 
@@ -39,7 +38,7 @@ from onyx.integrations.call_credentials import (
     resolve_call_credentials,
 )
 from onyx.integrations.connections import ConnectionProblem
-from onyx.integrations.models import CallCredentials
+from onyx.integrations.models import MCPContextTarget
 from onyx.server.features.integrations.models import (
     MCPCompletionRequest,
     MCPCompletionView,
@@ -73,21 +72,10 @@ logger = setup_logger()
 # whole, and a file upload has a lower limit anyway.
 MAX_MCP_CONTEXT_BYTES = 20 * 1024 * 1024
 MAX_MCP_CONTEXT_PARTS = 20
+# A listing past these bounds is refused: the menu shows each item.
+MAX_MCP_CONTEXT_ITEMS = 1000
 # The protocol caps one completion answer at 100 values.
 MAX_COMPLETION_VALUES = 100
-
-
-class MCPContextTarget(BaseModel):
-    """One user's connection to one MCP server."""
-
-    integration_id: int
-    integration_name: str
-    server_url: str
-    transport: MCPTransport
-    credentials: CallCredentials
-    oauth: OAuthClientProvider | None
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
 def mcp_context_target(
@@ -186,7 +174,16 @@ def list_context(target: MCPContextTarget) -> MCPContextView:
             url, headers, transport, auth
         ),
     )
-    return MCPContextView(
+    items = (
+        len(listing.resources) + len(listing.resource_templates) + len(listing.prompts)
+    )
+    if items > MAX_MCP_CONTEXT_ITEMS:
+        raise OnyxError(
+            OnyxErrorCode.PAYLOAD_TOO_LARGE,
+            f"{target.integration_name} lists more than {MAX_MCP_CONTEXT_ITEMS} "
+            "resources, templates and prompts.",
+        )
+    view = MCPContextView(
         integration_id=target.integration_id,
         integration_name=target.integration_name,
         resources=[
@@ -230,6 +227,9 @@ def list_context(target: MCPContextTarget) -> MCPContextView:
         ],
         completions=listing.completions,
     )
+    # Descriptions and names count too: all of it is the server's content.
+    _check_size(1, len(view.model_dump_json().encode()), "listing")
+    return view
 
 
 _OPTIONAL_OPERATORS = frozenset(
@@ -262,13 +262,13 @@ def _base64_size(data: str) -> int:
     return len(data) * 3 // 4
 
 
-def _check_size(sizes: list[int], what: str) -> None:
-    if len(sizes) > MAX_MCP_CONTEXT_PARTS:
+def _check_size(parts: int, total_bytes: int, what: str) -> None:
+    if parts > MAX_MCP_CONTEXT_PARTS:
         raise OnyxError(
             OnyxErrorCode.PAYLOAD_TOO_LARGE,
             f"The {what} has more than {MAX_MCP_CONTEXT_PARTS} parts.",
         )
-    if sum(sizes) > MAX_MCP_CONTEXT_BYTES:
+    if total_bytes > MAX_MCP_CONTEXT_BYTES:
         raise OnyxError(
             OnyxErrorCode.PAYLOAD_TOO_LARGE,
             f"The {what} is larger than {MAX_MCP_CONTEXT_BYTES // (1024 * 1024)} MB.",
@@ -281,6 +281,17 @@ def read_resource(
     """Read a resource, or a template expanded with the user's values. The
     URI does not have to be listed: a tool result can link to it."""
     if request.uri_template is not None:
+        missing = [
+            variable.name
+            for variable in template_variables(request.uri_template)
+            if variable.required and not request.arguments.get(variable.name)
+        ]
+        if missing:
+            # An empty path variable would name another resource.
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"Give a value for {', '.join(missing)}.",
+            )
         values: VariableValueDict = dict(request.arguments)
         uri = URITemplate(request.uri_template).expand(values)
     elif request.uri is not None:
@@ -294,12 +305,13 @@ def read_resource(
         ),
     )
     _check_size(
-        [
+        len(result.contents),
+        sum(
             len(part.text.encode())
             if isinstance(part, TextResourceContents)
             else _base64_size(part.blob)
             for part in result.contents
-        ],
+        ),
         "resource",
     )
     return MCPResourceReadView(
@@ -391,11 +403,11 @@ def get_prompt(
         else:
             continue
         messages.append(view)
+    # The JSON of each message counts its names and URIs, not only its data.
     _check_size(
-        [
-            len((view.text or "").encode()) + _base64_size(view.data or "")
-            for view in messages
-        ],
+        len(messages),
+        len((result.description or "").encode())
+        + sum(len(view.model_dump_json().encode()) for view in messages),
         "prompt",
     )
     return MCPPromptResultView(
@@ -426,8 +438,11 @@ def complete_argument(
             auth,
         ),
     )
+    shown = completion.values[:MAX_COMPLETION_VALUES]
     return MCPCompletionView(
-        values=completion.values[:MAX_COMPLETION_VALUES],
+        values=shown,
+        # A server can give the total of its matches instead of hasMore.
         has_more=bool(completion.has_more)
-        or len(completion.values) > MAX_COMPLETION_VALUES,
+        or len(completion.values) > len(shown)
+        or (completion.total is not None and completion.total > len(shown)),
     )
