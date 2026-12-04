@@ -332,13 +332,8 @@
         "description": "连接提供商或管理其决策模型。",
         "connect": "连接"
       },
-      "loadFailed": "无法加载决策模型。",
       "zoom": {
-        "title": "连接 Zoom AI Services",
-        "description": "Zoom Scribe 和 Zoom AI Decisions 共用一个连接。更改会同时应用于两者。",
-        "connection": "Zoom 连接",
-        "selectConnection": "选择 Zoom 连接",
-        "removeDescription": "这将从语音和决策模型中删除共享的 Zoom 连接。"
+        "description": "Zoom Scribe 和 Zoom AI Decisions 共用一个连接。更改会同时应用于两者。"
       }
     },
     "addConnector": {
@@ -6669,6 +6664,12 @@
           },
           "imageProcessing": {
             "lost": "没有选择其他视觉模型。图像描述将关闭。"
+          },
+          "stt": {
+            "lost": "未选择其他语音转文字模型。听写将关闭。"
+          },
+          "tts": {
+            "lost": "未选择其他文字转语音模型。朗读将关闭。"
           }
         }
       },
@@ -9139,86 +9140,12 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "**{label}** 模型将不再用于语音转文字或文字转语音，也不再是您的默认模型。会话历史将会保留。"
-        },
-        "connectAnother": {
-          "description": "连接其他提供方以继续使用语音功能。"
-        },
-        "disconnectError": {
-          "message": "断开提供方连接失败。"
-        },
-        "disconnectSuccess": {
-          "message": "{label} 已断开连接"
-        },
-        "header": {
-          "description": "这将删除为此提供方存储的凭据。",
-          "title": "断开 {label} 连接"
-        },
-        "submitButton": {
-          "label": "断开连接"
-        }
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Microsoft Foundry Tools 中的语音转文字。"
-        },
-        "azureSpeechTts": {
-          "subtitle": "Microsoft Foundry Tools 中的文字转语音。"
-        },
-        "elevenlabsStt": {
-          "subtitle": "ElevenLabs 语音转文字 API。"
-        },
-        "elevenlabsTts": {
-          "subtitle": "ElevenLabs 文字转语音 API。"
-        },
-        "zoomScribe": {
-          "subtitle": "Zoom Scribe 实时语音转文字 API。"
-        },
-        "tts1": {
-          "subtitle": "OpenAI 针对速度优化的文字转语音模型。"
-        },
-        "tts1Hd": {
-          "subtitle": "OpenAI 针对质量优化的文字转语音模型。"
-        },
-        "whisper": {
-          "subtitle": "OpenAI 的通用语音识别模型。"
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "粘贴来自 {provider} 的 [API 密钥]({url})，以访问您的模型。",
-          "label": "API 密钥",
-          "placeholder": "API 密钥",
-          "required": "API 密钥为必填项"
-        },
         "apiSecret": {
           "description": "粘贴来自 {provider} 的 [API 密钥机密]({url}) 以访问 Zoom AI Services。",
           "label": "API 机密",
           "placeholder": "API 机密",
           "required": "API 机密为必填项"
-        },
-        "cancelButton": {
-          "label": "取消"
-        },
-        "connectButton": {
-          "label": "连接"
-        },
-        "connectionTestFailed": {
-          "message": "连接测试失败"
-        },
-        "createHeader": {
-          "title": "设置 {provider}"
-        },
-        "editHeader": {
-          "title": "配置 {provider}"
-        },
-        "header": {
-          "description": "连接到 {provider} 并设置您的语音模型。"
-        },
-        "saveError": {
-          "message": "保存提供方失败"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure 最多支持 {cap} 种语音语言",
@@ -9238,29 +9165,16 @@
           "label": "目标 URI",
           "required": "目标 URI 为必填项"
         },
-        "updateButton": {
-          "label": "更新"
-        },
         "voice": {
           "description": "此音色将用于语音回复。请在 [{docsLabel}]({docsUrl}) 查看支持的语言和音色的完整列表。",
           "label": "音色",
           "loadingPlaceholder": "正在加载音色...",
           "placeholder": "选择音色或输入音色 ID"
-        },
-        "name": {
-          "taken": "已存在同名的语音提供商。"
-        },
-        "submitButton": {
-          "noModelsTooltip": "请至少选择一个模型。"
         }
-      },
-      "unexpectedError": {
-        "message": "发生意外错误。"
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
       },
-      "adminOnlyTooltip": "只有管理员可以管理语音设置。",
       "defaultModels": {
         "error": "无法更改默认语音模型。",
         "stt": {
@@ -9277,9 +9191,6 @@
           },
           "title": "文本转语音模型"
         }
-      },
-      "providerCard": {
-        "ariaLabel": "{provider} 语音提供商"
       }
     },
     "webSearch": {
@@ -14319,16 +14230,16 @@
       "labels": {
         "default": "默认",
         "defaultChat": "默认聊天",
-        "defaultImage": "默认图像",
-        "defaultStt": "默认 STT",
-        "defaultTts": "默认 TTS"
+        "defaultImage": "默认图像"
       },
       "defaultRoles": {
         "chat": "默认聊天",
         "imageGeneration": "默认图像",
         "imageProcessing": "默认图像处理",
         "chatNaming": "默认聊天命名",
-        "searchSelection": "默认搜索选择"
+        "searchSelection": "默认搜索选择",
+        "stt": "默认 STT",
+        "tts": "默认 TTS"
       },
       "capabilities": {
         "chat": "聊天",

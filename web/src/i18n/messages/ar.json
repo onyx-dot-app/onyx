@@ -332,13 +332,8 @@
         "description": "اربط موفرًا أو أدر نماذج القرار الخاصة به.",
         "connect": "ربط"
       },
-      "loadFailed": "تعذر تحميل نماذج القرار.",
       "zoom": {
-        "title": "ربط خدمات Zoom AI",
-        "description": "استخدم اتصالاً واحداً لـ Zoom Scribe وZoom AI Decisions. تسري التغييرات على كليهما.",
-        "connection": "اتصال Zoom",
-        "selectConnection": "اختر اتصال Zoom",
-        "removeDescription": "يؤدي هذا إلى إزالة اتصال Zoom المشترك من الصوت ونماذج القرار."
+        "description": "استخدم اتصالاً واحداً لـ Zoom Scribe وZoom AI Decisions. تسري التغييرات على كليهما."
       }
     },
     "addConnector": {
@@ -6669,6 +6664,12 @@
           },
           "imageProcessing": {
             "lost": "لم يتم تحديد نموذج رؤية آخر. يتوقف وصف الصور."
+          },
+          "stt": {
+            "lost": "لم يتم تحديد نموذج آخر لتحويل الكلام إلى نص. سيتم إيقاف الإملاء."
+          },
+          "tts": {
+            "lost": "لم يتم تحديد نموذج آخر لتحويل النص إلى كلام. سيتم إيقاف القراءة بصوت عالٍ."
           }
         }
       },
@@ -9139,86 +9140,12 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "لن تُستخدم نماذج **{label}** بعد الآن لتحويل الكلام إلى نص أو النص إلى كلام، ولن يكون افتراضيك بعد الآن. سيُحتفظ بسجل الجلسات."
-        },
-        "connectAnother": {
-          "description": "اربط موفرًا آخر لمواصلة استخدام ميزات الصوت."
-        },
-        "disconnectError": {
-          "message": "فشل قطع الاتصال بالموفر."
-        },
-        "disconnectSuccess": {
-          "message": "تم قطع الاتصال بـ {label}"
-        },
-        "header": {
-          "description": "سيزيل هذا بيانات الاعتماد المخزنة لهذا الموفر.",
-          "title": "قطع الاتصال بـ {label}"
-        },
-        "submitButton": {
-          "label": "قطع الاتصال"
-        }
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "تحويل الكلام إلى نص في Microsoft Foundry Tools."
-        },
-        "azureSpeechTts": {
-          "subtitle": "تحويل النص إلى كلام في Microsoft Foundry Tools."
-        },
-        "elevenlabsStt": {
-          "subtitle": "واجهة ElevenLabs لتحويل الكلام إلى نص."
-        },
-        "elevenlabsTts": {
-          "subtitle": "واجهة ElevenLabs لتحويل النص إلى كلام."
-        },
-        "zoomScribe": {
-          "subtitle": "واجهة Zoom Scribe لتحويل الكلام إلى نص في الوقت الحقيقي."
-        },
-        "tts1": {
-          "subtitle": "نموذج OpenAI لتحويل النص إلى كلام محسّن للسرعة."
-        },
-        "tts1Hd": {
-          "subtitle": "نموذج OpenAI لتحويل النص إلى كلام محسّن للجودة."
-        },
-        "whisper": {
-          "subtitle": "نموذج OpenAI للتعرف على الكلام للأغراض العامة."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "الصق [مفتاح API]({url}) من {provider} للوصول إلى نماذجك.",
-          "label": "مفتاح API",
-          "placeholder": "مفتاح API",
-          "required": "مفتاح API مطلوب"
-        },
         "apiSecret": {
           "description": "الصق [سر API]({url}) من {provider} للوصول إلى خدمات Zoom AI.",
           "label": "سر API",
           "placeholder": "سر API",
           "required": "سر API مطلوب"
-        },
-        "cancelButton": {
-          "label": "إلغاء"
-        },
-        "connectButton": {
-          "label": "ربط"
-        },
-        "connectionTestFailed": {
-          "message": "فشل اختبار الاتصال"
-        },
-        "createHeader": {
-          "title": "إعداد {provider}"
-        },
-        "editHeader": {
-          "title": "تهيئة {provider}"
-        },
-        "header": {
-          "description": "اتصل بـ {provider} وأعدّ نماذج الصوت الخاصة بك."
-        },
-        "saveError": {
-          "message": "فشل حفظ الموفر"
         },
         "sttLanguages": {
           "azureCapExceeded": "يدعم Azure ما لا يزيد على {cap} لغات منطوقة",
@@ -9238,29 +9165,16 @@
           "label": "عنوان URI الهدف",
           "required": "عنوان URI الهدف مطلوب"
         },
-        "updateButton": {
-          "label": "تحديث"
-        },
         "voice": {
           "description": "سيُستخدم هذا الصوت للردود المنطوقة. راجع القائمة الكاملة للغات والأصوات المدعومة في [{docsLabel}]({docsUrl}).",
           "label": "الصوت",
           "loadingPlaceholder": "جارٍ تحميل الأصوات...",
           "placeholder": "اختر صوتًا أو أدخل معرّف صوت"
-        },
-        "name": {
-          "taken": "يوجد بالفعل مزود صوت بهذا الاسم."
-        },
-        "submitButton": {
-          "noModelsTooltip": "اختر نموذجًا واحدًا على الأقل."
         }
-      },
-      "unexpectedError": {
-        "message": "حدث خطأ غير متوقع."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
       },
-      "adminOnlyTooltip": "يمكن للمسؤولين فقط إدارة إعدادات الصوت.",
       "defaultModels": {
         "error": "تعذّر تغيير نموذج الصوت الافتراضي.",
         "stt": {
@@ -9277,9 +9191,6 @@
           },
           "title": "نموذج تحويل النص إلى كلام"
         }
-      },
-      "providerCard": {
-        "ariaLabel": "مزود الصوت {provider}"
       }
     },
     "webSearch": {
@@ -14319,16 +14230,16 @@
       "labels": {
         "default": "افتراضي",
         "defaultChat": "الدردشة الافتراضية",
-        "defaultImage": "الصورة الافتراضية",
-        "defaultStt": "تحويل الكلام إلى نص الافتراضي",
-        "defaultTts": "تحويل النص إلى كلام الافتراضي"
+        "defaultImage": "الصورة الافتراضية"
       },
       "defaultRoles": {
         "chat": "الدردشة الافتراضية",
         "imageGeneration": "الصورة الافتراضية",
         "imageProcessing": "معالجة الصور الافتراضية",
         "chatNaming": "تسمية الدردشة الافتراضية",
-        "searchSelection": "اختيار البحث الافتراضي"
+        "searchSelection": "اختيار البحث الافتراضي",
+        "stt": "تحويل الكلام إلى نص الافتراضي",
+        "tts": "تحويل النص إلى كلام الافتراضي"
       },
       "capabilities": {
         "chat": "الدردشة",

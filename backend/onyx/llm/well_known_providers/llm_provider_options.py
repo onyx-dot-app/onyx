@@ -18,6 +18,8 @@ from onyx.llm.model_catalog import (
     iter_models,
     model_supports_chat,
     model_supports_decisions,
+    voice_catalog_model,
+    voice_models_for_provider,
 )
 from onyx.llm.utils import model_supports_image_input
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
@@ -253,6 +255,19 @@ def model_configurations_for_provider(
             display_name=display_name_by_name.get(model_name),
         )
         for model_name in model_names
+        if voice_catalog_model(provider_name, model_name) is None
+    ] + [
+        ModelConfigurationView(
+            name=voice_model.name,
+            is_visible=voice_model.recommended,
+            max_input_tokens=None,
+            supports_image_input=False,
+            supports_chat=False,
+            supports_stt=voice_model.direction == "stt",
+            supports_tts=voice_model.direction == "tts",
+            display_name=voice_model.display_name,
+        )
+        for voice_model in voice_models_for_provider(provider_name)
     ]
 
 

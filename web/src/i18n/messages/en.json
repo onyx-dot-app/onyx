@@ -332,13 +332,8 @@
         "description": "Connect a provider or manage its decision models.",
         "connect": "Connect"
       },
-      "loadFailed": "Could not load decision models.",
       "zoom": {
-        "title": "Connect Zoom AI Services",
-        "description": "Use one connection for Zoom Scribe and Zoom AI Decisions. Changes apply to both.",
-        "connection": "Zoom connection",
-        "selectConnection": "Select a Zoom connection",
-        "removeDescription": "This removes the shared Zoom connection from Voice and Decision Models."
+        "description": "Use one connection for Zoom Scribe and Zoom AI Decisions. Changes apply to both."
       }
     },
     "addConnector": {
@@ -6669,6 +6664,12 @@
           },
           "imageProcessing": {
             "lost": "No other vision model is selected. Image captioning turns off."
+          },
+          "stt": {
+            "lost": "No other speech-to-text model is selected. Dictation turns off."
+          },
+          "tts": {
+            "lost": "No other text-to-speech model is selected. Read aloud turns off."
           }
         }
       },
@@ -9139,86 +9140,12 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "**{label}** models will no longer be used for speech-to-text or text-to-speech, and it will no longer be your default. Session history will be preserved."
-        },
-        "connectAnother": {
-          "description": "Connect another provider to continue using voice features."
-        },
-        "disconnectError": {
-          "message": "Failed to disconnect provider."
-        },
-        "disconnectSuccess": {
-          "message": "{label} disconnected"
-        },
-        "header": {
-          "description": "This will remove the stored credentials for this provider.",
-          "title": "Disconnect {label}"
-        },
-        "submitButton": {
-          "label": "Disconnect"
-        }
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Speech to text in Microsoft Foundry Tools."
-        },
-        "azureSpeechTts": {
-          "subtitle": "Text to speech in Microsoft Foundry Tools."
-        },
-        "elevenlabsStt": {
-          "subtitle": "ElevenLabs Speech to Text API."
-        },
-        "elevenlabsTts": {
-          "subtitle": "ElevenLabs Text to Speech API."
-        },
-        "zoomScribe": {
-          "subtitle": "Zoom Scribe real-time speech-to-text API."
-        },
-        "tts1": {
-          "subtitle": "OpenAI's text-to-speech model optimized for speed."
-        },
-        "tts1Hd": {
-          "subtitle": "OpenAI's text-to-speech model optimized for quality."
-        },
-        "whisper": {
-          "subtitle": "OpenAI's general purpose speech recognition model."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "Paste your [API key]({url}) from {provider} to access your models.",
-          "label": "API Key",
-          "placeholder": "API key",
-          "required": "API key is required"
-        },
         "apiSecret": {
           "description": "Paste your [API secret]({url}) from {provider} to access Zoom AI Services.",
           "label": "API Secret",
           "placeholder": "API secret",
           "required": "API secret is required"
-        },
-        "cancelButton": {
-          "label": "Cancel"
-        },
-        "connectButton": {
-          "label": "Connect"
-        },
-        "connectionTestFailed": {
-          "message": "Connection test failed"
-        },
-        "createHeader": {
-          "title": "Set up {provider}"
-        },
-        "editHeader": {
-          "title": "Configure {provider}"
-        },
-        "header": {
-          "description": "Connect to {provider} and set up your voice models."
-        },
-        "saveError": {
-          "message": "Failed to save provider"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure supports at most {cap} spoken languages",
@@ -9238,29 +9165,16 @@
           "label": "Target URI",
           "required": "Target URI is required"
         },
-        "updateButton": {
-          "label": "Update"
-        },
         "voice": {
           "description": "This voice will be used for spoken responses. See full list of supported languages and voices at [{docsLabel}]({docsUrl}).",
           "label": "Voice",
           "loadingPlaceholder": "Loading voices...",
           "placeholder": "Select a voice or enter voice ID"
-        },
-        "name": {
-          "taken": "A voice provider with this name already exists."
-        },
-        "submitButton": {
-          "noModelsTooltip": "Select at least one model."
         }
-      },
-      "unexpectedError": {
-        "message": "Unexpected error occurred."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
       },
-      "adminOnlyTooltip": "Only admins can manage voice settings.",
       "defaultModels": {
         "error": "Could not change the default voice model.",
         "stt": {
@@ -9277,9 +9191,6 @@
           },
           "title": "Text to Speech Model"
         }
-      },
-      "providerCard": {
-        "ariaLabel": "{provider} voice provider"
       }
     },
     "webSearch": {
@@ -14319,16 +14230,16 @@
       "labels": {
         "default": "Default",
         "defaultChat": "Default Chat",
-        "defaultImage": "Default Image",
-        "defaultStt": "Default STT",
-        "defaultTts": "Default TTS"
+        "defaultImage": "Default Image"
       },
       "defaultRoles": {
         "chat": "Default Chat",
         "imageGeneration": "Default Image",
         "imageProcessing": "Default Image Processing",
         "chatNaming": "Default Chat Naming",
-        "searchSelection": "Default Search Selection"
+        "searchSelection": "Default Search Selection",
+        "stt": "Default STT",
+        "tts": "Default TTS"
       },
       "capabilities": {
         "chat": "Chat",
