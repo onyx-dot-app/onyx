@@ -9238,10 +9238,6 @@
           "loadingPlaceholder": "Chargement des voix...",
           "placeholder": "Sélectionnez une voix ou saisissez un ID de voix"
         },
-        "models": {
-          "label": "Modèles",
-          "description": "Choisissez le modèle que ce fournisseur utilise dans chaque sens."
-        },
         "name": {
           "taken": "Un fournisseur vocal portant ce nom existe déjà."
         },

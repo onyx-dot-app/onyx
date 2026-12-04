@@ -9238,10 +9238,6 @@
           "loadingPlaceholder": "Stimmen werden geladen...",
           "placeholder": "Wählen Sie eine Stimme oder geben Sie eine Stimmen-ID ein"
         },
-        "models": {
-          "label": "Modelle",
-          "description": "Wählen Sie das Modell, das dieser Anbieter für jede Richtung verwendet."
-        },
         "name": {
           "taken": "Ein Sprachanbieter mit diesem Namen existiert bereits."
         },
