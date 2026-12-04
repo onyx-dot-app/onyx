@@ -12950,7 +12950,10 @@
           "noSecrets": "Não insira senhas, chaves de API ou outros segredos neste formulário."
         },
         "link": {
-          "destination": "O link abre esta página:"
+          "destination": "O link abre esta página:",
+          "blocked": "Seu navegador bloqueou o link. Permita pop-ups deste site e tente novamente.",
+          "openFirst": "Abra cada link antes de enviar.",
+          "opened": "Aberto"
         },
         "actions": {
           "cancel": "Cancelar",
@@ -12966,7 +12969,11 @@
           "maxLength": "Insira no máximo {limit} caracteres.",
           "choose": "Escolha uma opção",
           "datePlaceholder": "AAAA-MM-DD",
-          "dateTimePlaceholder": "AAAA-MM-DDTHH:MM:SSZ"
+          "dateTimePlaceholder": "AAAA-MM-DDTHH:MM:SSZ",
+          "number": "Insira um número.",
+          "integer": "Insira um número inteiro.",
+          "minItems": "Escolha pelo menos {limit}.",
+          "maxItems": "Escolha no máximo {limit}."
         },
         "record": {
           "sent": "Formulário enviado para {server}",

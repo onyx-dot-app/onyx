@@ -12950,7 +12950,10 @@
           "noSecrets": "このフォームにパスワード、API キー、その他の秘密情報を入力しないでください。"
         },
         "link": {
-          "destination": "リンク先のページ:"
+          "destination": "リンク先のページ:",
+          "blocked": "ブラウザがリンクをブロックしました。このサイトのポップアップを許可して、もう一度お試しください。",
+          "openFirst": "送信する前に各リンクを開いてください。",
+          "opened": "開きました"
         },
         "actions": {
           "cancel": "キャンセル",
@@ -12966,7 +12969,11 @@
           "maxLength": "{limit} 文字以内で入力してください。",
           "choose": "オプションを選択",
           "datePlaceholder": "YYYY-MM-DD",
-          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
+          "number": "数値を入力してください。",
+          "integer": "整数を入力してください。",
+          "minItems": "{limit} 個以上選択してください。",
+          "maxItems": "{limit} 個以下で選択してください。"
         },
         "record": {
           "sent": "{server} にフォームを送信しました",

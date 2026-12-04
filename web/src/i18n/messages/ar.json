@@ -12950,7 +12950,10 @@
           "noSecrets": "لا تُدخل كلمات المرور أو مفاتيح API أو أي أسرار أخرى في هذا النموذج."
         },
         "link": {
-          "destination": "يفتح الرابط هذه الصفحة:"
+          "destination": "يفتح الرابط هذه الصفحة:",
+          "blocked": "حظر متصفحك الرابط. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى.",
+          "openFirst": "افتح كل رابط قبل الإرسال.",
+          "opened": "تم الفتح"
         },
         "actions": {
           "cancel": "إلغاء",
@@ -12966,7 +12969,11 @@
           "maxLength": "أدخل {limit} أحرف على الأكثر.",
           "choose": "اختر خيارًا",
           "datePlaceholder": "YYYY-MM-DD",
-          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
+          "number": "أدخل رقمًا.",
+          "integer": "أدخل عددًا صحيحًا.",
+          "minItems": "اختر {limit} على الأقل.",
+          "maxItems": "اختر {limit} على الأكثر."
         },
         "record": {
           "sent": "تم إرسال النموذج إلى {server}",

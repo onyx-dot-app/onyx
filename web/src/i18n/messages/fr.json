@@ -12950,7 +12950,10 @@
           "noSecrets": "N’entrez pas de mots de passe, de clés d’API ni d’autres secrets dans ce formulaire."
         },
         "link": {
-          "destination": "Le lien ouvre cette page :"
+          "destination": "Le lien ouvre cette page :",
+          "blocked": "Votre navigateur a bloqué le lien. Autorisez les fenêtres pop-up pour ce site, puis réessayez.",
+          "openFirst": "Ouvrez chaque lien avant d’envoyer.",
+          "opened": "Ouvert"
         },
         "actions": {
           "cancel": "Annuler",
@@ -12966,7 +12969,11 @@
           "maxLength": "Entrez au plus {limit} caractères.",
           "choose": "Choisissez une option",
           "datePlaceholder": "AAAA-MM-JJ",
-          "dateTimePlaceholder": "AAAA-MM-JJTHH:MM:SSZ"
+          "dateTimePlaceholder": "AAAA-MM-JJTHH:MM:SSZ",
+          "number": "Entrez un nombre.",
+          "integer": "Entrez un nombre entier.",
+          "minItems": "Choisissez au moins {limit}.",
+          "maxItems": "Choisissez au plus {limit}."
         },
         "record": {
           "sent": "Formulaire envoyé à {server}",

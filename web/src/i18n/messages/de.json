@@ -12950,7 +12950,10 @@
           "noSecrets": "Geben Sie in diesem Formular keine Passwörter, API-Schlüssel oder anderen Geheimnisse ein."
         },
         "link": {
-          "destination": "Der Link öffnet diese Seite:"
+          "destination": "Der Link öffnet diese Seite:",
+          "blocked": "Ihr Browser hat den Link blockiert. Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut.",
+          "openFirst": "Öffnen Sie jeden Link, bevor Sie senden.",
+          "opened": "Geöffnet"
         },
         "actions": {
           "cancel": "Abbrechen",
@@ -12966,7 +12969,11 @@
           "maxLength": "Geben Sie höchstens {limit} Zeichen ein.",
           "choose": "Option auswählen",
           "datePlaceholder": "JJJJ-MM-TT",
-          "dateTimePlaceholder": "JJJJ-MM-TTTHH:MM:SSZ"
+          "dateTimePlaceholder": "JJJJ-MM-TTTHH:MM:SSZ",
+          "number": "Geben Sie eine Zahl ein.",
+          "integer": "Geben Sie eine ganze Zahl ein.",
+          "minItems": "Wählen Sie mindestens {limit}.",
+          "maxItems": "Wählen Sie höchstens {limit}."
         },
         "record": {
           "sent": "Formular an {server} gesendet",

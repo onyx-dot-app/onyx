@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   InputCheckbox,
-  InputNumber,
   InputSingleSelect,
   InputSwitch,
   InputTypeIn,
@@ -31,6 +30,7 @@ import {
   ELICITATION_DECLINE_LABEL,
   fieldChoices,
   fieldProblem,
+  formContent,
   initialFormValues,
   linkHost,
   orderedFields,
@@ -47,11 +47,12 @@ interface ToolElicitationCardProps {
 
 /**
  * An MCP server asks the user for input during a tool call: a form to fill
- * in, or a link to open. The card names the server. Submit (or Open for a
- * link) accepts, Decline says no, and Cancel dismisses the request; each
- * action answers every request of the card. A link opens only after the
- * user clicks Open, which shows its host. The response continues with the
- * server's result.
+ * in, or a link to open. The card names the server. Each link has its own
+ * Open button, which shows its host; a link counts as accepted only once it
+ * opened. Submit accepts the forms once every link opened; a request of links
+ * alone is accepted when its last link opens. Decline says no, and Cancel
+ * dismisses the request; each action answers every request of the card. The
+ * response continues with the server's result.
  */
 export default function ToolElicitationCard({
   question,
@@ -77,6 +78,8 @@ export default function ToolElicitationCard({
   );
   // Field problems show once the user tried to submit.
   const [tried, setTried] = useState(false);
+  // The links that opened, by question ID.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
@@ -99,6 +102,7 @@ export default function ToolElicitationCard({
     });
   }
   const valid = questions.every((item) => problems(item).length === 0);
+  const allOpened = links.every((item) => opened.has(item.id));
 
   async function answer(label: string) {
     if (sending.current) return;
@@ -114,7 +118,10 @@ export default function ToolElicitationCard({
           user_note: null,
           content:
             accepted && item.elicitation?.request.mode === "form"
-              ? withoutEmpty(values.get(item.id) ?? {})
+              ? formContent(
+                  orderedFields(item.elicitation.request),
+                  values.get(item.id) ?? {}
+                )
               : null,
         }))
       );
@@ -127,25 +134,31 @@ export default function ToolElicitationCard({
     }
   }
 
-  /** Accepts every request: opens each link, then sends the answers. */
-  function accept() {
-    if (!isLinkRequest && !valid) {
-      setTried(true);
+  /** Opens one link in the click, so no popup blocker stops it. A blocked
+   * popup does not count as opened. */
+  function openLink(item: ToolQuestion) {
+    const url = item.elicitation?.request.url;
+    if (!url || !linkHost(url)) return;
+    const opener = window.open("about:blank", "_blank");
+    if (!opener) {
+      setError(t("link.blocked"));
       return;
     }
-    // Open inside the click, before any await, so no popup blocker stops it.
-    for (const item of links) {
-      const url = item.elicitation?.request.url;
-      if (url && linkHost(url))
-        window.open(url, "_blank", "noopener,noreferrer");
-    }
-    void answer(ELICITATION_ACCEPT_LABEL);
+    opener.opener = null;
+    opener.location.href = url;
+    setError(null);
+    const next = new Set(opened).add(item.id);
+    setOpened(next);
+    if (isLinkRequest && links.every((link) => next.has(link.id)))
+      void answer(ELICITATION_ACCEPT_LABEL);
   }
 
-  const hosts = links.flatMap((item) => {
-    const host = linkHost(item.elicitation?.request.url);
-    return host ? [host] : [];
-  });
+  /** Accepts the forms, once every link opened. */
+  function submit() {
+    setTried(true);
+    if (!valid || !allOpened) return;
+    void answer(ELICITATION_ACCEPT_LABEL);
+  }
 
   return (
     <div
@@ -177,6 +190,8 @@ export default function ToolElicitationCard({
                 values={values.get(item.id) ?? {}}
                 problems={tried ? problems(item) : []}
                 disabled={submitting}
+                opened={opened.has(item.id)}
+                onOpen={() => openLink(item)}
                 onChange={(form) =>
                   setValues((current) => new Map(current).set(item.id, form))
                 }
@@ -185,6 +200,11 @@ export default function ToolElicitationCard({
             {!isLinkRequest && (
               <Text as="p" font="secondary-body" color="text-03">
                 {t("form.noSecrets")}
+              </Text>
+            )}
+            {!isLinkRequest && tried && !allOpened && (
+              <Text as="p" font="secondary-body" color="status-error-05">
+                {t("link.openFirst")}
               </Text>
             )}
             {error && (
@@ -220,21 +240,12 @@ export default function ToolElicitationCard({
               >
                 {t("actions.decline")}
               </Button>
-              {isLinkRequest ? (
-                <Button
-                  prominence="primary"
-                  size="sm"
-                  disabled={submitting || hosts.length !== links.length}
-                  onClick={accept}
-                >
-                  {t("actions.open", { host: hosts.join(", ") })}
-                </Button>
-              ) : (
+              {!isLinkRequest && (
                 <Button
                   prominence="primary"
                   size="sm"
                   disabled={submitting}
-                  onClick={accept}
+                  onClick={submit}
                 >
                   {t("actions.submit")}
                 </Button>
@@ -244,18 +255,6 @@ export default function ToolElicitationCard({
         </div>
       </CometEdge>
     </div>
-  );
-}
-
-/** The values to send: an empty optional field is left out. */
-function withoutEmpty(form: FormValues): FormValues {
-  return Object.fromEntries(
-    Object.entries(form).filter(
-      ([, value]) =>
-        value !== null &&
-        value !== "" &&
-        !(Array.isArray(value) && value.length === 0)
-    )
   );
 }
 
@@ -269,6 +268,8 @@ interface ElicitationRequestProps {
   values: FormValues;
   problems: FieldProblem[];
   disabled: boolean;
+  opened: boolean;
+  onOpen: () => void;
   onChange: (values: FormValues) => void;
 }
 
@@ -278,6 +279,8 @@ function ElicitationRequest({
   values,
   problems,
   disabled,
+  opened,
+  onOpen,
   onChange,
 }: ElicitationRequestProps) {
   const t = useTranslations("chat.messages.toolElicitation");
@@ -308,6 +311,23 @@ function ElicitationRequest({
           >
             {request.url ?? ""}
           </Text>
+          <Section
+            flexDirection="row"
+            justifyContent="end"
+            width="full"
+            height="auto"
+          >
+            <Button
+              prominence={opened ? "secondary" : "primary"}
+              size="sm"
+              disabled={disabled || opened || !linkHost(request.url)}
+              onClick={onOpen}
+            >
+              {opened
+                ? t("link.opened")
+                : t("actions.open", { host: linkHost(request.url) ?? "" })}
+            </Button>
+          </Section>
         </Section>
       ) : (
         orderedFields(request).map(([name, field]) => {
@@ -322,9 +342,9 @@ function ElicitationRequest({
               disabled={disabled}
               error={
                 problem
-                  ? problem.key === "required"
-                    ? t("field.required")
-                    : t(`field.${problem.key}`, { limit: problem.limit })
+                  ? "limit" in problem
+                    ? t(`field.${problem.key}`, { limit: problem.limit })
+                    : t(`field.${problem.key}`)
                   : undefined
               }
               onChange={(value) => onChange({ ...values, [name]: value })}
@@ -430,14 +450,13 @@ function ElicitationFieldInput({
           options={choices}
         />
       ) : field.type === "number" || field.type === "integer" ? (
-        <InputNumber
+        // The text as typed: the card never changes the user's number; a
+        // number that the schema refuses shows an error instead.
+        <InputTypeIn
           id={inputId}
-          value={typeof value === "number" ? value : null}
-          onChange={(number) => onChange(number)}
-          min={field.minimum}
-          max={field.maximum}
-          decimalPlaces={field.type === "integer" ? 0 : 6}
-          plain
+          inputMode={field.type === "integer" ? "numeric" : "decimal"}
+          value={typeof value === "string" ? value : ""}
+          onChange={(event) => onChange(event.target.value)}
         />
       ) : (
         <InputTypeIn

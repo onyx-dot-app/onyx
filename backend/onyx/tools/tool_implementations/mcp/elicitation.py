@@ -13,14 +13,18 @@ request; its options are the three actions.
 from typing import Literal
 from urllib.parse import urlsplit
 
-from jsonschema import Draft202012Validator, FormatChecker
-from jsonschema.exceptions import SchemaError
+from jsonschema import FormatChecker
 from mcp.types import ElicitResult
 from pydantic import JsonValue, ValidationError
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.mcp.models import MCPElicitation, MCPInputRequired
+from onyx.tools.tool_implementations.mcp.results import (
+    SchemaUnchecked,
+    checked_validator,
+    schema_errors,
+)
 from onyx.tools.tool_implementations.question.models import (
     ElicitationTarget,
     ToolQuestion,
@@ -65,12 +69,28 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
                 raise ElicitationUnsupported(
                     f"The form field {name!r} is not a list of choices"
                 )
+    if _refers_outside(schema):
+        raise ElicitationUnsupported("The form schema refers to another document")
     try:
-        Draft202012Validator.check_schema(schema)
-    except SchemaError as error:
+        checked_validator(schema)
+    except SchemaUnchecked as error:
         raise ElicitationUnsupported(
-            f"The form schema is not valid: {error.message}"
+            f"Onyx cannot check the form schema: {error}"
         ) from error
+
+
+def _refers_outside(schema: JsonValue) -> bool:
+    """Whether a ``$ref`` points outside the schema. Onyx never fetches one,
+    so such a form could not be checked."""
+    if isinstance(schema, dict):
+        return any(
+            (key in ("$ref", "$dynamicRef") and not str(value).startswith("#"))
+            or _refers_outside(value)
+            for key, value in schema.items()
+        )
+    if isinstance(schema, list):
+        return any(_refers_outside(item) for item in schema)
+    return False
 
 
 def _check_url(url: str | None) -> None:
@@ -133,10 +153,20 @@ def _form_content(
     """The form values, checked against the server's schema."""
     if content is None:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Fill in the form to accept")
-    validator = Draft202012Validator(
-        request.requested_schema or {}, format_checker=FormatChecker()
-    )
-    errors = sorted(validator.iter_errors(content), key=lambda error: error.path)
+    try:
+        errors = sorted(
+            schema_errors(
+                checked_validator(
+                    request.requested_schema or {}, format_checker=FormatChecker()
+                ),
+                content,
+            ),
+            key=lambda error: list(error.path),
+        )
+    except SchemaUnchecked as problem:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, f"Onyx cannot check this form: {problem}"
+        ) from problem
     if errors:
         error = errors[0]
         field = ".".join(str(part) for part in error.path)

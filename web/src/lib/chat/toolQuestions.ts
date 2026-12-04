@@ -123,7 +123,8 @@ export function orderedFields(
 }
 
 /** The values a form starts with: each field's default, when the server
- * gives one of the field's type. */
+ * gives one of the field's type. A number field holds the text that the user
+ * types; `formContent` reads it as a number. Any other field stays unset. */
 export function initialFormValues(
   schema: ElicitationSchema
 ): ElicitationFormValues {
@@ -132,19 +133,59 @@ export function initialFormValues(
     const value = field.default;
     if (
       (field.type === "string" && typeof value === "string") ||
-      ((field.type === "number" || field.type === "integer") &&
-        typeof value === "number") ||
       (field.type === "boolean" && typeof value === "boolean") ||
       (field.type === "array" &&
         Array.isArray(value) &&
         value.every((item) => typeof item === "string"))
     ) {
       values[name] = value;
-    } else if (field.type === "boolean") {
-      values[name] = false;
+    } else if (
+      (field.type === "number" || field.type === "integer") &&
+      typeof value === "number"
+    ) {
+      values[name] = String(value);
     }
   }
   return values;
+}
+
+/** The number that a number field's text holds, or null for no number. */
+function parsedNumber(text: string): number | null {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  const number = Number(trimmed);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** Whether the user set the field. An empty number field is not set, since
+ * no number is empty; an empty text or list is a value. */
+function isSet(
+  field: ElicitationField,
+  value: ElicitationValue | undefined
+): boolean {
+  if (value === undefined || value === null) return false;
+  if (field.type === "number" || field.type === "integer")
+    return typeof value !== "string" || value.trim() !== "";
+  return true;
+}
+
+/** The values to send: the fields that the user set, with each number field
+ * read as a number. */
+export function formContent(
+  fields: [string, ElicitationField][],
+  values: ElicitationFormValues
+): ElicitationFormValues {
+  const content: ElicitationFormValues = {};
+  for (const [name, field] of fields) {
+    const value = values[name];
+    if (!isSet(field, value)) continue;
+    content[name] =
+      (field.type === "number" || field.type === "integer") &&
+      typeof value === "string"
+        ? parsedNumber(value)
+        : (value ?? null);
+  }
+  return content;
 }
 
 /** The choices of an enum field or a multi-select field, as value and title. */
@@ -169,32 +210,42 @@ export function fieldChoices(
 }
 
 /** Why a field's value is not valid, as a message key and its arguments, or
- * null. The server checks the whole schema again. */
+ * null. Lengths count code points, as JSON Schema does. The server checks the
+ * whole schema again. */
 export function fieldProblem(
   field: ElicitationField,
   value: ElicitationValue | undefined,
   required: boolean
 ):
-  | { key: "required" }
-  | { key: "min" | "max" | "minLength" | "maxLength"; limit: number }
+  | { key: "required" | "number" | "integer" }
+  | {
+      key: "min" | "max" | "minLength" | "maxLength" | "minItems" | "maxItems";
+      limit: number;
+    }
   | null {
-  const empty =
-    value === undefined ||
-    value === null ||
-    value === "" ||
-    (Array.isArray(value) && value.length === 0);
-  if (empty) return required ? { key: "required" } : null;
-  if (typeof value === "number") {
-    if (field.minimum !== undefined && value < field.minimum)
+  if (!isSet(field, value)) return required ? { key: "required" } : null;
+  if (field.type === "number" || field.type === "integer") {
+    const number = typeof value === "string" ? parsedNumber(value) : null;
+    if (number === null) return { key: "number" };
+    if (field.type === "integer" && !Number.isInteger(number))
+      return { key: "integer" };
+    if (field.minimum !== undefined && number < field.minimum)
       return { key: "min", limit: field.minimum };
-    if (field.maximum !== undefined && value > field.maximum)
+    if (field.maximum !== undefined && number > field.maximum)
       return { key: "max", limit: field.maximum };
   }
-  if (typeof value === "string") {
-    if (field.minLength !== undefined && value.length < field.minLength)
+  if (typeof value === "string" && field.type === "string") {
+    const length = [...value].length;
+    if (field.minLength !== undefined && length < field.minLength)
       return { key: "minLength", limit: field.minLength };
-    if (field.maxLength !== undefined && value.length > field.maxLength)
+    if (field.maxLength !== undefined && length > field.maxLength)
       return { key: "maxLength", limit: field.maxLength };
+  }
+  if (Array.isArray(value)) {
+    if (field.minItems !== undefined && value.length < field.minItems)
+      return { key: "minItems", limit: field.minItems };
+    if (field.maxItems !== undefined && value.length > field.maxItems)
+      return { key: "maxItems", limit: field.maxItems };
   }
   return null;
 }

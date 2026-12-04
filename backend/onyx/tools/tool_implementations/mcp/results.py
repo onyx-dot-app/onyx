@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
 
+from jsonschema import FormatChecker
 from jsonschema.exceptions import SchemaError, ValidationError
 from jsonschema.protocols import Validator
 from jsonschema.validators import extend, validator_for
@@ -276,46 +277,71 @@ def _decimal_validator(base: type[Validator]) -> type[Validator]:
     return extend(base, {"multipleOf": _multiple_of})
 
 
-def output_schema_error(
-    result: MCPCallResult, output_schema: dict[str, Any] | None
-) -> str | None:
-    """Why the result does not match the tool's saved output schema, or None.
-    A ``$ref`` resolves only inside the schema: no network fetch. A schema or
-    value above the size bounds, or a schema that is itself invalid, is not
-    checked, nor is a schema that uses a regular expression."""
-    if output_schema is None or result.is_error:
-        return None
-    if not result.has_structured_content:
-        return "The tool declares an output schema but returned no structured content."
-    if (
-        len(json.dumps(output_schema)) > MAX_VALIDATED_SCHEMA_CHARS
-        or len(json.dumps(result.structured_content)) > MAX_VALIDATED_VALUE_CHARS
-    ):
-        logger.info("MCP output schema check skipped: above the size bound")
-        return None
+class SchemaUnchecked(ValueError):
+    """Onyx does not check values against this schema: it is above the size
+    bound, uses a regular expression, is invalid, or refers outside itself."""
+
+
+def checked_validator(
+    schema: dict[str, Any], *, format_checker: FormatChecker | None = None
+) -> Validator:
+    """A validator for a server's schema. A ``$ref`` resolves only inside
+    the schema: there is no network fetch. Raises SchemaUnchecked for a
+    schema above the size bound, one that uses a regular expression, or an
+    invalid one."""
+    if len(json.dumps(schema)) > MAX_VALIDATED_SCHEMA_CHARS:
+        raise SchemaUnchecked("the schema is above the size bound")
     # Python's re has no time limit, so a pattern such as (a+)+$ could block
     # the call. Skipping only the pattern keywords would be wrong too: a
     # skipped pattern passes, which changes the result of oneOf, not and if.
     try:
-        uses_regex = _uses_regex(output_schema)
+        uses_regex = _uses_regex(schema)
     except RecursionError:
         uses_regex = True
     if uses_regex:
-        logger.info("MCP output schema check skipped: the schema uses a regex")
-        return None
+        raise SchemaUnchecked("the schema uses a regular expression")
     try:
-        validator_class = validator_for(output_schema)
-        validator_class.check_schema(output_schema)
-        validator = _decimal_validator(validator_class)(
-            output_schema, registry=Registry()
+        validator_class = validator_for(schema)
+        validator_class.check_schema(schema)
+        return _decimal_validator(validator_class)(
+            schema, registry=Registry(), format_checker=format_checker
         )
-        error = next(iter(validator.iter_errors(result.structured_content)), None)
     # A self-referencing schema recurses; a bad "$schema" is a TypeError.
-    except (SchemaError, Unresolvable, RecursionError, TypeError) as problem:
+    except (SchemaError, RecursionError, TypeError) as problem:
+        raise SchemaUnchecked(str(problem)) from problem
+
+
+def schema_errors(validator: Validator, value: Any) -> list[ValidationError]:
+    """The value's errors against the validator's schema.
+    Raises SchemaUnchecked for a ``$ref`` that does not resolve inside the
+    schema, or for a value above the size bound."""
+    if len(json.dumps(value)) > MAX_VALIDATED_VALUE_CHARS:
+        raise SchemaUnchecked("the value is above the size bound")
+    try:
+        return list(validator.iter_errors(value))
+    except (Unresolvable, RecursionError, TypeError) as problem:
+        raise SchemaUnchecked(str(problem)) from problem
+
+
+def output_schema_error(
+    result: MCPCallResult, output_schema: dict[str, Any] | None
+) -> str | None:
+    """Why the result does not match the tool's saved output schema, or None.
+    A schema that Onyx does not check (``checked_validator``) gives None."""
+    if output_schema is None or result.is_error:
+        return None
+    if not result.has_structured_content:
+        return "The tool declares an output schema but returned no structured content."
+    try:
+        errors = schema_errors(
+            checked_validator(output_schema), result.structured_content
+        )
+    except SchemaUnchecked as problem:
         logger.info("MCP output schema check skipped: %s", problem)
         return None
-    if error is None:
+    if not errors:
         return None
+    error = errors[0]
     location = "/".join(str(part) for part in error.absolute_path) or "(root)"
     return (
         "The structured content does not match the tool's output schema at "

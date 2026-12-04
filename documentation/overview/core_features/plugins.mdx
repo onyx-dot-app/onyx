@@ -484,7 +484,9 @@ An MCP tool can ask you for input while it runs. The answer pauses, and a card n
 - **A form.** Fill in the fields, then click **Submit**. Onyx checks the values against the form of the server
   before it sends them. Do not enter passwords, API keys or other secrets in a form.
 - **A link.** The card shows the full address of the page. The page opens only when you click **Open**.
-  The server then continues the work on that page.
+  When the request has more than one link, open each one.
+  Onyx tells the server that you accepted only after each link opened. If your browser blocks the page,
+  allow pop-ups for Onyx and click **Open** again. The server then continues the work on that page.
 
 Click **Decline** to tell the server no, or **Cancel** to dismiss the request. The tool call then continues,
 and the server decides what to do. If you type a message instead, Onyx cancels the request,

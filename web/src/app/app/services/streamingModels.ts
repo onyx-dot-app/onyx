@@ -866,6 +866,8 @@ export interface ElicitationField {
   maximum?: number;
   minLength?: number;
   maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
   items?: {
     enum?: string[];
     anyOf?: { const: string; title?: string }[];

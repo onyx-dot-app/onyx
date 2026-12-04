@@ -1,0 +1,296 @@
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import { requestBody } from "@tests/setup/integrationTestUtils";
+import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
+import { PENDING_QUESTION } from "@/lib/chat/toolQuestions";
+import {
+  PacketType,
+  type ElicitationSchema,
+  type ToolQuestion,
+  type ToolQuestionRequest,
+} from "@/app/app/services/streamingModels";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { followChatStream } from "@/lib/chat/settleChatSession";
+
+jest.mock("@/lib/chat/settleChatSession", () => ({
+  ...jest.requireActual("@/lib/chat/settleChatSession"),
+  followChatStream: jest.fn(),
+}));
+jest.mock("@/lib/chat/sessionReadiness", () => ({
+  fetchSettledChatSession: jest.fn(),
+  readChatSessionStatus: jest.fn(),
+  waitForChatResponseEnd: jest.fn(),
+}));
+
+const REQUEST_ID = "elicit-1";
+const ANSWERS_URL = `/api/chat/question-requests/${REQUEST_ID}/answers`;
+const OPTIONS = ["Accept", "Decline", "Cancel"].map((label) => ({
+  label,
+  description: label,
+}));
+
+function formQuestion(id: string, schema: ElicitationSchema): ToolQuestion {
+  return {
+    id,
+    header: "Form",
+    question: "Fill in the form.",
+    options: OPTIONS,
+    multi_select: false,
+    elicitation: {
+      integration_id: 1,
+      server_name: "Booking",
+      key: id,
+      request: {
+        mode: "form",
+        message: "Fill in the form.",
+        requested_schema: schema,
+        field_order: Object.keys(schema.properties),
+      },
+    },
+  };
+}
+
+function linkQuestion(id: string, url: string): ToolQuestion {
+  return {
+    id,
+    header: "Link",
+    question: `Open ${url}`,
+    options: OPTIONS,
+    multi_select: false,
+    elicitation: {
+      integration_id: 1,
+      server_name: "Billing",
+      key: id,
+      request: { mode: "url", message: `Open ${id}.`, url },
+    },
+  };
+}
+
+function renderCard(questions: ToolQuestion[]) {
+  const request: ToolQuestionRequest = {
+    type: PacketType.TOOL_QUESTION_REQUEST,
+    question_request_id: REQUEST_ID,
+    tool_call_id: "call-1",
+    questions,
+  };
+  render(
+    <ToolQuestionCard
+      question={{ turnIndex: 1, request, status: PENDING_QUESTION }}
+    />
+  );
+}
+
+function answered() {
+  return jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          question_request_id: REQUEST_ID,
+          continuation: { stream_id: 900, response_ids: [82] },
+        }),
+        { status: 200 }
+      )
+  );
+}
+
+/** A popup window that the browser opened, or null for a blocked one. */
+function popups(...opened: boolean[]) {
+  const windows = opened.map((open) =>
+    open ? { opener: {}, location: { href: "" } } : null
+  );
+  const spy = jest.spyOn(window, "open");
+  for (const popup of windows)
+    spy.mockReturnValueOnce(popup as unknown as Window | null);
+  return { spy, windows };
+}
+
+function posted(fetchSpy: jest.SpyInstance): unknown {
+  return requestBody(fetchSpy, "POST", ANSWERS_URL);
+}
+
+function field(name: string) {
+  return screen.getByRole("textbox", { name: new RegExp(`^${name}( |$)`) });
+}
+
+beforeEach(() => {
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  jest.mocked(followChatStream).mockReset();
+});
+afterEach(() => jest.restoreAllMocks());
+
+test("a number out of range shows an error and keeps the user's number", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("booking", {
+      type: "object",
+      properties: { size: { type: "integer", minimum: 1, maximum: 12 } },
+      required: ["size"],
+    }),
+  ]);
+  await user.type(field("size"), "20");
+  await user.tab();
+  expect(field("size")).toHaveValue("20");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  expect(screen.getByText("Enter 12 or less.")).toBeInTheDocument();
+  expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test("negatives and long decimals pass when the schema allows them", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("reading", {
+      type: "object",
+      properties: {
+        offset: { type: "number" },
+        count: { type: "integer" },
+      },
+      required: ["offset", "count"],
+    }),
+  ]);
+  await user.type(field("offset"), "-0.123456789");
+  await user.type(field("count"), "2.5");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  // An integer still needs a whole number.
+  expect(screen.getByText("Enter a whole number.")).toBeInTheDocument();
+  expect(fetchSpy).not.toHaveBeenCalled();
+
+  await user.clear(field("count"));
+  await user.type(field("count"), "-3");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      {
+        question_id: "reading",
+        option_labels: ["Accept"],
+        user_note: null,
+        content: { offset: -0.123456789, count: -3 },
+      },
+    ],
+  });
+});
+
+test("an empty text in a required field is a value", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("profile", {
+      type: "object",
+      properties: { nickname: { type: "string" } },
+      required: ["nickname"],
+    }),
+  ]);
+  await user.type(field("nickname"), "a");
+  await user.clear(field("nickname"));
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      {
+        question_id: "profile",
+        option_labels: ["Accept"],
+        user_note: null,
+        content: { nickname: "" },
+      },
+    ],
+  });
+});
+
+test("an optional switch that the user did not touch is not sent", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("terms", {
+      type: "object",
+      properties: { name: { type: "string" }, newsletter: { type: "boolean" } },
+      required: ["name"],
+    }),
+  ]);
+  await user.type(field("name"), "Ada");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      {
+        question_id: "terms",
+        option_labels: ["Accept"],
+        user_note: null,
+        content: { name: "Ada" },
+      },
+    ],
+  });
+});
+
+test("a length counts code points, as JSON Schema does", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("mood", {
+      type: "object",
+      properties: { emoji: { type: "string", maxLength: 2 } },
+      required: ["emoji"],
+    }),
+  ]);
+  // Two code points, four UTF-16 units.
+  await user.type(field("emoji"), "😀😀");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      {
+        question_id: "mood",
+        option_labels: ["Accept"],
+        user_note: null,
+        content: { emoji: "😀😀" },
+      },
+    ],
+  });
+});
+
+test("each link opens on its own click, and Accept waits for every link", async () => {
+  const fetchSpy = answered();
+  const { spy, windows } = popups(true, false, true);
+  const user = setupUser();
+  renderCard([
+    linkQuestion("first", "https://one.example.com/a"),
+    linkQuestion("second", "https://two.example.com/b"),
+  ]);
+  await user.click(
+    screen.getByRole("button", { name: "Open one.example.com" })
+  );
+  expect(windows[0]?.location.href).toBe("https://one.example.com/a");
+  expect(fetchSpy).not.toHaveBeenCalled();
+
+  // A blocked popup is not an opened link.
+  await user.click(
+    screen.getByRole("button", { name: "Open two.example.com" })
+  );
+  expect(
+    screen.getByText(/Your browser blocked the link/, { exact: false })
+  ).toBeInTheDocument();
+  expect(fetchSpy).not.toHaveBeenCalled();
+
+  await user.click(
+    screen.getByRole("button", { name: "Open two.example.com" })
+  );
+  expect(spy).toHaveBeenCalledTimes(3);
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toEqual({
+    answers: ["first", "second"].map((id) => ({
+      question_id: id,
+      option_labels: ["Accept"],
+      user_note: null,
+      content: null,
+    })),
+  });
+});

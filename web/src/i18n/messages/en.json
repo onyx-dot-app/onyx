@@ -12950,7 +12950,10 @@
           "noSecrets": "Do not enter passwords, API keys or other secrets in this form."
         },
         "link": {
-          "destination": "The link opens this page:"
+          "destination": "The link opens this page:",
+          "blocked": "Your browser blocked the link. Allow pop-ups for this site, then try again.",
+          "openFirst": "Open each link before you submit.",
+          "opened": "Opened"
         },
         "actions": {
           "cancel": "Cancel",
@@ -12966,7 +12969,11 @@
           "maxLength": "Enter at most {limit} characters.",
           "choose": "Choose an option",
           "datePlaceholder": "YYYY-MM-DD",
-          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ"
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
+          "number": "Enter a number.",
+          "integer": "Enter a whole number.",
+          "minItems": "Choose at least {limit}.",
+          "maxItems": "Choose at most {limit}."
         },
         "record": {
           "sent": "Sent the form to {server}",
