@@ -390,5 +390,18 @@ def built_in_agent_definitions(
     )
 
 
+def built_in_agent_definition(address: str) -> AgentDefinition | None:
+    """The agent definition that the code ships at this address, or None."""
+    return next(
+        (
+            agent
+            for definition in BUILT_IN_SKILLS.values()
+            for agent in definition.agents
+            if agent.address == address
+        ),
+        None,
+    )
+
+
 # Named handles so callers avoid bare identity literals.
 SLACK: Final[BuiltInSkillDefinition] = BUILT_IN_SKILLS["slack"]

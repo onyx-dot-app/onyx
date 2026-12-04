@@ -1,5 +1,6 @@
 """The spawn tool names the chat's agent types and starts the one a call names."""
 
+import json
 from unittest.mock import MagicMock
 
 import pytest
@@ -54,9 +55,12 @@ def test_a_named_type_starts_its_agent_and_is_saved(family: ToolFamily) -> None:
 
     plain.assert_not_called()
     assert spawn_agent.call_args.args == (of_type.return_value,)
-    assert spawn_agent.call_args.kwargs["restoration_config"] == ChatConfiguration(
-        kind="chat", agent_type=_ADDRESS
-    )
+    saved = spawn_agent.call_args.kwargs["restoration_config"]
+    assert saved.agent_type == _ADDRESS
+    # The saved configuration never holds the type: code from before the type
+    # refuses a field it does not know.
+    assert saved.model_dump(mode="json") == {"kind": "chat"}
+    assert json.loads(saved.model_dump_json()) == {"kind": "chat"}
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))
@@ -65,9 +69,9 @@ def test_no_type_starts_an_agent_like_its_parent(family: ToolFamily) -> None:
 
     of_type.assert_not_called()
     assert spawn_agent.call_args.args == (plain.return_value,)
-    saved = spawn_agent.call_args.kwargs["restoration_config"]
-    # Saved as before the type existed, which older code reads.
-    assert saved.model_dump(mode="json") == {"kind": "chat"}
+    assert spawn_agent.call_args.kwargs["restoration_config"] == ChatConfiguration(
+        kind="chat"
+    )
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))

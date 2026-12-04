@@ -6,11 +6,12 @@ Each test runs real chat turns against Postgres with a scripted model.
 
 from collections.abc import Generator
 from threading import Event, Semaphore
-from typing import override
+from typing import Literal, override
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import JSON, select, type_coerce
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
@@ -38,7 +39,6 @@ from onyx.tools.constants import (
     WEB_SEARCH_TOOL_NAME,
 )
 from onyx.tools.models import CodeModeExposure, ToolContext
-from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.unit.onyx.agents.fakes import EchoTool, FakeModelClient
 
@@ -58,6 +58,29 @@ Research the one question you get.
     address=_ADDRESS,
 )
 _TASK = "Find the launch date"
+_DELEGATOR = parse_agent_definition(
+    f"""---
+name: delegator
+description: Hands one question to an agent.
+tools: {INTERNAL_SEARCH_TOOL_NAME}, {SPAWN_AGENT_TOOL_NAME}
+maxTurns: 3
+---
+Hand the question you get to an agent.
+""".encode(),
+    name="delegator",
+    address="onyx:research:delegator",
+)
+_DELEGATE_TASK = "Delegate the search"
+_DEFINITIONS = {
+    definition.address: definition for definition in (_DEFINITION, _DELEGATOR)
+}
+
+
+class _SavedChatConfiguration(BaseModel):
+    """`ChatConfiguration` as the release before agent types reads it."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["chat"]
 
 
 class _NamedTool(EchoTool):
@@ -150,6 +173,61 @@ class _Researching:
         return AssistantMessage(content=[TextContent(text="Done.")])
 
 
+class _Delegating:
+    """The root starts a delegator, which starts an agent with no type. That
+    agent calls its search tool on every step but its last."""
+
+    def __init__(self) -> None:
+        self.root_requests: list[GenerationRequest] = []
+        self.delegator_requests: list[GenerationRequest] = []
+        self.child_requests: list[GenerationRequest] = []
+        self.answers = Semaphore(0)
+
+    def generate(
+        self, request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        texts = [message.text for message in request.messages]
+        if _TASK in texts:
+            self.child_requests.append(request)
+            if request.options.tool_choice is ToolChoiceOptions.NONE:
+                self.answers.release()
+                return AssistantMessage(content=[TextContent(text="No date found.")])
+            return AssistantMessage(
+                content=[
+                    ToolCall(
+                        id=f"search-{len(self.child_requests)}",
+                        name=INTERNAL_SEARCH_TOOL_NAME,
+                        arguments={"value": "launch"},
+                    )
+                ]
+            )
+        if _DELEGATE_TASK in texts:
+            self.delegator_requests.append(request)
+            if len(self.delegator_requests) == 1:
+                return _spawn("delegated", _TASK, _DEFINITION.address)
+            return AssistantMessage(content=[TextContent(text="Delegated.")])
+        self.root_requests.append(request)
+        if len(self.root_requests) == 1:
+            return _spawn("delegate", _DELEGATE_TASK, _DELEGATOR.address)
+        return AssistantMessage(content=[TextContent(text="Done.")])
+
+
+def _spawn(name: str, task: str, agent_type: str) -> AssistantMessage:
+    return AssistantMessage(
+        content=[
+            ToolCall(
+                id=f"spawn-{name}",
+                name=SPAWN_AGENT_TOOL_NAME,
+                arguments={
+                    "task_name": name,
+                    "message": task,
+                    "agent_type": agent_type,
+                },
+            )
+        ]
+    )
+
+
 @pytest.fixture
 def chat(
     db_session: Session, make_test_user: MakeTestUser
@@ -169,7 +247,7 @@ def chat(
 
 def _send(
     chat: tuple[ChatSession, User],
-    script: _Researching,
+    script: _Researching | _Delegating,
     monkeypatch: pytest.MonkeyPatch,
     message: str,
 ) -> None:
@@ -183,7 +261,10 @@ def _send(
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.built_in_agent_definitions",
-        lambda _built_in_skill_ids: (_DEFINITION,),
+        lambda _built_in_skill_ids: tuple(_DEFINITIONS.values()),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.restoration.built_in_agent_definition", _DEFINITIONS.get
     )
     model = _ScriptedLLM(script.generate)
     monkeypatch.setattr(
@@ -244,9 +325,14 @@ def test_a_typed_agent_gets_its_prompt_tools_and_step_limit(
             )
         )
     ).one()
-    assert saved.restoration_config == ChatConfiguration(
-        kind="chat", agent_type=_ADDRESS
-    )
+    assert saved.agent_type == _ADDRESS
+    # The release before agent types still reads the saved configuration.
+    raw = db_session.execute(
+        select(type_coerce(ChatSession.restoration_config, JSON)).where(
+            ChatSession.id == saved.id
+        )
+    ).scalar_one()
+    assert _SavedChatConfiguration.model_validate(raw).kind == "chat"
 
 
 def test_an_agent_with_no_type_is_built_as_before(
@@ -291,3 +377,29 @@ def test_a_restored_typed_agent_keeps_its_definition(
     restored = script.child_requests[_MAX_TURNS]
     assert _tool_names(restored) == {INTERNAL_SEARCH_TOOL_NAME}
     assert _DEFINITION.prompt in _system_text(restored)
+
+
+def test_nothing_below_a_typed_agent_gets_more_than_it(
+    tenant_context: None,  # noqa: ARG001
+    chat: tuple[ChatSession, User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = _Delegating()
+
+    _send(chat, script, monkeypatch, "Research the launch")
+    assert script.answers.acquire(timeout=WAIT_TIMEOUT_S)
+    assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
+
+    delegator = script.delegator_requests[0]
+    assert _tool_names(delegator) == {INTERNAL_SEARCH_TOOL_NAME, SPAWN_AGENT_TOOL_NAME}
+    spawn = next(tool for tool in delegator.tools if tool.name == SPAWN_AGENT_TOOL_NAME)
+    # A typed agent starts no typed agents: the type its call named is ignored.
+    assert "agent_type" not in str(spawn.parameters)
+    assert "Agent types" not in spawn.description
+    first = script.child_requests[0]
+    assert _tool_names(first) == {INTERNAL_SEARCH_TOOL_NAME}
+    assert _DELEGATOR.prompt not in _system_text(first)
+    assert _DEFINITION.prompt not in _system_text(first)
+    assert _DELEGATOR.max_turns is not None
+    assert len(script.child_requests) == _DELEGATOR.max_turns
+    assert script.child_requests[-1].options.tool_choice is ToolChoiceOptions.NONE

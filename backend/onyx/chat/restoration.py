@@ -27,6 +27,8 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import AssistantMessage, Message, ToolResultFields
+from onyx.skills.built_in import built_in_agent_definition
+from onyx.skills.models import AgentDefinition
 from onyx.tools.file_snapshot import SavedChatFile
 from onyx.tools.interface import Tool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
@@ -47,6 +49,11 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
 _JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
 
+def _shipped_definition(agent_type: str | None) -> AgentDefinition | None:
+    """The definition that the code ships now for a saved agent type."""
+    return None if agent_type is None else built_in_agent_definition(agent_type)
+
+
 def restore_subagent(
     history: SavedAgentContext,
     depth: int,
@@ -59,15 +66,8 @@ def restore_subagent(
     """Rebuild a saved child conversation with this request's authorized resources."""
     configuration = history.configuration
     if isinstance(configuration, ChatConfiguration):
-        definition = next(
-            (
-                definition
-                for definition in setup.agent_definitions
-                if definition.address == configuration.agent_type
-            ),
-            None,
-        )
-        if configuration.agent_type is not None and definition is None:
+        definition = _shipped_definition(history.agent_type)
+        if history.agent_type is not None and definition is None:
             raise ValueError("This agent's type is no longer available")
         if history.sources:
             for message in reversed(history.messages):
@@ -86,6 +86,7 @@ def restore_subagent(
             is_subagent=True,
             depth=depth,
             definition=definition,
+            definition_inherited=history.agent_type_inherited,
         )[0]
     raise ValueError("This agent's external resources are no longer available")
 
@@ -97,7 +98,7 @@ def restore_chat_agent(
     llm: LLM,
     tools: list[Tool],
     user_identity: LLMUserIdentity | None,
-    subagent_factory: Callable[[int], Callable[[], Agent]],
+    subagent_factory: Callable[[int, AgentDefinition | None], Callable[[], Agent]],
     agent_types: Callable[[int], Sequence[AgentType]] = lambda _depth: (),
     on_root_drained: Callable[[], None] | None = None,
     on_root_restored: Callable[[ChatFeature], None] | None = None,
@@ -108,9 +109,12 @@ def restore_chat_agent(
 
     `depth` counts the agent's levels below the root. A chat agent gets the
     agent tools when it had them: every subagent, and a root whose saved step
-    declared them. Its children are one level deeper (`subagent_factory`, and
-    `agent_types` for the typed ones); an agent at `MAX_CHILD_DEPTH` cannot
-    start agents. A typed subagent keeps the definition it was saved with. A root chat agent gets
+    declared them. Its children are one level deeper: `subagent_factory(depth,
+    definition)` builds them, bounded by `definition` when the agent is, and
+    `agent_types` gives the typed ones. An agent at `MAX_CHILD_DEPTH` cannot
+    start agents. An agent that an agent definition bounds is rebuilt from the
+    definition that the code ships now, and its run ends with the message that
+    Onyx was updated when the code ships none. A root chat agent gets
     `on_root_drained` as its on_drained hook, and the question tool
     (`question_tool(response_id, shape)`) when its saved step declared one,
     and the scheduled task tools (`schedule_tools(response_id, shape,
@@ -134,6 +138,9 @@ def restore_chat_agent(
         state = ChatFeatureState.model_validate(snapshot.progress.feature_state)
     except ValidationError as error:
         raise CheckpointVersionError("Feature state changed shape") from error
+    definition = _shipped_definition(state.agent_type)
+    if state.agent_type is not None and definition is None:
+        raise CheckpointVersionError("The agent's type is no longer available")
     context = checkpoint.agent_state
     is_root = snapshot.parent_run_id is None
     chat = ChatFeature(
@@ -156,12 +163,13 @@ def restore_chat_agent(
         all_injected_file_metadata=state.file_metadata,
         inject_memories_in_prompt=state.inject_memories,
         reminders_enabled=state.reminders_enabled,
-        create_subagent=subagent_factory(depth + 1)
+        create_subagent=subagent_factory(depth + 1, definition)
         if depth > 0
         or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)
         else None,
         agent_types=agent_types(depth + 1),
-        definition=state.agent_definition,
+        definition=definition,
+        definition_inherited=state.agent_type_inherited,
         can_spawn=depth < MAX_CHILD_DEPTH,
         question_tool=partial(question_tool, int(snapshot.run_id))
         if question_tool is not None
