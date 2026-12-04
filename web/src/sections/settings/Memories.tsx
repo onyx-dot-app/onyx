@@ -13,6 +13,7 @@ import MemoriesModal, {
 } from "@/refresh-components/modals/MemoriesModal";
 import type { MemoryFile } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
+import { useUser } from "@/providers/UserProvider";
 
 interface MemoriesProps {
   memories: MemoryFile[];
@@ -37,6 +38,9 @@ export default function Memories({ memories }: MemoriesProps) {
   const editMemory = useEditMemoryLink();
   const [targetPath, setTargetPath] = useState<string | undefined>();
   const files = sortMemoryFiles(memories);
+  const { user } = useUser();
+  // Without the memory tool, a chat cannot change memory.
+  const canEdit = user?.personalization?.enable_memory_tool ?? true;
 
   return (
     <>
@@ -45,25 +49,31 @@ export default function Memories({ memories }: MemoriesProps) {
           border="dashed"
           padding={2}
           rounding={3}
-          onClick={() => editMemory(null)}
+          // The viewer keeps the history, so a deletion can be undone.
+          onClick={() => {
+            setTargetPath(undefined);
+            memoriesModal.toggle(true);
+          }}
         >
           <Section flexDirection="row" gap={1} justifyContent="between">
             <Section padding={1} width="full" alignItems="start">
-              <Text font="secondary-body" color="text-03">
+              <Text as="p" font="secondary-body" color="text-03">
                 {t("empty.description", { appName })}
               </Text>
             </Section>
-            <Button
-              prominence="tertiary"
-              icon={SvgEdit}
-              size="md"
-              aria-label={t("editButton.label")}
-              tooltip={t("editButton.label")}
-              onClick={(event) => {
-                event.stopPropagation();
-                editMemory(null);
-              }}
-            />
+            {canEdit && (
+              <Button
+                prominence="tertiary"
+                icon={SvgEdit}
+                size="md"
+                aria-label={t("editButton.label")}
+                tooltip={t("editButton.label")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  editMemory(null);
+                }}
+              />
+            )}
           </Section>
         </SelectCard>
       ) : (

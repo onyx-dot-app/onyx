@@ -15391,7 +15391,7 @@
       },
       "history": {
         "title": "Historial",
-        "description": "Cada cambio en tu memoria, de tus chats y de la revisión nocturna que combina duplicados y elimina notas obsoletas. Deshaz un cambio para revertirlo; los cambios posteriores se mantienen.",
+        "description": "Cada cambio que tus chats hicieron en tu memoria. Deshaz un cambio para revertirlo; los cambios posteriores se mantienen.",
         "empty": "Aún no hay cambios. {appName} guarda tus preferencias y correcciones mientras chateas.",
         "heading": "{source, select, chat {De un chat} dream {Orden nocturno} other {Deshacer}} · {date}",
         "loadFailed": "No se pudo cargar el historial.",

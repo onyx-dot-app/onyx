@@ -15391,7 +15391,7 @@
       },
       "history": {
         "title": "Verlauf",
-        "description": "Jede Änderung an Ihrem Gedächtnis, aus Ihren Chats und aus dem nächtlichen Durchlauf, der Duplikate zusammenführt und veraltete Notizen entfernt. Machen Sie eine Änderung rückgängig; spätere Änderungen bleiben.",
+        "description": "Jede Änderung, die Ihre Chats an Ihrem Gedächtnis vorgenommen haben. Machen Sie eine Änderung rückgängig; spätere Änderungen bleiben.",
         "empty": "Noch keine Änderungen. {appName} speichert Ihre Vorlieben und Korrekturen, während Sie chatten.",
         "heading": "{source, select, chat {Aus einem Chat} dream {Nächtliches Aufräumen} other {Rückgängig}} · {date}",
         "loadFailed": "Der Verlauf konnte nicht geladen werden.",

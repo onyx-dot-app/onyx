@@ -15391,7 +15391,7 @@
       },
       "history": {
         "title": "Historique",
-        "description": "Chaque modification de votre mémoire, issue de vos chats et du passage nocturne qui fusionne les doublons et supprime les notes obsolètes. Annulez une modification pour la retirer ; les modifications ultérieures restent.",
+        "description": "Chaque modification que vos chats ont apportée à votre mémoire. Annulez une modification pour la retirer ; les modifications ultérieures restent.",
         "empty": "Aucune modification pour l'instant. {appName} enregistre vos préférences et corrections pendant vos chats.",
         "heading": "{source, select, chat {Depuis un chat} dream {Rangement nocturne} other {Annulation}} · {date}",
         "loadFailed": "Impossible de charger l'historique.",

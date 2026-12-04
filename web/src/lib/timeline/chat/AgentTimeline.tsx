@@ -38,6 +38,13 @@ import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot"
 import { ChatStep } from "@/lib/timeline/chat/ChatStep";
 import type { TimelineEntryStatus } from "@/lib/timeline/types";
 import type { AwaitingUser } from "@/lib/chat/toolApprovals";
+import type { Packet } from "@/app/app/services/streamingModels";
+import { isMemoryToolPackets } from "@/lib/timeline/chat/packetHelpers";
+import { MemoryTagWithTooltip } from "@/lib/timeline/components/headers/MemoryTagWithTooltip";
+import {
+  constructCurrentMemoryState,
+  isMemoryWrite,
+} from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 
 /**
  * A run with at most this many steps shows each step as a hoisted run card
@@ -109,6 +116,14 @@ interface ChatRunStep {
   id: string;
   status: TimelineEntryStatus;
   step: TransformedStep;
+}
+
+/** A memory write step's tag, from the step's own packets. */
+function memoryStepTag(packets: Packet[]): React.ReactNode {
+  if (!isMemoryToolPackets(packets)) return undefined;
+  const change = constructCurrentMemoryState(packets).change;
+  if (!change || !isMemoryWrite(change)) return undefined;
+  return <MemoryTagWithTooltip changes={[change]} />;
 }
 
 /** One run of a chat response's steps, on the shared run card. */
@@ -306,6 +321,13 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                 chatState={chatState}
                 stopPacketSeen={stopPacketSeen}
                 stopReason={stopReason}
+                // A finished memory step keeps its tag in its header, as the
+                // collapsed run card does.
+                headerAccessory={
+                  runStep.status === "done"
+                    ? memoryStepTag(runStep.step.packets)
+                    : undefined
+                }
               />
             </Presence>
           ))}

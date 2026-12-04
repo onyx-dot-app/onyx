@@ -15391,7 +15391,7 @@
       },
       "history": {
         "title": "Histórico",
-        "description": "Cada mudança na sua memória, dos seus chats e da revisão noturna que mescla duplicatas e remove notas obsoletas. Desfaça uma mudança para revertê-la; as mudanças posteriores permanecem.",
+        "description": "Cada mudança que seus chats fizeram na sua memória. Desfaça uma mudança para revertê-la; as mudanças posteriores permanecem.",
         "empty": "Ainda não há mudanças. {appName} salva suas preferências e correções enquanto você conversa.",
         "heading": "{source, select, chat {De um chat} dream {Organização noturna} other {Desfazer}} · {date}",
         "loadFailed": "Não foi possível carregar o histórico.",

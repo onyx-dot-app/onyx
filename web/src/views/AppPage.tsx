@@ -691,9 +691,12 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
+  // A link that fills the composer with a request (such as Edit Memory)
+  // asks the assistant, so it opens in chat mode.
+  const hasPrefilledPrompt = searchParams?.has(SEARCH_PARAM_NAMES.USER_PROMPT);
   useEffect(() => {
-    if (isNewSession) setAppMode(defaultAppMode);
-  }, [isNewSession, defaultAppMode, setAppMode]);
+    if (isNewSession) setAppMode(hasPrefilledPrompt ? "chat" : defaultAppMode);
+  }, [isNewSession, defaultAppMode, hasPrefilledPrompt, setAppMode]);
 
   // Declared after the default-mode reset so incognito wins the same commit:
   // search mode has its own persistence and no incognito safeguards.

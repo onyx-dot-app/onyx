@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Button, Card, Text } from "@opal/components";
 import { SvgRevert } from "@opal/icons";
 import { Section, toast } from "@opal/layouts";
+import { CardLoader } from "@opal/loaders";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
 import { errorHandlingFetcher, errorHandlingFetchWith } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -53,7 +54,8 @@ export default function MemoryHistory() {
       </Text>
     );
   }
-  if (!data) return null;
+  if (!data)
+    return <CardLoader rounding={3} padding={2} descriptionLines={2} />;
   if (data.length === 0) {
     return (
       <Text as="p" font="secondary-body" color="text-03">
@@ -76,7 +78,7 @@ export default function MemoryHistory() {
               alignItems="center"
               height="auto"
             >
-              <Text font="main-ui-action">
+              <Text as="p" font="main-ui-action">
                 {t("heading", {
                   source: revision.source,
                   date: format.dateTime(new Date(revision.created_at), {
@@ -86,7 +88,7 @@ export default function MemoryHistory() {
                 })}
               </Text>
               {revision.undone_at ? (
-                <Text font="secondary-body" color="text-03">
+                <Text as="p" font="secondary-body" color="text-03">
                   {t("undone")}
                 </Text>
               ) : (

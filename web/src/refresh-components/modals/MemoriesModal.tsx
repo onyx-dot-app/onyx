@@ -76,6 +76,8 @@ export default function MemoriesModal({
 
   const files = sortMemoryFiles(user?.personalization?.memories ?? []);
   const shown = files.find((file) => file.path === selected) ?? files[0];
+  // Without the memory tool, a chat cannot change memory.
+  const canEdit = user?.personalization?.enable_memory_tool ?? true;
 
   return (
     <Modal open onOpenChange={(open) => !open && close?.()}>
@@ -87,89 +89,90 @@ export default function MemoriesModal({
           onClose={close}
         />
         <Modal.Body padding={2}>
-          {!shown ? (
-            <IllustrationContent
-              size="md"
-              illustration={SvgEmpty}
-              title={t("empty.title")}
-              description={t("empty.description", { appName })}
-            />
-          ) : (
-            <SplitCard
-              minHeight={28}
-              aside={
-                <Section gap={0.25} alignItems="stretch" height="auto">
-                  {files.map((file) => (
-                    <LineItemButton
-                      key={file.path}
-                      icon={SvgFileText}
-                      title={file.path}
-                      titleMaxLines={1}
-                      state={
-                        selected !== HISTORY && file.path === shown.path
-                          ? "selected"
-                          : "empty"
-                      }
-                      selectVariant="select-heavy"
-                      onClick={() => setSelected(file.path)}
-                    />
-                  ))}
+          {/* History stays open with no files left, so a deletion can be undone. */}
+          <SplitCard
+            minHeight={28}
+            aside={
+              <Section gap={0.25} alignItems="stretch" height="auto">
+                {files.map((file) => (
                   <LineItemButton
-                    icon={SvgHistory}
-                    title={t("history.title")}
-                    state={selected === HISTORY ? "selected" : "empty"}
+                    key={file.path}
+                    icon={SvgFileText}
+                    title={file.path}
+                    titleMaxLines={1}
+                    state={
+                      selected !== HISTORY && file.path === shown?.path
+                        ? "selected"
+                        : "empty"
+                    }
                     selectVariant="select-heavy"
-                    onClick={() => setSelected(HISTORY)}
+                    onClick={() => setSelected(file.path)}
                   />
-                </Section>
-              }
-            >
-              {selected === HISTORY ? (
-                <MemoryHistory />
-              ) : (
-                <>
-                  <Section
-                    flexDirection="row"
-                    justifyContent="between"
-                    alignItems="center"
-                    height="auto"
-                    gap={1}
-                  >
-                    <Text
-                      as="p"
-                      font="secondary-mono"
-                      color="text-03"
-                      maxLines={1}
-                    >
-                      {shown.path}
-                    </Text>
-                    <Text font="secondary-body" color="text-03">
-                      {t("modal.updated", {
-                        date: format.dateTime(new Date(shown.updated_at), {
-                          dateStyle: "medium",
-                        }),
-                      })}
-                    </Text>
-                  </Section>
-                  <CompactMarkdown>{shown.content}</CompactMarkdown>
-                </>
-              )}
-            </SplitCard>
-          )}
-        </Modal.Body>
-        <Modal.Footer>
-          <Button
-            icon={SvgEdit}
-            onClick={() => {
-              close?.();
-              editMemory(
-                shown && shown.path !== MEMORY_INDEX ? shown.path : null
-              );
-            }}
+                ))}
+                <LineItemButton
+                  icon={SvgHistory}
+                  title={t("history.title")}
+                  state={selected === HISTORY ? "selected" : "empty"}
+                  selectVariant="select-heavy"
+                  onClick={() => setSelected(HISTORY)}
+                />
+              </Section>
+            }
           >
-            {t("editButton.label")}
-          </Button>
-        </Modal.Footer>
+            {selected === HISTORY ? (
+              <MemoryHistory />
+            ) : !shown ? (
+              <IllustrationContent
+                size="md"
+                illustration={SvgEmpty}
+                title={t("empty.title")}
+                description={t("empty.description", { appName })}
+              />
+            ) : (
+              <>
+                <Section
+                  flexDirection="row"
+                  justifyContent="between"
+                  alignItems="center"
+                  height="auto"
+                  gap={1}
+                >
+                  <Text
+                    as="p"
+                    font="secondary-mono"
+                    color="text-03"
+                    maxLines={1}
+                  >
+                    {shown.path}
+                  </Text>
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {t("modal.updated", {
+                      date: format.dateTime(new Date(shown.updated_at), {
+                        dateStyle: "medium",
+                      }),
+                    })}
+                  </Text>
+                </Section>
+                <CompactMarkdown>{shown.content}</CompactMarkdown>
+              </>
+            )}
+          </SplitCard>
+        </Modal.Body>
+        {canEdit && (
+          <Modal.Footer>
+            <Button
+              icon={SvgEdit}
+              onClick={() => {
+                close?.();
+                editMemory(
+                  shown && shown.path !== MEMORY_INDEX ? shown.path : null
+                );
+              }}
+            >
+              {t("editButton.label")}
+            </Button>
+          </Modal.Footer>
+        )}
       </Modal.Content>
     </Modal>
   );
