@@ -39,6 +39,11 @@ function titleWithSubject(
 export interface NoResultsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents found". */
   item?: string | RichStr;
+  /**
+   * Fills the page body (`PageCenter`). Pass false to render in place, e.g.
+   * inside a card. @default true
+   */
+  fillPage?: boolean;
 }
 
 /**
@@ -46,23 +51,22 @@ export interface NoResultsProps {
  * text, show it even when the list has no items at all; otherwise use
  * `NoItems` for an empty list.
  */
-export function NoResults({ item }: NoResultsProps) {
+export function NoResults({ item, fillPage = true }: NoResultsProps) {
   const t = useTranslations("common.states.noResults");
-  return (
-    <PageCenter>
-      <IllustrationContent
-        illustration={SvgNoResult}
-        title={
-          item === undefined
-            ? t("title")
-            : titleWithSubject(item, (subject) =>
-                t("itemTitle", { item: subject })
-              )
-        }
-        description={t("description")}
-      />
-    </PageCenter>
+  const content = (
+    <IllustrationContent
+      illustration={SvgNoResult}
+      title={
+        item === undefined
+          ? t("title")
+          : titleWithSubject(item, (subject) =>
+              t("itemTitle", { item: subject })
+            )
+      }
+      description={t("description")}
+    />
   );
+  return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
 
 // ---------------------------------------------------------------------------
@@ -74,26 +78,30 @@ export interface NoItemsProps {
   item?: string | RichStr;
   /** Below the title: what the list would hold, or how to add the first item. */
   description: string | RichStr;
+  /**
+   * Fills the page body (`PageCenter`). Pass false to render in place, e.g.
+   * inside a card. @default true
+   */
+  fillPage?: boolean;
 }
 
 /** A list with no items at all, and no search typed. */
-export function NoItems({ item, description }: NoItemsProps) {
+export function NoItems({ item, description, fillPage = true }: NoItemsProps) {
   const t = useTranslations("common.states.noItems");
-  return (
-    <PageCenter>
-      <IllustrationContent
-        illustration={SvgEmpty}
-        title={
-          item === undefined
-            ? t("title")
-            : titleWithSubject(item, (subject) =>
-                t("itemTitle", { item: subject })
-              )
-        }
-        description={description}
-      />
-    </PageCenter>
+  const content = (
+    <IllustrationContent
+      illustration={SvgEmpty}
+      title={
+        item === undefined
+          ? t("title")
+          : titleWithSubject(item, (subject) =>
+              t("itemTitle", { item: subject })
+            )
+      }
+      description={description}
+    />
   );
+  return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
 
 // ---------------------------------------------------------------------------
