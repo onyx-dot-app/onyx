@@ -422,6 +422,7 @@ def _make_setup(n_models: int = 1) -> MagicMock:
     setup.user_message_id = 999
     setup.custom_tool_additional_headers = None
     setup.mcp_headers = None
+    setup.argument_headers = {}
     setup.litellm_additional_headers = None
     setup.incognito_record_mode = None
     return setup

@@ -373,6 +373,13 @@ def _mock_chat_preparation(
         "onyx.chat.process_message.list_chat_skills", lambda *_args, **_kwargs: []
     )
     monkeypatch.setattr(
+        "onyx.chat.process_message.turn_argument_headers__no_commit",
+        lambda *_args, **_kwargs: {},
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.queued_argument_headers", lambda *_args: None
+    )
+    monkeypatch.setattr(
         "onyx.chat.process_message.calculate_reserved_tokens", lambda **_kwargs: 100
     )
     monkeypatch.setattr("onyx.chat.process_message.get_tools", lambda *_args: [])
