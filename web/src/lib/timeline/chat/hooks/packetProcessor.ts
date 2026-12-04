@@ -287,7 +287,15 @@ function handleCitationPacket(state: ProcessorState, packet: Packet): void {
 }
 
 function handleDocumentPacket(state: ProcessorState, packet: Packet): void {
-  if (packet.obj.type === PacketType.SEARCH_TOOL_DOCUMENTS_DELTA) {
+  if (packet.obj.type === PacketType.MESSAGE_START) {
+    // An answer can cite documents that no step of this response found, such
+    // as those in an agent's result. They arrive only with the answer.
+    for (const doc of (packet.obj as MessageStart).final_documents ?? []) {
+      if (doc.document_id && !state.documentMap.has(doc.document_id)) {
+        state.documentMap.set(doc.document_id, doc);
+      }
+    }
+  } else if (packet.obj.type === PacketType.SEARCH_TOOL_DOCUMENTS_DELTA) {
     const docDelta = packet.obj as SearchToolDocumentsDelta;
     if (docDelta.documents) {
       for (const doc of docDelta.documents) {
@@ -503,6 +511,7 @@ function processPacket(state: ProcessorState, packet: Packet): void {
     const program = state.codeModePrograms.get(groupKey) ?? {
       cellId: null,
       running: false,
+      failed: false,
     };
     state.codeModePrograms.set(groupKey, nextCodeModeProgram(program, packet));
     // The cell's end (any final status but a yield) cuts off its open calls.

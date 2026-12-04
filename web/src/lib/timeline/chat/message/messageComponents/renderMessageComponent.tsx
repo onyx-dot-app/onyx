@@ -19,7 +19,11 @@ import {
 import { MessageTextRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/MessageTextRenderer";
 import { ImageToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
 import { PythonToolRenderer } from "@/lib/timeline/chat/renderers/code/PythonToolRenderer";
-import { NestedCall } from "@/lib/timeline/chat/packetHelpers";
+import { CodeModeRenderer } from "@/lib/timeline/chat/renderers/code/CodeModeRenderer";
+import {
+  isCodeModePacket,
+  NestedCall,
+} from "@/lib/timeline/chat/packetHelpers";
 import { ReasoningRenderer } from "@/lib/timeline/chat/renderers/reasoning/ReasoningRenderer";
 import CustomToolRenderer from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
 import { AgentToolRenderer } from "@/lib/timeline/chat/renderers/agent/AgentToolRenderer";
@@ -228,6 +232,9 @@ export function findRenderer(
   }
   if (packets.some(isPostgresToolPacket)) {
     return PostgresToolRenderer;
+  }
+  if (packets.some(isCodeModePacket)) {
+    return CodeModeRenderer;
   }
   // SECTION_END and ERROR match here, so this check must stay last.
   if (packets.some(isReasoningPacket)) {

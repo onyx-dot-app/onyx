@@ -5,7 +5,6 @@ import useSWR from "swr";
 import { useLocale, useTranslations } from "next-intl";
 import {
   PacketType,
-  PostgresToolDocuments,
   PostgresToolPacket,
   PostgresToolStart,
 } from "@/app/app/services/streamingModels";
@@ -14,6 +13,7 @@ import {
   RenderType,
 } from "@/lib/timeline/chat/message/messageComponents/types";
 import { Text } from "@opal/components";
+import { Section } from "@opal/layouts";
 import { SvgServer } from "@opal/icons";
 import { OnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
@@ -23,6 +23,7 @@ import { HierarchyNodeSearchSummary } from "@/lib/hierarchy/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { SourceInfo } from "@/lib/timeline/components/bodies/SearchChipList";
 import { RetrievalBody } from "@/lib/timeline/components/bodies/RetrievalBody";
+import { SandboxCallError } from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
 import {
   hasToolError,
   isToolComplete,
@@ -66,10 +67,22 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
   const titles = isChatHistoryQuery(start?.query ?? {})
     ? "postgres.chatHistory"
     : "postgres";
+  const documentPackets = useMemo(
+    () =>
+      packets.flatMap((packet) =>
+        packet.obj.type === PacketType.POSTGRES_TOOL_DOCUMENTS
+          ? [packet.obj]
+          : []
+      ),
+    [packets]
+  );
+  const error =
+    documentPackets.find((packet) => packet.error != null)?.error ?? null;
   const runningLabel = t(`${titles}.querying.status`);
-  const endedLabel = hasToolError(packets)
-    ? t(`${titles}.failed.status`)
-    : t(`${titles}.queried.status`);
+  const endedLabel =
+    error !== null || hasToolError(packets)
+      ? t(`${titles}.failed.status`)
+      : t(`${titles}.queried.status`);
   const folderId = postgresQueryFolderId(start?.query ?? {});
   // A folder the user cannot access returns 404, and the chip keeps its id.
   const { data: folder } = useSWR<HierarchyNodeSearchSummary>(
@@ -93,13 +106,8 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
   const listsDocuments =
     !(query.count === true || query.count === "true") && !query.group_by;
   const documents = useMemo(
-    () =>
-      packets.flatMap((packet) =>
-        packet.obj.type === PacketType.POSTGRES_TOOL_DOCUMENTS
-          ? (packet.obj as PostgresToolDocuments).documents
-          : []
-      ),
-    [packets]
+    () => documentPackets.flatMap((packet) => packet.documents),
+    [documentPackets]
   );
 
   if (renderType === RenderType.HIGHLIGHT) {
@@ -129,16 +137,22 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
       // documents read, with a shimmer until they arrive. Nothing to open
       // until the query arrives.
       content:
-        chips.length === 0 && documents.length === 0 ? null : (
-          <RetrievalBody
-            queries={chips.map((chip) => chip.label)}
-            // A count returns a number, not documents: it has no
-            // "Documents read" section, so no shimmer and no empty state.
-            results={
-              listsDocuments ? documents.map(documentToSourceInfo) : null
-            }
-            isComplete={isComplete}
-          />
+        chips.length === 0 && documents.length === 0 && !error ? null : (
+          <Section alignItems="stretch" gap={1} height="auto">
+            <RetrievalBody
+              queries={chips.map((chip) => chip.label)}
+              // A count returns a number, not documents: it has no
+              // "Documents read" section, so no shimmer and no empty state.
+              // A failed query read none either.
+              results={
+                listsDocuments && error === null
+                  ? documents.map(documentToSourceInfo)
+                  : null
+              }
+              isComplete={isComplete}
+            />
+            {error && <SandboxCallError error={error} />}
+          </Section>
         ),
     },
   ]);

@@ -407,7 +407,7 @@ def create_python_tool_packets(
 ) -> list[Packet] | None:
     """The packets of a saved call of the removed Python tool, whose tool row
     is gone; None when the call is not one. Its saved response is
-    `{stdout, stderr, generated_files}`."""
+    `{stdout, stderr, generated_files}`, with `exit_code` in later ones."""
     try:
         response = json.loads(tool_call.tool_call_response)
     except (json.JSONDecodeError, TypeError):
@@ -423,6 +423,7 @@ def create_python_tool_packets(
         for file in (generated_files if isinstance(generated_files, list) else [])
         if isinstance(file, dict) and file.get("file_link")
     ]
+    exit_code = response.get("exit_code")
     placement = Placement(turn_index=turn_index, tab_index=tab_index)
     return [
         Packet(placement=placement, obj=PythonToolStart(code=code)),
@@ -432,6 +433,8 @@ def create_python_tool_packets(
                 stdout=str(response["stdout"]),
                 stderr=str(response["stderr"]),
                 file_ids=file_ids,
+                # A bool is an int in Python, and is not an exit code.
+                exit_code=exit_code if type(exit_code) is int else None,
             ),
         ),
         Packet(placement=placement, obj=SectionEnd()),

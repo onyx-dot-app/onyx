@@ -55,21 +55,31 @@ jobs:
           pytest -m nightly \
             backend/tests/external_dependency_unit
 
-  notify-slack-on-failure:
+  # Posts only when the result changes: the first failure, and the first
+  # success after a failure.
+  notify-slack-on-state-change:
     needs: [nightly-external-dependency-unit-tests]
-    if: failure() && github.event_name == 'schedule'
+    if: "!cancelled() && github.event_name == 'schedule'"
     runs-on: ubuntu-slim
     environment: ci-protected
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
+      - name: Get the previous scheduled result
+        id: previous
+        uses: ./.github/actions/previous-scheduled-run
+        with:
+          github-token: ${{ github.token }}
+
       - name: Send Slack notification
+        if: needs.nightly-external-dependency-unit-tests.result == 'failure' && steps.previous.outputs.conclusion != 'failure'
         uses: ./.github/actions/slack-notify
         with:
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
@@ -80,4 +90,12 @@ jobs:
             *To reproduce locally:*
             `uv run pytest -m nightly backend/tests/external_dependency_unit`
           title: "🚨 Nightly External Dependency Unit Tests failed!"
+          ref-name: ${{ github.ref_name }}
+
+      - name: Send recovery notification
+        if: needs.nightly-external-dependency-unit-tests.result == 'success' && steps.previous.outputs.conclusion == 'failure'
+        uses: ./.github/actions/slack-notify
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          title: "✅ Nightly External Dependency Unit Tests recovered"
           ref-name: ${{ github.ref_name }}

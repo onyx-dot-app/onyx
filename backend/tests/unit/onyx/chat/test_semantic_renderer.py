@@ -733,6 +733,23 @@ def test_saved_python_calls_replay_their_code_and_output() -> None:
     assert [delta.file_ids for delta in deltas] == [["out"]]
 
 
+def test_saved_python_call_keeps_its_exit_code() -> None:
+    call = ToolCall(id="call", name=PYTHON_TOOL_NAME, arguments={"code": "exit(3)"})
+    output = LlmPythonExecutionResult(
+        stdout="", stderr="", exit_code=3, timed_out=False, generated_files=[]
+    )
+    packets = ToolRenderer(call, Placement(turn_index=0)).complete(
+        ToolResultMessage(
+            tool_call_id="call",
+            tool_name=PYTHON_TOOL_NAME,
+            content=output.model_dump_json(),
+            details=output,
+        )
+    )
+    deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
+    assert [delta.exit_code for delta in deltas] == [3]
+
+
 @pytest.mark.parametrize("status", [RunStatus.ERROR, RunStatus.CANCELLED])
 def test_interrupted_answer_citations_belong_to_the_selected_text(
     status: RunStatus,
