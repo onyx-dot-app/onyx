@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  # Reads the previous scheduled run to alert only on state change.
+  actions: read
 
 env:
   # Bedrock
@@ -78,13 +80,30 @@ jobs:
         run: |
           py.test -o junit_family=xunit2 -xv --ff backend/tests/daily/embedding
 
+      - name: Get the previous scheduled result
+        if: "!cancelled() && github.event_name == 'schedule'"
+        id: previous
+        uses: ./.github/actions/previous-scheduled-run
+        with:
+          github-token: ${{ github.token }}
+
+      # Alerts only when the result changes: the first failure, and the first
+      # success after a failure.
       - name: Alert on Failure
-        if: failure() && github.event_name == 'schedule'
+        if: failure() && github.event_name == 'schedule' && steps.previous.outputs.conclusion != 'failure'
         uses: ./.github/actions/slack-notify
         with:
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
           failed-jobs: model-check
           title: "🚨 Scheduled Model Tests failed!"
+          ref-name: ${{ github.ref_name }}
+
+      - name: Alert on Recovery
+        if: success() && github.event_name == 'schedule' && steps.previous.outputs.conclusion == 'failure'
+        uses: ./.github/actions/slack-notify
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          title: "✅ Scheduled Model Tests recovered"
           ref-name: ${{ github.ref_name }}
 
       - name: Dump all-container logs (optional)

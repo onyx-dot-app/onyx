@@ -1,5 +1,6 @@
-"""Migrations 4d900adc4242, c14c2689b392 and a4253e609025 build their indexes
-plainly in the schema's migration transaction. A failure later in that
+"""Migrations c828aae2888b, 2f930589ddab, 4d900adc4242, c2caf6a8285c,
+c14c2689b392 and a4253e609025 build their indexes plainly in the schema's
+migration transaction. A failure later in that
 transaction undoes each step of the upgrade or downgrade. The upgrade and
 downgrade wait out a writer that holds a table for a short time, and fail when
 the writer holds it past the bounded lock wait."""
@@ -27,22 +28,65 @@ from onyx.db.engine import migration_lock_wait
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
-# (previous revision, revision, new (table, column) pairs, new indexes). Each
-# new constraint of a revision belongs to one of its new columns, so a column
-# that is gone takes its constraints with it.
+AGENT_COLUMNS = [
+    "invoking_tool_call_id",
+    "source_response_id",
+    "root_response_id",
+    "max_steps",
+    "total_timeout_s",
+]
+
+# (previous revision, revision, new (table, column) pairs, new indexes, the
+# tables that a writer holds in the upgrade and the downgrade tests). Each new
+# constraint of a revision belongs to one of its new columns, so a column that
+# is gone takes its constraints with it. Where a revision changes more than one
+# table, the held table is one that the migration locks after it changes
+# another, so a retry must undo that change.
 CASES = [
+    pytest.param(
+        "f7b1d4c6e5a0",
+        "c828aae2888b",
+        [],
+        ["ix_document_doc_updated_at_id"],
+        ("document", "document"),
+        id="document_doc_updated_at",
+    ),
+    pytest.param(
+        "7d675569f0bc",
+        "2f930589ddab",
+        [("chat_input", column) for column in AGENT_COLUMNS],
+        [
+            "ix_chat_input_invoking_tool_call_id",
+            "ix_chat_input_source_response_id",
+            "ix_chat_input_root_response_id",
+            "ix_chat_message_parent_message_id",
+            "ix_tool_call_parent_chat_message_id",
+        ],
+        ("chat_message", "chat_input"),
+        id="agent_chat_inputs",
+    ),
     pytest.param(
         "c828aae2888b",
         "4d900adc4242",
         [("chat_artifact", "user_id")],
         ["ix_chat_artifact_user_id_updated_at"],
+        ("chat_artifact", "chat_artifact"),
         id="chat_artifact_user_id",
+    ),
+    pytest.param(
+        "4d900adc4242",
+        "c2caf6a8285c",
+        [("integration", "api_app_id")],
+        ["ix_integration_api_app_id"],
+        ("integration", "integration"),
+        id="api_app",
     ),
     pytest.param(
         "78852b5a0db6",
         "c14c2689b392",
         [("chat_artifact", "index_status"), ("chat_artifact", "index_attempts")],
         ["ix_chat_artifact_index_pending"],
+        ("chat_artifact", "chat_artifact"),
         id="chat_artifact_index_status",
     ),
     pytest.param(
@@ -57,10 +101,11 @@ CASES = [
             "user_file_preview_file_id_key",
             "ix_user_file_file_id",
         ],
+        ("user_file", "chat_artifact_version"),
         id="preview_file_id",
     ),
 ]
-PARAMS = ("previous", "revision", "columns", "indexes")
+PARAMS = ("previous", "revision", "columns", "indexes", "held")
 DIRECTIONS = ["upgrade", "downgrade"]
 
 
@@ -128,6 +173,7 @@ def test_a_rollback_of_the_migration_transaction_undoes_each_step(
     revision: str,
     columns: list[tuple[str, str]],
     indexes: list[str],
+    held: tuple[str, str],  # noqa: ARG001
 ) -> None:
     added = [f"{table}.{column}" for table, column in columns] + indexes
     before, after = ([], added) if direction == "upgrade" else (added, [])
@@ -144,12 +190,6 @@ def test_a_rollback_of_the_migration_transaction_undoes_each_step(
         assert _existing(conn, columns, indexes) == before
 
 
-def _locked_table(direction: str, columns: list[tuple[str, str]]) -> str:
-    """A table that the migration locks after it changes another table, when
-    the revision changes more than one table."""
-    return columns[-1][0] if direction == "upgrade" else columns[0][0]
-
-
 @pytest.mark.parametrize("direction", DIRECTIONS)
 @pytest.mark.parametrize(PARAMS, CASES)
 def test_the_migration_waits_out_a_writer_that_holds_the_table_briefly(
@@ -160,13 +200,14 @@ def test_the_migration_waits_out_a_writer_that_holds_the_table_briefly(
     revision: str,
     columns: list[tuple[str, str]],
     indexes: list[str],
+    held: tuple[str, str],
 ) -> None:
     added = [f"{table}.{column}" for table, column in columns] + indexes
     after = added if direction == "upgrade" else []
     module = _module_at(previous if direction == "upgrade" else revision, revision)
     monkeypatch.setattr(migration_lock_wait, "LOCK_TIMEOUT", "100ms")
     monkeypatch.setattr(migration_lock_wait, "LOCK_ATTEMPTS", 3)
-    table = _locked_table(direction, columns)
+    table = held[0] if direction == "upgrade" else held[1]
     retries: list[float] = []
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
@@ -197,6 +238,7 @@ def test_a_writer_that_holds_the_table_past_the_lock_wait_fails_the_migration(
     revision: str,
     columns: list[tuple[str, str]],
     indexes: list[str],
+    held: tuple[str, str],
 ) -> None:
     added = [f"{table}.{column}" for table, column in columns] + indexes
     before = [] if direction == "upgrade" else added
@@ -207,7 +249,7 @@ def test_a_writer_that_holds_the_table_past_the_lock_wait_fails_the_migration(
     monkeypatch.setattr(
         migration_lock_wait, "time", SimpleNamespace(sleep=retries.append)
     )
-    table = _locked_table(direction, columns)
+    table = held[0] if direction == "upgrade" else held[1]
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
         # Bounds the wait of a migration that has no lock timeout.
@@ -219,3 +261,88 @@ def test_a_writer_that_holds_the_table_past_the_lock_wait_fails_the_migration(
         writer.rollback()
         assert _existing(conn, columns, indexes) == before
     assert len(retries) == migration_lock_wait.LOCK_ATTEMPTS - 1
+
+
+# (revision, index the old concurrent build can leave behind, its table, the
+# NOT VALID constraints an interrupted run leaves).
+PARTIAL_RUNS = [
+    pytest.param(
+        "c828aae2888b",
+        "ix_document_doc_updated_at_id",
+        [],
+        id="document_doc_updated_at",
+    ),
+    pytest.param(
+        "2f930589ddab", "ix_chat_message_parent_message_id", [], id="agent_chat_inputs"
+    ),
+    pytest.param(
+        "c2caf6a8285c",
+        "ix_integration_api_app_id",
+        [
+            "fk_integration_api_app",
+            "ck_integration_single_kind_row",
+            "ck_integration_action_source",
+        ],
+        id="api_app",
+    ),
+]
+
+
+def _schema_state(conn: Connection) -> list[tuple[str, str, bool]]:
+    """Each index definition and constraint of the schema, with whether it is valid."""
+    indexes = conn.execute(
+        text(
+            "SELECT c.relname, pg_get_indexdef(i.indexrelid), i.indisvalid "
+            "FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = current_schema() ORDER BY 1"
+        )
+    ).all()
+    constraints = conn.execute(
+        text(
+            "SELECT con.conname, pg_get_constraintdef(con.oid), con.convalidated "
+            "FROM pg_constraint con JOIN pg_namespace n ON n.oid = con.connamespace "
+            "WHERE n.nspname = current_schema() ORDER BY 1"
+        )
+    ).all()
+    return [tuple(row) for row in [*indexes, *constraints]]
+
+
+@pytest.mark.parametrize("index_valid", [True, False], ids=["valid", "invalid"])
+@pytest.mark.parametrize(("revision", "index", "not_valid"), PARTIAL_RUNS)
+def test_an_upgrade_after_an_interrupted_concurrent_run_converges(
+    engine: Engine,
+    revision: str,
+    index: str,
+    not_valid: list[str],
+    index_valid: bool,
+) -> None:
+    """An earlier concurrent run committed its columns and left the index
+    valid or invalid, and the constraints NOT VALID, without recording the
+    revision. The upgrade completes the revision, and the schema matches a
+    full run."""
+    module = _module_at(revision, revision)
+    with engine.connect() as conn:
+        expected = _schema_state(conn)
+        if not index_valid:
+            conn.execute(
+                text(
+                    "UPDATE pg_index SET indisvalid = false "
+                    "WHERE indexrelid = to_regclass(:index)"
+                ),
+                {"index": index},
+            )
+        if not_valid:
+            conn.execute(
+                text(
+                    "UPDATE pg_constraint SET convalidated = false "
+                    "WHERE connamespace = current_schema()::regnamespace "
+                    "AND conname = ANY(:names)"
+                ),
+                {"names": not_valid},
+            )
+        assert (_schema_state(conn) == expected) == (index_valid and not not_valid)
+        with Operations.context(MigrationContext.configure(conn)):
+            module.upgrade()
+        assert _schema_state(conn) == expected
+        conn.rollback()

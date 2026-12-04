@@ -558,7 +558,43 @@ def test_legacy_python_call_of_the_retired_tool_keeps_its_code_and_output() -> N
         PythonToolStart(code="print(1)")
     ]
     deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
-    assert [(d.stdout, d.file_ids) for d in deltas] == [("1\n", ["out"])]
+    assert [(d.stdout, d.file_ids, d.exit_code) for d in deltas] == [
+        ("1\n", ["out"], None)
+    ]
     assert [
         p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
     ] == ["Saved answer"]
+
+
+@pytest.mark.parametrize(
+    ("saved", "exit_code"),
+    [
+        ({"exit_code": 3}, 3),
+        ({"exit_code": 0}, 0),
+        ({}, None),
+        ({"exit_code": True}, None),
+    ],
+)
+def test_legacy_python_call_keeps_its_saved_exit_code(
+    saved: dict[str, int | bool], exit_code: int | None
+) -> None:
+    response = ChatMessage(
+        message="Saved answer",
+        message_type=MessageType.ASSISTANT,
+        tool_calls=[
+            ToolCall(
+                tool_id=1,
+                tool_call_id="call",
+                turn_number=0,
+                tab_index=0,
+                tool_call_arguments={"code": "exit(3)"},
+                legacy_response=json.dumps({"stdout": "", "stderr": "", **saved}),
+            )
+        ],
+    )
+    with Session() as session:
+        packets = translate_assistant_message_to_packets(
+            response, {}, session, child_responses={}
+        )
+    deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
+    assert [d.exit_code for d in deltas] == [exit_code]

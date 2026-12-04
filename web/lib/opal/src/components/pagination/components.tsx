@@ -390,7 +390,7 @@ function PaginationCount({
   const summary = richNodes(
     Children.toArray(
       strings.rangeOfTotal(
-        <bdi dir="ltr">
+        <bdi key="range" dir="ltr">
           {`${strings.formatNumber(rangeStart)}–${strings.formatNumber(rangeEnd)}`}
         </bdi>,
         strings.formatNumber(totalItems)

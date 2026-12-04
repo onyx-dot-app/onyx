@@ -7,6 +7,7 @@ import {
   ResearchAgentPacket,
   ResearchAgentStart,
   IntermediateReportDelta,
+  StopReason,
 } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,
@@ -23,6 +24,7 @@ import {
   TimelineRendererOutput,
 } from "@/lib/timeline/chat/TimelineRendererComponent";
 import { TimelineStepComposer } from "@/lib/timeline/chat/TimelineStepComposer";
+import { runStatus } from "@/lib/timeline/chat/transformers";
 import ExpandableTextDisplay from "@/refresh-components/texts/ExpandableTextDisplay";
 import { Text } from "@opal/components";
 import {
@@ -58,6 +60,7 @@ export const ResearchAgentRenderer: MessageRenderer<
   onComplete,
   renderType,
   stopPacketSeen,
+  stopReason,
   isLastStep = true,
   isHover = false,
   children,
@@ -87,6 +90,10 @@ export const ResearchAgentRenderer: MessageRenderer<
   }, [renderType, nestedCalls]);
 
   const isComplete = packets.some(isGroupEndPacket);
+  const userStopped = stopReason === StopReason.USER_CANCELLED;
+  // The step has no row of its own: its task row says that it failed or was
+  // stopped, and the rows under it show that it still runs.
+  const stepStatus = runStatus(packets, stopPacketSeen, userStopped);
 
   // Determine if report is actively streaming
   const isReportStreaming = !isComplete && !stopPacketSeen;
@@ -250,7 +257,7 @@ export const ResearchAgentRenderer: MessageRenderer<
       {/* Research Task - hidden in compact mode when tools/report are active */}
       {researchTask && !showOnlyReport && !showOnlyTools && (
         <RunStep
-          status="done"
+          status={stepStatus === "streaming" ? "done" : stepStatus}
           icon={STEP_ICONS.thinking}
           title={t("researchAgent.task.title")}
           defaultExpanded
@@ -286,11 +293,12 @@ export const ResearchAgentRenderer: MessageRenderer<
               {(results: TimelineRendererOutput) => (
                 <TimelineStepComposer
                   results={results}
-                  // A nested call that still works opens onto the loading
-                  // shimmer, as a direct call does.
-                  status={
-                    !stopPacketSeen && !group.complete ? "streaming" : "done"
-                  }
+                  // A call the agent left open ended with the agent.
+                  status={runStatus(
+                    group.packets,
+                    stopPacketSeen || isComplete,
+                    userStopped
+                  )}
                 />
               )}
             </TimelineRendererComponent>
@@ -300,7 +308,7 @@ export const ResearchAgentRenderer: MessageRenderer<
       {/* Intermediate report - hidden when tools are active in compact mode */}
       {fullReportContent && !showOnlyTools && (
         <RunStep
-          status="done"
+          status={isReportStreaming ? "streaming" : "done"}
           icon={STEP_ICONS.agent}
           title={t("researchAgent.report.title")}
           defaultExpanded

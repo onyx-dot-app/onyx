@@ -222,6 +222,25 @@ def test_responses_transform_response_preserves_reasoning_summary_sections() -> 
     )
 
 
+def test_responses_transform_response_keeps_summaries_of_every_reasoning_item() -> None:
+    """A reply can follow several reasoning items, and the last one can have
+    an empty summary. The reply must keep the text of all of them."""
+    result = _invoke_transform_response(
+        _build_responses_response(
+            output=[
+                _reasoning_item("plan the itinerary"),
+                _reasoning_item("check each restaurant", "check the budget"),
+                _reasoning_item(),
+                _message_item("answer"),
+            ]
+        )
+    )
+
+    assert result.choices[0].message.reasoning_content == (
+        "plan the itinerary\n\ncheck each restaurant\n\ncheck the budget"
+    )
+
+
 def test_responses_transform_response_maps_incomplete_reply_to_empty_message() -> None:
     """A reasoning model that spends max_output_tokens on reasoning returns an
     incomplete reply with no message item. Upstream maps it to an empty message

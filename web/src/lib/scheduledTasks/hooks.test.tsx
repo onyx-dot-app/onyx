@@ -70,7 +70,11 @@ describe("schedule in a locale with no singular plural category", () => {
   it("uses the exact text for an interval of one", () => {
     const { result } = renderHook(() => useScheduledTaskFormat(), {
       wrapper: ({ children }: { children: ReactNode }) => (
-        <NextIntlClientProvider locale="zh" messages={chineseMessages}>
+        <NextIntlClientProvider
+          timeZone="UTC"
+          locale="zh"
+          messages={chineseMessages}
+        >
           {children}
         </NextIntlClientProvider>
       ),

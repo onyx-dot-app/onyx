@@ -57,10 +57,18 @@ describe("UsageSettings", () => {
       mutate: jest.fn(),
     } as unknown as ReturnType<typeof useUserUsage>);
 
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     render(<UsageSettings />);
 
     expect(screen.getByText("Couldn't load usage")).toBeInTheDocument();
     expect(screen.queryByText("Budget")).not.toBeInTheDocument();
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to load usage",
+      expect.any(Error)
+    );
+    consoleError.mockRestore();
   });
 
   it("shows the fixed budget reset date", () => {

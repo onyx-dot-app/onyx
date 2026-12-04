@@ -3,18 +3,33 @@
 Revision ID: 2f930589ddab
 Revises: 7d675569f0bc
 Create Date: 2026-11-11 18:03:00.000000
+
+The parent-link indexes on chat_message and tool_call are built without
+CONCURRENTLY, inside the schema's migration transaction. Each build blocks
+writes to its table until that transaction commits, so a chat send in that
+tenant waits for it. Reads continue. Most tenant schemas hold a few hundred
+messages, and at 650k rows the build takes about a second. A concurrent build
+would instead wait for every older transaction in the database, once per
+tenant schema. The changes run in with_bounded_lock_wait, so a writer that
+holds a table for a few seconds does not fail the schema.
+
+A valid index with a target name is kept. An invalid one, left by an
+interrupted concurrent build, is dropped and built again. A schema that
+already has the chat_input columns keeps them.
 """
+
+from functools import partial
 
 import sqlalchemy as sa
 from alembic import op
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "2f930589ddab"
 down_revision = "7d675569f0bc"
 branch_labels = None
 depends_on = None
 
-# Match the existing concurrent-index migrations; a retry repairs invalid indexes.
-LOCK_TIMEOUT = "60s"
 # Branch walks and child-history queries join on these parent links.
 PARENT_INDEXES = (
     ("ix_chat_message_parent_message_id", "chat_message", "parent_message_id"),
@@ -42,49 +57,48 @@ SOURCE_CHECK = (
 )
 
 
-def _index_state(conn: sa.engine.Connection, qualified_name: str) -> bool | None:
-    """An interrupted concurrent build can leave an invalid index."""
-    return conn.execute(
-        sa.text(
-            "SELECT i.indisvalid FROM pg_index i "
-            "WHERE i.indexrelid = to_regclass(:qualified_name)"
-        ),
-        {"qualified_name": qualified_name},
-    ).scalar_one_or_none()
+def _index_state(name: str) -> bool | None:
+    """None when the index does not exist, otherwise pg_index.indisvalid.
+
+    An interrupted concurrent build of the index leaves it invalid.
+    """
+    return (
+        op.get_bind()
+        .execute(
+            sa.text(
+                "SELECT i.indisvalid FROM pg_index i "
+                "WHERE i.indexrelid = to_regclass(:name)"
+            ),
+            {"name": f'"{name}"'},
+        )
+        .scalar_one_or_none()
+    )
+
+
+def _build_parent_index(name: str, table: str, column: str) -> None:
+    state = _index_state(name)
+    if state is True:
+        return
+    if state is False:
+        op.drop_index(name, table_name=table)
+    op.create_index(  # migration-design: allow blocking-index - per-tenant chat tables are small (650k rows build in about a second); the lock lasts until this schema's migration commits
+        name, table, [column]
+    )
 
 
 def upgrade() -> None:
     bind = op.get_bind()
     schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    # The column phase commits together; its first column identifies a retry.
     columns = {
         column["name"]
         for column in sa.inspect(bind).get_columns("chat_input", schema=schema)
     }
     if "invoking_tool_call_id" not in columns:
-        _add_agent_columns()
-    # Release DDL locks and our snapshot before concurrent index construction.
-    # env.py owns the transaction, so Alembic's autocommit_block cannot be used.
-    bind.commit()
-    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.exec_driver_sql(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
-        # A plain SET outlives the transaction on this connection. Reset it so a
-        # pooled connection does not carry the timeout to its next user.
-        try:
-            quoted_schema = conn.dialect.identifier_preparer.quote_identifier(schema)
-            for name, table, column in PARENT_INDEXES:
-                qualified_name = f'{quoted_schema}."{name}"'
-                state = _index_state(conn, qualified_name)
-                if state is True:
-                    continue
-                if state is False:
-                    conn.exec_driver_sql(f"DROP INDEX CONCURRENTLY {qualified_name}")
-                conn.exec_driver_sql(
-                    f'CREATE INDEX CONCURRENTLY "{name}" '
-                    f"ON {quoted_schema}.{table} ({column})"
-                )
-        finally:
-            conn.exec_driver_sql("RESET lock_timeout")
+        with_bounded_lock_wait(bind, _add_agent_columns, "Adding agent columns")
+    for name, table, column in PARENT_INDEXES:
+        with_bounded_lock_wait(
+            bind, partial(_build_parent_index, name, table, column), f"Building {name}"
+        )
 
 
 def _add_agent_columns() -> None:
@@ -105,9 +119,7 @@ def _add_agent_columns() -> None:
     op.create_check_constraint("ck_chat_input_source", "chat_input", SOURCE_CHECK)
 
 
-def downgrade() -> None:
-    for name, table, _ in PARENT_INDEXES:
-        op.drop_index(name, table_name=table, if_exists=True)
+def _remove_agent_columns() -> None:
     # The human-only schema cannot keep agent messages or child results.
     op.execute("DELETE FROM chat_input WHERE source <> 'human'")
     op.drop_constraint("ck_chat_input_source", "chat_input", type_="check")
@@ -117,3 +129,14 @@ def downgrade() -> None:
     op.drop_column("chat_input", "max_steps")
     op.drop_column("chat_input", "total_timeout_s")
     op.create_check_constraint("ck_chat_input_source", "chat_input", HUMAN_CHECK)
+
+
+def downgrade() -> None:
+    bind = op.get_bind()
+    for name, table, _ in PARENT_INDEXES:
+        with_bounded_lock_wait(
+            bind,
+            partial(op.drop_index, name, table_name=table, if_exists=True),
+            f"Dropping {name}",
+        )
+    with_bounded_lock_wait(bind, _remove_agent_columns, "Removing agent columns")
