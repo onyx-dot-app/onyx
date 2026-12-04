@@ -519,3 +519,13 @@ def apply_generation_event(message: AssistantMessage, event: GenerationEvent) ->
         if not isinstance(content, TextContent):
             raise ValueError("Text update targets non-text content")
         content.text += event.text
+
+
+class VoiceCatalogModel(BaseModel):
+    """A speech-to-text or text-to-speech model a provider type offers."""
+
+    name: str
+    display_name: str
+    direction: Literal["stt", "tts"]
+    # Selected by default on a new provider.
+    recommended: bool = False
