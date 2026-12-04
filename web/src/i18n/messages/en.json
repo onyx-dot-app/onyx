@@ -9253,6 +9253,9 @@
           "label": "Voice",
           "loadingPlaceholder": "Loading voices...",
           "placeholder": "Select a voice or enter voice ID"
+        },
+        "models": {
+          "label": "Models"
         }
       },
       "unexpectedError": {
@@ -9280,11 +9283,7 @@
         }
       },
       "providerCard": {
-        "ariaLabel": "{provider} voice provider",
-        "capabilities": {
-          "stt": "Speech to Text",
-          "tts": "Text to Speech"
-        }
+        "ariaLabel": "{provider} voice provider"
       }
     },
     "webSearch": {
@@ -14335,11 +14334,13 @@
         "chatNaming": "Default Chat Naming",
         "searchSelection": "Default Search Selection"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "Chat",
         "decision": "Decision",
         "image": "Image",
-        "vision": "Vision"
+        "vision": "Vision",
+        "stt": "Speech to Text",
+        "tts": "Text to Speech"
       }
     },
     "payloadView": {

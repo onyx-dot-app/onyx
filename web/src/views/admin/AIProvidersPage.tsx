@@ -18,14 +18,14 @@ import {
   toast,
   Section,
 } from "@opal/layouts";
-import { Badge, Button, MessageCard, SelectCard, Text } from "@opal/components";
+import { Button, MessageCard, SelectCard, Text } from "@opal/components";
 import { Hoverable, Disabled } from "@opal/core";
 import { SvgArrowExchange, SvgSettings, SvgTrash } from "@opal/icons";
 import { SettingsLayouts } from "@opal/layouts";
 import { useSearchableGrid } from "@opal/hooks";
 import { GridSearchInput, NoResults } from "@/lib/common/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { getProvider } from "@/lib/languageModels/utils";
+import { getProvider, getVoiceProvider } from "@/lib/languageModels/utils";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { deleteLlmProvider, updateDefaults } from "@/lib/languageModels/svc";
 import { useSettings } from "@/lib/settings/hooks";
@@ -33,7 +33,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { useCreateModal } from "@opal/components";
 import { LLMProviderName, LLMProviderView } from "@/lib/languageModels/types";
-import { markdown, richNodes } from "@opal/utils";
+import { markdown } from "@opal/utils";
 import { usePHFeatureFlag, PHFeatureFlag } from "@/lib/analytics/hooks";
 import {
   DefaultChoiceRows,
@@ -50,11 +50,7 @@ import {
   VoiceDisconnectModal,
   VoiceProviderSetupModal,
 } from "@/lib/voice/components";
-import {
-  VOICE_PROVIDER_TYPES,
-  getVoiceProviderDetail,
-  voiceProviderSupports,
-} from "@/lib/voice/utils";
+import { VOICE_PROVIDER_TYPES } from "@/lib/voice/utils";
 import type { VoiceProviderView } from "@/lib/voice/types";
 
 const route = ADMIN_ROUTES.AI_PROVIDERS;
@@ -301,32 +297,6 @@ function ExistingProviderCard({
 // Voice providers — kept in their own table, one per provider type
 // ============================================================================
 
-interface VoiceCapabilityBadgesProps {
-  providerType: string;
-}
-
-/** A badge for each direction the provider serves, on the description line. */
-function VoiceCapabilityBadges({ providerType }: VoiceCapabilityBadgesProps) {
-  const t = useTranslations("admin.voice");
-  return (
-    <Section
-      flexDirection="row"
-      justifyContent="start"
-      alignItems="center"
-      width="fit"
-      height="fit"
-      gap={1}
-    >
-      {voiceProviderSupports(providerType, "stt") && (
-        <Badge title={t("providerCard.capabilities.stt")} />
-      )}
-      {voiceProviderSupports(providerType, "tts") && (
-        <Badge title={t("providerCard.capabilities.tts")} />
-      )}
-    </Section>
-  );
-}
-
 interface ExistingVoiceProviderCardProps {
   provider: VoiceProviderView;
   hasAlternatives: boolean;
@@ -346,7 +316,7 @@ function ExistingVoiceProviderCard({
   ];
   const setupModal = useCreateModal();
   const disconnectModal = useCreateModal();
-  const detail = getVoiceProviderDetail(provider.provider_type);
+  const detail = getVoiceProvider(provider.provider_type);
 
   return (
     <>
@@ -363,7 +333,7 @@ function ExistingVoiceProviderCard({
         <VoiceDisconnectModal
           disconnectTarget={{
             providerId: provider.id,
-            providerLabel: detail.label,
+            providerLabel: detail.productName,
             providerType: provider.provider_type,
           }}
           hasAlternatives={hasAlternatives}
@@ -380,7 +350,7 @@ function ExistingVoiceProviderCard({
           padding={2}
           rounding={4}
           aria-label={tVoice("providerCard.ariaLabel", {
-            provider: detail.label,
+            provider: detail.productName,
           })}
           data-provider-card=""
           onClick={() => setupModal.toggle(true)}
@@ -388,10 +358,9 @@ function ExistingVoiceProviderCard({
           <ContentAction
             font="main-ui-action"
             icon={detail.icon}
-            title={detail.label}
-            description={richNodes(
-              <VoiceCapabilityBadges providerType={provider.provider_type} />
-            )}
+            title={detail.productName}
+            description={detail.companyName}
+            descriptionMaxLines={1}
             titleMaxLines={1}
             padding={2}
             badge={badges.length > 0 ? badges : undefined}
@@ -405,7 +374,7 @@ function ExistingVoiceProviderCard({
                     icon={SvgTrash}
                     prominence="tertiary"
                     aria-label={t("providerCard.deleteButton.ariaLabel", {
-                      provider: detail.label,
+                      provider: detail.productName,
                     })}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -417,7 +386,7 @@ function ExistingVoiceProviderCard({
                   icon={SvgSettings}
                   prominence="tertiary"
                   aria-label={t("providerCard.editButton.ariaLabel", {
-                    provider: detail.label,
+                    provider: detail.productName,
                   })}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -441,7 +410,7 @@ function NewVoiceProviderCard({ providerType }: NewVoiceProviderCardProps) {
   const t = useTranslations("admin.languageModels");
   const tVoice = useTranslations("admin.voice");
   const setupModal = useCreateModal();
-  const detail = getVoiceProviderDetail(providerType);
+  const detail = getVoiceProvider(providerType);
 
   return (
     <SelectCard
@@ -449,7 +418,7 @@ function NewVoiceProviderCard({ providerType }: NewVoiceProviderCardProps) {
       padding={2}
       rounding={4}
       aria-label={tVoice("providerCard.ariaLabel", {
-        provider: detail.label,
+        provider: detail.productName,
       })}
       data-provider-card=""
       onClick={() => setupModal.toggle(true)}
@@ -457,10 +426,9 @@ function NewVoiceProviderCard({ providerType }: NewVoiceProviderCardProps) {
       <ContentAction
         font="main-ui-action"
         icon={detail.icon}
-        title={detail.label}
-        description={richNodes(
-          <VoiceCapabilityBadges providerType={providerType} />
-        )}
+        title={detail.productName}
+        description={detail.companyName}
+        descriptionMaxLines={1}
         titleMaxLines={1}
         padding={2}
         rightChildren={
@@ -756,7 +724,10 @@ export default function AIProvidersPage() {
   function matchesVoiceQuery(providerType: string): boolean {
     return (
       query === "" ||
-      getVoiceProviderDetail(providerType).label.toLowerCase().includes(query)
+      [
+        getVoiceProvider(providerType).productName,
+        getVoiceProvider(providerType).companyName,
+      ].some((name) => name.toLowerCase().includes(query))
     );
   }
   const connectedVoiceProviders = voiceProviders.filter((p) => !!p.api_key);

@@ -1,4 +1,5 @@
 import type { OnboardingActions } from "@/lib/onboarding/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import type { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
 import type { FunctionComponent } from "react";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
@@ -425,8 +426,6 @@ export interface LLMOptionGroup {
  * What a model can do, for a list that offers only some models: chat, chat
  * with image input (vision), decisions, or image generation.
  */
-export type ModelCapability = "chat" | "vision" | "decision" | "image";
-
 export interface FilterModelConfigurationsOptions {
   /** Keep models with any of these capabilities. Defaults to chat models. */
   capabilities?: readonly ModelCapability[];
@@ -524,4 +523,32 @@ export interface ProviderEntry {
   companyName: string;
   copyKey?: ProviderCopyKey;
   Modal: React.ComponentType<LLMProviderFormProps>;
+}
+
+/**
+ * A voice provider type. Voice providers live in their own table, so they are
+ * not `ProviderEntry`s, but they are named the same way.
+ */
+export interface VoiceProviderEntry {
+  icon: IconFunctionComponent;
+  productName: string;
+  companyName: string;
+  /** The name a new provider is saved under. */
+  savedName: string;
+  /** Link to the provider's API key management page. */
+  apiKeyUrl?: string;
+  /** Link to the provider's general documentation. */
+  docsUrl?: string;
+  /** Link to the provider's voice/language reference, shown in the TTS voice picker. */
+  voiceDocsUrl?: { url: string; label: string };
+  /** Selectable STT models. Omit if the provider has no STT model choice. */
+  sttModels?: Array<{ id: string; name: string }>;
+  /** Selectable TTS models. Omit if the provider has no TTS model choice. */
+  ttsModels?: Array<{ id: string; name: string }>;
+  /** Set if the provider supports configurable STT languages; renders the Spoken Languages field. */
+  sttLanguages?: { docsUrl: string };
+  /** Set if the provider requires a second stored credential in addition to the API key. */
+  requiresApiSecret?: boolean;
+  /** Single-select STT language options for providers with one active locale. */
+  sttLanguageOptions?: Array<{ id: string; name: string }>;
 }

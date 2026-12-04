@@ -86,7 +86,7 @@ test.describe("Zoom Scribe voice provider", () => {
 
     const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
-    await voicePage.expectZoomCardIsSpeechToTextOnly();
+    await voicePage.expectZoomCard();
     await voicePage.openZoomSetupModal();
     await voicePage.expectZoomSetupFields();
     await voicePage.expectLanguageValue("en-US");
@@ -134,7 +134,7 @@ test.describe("Zoom Scribe voice provider", () => {
 
     const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
-    await voicePage.expectZoomCardIsSpeechToTextOnly();
+    await voicePage.expectZoomCard();
     await voicePage.openZoomEditModal();
     await voicePage.expectZoomSetupFields();
     await voicePage.expectLanguageValue("en-US");

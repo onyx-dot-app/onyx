@@ -104,21 +104,8 @@ export function LabelBadge({ label, tooltip }: LabelBadgeProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Model type
+// Default roles (capability badges live in @/lib/languageModels/capabilities)
 // ---------------------------------------------------------------------------
-
-/** What a model can do. */
-export type ModelType = "chat" | "vision" | "decision" | "image";
-
-/** A model type badge's props, for a `tag` or `badge` slot: a grey tag whose
- *  label is the type's key under `common.badges.modelTypes`. */
-export function useModelTypeBadge(modelType: ModelType): BadgeProps {
-  const t = useTranslations("common.badges.modelTypes");
-  return useMemo(
-    () => ({ title: t(modelType), color: "default", size: 4 }),
-    [t, modelType]
-  );
-}
 
 /** A deployment role a model can hold, as the backend's `ModelRole`. */
 export type ModelRoleName =
@@ -156,16 +143,6 @@ export function useDefaultRoleBadges(roles: ModelRoleName[]): BadgeProps[] {
       })),
     [t, roles]
   );
-}
-
-export interface ModelTypeBadgeProps {
-  modelType: ModelType;
-  tooltip?: string | RichStr;
-}
-
-/** A model type badge on its own. */
-export function ModelTypeBadge({ modelType, tooltip }: ModelTypeBadgeProps) {
-  return <Badge {...useModelTypeBadge(modelType)} tooltip={tooltip} />;
 }
 
 // ---------------------------------------------------------------------------

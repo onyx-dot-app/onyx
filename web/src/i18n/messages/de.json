@@ -9253,6 +9253,9 @@
           "label": "Stimme",
           "loadingPlaceholder": "Stimmen werden geladen...",
           "placeholder": "Wählen Sie eine Stimme oder geben Sie eine Stimmen-ID ein"
+        },
+        "models": {
+          "label": "Modelle"
         }
       },
       "unexpectedError": {
@@ -9280,11 +9283,7 @@
         }
       },
       "providerCard": {
-        "ariaLabel": "Sprachanbieter {provider}",
-        "capabilities": {
-          "stt": "Sprache zu Text",
-          "tts": "Text zu Sprache"
-        }
+        "ariaLabel": "Sprachanbieter {provider}"
       }
     },
     "webSearch": {
@@ -14335,11 +14334,13 @@
         "chatNaming": "Standard-Chatbenennung",
         "searchSelection": "Standard-Suchauswahl"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "Chat",
         "decision": "Entscheidung",
         "image": "Bild",
-        "vision": "Vision"
+        "vision": "Vision",
+        "stt": "Sprache zu Text",
+        "tts": "Text zu Sprache"
       }
     },
     "payloadView": {
