@@ -13062,6 +13062,8 @@
           "cancelled": "{server} のリクエストをキャンセルしました",
           "answeredInChat": "チャットで {server} に回答しました",
           "notAnswered": "{server} に回答しませんでした",
+          "mixed": "{server} のリクエストに回答しました",
+          "action": "操作: {action}",
           "value": "{field}: {value}"
         }
       }

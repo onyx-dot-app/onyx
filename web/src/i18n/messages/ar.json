@@ -13062,6 +13062,8 @@
           "cancelled": "تم إلغاء طلب {server}",
           "answeredInChat": "تم الرد على {server} في الدردشة",
           "notAnswered": "لم يتم الرد على {server}",
+          "mixed": "تم الرد على طلبات {server}",
+          "action": "الإجراء: {action}",
           "value": "{field}: {value}"
         }
       }

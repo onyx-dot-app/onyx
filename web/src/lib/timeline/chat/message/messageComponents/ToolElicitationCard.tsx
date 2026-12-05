@@ -86,7 +86,9 @@ export default function ToolElicitationCard({
   // The links that opened, by question ID.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [submitting, setSubmitting] = useState(false);
+  // Why the last answer failed; an edit of the form clears it.
   const [error, setError] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false);
   const sending = useRef(false);
 
   const serverName = questions[0]?.elicitation?.server_name ?? "";
@@ -150,12 +152,12 @@ export default function ToolElicitationCard({
     if (!url || !linkHost(url)) return;
     const opener = window.open("about:blank", "_blank");
     if (!opener) {
-      setError(t("link.blocked"));
+      setBlocked(true);
       return;
     }
     opener.opener = null;
     opener.location.href = url;
-    setError(null);
+    setBlocked(false);
     const next = new Set(opened).add(item.id);
     setOpened(next);
     if (isLinkRequest && links.every((link) => next.has(link.id)))
@@ -201,9 +203,10 @@ export default function ToolElicitationCard({
                 disabled={submitting}
                 opened={opened.has(item.id)}
                 onOpen={() => openLink(item)}
-                onChange={(form) =>
-                  setValues((current) => new Map(current).set(item.id, form))
-                }
+                onChange={(form) => {
+                  setError(null);
+                  setValues((current) => new Map(current).set(item.id, form));
+                }}
               />
             ))}
             {!isLinkRequest && (
@@ -216,15 +219,19 @@ export default function ToolElicitationCard({
                 {t("link.openFirst")}
               </Text>
             )}
-            {error && (
-              <Text
-                as="p"
-                role="alert"
-                font="secondary-body"
-                color="status-error-05"
-              >
-                {error}
-              </Text>
+            {[blocked ? t("link.blocked") : null, error].map(
+              (message) =>
+                message && (
+                  <Text
+                    key={message}
+                    as="p"
+                    role="alert"
+                    font="secondary-body"
+                    color="status-error-05"
+                  >
+                    {message}
+                  </Text>
+                )
             )}
             <Section
               flexDirection="row"
@@ -519,31 +526,53 @@ export function ElicitationRecord({
   const server = questions[0]?.elicitation?.server_name ?? "";
   const answers =
     status.kind === "answered" && status.answers ? status.answers : null;
+  const labelOf = (id: string) =>
+    answers?.find((answer) => answer.question_id === id)?.option_labels[0] ??
+    null;
   const label = answers?.[0]?.option_labels[0] ?? null;
+  // An API client can answer each request with its own action.
+  const mixed = new Set(answers?.map((a) => a.option_labels[0])).size > 1;
   const isLink = questions.every(
     (item) => item.elicitation?.request.mode === "url"
   );
+  const actionName = (item: ToolQuestion): string | null => {
+    const action = labelOf(item.id);
+    if (action === ELICITATION_ACCEPT_LABEL)
+      return item.elicitation?.request.mode === "url"
+        ? t("link.opened")
+        : t("actions.submit");
+    if (action === ELICITATION_DECLINE_LABEL) return t("actions.decline");
+    if (action === ELICITATION_CANCEL_LABEL) return t("actions.cancel");
+    return null;
+  };
   const title =
     status.kind === "answered" && !answers
       ? t("record.answeredInChat", { server })
-      : label === ELICITATION_ACCEPT_LABEL
-        ? isLink
-          ? t("record.opened", { server })
-          : t("record.sent", { server })
-        : label === ELICITATION_DECLINE_LABEL
-          ? t("record.declined", { server })
-          : label === ELICITATION_CANCEL_LABEL
-            ? t("record.cancelled", { server })
-            : t("record.notAnswered", { server });
+      : mixed
+        ? t("record.mixed", { server })
+        : label === ELICITATION_ACCEPT_LABEL
+          ? isLink
+            ? t("record.opened", { server })
+            : t("record.sent", { server })
+          : label === ELICITATION_DECLINE_LABEL
+            ? t("record.declined", { server })
+            : label === ELICITATION_CANCEL_LABEL
+              ? t("record.cancelled", { server })
+              : t("record.notAnswered", { server });
   // The values sent, grouped by request: two requests can ask for the same
-  // field name.
+  // field name. Mixed actions show each request's action too.
   const groups = questions.flatMap((item) => {
     const request = item.elicitation?.request;
     const content = answers?.find(
       (answer) => answer.question_id === item.id
     )?.content;
-    if (!request || !content) return [];
-    const lines = orderedFields(request).flatMap(([name, field]) => {
+    if (!request) return [];
+    const action = mixed ? actionName(item) : null;
+    const actionLine = action
+      ? [{ key: "action", text: t("record.action", { action }) }]
+      : [];
+    const valueLines = orderedFields(request).flatMap(([name, field]) => {
+      if (!content) return [];
       const value = ownValue(content, name);
       if (value === undefined || value === null) return [];
       const shown = Array.isArray(value)
@@ -551,8 +580,13 @@ export function ElicitationRecord({
         : typeof value === "number"
           ? format.number(value, FULL_PRECISION)
           : String(value);
-      return [{ name, title: field.title || name, value: shown }];
+      const text = t("record.value", {
+        field: field.title || name,
+        value: shown,
+      });
+      return [{ key: `field:${name}`, text }];
     });
+    const lines = [...actionLine, ...valueLines];
     if (lines.length === 0) return [];
     return [{ id: item.id, message: request.message || item.question, lines }];
   });
@@ -577,7 +611,7 @@ export function ElicitationRecord({
                   alignItems="stretch"
                   height="auto"
                 >
-                  {groups.length > 1 && (
+                  {(groups.length > 1 || mixed) && (
                     <Text
                       as="p"
                       font="secondary-action"
@@ -589,16 +623,13 @@ export function ElicitationRecord({
                   )}
                   {group.lines.map((line) => (
                     <Text
-                      key={line.name}
+                      key={line.key}
                       as="p"
                       font="secondary-body"
                       color="text-04"
                       wordWrap="wrap-anywhere"
                     >
-                      {t("record.value", {
-                        field: line.title,
-                        value: line.value,
-                      })}
+                      {line.text}
                     </Text>
                   ))}
                 </Section>
