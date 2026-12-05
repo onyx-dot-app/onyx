@@ -1,6 +1,7 @@
 """MCP tool discovery against real servers: every page, failed pages, and
 users whose credentials show different tools."""
 
+import json
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -362,12 +363,31 @@ def test_an_empty_string_cursor_reads_the_next_page(
     assert _keys(integration.id, db_session) == ["after_empty_cursor", "shared"]
 
 
+@pytest.mark.parametrize("jsonrpc_body", [False, True])
 def test_a_rate_limited_server_is_not_reported_as_unreachable(
-    db_session: Session, admin: User, created: list[int]
+    db_session: Session, admin: User, created: list[int], jsonrpc_body: bool
 ) -> None:
     async def too_many(scope: Any, receive: Any, send: Any) -> None:  # noqa: ARG001
-        await send({"type": "http.response.start", "status": 429, "headers": []})
-        await send({"type": "http.response.body", "body": b""})
+        request = b""
+        while True:
+            message = await receive()
+            request += message.get("body", b"")
+            if not message.get("more_body"):
+                break
+        body = b""
+        headers: list[tuple[bytes, bytes]] = []
+        if jsonrpc_body and request:
+            # A JSON-RPC error with the 429, as some servers send.
+            body = json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": json.loads(request).get("id"),
+                    "error": {"code": -32000, "message": "Slow down"},
+                }
+            ).encode()
+            headers = [(b"content-type", b"application/json")]
+        await send({"type": "http.response.start", "status": 429, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
 
     with serve_asgi(too_many) as base:
         integration, _ = make_mcp_integration(

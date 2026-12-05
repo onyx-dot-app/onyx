@@ -42,6 +42,7 @@ from tests.external_dependency_unit.code_mode_helpers import (
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
     give_access,
     link_persona,
     make_mcp_integration,
@@ -133,12 +134,24 @@ def server_url() -> Generator[str, None, None]:
         yield f"{base}/mcp"
 
 
+# The integrations that each test makes, deleted after it.
+_created: list[int] = []
+
+
+@pytest.fixture(autouse=True)
+def _delete_integrations(db_session: Session) -> Generator[None, None, None]:
+    yield
+    delete_integrations(db_session, _created)
+    _created.clear()
+
+
 def _persona(
     db_session: Session, user: User, server_url: str, tools: Sequence[str]
 ) -> tuple[Persona, str]:
     integration, _ = make_mcp_integration(
         db_session, server_url=server_url, name="raw", tools=tools
     )
+    _created.append(integration.id)
     for name, schema in SCHEMAS.items():
         db_session.execute(
             update(IntegrationAction)

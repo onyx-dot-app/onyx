@@ -256,6 +256,32 @@ describe("CustomToolRenderer", () => {
     expect(screen.queryByText("error:")).not.toBeInTheDocument();
   });
 
+  test("a failed call keeps its saved files", () => {
+    renderPackets(
+      withData(CUSTOM_TOOL_ERROR_RESPONSE_TYPE, { error: "Partial chart" }).map(
+        (packet) =>
+          packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+            ? ({
+                ...packet,
+                obj: {
+                  ...packet.obj,
+                  file_ids: ["pdf-1"],
+                  files: [
+                    {
+                      file_id: "pdf-1",
+                      name: "q2.pdf",
+                      mime_type: "application/pdf",
+                    },
+                  ],
+                },
+              } as CustomToolPacket)
+            : packet
+      )
+    );
+    expect(screen.getByText("Partial chart")).toBeInTheDocument();
+    expect(screen.getByText("q2.pdf")).toBeInTheDocument();
+  });
+
   function connectPackets(labels: string[] | null): CustomToolPacket[] {
     const [start, , end] = packets(null, "app__9__connect", "GitHub");
     const question = {
