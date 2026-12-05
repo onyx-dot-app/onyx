@@ -304,8 +304,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
                 }
               : (displayed ?? null),
           rollbackOnError: false,
-          // The refetch, also after a failure, returns the server's state,
-          // including the ids of new memories.
+          // The refetch, also after a failure, returns the server's state.
           populateCache: false,
           revalidate: true,
         }

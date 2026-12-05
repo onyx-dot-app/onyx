@@ -221,7 +221,7 @@
         "label": "Dateileser"
       },
       "addMemory": {
-        "label": "Erinnerung hinzufügen"
+        "label": "Erinnerungen"
       }
     },
     "toolsPopover": {
@@ -12435,6 +12435,9 @@
           "thinking": {
             "label": "Denkt nach..."
           },
+          "readingMemory": {
+            "label": "Liest Erinnerungen..."
+          },
           "updatingMemory": {
             "label": "Aktualisiert Erinnerung..."
           },
@@ -12467,6 +12470,9 @@
           },
           "browsing": {
             "label": "Webseiten werden aufgerufen..."
+          },
+          "searchingChats": {
+            "label": "Durchsucht frühere Chats..."
           }
         },
         "internalSearch": {
@@ -12496,34 +12502,61 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "Erinnerung"
+          "checking": {
+            "status": "Erinnerungen werden geprüft"
+          },
+          "checked": {
+            "status": "Erinnerungen geprüft"
+          },
+          "reading": {
+            "status": "Liest {path}"
+          },
+          "read": {
+            "status": "{path} gelesen"
+          },
+          "missing": {
+            "status": "{path} nicht gefunden"
+          },
+          "updating": {
+            "status": "Aktualisiert {path}"
+          },
+          "updated": {
+            "status": "{path} aktualisiert"
+          },
+          "deleting": {
+            "status": "Löscht {path}"
+          },
+          "deleted": {
+            "status": "{path} gelöscht"
+          },
+          "failed": {
+            "status": "Erinnerung nicht gespeichert"
           },
           "disabled": {
             "text": "Erinnerungswerkzeug deaktiviert"
           },
-          "updating": {
-            "status": "Aktualisiert Erinnerung..."
+          "searching": {
+            "status": "Durchsucht frühere Chats nach „{query}“"
           },
-          "updated": {
-            "status": "Erinnerung aktualisiert"
+          "searched": {
+            "status": "Frühere Chats nach „{query}“ durchsucht"
           },
-          "viewMemoriesButton": {
-            "tooltip": "Erinnerungen ansehen"
-          },
-          "failed": {
-            "status": "Erinnerung konnte nicht aktualisiert werden"
-          },
-          "notUpdated": {
-            "status": "Erinnerung nicht aktualisiert"
+          "searchFailed": {
+            "status": "Frühere Chats konnten nicht durchsucht werden"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "Zu den Erinnerungen hinzugefügt"
-          },
           "updated": {
-            "label": "Erinnerung aktualisiert"
+            "label": "{count, plural, one {Erinnerung aktualisiert} other {Erinnerung aktualisiert (#)}}"
+          },
+          "deleted": {
+            "text": "Diese Datei wurde gelöscht"
+          },
+          "removed": {
+            "text": "Ein Eintrag wurde entfernt"
+          },
+          "view": {
+            "tooltip": "Erinnerungen ansehen"
           }
         },
         "postgres": {
@@ -15339,34 +15372,32 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "Zeile hinzufügen",
-        "maxReached": "Maximum von {count} Erinnerungen erreicht"
+      "editButton": {
+        "label": "Erinnerungen bearbeiten"
+      },
+      "editPrompt": {
+        "any": "Aktualisiere meine Erinnerungen: ",
+        "file": "Ändere in meiner Erinnerungsdatei {path}: "
       },
       "empty": {
-        "addButton": {
-          "ariaLabel": "Erinnerung hinzufügen"
-        },
-        "description": "Fügen Sie eine persönliche Notiz oder Erinnerung hinzu, die sich {appName} merken soll.",
-        "getStarted": "Noch keine Erinnerungen. Klicken Sie auf „Zeile hinzufügen“, um zu beginnen.",
-        "noMatches": "Keine Erinnerungen entsprechen Ihrer Suche."
-      },
-      "item": {
-        "placeholder": "Geben Sie eine persönliche Notiz oder Erinnerung ein oder fügen Sie sie ein"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {Zeile} other {Zeilen}}"
+        "description": "{appName} hat noch keine Erinnerungen. Es speichert Ihre Vorlieben und Korrekturen, während Sie chatten.",
+        "title": "Noch keine Erinnerungen"
       },
       "modal": {
-        "description": "Lassen Sie {appName} diese gespeicherten Notizen und Erinnerungen in Chats verwenden.",
-        "searchPlaceholder": "Suchen..."
+        "description": "Was sich {appName} über Sie merkt. Um es zu ändern, bitten Sie {appName} in einem Chat darum.",
+        "updated": "Aktualisiert am {date}",
+        "missing": {
+          "description": "Eine spätere Änderung hat die Datei gelöscht. Der Verlauf zeigt jede Änderung und kann sie rückgängig machen.",
+          "title": "{path} existiert nicht mehr"
+        }
       },
       "referenceStoredMemories": {
         "description": "Lassen Sie {appName} gespeicherte Erinnerungen in Chats verwenden.",
         "title": "Gespeicherte Erinnerungen verwenden"
       },
-      "removeLineButton": {
-        "label": "Zeile entfernen"
+      "searchPastChats": {
+        "description": "Lassen Sie {appName} Ihre früheren Chats durchsuchen, wenn Sie danach fragen.",
+        "title": "Frühere Chats durchsuchen"
       },
       "title": "Erinnerungen",
       "toasts": {
@@ -15374,12 +15405,27 @@
         "saved": "Einstellungen gespeichert"
       },
       "updateMemories": {
-        "description": "Lassen Sie {appName} gespeicherte Erinnerungen erstellen und aktualisieren.",
+        "description": "Lassen Sie {appName} Erinnerungen speichern und aktualisieren, während Sie chatten.",
         "title": "Erinnerungen aktualisieren"
       },
       "viewAll": {
-        "description": "Alle Erinnerungen",
-        "title": "Ansehen/Hinzufügen"
+        "description": "{count, plural, one {# Datei} other {# Dateien}}",
+        "title": "Alle ansehen"
+      },
+      "history": {
+        "title": "Verlauf",
+        "description": "Jede Änderung, die Ihre Chats an Ihrem Gedächtnis vorgenommen haben. Machen Sie eine Änderung rückgängig; spätere Änderungen bleiben.",
+        "empty": "Noch keine Änderungen. {appName} speichert Ihre Vorlieben und Korrekturen, während Sie chatten.",
+        "heading": "{source, select, chat {Aus einem Chat} dream {Nächtliches Aufräumen} other {Rückgängig}} · {date}",
+        "loadFailed": "Der Verlauf konnte nicht geladen werden.",
+        "undone": "Rückgängig gemacht",
+        "undoButton": {
+          "label": "Rückgängig"
+        },
+        "toasts": {
+          "undoFailed": "Die Änderung konnte nicht rückgängig gemacht werden",
+          "undone": "Änderung rückgängig gemacht"
+        }
       }
     },
     "personalPreferences": {

@@ -14,7 +14,6 @@ import {
 } from "@opal/components";
 import { SvgMinusCircle } from "@opal/icons";
 import { useUser } from "@/providers/UserProvider";
-import { MemoryItem } from "@/lib/types";
 import useUserPersonalization from "@/hooks/useUserPersonalization";
 import usePromptShortcuts from "@/hooks/usePromptShortcuts";
 import { InputPrompt } from "@/app/app/types";
@@ -340,21 +339,11 @@ export default function ChatPreferencesSettings() {
     updateUserPreferences,
     toggleUseMemories,
     toggleEnableMemoryTool,
+    toggleSearchPastChats,
     handleSavePersonalization,
   } = useUserPersonalization(user, updateUserPersonalization, {
     onError: () => toast.error(t("memory.toasts.saveFailed")),
   });
-
-  const handleSaveMemories = useCallback(
-    async (newMemories: MemoryItem[]): Promise<boolean> => {
-      const result = await handleSavePersonalization(
-        { memories: newMemories },
-        true
-      );
-      return !!result;
-    },
-    [handleSavePersonalization]
-  );
 
   const [draftVoicePlaybackSpeed, setDraftVoicePlaybackSpeed] = useState(
     user?.preferences.voice_playback_speed ?? 1
@@ -600,14 +589,26 @@ export default function ChatPreferencesSettings() {
             }}
           />
         </InputHorizontal>
+        <InputHorizontal
+          title={t("memory.searchPastChats.title")}
+          description={t("memory.searchPastChats.description", {
+            appName: settings.appName,
+          })}
+          withLabel
+        >
+          <InputSwitch
+            checked={personalizationValues.search_past_chats}
+            onCheckedChange={(checked) => {
+              toggleSearchPastChats(checked);
+              void handleSavePersonalization({ search_past_chats: checked });
+            }}
+          />
+        </InputHorizontal>
 
         {(personalizationValues.use_memories ||
           personalizationValues.enable_memory_tool ||
           personalizationValues.memories.length > 0) && (
-          <Memories
-            memories={personalizationValues.memories}
-            onSaveMemories={handleSaveMemories}
-          />
+          <Memories memories={personalizationValues.memories} />
         )}
       </SettingsSection>
 
