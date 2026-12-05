@@ -39,43 +39,46 @@ test.describe("MCP server capabilities on the integration page", () => {
     const adminContext = await browser.newContext({
       storageState: "admin_auth.json",
     });
-    const adminClient = new OnyxApiClient(adminContext.request);
-    serverName = `PW Capabilities ${Date.now()}`;
-    const integration = {
-      description: "MCP server with resources and prompts (e2e)",
-      auth_mode: "shared" as const,
-      auth_method: "api_key" as const,
-      credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
-      header_template: { Authorization: "Bearer {api_key}" },
-      oauth_client: null,
-      config: {
-        shape: "mcp_server" as const,
-        server_url: serverUrl,
-        transport: "STREAMABLE_HTTP" as const,
-      },
-    };
-    integrationId = (
-      await adminClient.createIntegration({
-        ...integration,
-        for_organization: true,
-        name: serverName,
-      })
-    ).id;
-    privateIntegrationId = (
-      await adminClient.createIntegration({
-        ...integration,
-        for_organization: false,
-        name: `${serverName} Private`,
-      })
-    ).id;
-    for (const id of [integrationId, privateIntegrationId]) {
-      const connect = await adminContext.request.put(
-        `/api/admin/integrations/${id}/organization-connection`,
-        { data: { fields: { api_key: API_KEY } } }
-      );
-      expect(connect.ok(), await connect.text()).toBeTruthy();
+    try {
+      const adminClient = new OnyxApiClient(adminContext.request);
+      serverName = `PW Capabilities ${Date.now()}`;
+      const integration = {
+        description: "MCP server with resources and prompts (e2e)",
+        auth_mode: "shared" as const,
+        auth_method: "api_key" as const,
+        credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
+        header_template: { Authorization: "Bearer {api_key}" },
+        oauth_client: null,
+        config: {
+          shape: "mcp_server" as const,
+          server_url: serverUrl,
+          transport: "STREAMABLE_HTTP" as const,
+        },
+      };
+      integrationId = (
+        await adminClient.createIntegration({
+          ...integration,
+          for_organization: true,
+          name: serverName,
+        })
+      ).id;
+      privateIntegrationId = (
+        await adminClient.createIntegration({
+          ...integration,
+          for_organization: false,
+          name: `${serverName} Private`,
+        })
+      ).id;
+      for (const id of [integrationId, privateIntegrationId]) {
+        const connect = await adminContext.request.put(
+          `/api/admin/integrations/${id}/organization-connection`,
+          { data: { fields: { api_key: API_KEY } } }
+        );
+        expect(connect.ok(), await connect.text()).toBeTruthy();
+      }
+    } finally {
+      await adminContext.close();
     }
-    await adminContext.close();
   });
 
   test.afterAll(async ({ browser }) => {
@@ -83,11 +86,17 @@ test.describe("MCP server capabilities on the integration page", () => {
       storageState: "admin_auth.json",
     });
     const adminClient = new OnyxApiClient(adminContext.request);
-    for (const id of [integrationId, privateIntegrationId]) {
-      if (id) await adminClient.deleteIntegration(id);
+    // Each step runs even when an earlier one fails.
+    try {
+      await Promise.allSettled(
+        [integrationId, privateIntegrationId].map((id) =>
+          id ? adminClient.deleteIntegration(id) : undefined
+        )
+      );
+    } finally {
+      await adminContext.close();
+      await serverProcess?.stop();
     }
-    await adminContext.close();
-    await serverProcess?.stop();
   });
 
   async function expectServerContent(

@@ -833,11 +833,12 @@ default agent, is Blocked.
    user's credential can see fewer tools than the server has, a dropped
    Blocked row falls back to the default, and a server must not raise a
    tool's default to Allow without an admin refresh. The chat refresh never
-   removes tools; an admin refresh or a server change does. On an
-   individual-auth integration it adds none either
-   (`integrations/service.py:_discover_and_sync` keeps only saved keys): one
-   member's credential can list tools that others cannot use, and every
-   member sees the catalog. There, only an admin refresh adds tools. A refusal in that refresh does not mark the
+   removes tools; an admin refresh or a server change does. An
+   individual-auth integration gets no chat refresh at all
+   (`integrations/service.py:_discover_and_sync` returns first): one
+   member's credential can list tools, descriptions and argument choices
+   about that member's account, and every member sees the catalog. There,
+   only an admin refresh changes the tools. A refusal in that refresh does not mark the
    credential rejected (`fetch_mcp_actions(reject_credentials=False)`): it
    lacks the MCP headers that a chat request can add. New tools from the automatic refresh run under the
    admin default row ("Default for New Actions") or their own default, with no
@@ -1242,8 +1243,10 @@ default agent, is Blocked.
     tools/call with `input_responses` on a new connection, on any pod after a
     park. A round that asks again opens a new row; more than
     `MAX_ELICITATION_ROUNDS` fails the call. A typed message cancels each
-    request, and the model reads it after the server's result; a Stop or a
-    deleted row ends the call with that answer, with no server call. The
+    request, and the model reads it after the server's result; a deleted
+    row ends the call with that answer, with no server call. A Stop while
+    the form is parked does not end the wait: a later answer still calls the
+    server. The
     answers route checks a form's values against the server's schema
     (`tools/tool_implementations/mcp/elicitation.py:elicitation_card_answer`)
     with the checker of tools/call results

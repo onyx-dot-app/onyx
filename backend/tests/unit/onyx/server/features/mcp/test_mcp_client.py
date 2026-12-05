@@ -329,3 +329,17 @@ def test_an_auth_rejection_wins_over_a_later_timeout() -> None:
 
     assert isinstance(transport_error, httpx2.HTTPStatusError)
     assert client.has_unauthorized_response(transport_error)
+
+
+def test_the_listing_is_fresh_only_while_every_page_is() -> None:
+    from mcp.types import ListToolsResult
+
+    from onyx.server.features.mcp.client import _listing_ttl_seconds
+
+    def page(ttl_ms: int | None) -> ListToolsResult:
+        if ttl_ms is None:
+            return ListToolsResult(tools=[])
+        return ListToolsResult(tools=[], ttl_ms=ttl_ms, cache_scope="public")
+
+    assert _listing_ttl_seconds([page(86_400_000), page(7_200_000)]) == 7200
+    assert _listing_ttl_seconds([page(86_400_000), page(None)]) is None

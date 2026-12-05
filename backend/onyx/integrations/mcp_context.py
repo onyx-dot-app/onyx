@@ -88,6 +88,8 @@ MAX_MCP_CONTEXT_PARTS = 20
 MAX_MCP_CONTEXT_ITEMS = 1000
 # The protocol caps one completion answer at 100 values.
 MAX_COMPLETION_VALUES = 100
+# The suggestions together; a server could send 100 very long strings.
+MAX_COMPLETION_BYTES = 64 * 1024
 
 
 def mcp_context_target(
@@ -221,6 +223,11 @@ def call_mcp_server[R](
             raise OnyxError(
                 OnyxErrorCode.BAD_GATEWAY,
                 f"Onyx could not reach {target.integration_name}.",
+            ) from error
+        if http_status(error) == 429:
+            raise OnyxError(
+                OnyxErrorCode.RATE_LIMITED,
+                f"{target.integration_name} is limiting requests. Try again later.",
             ) from error
         server_error = jsonrpc_error(error)
         code = (
@@ -523,7 +530,13 @@ def complete_argument(
             auth,
         ),
     )
-    shown = completion.values[:MAX_COMPLETION_VALUES]
+    shown: list[str] = []
+    size = 0
+    for value in completion.values[:MAX_COMPLETION_VALUES]:
+        size += len(value.encode())
+        if size > MAX_COMPLETION_BYTES:
+            break
+        shown.append(value)
     return MCPCompletionView(
         values=shown,
         # A server can give the total of its matches instead of hasMore.

@@ -152,12 +152,13 @@ Onyx lists the tools with your own connection, and **Refresh** removes the tools
 Connect your account in [Customize → Integrations](/overview/core_features/plugins) first.
 
 Onyx also loads the tools again by itself, at most one time each hour, when a user chats with the server's tools.
+It applies only to a server with an organization account or no sign-in.
 If the server says that its tool list stays the same for everyone for longer than one hour,
-Onyx waits that long before the next refresh, but not more than one day. It uses the connection of that chat:
-the organization account, or the user's own account. This refresh updates the descriptions and arguments of the tools.
-For a server with an organization account or no sign-in, it also adds new tools. For a server where each user signs in,
-it adds no tools: one user's account can show tools that other users cannot use.
-Click **Refresh** to add the new tools of such a server. It removes no tools and changes no policy:
+Onyx waits that long before the next refresh, but not more than one day.
+This refresh updates the descriptions and arguments of the tools, and adds new tools.
+A server where each user signs in does not get this refresh: one user's account can show tools, descriptions,
+and choices that are about that user's account. Click **Refresh** to update the tools of such a server.
+The automatic refresh removes no tools and changes no policy:
 a tool that the server marks read-only later keeps its old default. If this refresh fails,
 a chat can start another one after the hour ends. To try again now, click **Refresh**.
 To remove the tools that the server no longer has, or to read new read-only marks, click **Refresh**.
@@ -309,7 +310,9 @@ If you cannot use the integration there, or it is off, the tab tells you why.
 An integration that is off shows its capabilities only to users who manage it.
 The tool count comes from the saved tools. Manage the tools on the **Actions** tab.
 
-Users see the same list on the integration page in **Customize → Integrations**, read with their own sign-in.
+Users see the same list on the integration page in **Customize → Integrations**.
+Onyx reads it with the organization account of a shared integration,
+or with the user's own sign-in when each user signs in.
 
 ## Resources and prompts in Chat
 

@@ -337,6 +337,24 @@ describe("CustomToolRenderer", () => {
     ).toBeInTheDocument();
   });
 
+  test("shows a running call's progress with numbers in the locale's format", () => {
+    const [start] = packets(null);
+    renderPackets([
+      start!,
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_PROGRESS,
+          tool_name: "get_meta_data",
+          progress: 1500,
+          total: 3000,
+          message: null,
+        },
+      },
+    ] as CustomToolPacket[]);
+    expect(screen.getByText("1,500 of 3,000")).toBeInTheDocument();
+  });
+
   test("a call with no integration, or a custom one, keeps the tool icon", () => {
     expect(stepIcon()).toBe(STEP_ICONS.tool);
     mockIntegration.current = { preset_id: null, name: "Reports API" };

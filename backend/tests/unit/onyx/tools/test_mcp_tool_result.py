@@ -32,6 +32,7 @@ from onyx.server.query_and_chat.streaming_models import CustomToolDelta
 from onyx.tools.models import CustomToolCallSummary, ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.mcp.results import (
+    base64_size,
     output_schema_error,
     program_call_result,
     result_view,
@@ -628,3 +629,9 @@ def test_text_that_repeats_a_wrapped_object_is_left_out() -> None:
     view = result_view(result, tool_name="check", chat_session_id=None)
 
     assert view.payload == {"structured_content": {"result": {"ok": True}}}
+
+
+def test_base64_size_does_not_go_below_the_data() -> None:
+    assert base64_size("AAE=") == 2
+    # Valid base64 has at most two padding characters.
+    assert base64_size("=" * 100) == 73
