@@ -16663,6 +16663,12 @@
         "status": "Statut"
       }
     },
+    "hooks": {
+      "action": "{tool} de {server}",
+      "script": "Exécute {path} avant chaque appel.",
+      "setsArguments": "Définit : {names}",
+      "readsHeaders": "Lit les en-têtes : {names}"
+    },
     "upload": {
       "title": "Importer un Plugin",
       "description": "Importez un plugin Claude Code ou Codex. Choisissez un fichier .zip ou glissez ici le dossier du plugin.",
@@ -16692,6 +16698,7 @@
       "sections": {
         "skills": "Skills · {count}",
         "integrations": "Intégrations · {count}",
+        "hooks": "Hooks avant outil · {count}",
         "unused": "Non utilisé dans Onyx",
         "warnings": "Avertissements"
       },
@@ -16749,6 +16756,7 @@
         "version": "v{version}",
         "willInstall": "Sera installé",
         "skills": "{count, plural, one {Compétence} other {Compétences}} : {names}",
+        "hooks": "{count, plural, one {Hook avant outil} other {Hooks avant outil}} : {names}",
         "showUnusable": "{count, plural, one {Afficher # entrée qu'Onyx ne peut pas utiliser} other {Afficher # entrées qu'Onyx ne peut pas utiliser}}",
         "hideUnusable": "Masquer les entrées qu'Onyx ne peut pas utiliser",
         "remoteSource": "Depuis {repository}"

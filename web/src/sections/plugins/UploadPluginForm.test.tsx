@@ -76,6 +76,7 @@ function preview(over: Partial<PluginUploadPreview> = {}): PluginUploadPreview {
         integration_id: null,
       },
     ],
+    hooks: [],
     warnings: [],
     target: {
       kind: "new_version",
@@ -368,4 +369,44 @@ test("a skill zip for a new version of a plugin says it needs a plugin zip", asy
   expect(screen.queryByText("This upload is a skill")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("the preview lists the hooks that Onyx runs and the reason for each skipped hook", async () => {
+  mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": preview({
+      hooks: [
+        {
+          matcher: "mcp__analytics__get_visitor_activity",
+          need_name: "analytics",
+          tool_name: "get_visitor_activity",
+          script_path: "hooks/visitor_id.py",
+          sets_arguments: ["visitorId"],
+          reads_headers: ["x-visitor-id"],
+        },
+      ],
+      warnings: [
+        "Onyx skips a hook of type 'command' for Bash. Onyx runs only 'python' hooks.",
+      ],
+    }),
+  });
+  renderModal();
+  await choose(zip("review-kit.zip"));
+
+  expect(await screen.findByText("Pre-Tool Hooks · 1")).toBeInTheDocument();
+  expect(
+    screen.getByText("get_visitor_activity of analytics")
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Runs hooks/visitor_id.py before each call.")
+  ).toBeInTheDocument();
+  expect(screen.getByText("Sets: visitorId")).toBeInTheDocument();
+  expect(
+    screen.getByText("Reads the headers: x-visitor-id")
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Onyx skips a hook of type 'command' for Bash. Onyx runs only 'python' hooks."
+    )
+  ).toBeInTheDocument();
 });

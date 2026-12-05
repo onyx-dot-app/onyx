@@ -16663,6 +16663,12 @@
         "status": "ステータス"
       }
     },
+    "hooks": {
+      "action": "{server} の {tool}",
+      "script": "各呼び出しの前に {path} を実行します。",
+      "setsArguments": "設定する引数: {names}",
+      "readsHeaders": "読み取るヘッダー: {names}"
+    },
     "upload": {
       "title": "プラグインをアップロード",
       "description": "Claude Code または Codex のプラグインをアップロードします。.zip ファイルを選択するか、プラグインのフォルダーをここにドラッグしてください。",
@@ -16692,6 +16698,7 @@
       "sections": {
         "skills": "スキル · {count}",
         "integrations": "連携 · {count}",
+        "hooks": "ツール実行前フック · {count}",
         "unused": "Onyx では使用しない部分",
         "warnings": "警告"
       },
@@ -16749,6 +16756,7 @@
         "version": "v{version}",
         "willInstall": "インストールされるもの",
         "skills": "{count, plural, one {スキル} other {スキル}}: {names}",
+        "hooks": "{count, plural, one {ツール実行前フック} other {ツール実行前フック}}: {names}",
         "showUnusable": "{count, plural, one {Onyx が使えない # 件のエントリを表示} other {Onyx が使えない # 件のエントリを表示}}",
         "hideUnusable": "Onyx が使えないエントリを非表示",
         "remoteSource": "{repository} から"

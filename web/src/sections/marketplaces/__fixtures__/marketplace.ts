@@ -112,6 +112,7 @@ export function previewFixture(
             url_problem: null,
           },
         ],
+        hooks: [],
         warnings: [],
       },
       {
@@ -126,6 +127,7 @@ export function previewFixture(
         version: null,
         skills: [],
         needs: [],
+        hooks: [],
         warnings: [],
       },
     ],

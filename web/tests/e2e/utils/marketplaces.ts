@@ -44,6 +44,7 @@ export class FakeMarketplacesApi {
           version: "1.2.0",
           skills: [{ name: "review", description: "Review a change." }],
           needs: [],
+          hooks: [],
           warnings: [],
         },
         {
@@ -58,6 +59,7 @@ export class FakeMarketplacesApi {
           version: null,
           skills: [],
           needs: [],
+          hooks: [],
           warnings: [],
         },
         {
@@ -72,6 +74,7 @@ export class FakeMarketplacesApi {
           version: null,
           skills: [],
           needs: [],
+          hooks: [],
           warnings: [],
         },
       ],

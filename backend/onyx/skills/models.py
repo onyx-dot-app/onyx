@@ -12,6 +12,7 @@ from pydantic import (
     field_validator,
 )
 
+from onyx.tools.tool_hooks.models import ToolHookDefinition
 from onyx.utils.url import McpUrlProblem
 
 SKILL_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -200,6 +201,21 @@ class PluginNeed(BaseModel):
         return self.url is not None and self.transport in MCP_URL_TRANSPORTS
 
 
+class PluginHook(ToolHookDefinition):
+    """A PreToolUse hook of a plugin that Onyx runs: a Python script for the
+    calls of one tool of one MCP server that the plugin needs."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # As the plugin wrote it: mcp__<server>__<tool>.
+    matcher: str
+    # The name of the plugin's MCP need that the matcher names.
+    need_name: str
+    tool_name: str
+    # Where the script is in the bundle. ``script`` holds its text.
+    script_path: str
+
+
 class PluginVersionContent(BaseModel):
     """Everything one new plugin version stores, built from the normalized
     bundle bytes that the file store holds."""
@@ -219,6 +235,9 @@ class PluginVersionContent(BaseModel):
     skills: list[PluginSkillContent]
     manifest: PluginManifest | None = None
     needs: list[PluginNeed] | None = None
+    # None for a skill version, and for a plugin version from before Onyx
+    # read hooks.
+    hooks: list[PluginHook] | None = None
 
 
 class PluginBundleSkill(BaseModel):
@@ -235,6 +254,7 @@ class PluginBundle(BaseModel):
     manifest: PluginManifest
     skills: list[PluginBundleSkill]
     needs: list[PluginNeed]
+    hooks: list[PluginHook]
     warnings: list[str]
 
 

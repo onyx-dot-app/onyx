@@ -943,7 +943,14 @@ the app from the same rule
     `skills` in plugin.json names (`declared_skill_folders`; for
     compatibility with Claude Code plugins they add to `skills/`); MCP servers in `.mcp.json` or
     `mcpServers`. It refuses a plugin with no skill and no MCP server. A zip
-    with only a SKILL.md stays a skill upload. A need stores the normalized
+    with only a SKILL.md stays a skill upload. `read_plugin_hooks` reads the
+    hooks from `hooks` in plugin.json and from hooks.json in the `hooks` folder (`HOOKS_JSON_PATH`): a `python`
+    hook of `PreToolUse` whose matcher is `mcp__<server>__<tool>` for an MCP
+    server of the plugin, with the text of its script (`PluginHook`,
+    `plugin_version.hooks`). Each other hook becomes a warning with its
+    reason, and hooks stay an unused part while one is skipped. The upload
+    preview and the marketplace preview list the hooks
+    (`web/src/sections/plugins/PluginHookList.tsx`). A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.
     Each viewer sees that URL, so a URL with a credential (user info, or a
     query or fragment value such as `api_key`), a `${VAR}` or a bad scheme is

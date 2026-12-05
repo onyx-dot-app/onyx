@@ -290,6 +290,11 @@ def _add_version_rows(
             if content.needs is not None
             else None
         ),
+        hooks=(
+            [hook.model_dump(mode="json") for hook in content.hooks]
+            if content.hooks is not None
+            else None
+        ),
         created_by_user_id=created_by.id if created_by is not None else None,
         created_by_email=created_by.email if created_by is not None else None,
     )

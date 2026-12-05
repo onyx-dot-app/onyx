@@ -16663,6 +16663,12 @@
         "status": "Status"
       }
     },
+    "hooks": {
+      "action": "{tool} von {server}",
+      "script": "Führt {path} vor jedem Aufruf aus.",
+      "setsArguments": "Setzt: {names}",
+      "readsHeaders": "Liest die Header: {names}"
+    },
     "upload": {
       "title": "Plugin hochladen",
       "description": "Laden Sie ein Claude Code- oder Codex-Plugin hoch. Wählen Sie eine .zip-Datei oder ziehen Sie den Plugin-Ordner hierher.",
@@ -16692,6 +16698,7 @@
       "sections": {
         "skills": "Skills · {count}",
         "integrations": "Integrationen · {count}",
+        "hooks": "Pre-Tool-Hooks · {count}",
         "unused": "Nicht in Onyx verwendet",
         "warnings": "Warnungen"
       },
@@ -16749,6 +16756,7 @@
         "version": "v{version}",
         "willInstall": "Wird installiert",
         "skills": "{count, plural, one {Skill} other {Skills}}: {names}",
+        "hooks": "{count, plural, one {Pre-Tool-Hook} other {Pre-Tool-Hooks}}: {names}",
         "showUnusable": "{count, plural, one {# Eintrag anzeigen, den Onyx nicht verwenden kann} other {# Einträge anzeigen, die Onyx nicht verwenden kann}}",
         "hideUnusable": "Einträge ausblenden, die Onyx nicht verwenden kann",
         "remoteSource": "Aus {repository}"

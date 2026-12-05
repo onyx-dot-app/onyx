@@ -16663,6 +16663,12 @@
         "status": "상태"
       }
     },
+    "hooks": {
+      "action": "{server}의 {tool}",
+      "script": "각 호출 전에 {path}을(를) 실행합니다.",
+      "setsArguments": "설정하는 인수: {names}",
+      "readsHeaders": "읽는 헤더: {names}"
+    },
     "upload": {
       "title": "플러그인 업로드",
       "description": "Claude Code 또는 Codex 플러그인을 업로드하세요. .zip 파일을 선택하거나 플러그인 폴더를 여기로 끌어오세요.",
@@ -16692,6 +16698,7 @@
       "sections": {
         "skills": "스킬 · {count}",
         "integrations": "통합 · {count}",
+        "hooks": "도구 실행 전 훅 · {count}",
         "unused": "Onyx에서 사용하지 않음",
         "warnings": "경고"
       },
@@ -16749,6 +16756,7 @@
         "version": "v{version}",
         "willInstall": "설치될 항목",
         "skills": "{count, plural, one {스킬} other {스킬}}: {names}",
+        "hooks": "{count, plural, one {도구 실행 전 훅} other {도구 실행 전 훅}}: {names}",
         "showUnusable": "{count, plural, one {Onyx가 사용할 수 없는 항목 #개 표시} other {Onyx가 사용할 수 없는 항목 #개 표시}}",
         "hideUnusable": "Onyx가 사용할 수 없는 항목 숨기기",
         "remoteSource": "{repository}에서 가져옴"

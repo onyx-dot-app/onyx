@@ -27,6 +27,7 @@ import {
   bundleCreationDraft,
   type SkillCreationDraft,
 } from "@/lib/skills/creationDraft";
+import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import SkillBundlePicker from "@/sections/skills/SkillBundlePicker";
 import TakenNameField, { canUseName } from "@/sections/skills/TakenNameField";
@@ -179,6 +180,13 @@ function PluginPreview({
               : t("integrationsNoteOff")}
           </Text>
           <PluginNeedList needs={preview.needs} interactive={false} />
+        </PreviewSection>
+      )}
+      {preview.hooks.length > 0 && (
+        <PreviewSection
+          title={t("sections.hooks", { count: preview.hooks.length })}
+        >
+          <PluginHookList hooks={preview.hooks} />
         </PreviewSection>
       )}
       {manifest.unused_parts.length > 0 && (

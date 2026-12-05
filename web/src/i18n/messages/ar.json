@@ -16663,6 +16663,12 @@
         "status": "الحالة"
       }
     },
+    "hooks": {
+      "action": "{tool} من {server}",
+      "script": "يشغّل {path} قبل كل استدعاء.",
+      "setsArguments": "يضبط: {names}",
+      "readsHeaders": "يقرأ الترويسات: {names}"
+    },
     "upload": {
       "title": "رفع إضافة",
       "description": "ارفع مكونًا إضافيًا لـ Claude Code أو Codex. اختر ملف .zip أو اسحب مجلد المكون الإضافي إلى هنا.",
@@ -16692,6 +16698,7 @@
       "sections": {
         "skills": "المهارات · {count}",
         "integrations": "التكاملات · {count}",
+        "hooks": "خطافات ما قبل الأداة · {count}",
         "unused": "غير مستخدم في Onyx",
         "warnings": "تحذيرات"
       },
@@ -16749,6 +16756,7 @@
         "version": "v{version}",
         "willInstall": "سيتم تثبيتها",
         "skills": "{count, plural, one {المهارة} other {المهارات}}: {names}",
+        "hooks": "{count, plural, one {خطاف ما قبل الأداة} other {خطافات ما قبل الأداة}}: {names}",
         "showUnusable": "{count, plural, one {إظهار # إدخال لا يمكن لـ Onyx استخدامه} other {إظهار # إدخالات لا يمكن لـ Onyx استخدامها}}",
         "hideUnusable": "إخفاء الإدخالات التي لا يمكن لـ Onyx استخدامها",
         "remoteSource": "من {repository}"

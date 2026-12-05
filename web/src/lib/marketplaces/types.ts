@@ -1,4 +1,8 @@
-import type { PluginNeed, PluginUnusedPart } from "@/lib/plugins/types";
+import type {
+  PluginHookSummary,
+  PluginNeed,
+  PluginUnusedPart,
+} from "@/lib/plugins/types";
 import type { SkillInstallationPolicy } from "@/lib/skills/types";
 
 export type MarketplaceScope = "personal" | "company";
@@ -57,6 +61,8 @@ export interface MarketplacePreviewEntry {
   version: string | null;
   skills: MarketplacePreviewSkill[];
   needs: PluginNeed[];
+  /** The hooks that Onyx runs. `warnings` holds each skipped hook. */
+  hooks: PluginHookSummary[];
   warnings: string[];
 }
 

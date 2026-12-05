@@ -16663,6 +16663,12 @@
         "status": "Status"
       }
     },
+    "hooks": {
+      "action": "{tool} of {server}",
+      "script": "Runs {path} before each call.",
+      "setsArguments": "Sets: {names}",
+      "readsHeaders": "Reads the headers: {names}"
+    },
     "upload": {
       "title": "Upload Plugin",
       "description": "Upload a Claude Code or Codex plugin. Choose a .zip file, or drag the plugin folder here.",
@@ -16692,6 +16698,7 @@
       "sections": {
         "skills": "Skills · {count}",
         "integrations": "Integrations · {count}",
+        "hooks": "Pre-Tool Hooks · {count}",
         "unused": "Not used in Onyx",
         "warnings": "Warnings"
       },
@@ -16749,6 +16756,7 @@
         "version": "v{version}",
         "willInstall": "Will install",
         "skills": "{count, plural, one {Skill} other {Skills}}: {names}",
+        "hooks": "{count, plural, one {Pre-tool hook} other {Pre-tool hooks}}: {names}",
         "showUnusable": "{count, plural, one {Show # entry that Onyx cannot use} other {Show # entries that Onyx cannot use}}",
         "hideUnusable": "Hide the entries that Onyx cannot use",
         "remoteSource": "From {repository}"

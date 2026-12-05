@@ -16663,6 +16663,12 @@
         "status": "状态"
       }
     },
+    "hooks": {
+      "action": "{server} 的 {tool}",
+      "script": "每次调用前运行 {path}。",
+      "setsArguments": "设置的参数：{names}",
+      "readsHeaders": "读取的请求头：{names}"
+    },
     "upload": {
       "title": "上传插件",
       "description": "上传 Claude Code 或 Codex 插件。选择 .zip 文件，或将插件文件夹拖到此处。",
@@ -16692,6 +16698,7 @@
       "sections": {
         "skills": "技能 · {count}",
         "integrations": "集成 · {count}",
+        "hooks": "工具调用前钩子 · {count}",
         "unused": "Onyx 不使用的部分",
         "warnings": "警告"
       },
@@ -16749,6 +16756,7 @@
         "version": "v{version}",
         "willInstall": "将安装",
         "skills": "{count, plural, one {技能} other {技能}}：{names}",
+        "hooks": "{count, plural, one {工具调用前钩子} other {工具调用前钩子}}：{names}",
         "showUnusable": "{count, plural, one {显示 # 个 Onyx 无法使用的条目} other {显示 # 个 Onyx 无法使用的条目}}",
         "hideUnusable": "隐藏 Onyx 无法使用的条目",
         "remoteSource": "来自 {repository}"
