@@ -40,6 +40,8 @@ import {
 
 type FormValues = ElicitationFormValues;
 
+const CHOICE_PREFIX = "choice:";
+
 interface ToolElicitationCardProps {
   question: ToolQuestionCall;
   questions: ToolQuestion[];
@@ -444,12 +446,23 @@ function ElicitationFieldInput({
       withLabel={inputId}
     >
       {choices.length > 0 ? (
+        // The select reads "" as no choice, so each choice gets a prefix:
+        // a server's "" stays a choice.
         <InputSingleSelect
           aria-label={title}
           placeholder={t("field.choose")}
-          value={typeof value === "string" ? value : ""}
-          onValueChange={(picked) => onChange(picked || null)}
-          options={choices}
+          value={typeof value === "string" ? `${CHOICE_PREFIX}${value}` : ""}
+          onValueChange={(picked) =>
+            onChange(
+              picked.startsWith(CHOICE_PREFIX)
+                ? picked.slice(CHOICE_PREFIX.length)
+                : null
+            )
+          }
+          options={choices.map((choice) => ({
+            ...choice,
+            value: `${CHOICE_PREFIX}${choice.value}`,
+          }))}
         />
       ) : field.type === "number" || field.type === "integer" ? (
         // The text as typed: the card never changes the user's number; a
