@@ -340,7 +340,9 @@ export default function LanguageModelsPage() {
                     }
                     fillInput
                   >
-                    {routerProvidersLoading ? (
+                    {/* While Auto Mode is on, the select stays so that
+                        "Disable Auto Mode" is always there. */}
+                    {routerProvidersLoading && !routingEnabled ? (
                       <DropdownLoader />
                     ) : (
                       <SimpleModelSelector
@@ -356,6 +358,9 @@ export default function LanguageModelsPage() {
                             : undefined
                         }
                         value={routingEnabled ? routingTargetId : null}
+                        // On without a router, "Disable Auto Mode" still
+                        // turns it off.
+                        emitNullWhenEmpty={routingEnabled}
                         // A router list error still leaves "Disable Auto Mode";
                         // without the list there is nothing else to pick.
                         disabled={autoModeLocked}

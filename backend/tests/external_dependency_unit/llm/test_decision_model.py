@@ -201,6 +201,9 @@ def test_chat_row_takes_a_discovered_model_only_once_it_serves_chat(
         ],
     )
     db_session.expire_all()
+    first = fetch_existing_llm_provider_by_id(provider.id, db_session)
+    assert first is not None
+    assert all(model.name != "vendor/dual" for model in first.model_configurations)
     sync_model_configurations(
         db_session,
         provider.id,

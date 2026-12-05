@@ -677,11 +677,24 @@ def _provider_model_capabilities(
             keeps = sent if sent is not None else capability_flow in stored_flows
             if keeps:
                 merged.add(capability_flow)
-        # Voice capabilities: as sent, else stored, else the catalog's.
-        for capability_flow, sent in (
-            (LLMModelFlowType.STT, mc_request.supports_stt),
-            (LLMModelFlowType.TTS, mc_request.supports_tts),
+        # Voice capabilities: as sent, else stored, else the catalog's. A
+        # catalog model keeps to its own direction: its client cannot serve
+        # the other one.
+        catalog_model = voice_catalog_model(request.provider, mc_request.name)
+        for capability_flow, sent, direction in (
+            (LLMModelFlowType.STT, mc_request.supports_stt, "stt"),
+            (LLMModelFlowType.TTS, mc_request.supports_tts, "tts"),
         ):
+            if (
+                sent is True
+                and catalog_model is not None
+                and catalog_model.direction != direction
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.VALIDATION_ERROR,
+                    f"'{mc_request.name}' does not support "
+                    f"{'speech to text' if direction == 'stt' else 'text to speech'}.",
+                )
             if sent is True:
                 merged.add(capability_flow)
             elif sent is False:

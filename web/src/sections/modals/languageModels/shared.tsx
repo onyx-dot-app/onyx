@@ -285,7 +285,12 @@ export function TargetUriField({
         title={t("setup.targetUriField.title")}
         subDescription={subDescription}
       >
-        <InputTypeInField name={name} placeholder={placeholder} />
+        <InputTypeInField
+          name={name}
+          placeholder={placeholder}
+          // Both Azure services need the endpoint.
+          aria-required
+        />
       </InputVertical>
     </InputPadder>
   );
@@ -1106,22 +1111,32 @@ export function ModelSelectionField({
     ...models.map(modelRowCapabilities),
     ...imageModels.map((): Capability[] => ["image"]),
   ]);
-  // Select All acts on every model, not only the rows the filter shows.
+  const isShown = (m: (typeof models)[number]) =>
+    matchesModelQuery(query, m.name, resolveDisplayName(m)) &&
+    capabilityFilter.shows(modelRowCapabilities(m));
+  const isImageShown = (m: ImageGenerationProviderModel) =>
+    matchesModelQuery(
+      query,
+      m.name,
+      imageModelTitle(m, imageStaging.changes)
+    ) && capabilityFilter.shows(["image"]);
+  // Select All acts only on the rows the search and the filter show.
+  const shownTextModels = models.filter(isShown);
+  const shownImageModels = imageModels.filter(isImageShown);
   const allSelected =
-    hasAnyModel &&
-    models.every((m) => m.is_visible) &&
-    imageModels.every((m) => imageStaging.isChecked(m));
+    shownTextModels.length + shownImageModels.length > 0 &&
+    shownTextModels.every((m) => m.is_visible) &&
+    shownImageModels.every((m) => imageStaging.isChecked(m));
 
   function handleToggleSelectAll() {
     const nextVisible = !allSelected;
     // Staging replaces the form values, so it runs before the field update.
     imageStaging.stage(
-      imageModels.map((model) => ({ model, connect: nextVisible }))
+      shownImageModels.map((model) => ({ model, connect: nextVisible }))
     );
-    const updated = models.map((m) => ({
-      ...m,
-      is_visible: nextVisible,
-    }));
+    const updated = models.map((m) =>
+      isShown(m) ? { ...m, is_visible: nextVisible } : m
+    );
     formikProps.setFieldValue("model_configurations", updated);
   }
 
@@ -1131,19 +1146,7 @@ export function ModelSelectionField({
   // Models added since the last re-sort, e.g. a custom model.
   const known = new Set(order);
   const added = models.filter((m) => !known.has(m.name));
-  const shownModels = [...ordered, ...added].filter(
-    (m) =>
-      matchesModelQuery(query, m.name, resolveDisplayName(m)) &&
-      capabilityFilter.shows(modelRowCapabilities(m))
-  );
-  const shownImageModels = imageModels.filter(
-    (m) =>
-      matchesModelQuery(
-        query,
-        m.name,
-        imageModelTitle(m, imageStaging.changes)
-      ) && capabilityFilter.shows(["image"])
-  );
+  const shownModels = [...ordered, ...added].filter(isShown);
 
   return (
     <>
@@ -1263,6 +1266,10 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   // later (e.g. a voice model) must be in the form when it mounts.
   const { isLoading: knownModelsLoading } =
     useWellKnownLLMProvider(providerName);
+  // Only the first response gates the form: an SWR retry after an error
+  // must not unmount it and drop what the admin typed.
+  const [catalogSettled, setCatalogSettled] = useState(false);
+  if (!knownModelsLoading && !catalogSettled) setCatalogSettled(true);
 
   const stagedImageChanges = pending?.values.image_model_changes ?? {};
   const disconnecting = new Set(
@@ -1349,7 +1356,7 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   }
 
   // Every form starts from the known models, so a new provider waits too.
-  if (knownModelsLoading) {
+  if (knownModelsLoading && !catalogSettled) {
     return (
       <ModalWrapperLoading
         providerName={providerName}

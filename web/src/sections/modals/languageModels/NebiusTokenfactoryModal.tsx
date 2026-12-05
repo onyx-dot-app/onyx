@@ -50,8 +50,8 @@ function NebiusTokenfactoryModalInternals({
   const formikProps = useFormikContext<NebiusTokenfactoryModalValues>();
   const { setFieldValue } = formikProps;
 
-  const canFetch =
-    !!formikProps.values.api_base && !!formikProps.values.api_key;
+  // A gateway can serve its catalog without a key.
+  const canFetch = !!formikProps.values.api_base;
 
   const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchNebiusTokenfactoryModels({
