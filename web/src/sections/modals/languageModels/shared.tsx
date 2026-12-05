@@ -1270,6 +1270,12 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   // must not unmount it and drop what the admin typed.
   const [catalogSettled, setCatalogSettled] = useState(false);
   if (!knownModelsLoading && !catalogSettled) setCatalogSettled(true);
+  const heading = useModalHeading(
+    providerName,
+    llmProvider,
+    purpose,
+    description
+  );
 
   const stagedImageChanges = pending?.values.image_model_changes ?? {};
   const disconnecting = new Set(
@@ -1356,91 +1362,98 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   }
 
   // Every form starts from the known models, so a new provider waits too.
-  if (knownModelsLoading && !catalogSettled) {
-    return (
-      <ModalWrapperLoading
-        providerName={providerName}
-        llmProvider={llmProvider}
-        purpose={purpose}
-        description={description}
-        onClose={onClose}
-      />
-    );
-  }
+  // One modal serves both states: only its body changes, so the modal does
+  // not close and open again when the models arrive.
+  const showLoader = knownModelsLoading && !catalogSettled;
 
   return (
-    <Formik
-      initialValues={initialValues}
-      validationSchema={validationSchema}
-      validateOnMount
-      onSubmit={handleSubmit}
-    >
-      {() => (
-        <ModalWrapperInner
-          providerName={providerName}
-          llmProvider={llmProvider}
+    <Modal open onOpenChange={onClose}>
+      <Modal.Content width="lg" height="lg">
+        <Modal.Header
+          icon={heading.providerIcon}
+          moreIcon1={SvgArrowExchange}
+          moreIcon2={SvgOnyxLogo}
+          title={heading.title}
+          description={heading.description}
           onClose={onClose}
-          modelConfigurations={initialValues.model_configurations}
-          description={description}
-          purpose={purpose}
-          // Opened from inside the provider modal, the confirmation slides
-          // in over it, and Cancel slides back to it.
-          nested={
-            <confirmModal.Provider>
-              <Modal
-                open
-                // Cancel, the X and Escape return to the provider modal, as
-                // it was.
-                onOpenChange={(open) => !open && closeConfirmation()}
+        />
+        {showLoader ? (
+          <Modal.Body padding={2} gap={0}>
+            <PageLoader />
+          </Modal.Body>
+        ) : (
+          <Formik
+            initialValues={initialValues}
+            validationSchema={validationSchema}
+            validateOnMount
+            onSubmit={handleSubmit}
+          >
+            {() => (
+              <ModalWrapperInner
+                providerName={providerName}
+                llmProvider={llmProvider}
+                onClose={onClose}
+                modelConfigurations={initialValues.model_configurations}
+                purpose={purpose}
               >
-                <Modal.Content width="md">
-                  <Modal.Header
-                    icon={SvgArrowExchange}
-                    title={t("defaultChanges.title")}
-                    description={t("defaultChanges.description")}
-                    onClose={closeConfirmation}
+                {children}
+              </ModalWrapperInner>
+            )}
+          </Formik>
+        )}
+        {/* Opened from inside the provider modal, the confirmation slides
+            in over it, and Cancel slides back to it. */}
+        <confirmModal.Provider>
+          <Modal
+            open
+            // Cancel, the X and Escape return to the provider modal, as
+            // it was.
+            onOpenChange={(open) => !open && closeConfirmation()}
+          >
+            <Modal.Content width="md">
+              <Modal.Header
+                icon={SvgArrowExchange}
+                title={t("defaultChanges.title")}
+                description={t("defaultChanges.description")}
+                onClose={closeConfirmation}
+              />
+              <Modal.Body alignItems="stretch">
+                {pending && (
+                  <DefaultChoiceRows
+                    affected={pending.affected}
+                    candidates={candidates}
+                    choices={choices}
+                    onChange={(role, choice) =>
+                      setChoices((prev) => ({ ...prev, [role]: choice }))
+                    }
                   />
-                  <Modal.Body alignItems="stretch">
-                    {pending && (
-                      <DefaultChoiceRows
-                        affected={pending.affected}
-                        candidates={candidates}
-                        choices={choices}
-                        onChange={(role, choice) =>
-                          setChoices((prev) => ({ ...prev, [role]: choice }))
-                        }
-                      />
-                    )}
-                  </Modal.Body>
-                  <Modal.Footer>
-                    <Button
-                      prominence="secondary"
-                      icon={SvgChevronLeft}
-                      onClick={closeConfirmation}
-                    >
-                      {t("defaultChanges.back")}
-                    </Button>
-                    <Button
-                      disabled={
-                        isConfirming ||
-                        !pending ||
-                        !candidatesReady ||
-                        !choicesComplete(pending.affected, candidates, choices)
-                      }
-                      onClick={() => void handleConfirm()}
-                    >
-                      {t("defaultChanges.confirm")}
-                    </Button>
-                  </Modal.Footer>
-                </Modal.Content>
-              </Modal>
-            </confirmModal.Provider>
-          }
-        >
-          {children}
-        </ModalWrapperInner>
-      )}
-    </Formik>
+                )}
+              </Modal.Body>
+              <Modal.Footer>
+                <Button
+                  prominence="secondary"
+                  icon={SvgChevronLeft}
+                  onClick={closeConfirmation}
+                >
+                  {t("defaultChanges.back")}
+                </Button>
+                <Button
+                  disabled={
+                    isConfirming ||
+                    !pending ||
+                    !candidatesReady ||
+                    !choicesComplete(pending.affected, candidates, choices)
+                  }
+                  onClick={() => void handleConfirm()}
+                >
+                  {t("defaultChanges.confirm")}
+                </Button>
+              </Modal.Footer>
+            </Modal.Content>
+          </Modal>
+        </confirmModal.Provider>
+      </Modal.Content>
+    </Modal>
   );
 }
 
@@ -1476,68 +1489,24 @@ function useModalHeading(
   return { providerIcon: providerEntry.icon, title, description };
 }
 
-interface ModalWrapperLoadingProps {
-  providerName: string;
-  llmProvider: LLMProviderView | undefined;
-  purpose: LLMProviderPurpose;
-  description: string | undefined;
-  onClose: () => void;
-}
-
-/** The provider modal while the provider's known models load: its header,
- *  a loader, and a way out. */
-function ModalWrapperLoading({
-  providerName,
-  llmProvider,
-  purpose,
-  description: descriptionOverride,
-  onClose,
-}: ModalWrapperLoadingProps) {
-  const { providerIcon, title, description } = useModalHeading(
-    providerName,
-    llmProvider,
-    purpose,
-    descriptionOverride
-  );
-  return (
-    <Modal open onOpenChange={onClose}>
-      <Modal.Content width="lg" height="lg">
-        <Modal.Header
-          icon={providerIcon}
-          moreIcon1={SvgArrowExchange}
-          moreIcon2={SvgOnyxLogo}
-          title={title}
-          description={description}
-          onClose={onClose}
-        />
-        <Modal.Body padding={2} gap={0}>
-          <PageLoader />
-        </Modal.Body>
-      </Modal.Content>
-    </Modal>
-  );
-}
-
 interface ModalWrapperInnerProps {
   providerName: string;
   llmProvider?: LLMProviderView;
   onClose: () => void;
   modelConfigurations?: ModelConfiguration[];
   children: React.ReactNode;
-  description?: string;
   purpose: LLMProviderPurpose;
-  /** A modal opened from this one, e.g. a confirmation; it stacks above. */
-  nested?: React.ReactNode;
 }
+
+/** The provider modal's form: its body and footer. `ModalWrapper` owns the
+ *  modal and its header, which stay mounted while the models load. */
 function ModalWrapperInner({
   providerName,
   llmProvider,
   onClose,
   modelConfigurations,
   children,
-  description: descriptionOverride,
   purpose,
-  nested,
 }: ModalWrapperInnerProps) {
   const t = useTranslations("admin.languageModels.modals");
   const {
@@ -1609,55 +1578,35 @@ function ModalWrapperInner({
           ? t("setup.submitButton.pristineTooltip")
           : undefined;
 
-  const { providerIcon, title, description } = useModalHeading(
-    providerName,
-    llmProvider,
-    purpose,
-    descriptionOverride
-  );
-
   return (
-    <Modal open onOpenChange={onClose}>
-      <Modal.Content width="lg" height="lg">
-        <Form className="flex flex-col h-full min-h-0">
-          <Modal.Header
-            icon={providerIcon}
-            moreIcon1={SvgArrowExchange}
-            moreIcon2={SvgOnyxLogo}
-            title={title}
-            description={description}
-            onClose={onClose}
-          />
-          <Modal.Body padding={2} gap={0}>
-            <ProviderNameContext.Provider value={providerName}>
-              <PurposeContext.Provider value={purpose}>
-                {children}
-              </PurposeContext.Provider>
-            </ProviderNameContext.Provider>
-          </Modal.Body>
-          <Modal.Footer>
-            {saveIsSlow && (
-              <Text font="secondary-body" color="text-03">
-                {t("setup.slowSave.text")}
-              </Text>
-            )}
-            <Button prominence="secondary" onClick={onClose} type="button">
-              {t("setup.cancelButton.label")}
-            </Button>
-            <Button
-              disabled={!hasModel || !formValid || !dirty || busy}
-              type="submit"
-              icon={busy ? IconLoader : undefined}
-              tooltip={disabledTooltip}
-            >
-              {llmProvider
-                ? t("setup.updateButton.label")
-                : t("setup.connectButton.label")}
-            </Button>
-          </Modal.Footer>
-        </Form>
-        {nested}
-      </Modal.Content>
-    </Modal>
+    <Form className="flex flex-col flex-1 min-h-0">
+      <Modal.Body padding={2} gap={0}>
+        <ProviderNameContext.Provider value={providerName}>
+          <PurposeContext.Provider value={purpose}>
+            {children}
+          </PurposeContext.Provider>
+        </ProviderNameContext.Provider>
+      </Modal.Body>
+      <Modal.Footer>
+        {saveIsSlow && (
+          <Text font="secondary-body" color="text-03">
+            {t("setup.slowSave.text")}
+          </Text>
+        )}
+        <Button prominence="secondary" onClick={onClose} type="button">
+          {t("setup.cancelButton.label")}
+        </Button>
+        <Button
+          disabled={!hasModel || !formValid || !dirty || busy}
+          type="submit"
+          icon={busy ? IconLoader : undefined}
+          tooltip={disabledTooltip}
+        >
+          {llmProvider
+            ? t("setup.updateButton.label")
+            : t("setup.connectButton.label")}
+        </Button>
+      </Modal.Footer>
+    </Form>
   );
 }
