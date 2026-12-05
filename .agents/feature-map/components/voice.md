@@ -70,7 +70,8 @@ Its neighbours own:
 model listings. Streaming STT, streaming TTS, a session policy and a target
 URI are optional capabilities. `voice/factory.py:get_voice_provider` takes an
 `llm_provider` and the STT / TTS model names, and maps the provider type to a
-class in `voice/providers/`. `voice/interface.py:VOICE_TO_LLM_PROVIDER_TYPE`
+class in `voice/providers/`. It sends each name as its catalog id
+(`llm/model_catalog.py:voice_model_id`), without a `provider/` prefix. `voice/interface.py:VOICE_TO_LLM_PROVIDER_TYPE`
 maps the voice types (`openai`, `azure`, `elevenlabs`, `zoom`) to
 `llm_provider.provider` (`openai`, `azure_speech`, `elevenlabs`, `zoom_ai`).
 
@@ -81,7 +82,9 @@ holds only voice models. Voice models are
 with `is_visible`. The defaults are the `STT` and `TTS` rows of `model_role`.
 Voice settings (`language`, `stt_languages`, `speech_region`, `default_voice`)
 are in `llm_provider.voice_config`, not in `custom_config`, which goes to
-LiteLLM. Zoom's secret is in the encrypted `llm_provider.api_secret`.
+LiteLLM. A stored `speech_region` wins over the region in the Azure
+endpoint, so the modal drops it when the endpoint changes
+(`web/src/sections/modals/languageModels/voice.tsx:toVoiceRequestValues`). Zoom's secret is in the encrypted `llm_provider.api_secret`.
 
 **Admin API.** Voice providers save, test and list voices through the LLM
 provider API ([[llm-providers]]). `server/manage/llm/api.py:test_llm_configuration`
