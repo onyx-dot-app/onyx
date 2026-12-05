@@ -449,6 +449,19 @@ class CheckpointedSlimConnector(BaseConnector[CT]):
 
 
 class Resolver(BaseConnector):
+    # Set by the caller of `reindex`, see `set_reindex_progress_callback`.
+    _reindex_progress_callback: Callable[[], None] | None = None
+
+    def set_reindex_progress_callback(self, callback: Callable[[], None]) -> None:
+        """`callback` runs when `reindex` reports progress while it reads for a
+        long time between documents, so the caller can show that it is alive
+        and handle the documents yielded so far."""
+        self._reindex_progress_callback = callback
+
+    def report_reindex_progress(self) -> None:
+        if self._reindex_progress_callback is not None:
+            self._reindex_progress_callback()
+
     @abc.abstractmethod
     def reindex(
         self,

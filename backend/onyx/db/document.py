@@ -606,6 +606,25 @@ def get_documents_by_ids(
     return list(documents)
 
 
+def get_external_user_emails_by_document_id(
+    db_session: Session,
+    document_ids: Sequence[str],
+) -> dict[str, list[str]]:
+    """The synced external user emails of each stored document. Documents
+    with none are left out. A row with them can exist for a document that
+    never finished indexing: the pipeline writes it before chunking, and
+    permission sync writes one for each document it lists."""
+    if not document_ids:
+        return {}
+    rows = db_session.execute(
+        select(DbDocument.id, DbDocument.external_user_emails).where(
+            DbDocument.id.in_(document_ids),
+            DbDocument.external_user_emails.is_not(None),
+        )
+    ).all()
+    return {document_id: list(emails) for document_id, emails in rows if emails}
+
+
 def _apply_last_updated_cursor_filter(
     stmt: Select,
     cursor_last_modified: datetime | None,
