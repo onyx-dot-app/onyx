@@ -6,7 +6,6 @@ from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 from urllib.parse import urlparse
-from uuid import UUID
 
 import requests
 import urllib3
@@ -78,7 +77,7 @@ from onyx.db.models import (
     IntegrationOAuthClient,
     User,
 )
-from onyx.db.users import fetch_user_by_id, fetch_users_by_ids
+from onyx.db.users import fetch_users_by_ids
 from onyx.db.utils import UNSET
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -1036,7 +1035,7 @@ def _save_mcp_actions(
 
 def _discover_and_sync(
     integration: Integration,
-    user: User,
+    user: User | None,
     db_session: Session,
     *,
     keep_missing: bool = False,
@@ -2020,15 +2019,16 @@ def refresh_actions__no_commit(
         _discover_and_sync(integration, user, db_session)
 
 
-def refresh_mcp_actions_in_background(integration_id: int, user_id: UUID) -> None:
+def refresh_mcp_actions_in_background(integration_id: int) -> None:
     """Load the server's tools again in a thread, at most once each
     MCP_ACTIONS_REFRESH_INTERVAL_S, so a tool change on the server reaches
     chat without an admin refresh. Onyx opens a session for each request, so
     a server cannot send ``list_changed``; this timer is the bound instead.
-    The refresh updates actions and removes
-    none: the user's credential can show fewer tools than the server has,
-    and a removal deletes the action's policies. A server where each user
-    connects is not refreshed: only an admin refresh changes its catalog."""
+    The refresh updates actions and removes none, because a removal deletes
+    the action's policies. Every member reads the catalog, so the refresh
+    acts as no user: no member's saved values or email reach the server, and
+    a server that needs them is not refreshed. Only an admin refresh changes
+    the catalog of such a server."""
     try:
         if not get_cache_backend().set_if_absent(
             f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",
@@ -2040,20 +2040,19 @@ def refresh_mcp_actions_in_background(integration_id: int, user_id: UUID) -> Non
             _refresh_mcp_actions,
             name=f"mcp-actions-refresh-{integration_id}",
             daemon=True,
-            args=(integration_id, user_id),
+            args=(integration_id,),
         )
     except Exception:
         logger.exception("Integration %s: could not start the refresh", integration_id)
 
 
-def _refresh_mcp_actions(integration_id: int, user_id: UUID) -> None:
+def _refresh_mcp_actions(integration_id: int) -> None:
     try:
         with get_session_with_current_tenant() as db_session:
             integration = get_integration_by_id(integration_id, db_session)
-            user = fetch_user_by_id(db_session, user_id)
-            if integration is None or user is None:
+            if integration is None:
                 return
-            _discover_and_sync(integration, user, db_session, keep_missing=True)
+            _discover_and_sync(integration, None, db_session, keep_missing=True)
             db_session.commit()
     except OnyxError as error:
         logger.info(

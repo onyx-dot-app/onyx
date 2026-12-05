@@ -298,8 +298,8 @@ def test_a_members_refresh_adds_no_tools_on_a_per_user_server(
     _connect(db_session, integration_id, alice, "alice-key")
 
     # Alice's credential lists a tool that other members cannot use; every
-    # member sees the catalog, so her refresh does not add it.
-    service._refresh_mcp_actions(integration_id, alice.id)
+    # member sees the catalog, so the chat refresh does not add it.
+    service._refresh_mcp_actions(integration_id)
     assert _keys(integration_id, db_session) == ["shared"]
 
 
