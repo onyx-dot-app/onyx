@@ -52,12 +52,12 @@ class VoiceStatusResponse(BaseModel):
 
 @router.get("/status")
 def get_voice_status(
-    _: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> VoiceStatusResponse:
-    """Check whether STT and TTS providers are configured and ready."""
-    stt_provider = fetch_default_stt_provider(db_session)
-    tts_provider = fetch_default_tts_provider(db_session)
+    """Check whether STT and TTS providers are configured and ready for the user."""
+    stt_provider = fetch_default_stt_provider(db_session, user)
+    tts_provider = fetch_default_tts_provider(db_session, user)
     return VoiceStatusResponse(
         stt_enabled=stt_provider is not None
         and stt_provider.provider.api_key is not None,
@@ -106,7 +106,7 @@ async def transcribe_audio(
     db_session: Session = Depends(get_session),
 ) -> dict[str, str]:
     """Transcribe audio to text using the default STT provider."""
-    provider_db = fetch_default_stt_provider(db_session)
+    provider_db = fetch_default_stt_provider(db_session, user)
     if provider_db is None:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
@@ -216,7 +216,7 @@ async def synthesize_speech(
     # Use short-lived session to fetch provider config, then release connection
     # before starting the long-running streaming response
     with get_session_with_current_tenant() as db_session:
-        provider_db = fetch_default_tts_provider(db_session)
+        provider_db = fetch_default_tts_provider(db_session, user)
         if provider_db is None:
             logger.error("No TTS provider configured")
             raise OnyxError(

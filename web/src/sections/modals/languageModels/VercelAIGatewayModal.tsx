@@ -14,7 +14,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -48,18 +47,19 @@ function VercelAIGatewayModalInternals({
   const formikProps = useFormikContext<VercelAIGatewayModalValues>();
 
   // The catalog is public, so models list before a key is entered.
-  const isFetchDisabled = !formikProps.values.api_base;
+  const canFetch = !!formikProps.values.api_base;
 
-  const handleFetchModels = async () => {
-    const { models: fetched, error } = await fetchVercelAIGatewayModels({
+  const handleFetchModels = async (signal: AbortSignal) => {
+    const { models, error } = await fetchVercelAIGatewayModels({
       api_base: formikProps.values.api_base,
       api_key: formikProps.values.api_key,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(fetched));
+    return models;
   };
 
   return (
@@ -81,7 +81,7 @@ function VercelAIGatewayModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
       {!isOnboarding && (

@@ -1,5 +1,6 @@
 "use client";
 
+import type { IconFunctionComponent } from "@opal/types";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -20,10 +21,10 @@ import {
 } from "@/lib/languageModels/options";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import type {
-  ModelCapability,
   ModelOptionProvider,
   ModelPaging,
 } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 
 /** The select value of the Global Default row; `fromSelectValue` reads it as null. */
 const GLOBAL_DEFAULT_SELECT_VALUE = "global-default";
@@ -66,6 +67,11 @@ export interface GlobalDefaultRow {
   label?: string;
   /** The model null resolves to, shown under the row's title. */
   description?: string | null;
+  /**
+   * The row's icon. A null that turns a feature off uses `SvgSlash` with a
+   * "Disable {feature}" label and no description.
+   */
+  icon?: IconFunctionComponent;
 }
 
 export interface DecisionSection {
@@ -123,6 +129,12 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
    * `nullable`.
    */
   globalDefault?: Nullable extends true ? GlobalDefaultRow : never;
+  /**
+   * Picking the Global Default row emits null even while `value` is null,
+   * for a row that is an action rather than the current state (e.g.
+   * "Disable Auto Mode" while Auto Mode is on without a router).
+   */
+  emitNullWhenEmpty?: Nullable extends true ? boolean : never;
   disabled?: boolean;
   /**
    * Error chrome, e.g. while the models failed to load. Left undefined, the
@@ -165,6 +177,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
   grouped = true,
   capabilities = DEFAULT_CAPABILITIES,
   globalDefault,
+  emitNullWhenEmpty,
   disabled,
   isError,
   placeholder,
@@ -230,7 +243,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
               value: GLOBAL_DEFAULT_SELECT_VALUE,
               title: globalDefault.label ?? t("globalDefault.label"),
               description: globalDefault.description ?? undefined,
-              icon: getModelIcon("", ""),
+              icon: globalDefault.icon ?? getModelIcon("", ""),
             },
           ]
         : []),
@@ -363,7 +376,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         // The Global Default row stands for null, so picking it while
         // nothing is chosen changes nothing; the family cannot tell, since
         // the select's own value is empty then.
-        if (id === null && value === null) return;
+        if (id === null && value === null && !emitNullWhenEmpty) return;
         pick
           .run(() =>
             // SAFETY: a non-nullable select never emits an empty value,

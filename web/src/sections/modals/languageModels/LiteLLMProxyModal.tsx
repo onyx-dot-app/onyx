@@ -14,7 +14,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -48,19 +47,20 @@ function LiteLLMProxyModalInternals({
   const tPlaceholders = useTranslations("common.placeholders");
   const formikProps = useFormikContext<LiteLLMProxyModalValues>();
 
-  const isFetchDisabled =
-    !formikProps.values.api_base || !formikProps.values.api_key;
+  const canFetch =
+    !!formikProps.values.api_base && !!formikProps.values.api_key;
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchLiteLLMProxyModels({
       api_base: formikProps.values.api_base,
       api_key: formikProps.values.api_key,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(models));
+    return models;
   };
 
   return (
@@ -82,7 +82,7 @@ function LiteLLMProxyModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
       {!isOnboarding && (

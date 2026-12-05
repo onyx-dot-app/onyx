@@ -18,7 +18,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -128,10 +127,10 @@ function BedrockModalInternals({
     (authMethod === AUTH_METHOD_LONG_TERM_API_KEY &&
       formikProps.values.custom_config?.AWS_BEARER_TOKEN_BEDROCK);
 
-  const isFetchDisabled =
-    !formikProps.values.custom_config?.AWS_REGION_NAME || !isAuthComplete;
+  const canFetch =
+    !!formikProps.values.custom_config?.AWS_REGION_NAME && !!isAuthComplete;
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchBedrockModels({
       aws_region_name: formikProps.values.custom_config?.AWS_REGION_NAME ?? "",
       aws_access_key_id: formikProps.values.custom_config?.AWS_ACCESS_KEY_ID,
@@ -142,11 +141,12 @@ function BedrockModalInternals({
       aws_role_name: formikProps.values.custom_config?.AWS_ROLE_NAME,
       aws_external_id: formikProps.values.custom_config?.AWS_EXTERNAL_ID,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(models));
+    return models;
   };
 
   return (
@@ -250,7 +250,7 @@ function BedrockModalInternals({
               subDescription={t("bedrock.assumeRoleField.description", {
                 appName,
               })}
-              suffix="optional"
+              suffix={t("setup.optionalSuffix.label")}
             >
               <InputTypeInField
                 name={FIELD_AWS_ROLE_NAME}
@@ -261,7 +261,7 @@ function BedrockModalInternals({
               withLabel={FIELD_AWS_EXTERNAL_ID}
               title={t("bedrock.externalIdField.title")}
               subDescription={t("bedrock.externalIdField.description")}
-              suffix="optional"
+              suffix={t("setup.optionalSuffix.label")}
             >
               <InputTypeInField name={FIELD_AWS_EXTERNAL_ID} />
             </InputVertical>
@@ -298,7 +298,7 @@ function BedrockModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
       {!isOnboarding && (

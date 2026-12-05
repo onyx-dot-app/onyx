@@ -19,7 +19,7 @@ import {
   ModelAccessField,
   ModalWrapper,
 } from "@/sections/modals/languageModels/shared";
-import { InputDivider, toast } from "@opal/layouts";
+import { InputDivider } from "@opal/layouts";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 
 export default function OpenAIModal({
