@@ -245,7 +245,11 @@
   also `hooks`). A chat gets the definitions of the built-ins whose skills it
   lists, as `onyx:<built-in>:<agent>`, and its agents can start them
   ([[agent-runtime]]). The registry refuses a definition that names a tool
-  outside `tools/constants.py:AGENT_DEFINITION_TOOL_NAMES`. An uploaded
+  outside `tools/constants.py:AGENT_DEFINITION_TOOL_NAMES`. Deep research
+  ships `onyx:deep-research:researcher`
+  (`backend/onyx/skills/builtin/deep-research/agents/researcher.md`): search
+  and read tools only, 9 steps, and its SKILL.md starts every research agent
+  with that type. An uploaded
   plugin's `agents` stay an unused part. The request option
   `deep_research` is a second way to send the pick: `prepare_chat_turn` adds
   the pick to the request's `mentions` once
