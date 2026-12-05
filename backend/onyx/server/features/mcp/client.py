@@ -306,7 +306,7 @@ def _transport_error(
     """The transport failure behind an SDK MCPError: the HTTP error answer to
     the last JSON-RPC POST, or a timeout. A JSON-RPC error that the server
     sent with a 4xx answer stays, except for 401 and 403, which mean the
-    server refused the credential."""
+    server refused the credential, and 429, which asks the client to wait."""
     mcp_error = next(
         (item for item in _chained_errors(error) if isinstance(item, MCPError)), None
     )
@@ -314,7 +314,7 @@ def _transport_error(
         return None
     response = last_rpc_response[0] if last_rpc_response else None
     if response is not None and (
-        response.status_code in (401, 403)
+        response.status_code in (401, 403, 429)
         or (response.status_code >= 400 and mcp_error.message == _HTTP_ERROR_STAND_IN)
     ):
         return HTTPStatusError(

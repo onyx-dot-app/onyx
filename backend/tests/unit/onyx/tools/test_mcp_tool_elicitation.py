@@ -5,7 +5,7 @@ request and reach the server once the user connected."""
 from typing import Any
 from unittest.mock import patch
 
-from mcp.types import ElicitResult
+from mcp.types import ElicitResult, TextContent
 
 from onyx.agents.tools import (
     HumanToolAnswer,
@@ -24,7 +24,12 @@ from onyx.db.enums import (
 from onyx.integrations.call_credentials import CallCredentials
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolCall, ToolResult
-from onyx.server.features.mcp.models import MCPElicitation
+from onyx.server.features.mcp.models import (
+    MCPCallResult,
+    MCPElicitation,
+    MCPInputRequired,
+)
+from onyx.server.metrics.mcp_common import MCPToolCallStatus
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import (
@@ -39,6 +44,7 @@ from onyx.tools.tool_implementations.question.models import (
 )
 
 ANSWER = {"party_size": 2}
+MCP_TOOL = "onyx.tools.tool_implementations.mcp.mcp_tool"
 
 
 def _tool() -> MCPTool:
@@ -199,3 +205,40 @@ def test_not_connecting_ends_the_call_without_the_server() -> None:
             ],
         ),
     )
+
+
+def test_a_declined_form_is_not_recorded_as_an_error() -> None:
+    """A form that the card cannot show is declined in a second request. The
+    first request asked for input, so neither is recorded as an error."""
+    unsupported = MCPInputRequired(
+        elicitations={
+            "form": MCPElicitation(
+                mode="form",
+                message="Nested?",
+                requested_schema={"type": "object", "properties": {"a": {}}},
+            )
+        },
+        request_state="state-1",
+    )
+    done = MCPCallResult(content=[TextContent(type="text", text="Declined.")])
+    statuses: list[MCPToolCallStatus] = []
+    with (
+        patch(f"{MCP_TOOL}.call_mcp_tool", side_effect=[unsupported, done]),
+        patch(
+            f"{MCP_TOOL}.record_mcp_client_tool_outcome",
+            side_effect=lambda **kwargs: statuses.append(kwargs["status"]),
+        ),
+    ):
+        outcome = _tool()._call(
+            _invocation(),
+            ToolContext(ask_user=lambda *_: _question(ELICITATION, {})),
+            input_responses=None,
+            request_state=None,
+            rounds=0,
+        )
+
+    assert isinstance(outcome, ToolResult) and not outcome.is_error
+    assert statuses == [
+        MCPToolCallStatus.SUCCESS,
+        MCPToolCallStatus.INPUT_REQUIRED,
+    ]

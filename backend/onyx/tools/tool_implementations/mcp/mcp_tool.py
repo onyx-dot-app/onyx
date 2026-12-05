@@ -522,10 +522,10 @@ class MCPTool(Tool):
             finally:
                 close()
             if isinstance(tool_result, MCPInputRequired):
-                asked = self._ask_user(invocation, context, tool_result, rounds)
-                if isinstance(asked, PendingToolInput):
-                    outcome = MCPToolCallStatus.INPUT_REQUIRED
-                return asked
+                # This exchange asked for input; a declined follow-up call
+                # records its own outcome.
+                outcome = MCPToolCallStatus.INPUT_REQUIRED
+                return self._ask_user(invocation, context, tool_result, rounds)
 
             call_result = program_call_result(tool_result)
             view = result_view(

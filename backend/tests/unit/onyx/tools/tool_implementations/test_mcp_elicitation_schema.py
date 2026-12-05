@@ -9,6 +9,8 @@ import pytest
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.mcp.models import MCPElicitation, MCPInputRequired
 from onyx.tools.tool_implementations.mcp.elicitation import (
+    MAX_ELICITATION_REQUEST_BYTES,
+    MAX_FORM_FIELDS,
     ElicitationUnsupported,
     elicitation_card_answer,
     elicitation_questions,
@@ -235,3 +237,94 @@ def test_a_refused_answer_names_every_bad_field() -> None:
         "date: 'tomorrow' is not a 'date'; "
         "party_size: 20 is greater than the maximum of 12"
     )
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        pytest.param(
+            {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "oneOf": [{"pattern": "^a$"}, {"pattern": "^b$"}],
+                    }
+                },
+            },
+            id="oneOf-of-patterns",
+        ),
+        pytest.param(
+            {"type": "object", "properties": {"note": {"type": ["string", "null"]}}},
+            id="type-list",
+        ),
+        pytest.param(
+            {"type": "object", "properties": {"__proto__": {"type": "string"}}},
+            id="proto-field",
+        ),
+    ],
+)
+def test_a_form_the_card_cannot_answer_is_declined(schema: dict[str, Any]) -> None:
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(schema))
+
+
+def test_titled_choices_still_show() -> None:
+    schema = {
+        "type": "object",
+        "properties": {
+            "size": {
+                "type": "string",
+                "oneOf": [
+                    {"const": "s", "title": "Small"},
+                    {"const": "l", "title": "Large"},
+                ],
+            }
+        },
+    }
+    assert len(elicitation_questions(1, "Server", _form(schema))) == 1
+
+
+def test_a_link_that_does_not_parse_is_declined() -> None:
+    required = MCPInputRequired(
+        elicitations={
+            "pay": MCPElicitation(mode="url", message="Pay.", url="https://[")
+        }
+    )
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", required)
+
+
+def test_the_request_keys_count_toward_the_size_bound() -> None:
+    schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+    required = MCPInputRequired(
+        elicitations={
+            "k" * MAX_ELICITATION_REQUEST_BYTES: MCPElicitation(
+                mode="form", message="Who?", requested_schema=schema
+            )
+        }
+    )
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", required)
+
+
+def test_every_bad_field_is_named_once() -> None:
+    names = [f"f{index:02d}" for index in range(MAX_FORM_FIELDS)]
+    schema = {
+        "type": "object",
+        "properties": {
+            # This field fails two keywords.
+            names[0]: {"type": "string", "minLength": 5, "enum": ["allowed"]},
+            **{name: {"type": "integer"} for name in names[1:]},
+        },
+    }
+    content: dict[str, Any] = {names[0]: "x", **dict.fromkeys(names[1:], "no")}
+    with pytest.raises(OnyxError) as error:
+        elicitation_card_answer(
+            _saved_question(schema),
+            ToolQuestionAnswer(
+                question_id="form", option_labels=["Accept"], content=content
+            ),
+        )
+    named = [part.split(":")[0] for part in error.value.detail.split("; ")]
+    assert named == names

@@ -505,6 +505,20 @@ Onyx checks the values against `requested_schema` and refuses values that do not
 open `url` only after the user agrees, then send `Accept`. A typed `message` cancels the request,
 and the agent reads the message. The answer continues the same tool call.
 
+Onyx refuses a value with a `400` that names each field that does not match.
+Onyx does not check `pattern` or `patternProperties`; the server checks them.
+
+Onyx sends no question for a request that it cannot show. It declines the request, and the agent reads why.
+These requests get no `tool_question_request`:
+
+- More than 10 requests at one time.
+- Requests that are larger than 64 KiB in JSON.
+- A form schema that is not a flat object of primitive fields, or that has a `$ref`, `$dynamicRef`,
+  `not`, `if`, or `allOf`, or a `oneOf` of patterns.
+- A link that is not an `http` or `https` URL.
+
+One tool call asks the user at most 10 times. After that, the call returns an error.
+
 ## Sample Request
 
 <CodeGroup>
