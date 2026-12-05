@@ -37,11 +37,11 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.skill.api import transfer_current_user_skill_ownership
 from onyx.server.features.skill.models import TransferSkillOwnershipRequest
+from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.ingest import IngestedBundle
 from onyx.skills.models import PluginSkillContent, PluginVersionContent
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
-    make_built_in_skill_row,
     make_group,
     make_org_marketplace,
     make_skill,
@@ -87,10 +87,7 @@ def test_skill_user_states_resolve_defaults_and_visibility(
         name=f"invalid-{uuid4().hex[:8]}",
     )
     set_current_version_validity(db_session, invalid_custom.id, False)
-    built_in = make_built_in_skill_row(
-        db_session,
-        built_in_skill_id=f"built-in-{uuid4().hex[:8]}",
-    )
+    built_in = BUILT_IN_SKILLS["pptx"]
 
     states = skill_user_states(
         user,
@@ -407,10 +404,7 @@ def test_transfer_skill_ownership_rejects_built_in_skill(
     db_session: Session,
 ) -> None:
     new_owner = make_user(db_session)
-    skill = make_built_in_skill_row(
-        db_session,
-        built_in_skill_id=f"built-in-{new_owner.id.hex[:8]}",
-    )
+    skill = BUILT_IN_SKILLS["pptx"]
 
     with pytest.raises(OnyxError) as exc_info:
         transfer_current_user_skill_ownership(

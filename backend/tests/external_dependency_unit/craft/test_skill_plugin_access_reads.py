@@ -20,7 +20,6 @@ from onyx.db.models import (
     Plugin,
     PluginSkill,
     PluginVersion,
-    Skill,
     User,
     UserGroup,
 )
@@ -42,9 +41,9 @@ from onyx.db.users import delete_user_from_db__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.skill.response_helpers import skill_response_for_user
+from onyx.skills.built_in import BUILT_IN_SKILLS, BuiltInSkillDefinition
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
-    make_built_in_skill_row,
     make_group,
     make_skill,
     make_user,
@@ -54,7 +53,9 @@ from tests.external_dependency_unit.craft.db_helpers import (
 )
 
 
-def _visible(skill: Plugin | Skill, user: User, db_session: Session) -> bool:
+def _visible(
+    skill: Plugin | BuiltInSkillDefinition, user: User, db_session: Session
+) -> bool:
     return (
         fetch_skill(
             skill.id,
@@ -65,7 +66,9 @@ def _visible(skill: Plugin | Skill, user: User, db_session: Session) -> bool:
     )
 
 
-def _editable(skill: Plugin | Skill, user: User, db_session: Session) -> bool:
+def _editable(
+    skill: Plugin | BuiltInSkillDefinition, user: User, db_session: Session
+) -> bool:
     return (
         fetch_editable_skill(
             skill.id,
@@ -77,7 +80,8 @@ def _editable(skill: Plugin | Skill, user: User, db_session: Session) -> bool:
 
 
 def _ids(
-    skills: dict[str, Plugin | Skill], keep: Iterable[UUID] | None = None
+    skills: dict[str, Plugin | BuiltInSkillDefinition],
+    keep: Iterable[UUID] | None = None,
 ) -> dict[UUID, str]:
     names = {skill.id: key for key, skill in skills.items()}
     if keep is None:
@@ -103,7 +107,7 @@ def test_access_results_come_from_the_plugin_tables(
     add_user_to_group(db_session, group_editor, editors_group)
 
     tag = uuid4().hex[:8]
-    skills: dict[str, Plugin | Skill] = {
+    skills: dict[str, Plugin | BuiltInSkillDefinition] = {
         "private": make_skill(
             db_session, name=f"eq-private-{tag}", author_user_id=owner.id
         ),
@@ -114,9 +118,7 @@ def test_access_results_come_from_the_plugin_tables(
             db_session, name=f"eq-published-{tag}", author_user_id=owner.id
         ),
         "no_author": make_skill(db_session, name=f"eq-no-author-{tag}", is_public=True),
-        "built_in": make_built_in_skill_row(
-            db_session, built_in_skill_id=f"eq-built-in-{tag}"
-        ),
+        "built_in": BUILT_IN_SKILLS["pptx"],
     }
     private = skills["private"]
     assert isinstance(private, Plugin)
