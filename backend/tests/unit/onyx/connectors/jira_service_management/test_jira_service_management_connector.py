@@ -328,15 +328,17 @@ def test_data_center_paginates_by_issue_key(
 def test_data_center_does_not_skip_tickets_when_results_are_reordered(
     fake: FakeJsm, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(jsm_module, "_SEARCH_PAGE_SIZE", 2)
     """A concurrent update that would move an early ticket to the end must not
     hide a later ticket from the next page (pruning would delete it)."""
+    monkeypatch.setattr(jsm_module, "_SEARCH_PAGE_SIZE", 2)
     page_one = [_issue("SUP-1"), _issue("SUP-2")]
     # After page one, SUP-1 is updated and would sort last under ORDER BY updated,
     # so startAt=2 would have returned [SUP-1] and skipped SUP-3.
     page_two = [_issue("SUP-3")]
 
     def search(params: dict[str, Any]) -> tuple[int, Any]:
+        if 'key > "SUP-3"' in params["jql"]:
+            return 200, {"issues": []}
         if 'key > "SUP-2"' in params["jql"]:
             return 200, {"issues": page_two}
         return 200, {"issues": page_one}
@@ -346,6 +348,42 @@ def test_data_center_does_not_skip_tickets_when_results_are_reordered(
 
     docs = _all_docs(_connector(cloud=False).load_from_state())
     assert [doc.metadata["key"] for doc in docs] == ["SUP-1", "SUP-2", "SUP-3"]
+
+
+def test_data_center_short_pages_do_not_end_enumeration(
+    fake: FakeJsm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Data Center caps results per request (`jira.search.views.default.max`),
+    which can be below our page size. A short page is not the last page: keep
+    going from the last key until a page is empty, so pruning never sees a
+    partial ticket list."""
+    monkeypatch.setattr(jsm_module, "_SEARCH_PAGE_SIZE", 3)
+    issues = [_issue(f"SUP-{i}") for i in range(1, 5)]
+
+    def search(params: dict[str, Any]) -> tuple[int, Any]:
+        jql = params["jql"]
+        remaining = issues
+        if "key >" in jql:
+            after = jql.split('key > "')[1].split('"')[0]
+            remaining = [issue for issue in issues if issue["key"] > after]
+        # server-side cap of 1 issue per request, below maxResults=3
+        return 200, {"issues": remaining[:1], "maxResults": 1}
+
+    fake.route("GET", "/rest/api/2/search", search)
+    _route_issue_details(fake, [issue["key"] for issue in issues])
+
+    docs = _all_docs(_connector(cloud=False).load_from_state())
+
+    assert [doc.metadata["key"] for doc in docs] == [
+        "SUP-1",
+        "SUP-2",
+        "SUP-3",
+        "SUP-4",
+    ]
+    searches = [c for c in fake.calls if c[1] == "/rest/api/2/search"]
+    # four one-issue pages, then the empty page that ends enumeration
+    assert len(searches) == 5
+    assert 'key > "SUP-4"' in searches[-1][2]["jql"]
 
 
 def test_internal_comments_can_be_excluded(fake: FakeJsm) -> None:
