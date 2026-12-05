@@ -245,8 +245,9 @@ class JiraServiceManagementConnector(LoadConnector, PollConnector, SlimConnector
         """Yields every issue matching ``jql``.
 
         Cloud uses the token-paginated ``/rest/api/3/search/jql`` (the older
-        search endpoints were removed from Cloud); Data Center uses
-        ``/rest/api/2/search`` with ``startAt``.
+        search endpoints were removed from Cloud) and stops on an empty
+        ``nextPageToken``; Data Center uses ``/rest/api/2/search`` with keyset
+        paging on the issue key and stops on an empty page.
         """
         if self._is_cloud:
             next_page_token: str | None = None
@@ -288,12 +289,14 @@ class JiraServiceManagementConnector(LoadConnector, PollConnector, SlimConnector
                     params["expand"] = "renderedFields"
                 data = self._request("GET", "/rest/api/2/search", params) or {}
                 issues = data.get("issues", [])
-                yield from issues
                 if not issues:
                     return
+                yield from issues
+                # Continue from the last key until a page is empty. A short page
+                # is not the end: Data Center caps results per request at
+                # `jira.search.views.default.max`, which can be below page_size,
+                # and stopping early would let pruning delete unread tickets.
                 last_key = issues[-1]["key"]
-                if len(issues) < page_size:
-                    return
 
     def _get_request(self, issue_key: str) -> dict[str, Any] | None:
         """The JSM view of the ticket (request type, portal link).
