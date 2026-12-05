@@ -255,6 +255,14 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     const autoValue = autoOption
       ? toSelectValue(autoOption.modelConfigurationId)
       : undefined;
+    // The router's own row is hidden below, so Auto keeps its search terms.
+    const routerRow = autoValue
+      ? models
+          .flatMap((option) =>
+            "options" in option ? option.options : [option]
+          )
+          .find((row) => row.value === autoValue)
+      : undefined;
     const autoRows: SelectOption[] = autoOption
       ? [
           {
@@ -262,6 +270,9 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
             title: autoOption.label,
             description: autoOption.description,
             icon: SvgSparkle,
+            keywords: routerRow
+              ? [routerRow.title, ...(routerRow.keywords ?? [])]
+              : undefined,
           },
         ]
       : [];
