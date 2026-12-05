@@ -144,10 +144,9 @@ export interface ChatSessionQueue {
   busy: boolean;
   needsResponseSelection: boolean;
   /**
-   * A queued or interrupting message's turn starts as Deep Research when
-   * `deepResearch` is set, with `llmOverride` as its model and the SKILL.md
-   * files of its mentioned skills after its question. A `send` gives its
-   * mentions to the running response.
+   * A queued or interrupting message's turn has `llmOverride` as its model
+   * and picks the deep research skill when `deepResearch` is set. A `send`
+   * gives its mentions to the running response.
    */
   submit: (
     composed: ComposedMessage,

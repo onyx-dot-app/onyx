@@ -11888,7 +11888,8 @@
         "deepResearchButton": {
           "disabledTooltip": "다중 모델 모드에서는 Deep Research를 사용할 수 없습니다",
           "incognitoTooltip": "시크릿 모드에서는 Deep Research를 사용할 수 없습니다",
-          "label": "Deep Research"
+          "label": "Deep Research",
+          "mentionLimitTooltip": "Deep Research를 사용하려면 메시지에서 스킬을 하나 제거하세요"
         },
         "incognitoNotice": {
           "text": "이 채팅은 기록에 표시되지 않으며 메모리에도 사용되지 않습니다."

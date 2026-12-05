@@ -253,8 +253,9 @@ response, which pauses the queue. A turn the server starts uses the chat's
 saved tool options (NULL means the agent's tools). A saved
 preferred tool that this turn cannot build is dropped, and the turn runs
 without it. Deep Research and the model are choices of each message: a queued
-or interrupting message stores `chat_input.deep_research` and
-`chat_input.llm_override`, the model the picker showed. A message without a
+or interrupting message stores its mentions, which hold the web's Deep
+Research pick, `chat_input.deep_research` for an API client that sets the
+flag, and `chat_input.llm_override`, the model the picker showed. A message without a
 model uses `current_alternate_model`, the model the web last sent with. The
 composer does not queue during a multi-model comparison.
 Child agents keep their own tool configuration. If the queue head changes before acceptance, preparation ends with a

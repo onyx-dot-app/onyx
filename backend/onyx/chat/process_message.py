@@ -160,7 +160,12 @@ from onyx.server.query_and_chat.token_limit import (
 from onyx.server.settings.store import load_browser_enabled
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.skills.built_in import DEEP_RESEARCH_SKILL_ID
-from onyx.skills.chat import accept_picked_skills, render_skills_catalog
+from onyx.skills.chat import (
+    accept_picked_skills,
+    regenerated_research_pick,
+    render_skills_catalog,
+    require_deep_research_pick,
+)
 from onyx.tools.constants import (
     FILE_READER_TOOL_ID,
     SEARCH_TOOL_ID,
@@ -655,18 +660,48 @@ def prepare_chat_turn(
                 not parent_is_history
                 and parent_message.message_type != MessageType.USER
             )
+            # A regeneration answers the saved question again. It takes the
+            # question's recorded picks, and the request can add deep research
+            # for this response only.
+            regenerates = (
+                queued_turn is None
+                and not parent_is_history
+                and resumed_response_id is None
+                and parent_message.message_type == MessageType.USER
+            )
+            picked = (
+                new_msg_req.mentions
+                if accepts_question
+                else regenerated_research_pick(
+                    new_msg_req.mentions, parent_message.mentions
+                )
+                if regenerates
+                else []
+            )
+            # An incognito chat runs no research agents, and its regeneration
+            # reads the question back from temporary history, which holds no
+            # pick added for one response. So that pick is refused below.
+            accepts_picks = accepts_question or (
+                bool(picked) and chat_session.incognito_record_mode is None
+            )
             picks = (
                 accept_picked_skills(
-                    [new_msg_req.mentions],
+                    [picked],
                     chat_skills,
                     user.id,
                     db_session,
                     with_sandbox=sandbox_tools,
                 )[0]
-                if accepts_question
+                if accepts_picks
                 else AcceptedPicks()
             )
-            mentions = picks.mentions if accepts_question else parent_message.mentions
+            if accepts_question or picked:
+                require_deep_research_pick(picked, picks, db_session)
+            mentions = (
+                picks.mentions
+                if accepts_question
+                else [*parent_message.mentions, *picks.mentions]
+            )
             if queued_turn is not None:
                 # A queued question is saved before its checks, so that a
                 # failed check answers it.
@@ -897,6 +932,17 @@ def prepare_chat_turn(
                 token_counter,
                 checkpoint,
             )
+            if regenerates and picks.skill_messages:
+                # The added pick belongs to this response, not to the saved
+                # question, so only the captured history holds its message.
+                captured_history[-1].skill_messages = [
+                    *captured_history[-1].skill_messages,
+                    *picked_skill_messages(
+                        f"chat:{response_parent_id}",
+                        picks.mentions,
+                        picks.skill_messages,
+                    ),
+                ]
             if accepted_text is not None and not record_mode_persists_content(
                 incognito_record_mode
             ):
@@ -1075,13 +1121,22 @@ def prepare_chat_turn(
             resumed_response_id=resumed_response_id,
             request_rebuild=request_rebuild,
         )
-    except BaseException:
+    except BaseException as error:
         try:
             # A suspended response keeps its saved state for another attempt.
             if response_ids and resumed_response_id is None:
+                # A refusal's detail is written for the user, so the response
+                # shows it where a direct send would return it.
+                failure_message = (
+                    error.detail
+                    if isinstance(error, OnyxError)
+                    else START_FAILED_MESSAGE
+                )
                 with get_session_with_current_tenant() as db_session:
                     for response_id in response_ids:
-                        fail_response_start__no_commit(db_session, response_id)
+                        fail_response_start__no_commit(
+                            db_session, response_id, failure_message
+                        )
                     db_session.commit()
         except Exception:
             logger.exception("Could not save chat preparation failure")

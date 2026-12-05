@@ -11888,7 +11888,8 @@
         "deepResearchButton": {
           "disabledTooltip": "Deep Research ist im Multi-Modell-Modus deaktiviert",
           "incognitoTooltip": "Deep Research ist im Inkognito-Modus nicht verfügbar",
-          "label": "Deep Research"
+          "label": "Deep Research",
+          "mentionLimitTooltip": "Entfernen Sie einen Skill aus der Nachricht, um Deep Research zu nutzen"
         },
         "incognitoNotice": {
           "text": "Dieser Chat erscheint nicht in Ihrem Verlauf und wird nicht für die Memory-Funktion verwendet."

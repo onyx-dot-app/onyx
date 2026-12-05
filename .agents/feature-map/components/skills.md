@@ -240,7 +240,16 @@
   and incognito chats (`sections/input/AppInputBar.tsx`); the server still
   lists it there. A turn of the Deep Research agent
   (`deep_research` on the request) gets no deep-research skill in its
-  catalog or picks (`chat/process_message.py:prepare_chat_turn`). In this catalog, a skill's
+  catalog or picks (`chat/process_message.py:prepare_chat_turn`). A question
+  whose deep research pick is left out is
+  refused (`skills/chat.py:require_deep_research_pick`:
+  `FEATURE_DISABLED` when the setting is off, else `BAD_REQUEST`): a direct
+  send before it is saved, a queued or interrupting message as a failed
+  response that shows the refusal's text. Other
+  left-out picks are dropped with no error. A message sent into a running
+  response has its picks accepted against that response's skills
+  (`chat/run_store.py:receive_inputs`), and a pick it cannot use is dropped
+  with no error. In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude
@@ -273,8 +282,15 @@
   In the chat input, `@` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
   filtered without case by a prefix of the full name or of its last `:`
-  segment. A row with a source prefix also shows the source. In an incognito, multi-model or
-  Deep Research chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
+  segment. A row with a source prefix also shows the source. In an incognito or multi-model
+  chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
+  The input bar's Deep Research button sends the same pick as `@onyx:deep-research:run`:
+  `lib/chat/mentions.ts:requestMentions` puts it first in the request's
+  `mentions`, with no tile in the text, for a send and for a queued or
+  interrupting message. The web sends no `deep_research` flag. The button is
+  hidden when the setting is off, in a project, for an agent with no search
+  tool and for an anonymous user, and disabled in an incognito or multi-model
+  chat (`sections/input/AppInputBar.tsx:showDeepResearch`).
   A row shows the skill's short
   description when it has one, else its description. A skill change in the
   library, the skill editor, a plugin's Skills tab or an app connection
@@ -486,7 +502,13 @@ version id and path (`chat/models.py:picked_skill_messages`).
 after the checks that can reject the question (the Deep Research and
 incognito checks), and stores the records in `chat_message.mentions` and the
 messages in the deferred column `chat_message.skill_messages`;
-regeneration reuses them. Only `db/chat.py:load_message_branch`, the branch
+regeneration reuses them. A regeneration whose request holds the deep
+research pick, for a question without it, accepts that one pick for its
+response (`skills/chat.py:regenerated_research_pick`): the turn's mentions
+and captured history hold it, the saved question does not, and a pick that
+cannot run is refused as for a new question. An incognito chat refuses that
+pick the same way and accepts none: it runs no research agents, and its
+regeneration reads the question back from temporary history. Only `db/chat.py:load_message_branch`, the branch
 load for model history, loads `skill_messages`. Chat loads for display,
 shared views and exports do not. A row of a content-free session stores no
 skill messages; temporary history holds them. A send into a running response

@@ -1458,6 +1458,66 @@ test.each(["send", "regenerate"] as const)(
   }
 );
 
+test("Deep Research goes with a regeneration and stays with a rejected edit", async () => {
+  jest.spyOn(console, "log").mockImplementation(() => {});
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session", { incognito: true });
+  jest
+    .mocked(sendMessage)
+    .mockImplementationOnce(async function* () {
+      yield { user_message_id: 11, reserved_assistant_message_id: 12 };
+      yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+    })
+    .mockImplementationOnce(rejectedSend)
+    .mockImplementationOnce(rejectedSend);
+  const restoreInputBar = jest.fn();
+  const { result } = renderChatController(restoreInputBar);
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Question",
+      mentions: [],
+      currentMessageFiles: [],
+      deepResearch: false,
+    })
+  );
+  const [question] = getLatestMessageChain(
+    useChatSessionStore.getState().sessions.get("session")!.messageTree
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Question",
+      mentions: [],
+      currentMessageFiles: [],
+      deepResearch: true,
+      messageIdToResend: 11,
+      regenerationRequest: { messageId: 12, parentMessage: question! },
+    })
+  );
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ deepResearch: true, parentMessageId: 11 })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Edited question",
+      mentions: [],
+      currentMessageFiles: [],
+      deepResearch: true,
+      messageIdToResend: 11,
+    })
+  );
+  expect(restoreInputBar).toHaveBeenCalledWith({
+    message: "Edited question",
+    mentions: [{ type: "skill", name: "onyx:deep-research:run" }],
+    files: [],
+    messageIdToResend: 11,
+  });
+});
+
 test("saved history keeps a failed turn and drops a rejected send", async () => {
   jest.spyOn(console, "log").mockImplementation(() => {});
   useChatSessionStore.setState({
