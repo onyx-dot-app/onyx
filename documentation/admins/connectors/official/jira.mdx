@@ -286,3 +286,33 @@ Review these limitations before you enable permission sync:
 - Assignee
 - Assignee Email
 ```
+
+## Jira Service Management
+
+Select **Jira Service Management** in **Admin Panel → Connectors** to index service desk tickets separately from Jira
+projects.
+
+The Jira Service Management connector uses the same Jira Cloud or Data Center credential setup described above.
+
+### Indexing modes
+
+- **Everything** indexes all issues in every Jira Service Management (`service_desk`) project that the connector account can read.
+- **Project** indexes one Jira Service Management project. Enter its project key, and Onyx verifies that the project type is `service_desk`.
+- **JQL Query** indexes issues that match a custom JQL query. Do not include time filters or an `ORDER BY` clause.
+
+### Document access
+
+Under **Document Access**, select **Everyone in Your Organization** or **Specific Groups**.
+Automatic permission sync is not available for Jira Service Management.
+
+### Service desk metadata
+
+In addition to the Jira metadata above, the Jira Service Management connector indexes available service desk fields:
+
+```
+- Request Type
+- Service Desk ID
+- SLA Breached
+- Organizations
+- Request Participants
+```

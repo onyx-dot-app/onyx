@@ -589,6 +589,9 @@
         },
         "federatedSlack": {
           "description": "查询时搜索 Slack"
+        },
+        "jiraServiceManagement": {
+          "description": "Atlassian 服务台与 ITSM"
         }
       }
     },
@@ -2270,6 +2273,7 @@
         "excludedChannels": "排除的频道",
         "includeBotMessages": "包含机器人消息",
         "jiraProjectUrl": "Jira 项目 URL",
+        "jiraSiteUrl": "Jira 站点 URL",
         "multipleRepos": "多个仓库",
         "pageId": "页面 ID",
         "realm": "领域",
@@ -3920,6 +3924,14 @@
               "none": "此应用注册上没有其他连接器设置每分钟 RU。",
               "hidden": "{count, plural, other {# 个您无法查看的连接器}}",
               "unavailable": "无法加载此应用注册上其他连接器的每分钟 RU。"
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "配置 Jira Service Management 连接器",
+          "fields": {
+            "everything": {
+              "description": "Onyx 会索引所选账户可读的每个 Jira Service Management（服务台）项目中的所有工单。如需缩小范围，请选择其他标签页。"
             }
           }
         }

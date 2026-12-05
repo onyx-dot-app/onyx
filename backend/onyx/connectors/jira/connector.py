@@ -176,6 +176,7 @@ def build_jql_query(
     jql_query: str | None,
     start: SecondsSinceUnixEpoch,
     end: SecondsSinceUnixEpoch,
+    default_scope_clause: str | None = None,
 ) -> str:
     """JQL for the configured project/query plus the poll window.
 
@@ -184,10 +185,21 @@ def build_jql_query(
     https://support.atlassian.com/jira-software-cloud/docs/jql-fields/#Updated
     """
     time_jql: str = f"updated >= {int(start * 1000)} AND updated <= {int(end * 1000)}"
-    return scope_jql(project_key=project_key, jql_query=jql_query, clause=time_jql)
+    return scope_jql(
+        project_key=project_key,
+        jql_query=jql_query,
+        clause=time_jql,
+        default_scope_clause=default_scope_clause,
+    )
 
 
-def scope_jql(*, project_key: str | None, jql_query: str | None, clause: str) -> str:
+def scope_jql(
+    *,
+    project_key: str | None,
+    jql_query: str | None,
+    clause: str,
+    default_scope_clause: str | None = None,
+) -> str:
     """JQL that limits ``clause`` to the configured project or query."""
     # If custom JQL query is provided, use it and combine with the clause
     if jql_query:
@@ -196,6 +208,9 @@ def scope_jql(*, project_key: str | None, jql_query: str | None, clause: str) ->
     # Otherwise, use project key if provided. Quote it to handle reserved words.
     if project_key:
         return f'project = "{project_key}" AND {clause}'
+
+    if default_scope_clause:
+        return f"{default_scope_clause} AND {clause}"
 
     return clause
 
@@ -356,7 +371,13 @@ def process_jira_issue(
     comment_email_blacklist: tuple[str, ...] = (),
     labels_to_skip: set[str] | None = None,
     parent_hierarchy_raw_node_id: str | None = None,
+    skip_oversized: bool = True,
 ) -> Document | None:
+    """Convert a raw Jira issue payload into an Onyx Document.
+
+    Returns None when the issue has a skipped label, or when ``skip_oversized``
+    is True and the rendered ticket text exceeds ``JIRA_CONNECTOR_MAX_TICKET_SIZE``.
+    """
     issue_key: str = _issue_key(issue)
     issue_labels: list[str] = get_issue_field(issue, _FIELD_LABELS) or []
     if labels_to_skip:
@@ -380,7 +401,10 @@ def process_jira_issue(
     )
 
     # Check ticket size
-    if len(ticket_content.encode("utf-8")) > JIRA_CONNECTOR_MAX_TICKET_SIZE:
+    if (
+        skip_oversized
+        and len(ticket_content.encode("utf-8")) > JIRA_CONNECTOR_MAX_TICKET_SIZE
+    ):
         logger.info(
             "Skipping %s because it exceeds the maximum size of %s bytes.",
             issue_key,
@@ -466,6 +490,8 @@ class JiraConnectorCheckpoint(ConnectorCheckpoint):
     # deprecated
     # Used for v2 endpoint (server/data center)
     offset: int | None = None
+    # Server/Data Center default scope clause associated with ``offset``
+    scope_clause: str | None = None
     # Track hierarchy nodes we've already yielded to avoid duplicates across restarts
     seen_hierarchy_node_ids: list[str] = []
 
@@ -477,6 +503,7 @@ class JiraConnector(
     Resolver,
 ):
     slim_listing_honors_indexing_start = True
+    source_type: DocumentSource = DocumentSource.JIRA
 
     def __init__(
         self,
@@ -635,9 +662,10 @@ class JiraConnector(
         return project_key
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
+        """Initialize the Jira gateway with static credentials for this source."""
         self._source_operations = JiraSourceOperations(
             credentials_provider=OnyxStaticCredentialsProvider(
-                None, DocumentSource.JIRA.value, credentials
+                None, self.source_type.value, credentials
             ),
             connector_specific_config={
                 "jira_base_url": self.jira_base,
@@ -744,7 +772,7 @@ class JiraConnector(
             except Exception as e:
                 yield ConnectorFailure(
                     failed_document=DocumentFailure(
-                        document_id=build_jira_url(self.jira_base, issue_key),
+                        document_id=self._build_document_id(issue_key),
                         document_link=build_jira_url(self.jira_base, issue_key),
                     ),
                     failure_message=f"Failed to process Jira issue: {str(e)}",
@@ -762,6 +790,20 @@ class JiraConnector(
         )
 
         return new_checkpoint
+
+    def _process_issue(
+        self,
+        issue: JiraIssue,
+        parent_hierarchy_raw_node_id: str | None,
+    ) -> Document | None:
+        """Convert one fetched Jira issue into a Document, or None if skipped."""
+        return process_jira_issue(
+            jira_base_url=self.jira_base,
+            issue=issue,
+            comment_email_blacklist=self.comment_email_blacklist,
+            labels_to_skip=self.labels_to_skip,
+            parent_hierarchy_raw_node_id=parent_hierarchy_raw_node_id,
+        )
 
     def _issue_to_items(
         self,
@@ -801,11 +843,8 @@ class JiraConnector(
             else None
         )
 
-        if document := process_jira_issue(
-            jira_base_url=self.jira_base,
+        if document := self._process_issue(
             issue=issue,
-            comment_email_blacklist=self.comment_email_blacklist,
-            labels_to_skip=self.labels_to_skip,
             parent_hierarchy_raw_node_id=parent_hierarchy_raw_node_id,
         ):
             # Add permission information to the document if requested
@@ -883,6 +922,21 @@ class JiraConnector(
                     errors_by_key[key] = e
         return issues, errors_by_key
 
+    def _build_document_id(self, issue_key: str) -> str:
+        """Return the connector document ID for ``issue_key``."""
+        return build_jira_url(self.jira_base, issue_key)
+
+    def _parse_document_id(self, document_id: str) -> str | None:
+        """Extract the Jira issue key from ``document_id``, or return None."""
+        return _parse_issue_key(self.jira_base, document_id)
+
+    def _invalid_document_id_message(self, document_id: str) -> str:
+        """Return the failure message when ``reindex`` rejects ``document_id``."""
+        return (
+            f"'{document_id}' is not a Jira issue URL of the form "
+            f"{self.jira_base}/browse/<ISSUE-KEY>"
+        )
+
     def reindex(
         self,
         errors: list[ConnectorFailure],
@@ -896,16 +950,14 @@ class JiraConnector(
             doc_id = failure.failed_document.document_id
             if doc_id in key_by_doc_id:
                 continue
-            issue_key = _parse_issue_key(self.jira_base, doc_id)
+            issue_key = self._parse_document_id(doc_id)
             if issue_key is None:
                 yield ConnectorFailure(
                     failed_document=DocumentFailure(
-                        document_id=doc_id, document_link=doc_id
+                        document_id=doc_id,
+                        document_link=failure.failed_document.document_link or doc_id,
                     ),
-                    failure_message=(
-                        f"'{doc_id}' is not a Jira issue URL of the form "
-                        f"{self.jira_base}/browse/<ISSUE-KEY>"
-                    ),
+                    failure_message=self._invalid_document_id_message(doc_id),
                 )
                 continue
             key_by_doc_id[doc_id] = issue_key
@@ -920,7 +972,7 @@ class JiraConnector(
         returned_doc_ids: set[str] = set()
         messages_by_doc_id: dict[str, str] = {}
         for issue in issues:
-            doc_id = build_jira_url(self.jira_base, _issue_key(issue))
+            doc_id = self._build_document_id(_issue_key(issue))
             returned_doc_ids.add(doc_id)
             try:
                 for item in self._issue_to_items(
@@ -953,7 +1005,8 @@ class JiraConnector(
                 )
             yield ConnectorFailure(
                 failed_document=DocumentFailure(
-                    document_id=doc_id, document_link=doc_id
+                    document_id=doc_id,
+                    document_link=build_jira_url(self.jira_base, issue_key),
                 ),
                 failure_message=message,
                 exception=error,
@@ -1068,7 +1121,7 @@ class JiraConnector(
                     )
 
                 # Now add the slim document
-                doc_id = build_jira_url(self.jira_base, _issue_key(issue))
+                doc_id = self._build_document_id(_issue_key(issue))
 
                 created = get_issue_field(issue, _FIELD_CREATED)
 
