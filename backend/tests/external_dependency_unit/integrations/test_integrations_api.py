@@ -497,7 +497,7 @@ def test_the_chat_refresh_sends_no_member_values(
     with (
         patch(
             "onyx.integrations.service.start_thread_with_context",
-            side_effect=lambda target, name, daemon, args: target(*args),
+            side_effect=lambda target, args, **_: target(*args),
         ),
         patch("onyx.integrations.kinds.mcp_server.discover_mcp_tools", discover),
     ):
