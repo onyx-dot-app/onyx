@@ -15,7 +15,8 @@ chat retention needs Enterprise. The settings API enforces these tiers.
 - **A user** sets a full name, a preferred name (the name Onyx calls the
   user) and a work role in Settings > Account, and free-text instructions ("I
   prefer short answers") in Settings > Chat Preferences. The next message in any chat,
-  including the open one, uses them. Onboarding also sets the preferred name.
+  including the open one, uses them. Onboarding also sets the full name, the
+  preferred name (labeled Nickname) and the role (`lib/users/components.tsx:ProfileFields`).
   The prompt and `{{user.name}}` use `User.addressed_name`: the preferred name,
   else the full name. The prompt also gives a different full name on its own
   line. The work role select offers `web/src/lib/users/workRoles.ts`; any other
