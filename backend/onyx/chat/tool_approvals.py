@@ -92,6 +92,9 @@ def open_tool_approval(
             ):
                 return None
             return _disabled_result(tool_name)
+        # The live card and the saved request show the same arguments: the
+        # call's after its tool prepared them, not the model's.
+        shown_arguments = arguments if details.payload is None else details.payload
         approval_id = create_approval_request__no_commit(
             db_session,
             chat_session_id=chat_session_id,
@@ -101,7 +104,7 @@ def open_tool_approval(
             tool_call_id=tool_call_id,
             tool_name=tool_name,
             display_name=details.display_name,
-            arguments=arguments if details.payload is None else details.payload,
+            arguments=shown_arguments,
         )
         integration = (
             get_integration_by_id(scope.integration_id, db_session)
@@ -115,7 +118,7 @@ def open_tool_approval(
         prompt=f"Allow {tool_name} to run?",
         mode=InputMode.EXECUTE,
         display_name=details.display_name,
-        display_arguments=details.payload,
+        display_arguments=shown_arguments,
         app_name=app_name,
         can_approve_for_chat=can_approve_for_chat,
     )

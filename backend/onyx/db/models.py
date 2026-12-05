@@ -4300,6 +4300,12 @@ class ToolCall(Base):
     tool_call_arguments: Mapped[dict[str, JsonValue]] = mapped_column(
         postgresql.JSONB()
     )
+    # The arguments that the tool ran with, when a tool hook or an argument
+    # override changed the model's; None otherwise. Only the user sees them:
+    # the model's history keeps `tool_call_arguments`.
+    executed_arguments: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
     legacy_response: Mapped[str] = mapped_column("tool_call_response", Text, default="")
 
     @property
@@ -6803,6 +6809,55 @@ class Persona__Integration(Base):
 
     __table_args__ = (
         Index("ix_persona__integration_integration_id", "integration_id"),
+    )
+
+
+class ToolHook(Base):
+    """A pre-tool-use hook: a script that an agent runs before each call of
+    one action of an integration (onyx/tools/tool_hooks). The rows of a link
+    go when the agent's link to the integration goes."""
+
+    __tablename__ = "tool_hook"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    persona_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    integration_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    action_key: Mapped[str] = mapped_column(String, nullable=False)
+    script: Mapped[str] = mapped_column(Text, nullable=False)
+    # The top-level arguments that the script sets; the model does not see them.
+    sets_arguments: Mapped[list[str]] = mapped_column(
+        PGJSONB(), nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    # The lowercase names of the request headers that the script reads.
+    reads_headers: Mapped[list[str]] = mapped_column(
+        PGJSONB(), nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+    updated_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["persona_id", "integration_id"],
+            ["persona__integration.persona_id", "persona__integration.integration_id"],
+            ondelete="CASCADE",
+            name="fk_tool_hook_persona_integration",
+        ),
+        UniqueConstraint(
+            "persona_id",
+            "integration_id",
+            "action_key",
+            name="uq_tool_hook_persona_integration_action",
+        ),
     )
 
 

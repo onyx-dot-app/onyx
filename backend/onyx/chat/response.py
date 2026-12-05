@@ -1,6 +1,7 @@
 """Project message content and detach SDK state for response persistence."""
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 
 from pydantic import BaseModel, JsonValue
 
@@ -163,6 +164,7 @@ def _saved_step(step: StepRecord) -> StepRecord:
                 if execution.result is not None
                 else None,
                 display_name=execution.display_name,
+                executed_arguments=deepcopy(execution.executed_arguments),
             )
             for call_id, execution in step.tools.items()
         },

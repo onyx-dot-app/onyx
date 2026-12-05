@@ -1,6 +1,6 @@
-"""The request header values that tool argument overrides read.
+"""The request header values that tool argument overrides and tool hooks read.
 
-A chat saves the values of the headers that its overrides read, so a turn
+A chat saves the values of the headers that its overrides and hooks read, so a turn
 that the server starts, such as a turn after an approval, gets the values of
 the last request that sent them. A queued message keeps the values of the
 request that queued it. Other headers are never saved.
@@ -12,14 +12,16 @@ from sqlalchemy.orm import Session
 
 from onyx.db.integration_policy import list_chat_task_links
 from onyx.db.models import ChatSession
+from onyx.db.tool_hooks import list_persona_tool_hooks
 from onyx.integrations.models import ActionSettings
 from onyx.integrations.policy import parse_action_settings, persona_link_settings
 from onyx.tools.argument_overrides import template_header_names
 
 
 def _override_header_names(db_session: Session, chat_session: ChatSession) -> set[str]:
-    """The lowercase header names that the overrides of the chat's agent
-    read, and of its task's links in the chat of a scheduled run."""
+    """The lowercase header names that the overrides and the tool hooks of
+    the chat's agent read, and the overrides of its task's links in the chat
+    of a scheduled run."""
     links: list[ActionSettings] = []
     if chat_session.persona_id is not None:
         links += persona_link_settings(db_session, chat_session.persona_id).values()
@@ -27,13 +29,18 @@ def _override_header_names(db_session: Session, chat_session: ChatSession) -> se
         parse_action_settings(link.action_settings)
         for link in list_chat_task_links(db_session, chat_session.id) or []
     ]
+    hooks = (
+        list_persona_tool_hooks(db_session, chat_session.persona_id)
+        if chat_session.persona_id is not None
+        else []
+    )
     return {
         name
         for settings in links
         for arguments in settings.argument_overrides.values()
         for template in arguments.values()
         for name in template_header_names(template)
-    }
+    } | {name for hook in hooks for name in hook.reads_headers}
 
 
 def override_header_values(

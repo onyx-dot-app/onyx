@@ -20,7 +20,14 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_connection import list_connections
 from onyx.db.integration_policy import list_policy_rows, list_session_granted_actions
-from onyx.db.models import Integration, IntegrationAction, IntegrationConnection, User
+from onyx.db.models import (
+    Integration,
+    IntegrationAction,
+    IntegrationConnection,
+    ToolHook,
+    User,
+)
+from onyx.db.tool_hooks import list_persona_tool_hooks
 from onyx.integrations.actions import integration_actions_by_id
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connections import ConnectionProblem
@@ -48,6 +55,7 @@ from onyx.tools.models import (
     ResolvedArgumentOverrides,
     ToolApprovalScope,
 )
+from onyx.tools.tool_hooks.models import AGENT_HOOK_SOURCE, ResolvedToolHook
 from onyx.tools.tool_implementations.api_app.connect_tool import AppConnectTool
 from onyx.utils.logger import setup_logger
 
@@ -66,9 +74,11 @@ def _integration_tools(
     policy_rows: PolicyRows | None = None,
     granted_actions: set[str] | None = None,
     config: IntegrationConfig | None = None,
+    hooks: Mapping[str, ToolHook] | None = None,
 ) -> list[Tool]:
     """``link_settings``: the settings of the agent for the integration,
-    narrowed by the tool options."""
+    narrowed by the tool options. ``hooks``: the agent's tool hooks for the
+    integration, by action key."""
     acting_user = None if user.is_anonymous else user
     policies = resolve_action_policies(
         db_session,
@@ -156,6 +166,22 @@ def _integration_tools(
             tool.argument_overrides = ResolvedArgumentOverrides(
                 values=values, missing_headers=missing
             )
+        hook = hooks.get(action.action) if hooks and action else None
+        if hook is not None:
+            tool.argument_hooks = (
+                ResolvedToolHook(
+                    source=AGENT_HOOK_SOURCE,
+                    integration=integration.name,
+                    action=hook.action_key,
+                    script=hook.script,
+                    sets_arguments=frozenset(hook.sets_arguments),
+                    headers={
+                        name: request.argument_headers[name]
+                        for name in hook.reads_headers
+                        if name in request.argument_headers
+                    },
+                ),
+            )
     return tools
 
 
@@ -204,6 +230,10 @@ def build_integration_chat_tools(
     api_apps = list_api_apps_by_integration(list(selected), db_session)
     apps = list_external_apps_by_integration(list(selected), db_session)
     servers = list_mcp_servers_by_integration(list(selected), db_session)
+    # The task run of an agent uses the agent's hooks.
+    hooks: dict[int, dict[str, ToolHook]] = {}
+    for hook in list_persona_tool_hooks(db_session, request.persona_id):
+        hooks.setdefault(hook.integration_id, {})[hook.action_key] = hook
     tools: list[Tool] = []
     for integration_id, agent_integration in selected.items():
         integration = agent_integration.integration
@@ -232,6 +262,7 @@ def build_integration_chat_tools(
                 ),
                 granted_actions=grants[integration_id],
                 config=config,
+                hooks=hooks.get(integration_id),
             )
         except Exception:
             # One broken integration does not stop the turn.
