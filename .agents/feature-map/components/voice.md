@@ -1,8 +1,8 @@
 # Voice
 
-> Speech-to-text (STT) and text-to-speech (TTS) for chat, through providers
-> that an admin configures and activates for each direction. The Zoom provider
-> row also holds the credential for Zoom Decisions.
+> Speech-to-text (STT) and text-to-speech (TTS) for chat, through
+> `llm_provider` rows with STT / TTS models that an admin activates for each
+> direction. The Zoom provider row also holds the credential for Zoom Decisions.
 
 **Verified against:** `73e0ae3c31` (2026-10-28)
 **Edition:** CE
@@ -38,8 +38,9 @@
 This component owns the voice provider interface and its implementations, the
 admin, user and WebSocket voice APIs, provider activation for each direction,
 voice session admission, and the chat-side recording and read-aloud code. It
-owns the Zoom credential on `VoiceProvider` and the rule that links it to a
-decision provider.
+owns the voice adapter over `llm_provider`, the Zoom key and
+secret on the `zoom_ai` provider, and the Zoom Decisions models that the
+Zoom connection adds to that same provider.
 
 Its neighbours own:
 - [[llm-providers]]: the decision client, decision providers on AI Providers and
@@ -58,8 +59,23 @@ Its neighbours own:
 **Provider interface.** `voice/interface.py:VoiceProviderInterface` requires
 `transcribe`, `synthesize_stream`, credential validation, and the voice and
 model listings. Streaming STT, streaming TTS, a session policy and a target
-URI are optional capabilities. `voice/factory.py:get_voice_provider` maps
-`provider_type` to a class in `voice/providers/`.
+URI are optional capabilities. `voice/factory.py:get_voice_provider` takes an
+`llm_provider` and the STT / TTS model names, and maps the provider type to a
+class in `voice/providers/`. `voice/interface.py:VOICE_TO_LLM_PROVIDER_TYPE`
+maps the voice types (`openai`, `azure`, `elevenlabs`, `zoom`) to
+`llm_provider.provider` (`openai`, `azure_speech`, `elevenlabs`, `zoom_ai`).
+
+**Storage.** A voice provider is an `llm_provider` of type `azure_speech` or
+`elevenlabs`, a `zoom_ai` provider with an API key, or any provider with an
+STT or TTS model. Voice models are `model_configuration` rows with an `STT` or
+`TTS` `llm_model_flow`. The defaults are the `STT` and `TTS` rows of
+`model_role`. Voice settings (language, `stt_languages`, `speech_region`) and
+the default voice are in `llm_provider.voice_config`, not in `custom_config`,
+which goes to LiteLLM. Zoom's secret is in `llm_provider.api_secret`.
+`db/voice.py` keeps the `/admin/voice/providers` request and response shapes on
+this storage; a voice provider id is the `llm_provider` id. The
+`voice_provider` table and `llm_provider.zoom_voice_provider_id` are unused,
+and a later revision drops them.
 
 **STT path.**
 ```
@@ -91,13 +107,14 @@ which caps concurrent sessions for each user and tenant. A REST upload opens a
 live provider session too, so it takes a slot.
 
 **Shared Zoom connection.** `db/voice.py:upsert_voice_provider` creates or
-updates the `VoiceProvider` row. For Zoom, it calls
-`ensure_zoom_decision_provider` when the request comes from the AI Providers
-decision setup (`validation_mode == "decision"`) or a linked decision provider exists. That
-function keeps a `zoom_ai` `LLMProvider` with hidden DECISION models and no
-default. A Voice-page save keeps an existing link in sync but never creates
-one. The upsert endpoint validates the credentials live before it commits, and
-rolls back everything, including the linked row, on failure.
+updates the `zoom_ai` `llm_provider` that holds the key and secret. It calls
+`ensure_zoom_decision_models` when the request comes from the AI Providers
+decision setup (`validation_mode == "decision"`) or the provider already has
+decision models. That function adds hidden DECISION models with no default to
+the same provider. A Voice-page save never adds them. The upsert endpoint
+validates the credentials live before it commits, and rolls back everything on
+failure. The voice upsert keeps one visible model for each direction, because
+the admin UI picks one.
 
 ---
 
@@ -127,9 +144,8 @@ rolls back everything, including the linked row, on failure.
    Views mask the key and replace the secret with a placeholder.
 5. `status-gates-controls` **`/voice/status` decides whether the controls
    appear.** `server/manage/voice/user_api.py:get_voice_status` reports a direction as enabled only when its default provider
-   exists and has a key. STT and TTS defaults are separate flags
-   (`is_default_stt`, `is_default_tts`), so a check for one says nothing about
-   the other.
+   exists and has a key. STT and TTS defaults are separate `model_role` rows
+   (`STT`, `TTS`), so a check for one says nothing about the other.
 6. `tts-activation-needs-models` **TTS activation needs TTS models.**
    `server/manage/voice/api.py:_validate_tts_activation_supported` rejects a provider whose
    `get_available_tts_models()` is empty. Zoom is STT only. The factory does not
@@ -138,39 +154,47 @@ rolls back everything, including the linked row, on failure.
    `redis/redis_pool.py:VoiceSessionLimitExceeded` stops the session before the provider is called.
    REST returns `RATE_LIMITED`. The WebSocket sends an error frame. It is not a
    queue.
-8. `zoom-row-locked-to-decision` **A Zoom row cannot change type, and its
-   deletion takes the linked decision provider with it.**
+8. `zoom-row-locked-to-decision` **A Zoom provider cannot change type, and its
+   deletion takes Zoom Decisions with it.**
    `db/voice.py:upsert_voice_provider` refuses a type change.
-   `db/voice.py:delete_voice_provider` deletes the linked decision provider
-   first. The `LLMProvider.zoom_voice_provider_id` foreign
-   key is `ON DELETE RESTRICT`.
-9. `zoom-credential-single-source` **Zoom Decisions borrow the Voice
-   credential.** The `zoom_ai` LLM provider row stores no key.
+   `db/voice.py:delete_voice_provider` removes the one `zoom_ai` provider,
+   which holds both the voice and the decision models.
+9. `zoom-credential-single-source` **Zoom Decisions and Zoom Scribe share one
+   credential.** The `zoom_ai` provider holds the key and secret, and only the
+   voice API writes them. LLM and decision saves keep them.
    `llm/decisions/factory.py:build_decision_client` signs a fresh token from
-   the linked `VoiceProvider` for each request. Do not copy the key into the
-   LLM row; one rotation must update both products.
-   `server/manage/llm/api.py:_validate_zoom_decision_connection` requires the
-   link on every `zoom_ai` provider, refuses a key, `api_base` or custom
-   config, refuses to move a link to another connection, and lets only full
-   admins create or change a link.
+   the provider for each request. The LLM API still reports and accepts
+   `zoom_voice_provider_id`, which is now the id of the `zoom_ai` provider
+   itself. `server/manage/llm/api.py:_validate_zoom_decision_connection`
+   requires it on every `zoom_ai` provider, refuses a key, `api_base` or custom
+   config, refuses another connection, and lets only full admins create or
+   change it.
 10. `llm-key-copy-not-linked` **A save can borrow an LLM provider's key.** When
     the request names `llm_provider_id`,
     `server/manage/voice/api.py:upsert_voice_provider_endpoint` copies that provider's
     API key into the voice row. Later key changes on the LLM provider do not
     follow.
-11. `zoom-save-invalidates-listing` **Zoom saves and all deletes invalidate the
+11. `zoom-save-invalidates-listing` **Voice saves and deletes invalidate the
     LLM provider listing cache.**
     `server/manage/voice/api.py:upsert_voice_provider_endpoint` and
     `server/manage/voice/api.py:delete_voice_provider_endpoint` call
-    `invalidate_provider_listing_cache`. The linked decision provider is part of that
-    listing ([[llm-providers]]).
+    `invalidate_provider_listing_cache`. Voice providers are `llm_provider`
+    rows, and the Zoom provider is part of that listing ([[llm-providers]]).
+12. `voice-only-providers-hidden` **Voice-only providers stay out of LLM
+    surfaces.** `db/llm.py:voice_only_provider_clause` leaves them out of the
+    LLM provider listings and type lookups, and
+    `server/manage/llm/utils.py:filter_model_configurations` drops voice models
+    from every LLM view. LLM saves and auto-mode syncs never remove or hide a
+    model with an STT or TTS flow. A model with no flow rows counts as an LLM
+    model: deselecting a decision model drops only its DECISION row, and its
+    Zoom provider must stay on the Decisions page.
 
 ---
 
 ## Decisions
 
-- **The Zoom credential lives on `VoiceProvider`.** Zoom Scribe and Zoom
-  Decisions use the same Zoom key and secret. One row means one rotation
+- **The Zoom credential lives on the `zoom_ai` provider.** Zoom Scribe and
+  Zoom Decisions use the same Zoom key and secret. One row means one rotation
   updates both.
 - **Decision setup is opt-in from AI Providers only.** A Voice-page save must
   not add decision models that an admin did not ask for.
@@ -190,7 +214,8 @@ rolls back everything, including the linked row, on failure.
 ## Dependencies
 
 - [[observability]]: `traced_llm_call` with the STT and TTS flows.
-- [[llm-providers]]: the linked `zoom_ai` decision provider and the provider listing cache.
+- [[llm-providers]]: the `llm_provider`, `model_configuration` and `model_role`
+  storage, the `zoom_ai` provider and the provider listing cache.
 
 ---
 

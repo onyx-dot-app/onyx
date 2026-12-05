@@ -2,7 +2,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from onyx.db.models import VoiceProvider
+from onyx.db.models import LLMProvider
+from onyx.db.voice import VoiceProviderSnapshot
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.voice.api import (
     STORED_API_SECRET_PLACEHOLDER,
@@ -18,27 +19,35 @@ from onyx.server.manage.voice.models import (
 )
 
 
-def _make_provider() -> VoiceProvider:
-    provider = VoiceProvider()
-    provider.id = 1
-    provider.name = "Test"
-    provider.provider_type = "openai"
-    provider.is_default_stt = False
-    provider.is_default_tts = False
-    provider.stt_model = None
-    provider.tts_model = None
-    provider.default_voice = None
-    provider.api_base = None
-    provider.custom_config = {}
+def _make_provider(
+    provider_type: str = "openai",
+    settings: dict[str, object] | None = None,
+) -> VoiceProviderSnapshot:
+    provider = LLMProvider(
+        id=1,
+        name="Test",
+        provider="azure_speech" if provider_type == "azure" else provider_type,
+        api_base=None,
+        voice_config=settings if settings is not None else {},
+    )
     provider.api_key = None
     provider.api_secret = None
-    return provider
+    return VoiceProviderSnapshot(
+        provider=provider,
+        provider_type=provider_type,
+        stt_model=None,
+        tts_model=None,
+        is_default_stt=False,
+        is_default_tts=False,
+        default_voice=None,
+        settings=settings if settings is not None else {},
+    )
 
 
 def test_provider_to_view_returns_fixed_secret_placeholder() -> None:
     provider = _make_provider()
-    provider.api_key = "provider-key"  # ty: ignore[invalid-assignment]
-    provider.api_secret = "actual-secret-value"  # ty: ignore[invalid-assignment]
+    provider.provider.api_key = "provider-key"  # ty: ignore[invalid-assignment]
+    provider.provider.api_secret = "actual-secret-value"  # ty: ignore[invalid-assignment]
 
     view = _provider_to_view(provider)
 
@@ -49,14 +58,15 @@ def test_provider_to_view_returns_fixed_secret_placeholder() -> None:
 
 
 def test_provider_to_view_strips_legacy_custom_config_credentials() -> None:
-    provider = _make_provider()
-    provider.custom_config = {
-        "speech_region": "us-east",
-        "nested": {
-            "API_SECRET": "legacy-secret",
-            "allowed": [{"api_key": "legacy-key"}, {"voice": "alloy"}],
-        },
-    }
+    provider = _make_provider(
+        settings={
+            "speech_region": "us-east",
+            "nested": {
+                "API_SECRET": "legacy-secret",
+                "allowed": [{"api_key": "legacy-key"}, {"voice": "alloy"}],
+            },
+        }
+    )
 
     view = _provider_to_view(provider)
 
@@ -89,17 +99,22 @@ async def test_voice_provider_test_uses_stored_secret_independently(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     stored_provider = _make_provider()
-    stored_provider.api_secret = "stored-secret"  # ty: ignore[invalid-assignment]
+    stored_provider.provider.api_secret = "stored-secret"  # ty: ignore[invalid-assignment]
 
+    monkeypatch.setattr(
+        "onyx.server.manage.voice.api.fetch_voice_provider_by_id",
+        lambda *_args, **_kwargs: stored_provider,
+    )
     db_session = MagicMock()
-    db_session.scalar.return_value = stored_provider
-    captured_provider: VoiceProvider | None = None
+    captured_provider: LLMProvider | None = None
 
     class MockTestVoiceProvider:
         async def validate_credentials(self) -> None:
             return None
 
-    def mock_get_voice_provider(provider: VoiceProvider) -> MockTestVoiceProvider:
+    def mock_get_voice_provider(
+        provider: LLMProvider, **_kwargs: object
+    ) -> MockTestVoiceProvider:
         nonlocal captured_provider
         captured_provider = provider
         return MockTestVoiceProvider()
@@ -141,13 +156,17 @@ async def test_voice_provider_test_requires_id_for_stored_secret() -> None:
 
 
 @pytest.mark.asyncio
-async def test_voice_provider_test_rejects_stored_secret_type_mismatch() -> None:
-    stored_provider = _make_provider()
-    stored_provider.provider_type = "azure"
-    stored_provider.api_secret = "stored-secret"  # ty: ignore[invalid-assignment]
+async def test_voice_provider_test_rejects_stored_secret_type_mismatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stored_provider = _make_provider(provider_type="azure")
+    stored_provider.provider.api_secret = "stored-secret"  # ty: ignore[invalid-assignment]
 
+    monkeypatch.setattr(
+        "onyx.server.manage.voice.api.fetch_voice_provider_by_id",
+        lambda *_args, **_kwargs: stored_provider,
+    )
     db_session = MagicMock()
-    db_session.scalar.return_value = stored_provider
 
     with pytest.raises(OnyxError, match="does not match"):
         await voice_provider_test_endpoint(

@@ -2,8 +2,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from onyx.db.models import VoiceProvider
-from onyx.db.voice import fetch_voice_provider_by_id
+from onyx.db.models import LLMProvider
+from onyx.db.voice import VoiceProviderSnapshot, fetch_voice_provider_by_id
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.voice.api import (
     _fetch_provider_for_stored_secret,
@@ -16,24 +16,32 @@ from onyx.server.manage.voice.models import (
 )
 from onyx.tracing.flows import LLMFlow
 from onyx.voice.factory import get_voice_provider
+from onyx.voice.interface import llm_provider_type_for_voice
 from onyx.voice.providers.openai import OpenAIVoiceProvider
 
 
-def _make_provider(provider_type: str = "openai") -> VoiceProvider:
-    provider = VoiceProvider()
-    provider.id = 1
-    provider.name = "Voice Provider"
-    provider.provider_type = provider_type
-    provider.is_default_stt = False
-    provider.is_default_tts = False
-    provider.stt_model = None
-    provider.tts_model = None
-    provider.default_voice = None
-    provider.api_base = None
-    provider.custom_config = {}
+def _make_provider(
+    provider_type: str = "openai", *, is_default_tts: bool = False
+) -> VoiceProviderSnapshot:
+    provider = LLMProvider(
+        id=1,
+        name="Voice Provider",
+        provider=llm_provider_type_for_voice(provider_type),
+        api_base=None,
+        voice_config={},
+    )
     provider.api_key = None
     provider.api_secret = None
-    return provider
+    return VoiceProviderSnapshot(
+        provider=provider,
+        provider_type=provider_type,
+        stt_model=None,
+        tts_model=None,
+        is_default_stt=False,
+        is_default_tts=is_default_tts,
+        default_voice=None,
+        settings={},
+    )
 
 
 class MockVoiceProvider:
@@ -66,15 +74,17 @@ def test_request_models_canonicalize_provider_type() -> None:
 async def test_upsert_rejects_tts_activation_without_tts_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    existing_provider = _make_provider()
-    existing_provider.api_key = "key"  # ty: ignore[invalid-assignment]
+    saved = _make_provider()
     db_session = MagicMock()
-    db_session.scalar.return_value = existing_provider
     mock_voice_provider = MockVoiceProvider(tts_models=[])
 
     monkeypatch.setattr(
+        "onyx.server.manage.voice.api.upsert_voice_provider",
+        lambda **_kwargs: saved,
+    )
+    monkeypatch.setattr(
         "onyx.server.manage.voice.api.get_voice_provider",
-        lambda _: mock_voice_provider,
+        lambda *_args, **_kwargs: mock_voice_provider,
     )
 
     with pytest.raises(OnyxError, match="does not support text-to-speech"):
@@ -98,8 +108,6 @@ async def test_upsert_rejects_tts_activation_without_tts_models(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["voice", "decision"])
 async def test_zoom_save_validates_requested_service(mode: str) -> None:
-    from onyx.server.manage.voice.api import upsert_voice_provider_endpoint
-
     provider = _make_provider("zoom")
     db_session = MagicMock()
     voice = MockVoiceProvider(tts_models=[])
@@ -124,11 +132,15 @@ async def test_zoom_save_validates_requested_service(mode: str) -> None:
             }
         )
         result = await upsert_voice_provider_endpoint(request, MagicMock(), db_session)
-    assert result.id == provider.id
+    assert result.id == provider.provider.id
+    assert result.provider_type == "zoom"
     assert voice.validate_credentials_called is (mode == "voice")
     assert decide.await_count == int(mode == "decision")
+    if mode == "decision":
+        decide.assert_awaited_once_with(provider.provider)
     assert save.call_args.kwargs["activate_stt"] is False
     assert save.call_args.kwargs["activate_tts"] is False
+    assert save.call_args.kwargs["link_decision_provider"] is (mode == "decision")
     db_session.commit.assert_called_once()
 
 
@@ -168,7 +180,7 @@ async def test_zoom_decision_validation_rolls_back_save() -> None:
 async def test_zoom_decision_validation_uses_signed_fixed_endpoint() -> None:
     from onyx.server.manage.voice.api import _validate_decision_credentials
 
-    provider = _make_provider("zoom")
+    provider = _make_provider("zoom").provider
     provider.api_key = "key"  # ty: ignore[invalid-assignment]
     provider.api_secret = "secret"  # ty: ignore[invalid-assignment]
     with (
@@ -188,19 +200,20 @@ async def test_zoom_decision_validation_uses_signed_fixed_endpoint() -> None:
 
 
 @pytest.mark.asyncio
-async def test_upsert_rejects_default_tts_row_changed_to_stt_only_type(
+async def test_upsert_rejects_default_tts_provider_without_tts_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    existing_provider = _make_provider(provider_type="openai")
-    existing_provider.api_key = "key"  # ty: ignore[invalid-assignment]
-    existing_provider.is_default_tts = True
+    saved = _make_provider(provider_type="elevenlabs", is_default_tts=True)
     db_session = MagicMock()
-    db_session.scalar.return_value = existing_provider
     mock_voice_provider = MockVoiceProvider(tts_models=[])
 
     monkeypatch.setattr(
+        "onyx.server.manage.voice.api.upsert_voice_provider",
+        lambda **_kwargs: saved,
+    )
+    monkeypatch.setattr(
         "onyx.server.manage.voice.api.get_voice_provider",
-        lambda _: mock_voice_provider,
+        lambda *_args, **_kwargs: mock_voice_provider,
     )
 
     with pytest.raises(OnyxError, match="does not support text-to-speech"):
@@ -217,7 +230,6 @@ async def test_upsert_rejects_default_tts_row_changed_to_stt_only_type(
             db_session,
         )
 
-    assert existing_provider.provider_type == "elevenlabs"
     db_session.rollback.assert_called_once()
     db_session.commit.assert_not_called()
 
@@ -227,18 +239,24 @@ def test_activate_tts_rejects_provider_without_tts_models(
 ) -> None:
     existing_provider = _make_provider()
     db_session = MagicMock()
-    db_session.scalar.return_value = existing_provider
+    set_default = MagicMock()
 
     monkeypatch.setattr(
+        "onyx.server.manage.voice.api.fetch_voice_provider_by_id",
+        lambda *_args, **_kwargs: existing_provider,
+    )
+    monkeypatch.setattr(
+        "onyx.server.manage.voice.api.set_default_tts_provider", set_default
+    )
+    monkeypatch.setattr(
         "onyx.server.manage.voice.api.get_voice_provider",
-        lambda _: MockVoiceProvider(tts_models=[]),
+        lambda *_args, **_kwargs: MockVoiceProvider(tts_models=[]),
     )
 
     with pytest.raises(OnyxError, match="does not support text-to-speech"):
         activate_tts_provider_endpoint(1, None, MagicMock(), db_session)
 
-    assert existing_provider.is_default_tts is False
-    db_session.execute.assert_not_called()
+    set_default.assert_not_called()
     db_session.commit.assert_not_called()
 
 
@@ -246,60 +264,97 @@ def test_activate_tts_allows_provider_with_tts_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     existing_provider = _make_provider(provider_type="openai")
+    activated = _make_provider(provider_type="openai", is_default_tts=True)
     db_session = MagicMock()
-    db_session.scalar.return_value = existing_provider
+    set_default = MagicMock(return_value=activated)
 
     monkeypatch.setattr(
+        "onyx.server.manage.voice.api.fetch_voice_provider_by_id",
+        lambda *_args, **_kwargs: existing_provider,
+    )
+    monkeypatch.setattr(
+        "onyx.server.manage.voice.api.set_default_tts_provider", set_default
+    )
+    monkeypatch.setattr(
         "onyx.server.manage.voice.api.get_voice_provider",
-        lambda _: MockVoiceProvider(tts_models=[{"id": "tts-1", "name": "TTS 1"}]),
+        lambda *_args, **_kwargs: MockVoiceProvider(
+            tts_models=[{"id": "tts-1", "name": "TTS 1"}]
+        ),
     )
 
-    view = activate_tts_provider_endpoint(1, None, MagicMock(), db_session)
+    view = activate_tts_provider_endpoint(1, "tts-1", MagicMock(), db_session)
 
-    assert existing_provider.is_default_tts is True
     assert view.is_default_tts is True
-    db_session.execute.assert_called_once()
+    set_default.assert_called_once_with(
+        db_session=db_session, provider_id=1, tts_model="tts-1"
+    )
     db_session.commit.assert_called_once()
 
 
-@pytest.mark.parametrize("provider_type", ["OpenAI", " OpenAI ", "\tOpenAI\n"])
-def test_stored_secret_lookup_normalizes_legacy_provider_type(
-    provider_type: str,
+@pytest.mark.parametrize("provider_type", ["OpenAI", " openai ", "\tOpenAI\n"])
+def test_stored_secret_lookup_normalizes_provider_type(
+    provider_type: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    existing_provider = _make_provider(provider_type=provider_type)
-    db_session = MagicMock()
-    db_session.get.return_value = existing_provider
-    db_session.scalar.return_value = existing_provider
+    existing_provider = _make_provider()
+    existing_provider.provider_type = provider_type
+    monkeypatch.setattr(
+        "onyx.server.manage.voice.api.fetch_voice_provider_by_id",
+        lambda *_args, **_kwargs: existing_provider,
+    )
 
-    provider = _fetch_provider_for_stored_secret(db_session, 1, "openai")
+    provider = _fetch_provider_for_stored_secret(MagicMock(), 1, "openai")
 
     assert provider is existing_provider
 
 
 @pytest.mark.parametrize("provider_type", ["OpenAI", " openai ", "\tOpenAI\n"])
 def test_factory_normalizes_legacy_provider_type(provider_type: str) -> None:
-    provider = get_voice_provider(_make_provider(provider_type=provider_type))
+    llm_provider = _make_provider().provider
+    llm_provider.provider = provider_type
+
+    provider = get_voice_provider(llm_provider)
 
     assert isinstance(provider, OpenAIVoiceProvider)
 
 
-def test_activate_tts_locks_provider_row(monkeypatch: pytest.MonkeyPatch) -> None:
-    existing_provider = _make_provider(provider_type="openai")
-    db_session = MagicMock()
-    db_session.scalar.return_value = existing_provider
-    monkeypatch.setattr(
-        "onyx.server.manage.voice.api.get_voice_provider",
-        lambda _: MockVoiceProvider(tts_models=[{"id": "tts-1", "name": "TTS 1"}]),
+def test_factory_passes_selected_models() -> None:
+    llm_provider = _make_provider().provider
+    llm_provider.voice_config = {"default_voice": "echo"}
+
+    provider = get_voice_provider(
+        llm_provider, stt_model="whisper-1", tts_model="tts-1-hd"
     )
 
-    activate_tts_provider_endpoint(1, None, MagicMock(), db_session)
+    assert isinstance(provider, OpenAIVoiceProvider)
+    assert provider.stt_model == "whisper-1"
+    assert provider.tts_model == "tts-1-hd"
+    assert provider.default_voice == "echo"
 
-    first_select = db_session.scalar.call_args_list[0].args[0]
-    assert first_select._for_update_arg is not None
+
+def test_activate_tts_locks_provider_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    fetch = MagicMock(return_value=_make_provider(provider_type="openai"))
+    monkeypatch.setattr(
+        "onyx.server.manage.voice.api.fetch_voice_provider_by_id", fetch
+    )
+    monkeypatch.setattr(
+        "onyx.server.manage.voice.api.set_default_tts_provider",
+        MagicMock(return_value=_make_provider(is_default_tts=True)),
+    )
+    monkeypatch.setattr(
+        "onyx.server.manage.voice.api.get_voice_provider",
+        lambda *_args, **_kwargs: MockVoiceProvider(
+            tts_models=[{"id": "tts-1", "name": "TTS 1"}]
+        ),
+    )
+
+    activate_tts_provider_endpoint(1, None, MagicMock(), MagicMock())
+
+    assert fetch.call_args.kwargs["for_update"] is True
 
 
 def test_fetch_voice_provider_by_id_locks_only_when_asked() -> None:
     db_session = MagicMock()
+    db_session.scalar.return_value = None
 
     fetch_voice_provider_by_id(db_session, 1)
     fetch_voice_provider_by_id(db_session, 1, for_update=True)
@@ -313,14 +368,16 @@ def test_fetch_voice_provider_by_id_locks_only_when_asked() -> None:
 async def test_upsert_rejects_target_uri_for_provider_without_support(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    existing_provider = _make_provider()
-    existing_provider.api_key = "key"  # ty: ignore[invalid-assignment]
+    saved = _make_provider()
     db_session = MagicMock()
-    db_session.scalar.return_value = existing_provider
     mock_voice_provider = MockVoiceProvider(tts_models=[], target_uri=False)
     monkeypatch.setattr(
+        "onyx.server.manage.voice.api.upsert_voice_provider",
+        lambda **_kwargs: saved,
+    )
+    monkeypatch.setattr(
         "onyx.server.manage.voice.api.get_voice_provider",
-        lambda _: mock_voice_provider,
+        lambda *_args, **_kwargs: mock_voice_provider,
     )
     monkeypatch.setattr(
         "onyx.server.manage.voice.api.validate_provider_base_url",

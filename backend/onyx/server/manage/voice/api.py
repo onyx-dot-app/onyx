@@ -8,8 +8,10 @@ from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.llm import fetch_existing_llm_provider_by_id
-from onyx.db.models import User, VoiceProvider
+from onyx.db.models import LLMProvider, User
 from onyx.db.voice import (
+    VoiceProviderSnapshot,
+    build_transient_voice_provider,
     deactivate_stt_provider,
     deactivate_tts_provider,
     delete_voice_provider,
@@ -40,8 +42,13 @@ from onyx.server.security.models import validate_provider_base_url
 from onyx.tracing.flows import LLMFlow
 from onyx.utils.encryption import mask_string
 from onyx.utils.logger import setup_logger
+from onyx.utils.sensitive import SensitiveValue
 from onyx.voice.factory import get_voice_provider
-from onyx.voice.interface import VoiceProviderInterface, normalize_provider_type
+from onyx.voice.interface import (
+    VoiceProviderInterface,
+    normalize_provider_type,
+    voice_provider_type_for_llm,
+)
 from onyx.voice.providers.zoom import build_zoom_scribe_jwt
 
 logger = setup_logger()
@@ -55,8 +62,8 @@ STORED_API_SECRET_PLACEHOLDER = "********"
 _CUSTOM_CONFIG_CREDENTIAL_KEYS = {"api_key", "api_secret"}
 
 
-async def _validate_decision_credentials(provider: VoiceProvider) -> None:
-    if provider.provider_type != "zoom":
+async def _validate_decision_credentials(provider: LLMProvider) -> None:
+    if voice_provider_type_for_llm(provider.provider) != "zoom":
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             "Decision validation is only supported for Zoom.",
@@ -69,8 +76,8 @@ async def _validate_decision_credentials(provider: VoiceProvider) -> None:
         provider=DecisionProvider.ZOOM_AI,
         model="zoom-decisions",
         api_key=build_zoom_scribe_jwt(
-            provider.api_key.get_value(apply_mask=False),
-            provider.api_secret.get_value(apply_mask=False),
+            _plain(provider.api_key),
+            _plain(provider.api_secret),
         ),
     )
     await run_in_threadpool(
@@ -84,6 +91,19 @@ async def _validate_decision_credentials(provider: VoiceProvider) -> None:
             ],
         ),
         flow=LLMFlow.MODEL_VALIDATION,
+    )
+
+
+def _plain(value: SensitiveValue[str] | str) -> str:
+    # A provider built for a test holds plain strings, a saved one SensitiveValue.
+    return value if isinstance(value, str) else value.get_value(apply_mask=False)
+
+
+def _voice_client(snapshot: VoiceProviderSnapshot) -> VoiceProviderInterface:
+    return get_voice_provider(
+        snapshot.provider,
+        stt_model=snapshot.stt_model,
+        tts_model=snapshot.tts_model,
     )
 
 
@@ -176,7 +196,7 @@ def _fetch_provider_for_stored_secret(
     db_session: Session,
     provider_id: int | None,
     provider_type: str,
-) -> VoiceProvider:
+) -> VoiceProviderSnapshot:
     if provider_id is None:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
@@ -198,22 +218,23 @@ def _fetch_provider_for_stored_secret(
     return provider
 
 
-def _provider_to_view(provider: VoiceProvider) -> VoiceProviderView:
-    """Convert a VoiceProvider model to a VoiceProviderView."""
+def _provider_to_view(snapshot: VoiceProviderSnapshot) -> VoiceProviderView:
+    """Convert a voice provider snapshot to a VoiceProviderView."""
+    provider = snapshot.provider
     raw_key = provider.api_key.get_value(apply_mask=False) if provider.api_key else None
     return VoiceProviderView(
         id=provider.id,
-        name=provider.name,
-        provider_type=provider.provider_type,
-        is_default_stt=provider.is_default_stt,
-        is_default_tts=provider.is_default_tts,
-        stt_model=provider.stt_model,
-        tts_model=provider.tts_model,
-        default_voice=provider.default_voice,
+        name=provider.name or "",
+        provider_type=snapshot.provider_type,
+        is_default_stt=snapshot.is_default_stt,
+        is_default_tts=snapshot.is_default_tts,
+        stt_model=snapshot.stt_model,
+        tts_model=snapshot.tts_model,
+        default_voice=snapshot.default_voice,
         api_key=mask_string(raw_key) if raw_key else None,
         api_secret=STORED_API_SECRET_PLACEHOLDER if provider.api_secret else None,
         target_uri=provider.api_base,  # api_base stores the target URI for Azure
-        custom_config=_custom_config_to_view(provider.custom_config),
+        custom_config=_custom_config_to_view(snapshot.settings),
     )
 
 
@@ -289,12 +310,12 @@ async def upsert_voice_provider_endpoint(
             activate_tts=request.activate_tts,
             link_decision_provider=request.validation_mode == "decision",
         )
-        voice_provider = get_voice_provider(provider)
+        voice_provider = _voice_client(provider)
         _validate_target_uri_supported(voice_provider, api_base)
         if request.activate_tts or provider.is_default_tts:
             _validate_tts_activation_supported(voice_provider)
         if request.validation_mode == "decision":
-            await _validate_decision_credentials(provider)
+            await _validate_decision_credentials(provider.provider)
         else:
             await voice_provider.validate_credentials()
     except OnyxError:
@@ -314,8 +335,8 @@ async def upsert_voice_provider_endpoint(
 
     db_session.commit()
 
-    if request.provider_type == "zoom":
-        invalidate_provider_listing_cache()
+    # Voice providers are llm_provider rows; a save can change the listings.
+    invalidate_provider_listing_cache()
     return _provider_to_view(provider)
 
 
@@ -376,7 +397,9 @@ def activate_tts_provider_endpoint(
         )
 
     try:
-        voice_provider = get_voice_provider(provider_db)
+        voice_provider = get_voice_provider(
+            provider_db.provider, tts_model=tts_model or provider_db.tts_model
+        )
         _validate_tts_activation_supported(voice_provider)
     except ValueError as exc:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(exc)) from exc
@@ -409,7 +432,7 @@ async def test_voice_provider(
     """Test a voice provider connection by making a real API call."""
     api_key = request.api_key
     api_secret = request.api_secret
-    existing_provider: VoiceProvider | None = None
+    existing_provider: VoiceProviderSnapshot | None = None
 
     if request.use_stored_secret:
         existing_provider = _fetch_provider_for_stored_secret(
@@ -425,20 +448,20 @@ async def test_voice_provider(
         )
 
     if request.use_stored_key:
-        if existing_provider is None or not existing_provider.api_key:
+        if existing_provider is None or not existing_provider.provider.api_key:
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,
                 "No stored API key found for this provider type.",
             )
-        api_key = existing_provider.api_key.get_value(apply_mask=False)
+        api_key = existing_provider.provider.api_key.get_value(apply_mask=False)
 
     if request.use_stored_secret:
-        if existing_provider is None or not existing_provider.api_secret:
+        if existing_provider is None or not existing_provider.provider.api_secret:
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,
                 "No stored API secret found for this provider type.",
             )
-        api_secret = existing_provider.api_secret.get_value(apply_mask=False)
+        api_secret = existing_provider.provider.api_secret.get_value(apply_mask=False)
 
     if not api_key:
         raise OnyxError(
@@ -451,17 +474,15 @@ async def test_voice_provider(
         request.target_uri or request.api_base, field="target URI"
     )
 
-    # Create a temporary VoiceProvider for testing (not saved to DB)
-    temp_provider = VoiceProvider(
-        name="__test__",
-        provider_type=request.provider_type,
-        api_base=api_base,
-        custom_config=request.custom_config or {},
-    )
-    temp_provider.api_key = api_key  # ty: ignore[invalid-assignment]
-    temp_provider.api_secret = api_secret  # ty: ignore[invalid-assignment]
-
     try:
+        # A temporary provider for testing (not saved to DB)
+        temp_provider = build_transient_voice_provider(
+            provider_type=request.provider_type,
+            api_key=api_key,
+            api_secret=api_secret,
+            api_base=api_base,
+            custom_config=request.custom_config,
+        )
         provider = get_voice_provider(temp_provider)
     except ValueError as exc:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(exc)) from exc
@@ -497,13 +518,13 @@ def get_provider_voices(
     if provider_db is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Voice provider not found.")
 
-    if not provider_db.api_key:
+    if not provider_db.provider.api_key:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR, "Provider has no API key configured."
         )
 
     try:
-        provider = get_voice_provider(provider_db)
+        provider = _voice_client(provider_db)
     except ValueError as exc:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(exc)) from exc
 
@@ -520,14 +541,11 @@ def get_voices_by_type(
     For providers like ElevenLabs and OpenAI, this fetches voices
     without requiring an existing provider configuration.
     """
-    # Create a temporary VoiceProvider to get static voice list
-    temp_provider = VoiceProvider(
-        name="__temp__",
-        provider_type=provider_type,
-    )
-
     try:
-        provider = get_voice_provider(temp_provider)
+        # A temporary provider to get the static voice list
+        provider = get_voice_provider(
+            build_transient_voice_provider(provider_type=provider_type)
+        )
     except ValueError as exc:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(exc)) from exc
 
