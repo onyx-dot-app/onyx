@@ -69,7 +69,13 @@ class AppConnectTool(Tool):
 
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DEFERRED
+        # A program's call cannot wait on a card, so the call that asks the
+        # user to connect is the model's own.
+        return (
+            CodeModeExposure.DIRECT
+            if self._user_can_connect
+            else CodeModeExposure.DEFERRED
+        )
 
     @property
     def name(self) -> str:

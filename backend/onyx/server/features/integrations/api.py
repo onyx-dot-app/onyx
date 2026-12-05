@@ -28,6 +28,7 @@ from onyx.integrations.service import (
     get_manageable_integration,
     get_member_integration,
     list_member_integrations,
+    load_unloaded_mcp_actions,
     member_detail,
     member_view,
     save_connection_fields__no_commit,
@@ -165,6 +166,7 @@ def save_member_connection(
     integration = get_member_integration(user, integration_id, db_session)
     save_connection_fields__no_commit(integration, user, request.fields, db_session)
     db_session.commit()
+    load_unloaded_mcp_actions(integration_id, user, db_session)
     return integration_status(integration, user, db_session)
 
 
