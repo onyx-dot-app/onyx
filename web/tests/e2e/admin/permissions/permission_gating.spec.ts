@@ -170,7 +170,7 @@ test.describe("Permission gating: MANAGE_AGENTS", () => {
 });
 
 test.describe("Permission gating: MANAGE_LLMS", () => {
-  test("Admin panel and /admin/ai-models are gated behind MANAGE_LLMS", async ({
+  test("Admin panel and /admin/default-models are gated behind MANAGE_LLMS", async ({
     page,
     adminClient,
     testUserContext,
@@ -213,12 +213,18 @@ test.describe("Permission gating: MANAGE_LLMS", () => {
 
       expect(page.url()).toContain(ADMIN_ROUTES.LLM_MODELS.path);
       await expect(
-        page.getByLabel("admin-page-title").getByText("AI Models")
+        page.getByLabel("admin-page-title").getByText("Default Models")
       ).toBeVisible({
         timeout: 10000,
       });
       const languageModelsPage = new AdminLanguageModelsPage(page);
-      await expect(languageModelsPage.providerCard(providerName)).toBeVisible();
+
+      // Providers have their own page, gated the same way.
+      await languageModelsPage.gotoAiProviders();
+      await expect(languageModelsPage.providerCard(providerName)).toBeVisible({
+        timeout: 10000,
+      });
+      await languageModelsPage.gotoDefaultModels();
 
       // Cost overrides are gated separately from the page, so reaching the page
       // is not evidence the panel loaded — assert the row, not just the heading.

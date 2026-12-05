@@ -13,17 +13,18 @@ restricting a provider to groups needs EE.
 
 ## User experience
 
-- **An admin** adds a provider at Admin > Language Models (OpenAI, Anthropic,
-  Bedrock, Ollama, an OpenAI-compatible endpoint and others), enters
-  credentials, and picks which models users can see. They choose the default
-  chat model and, optionally, a router model for Auto mode. They set the task
-  models for chat naming and search on Chat Preferences, and the
-  image captioning (vision) model on Index Settings.
+- **An admin** adds a provider on AI Providers (`/admin/ai-providers`:
+  OpenAI, Anthropic, Bedrock, Ollama, an OpenAI-compatible endpoint and
+  others), enters credentials, and picks which models users can see. On AI
+  Models (`/admin/default-models`) they choose the default chat model, the chat
+  naming and search selection models, the default image model and,
+  optionally, a router model for Auto mode. They set the image captioning
+  (vision) model on Index Settings.
   When they create a provider or change its key, the page runs a test call
   first. A bad credential or an unknown model fails the test, and nothing is
   saved. The page runs this test, not the save API.
 - **An admin** connects decision providers from the Decisions group of Add
-  Provider on AI Models. No product feature uses a decision model yet.
+  Provider on AI Providers. No product feature uses a decision model yet.
 - **A user** picks a model per chat, or keeps the agent's model, or the
   workspace default. Tokens and, where the model supports it, reasoning stream
   in. A short network failure before the first token retries without notice.

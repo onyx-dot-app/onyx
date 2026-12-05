@@ -70,11 +70,11 @@ test("omits Integrations without action management access", () => {
   expect(links).toEqual(["/admin/agents"]);
 });
 
-test("shows AI Models to an LLM manager", () => {
+test("shows Default Models to an LLM manager", () => {
   const links = buildItems([Permission.MANAGE_LLMS], flags, null).map(
     (item) => item.link
   );
-  expect(links).toContain("/admin/ai-models");
+  expect(links).toContain("/admin/default-models");
 });
 
 test("marks no entry as beta", () => {

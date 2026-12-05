@@ -122,7 +122,7 @@ export const FINAL_SETUP_CONFIG = [
     descriptionKey: "finalStep.imageGeneration.description",
     icon: SvgImage,
     buttonTextKey: "finalStep.imageGeneration.button.label",
-    buttonHref: ADMIN_ROUTES.LLM_MODELS.path,
+    buttonHref: ADMIN_ROUTES.AI_PROVIDERS.path,
   },
   {
     titleKey: "finalStep.inviteTeam.title",

@@ -20,7 +20,8 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
   or generate another image before answering. Each generated image appears
   once, inline right after the step that made it, in stream order. With code mode on, a program can generate
   images too, and they show the same way.
-- **An admin** opens the AI Models page (`/admin/ai-models`).
+- **An admin** connects image models on the AI Providers page
+  (`/admin/ai-providers`) and picks the default on Default Models (`/admin/default-models`).
   A provider's modal lists its recommended catalog image models and any
   connected ones in its Models list, after the chat models, each with an
   Image tag. A new provider's modal reads them from
@@ -110,11 +111,11 @@ snapshots that have an undated alias.
 `GET /admin/image-generation/llm-providers` adds the dated snapshots and every
 stored model of the provider for the unfiltered view. A linked config has the ID
 `llm-<llm_provider_id>-<model slug>`. Linked image models get the
-`IMAGE_GENERATION` model flow, so chat model lists skip them. The admin
-settings live on the AI Models page (`/admin/ai-models`):
-`web/src/lib/imageGeneration/components.tsx` holds the default image model
-select; `web/src/sections/modals/languageModels/shared.tsx:ImageModelRows`
-holds the image rows of each provider modal's Models list (`ModelSelectionField`). The page adds a
+`IMAGE_GENERATION` model flow, so chat model lists skip them. The default image model
+select is on Default Models (`/admin/default-models`,
+`web/src/lib/imageGeneration/components.tsx`). The provider modals are on AI
+Providers (`/admin/ai-providers`): `web/src/sections/modals/languageModels/shared.tsx:ImageModelRows`
+holds the image rows of each provider modal's Models list (`ModelSelectionField`). AI Providers adds a
 card for each legacy own-key provider, from the `include_image_gen` listing,
 because the paged provider listing leaves them out.
 

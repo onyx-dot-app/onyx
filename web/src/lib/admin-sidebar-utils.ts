@@ -19,6 +19,7 @@ export type { FeatureFlags } from "@/lib/admin-routes";
  * `sidebar.adminNav.items.<id>.label` message, resolved in `AdminSidebar`.
  */
 export type AdminNavItemId =
+  | "aiProviders"
   | "languageModels"
   | "webSearch"
   | "voice"
@@ -74,6 +75,7 @@ export const NAV_ITEM_IDS: Record<
   keyof typeof ADMIN_ROUTES,
   AdminNavItemId | null
 > = {
+  AI_PROVIDERS: "aiProviders",
   LLM_MODELS: "languageModels",
   VOICE: "voice",
   WEB_SEARCH: "webSearch",

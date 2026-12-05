@@ -306,7 +306,7 @@ const nextConfig = {
       },
       {
         source: "/admin/configuration/llm",
-        destination: "/admin/ai-models",
+        destination: "/admin/default-models",
         permanent: true,
       },
       // Legacy /admin/configuration/* → /admin/* redirects. The segment provided no additional value.
@@ -330,30 +330,37 @@ const nextConfig = {
         destination: "/admin/document-processing",
         permanent: true,
       },
-      // Language Models, Image Generation and Decision Models merged into AI Models.
+      // Language Models and Image Generation merged into Default Models; Decision Models
+      // only set up providers, which AI Providers now does.
       {
         source: "/admin/chat-image-models",
-        destination: "/admin/ai-models",
+        destination: "/admin/default-models",
         permanent: true,
       },
       {
         source: "/admin/decision-models",
-        destination: "/admin/ai-models",
+        destination: "/admin/ai-providers",
+        permanent: true,
+      },
+      // AI Models split into AI Providers and Default Models.
+      {
+        source: "/admin/ai-models",
+        destination: "/admin/ai-providers",
         permanent: true,
       },
       {
         source: "/admin/language-models",
-        destination: "/admin/ai-models",
+        destination: "/admin/default-models",
         permanent: true,
       },
       {
         source: "/admin/configuration/image-generation",
-        destination: "/admin/ai-models",
+        destination: "/admin/default-models",
         permanent: true,
       },
       {
         source: "/admin/image-generation",
-        destination: "/admin/ai-models",
+        destination: "/admin/default-models",
         permanent: true,
       },
       {
@@ -363,7 +370,7 @@ const nextConfig = {
       },
       {
         source: "/admin/configuration/language-models",
-        destination: "/admin/ai-models",
+        destination: "/admin/default-models",
         permanent: true,
       },
       {
