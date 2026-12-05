@@ -22,6 +22,7 @@ They have no request type, portal link, or comments in their document.
 Permission sync is not available for Jira Service Management.
 Everyone who can see the connector's documents in Onyx can see every indexed request, including its internal notes.
 Turn off **Include internal notes** if internal notes must not be searchable by everyone with access to the connector.
+Changing this setting needs a full re-index. Without that step, notes that are already indexed stay searchable until a later full re-index.
 
 ## Set up access
 
@@ -44,7 +45,8 @@ Agent seats are licensed in Jira Service Management.
 <Steps>
   <Step title="Provide credentials">
     Go to **Admin Panel → Connectors** and select **Jira Service Management**. Under **Authentication Account**,
-    click **Create New**. For Jira Cloud, enter the connector account's email address and API token.
+    select **New Jira Service Management Account** (the form opens on its own if there are no accounts yet).
+    For Jira Cloud, enter the connector account's email address and API token.
     For Jira Data Center, leave the email field empty and enter the personal access token.
   </Step>
 
@@ -63,7 +65,8 @@ Agent seats are licensed in Jira Service Management.
   </Step>
 
   <Step title="Choose document access and create the connector">
-    Under **Document Access**, select who can see the indexed requests. Then select **Create Connector**.
+    Under **Document Access**, select who can see the indexed requests.
+    Under **Test Connection**, select **Start Checks**, fix any failed checks, then select **Create Connector**.
   </Step>
 </Steps>
 
