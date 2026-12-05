@@ -1445,7 +1445,8 @@
         "settingsUpdateFailed": "更新设置失败",
         "systemPromptUpdateFailed": "更新系统提示词失败",
         "toolsUpdateFailed": "更新工具失败",
-        "unknownError": "发生未知错误"
+        "unknownError": "发生未知错误",
+        "memoryDreamingModelUpdateFailed": "无法更新梦境模型"
       },
       "tools": {
         "description": "对话可以使用的工具和能力。此项不适用于智能体。",
@@ -1472,6 +1473,14 @@
       "browser": {
         "title": "浏览器",
         "description": "允许智能体在其沙盒中使用网页浏览器。用户可以在聊天面板中观看并接管控制。"
+      },
+      "memoryDreaming": {
+        "description": "每晚查看每位开启了“更新记忆”并在用量限制内聊天的用户当天的聊天，并整理其记忆：添加遗漏的事实、合并重复项并删除过时的笔记。用户可以撤销每次梦境。",
+        "title": "记忆梦境"
+      },
+      "memoryDreamingModel": {
+        "description": "每晚为每位聊过天的用户运行。请使用 Haiku 或 Luna 等小型模型：前沿模型的成本高出 40 到 80 倍。",
+        "title": "梦境模型"
       }
     },
     "connector": {
@@ -15414,7 +15423,7 @@
       },
       "history": {
         "title": "历史记录",
-        "description": "你的聊天对记忆做出的每一次更改。撤销某次更改即可恢复；之后的更改会保留。",
+        "description": "你记忆的每一次更改，来自你的聊天，以及每晚合并重复项并删除过时笔记的整理。撤销某次更改即可恢复；之后的更改会保留。",
         "empty": "还没有更改。{appName} 会在你聊天时保存你的偏好和更正。",
         "heading": "{source, select, chat {来自聊天} dream {夜间整理} other {撤销}} · {date}",
         "loadFailed": "无法加载历史记录。",

@@ -1445,7 +1445,8 @@
         "settingsUpdateFailed": "Falha ao atualizar as configurações",
         "systemPromptUpdateFailed": "Falha ao atualizar o prompt de sistema",
         "toolsUpdateFailed": "Falha ao atualizar as ferramentas",
-        "unknownError": "Ocorreu um erro desconhecido"
+        "unknownError": "Ocorreu um erro desconhecido",
+        "memoryDreamingModelUpdateFailed": "Falha ao atualizar o modelo de dreaming"
       },
       "tools": {
         "description": "Ferramentas e recursos disponíveis para o chat usar. Isso não se aplica aos agentes.",
@@ -1472,6 +1473,14 @@
       "browser": {
         "title": "Navegador",
         "description": "Permite que o agente use um navegador web na sandbox. Os usuários podem acompanhar e assumir o controle no painel do chat."
+      },
+      "memoryDreaming": {
+        "description": "Toda noite, revisa os chats do dia de cada usuário que conversou com Atualizar memórias ativado e dentro dos limites de uso, e organiza a memória: adiciona fatos que faltaram, mescla duplicatas e remove notas obsoletas. Os usuários podem desfazer cada sonho.",
+        "title": "Memory Dreaming"
+      },
+      "memoryDreamingModel": {
+        "description": "Executa toda noite para cada usuário que conversou. Use um modelo pequeno como Haiku ou Luna: um modelo de fronteira custa de 40 a 80 vezes mais.",
+        "title": "Modelo de Dreaming"
       }
     },
     "connector": {
@@ -15414,7 +15423,7 @@
       },
       "history": {
         "title": "Histórico",
-        "description": "Cada mudança que seus chats fizeram na sua memória. Desfaça uma mudança para revertê-la; as mudanças posteriores permanecem.",
+        "description": "Cada mudança na sua memória, dos seus chats e da revisão noturna que mescla duplicatas e remove notas obsoletas. Desfaça uma mudança para revertê-la; as mudanças posteriores permanecem.",
         "empty": "Ainda não há mudanças. {appName} salva suas preferências e correções enquanto você conversa.",
         "heading": "{source, select, chat {De um chat} dream {Organização noturna} other {Desfazer}} · {date}",
         "loadFailed": "Não foi possível carregar o histórico.",

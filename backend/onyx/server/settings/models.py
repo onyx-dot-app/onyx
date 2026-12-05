@@ -137,6 +137,9 @@ class Settings(BaseModel):
     # in the chat VM and the live view of its tabs. Default on.
     browser_enabled: bool = True
 
+    # Nightly memory dreaming for every user who chatted that day. Default on.
+    memory_dreaming_enabled: bool = True
+
     # Who can publish skills to the organization. Organization-wide skill
     # managers always publish at once.
     plugin_publishing: PluginPublishingPolicy = PluginPublishingPolicy.OPEN

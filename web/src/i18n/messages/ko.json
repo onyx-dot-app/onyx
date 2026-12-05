@@ -1445,7 +1445,8 @@
         "settingsUpdateFailed": "설정을 업데이트하지 못했습니다",
         "systemPromptUpdateFailed": "시스템 프롬프트를 업데이트하지 못했습니다",
         "toolsUpdateFailed": "도구를 업데이트하지 못했습니다",
-        "unknownError": "알 수 없는 오류가 발생했습니다"
+        "unknownError": "알 수 없는 오류가 발생했습니다",
+        "memoryDreamingModelUpdateFailed": "드리밍 모델을 업데이트하지 못했습니다"
       },
       "tools": {
         "description": "채팅에서 사용할 수 있는 도구와 기능입니다. 에이전트에는 적용되지 않습니다.",
@@ -1472,6 +1473,14 @@
       "browser": {
         "title": "브라우저",
         "description": "에이전트가 샌드박스에서 웹 브라우저를 사용하도록 허용합니다. 사용자는 채팅 패널에서 이를 지켜보고 제어권을 가져올 수 있습니다."
+      },
+      "memoryDreaming": {
+        "description": "매일 밤 메모리 업데이트를 켠 채 사용 한도 안에서 채팅한 각 사용자의 그날 채팅을 검토하고 메모리를 정리합니다. 누락된 사실을 추가하고, 중복을 합치고, 오래된 메모를 제거합니다. 사용자는 각 드림을 실행 취소할 수 있습니다.",
+        "title": "메모리 드리밍"
+      },
+      "memoryDreamingModel": {
+        "description": "채팅한 각 사용자에 대해 매일 밤 실행됩니다. Haiku나 Luna 같은 소형 모델을 사용하세요. 프런티어 모델은 비용이 40~80배 더 듭니다.",
+        "title": "드리밍 모델"
       }
     },
     "connector": {
@@ -15414,7 +15423,7 @@
       },
       "history": {
         "title": "기록",
-        "description": "채팅으로 생긴 메모리의 모든 변경 사항입니다. 변경을 실행 취소할 수 있으며 이후 변경은 유지됩니다.",
+        "description": "채팅과, 중복을 합치고 오래된 메모를 제거하는 야간 정리로 생긴 메모리의 모든 변경 사항입니다. 변경을 실행 취소할 수 있으며 이후 변경은 유지됩니다.",
         "empty": "아직 변경 사항이 없습니다. {appName}은(는) 채팅하는 동안 선호와 수정 사항을 저장합니다.",
         "heading": "{source, select, chat {채팅에서} dream {야간 정리} other {실행 취소}} · {date}",
         "loadFailed": "기록을 불러오지 못했습니다.",

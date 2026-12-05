@@ -1445,7 +1445,8 @@
         "settingsUpdateFailed": "Échec de la mise à jour des paramètres",
         "systemPromptUpdateFailed": "Échec de la mise à jour du prompt système",
         "toolsUpdateFailed": "Échec de la mise à jour des outils",
-        "unknownError": "Une erreur inconnue est survenue"
+        "unknownError": "Une erreur inconnue est survenue",
+        "memoryDreamingModelUpdateFailed": "Échec de la mise à jour du modèle de dreaming"
       },
       "tools": {
         "description": "Outils et fonctionnalités que la discussion peut utiliser. Cela ne s'applique pas aux agents.",
@@ -1472,6 +1473,14 @@
       "browser": {
         "title": "Navigateur",
         "description": "Autorisez l'agent à utiliser un navigateur web dans son bac à sable. Les utilisateurs peuvent le regarder et en prendre le contrôle dans le panneau du chat."
+      },
+      "memoryDreaming": {
+        "description": "Chaque nuit, examine les chats du jour de chaque utilisateur qui a discuté avec Mettre à jour les souvenirs activé, dans ses limites d'utilisation, et range sa mémoire : ajoute les faits manquants, fusionne les doublons et supprime les notes obsolètes. Les utilisateurs peuvent annuler chaque rêve.",
+        "title": "Memory Dreaming"
+      },
+      "memoryDreamingModel": {
+        "description": "S'exécute chaque nuit pour chaque utilisateur ayant discuté. Utilisez un petit modèle comme Haiku ou Luna : un modèle de pointe coûte 40 à 80 fois plus.",
+        "title": "Modèle de Dreaming"
       }
     },
     "connector": {
@@ -15414,7 +15423,7 @@
       },
       "history": {
         "title": "Historique",
-        "description": "Chaque modification que vos chats ont apportée à votre mémoire. Annulez une modification pour la retirer ; les modifications ultérieures restent.",
+        "description": "Chaque modification de votre mémoire, issue de vos chats et du passage nocturne qui fusionne les doublons et supprime les notes obsolètes. Annulez une modification pour la retirer ; les modifications ultérieures restent.",
         "empty": "Aucune modification pour l'instant. {appName} enregistre vos préférences et corrections pendant vos chats.",
         "heading": "{source, select, chat {Depuis un chat} dream {Rangement nocturne} other {Annulation}} · {date}",
         "loadFailed": "Impossible de charger l'historique.",

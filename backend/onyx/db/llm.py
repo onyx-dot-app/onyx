@@ -67,6 +67,7 @@ _HIDDEN_DEFAULT_FLOW_TYPES = frozenset(
         LLMModelFlowType.CHAT_NAMING,
         LLMModelFlowType.SEARCH_SELECTION,
         LLMModelFlowType.DECISION,
+        LLMModelFlowType.MEMORY_DREAMING,
     }
 )
 
@@ -1665,6 +1666,18 @@ def update_no_default_contextual_rag_provider(
         update(LLMModelFlow)
         .where(
             LLMModelFlow.llm_model_flow_type == LLMModelFlowType.CONTEXTUAL_RAG,
+            LLMModelFlow.is_default == True,  # noqa: E712
+        )
+        .values(is_default=False)
+    )
+    db_session.commit()
+
+
+def clear_default_memory_dreaming_model(db_session: Session) -> None:
+    db_session.execute(
+        update(LLMModelFlow)
+        .where(
+            LLMModelFlow.llm_model_flow_type == LLMModelFlowType.MEMORY_DREAMING,
             LLMModelFlow.is_default == True,  # noqa: E712
         )
         .values(is_default=False)
