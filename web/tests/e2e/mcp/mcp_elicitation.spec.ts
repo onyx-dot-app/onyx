@@ -101,10 +101,18 @@ test.describe("MCP elicitation in chat", () => {
       storageState: "admin_auth.json",
     });
     const adminClient = new OnyxApiClient(adminContext.request);
-    if (agentId) await adminClient.deleteAgent(agentId);
-    if (integrationId) await adminClient.deleteIntegration(integrationId);
-    await adminContext.close();
-    await serverProcess?.stop();
+    // Each step runs even when an earlier one fails.
+    try {
+      await Promise.allSettled([
+        agentId ? adminClient.deleteAgent(agentId) : undefined,
+        integrationId
+          ? adminClient.deleteIntegration(integrationId)
+          : undefined,
+      ]);
+    } finally {
+      await adminContext.close();
+      await serverProcess?.stop();
+    }
   });
 
   /** Script a turn that calls the tool, then answers once it has a result. */

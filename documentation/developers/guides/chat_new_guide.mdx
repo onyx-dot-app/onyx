@@ -513,8 +513,8 @@ These requests get no `tool_question_request`:
 
 - More than 10 requests at one time.
 - Requests that are larger than 64 KiB in JSON.
-- A form schema that is not a flat object of primitive fields, or that has a `$ref`, `$dynamicRef`,
-  `not`, `if`, or `allOf`, or a `oneOf` of patterns.
+- A form schema that is not a flat object of primitive fields and lists of string choices (multi-select),
+  or that has a `$ref`, `$dynamicRef`, `not`, `if`, or `allOf`, or a `oneOf` or `anyOf` of patterns.
 - A link that is not an `http` or `https` URL.
 
 One tool call asks the user at most 10 times. After that, the call returns an error.
