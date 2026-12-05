@@ -119,6 +119,7 @@ class StreamingType(Enum):
     CUSTOM_TOOL_START = "custom_tool_start"
     CUSTOM_TOOL_ARGS = "custom_tool_args"
     CUSTOM_TOOL_DELTA = "custom_tool_delta"
+    CUSTOM_TOOL_PROGRESS = "custom_tool_progress"
     TOOL_APPROVAL_REQUEST = "tool_approval_request"
     TOOL_APPROVAL_RESOLVED = "tool_approval_resolved"
     FILE_READER_START = "file_reader_start"
@@ -487,7 +488,37 @@ A `tool_question_resolved` packet with `question_request_id` ends each question:
 
 A stop of a running response cancels its questions. After the stream ends with `awaiting_user`,
 a stop does not end the wait.
+
 `GET /chat/get-chat-session/{chat_session_id}` returns the question packets of each response, as it does for approvals.
+
+### Requests from an MCP server
+
+An MCP tool can ask the user for input while it runs.
+Onyx sends it as a `tool_question_request` with one question for each request of the server.
+Each such question has an `elicitation` object: `server_name`, `integration_id`, and `request`,
+with the `mode` (`form` or `url`), the server's `message`, and the form's `requested_schema` and `field_order`,
+or the `url`. Its options are `Accept`, `Decline`, and `Cancel`.
+
+Answer each question with one of these labels. For an accepted form, also send the values in `content`,
+for example `{"question_id": "booking", "option_labels": ["Accept"], "content": {"party_size": 2}}`.
+Onyx checks the values against `requested_schema` and refuses values that do not match with a `400`. For a link,
+open `url` only after the user agrees, then send `Accept`. A typed `message` cancels the request,
+and the agent reads the message. The answer continues the same tool call.
+
+Onyx refuses a value with a `400` that names each field that does not match.
+Onyx does not check `pattern` or `patternProperties`; the server checks them.
+
+Onyx sends no question for a request that it cannot show. It declines the request, and the agent reads why.
+These requests get no `tool_question_request`:
+
+- More than 10 requests at one time.
+- Requests that are larger than 64 KiB in JSON.
+- A form with more than 50 fields, or a form schema that is nested more than 8 levels deep.
+- A form schema that is not a flat object of primitive fields and lists of string choices (multi-select),
+  or that has a `$ref`, `$dynamicRef`, `not`, `if`, or `allOf`, or a `oneOf` or `anyOf` of patterns.
+- A link that is not an `http` or `https` URL.
+
+One tool call asks the user at most 10 times. After that, the call returns an error.
 
 ## Sample Request
 

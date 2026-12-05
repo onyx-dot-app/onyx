@@ -12159,6 +12159,10 @@
         },
         "callFailedStatus": {
           "text": "فشل {toolName}"
+        },
+        "progress": {
+          "ofTotal": "{progress} من {total}",
+          "count": "تم {progress}"
         }
       },
       "customToolAuth": {
@@ -12974,6 +12978,53 @@
         },
         "stopButton": {
           "tooltip": "إيقاف التشغيل"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "يطلب {server} إدخال معلومات",
+          "link": "يطلب {server} منك فتح رابط"
+        },
+        "form": {
+          "noSecrets": "لا تُدخل كلمات المرور أو مفاتيح API أو أي أسرار أخرى في هذا النموذج."
+        },
+        "link": {
+          "destination": "يفتح الرابط هذه الصفحة:",
+          "blocked": "حظر متصفحك الرابط. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى.",
+          "openFirst": "افتح كل رابط قبل الإرسال.",
+          "opened": "تم الفتح"
+        },
+        "actions": {
+          "cancel": "إلغاء",
+          "decline": "رفض",
+          "submit": "إرسال",
+          "open": "فتح {host}"
+        },
+        "field": {
+          "required": "املأ هذا الحقل.",
+          "min": "أدخل {limit} أو أكثر.",
+          "max": "أدخل {limit} أو أقل.",
+          "minLength": "أدخل {limit} أحرف على الأقل.",
+          "maxLength": "أدخل {limit} أحرف على الأكثر.",
+          "choose": "اختر خيارًا",
+          "date": "أدخل تاريخًا صالحًا بالتنسيق YYYY-MM-DD.",
+          "datePlaceholder": "YYYY-MM-DD",
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
+          "number": "أدخل رقمًا.",
+          "integer": "أدخل عددًا صحيحًا.",
+          "minItems": "اختر {limit} على الأقل.",
+          "maxItems": "اختر {limit} على الأكثر."
+        },
+        "record": {
+          "sent": "تم إرسال النموذج إلى {server}",
+          "opened": "تم فتح الرابط من {server}",
+          "declined": "تم رفض طلب {server}",
+          "cancelled": "تم إلغاء طلب {server}",
+          "answeredInChat": "تم الرد على {server} في الدردشة",
+          "notAnswered": "لم يتم الرد على {server}",
+          "mixed": "تم الرد على طلبات {server}",
+          "action": "الإجراء: {action}",
+          "value": "{field}: {value}"
         }
       }
     },

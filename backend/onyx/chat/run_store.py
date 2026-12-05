@@ -384,9 +384,18 @@ def _waits_on_user(request: PendingToolInput) -> bool:
 
 def _is_connect_request(request: PendingToolInput) -> bool:
     """A question that the server wrote to ask the user to connect an
-    integration (tool_questions.py:open_connect_request). Only such a
-    question carries what it shows."""
-    return _is_question(request) and request.display_arguments is not None
+    integration (tool_questions.py:open_connect_request). It carries its
+    question, which names the integration."""
+    shown = request.display_arguments
+    questions = shown.get("questions") if shown is not None else None
+    return (
+        _is_question(request)
+        and isinstance(questions, list)
+        and any(
+            isinstance(question, dict) and question.get("connect")
+            for question in questions
+        )
+    )
 
 
 def _saved_answers(

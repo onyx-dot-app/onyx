@@ -63,7 +63,14 @@ def test_cancellation_closes_real_transport(transport: MCPTransport) -> None:
         call_started = time.monotonic()
         with pytest.raises(AgentCancelled):
             client._call_mcp_client_function_sync(
-                client._call_mcp_tool("slow_call", {}),
+                client._call_mcp_tool(
+                    "slow_call",
+                    {},
+                    offer_elicitation=False,
+                    input_responses=None,
+                    request_state=None,
+                    on_progress=None,
+                ),
                 f"http://127.0.0.1:{port}{path}",
                 transport=transport,
                 cancellation=cancellation,

@@ -12159,6 +12159,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} 실패"
+        },
+        "progress": {
+          "ofTotal": "{progress} / {total}",
+          "count": "{progress} 완료"
         }
       },
       "customToolAuth": {
@@ -12974,6 +12978,53 @@
         },
         "stopButton": {
           "tooltip": "재생 중지"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server}에서 입력을 요청합니다",
+          "link": "{server}에서 링크를 열도록 요청합니다"
+        },
+        "form": {
+          "noSecrets": "이 양식에 비밀번호, API 키 또는 기타 비밀 정보를 입력하지 마세요."
+        },
+        "link": {
+          "destination": "링크가 여는 페이지:",
+          "blocked": "브라우저가 링크를 차단했습니다. 이 사이트의 팝업을 허용한 후 다시 시도하세요.",
+          "openFirst": "제출하기 전에 각 링크를 여세요.",
+          "opened": "열림"
+        },
+        "actions": {
+          "cancel": "취소",
+          "decline": "거절",
+          "submit": "제출",
+          "open": "{host} 열기"
+        },
+        "field": {
+          "required": "이 필드를 입력하세요.",
+          "min": "{limit} 이상을 입력하세요.",
+          "max": "{limit} 이하를 입력하세요.",
+          "minLength": "{limit}자 이상 입력하세요.",
+          "maxLength": "{limit}자 이하로 입력하세요.",
+          "choose": "옵션 선택",
+          "date": "유효한 날짜를 YYYY-MM-DD 형식으로 입력하세요.",
+          "datePlaceholder": "YYYY-MM-DD",
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
+          "number": "숫자를 입력하세요.",
+          "integer": "정수를 입력하세요.",
+          "minItems": "{limit}개 이상 선택하세요.",
+          "maxItems": "{limit}개 이하로 선택하세요."
+        },
+        "record": {
+          "sent": "{server}에 양식을 보냈습니다",
+          "opened": "{server}의 링크를 열었습니다",
+          "declined": "{server}의 요청을 거절했습니다",
+          "cancelled": "{server}의 요청을 취소했습니다",
+          "answeredInChat": "채팅에서 {server}에 답했습니다",
+          "notAnswered": "{server}에 답하지 않았습니다",
+          "mixed": "{server}의 요청에 응답함",
+          "action": "작업: {action}",
+          "value": "{field}: {value}"
         }
       }
     },

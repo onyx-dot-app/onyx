@@ -12159,6 +12159,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} 失败"
+        },
+        "progress": {
+          "ofTotal": "{progress} / {total}",
+          "count": "已完成 {progress}"
         }
       },
       "customToolAuth": {
@@ -12974,6 +12978,53 @@
         },
         "stopButton": {
           "tooltip": "停止播放"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server} 请求输入信息",
+          "link": "{server} 请求您打开一个链接"
+        },
+        "form": {
+          "noSecrets": "请勿在此表单中输入密码、API 密钥或其他机密信息。"
+        },
+        "link": {
+          "destination": "该链接将打开此页面：",
+          "blocked": "浏览器阻止了该链接。请允许此网站的弹出窗口，然后重试。",
+          "openFirst": "提交前请打开每个链接。",
+          "opened": "已打开"
+        },
+        "actions": {
+          "cancel": "取消",
+          "decline": "拒绝",
+          "submit": "提交",
+          "open": "打开 {host}"
+        },
+        "field": {
+          "required": "请填写此字段。",
+          "min": "请输入 {limit} 或更大的值。",
+          "max": "请输入 {limit} 或更小的值。",
+          "minLength": "请至少输入 {limit} 个字符。",
+          "maxLength": "最多输入 {limit} 个字符。",
+          "choose": "选择一个选项",
+          "date": "请输入 YYYY-MM-DD 格式的有效日期。",
+          "datePlaceholder": "YYYY-MM-DD",
+          "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
+          "number": "请输入数字。",
+          "integer": "请输入整数。",
+          "minItems": "请至少选择 {limit} 项。",
+          "maxItems": "最多选择 {limit} 项。"
+        },
+        "record": {
+          "sent": "已向 {server} 发送表单",
+          "opened": "已打开 {server} 的链接",
+          "declined": "已拒绝 {server} 的请求",
+          "cancelled": "已取消 {server} 的请求",
+          "answeredInChat": "已在聊天中回复 {server}",
+          "notAnswered": "未回复 {server}",
+          "mixed": "已回复 {server} 的请求",
+          "action": "操作：{action}",
+          "value": "{field}：{value}"
         }
       }
     },

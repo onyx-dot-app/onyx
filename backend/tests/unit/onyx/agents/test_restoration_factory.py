@@ -579,6 +579,88 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     assert results == [STOPPED_CALL_MESSAGE]
 
 
+def test_a_call_that_asked_for_input_and_lost_its_tool_may_have_had_effects() -> None:
+    """A call that ran and asked for input (an MCP elicitation) can have had
+    effects. If its tool is gone after the restore, the answer does not say
+    that the call did not run."""
+    call = ToolCall(id="book", name="book", arguments={})
+
+    def book(_invocation: ToolInvocation, _context: ToolContext) -> PendingToolInput:
+        return PendingToolInput(
+            request_id="form",
+            prompt="Fill in the form.",
+            mode=InputMode.RESULT,
+            continuation={"request_state": "s1"},
+        )
+
+    def first(
+        _request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        return AssistantMessage(content=[call])
+
+    results: list[str] = []
+
+    def second(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        results.extend(
+            message.text
+            for message in request.messages
+            if isinstance(message, ToolResultMessage)
+        )
+        return AssistantMessage(content=[TextContent(text="done")])
+
+    feature = ChatFeature(
+        messages=[],
+        tools=[FakeTool("book", book)],
+        code_mode=False,
+        custom_agent_prompt=None,
+        base_system_prompt="Base instructions",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=None,
+        llm=FakeModelClient(first),
+    )
+    run = feature.agent(AgentState(), agent_id="parked-agent").start(
+        max_steps=3, messages=[UserMessage(content="Book a table")]
+    )
+    state = run.wait_until_settled(timeout=20)
+    assert state.status == RunStatus.SUSPENDED, state.failure
+    assert run.wait_for_idle(10)
+    captured = run.capture().model_dump(mode="json")
+    checkpoint = ExecutionCheckpoint.model_validate(
+        {**captured, "run_state": {**captured["run_state"], "run_id": "7"}}
+    )
+
+    rebuilt = restore_chat_agent(
+        checkpoint,
+        0,
+        llm=FakeModelClient(second),
+        tools=[],
+        user_identity=None,
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+    )
+    resumed = rebuilt.resume(
+        checkpoint.run_state,
+        answers=[
+            HumanToolAnswer(
+                request_id="form",
+                decision=InputDecision.RESULT,
+                result=ToolResult(content="answered"),
+            )
+        ],
+    )
+    assert resumed.result(timeout=20).output.text == "done"
+    assert results == [STOPPED_CALL_MESSAGE]
+
+
 @pytest.fixture
 def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
     """A user whose current skills are one skill, as the skill tools and

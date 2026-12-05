@@ -3,6 +3,10 @@
 A FastMCP 4 server speaks 2026-07-28 and answers `server/discover`. A FastMCP
 3.4.10 server (mcp 1.30) knows only the `initialize` handshake of 2025-11-25,
 so the client must fall back to it.
+
+The interactive tests call the mock tools of
+`mock_services/mcp_test_server/elicitation_tools.py`: 2026-07-28 elicitation
+in a tools/call result, its continuation, progress and cancellation.
 """
 
 import asyncio
@@ -17,11 +21,12 @@ from typing import Annotated, Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+import httpx2
 import pytest
 import uvicorn
 from fastmcp import FastMCP
 from mcp import ClientSession
-from mcp.types import CallToolResult, TextContent
+from mcp.types import CallToolResult, ElicitResult, TextContent
 from pydantic import Field
 from sqlalchemy.orm import Session
 
@@ -32,6 +37,7 @@ from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations import service
+from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.server.features.integrations import admin_api
 from onyx.server.features.integrations.models import (
     AdminIntegrationDetail,
@@ -44,8 +50,20 @@ from onyx.server.features.mcp.client import (
     call_mcp_tool,
     discover_mcp_tools,
 )
+from onyx.server.features.mcp.models import (
+    MCPCallProgress,
+    MCPCallResult,
+    MCPInputRequired,
+)
 from onyx.server.security.models import SSRFProtectionLevel
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.integration.mock_services.mcp_test_server.elicitation_tools import (
+    BILLING_KEY,
+    BILLING_URL,
+    BOOKING_KEY,
+    BOOKING_SCHEMA,
+    add_elicitation_tools,
+)
 
 MODERN_VERSION = "2026-07-28"
 LEGACY_VERSION = "2025-11-25"
@@ -180,10 +198,21 @@ def legacy_server(
         process.wait(timeout=10)
 
 
-def _text(result: CallToolResult) -> str:
+def _text(result: CallToolResult | MCPInputRequired) -> str:
+    assert isinstance(result, CallToolResult), result
     return "".join(
         block.text for block in result.content if isinstance(block, TextContent)
     )
+
+
+def _completed(result: MCPCallResult | MCPInputRequired) -> MCPCallResult:
+    assert isinstance(result, MCPCallResult), result
+    return result
+
+
+def _waiting(result: MCPCallResult | MCPInputRequired) -> MCPInputRequired:
+    assert isinstance(result, MCPInputRequired), result
+    return result
 
 
 async def _protocol_version(session: ClientSession) -> str | None:
@@ -208,7 +237,7 @@ def test_a_current_server_speaks_2026_07_28(modern_server_url: str) -> None:
     assert sorted(tool.name for tool in listing.tools) == ["hello", "weather"]
     assert listing.refresh_ttl_seconds == PUBLIC_TTL_SECONDS
 
-    result = call_mcp_tool(modern_server_url, "hello", {"name": "Ada"})
+    result = _completed(call_mcp_tool(modern_server_url, "hello", {"name": "Ada"}))
     assert not result.is_error
     assert _text(result) == "Hello, Ada!"
 
@@ -218,7 +247,7 @@ def test_a_call_sends_the_headers_that_the_tool_declares(
 ) -> None:
     # Each call opens a new session that has not listed the tool, so the
     # client learns the x-mcp-header of `region` only when the server asks.
-    result = call_mcp_tool(modern_server_url, "weather", {"region": "Oslo"})
+    result = _completed(call_mcp_tool(modern_server_url, "weather", {"region": "Oslo"}))
     assert not result.is_error
     assert _text(result) == "Sunny in Oslo"
 
@@ -230,12 +259,28 @@ def test_an_older_server_gets_the_initialize_handshake(
     assert _negotiated_version(server_url, transport) == LEGACY_VERSION
 
     listing = discover_mcp_tools(server_url, transport=transport)
-    assert [tool.name for tool in listing.tools] == ["hello"]
+    assert sorted(tool.name for tool in listing.tools) == [
+        "elicitation_offered",
+        "hello",
+    ]
     assert listing.refresh_ttl_seconds is None
 
-    result = call_mcp_tool(server_url, "hello", {"name": "Ada"}, transport=transport)
+    result = _completed(
+        call_mcp_tool(server_url, "hello", {"name": "Ada"}, transport=transport)
+    )
     assert not result.is_error
     assert _text(result) == "Hello, Ada!"
+
+    # The handshake does not offer elicitation, which only a 2026-07-28 call
+    # can wait for.
+    offered = call_mcp_tool(
+        server_url,
+        "elicitation_offered",
+        {},
+        transport=transport,
+        offer_elicitation=True,
+    )
+    assert _text(offered) == "not offered"
 
 
 def test_a_private_cache_hint_does_not_delay_the_refresh(
@@ -350,3 +395,181 @@ def test_a_refresh_does_not_restore_a_hold_that_an_update_ended(
         service.refresh_mcp_actions_in_background(detail.id)
 
     assert get_cache_backend().get(key) is None
+
+
+@pytest.fixture(scope="module")
+def interactive_server_url() -> Generator[str, None, None]:
+    mcp = FastMCP("Interactive server")
+    add_elicitation_tools(mcp)
+    yield from _serve_in_process(mcp)
+
+
+def test_a_call_asks_for_input_only_when_offered(
+    interactive_server_url: str,
+) -> None:
+    plain = _completed(
+        call_mcp_tool(interactive_server_url, "book_table", {"restaurant": "Nopa"})
+    )
+    assert "cannot answer forms" in _text(plain)
+
+    waiting = _waiting(
+        call_mcp_tool(
+            interactive_server_url,
+            "book_table",
+            {"restaurant": "Nopa"},
+            offer_elicitation=True,
+        )
+    )
+    request = waiting.elicitations[BOOKING_KEY]
+    assert request.mode == "form"
+    assert request.message == "How many people, and when, at Nopa?"
+    assert request.requested_schema == BOOKING_SCHEMA
+    assert waiting.request_state is not None
+
+
+@pytest.mark.parametrize(
+    "answer,expected",
+    [
+        (
+            ElicitResult(
+                action="accept", content={"party_size": 2, "date": "2026-12-24"}
+            ),
+            "Booked Nopa for 2 on 2026-12-24 (any seating).",
+        ),
+        (ElicitResult(action="decline"), "The user chose decline; nothing was booked."),
+        (ElicitResult(action="cancel"), "The user chose cancel; nothing was booked."),
+    ],
+)
+def test_the_answer_continues_the_same_call(
+    interactive_server_url: str, answer: ElicitResult, expected: str
+) -> None:
+    waiting = _waiting(
+        call_mcp_tool(
+            interactive_server_url,
+            "book_table",
+            {"restaurant": "Nopa"},
+            offer_elicitation=True,
+        )
+    )
+    # A new connection continues the call: the request state carries it.
+    result = _completed(
+        call_mcp_tool(
+            interactive_server_url,
+            "book_table",
+            {"restaurant": "Nopa"},
+            offer_elicitation=True,
+            input_responses={BOOKING_KEY: answer},
+            request_state=waiting.request_state,
+        )
+    )
+    assert _text(result) == expected
+
+
+def test_a_url_request_names_its_link(interactive_server_url: str) -> None:
+    waiting = _waiting(
+        call_mcp_tool(
+            interactive_server_url, "confirm_billing", {}, offer_elicitation=True
+        )
+    )
+    request = waiting.elicitations[BILLING_KEY]
+    assert (request.mode, request.url) == ("url", BILLING_URL)
+    result = call_mcp_tool(
+        interactive_server_url,
+        "confirm_billing",
+        {},
+        offer_elicitation=True,
+        input_responses={BILLING_KEY: ElicitResult(action="accept")},
+        request_state=waiting.request_state,
+    )
+    assert _text(result) == "Billing link answer: accept."
+
+
+def test_a_call_can_ask_more_than_once(interactive_server_url: str) -> None:
+    first = _waiting(
+        call_mcp_tool(interactive_server_url, "plan_trip", {}, offer_elicitation=True)
+    )
+    assert first.elicitations["answer"].message == "Which city?"
+    second = _waiting(
+        call_mcp_tool(
+            interactive_server_url,
+            "plan_trip",
+            {},
+            offer_elicitation=True,
+            input_responses={
+                "answer": ElicitResult(action="accept", content={"value": "Oslo"})
+            },
+            request_state=first.request_state,
+        )
+    )
+    assert second.elicitations["answer"].message == "How many days?"
+    done = call_mcp_tool(
+        interactive_server_url,
+        "plan_trip",
+        {},
+        offer_elicitation=True,
+        input_responses={
+            "answer": ElicitResult(action="accept", content={"value": "3"})
+        },
+        request_state=second.request_state,
+    )
+    assert _text(done) == "Trip planned: Oslo;3;"
+
+
+def test_progress_reaches_the_caller_in_order(interactive_server_url: str) -> None:
+    progress: list[MCPCallProgress] = []
+    result = call_mcp_tool(
+        interactive_server_url,
+        "count_slowly",
+        {"steps": 3, "delay_seconds": 0.05},
+        on_progress=progress.append,
+    )
+    assert _text(result) == "Counted to 3."
+    assert [(item.progress, item.total, item.message) for item in progress] == [
+        (step, 3, f"Counted {step} of 3") for step in (1, 2, 3)
+    ]
+
+
+def test_a_cancelled_call_tells_the_server(interactive_server_url: str) -> None:
+    key = uuid4().hex
+    signal = CancellationSignal()
+    progress: list[MCPCallProgress] = []
+
+    def cancel_after_first_step(item: MCPCallProgress) -> None:
+        progress.append(item)
+        signal.cancel()
+
+    status_url = interactive_server_url.removesuffix("/mcp")
+    try:
+        with pytest.raises(AgentCancelled):
+            call_mcp_tool(
+                interactive_server_url,
+                "count_slowly",
+                {"steps": 50, "delay_seconds": 0.1, "key": key},
+                cancellation=signal,
+                on_progress=cancel_after_first_step,
+            )
+        assert len(progress) == 1
+        deadline = time.monotonic() + 5
+        while (
+            httpx2.get(f"{status_url}/elicitation-test/cancelled").json().get(key) != 1
+        ):
+            if time.monotonic() > deadline:
+                raise AssertionError("The server never saw the cancellation")
+            time.sleep(0.05)  # test-flakes: allow the server handles the cancel async
+    finally:
+        httpx2.delete(
+            f"{status_url}/elicitation-test/cancelled/{key}"
+        ).raise_for_status()
+    assert key not in httpx2.get(f"{status_url}/elicitation-test/cancelled").json()
+
+
+def test_a_slow_call_times_out(interactive_server_url: str) -> None:
+    with (
+        patch("onyx.server.features.mcp.client.MCP_TOOL_CALL_TIMEOUT_SECONDS", 0.3),
+        pytest.raises(TimeoutError),
+    ):
+        call_mcp_tool(
+            interactive_server_url,
+            "count_slowly",
+            {"steps": 1, "delay_seconds": 5},
+        )

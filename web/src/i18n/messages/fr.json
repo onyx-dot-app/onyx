@@ -12159,6 +12159,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} a échoué"
+        },
+        "progress": {
+          "ofTotal": "{progress} sur {total}",
+          "count": "Progression : {progress}"
         }
       },
       "customToolAuth": {
@@ -12974,6 +12978,53 @@
         },
         "stopButton": {
           "tooltip": "Arrêter la lecture"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server} demande des informations",
+          "link": "{server} vous demande d’ouvrir un lien"
+        },
+        "form": {
+          "noSecrets": "N’entrez pas de mots de passe, de clés d’API ni d’autres secrets dans ce formulaire."
+        },
+        "link": {
+          "destination": "Le lien ouvre cette page :",
+          "blocked": "Votre navigateur a bloqué le lien. Autorisez les fenêtres pop-up pour ce site, puis réessayez.",
+          "openFirst": "Ouvrez chaque lien avant d’envoyer.",
+          "opened": "Ouvert"
+        },
+        "actions": {
+          "cancel": "Annuler",
+          "decline": "Refuser",
+          "submit": "Envoyer",
+          "open": "Ouvrir {host}"
+        },
+        "field": {
+          "required": "Remplissez ce champ.",
+          "min": "Entrez {limit} ou plus.",
+          "max": "Entrez {limit} ou moins.",
+          "minLength": "Entrez au moins {limit} caractères.",
+          "maxLength": "Entrez au plus {limit} caractères.",
+          "choose": "Choisissez une option",
+          "date": "Saisissez une date valide au format AAAA-MM-JJ.",
+          "datePlaceholder": "AAAA-MM-JJ",
+          "dateTimePlaceholder": "AAAA-MM-JJTHH:MM:SSZ",
+          "number": "Entrez un nombre.",
+          "integer": "Entrez un nombre entier.",
+          "minItems": "Choisissez au moins {limit}.",
+          "maxItems": "Choisissez au plus {limit}."
+        },
+        "record": {
+          "sent": "Formulaire envoyé à {server}",
+          "opened": "Lien de {server} ouvert",
+          "declined": "Demande de {server} refusée",
+          "cancelled": "Demande de {server} annulée",
+          "answeredInChat": "Réponse à {server} dans le chat",
+          "notAnswered": "Aucune réponse à {server}",
+          "mixed": "Demandes de {server} traitées",
+          "action": "Action : {action}",
+          "value": "{field} : {value}"
         }
       }
     },
