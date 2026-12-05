@@ -425,6 +425,9 @@
         "jira": {
           "description": "Atlassian の課題管理"
         },
+        "jira_service_desk": {
+          "description": "サービスデスクのリクエストと返信"
+        },
         "productboard": {
           "description": "プロダクトマネジメント"
         },
@@ -3213,6 +3216,28 @@
             "comment_email_blacklist": {
               "label": "コメントのメール除外リスト",
               "description": "特定のボットを無視する場合に便利です。コメントをインデックスしないユーザーのメールアドレスを追加してください。"
+            }
+          }
+        },
+        "jira_service_desk": {
+          "description": "Jira Service Management コネクタを設定",
+          "subtext": "1つのサービスプロジェクトのリクエストを、顧客への返信と(任意で)内部メモとともにインデックスします。",
+          "fields": {
+            "jsm_base_url": {
+              "label": "サイト URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "サービスプロジェクトキー",
+              "description": "インデックスするサービスプロジェクトのキー(例: 'SUP'、'IT')。アカウントはそのプロジェクトのエージェントである必要があります。"
+            },
+            "include_internal_comments": {
+              "label": "内部メモを含める",
+              "description": "Jira Service Management でエージェントのみが閲覧できる内部コメントをインデックスします。オフにすると、顧客に表示される返信のみをインデックスします。"
+            },
+            "comment_email_blacklist": {
+              "label": "コメントのメール除外リスト",
+              "description": "これらのメールアドレスによるコメントはインデックスされません。自動化やボットの返信を除外するのに便利です。"
             }
           }
         },
@@ -14408,13 +14433,6 @@
       "availableFor": "{plan}で利用可能"
     },
     "playground": {
-      "caps": {
-        "connectorsTooltip": "プレイグラウンドのコネクタ上限に達しました。1 件削除するか、営業に相談してください。",
-        "title": "プレイグラウンドの制限",
-        "connectors": "コネクタ: {limit} 件中 {used} 件を設定済み。ご自身の Onyx にはこの制限はありません。[営業に相談]({salesUrl})",
-        "connectorsReached": "チームはプレイグラウンドのコネクタ上限 {limit} 件に達しました。1 件削除するか、[営業に相談]({salesUrl})して上限を引き上げてください。",
-        "sitemapPages": "プレイグラウンドでは、Web コネクタのサイトマップに記載できるページは最大 {limit} 件です。ご自身の Onyx にはこの制限はありません。"
-      },
       "restricted": {
         "enterprise": {
           "description": "これはEnterprise機能です。プレイグラウンドでは利用できません。ご自身のOnyxでは利用できます。[営業に相談]({salesUrl})"

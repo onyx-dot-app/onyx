@@ -425,6 +425,9 @@
         "jira": {
           "description": "Atlassian 이슈 트래커"
         },
+        "jira_service_desk": {
+          "description": "서비스 데스크 요청 및 답변"
+        },
         "productboard": {
           "description": "제품 관리"
         },
@@ -3213,6 +3216,28 @@
             "comment_email_blacklist": {
               "label": "댓글 이메일 차단 목록",
               "description": "특정 봇을 무시할 때 유용합니다. 댓글을 인덱싱하지 않을 사용자의 이메일을 추가하세요."
+            }
+          }
+        },
+        "jira_service_desk": {
+          "description": "Jira Service Management 커넥터 구성",
+          "subtext": "하나의 서비스 프로젝트 요청을 고객 답변 및 (선택적으로) 내부 메모와 함께 인덱싱합니다.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "사이트 URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "서비스 프로젝트 키",
+              "description": "인덱싱할 서비스 프로젝트의 키입니다(예: 'SUP' 또는 'IT'). 계정은 해당 프로젝트의 에이전트여야 합니다."
+            },
+            "include_internal_comments": {
+              "label": "내부 메모 포함",
+              "description": "Jira Service Management에서 에이전트만 볼 수 있는 내부 댓글을 인덱싱합니다. 끄면 고객에게 보이는 답변만 인덱싱합니다."
+            },
+            "comment_email_blacklist": {
+              "label": "댓글 이메일 차단 목록",
+              "description": "이 이메일 주소의 댓글은 인덱싱되지 않습니다. 자동화 및 봇 답변을 건너뛸 때 유용합니다."
             }
           }
         },
@@ -14408,13 +14433,6 @@
       "availableFor": "{plan}에서 사용 가능"
     },
     "playground": {
-      "caps": {
-        "connectorsTooltip": "플레이그라운드 커넥터 한도에 도달했습니다. 하나를 제거하거나 영업팀에 문의하세요.",
-        "title": "플레이그라운드 제한",
-        "connectors": "커넥터: {limit}개 중 {used}개 설정됨. 자체 Onyx에는 이 제한이 없습니다. [영업팀에 문의]({salesUrl})",
-        "connectorsReached": "팀이 플레이그라운드 커넥터 한도 {limit}개에 도달했습니다. 하나를 제거하거나 [영업팀에 문의]({salesUrl})하여 한도를 늘리세요.",
-        "sitemapPages": "플레이그라운드에서는 웹 커넥터의 사이트맵에 최대 {limit}개 페이지까지 나열할 수 있습니다. 자체 Onyx에는 이 제한이 없습니다."
-      },
       "restricted": {
         "enterprise": {
           "description": "이 기능은 Enterprise 기능입니다. 플레이그라운드에서는 사용할 수 없습니다. 자체 Onyx에서는 사용할 수 있습니다. [영업팀에 문의]({salesUrl})"

@@ -425,6 +425,9 @@
         "jira": {
           "description": "Atlassian-Issue-Tracker"
         },
+        "jira_service_desk": {
+          "description": "Service-Desk-Anfragen und Antworten"
+        },
         "productboard": {
           "description": "Produktmanagement"
         },
@@ -3213,6 +3216,28 @@
             "comment_email_blacklist": {
               "label": "Kommentar-E-Mail-Sperrliste",
               "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
+            }
+          }
+        },
+        "jira_service_desk": {
+          "description": "Jira-Service-Management-Konnektor konfigurieren",
+          "subtext": "Indexiert die Anfragen eines Serviceprojekts mit den Antworten an Kunden und optional den internen Notizen.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Site-URL",
+              "placeholder": "https://ihre-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "Schlüssel des Serviceprojekts",
+              "description": "Der Schlüssel des zu indexierenden Serviceprojekts (z. B. 'SUP' oder 'IT'). Das Konto muss in diesem Projekt Agent sein."
+            },
+            "include_internal_comments": {
+              "label": "Interne Notizen einbeziehen",
+              "description": "Interne Kommentare indexieren, die in Jira Service Management nur Agenten sehen. Deaktivieren, um nur für Kunden sichtbare Antworten zu indexieren."
+            },
+            "comment_email_blacklist": {
+              "label": "Kommentar-E-Mail-Sperrliste",
+              "description": "Kommentare dieser E-Mail-Adressen werden nicht indexiert. Nützlich, um Automatisierungs- und Bot-Antworten auszulassen."
             }
           }
         },
@@ -14408,13 +14433,6 @@
       "availableFor": "Verfügbar im {plan}"
     },
     "playground": {
-      "caps": {
-        "connectorsTooltip": "Das Playground-Limit für Connectors ist erreicht. Entfernen Sie einen oder sprechen Sie mit dem Vertrieb.",
-        "title": "Playground-Limits",
-        "connectors": "Connectors: {used} von {limit} eingerichtet. Ihr eigenes Onyx hat dieses Limit nicht. [Mit dem Vertrieb sprechen]({salesUrl})",
-        "connectorsReached": "Ihr Team hat das Playground-Limit von {limit} Connectors erreicht. Entfernen Sie einen, oder [sprechen Sie mit dem Vertrieb]({salesUrl}), um es zu erhöhen.",
-        "sitemapPages": "Im Playground darf die Sitemap eines Web-Connectors bis zu {limit} Seiten auflisten. Ihr eigenes Onyx hat dieses Limit nicht."
-      },
       "restricted": {
         "enterprise": {
           "description": "Dies ist eine Enterprise-Funktion. Sie ist im Playground nicht verfügbar. Ihr eigenes Onyx hat sie. [Mit dem Vertrieb sprechen]({salesUrl})"

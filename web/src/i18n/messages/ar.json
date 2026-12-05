@@ -425,6 +425,9 @@
         "jira": {
           "description": "متتبع مشكلات Atlassian"
         },
+        "jira_service_desk": {
+          "description": "طلبات مكتب الخدمة والردود عليها"
+        },
         "productboard": {
           "description": "إدارة المنتجات"
         },
@@ -3213,6 +3216,28 @@
             "comment_email_blacklist": {
               "label": "قائمة حظر البريد الإلكتروني للتعليقات",
               "description": "مفيد عادةً لتجاهل بعض الروبوتات. أضف البريد الإلكتروني للمستخدمين الذين يجب ألا تُفهرس تعليقاتهم."
+            }
+          }
+        },
+        "jira_service_desk": {
+          "description": "تكوين موصل Jira Service Management",
+          "subtext": "يفهرس طلبات مشروع خدمة واحد، مع الردود على العملاء، والملاحظات الداخلية اختياريًا.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "عنوان URL للموقع",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "مفتاح مشروع الخدمة",
+              "description": "مفتاح مشروع الخدمة المراد فهرسته (مثل 'SUP' أو 'IT'). يجب أن يكون الحساب وكيلًا في هذا المشروع."
+            },
+            "include_internal_comments": {
+              "label": "تضمين الملاحظات الداخلية",
+              "description": "فهرسة التعليقات الداخلية التي لا يراها في Jira Service Management سوى الوكلاء. أوقف هذا الخيار لفهرسة الردود التي يراها العملاء فقط."
+            },
+            "comment_email_blacklist": {
+              "label": "قائمة حظر البريد الإلكتروني للتعليقات",
+              "description": "لا تتم فهرسة التعليقات الصادرة من عناوين البريد هذه. مفيد لتخطي ردود الأتمتة والروبوتات."
             }
           }
         },
@@ -14408,13 +14433,6 @@
       "availableFor": "متاح في {plan}"
     },
     "playground": {
-      "caps": {
-        "connectorsTooltip": "تم الوصول إلى حد موصلات الـ playground. احذف واحدًا أو تحدث إلى المبيعات.",
-        "title": "حدود الـ playground",
-        "connectors": "الموصلات: {used} من {limit} تم إعدادها. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد. [تحدث إلى المبيعات]({salesUrl})",
-        "connectorsReached": "وصل فريقك إلى حد الـ playground البالغ {limit} موصلات. احذف واحدًا، أو [تحدث إلى المبيعات]({salesUrl}) لرفعه.",
-        "sitemapPages": "في الـ playground، يمكن أن تسرد خريطة الموقع لموصل الويب ما يصل إلى {limit} صفحة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد."
-      },
       "restricted": {
         "enterprise": {
           "description": "هذه ميزة Enterprise وهي غير متاحة في الـ Playground. نسخة Onyx الخاصة بك تتضمنها. [تحدث إلى المبيعات]({salesUrl})"

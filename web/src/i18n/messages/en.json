@@ -425,6 +425,9 @@
         "jira": {
           "description": "Atlassian issue tracker"
         },
+        "jira_service_desk": {
+          "description": "Service desk requests and replies"
+        },
         "productboard": {
           "description": "Product management"
         },
@@ -3213,6 +3216,28 @@
             "comment_email_blacklist": {
               "label": "Comment Email Blacklist",
               "description": "This is generally useful to ignore certain bots. Add user emails which comments should NOT be indexed."
+            }
+          }
+        },
+        "jira_service_desk": {
+          "description": "Configure Jira Service Management connector",
+          "subtext": "Indexes the requests of one service project, with their customer replies and, optionally, internal notes.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Site URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "Service Project Key",
+              "description": "The key of the service project to index (e.g., 'SUP' or 'IT'). The account must be an agent on that project."
+            },
+            "include_internal_comments": {
+              "label": "Include internal notes",
+              "description": "Index internal comments, which only agents can see in Jira Service Management. Turn off to index only replies that customers can see."
+            },
+            "comment_email_blacklist": {
+              "label": "Comment Email Blacklist",
+              "description": "Comments by these emails are not indexed. Useful to skip automation and bot replies."
             }
           }
         },
@@ -14408,13 +14433,6 @@
       "availableFor": "Available for {plan}"
     },
     "playground": {
-      "caps": {
-        "connectorsTooltip": "The playground's connector limit is reached. Remove one, or talk to sales.",
-        "title": "Playground Limits",
-        "connectors": "Connectors: {used} of {limit} connectors set up. Your own Onyx has no such limit. [Talk to sales]({salesUrl})",
-        "connectorsReached": "Your team has reached the playground's limit of {limit} connectors. Remove one, or [talk to sales]({salesUrl}) to raise it.",
-        "sitemapPages": "On the playground, a web connector's sitemap may list up to {limit} pages. Your own Onyx has no such limit."
-      },
       "restricted": {
         "enterprise": {
           "description": "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"

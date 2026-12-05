@@ -425,6 +425,9 @@
         "jira": {
           "description": "Gestor de issues de Atlassian"
         },
+        "jira_service_desk": {
+          "description": "Solicitudes y respuestas del service desk"
+        },
         "productboard": {
           "description": "Gestión de producto"
         },
@@ -3213,6 +3216,28 @@
             "comment_email_blacklist": {
               "label": "Lista negra de correos de comentarios",
               "description": "Suele ser útil para ignorar ciertos bots. Añade los correos de los usuarios cuyos comentarios NO deben indexarse."
+            }
+          }
+        },
+        "jira_service_desk": {
+          "description": "Configurar el conector de Jira Service Management",
+          "subtext": "Indexa las solicitudes de un proyecto de servicio, con las respuestas a los clientes y, opcionalmente, las notas internas.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "URL del sitio",
+              "placeholder": "https://tu-dominio.atlassian.net"
+            },
+            "project_key": {
+              "label": "Clave del proyecto de servicio",
+              "description": "La clave del proyecto de servicio que se indexará (p. ej., 'SUP' o 'IT'). La cuenta debe ser agente de ese proyecto."
+            },
+            "include_internal_comments": {
+              "label": "Incluir notas internas",
+              "description": "Indexa los comentarios internos, que en Jira Service Management solo ven los agentes. Desactívalo para indexar solo las respuestas visibles para los clientes."
+            },
+            "comment_email_blacklist": {
+              "label": "Lista de exclusión de correos de comentarios",
+              "description": "Los comentarios de estos correos no se indexan. Útil para omitir respuestas de automatizaciones y bots."
             }
           }
         },
@@ -14408,13 +14433,6 @@
       "availableFor": "Disponible en el {plan}"
     },
     "playground": {
-      "caps": {
-        "connectorsTooltip": "Se alcanzó el límite de conectores del playground. Elimine uno o hable con ventas.",
-        "title": "Límites del playground",
-        "connectors": "Conectores: {used} de {limit} configurados. Su propio Onyx no tiene este límite. [Hablar con ventas]({salesUrl})",
-        "connectorsReached": "Su equipo ha alcanzado el límite del playground de {limit} conectores. Elimine uno o [hable con ventas]({salesUrl}) para ampliarlo.",
-        "sitemapPages": "En el playground, el sitemap de un conector web puede incluir hasta {limit} páginas. Su propio Onyx no tiene este límite."
-      },
       "restricted": {
         "enterprise": {
           "description": "Esta es una función Enterprise. No está disponible en el playground. Su propio Onyx la tiene. [Hablar con ventas]({salesUrl})"
