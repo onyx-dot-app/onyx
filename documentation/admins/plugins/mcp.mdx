@@ -150,8 +150,9 @@ It applies only to a server with an organization account or no sign-in.
 If the server says that its tool list stays the same for everyone for longer than one hour,
 Onyx waits that long before the next refresh, but not more than one day.
 This refresh updates the descriptions and arguments of the tools, and adds new tools.
-A server where each user signs in does not get this refresh: one user's account can show tools, descriptions,
-and choices that are about that user's account. Click **Refresh** to update the tools of such a server.
+This refresh uses no user's values. A server where each user signs in does not get it,
+and neither does a server whose headers need a user's email or saved values: one user's account can show tools,
+descriptions, and choices that are about that user's account. Click **Refresh** to update the tools of such a server.
 The automatic refresh removes no tools and changes no policy:
 a tool that the server marks read-only later keeps its old default. If this refresh fails,
 a chat can start another one after the hour ends. To try again now, click **Refresh**.

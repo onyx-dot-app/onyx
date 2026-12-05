@@ -316,7 +316,7 @@ def test_a_public_cache_hint_delays_the_background_refresh(
     ) == ["hello", "weather"]
 
     with _refresh_inline():
-        service.refresh_mcp_actions_in_background(detail.id, admin.id)
+        service.refresh_mcp_actions_in_background(detail.id)
 
     key = f"{service._MCP_ACTIONS_REFRESH_KEY_PREFIX}{detail.id}"
     request.addfinalizer(lambda: get_cache_backend().delete(key))
@@ -347,6 +347,6 @@ def test_a_refresh_does_not_restore_a_hold_that_an_update_ended(
 
     # An update deletes the key while the refresh still loads the tools.
     with _refresh_inline(before=lambda: get_cache_backend().delete(key)):
-        service.refresh_mcp_actions_in_background(detail.id, admin.id)
+        service.refresh_mcp_actions_in_background(detail.id)
 
     assert get_cache_backend().get(key) is None

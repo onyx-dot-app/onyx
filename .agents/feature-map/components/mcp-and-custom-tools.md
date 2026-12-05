@@ -762,7 +762,9 @@ default agent, is Blocked.
    MCP integration that gave the turn tools, or that has no actions yet. A cache key
    (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
    allows one refresh for each integration in that time, in a thread, with
-   the chatting user's credential. The server rejects a call of a tool that
+   no acting user: no member's saved values or `{user_email}` reach the
+   server, and a server whose headers need them fails to resolve and is not
+   refreshed. The server rejects a call of a tool that
    the caller's credential does not list. Discovery
    (`server/features/mcp/client.py:_list_all_tools`) reads every page of the
    tool list, at most `MAX_TOOL_LIST_PAGES`. Only an absent `nextCursor` ends
