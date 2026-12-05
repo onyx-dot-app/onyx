@@ -715,7 +715,8 @@ def _public_ttl_seconds(result: ListToolsResult) -> int | None:
 def _discovery_failure(error: Exception) -> MCPFailure:
     if has_auth_rejection_response(error):
         return MCPFailure.DISCOVERY_AUTH
-    if error_category(error) == "timeout":
+    # The tool list deadline raises MCPToolListIncomplete from a TimeoutError.
+    if "timeout" in (error_category(error), error_category(error.__cause__ or error)):
         return MCPFailure.DISCOVERY_TIMEOUT
     return MCPFailure.DISCOVERY_ERROR
 
