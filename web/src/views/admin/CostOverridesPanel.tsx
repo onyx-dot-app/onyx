@@ -28,6 +28,7 @@ import {
 import { Disabled, Hoverable } from "@opal/core";
 import { SvgPlus, SvgSettings, SvgTrash, SvgWallet, SvgX } from "@opal/icons";
 import { escapeMarkdown, markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { CurrencyPrecision } from "@opal/types";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import { getModelIcon, getProvider } from "@/lib/languageModels/utils";
@@ -506,7 +507,11 @@ export default function CostOverridesPanel() {
         rightChildren={
           <Disabled
             disabled={!hasModels}
-            tooltip={t("panel.addButton.disabledTooltip")}
+            tooltip={markdown(
+              t("panel.addButton.disabledTooltip", {
+                url: ADMIN_ROUTES.AI_PROVIDERS.path,
+              })
+            )}
             tooltipAlign="follow"
           >
             <Button

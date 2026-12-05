@@ -22,6 +22,7 @@ import { Divider, InputSwitch, Card } from "@opal/components";
 import { Disabled } from "@opal/core";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { markdown } from "@opal/utils";
 import {
   refreshLlmProviderCaches,
   setDefaultLlmModelAndRefresh,
@@ -63,6 +64,7 @@ const route = ADMIN_ROUTES.LLM_MODELS;
 
 export default function LanguageModelsPage() {
   const t = useTranslations("admin.languageModels");
+  const tModelSelector = useTranslations("chat.modelSelector");
   const adminRouteTitle = useAdminRouteTitle();
   const { mutate } = useSWRConfig();
   const settings = useSettings();
@@ -137,15 +139,19 @@ export default function LanguageModelsPage() {
   // Resolve the current default to a model_configuration_id for the select
   const defaultModelConfigId = useMemo(() => {
     if (!defaultText || !existingLlmProviders) return null;
-    const provider = existingLlmProviders.find(
-      (p) => p.id === defaultText.provider_id
-    );
-    return (
-      provider?.model_configurations.find(
-        (m) => m.name === defaultText.model_name
-      )?.id ?? null
-    );
-  }, [defaultText, existingLlmProviders]);
+    // The router can be the chat default (Auto Model) while hidden from the
+    // paged listing, so each list is searched for the model on its own: a
+    // provider in both lists may page out the router in the first.
+    for (const providers of [existingLlmProviders, routerProviders ?? []]) {
+      const id = providers
+        .find((p) => p.id === defaultText.provider_id)
+        ?.model_configurations.find(
+          (m) => m.name === defaultText.model_name
+        )?.id;
+      if (id !== undefined) return id;
+    }
+    return null;
+  }, [defaultText, existingLlmProviders, routerProviders]);
 
   const chatProviders = (existingLlmProviders ?? []).filter(
     (provider) => providerPurpose(provider) === "chat"
@@ -268,7 +274,13 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasProviders}
-              tooltip={t("sections.chat.empty")}
+              tooltip={markdown(
+                t("sections.chat.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>
@@ -292,7 +304,41 @@ export default function LanguageModelsPage() {
                         )
                       }
                       modelPaging={modelPaging}
+                      disabled={!hasProviders}
+                      // Only once the router list confirms the target: a
+                      // pick needs the router's provider to save.
+                      autoOption={
+                        routingEnabled &&
+                        routingTargetId !== null &&
+                        routerProviders !== undefined &&
+                        !routingTargetMissing
+                          ? {
+                              modelConfigurationId: routingTargetId,
+                              label: tModelSelector("autoItem.label"),
+                              description: tModelSelector(
+                                "autoItem.description"
+                              ),
+                            }
+                          : undefined
+                      }
                       onChange={(modelConfigurationId) => {
+                        // Auto Model: the router becomes the chat default.
+                        const router =
+                          modelConfigurationId === routingTargetId
+                            ? routerProviders?.find((p) =>
+                                p.model_configurations.some(
+                                  (mc) => mc.id === modelConfigurationId
+                                )
+                              )
+                            : undefined;
+                        const routerModel = router?.model_configurations.find(
+                          (mc) => mc.id === modelConfigurationId
+                        );
+                        if (router && routerModel) {
+                          return handleDefaultModelChange(
+                            `${router.id}:${routerModel.name}`
+                          );
+                        }
                         const opt = findLlmOptionById(
                           existingLlmProviders,
                           modelConfigurationId
@@ -315,8 +361,8 @@ export default function LanguageModelsPage() {
                       }}
                     />
                   </InputHorizontal>
-                  <ChatNamingModelSetting />
-                  <SearchSelectionModelSetting />
+                  <ChatNamingModelSetting disabled={!hasProviders} />
+                  <SearchSelectionModelSetting disabled={!hasProviders} />
                   {/* Router Model: picking a router turns Auto Mode on; the
                       null row turns it off. */}
                   <InputHorizontal
@@ -335,7 +381,11 @@ export default function LanguageModelsPage() {
                     // the row is locked without a reason to give.
                     disabledTooltip={
                       noRouterModels
-                        ? t("modelRouting.autoMode.noRoutersTooltip")
+                        ? markdown(
+                            t("modelRouting.autoMode.noRoutersTooltip", {
+                              url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                            })
+                          )
                         : undefined
                     }
                     fillInput
@@ -461,7 +511,13 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasImageModels}
-              tooltip={t("sections.imageGeneration.empty")}
+              tooltip={markdown(
+                t("sections.imageGeneration.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>
@@ -483,7 +539,13 @@ export default function LanguageModelsPage() {
             />
             <Disabled
               disabled={!hasVoiceModels}
-              tooltip={t("sections.voice.empty")}
+              tooltip={markdown(
+                t("sections.voice.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>

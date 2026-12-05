@@ -44,9 +44,11 @@ const CLEAR_TASK_MODEL = {
 
 interface TaskModelSettingProps {
   task: TaskModel;
+  /** Disables the select, e.g. while the page has no chat models. */
+  disabled?: boolean;
 }
 
-function TaskModelSetting({ task }: TaskModelSettingProps) {
+function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
   const t = useTranslations("admin.chatPreferences");
   const settings = useSettings();
   const {
@@ -113,7 +115,7 @@ function TaskModelSetting({ task }: TaskModelSettingProps) {
             : []
         }
         value={modelConfigId}
-        disabled={!!error}
+        disabled={disabled || !!error}
         isError={error ? true : undefined}
         grouped={!settings.hide_provider_grouping}
         modelPaging={modelPaging}
@@ -154,14 +156,18 @@ function TaskModelSetting({ task }: TaskModelSettingProps) {
 }
 
 /** Model that names chat sessions. */
-export function ChatNamingModelSetting() {
-  return <TaskModelSetting task="chatNaming" />;
+export function ChatNamingModelSetting({
+  disabled,
+}: Pick<TaskModelSettingProps, "disabled">) {
+  return <TaskModelSetting task="chatNaming" disabled={disabled} />;
 }
 
 /**
  * Model that picks which retrieved documents an answer uses. Unset, search
  * uses the chat's own model.
  */
-export function SearchSelectionModelSetting() {
-  return <TaskModelSetting task="searchSelection" />;
+export function SearchSelectionModelSetting({
+  disabled,
+}: Pick<TaskModelSettingProps, "disabled">) {
+  return <TaskModelSetting task="searchSelection" disabled={disabled} />;
 }
