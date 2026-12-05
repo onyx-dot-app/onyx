@@ -53,6 +53,7 @@ from onyx.db.connector_credential_pair import (
     get_readable_connector_credential_pair_for_user,
     lock_connector_credential_pair_row,
     remove_credential_from_connector,
+    reserve_connector_slot__no_commit,
     stamp_indexing_hold_release,
     update_connector_credential_pair_from_id,
     verify_user_can_manage_all_cc_pairs,
@@ -112,7 +113,7 @@ from onyx.db.permission_sync_attempt import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.sync_record import fetch_latest_sync_record
-from onyx.db.usage import UsageLimitExceededError
+from onyx.db.usage import UsageLimitExceededError, counts_as_connector
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.redis.redis_connector import RedisConnector
@@ -870,6 +871,19 @@ def update_cc_pair_status(
             OnyxErrorCode.INVALID_INPUT,
             "Connector status can only be set to ACTIVE or PAUSED.",
         )
+
+    # A deleting pair no longer counts toward the playground's connector cap,
+    # so resuming it takes a slot again. The lock is held until the commit.
+    connector_cap = playground_cap(UsageType.CONNECTORS, tenant_id)
+    if (
+        connector_cap is not None
+        and cc_pair.status == ConnectorCredentialPairStatus.DELETING
+        and counts_as_connector(cc_pair.connector.source, cc_pair.processing_mode)
+    ):
+        try:
+            reserve_connector_slot__no_commit(db_session, connector_cap)
+        except UsageLimitExceededError as e:
+            refuse_usage(UsageType.CONNECTORS, e, tenant_id)
 
     # Before the pair's row lock: this waits for the sync's writes in flight,
     # and those can wait on rows whose writers need the pair's row. A lock,

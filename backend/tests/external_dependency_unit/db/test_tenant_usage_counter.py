@@ -6,6 +6,7 @@ import base64
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -52,9 +53,18 @@ from onyx.db.usage import (
     get_usage,
     increment_usage,
 )
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.utils import save_chat_output_file, save_files
-from onyx.server.documents.models import ConnectorBase, CredentialBase
+from onyx.server import usage_limits
+from onyx.server.documents import cc_pair as cc_pair_api
+from onyx.server.documents.cc_pair import update_cc_pair_status
+from onyx.server.documents.models import (
+    CCStatusUpdateRequest,
+    ConnectorBase,
+    CredentialBase,
+)
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
@@ -558,3 +568,37 @@ def test_the_cap_holds_when_two_admins_create_at_once(
 
     assert sorted(outcomes) == ["created", "refused"]
     assert count_connectors(db_session) == cap
+
+
+def test_resuming_a_deleting_connector_takes_a_slot(
+    db_session: Session, admin: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pair being deleted frees its slot, so the route that resumes it
+    takes the slot again: refused at the cap, allowed with room."""
+    _add_connector(db_session, admin, "cap resumed")
+    pair = db_session.scalars(
+        select(ConnectorCredentialPair).where(
+            ConnectorCredentialPair.name == "cap resumed"
+        )
+    ).one()
+    pair.status = ConnectorCredentialPairStatus.DELETING
+    db_session.commit()
+    at_cap = count_connectors(db_session)
+    monkeypatch.setattr(usage_limits, "IS_PLAYGROUND", True)
+    monkeypatch.setattr(cc_pair_api, "client_app", MagicMock())
+    resume = CCStatusUpdateRequest(status=ConnectorCredentialPairStatus.ACTIVE)
+
+    monkeypatch.setattr(cc_pair_api, "playground_cap", lambda _type, _tenant: at_cap)
+    with pytest.raises(OnyxError) as refused:
+        update_cc_pair_status(pair.id, resume, user=admin, db_session=db_session)
+    assert refused.value.error_code == OnyxErrorCode.RATE_LIMITED
+    db_session.rollback()
+    db_session.refresh(pair)
+    assert pair.status == ConnectorCredentialPairStatus.DELETING
+
+    monkeypatch.setattr(
+        cc_pair_api, "playground_cap", lambda _type, _tenant: at_cap + 1
+    )
+    update_cc_pair_status(pair.id, resume, user=admin, db_session=db_session)
+    db_session.refresh(pair)
+    assert pair.status == ConnectorCredentialPairStatus.ACTIVE

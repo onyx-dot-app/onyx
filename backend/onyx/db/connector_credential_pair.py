@@ -1183,6 +1183,26 @@ def fetch_cc_pair_creator_id(db_session: Session, cc_pair_id: int) -> UUID | Non
     )
 
 
+def reserve_connector_slot__no_commit(db_session: Session, connector_cap: int) -> None:
+    """Take the tenant's connector-cap lock until the transaction ends, then
+    raise ``UsageLimitExceededError`` when one more connector would pass
+    ``connector_cap``. Adding a pair and resuming a deleting one both take a
+    slot, one at a time per tenant, so the count read here already holds a
+    competing change that committed first."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtext(f"connector_cap:{get_current_tenant_id()}")
+            )
+        )
+    )
+    used = count_connectors(db_session)
+    if used + 1 > connector_cap:
+        raise UsageLimitExceededError(
+            UsageType.CONNECTORS, current=used + 1, limit=float(connector_cap)
+        )
+
+
 def add_credential_to_connector(
     db_session: Session,
     user: User,
@@ -1248,21 +1268,8 @@ def add_credential_to_connector(
     if connector_cap is not None and counts_as_connector(
         connector.source, processing_mode
     ):
-        # One pair insert at a time per tenant, so the count read here already
-        # holds a competing insert that committed first. The lock ends with
-        # the transaction, at the commit below.
-        db_session.execute(
-            select(
-                func.pg_advisory_xact_lock(
-                    func.hashtext(f"connector_cap:{get_current_tenant_id()}")
-                )
-            )
-        )
-        used = count_connectors(db_session)
-        if used + 1 > connector_cap:
-            raise UsageLimitExceededError(
-                UsageType.CONNECTORS, current=used + 1, limit=float(connector_cap)
-            )
+        # The lock ends with the transaction, at the commit below.
+        reserve_connector_slot__no_commit(db_session, connector_cap)
 
     # The ingestion API never gets an index attempt, so nothing would ever
     # move its pair out of SCHEDULED. It starts ACTIVE, like DefaultCCPair.

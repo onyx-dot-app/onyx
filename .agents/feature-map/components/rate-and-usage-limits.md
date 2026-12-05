@@ -238,9 +238,12 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `backend/onyx/server/documents/cc_pair.py:associate_credential_to_connector`), before any
   row is written, so a sixth is refused with nothing to clean up; and again
   inside `backend/onyx/db/connector_credential_pair.py:add_credential_to_connector`,
-  which takes the cap, serialises on `pg_advisory_xact_lock` for the tenant,
-  counts, and raises `UsageLimitExceededError` for the pair that would be one
-  too many. The routes turn that into the same 429 through
+  which takes the cap and calls `reserve_connector_slot__no_commit`: it
+  serialises on `pg_advisory_xact_lock` for the tenant, counts, and raises
+  `UsageLimitExceededError` for the pair that would be one too many. Resuming a
+  pair that is being deleted takes a slot the same way
+  (`backend/onyx/server/documents/cc_pair.py:update_cc_pair_status`), since a
+  deleting pair no longer counts. The routes turn that into the same 429 through
   `usage_limits.refuse_usage` and discard the rows they made. Which pairs
   count is one rule, `counts_as_connector`, used by the count and the routes;
   on the playground an admin cannot create a kind it leaves out (the
