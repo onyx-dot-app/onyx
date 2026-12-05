@@ -2016,11 +2016,13 @@ def refresh_actions__no_commit(
 def refresh_mcp_actions_in_background(integration_id: int) -> None:
     """Load the server's tools again in a thread, at most once each
     MCP_ACTIONS_REFRESH_INTERVAL_S, so a tool change on the server reaches
-    chat without an admin refresh. The refresh updates actions and removes
-    none, because a removal deletes the action's policies. Every member reads
-    the catalog, so the refresh acts as no user: no member's saved values or
-    email reach the server, and a server that needs them is not refreshed.
-    Only an admin refresh changes the catalog of such a server."""
+    chat without an admin refresh. Onyx opens a session for each request, so
+    a server cannot send ``list_changed``; this timer is the bound instead.
+    The refresh updates actions and removes none, because a removal deletes
+    the action's policies. Every member reads the catalog, so the refresh
+    acts as no user: no member's saved values or email reach the server, and
+    a server that needs them is not refreshed. Only an admin refresh changes
+    the catalog of such a server."""
     try:
         if not get_cache_backend().set_if_absent(
             f"{_MCP_ACTIONS_REFRESH_KEY_PREFIX}{integration_id}",

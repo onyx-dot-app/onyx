@@ -132,8 +132,9 @@ also when the provider gives no refresh token.
 
 The **Actions** tab lists the tools of the server, in **Read-Only Actions** and **Write Actions**.
 A tool that does not tell whether it changes data is in **Other Actions**. Click **Refresh** after the server adds,
-removes, or changes tools. Save or discard pending changes first. For a server where each user signs in,
-Onyx lists the tools with your own connection.
+removes, or changes tools. Save or discard pending changes first. Onyx reads all pages of the server's tool list.
+If one page fails, the refresh fails and the saved tools do not change. For a server where each user signs in,
+Onyx lists the tools with your own connection, and **Refresh** removes the tools that your account does not see.
 Connect your account in [Customize → Integrations](/overview/core_features/plugins) first.
 
 Onyx also loads the tools again by itself, at most one time each hour, when a user chats with the server's tools.
