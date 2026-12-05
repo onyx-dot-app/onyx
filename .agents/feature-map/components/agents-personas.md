@@ -62,7 +62,13 @@ adds group shares, group ownership and per-agent usage stats.
   a sample input and stores nothing. A user who can edit the agent reads its
   hooks with `GET /persona/{id}/tool-hooks`, and the section is read only for
   a user who is not an admin. `_integration_tools` sets `Tool.argument_hooks`,
-  the ordered hooks of the tool, each with a `source` (plugin or agent).
+  the ordered hooks of the tool, each with a `source` (plugin or agent). The
+  plugin hooks come from `backend/onyx/integrations/plugin_hooks.py`
+  ([[plugins#plugin-hooks]]): the hooks of the published plugins that the
+  user has on, for each integration of the turn that reaches the server URL
+  of the hook. The section shows them read only above the agent's hooks
+  (`GET /persona/{id}/plugin-tool-hooks`, which gives a user without
+  `MANAGE_PLUGINS` only the hooks of the plugins that the user can see).
   `Tool.prepare_arguments` runs the chain before the approval decision: the
   plugin hooks in their order, then the overrides, then the agent's hook.
   Each step gets the arguments of the step before it. A deny ends the chain.
@@ -78,6 +84,10 @@ adds group shares, group ownership and per-agent usage stats.
   (`backend/onyx/tools/tool_implementations/code_mode/cells.py`). The headers
   in `reads_headers` are saved with the override headers. The sandbox proxy
   gate denies a hooked action. A removed integration link deletes its hooks.
+  `backend/onyx/integrations/plugin_hook_conflicts.py` refuses a save that
+  makes two steps set one argument: the save of an agent hook (CONFLICT), a
+  changed override in the agent save (`_write_persona_integrations`), and the
+  approval or a manager's publish of a plugin version whose hooks conflict.
 - **In chat**, picking an agent applies its instructions, scopes search to its
   knowledge, and offers only its tools. An edit applies to the next turn of
   every session that uses the agent. Old messages do not change.

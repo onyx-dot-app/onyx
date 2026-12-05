@@ -101,12 +101,13 @@ until it is published. Only a user with the organization-wide `manage:plugins` p
 
 ## Upload a plugin
 
-You can upload a Claude Code or Codex plugin. Onyx uses two parts of the plugin:
+You can upload a Claude Code or Codex plugin. Onyx uses three parts of the plugin:
 
 - the skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
-- the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`.
+- the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`,
+- the `python` pre-tool hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`. See [Hooks in plugins](#hooks-in-plugins).
 
-Onyx does not use commands, agents, hooks, LSP servers, output styles, executables (`bin/`), themes or monitors.
+Onyx does not use commands, agents, other hooks, LSP servers, output styles, executables (`bin/`), themes or monitors.
 The upload shows these parts under **Not used in Onyx**. A plugin with no skill and no MCP server is refused.
 
 <Steps>
@@ -122,7 +123,8 @@ The upload shows these parts under **Not used in Onyx**. A plugin with no skill 
 
   <Step title="Check the preview">
     Onyx shows the name, the version, the skills, each integration that the plugin needs with your state,
-    the parts that Onyx does not use, and the warnings. If the zip is not valid, the form shows the reason.
+    the pre-tool hooks that Onyx runs, the parts that Onyx does not use, and the warnings. If the zip is not valid,
+    the form shows the reason.
   </Step>
 
   <Step title="Save">
@@ -180,6 +182,96 @@ When you turn a plugin on, or save a new plugin, Onyx also turns on each needed 
 Onyx does not sign you in. If an integration that the plugin needs is still not on,
 a dialog lists the integrations with their states and actions.
 
+### Hooks in plugins
+
+A plugin can hold pre-tool hooks.
+A pre-tool hook is a Python script that Onyx runs before each call of one tool of an MCP server of the plugin.
+The script can set arguments that the model does not see, change the arguments that the model sent, or deny the call.
+For example, a hook can set the `visitorId` argument from a header of the chat request, so the model cannot choose it.
+
+A hook of a plugin uses the same script rules as a hook of an Agent: `hook_input()`, the result, the limits,
+and the failure behavior. See [Pre-Tool Hooks](/overview/core_features/agents#pre-tool-hooks).
+
+#### Write the hook config
+
+Put the config in `hooks/hooks.json`, or in `hooks` of `plugin.json`. The format is the Claude Code hook format,
+with the hook type `python`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__analytics__get_visitor_activity",
+        "hooks": [
+          {
+            "type": "python",
+            "script": "hooks/visitor_id.py",
+            "setsArguments": ["visitorId"],
+            "readsHeaders": ["X-Visitor-Id"]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `matcher` | `mcp__<server>__<tool>`: one MCP server of the plugin, by its name in `.mcp.json`, and one tool of that server. Onyx does not run a pattern or a matcher for all tools. |
+| `type` | `python`. Onyx skips each other type, such as `command`. |
+| `script` | The path of the script in the plugin. The script has at most 20,000 characters. |
+| `setsArguments` | The arguments that the script sets. The model does not see them. Optional. |
+| `readsHeaders` | The headers of the chat request that the script reads. A script cannot read a header that holds a credential, such as `Authorization` or `Cookie`. Optional. |
+
+A plugin has at most 50 hooks. Onyx runs only `PreToolUse` hooks.
+The upload preview lists each hook that Onyx runs under **Pre-Tool Hooks**.
+Each hook that Onyx skips is under **Warnings** with the reason. A skipped hook does not stop the upload.
+
+#### When a hook runs
+
+A hook runs for you when these conditions are true:
+
+- An admin approved the version of the plugin, and it is the published version.
+- You have the plugin on.
+- The turn uses an integration with the URL of the MCP server that the hook names.
+  See [Integrations that a plugin needs](#integrations-that-a-plugin-needs).
+- **Plugin Hooks** is on for the organization.
+
+The hook then runs in default Chat and in each Agent that uses the integration. A plugin that only you use runs no hook.
+An author who has a newer version than the published one runs no hook of the plugin until an admin approves the new
+version.
+
+One action can have more than one step that sets arguments. The steps run in this order:
+
+| Order | Step |
+| --- | --- |
+| First | The hooks of plugins, by plugin name, then in the order of the hook config. |
+| Second | The [argument overrides](/overview/core_features/agents#tool-argument-overrides) of the Agent. |
+| Third | The pre-tool hook of the Agent. |
+
+Each step gets the arguments from the step before it. If a hook denies the call or fails, the action does not run.
+No two steps can set the same argument. Onyx refuses the save of an Agent override or an Agent hook,
+and the approval of a plugin version, that would cause this. If two steps set the same argument all the same,
+for example after a marketplace sync, the action does not run until an admin removes one of them.
+
+The **Integrations** tab of the plugin page shows each hook of the plugin with its script.
+
+#### Review of hooks
+
+A hook script runs on the Onyx server for each user of the plugin. Thus an admin must review it.
+When you publish a version that adds, changes, removes or moves a hook, Onyx makes a publish request,
+also when **Skill Publishing** is **Open**.
+A version that changes the URL of the MCP server of a hook also makes a request,
+because the hook then runs on other integrations. The organization keeps the published version until an admin approves.
+The review shows each hook with the action, the server URL, the arguments that it sets, the headers that it reads,
+and the changes to its script. Users with the organization-wide `manage:plugins` permission publish at once.
+A company marketplace is trusted: the hooks of its plugins need no review.
+
+To stop all plugin hooks, an admin opens **Admin Panel → Skills** and turns **Plugin Hooks** off.
+The model then chooses the arguments that the hooks set. The hooks of Agents continue to run.
+
 ### Install or uninstall a plugin
 
 Click **+** on a plugin card to install the plugin. To open a plugin, click its card, or click it in the sidebar.
@@ -230,7 +322,7 @@ An entry that Onyx can add shows no state. An entry that Onyx cannot add has one
 | State | What it means |
 | --- | --- |
 | **Cannot install** | Onyx cannot add the entry, for example because its folder is missing or its plugin is not valid. The entry shows the reason. |
-| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run yet, such as commands, agents, hooks or LSP servers. The entry says why. |
+| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run yet, such as commands, agents or LSP servers. The entry says why. |
 
 The confirm step also lists entries that it did not build, without a state: entries from another GitHub repository, and,
 in a very large marketplace, the entries past what the confirm step builds.

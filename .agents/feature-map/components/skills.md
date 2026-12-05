@@ -899,7 +899,7 @@ the app from the same rule
     system write (`actor` None: community downgrade, approve) always
     publish. A version whose hooks differ from the hooks of the published
     version (`version_changes_published_hooks`: add, change, remove or
-    reorder; a first publish with hooks) also becomes a request under `OPEN`,
+    reorder, or a changed server URL of a hook's need; a first publish with hooks) also becomes a request under `OPEN`,
     because a hook script runs on the API server for every user of the plugin.
     `GET /plugins/{id}/versions/{version_id}/hook-changes`
     (`skills/hook_changes.py:plugin_hook_changes`) gives the review dialog

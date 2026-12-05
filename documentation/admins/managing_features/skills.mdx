@@ -284,6 +284,10 @@ Open **Admin Panel → Skills** and choose a value under **Skill Publishing**:
 The setting applies to every way to publish: the sharing dialog, **Publish update**, bulk sharing, uploads,
 and the editor. Users with the organization-wide `manage:plugins` permission always publish at once.
 
+A plugin version that changes the pre-tool hooks of the plugin always makes a request, also under **Open**.
+The **Plugin Hooks** switch on the same card turns the hooks of all plugins on or off. It is on by default.
+See [Hooks in plugins](/overview/core_features/plugins#hooks-in-plugins).
+
 ### Set the default access
 
 The **Default Access** setting applies to every published Skill that does not have its own installation policy,
@@ -319,7 +323,12 @@ and make sure that no group setting of that group gives a more open level.
 ### Review publish requests
 
 Under **Requires review**, a publish from an author makes a request, and the version shows **Pending review**.
-To review requests, open **Admin Panel → Skills**. When requests are waiting, a banner at the top shows how many.
+A version that changes the hooks of a plugin makes a request under each setting. For such a version,
+the review shows each hook under **Pre-Tool Hooks** with the changes to its script. Read each script before you approve:
+it runs on the Onyx server for each user of the plugin.
+Onyx refuses the approval when a hook sets an argument that another hook or an Agent already sets for the same action.
+The message names the two. Remove one of them, then approve again. To review requests, open **Admin Panel → Skills**.
+When requests are waiting, a banner at the top shows how many.
 Select **Review** in the banner to open **Publish Requests**, which lists each request with the Skill name, the version,
 the author, and when the version was saved.
 Users with the organization-wide `manage:plugins` permission who are not admins see the same banner on the **Skills**
