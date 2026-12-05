@@ -2082,3 +2082,21 @@ test("a per-user server links to the member page when the admin can sign in ther
     })
   ).toHaveAttribute("href", "/app/customize/integrations/1");
 });
+
+test("a per-user server links to the member page when the member list fails", async () => {
+  mockFetch({
+    [URL_DETAIL]: makeDetail({ auth_mode: "individual" }),
+    [URL_ACTIONS]: NO_ACTIONS,
+    [URL_CAPABILITIES]: notConnected,
+    "/api/integrations": () =>
+      new Response(JSON.stringify({ detail: "down" }), { status: 500 }),
+  });
+  open("capabilities");
+
+  const panel = await inPanel();
+  expect(
+    await panel.findByRole("link", {
+      name: detailCopy.actions.connectFirst.openIntegration,
+    })
+  ).toHaveAttribute("href", "/app/customize/integrations/1");
+});

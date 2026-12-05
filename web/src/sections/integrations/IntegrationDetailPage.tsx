@@ -205,11 +205,14 @@ function CapabilitiesTab({
   const individual = integration.auth_mode === "individual";
   // On a server where each user signs in, the viewer connects their own
   // account on the member page, which only some viewers can use.
-  const { data: memberIntegrations } = useMemberIntegrations(individual);
+  const { data: memberIntegrations, error: memberError } =
+    useMemberIntegrations(individual);
   const member = memberIntegrations?.find((item) => item.id === integration.id);
   const memberState = member?.access.state;
+  // When the member list fails, the member page says what the viewer can do.
   const canConnect =
-    memberState !== undefined && CAN_CONNECT_STATES.has(memberState);
+    memberError !== undefined ||
+    (memberState !== undefined && CAN_CONNECT_STATES.has(memberState));
 
   let connectAction: React.ReactNode = (
     <Button prominence="secondary" onClick={onOpenConfiguration}>
