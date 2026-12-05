@@ -98,6 +98,15 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
             raise ElicitationUnsupported(
                 f"The form field {name!r} chooses between patterns"
             )
+        if field_type != "array" and not all(
+            _const_choices(spec[keyword])
+            for keyword in ("oneOf", "anyOf")
+            if keyword in spec
+        ):
+            # The card shows these branches as a select of their consts.
+            raise ElicitationUnsupported(
+                f"The form field {name!r} has choices without a string const"
+            )
         if spec.get("type") == "array" and not _string_choices(spec.get("items")):
             # An answer sends a list of strings only.
             raise ElicitationUnsupported(
@@ -113,6 +122,14 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
         ) from error
 
 
+def _const_choices(options: JsonValue) -> bool:
+    """Whether every choice is a branch with a string ``const``."""
+    return isinstance(options, list) and all(
+        isinstance(option, dict) and isinstance(option.get("const"), str)
+        for option in options
+    )
+
+
 def _string_choices(items: JsonValue) -> bool:
     """Whether a multi-select's items are choices that are all strings."""
     if not isinstance(items, dict):
@@ -121,12 +138,7 @@ def _string_choices(items: JsonValue) -> bool:
     if isinstance(enum, list):
         return all(isinstance(value, str) for value in enum)
     options = items.get("anyOf")
-    if isinstance(options, list):
-        return all(
-            isinstance(option, dict) and isinstance(option.get("const"), str)
-            for option in options
-        )
-    return False
+    return isinstance(options, list) and _const_choices(options)
 
 
 def _depth(value: JsonValue) -> int:
@@ -155,6 +167,8 @@ def _check_url(url: str | None) -> None:
     try:
         parts = urlsplit(url or "")
         hostname = parts.hostname
+        # Reading the port checks it; a browser refuses a link with a bad one.
+        _ = parts.port
     except ValueError as error:
         raise ElicitationUnsupported(
             "The server asked to open a link that is not valid"
