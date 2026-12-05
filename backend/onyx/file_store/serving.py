@@ -52,8 +52,9 @@ _UNSAFE_FILENAME_CHARS = re.compile(r'[\x00-\x1f\x7f"\\/]')
 _NON_ASCII_CHARS = re.compile(r"[^\x20-\x7e]")
 # Matches the frontend check, so "Sales v1.2 data" still counts as extensionless.
 _FILENAME_EXTENSION = re.compile(r"\.[^./\\\s]+$")
-# Media types that `mimetypes` does not map to an extension.
-_EXTRA_EXTENSIONS: dict[str, str] = {
+# Fixed extensions for media types that `mimetypes` lacks or maps
+# differently with each system's mime.types (audio/ogg can become .oga).
+_AUDIO_EXTENSIONS: dict[str, str] = {
     "audio/wav": ".wav",
     "audio/ogg": ".ogg",
     "audio/mp4": ".m4a",
@@ -133,7 +134,7 @@ def ensure_filename_extension(filename: str, media_type: str) -> str:
     bare_media_type = media_type.split(";")[0].strip().lower()
     if bare_media_type == ATTACHMENT_MEDIA_TYPE:
         return filename
-    extension = mimetypes.guess_extension(bare_media_type) or _EXTRA_EXTENSIONS.get(
+    extension = _AUDIO_EXTENSIONS.get(bare_media_type) or mimetypes.guess_extension(
         bare_media_type
     )
     return f"{filename}{extension}" if extension else filename
