@@ -211,6 +211,26 @@ def test_not_connecting_ends_the_call_without_the_server() -> None:
     )
 
 
+def test_not_connecting_keeps_the_message_the_user_typed() -> None:
+    connect = _question(
+        CONNECT,
+        {
+            "request_state": "state-1",
+            "rounds": 1,
+            "responses": {"booking": {"action": "cancel"}},
+            "typed_message": "Book for four instead.",
+        },
+    )
+    with patch.object(MCPTool, "_call") as call:
+        outcome = _tool()._resume_with_input(
+            _invocation(), ToolContext(), _answered(connect, "connect", "Not now")
+        )
+    call.assert_not_called()
+    assert isinstance(outcome, ToolResult)
+    assert outcome.content.startswith("Not now")
+    assert outcome.content.endswith("Book for four instead.")
+
+
 def test_a_declined_form_is_not_recorded_as_an_error() -> None:
     """A form that the card cannot show is declined in a second request. The
     first request asked for input, so neither is recorded as an error."""
@@ -257,12 +277,22 @@ def test_progress_is_bounded_in_size_and_rate() -> None:
         update=sent.append,
     )
     forward, close = MCPTool._progress_forwarder(invocation)
+    now = [100.0]
 
-    forward(MCPCallProgress(progress=1, total=10, message="x" * 10_000))
-    # A server that repeats the total gets one exemption from the interval.
-    for _ in range(5):
+    with patch(f"{MCP_TOOL}.time") as clock:
+        clock.monotonic.side_effect = lambda: now[0]
+        forward(MCPCallProgress(progress=1, total=10, message="x" * 10_000))
+        forward(MCPCallProgress(progress=2, total=10))
+        # A server that repeats the total gets one exemption from the interval.
+        for _ in range(5):
+            forward(MCPCallProgress(progress=10, total=10))
+        assert len(sent) == 2
+        now[0] += 1.0
         forward(MCPCallProgress(progress=10, total=10))
-    close()
+        assert len(sent) == 3
+        close()
+        now[0] += 1.0
+        forward(MCPCallProgress(progress=10, total=10))
 
-    assert len(sent) == 2
+    assert len(sent) == 3
     assert len(sent[0].details.message) == MAX_PROGRESS_MESSAGE_CHARS
