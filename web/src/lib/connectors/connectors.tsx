@@ -16,6 +16,8 @@ import {
 } from "@/lib/connectors/commaSeparatedEntries";
 import { googleCredentialKind } from "@/lib/credentials/utils";
 import type { CredentialValues } from "@/lib/credentials/types";
+import { usePlaygroundRestrictions } from "@/lib/playground/hooks";
+import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 
 const DEFAULT_MICROSOFT_AUTHORITY_HOST = "https://login.microsoftonline.com";
 const DEFAULT_MICROSOFT_GRAPH_API_HOST = "https://graph.microsoft.com";
@@ -208,19 +210,58 @@ export function useConnectorConfiguration(
   connector: ConfigurableSources
 ): ConnectionConfiguration {
   const t = useTranslations("admin.connectorsList");
+  const playgroundT = useTranslations("common.playground");
+  const restrictions = usePlaygroundRestrictions();
   return useMemo(
     () =>
-      translateConfiguration(connectorConfigs[connector], (key) =>
-        // SAFETY: every copy string in `connectorConfigs` is a key of
-        // `admin.connectorsList`; `connectorCopy.test.ts` checks each one
-        // against en.json.
-        t(key as Parameters<typeof t>[0], {
-          docsAdminsPath: DOCS_ADMINS_PATH,
-          indexSettingsPath: ADMIN_ROUTES.INDEX_SETTINGS.path,
-        })
+      disableRestrictedOptions(
+        translateConfiguration(connectorConfigs[connector], (key) =>
+          // SAFETY: every copy string in `connectorConfigs` is a key of
+          // `admin.connectorsList`; `connectorCopy.test.ts` checks each one
+          // against en.json.
+          t(key as Parameters<typeof t>[0], {
+            docsAdminsPath: DOCS_ADMINS_PATH,
+            indexSettingsPath: ADMIN_ROUTES.INDEX_SETTINGS.path,
+          })
+        ),
+        restrictions,
+        playgroundT("restricted.tooltip")
       ),
-    [connector, t]
+    [connector, t, playgroundT, restrictions]
   );
+}
+
+/** Disables the select options whose playground feature is restricted here,
+ * with `tooltip` as the reason. Returns `config` as is when nothing is. */
+export function disableRestrictedOptions(
+  config: ConnectionConfiguration,
+  restrictions: ReadonlySet<PlaygroundRestrictedFeature>,
+  tooltip: string
+): ConnectionConfiguration {
+  if (restrictions.size === 0) return config;
+  const field = <T extends ConnectorField>(f: T): T => {
+    const out: ConnectorField = { ...f };
+    if (out.type === "tab") {
+      out.tabs = out.tabs.map((tab) => ({
+        ...tab,
+        fields: tab.fields.map(field),
+      }));
+    }
+    if (out.type === "select" && out.options) {
+      out.options = out.options.map((option) =>
+        option.featureKey !== undefined && restrictions.has(option.featureKey)
+          ? { ...option, disabled: true, tooltip }
+          : option
+      );
+    }
+    // SAFETY: `out` is a copy of `f` with only its options replaced.
+    return out as T;
+  };
+  return {
+    ...config,
+    values: config.values.map(field),
+    advanced_values: config.advanced_values.map(field),
+  };
 }
 
 export function translateConfiguration(
@@ -390,6 +431,7 @@ export const connectorConfigs: Record<
           {
             name: "connectors.web.fields.web_connector_type.options.recursive",
             value: "recursive",
+            featureKey: PlaygroundRestrictedFeature.RECURSIVE_CRAWL,
           },
           {
             name: "connectors.web.fields.web_connector_type.options.single",
