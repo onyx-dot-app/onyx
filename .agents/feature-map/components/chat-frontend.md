@@ -1223,12 +1223,23 @@ once. Otherwise the hook waits until the provider and chat session requests
 stop loading; a failed request also stops loading. While onboarding shows,
 the grid's bottom row is half the page less half the resting input bar's
 height, so the input is centered as on the plain welcome screen, steps grow upward, and the input's
-place does not depend on the previous layout or the load order.
-The step order is in `web/src/lib/onboarding/constants.ts:STEP_CONFIG`.
+place does not depend on the previous layout or the load order. That layout
+follows `web/src/lib/onboarding/hooks.ts:useOnboardingLayout`, not the visibility: it holds until the
+panel's `Presence` exit ends, so a finished flow animates out instead of
+snapping. When `web/src/lib/onboarding/constants.ts:DEBUG_FORCE_ONBOARDING` is true, the flow shows on every
+load for debugging.
+There are two fixed sequences in `web/src/lib/onboarding/constants.ts`:
+`ADMIN_STEPS` (intro, name, connect LLM, optional setup, finish) and
+`MEMBER_STEPS` (intro, name, finish). Unless it was finished or dismissed, a
+user without a name always gets onboarding; otherwise, an admin with saved
+progress, or with no provider and no chat sessions, does.
+Without saved progress, either flow starts at the intro: a step is never skipped
+because it is already done (Connect LLM then shows done, with Next on). Only a
+saved step resumes mid-way.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
-so another browser starts again. The input lock is a comparison against
-`STEP_CONFIG[OnboardingStep.OptionalSetup].index` in the input bar's
-`disabled` prop in `AppPage`; a change to the step order must keep it.
+so another browser starts again. The input lock holds only for a panel that first showed while the current agent
+had no provider, and is kept per user. It is `useOnboardingInputLock`, a comparison against
+`STEP_CONFIG[OnboardingStep.OptionalSetup].index`; a change to the step order must keep it.
 
 **Action preference.** At send time `onSubmit` filters the selected Action through
 `web/src/lib/tools/chat.ts:effectiveChatPreference`, which keeps a built-in
