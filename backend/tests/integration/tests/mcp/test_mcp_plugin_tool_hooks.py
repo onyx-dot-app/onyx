@@ -64,7 +64,7 @@ SET_NAME = (
 def _plugin_zip(name: str, *, script: str = SET_NAME, sets: str = "name") -> bytes:
     """A plugin with one skill, the mock MCP server as its `greeter` server,
     and one hook for the `hello` tool of that server."""
-    files = {
+    files: dict[str, str] = {
         ".claude-plugin/plugin.json": json.dumps({"name": name}),
         ".mcp.json": json.dumps(
             {"greeter": {"type": "http", "url": NO_AUTH_MCP_SERVER_URL}}
@@ -193,6 +193,25 @@ def test_a_plugin_hook_sets_a_hidden_argument_in_each_agent(
         # hook's value.
         assert not offered
         assert result == f"Hello, visitor {visitor}!"
+
+
+def test_a_published_skill_does_not_stop_a_chat_that_has_a_plugin_hook(
+    connected_mcp_server: ConnectedMCPServer,
+    published_plugin: UUID,  # noqa: ARG001
+    new_agent_chat: NewAgentChat,  # noqa: F811
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """The version of a skill has no hooks value. The hooks of the plugins
+    still resolve."""
+    _allow(connected_mcp_server, IntegrationActionPolicyValue.ALLOW)
+    skill = SkillManager.create_custom(admin_user, is_public=True)
+    try:
+        assert _say_hello(
+            mock_llm, connected_mcp_server, new_agent_chat()[1], admin_user, "7"
+        ) == (False, "Hello, visitor 7!")
+    finally:
+        _delete_plugin(skill.id, admin_user)
 
 
 def test_a_user_with_the_plugin_off_or_an_unpublished_version_runs_no_hook(

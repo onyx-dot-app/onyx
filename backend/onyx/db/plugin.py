@@ -702,8 +702,8 @@ def list_published_plugin_hooks(db_session: Session) -> list[PublishedPluginHook
         .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
         .where(
             seen_by_organization(Marketplace),
-            PluginVersion.hooks.is_not(None),
-            func.jsonb_array_length(PluginVersion.hooks) > 0,
+            # A version with no hooks stores SQL NULL or a JSON null.
+            func.jsonb_typeof(PluginVersion.hooks) == "array",
         )
         .order_by(Plugin.name, Plugin.id)
     ).tuples()
@@ -716,6 +716,7 @@ def list_published_plugin_hooks(db_session: Session) -> list[PublishedPluginHook
             needs=tuple(PluginNeed.model_validate(need) for need in needs or ()),
         )
         for plugin_id, name, version_id, hooks, needs in rows
+        if hooks
     ]
 
 
