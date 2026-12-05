@@ -14413,7 +14413,8 @@
         "title": "Limites du playground",
         "connectors": "Connecteurs : {used} sur {limit} configurés. Votre propre Onyx n'a pas cette limite. [Parler aux ventes]({salesUrl})",
         "connectorsReached": "Votre équipe a atteint la limite du playground de {limit} connecteurs. Supprimez-en un ou [parlez aux ventes]({salesUrl}) pour l'augmenter.",
-        "sitemapPages": "Dans le playground, le sitemap d'un connecteur web peut lister jusqu'à {limit} pages. Votre propre Onyx n'a pas cette limite."
+        "sitemapPages": "Dans le playground, le sitemap d'un connecteur web peut lister jusqu'à {limit} pages. Votre propre Onyx n'a pas cette limite.",
+        "connectorFileSize": "Dans le playground, chaque fichier envoyé peut faire jusqu'à {limit} Mo, et chaque fichier d'un zip compte séparément. Votre propre Onyx n'a pas cette limite."
       },
       "restricted": {
         "enterprise": {

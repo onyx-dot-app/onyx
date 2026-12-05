@@ -354,6 +354,11 @@ USAGE_LIMIT_CONNECTORS_PLAYGROUND = int(
 PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR = int(
     os.environ.get("PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR", "200")
 )
+# Megabytes one file uploaded to a File connector may have on the playground;
+# each file in a zip counts on its own.
+PLAYGROUND_CONNECTOR_FILE_MAX_MB = int(
+    os.environ.get("PLAYGROUND_CONNECTOR_FILE_MAX_MB", "100")
+)
 
 # Playground model price limits, in USD per million output tokens (used only
 # when IS_PLAYGROUND). The playground offers a recommended model only if it costs

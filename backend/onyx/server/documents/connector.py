@@ -232,7 +232,7 @@ from onyx.utils.threadpool_concurrency import (
     CallableProtocol,
     run_functions_tuples_in_parallel,
 )
-from shared_configs.configs import IS_PLAYGROUND
+from shared_configs.configs import IS_PLAYGROUND, PLAYGROUND_CONNECTOR_FILE_MAX_MB
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -245,6 +245,14 @@ SEEN_ZIP_DETAIL = "Only one zip file is allowed per file connector, \
 use the ingestion APIs for multiple files"
 
 MAX_UNZIPPED_BYTES = 500 * 1024 * 1024
+_BYTES_PER_MB = 1024 * 1024
+# Bytes one file uploaded to a File connector may have. None: no limit.
+CONNECTOR_FILE_MAX_BYTES: int | None = (
+    PLAYGROUND_CONNECTOR_FILE_MAX_MB * _BYTES_PER_MB if IS_PLAYGROUND else None
+)
+_CONNECTOR_UPLOAD_ORIGINS = frozenset(
+    {FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD}
+)
 _CONTENT_HASHED_ORIGINS = frozenset(
     {FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD}
 )
@@ -346,6 +354,7 @@ def save_zip_metadata_to_file_store(
     zf: zipfile.ZipFile,
     file_store: FileStore,
     file_metadata: dict[str, Any] | None = None,
+    max_file_bytes: int | None = None,
 ) -> tuple[str | None, int]:
     """
     Extract .onyx_metadata.json from zip and save to file store.
@@ -356,7 +365,11 @@ def save_zip_metadata_to_file_store(
         metadata_bytes: bytes = read_zip_member(
             zf,
             metadata_file_info,
-            max_bytes=min(MAX_ZIP_MEMBER_DECOMPRESSED_BYTES, MAX_UNZIPPED_BYTES),
+            max_bytes=min(
+                MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
+                MAX_UNZIPPED_BYTES,
+                max_file_bytes or MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
+            ),
         )
         try:
             json.loads(metadata_bytes)
@@ -423,6 +436,60 @@ def _uploaded_file_metadata(
     return metadata or None
 
 
+def _should_process_file(file_path: str) -> bool:
+    """False for a zip entry with a hidden part in its path, such as macOS
+    metadata."""
+    normalized_path = os.path.normpath(file_path)
+    return not any(part.startswith(".") for part in normalized_path.split(os.sep))
+
+
+def _upload_size(file: UploadFile) -> int:
+    if file.size is not None:
+        return file.size
+    file.file.seek(0, os.SEEK_END)
+    size = file.file.tell()
+    file.file.seek(0)
+    return size
+
+
+def _check_connector_file_sizes(
+    files: list[UploadFile], unzip: bool, max_bytes: int
+) -> None:
+    """Refuses, before anything is saved, a file over ``max_bytes``. With
+    ``unzip``, each file in a zip counts on its own, by the size its entry
+    declares; extraction enforces the real size."""
+    for file in files:
+        if not file.filename:
+            continue
+        sizes: list[tuple[str, int]] = [(file.filename, _upload_size(file))]
+        if unzip and is_zip_file(file):
+            try:
+                with zipfile.ZipFile(file.file, "r") as zf:
+                    sizes = [
+                        (os.path.basename(info.filename), info.file_size)
+                        for info in zf.infolist()
+                        if not info.is_dir()
+                        and (
+                            _should_process_file(info.filename)
+                            # Saved too, though its name starts with a dot.
+                            or info.filename == ONYX_METADATA_FILENAME
+                        )
+                    ]
+            except zipfile.BadZipFile:
+                # Not a zip after all: the save below reports it.
+                pass
+            file.file.seek(0)
+        for name, size in sizes:
+            if size > max_bytes:
+                raise OnyxError(
+                    OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                    f"This is a playground limit. {name} is "
+                    f"{-(-size // _BYTES_PER_MB)} MB, and the playground takes "
+                    f"files of up to {max_bytes // _BYTES_PER_MB} MB. Upload a "
+                    "smaller file, or talk to sales.",
+                )
+
+
 def upload_files(
     files: list[UploadFile],
     file_origin: FileOrigin = FileOrigin.CONNECTOR,
@@ -430,13 +497,14 @@ def upload_files(
     staged_for_cc_pair_id: int | None = None,
 ) -> FileUploadResponse:
     """Saves the uploads to the file store. Connector files record the sha256
-    of their bytes. ``staged_for_cc_pair_id`` marks every saved file as
-    staged for that pair's edit (see ``file_connector_staging``)."""
-
-    # Skip directories and known macOS metadata entries
-    def should_process_file(file_path: str) -> bool:
-        normalized_path = os.path.normpath(file_path)
-        return not any(part.startswith(".") for part in normalized_path.split(os.sep))
+    of their bytes and are held to ``CONNECTOR_FILE_MAX_BYTES``.
+    ``staged_for_cc_pair_id`` marks every saved file as staged for that
+    pair's edit (see ``file_connector_staging``)."""
+    max_file_bytes = (
+        CONNECTOR_FILE_MAX_BYTES if file_origin in _CONNECTOR_UPLOAD_ORIGINS else None
+    )
+    if max_file_bytes is not None:
+        _check_connector_file_sizes(files, unzip, max_file_bytes)
 
     hashes_content = file_origin in _CONTENT_HASHED_ORIGINS
     deduped_file_paths = []
@@ -465,13 +533,14 @@ def upload_files(
                                 zf,
                                 file_store,
                                 _uploaded_file_metadata(staged_for_cc_pair_id),
+                                max_file_bytes,
                             )
                         )
                         for file_info in zf.namelist():
                             if zf.getinfo(file_info).is_dir():
                                 continue
 
-                            if not should_process_file(file_info):
+                            if not _should_process_file(file_info):
                                 continue
 
                             sub_file_bytes: bytes = read_zip_member(
@@ -480,6 +549,7 @@ def upload_files(
                                 max_bytes=min(
                                     MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
                                     MAX_UNZIPPED_BYTES - unzipped_bytes,
+                                    max_file_bytes or MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
                                 ),
                             )
                             unzipped_bytes += len(sub_file_bytes)
@@ -1662,6 +1732,7 @@ def get_playground_caps(
             else None
         ),
         sitemap_pages=SITEMAP_PAGE_LIMIT,
+        connector_file_mb=PLAYGROUND_CONNECTOR_FILE_MAX_MB,
     )
 
 

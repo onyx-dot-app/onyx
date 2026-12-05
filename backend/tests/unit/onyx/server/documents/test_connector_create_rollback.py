@@ -148,11 +148,13 @@ def test_the_caps_endpoint_reports_what_is_used() -> None:
         patch.object(connector_server, "playground_cap", return_value=5),
         patch.object(connector_server, "count_connectors", return_value=2),
         patch.object(connector_server, "SITEMAP_PAGE_LIMIT", 200),
+        patch.object(connector_server, "PLAYGROUND_CONNECTOR_FILE_MAX_MB", 100),
     ):
         caps = connector_server.get_playground_caps(MagicMock(), MagicMock())
     assert caps.connectors is not None
     assert (caps.connectors.used, caps.connectors.limit) == (2, 5)
     assert caps.sitemap_pages == 200
+    assert caps.connector_file_mb == 100
 
 
 def test_the_caps_endpoint_keeps_the_sitemap_limit_when_connectors_are_lifted() -> None:
@@ -172,6 +174,7 @@ def test_the_caps_endpoint_is_empty_off_the_playground() -> None:
         caps = connector_server.get_playground_caps(MagicMock(), MagicMock())
     assert caps.connectors is None
     assert caps.sitemap_pages is None
+    assert caps.connector_file_mb is None
 
 
 def test_a_cap_reached_during_creation_removes_both_rows(
