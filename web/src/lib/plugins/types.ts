@@ -58,6 +58,8 @@ export interface PluginDetail {
   manifest: PluginManifest | null;
   skills: PluginSkillSummary[];
   needs: PluginNeed[];
+  /** The pre-tool hooks of the version, each with its script. */
+  hooks: PluginHook[];
 }
 
 export interface PluginUploadSkill extends PluginSkillSummary {

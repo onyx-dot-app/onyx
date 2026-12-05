@@ -26,6 +26,15 @@ export interface ToolHook extends ToolHookDefinition {
   updated_by: string | null;
 }
 
+/** A hook of a published plugin for an action of the agent. It runs before
+ * the agent's own hook, for each user who has the plugin on. */
+export interface PluginToolHook extends ToolHookDefinition {
+  plugin_id: string;
+  plugin_name: string;
+  integration_id: number;
+  action_key: string;
+}
+
 export type JsonValue =
   | string
   | number
@@ -52,6 +61,16 @@ export interface ToolHookTrial {
 export function useAgentToolHooks(agentId: number) {
   return useSWR<ToolHook[], Error>(
     SWR_KEYS.agentToolHooks(agentId),
+    errorHandlingFetcher,
+    { onErrorRetry: skipRetryOnAuthError }
+  );
+}
+
+/** The plugin hooks for the actions of a saved agent, in the order they
+ * run. The user must be able to edit the agent. */
+export function useAgentPluginToolHooks(agentId: number) {
+  return useSWR<PluginToolHook[], Error>(
+    SWR_KEYS.agentPluginToolHooks(agentId),
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );

@@ -300,6 +300,7 @@
   "GET /persona/labels": "basic",
   "GET /persona/{persona_id}": "current_limited_user",
   "GET /persona/{persona_id}/avatar": "basic",
+  "GET /persona/{persona_id}/plugin-tool-hooks": "basic",
   "GET /persona/{persona_id}/tool-hooks": "basic",
   "GET /plugins": "basic",
   "GET /plugins/agents/{persona_id}": "basic",

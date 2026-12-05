@@ -64,6 +64,7 @@ const ENTRIES = [
       enabled: true,
       kind: "plugin",
       plugin: {
+        hooks: [],
         manifest: null,
         skills: [
           {

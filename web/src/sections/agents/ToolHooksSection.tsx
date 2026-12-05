@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
+  CodePanel,
   InputMultiSelect,
   InputSingleSelect,
   InputTextArea,
@@ -19,7 +20,9 @@ import {
   parseToolHookSample,
   saveToolHook,
   testToolHook,
+  useAgentPluginToolHooks,
   useAgentToolHooks,
+  type PluginToolHook,
   type ToolHook,
   type ToolHookDefinition,
   type ToolHookTrial,
@@ -322,6 +325,47 @@ function HookEditor({
   );
 }
 
+interface PluginHookCardProps {
+  hook: PluginToolHook;
+  /** The integration and the action, as the hook editor names them. */
+  title: string;
+}
+
+/** A hook of a plugin for an action of the agent. The plugin owns it, so
+ * the agent editor only shows it. */
+function PluginHookCard({ hook, title }: PluginHookCardProps) {
+  const t = useTranslations("agents.editor.toolHooks.plugin");
+  return (
+    <Card border="solid" rounding={4}>
+      <Section gap={0.5} alignItems="stretch" height="auto">
+        <Content
+          font="main-ui-action"
+          title={title}
+          description={t("description", { plugin: hook.plugin_name })}
+        />
+        {hook.sets_arguments.length > 0 && (
+          <Text as="p" font="secondary-body" color="text-03">
+            {t("setsArguments", { names: hook.sets_arguments.join(", ") })}
+          </Text>
+        )}
+        {hook.reads_headers.length > 0 && (
+          <Text as="p" font="secondary-body" color="text-03">
+            {t("readsHeaders", { names: hook.reads_headers.join(", ") })}
+          </Text>
+        )}
+        <CodePanel>
+          <CodePanel.Lines
+            lines={hook.script
+              .replace(/\n$/, "")
+              .split("\n")
+              .map((content) => ({ content }))}
+          />
+        </CodePanel>
+      </Section>
+    </Card>
+  );
+}
+
 interface ToolHooksSectionProps {
   agentId: number;
   /** The integrations of the saved agent. A hook needs a saved one. */
@@ -337,6 +381,7 @@ export default function ToolHooksSection({
   const t = useTranslations("agents.editor.toolHooks");
   const { isAdmin } = useUser();
   const { data: hooks, isLoading, mutate } = useAgentToolHooks(agentId);
+  const { data: pluginHooks } = useAgentPluginToolHooks(agentId);
   const { data: catalog } = useAgentIntegrationCatalog();
   const [adding, setAdding] = useState<HookTool | null>(null);
 
@@ -380,8 +425,21 @@ export default function ToolHooksSection({
     return [{ hook, tool }];
   });
 
+  const pluginCards = (pluginHooks ?? []).flatMap((hook) => {
+    const link = integrations.find(
+      (candidate) => candidate.integration_id === hook.integration_id
+    );
+    if (!link) return [];
+    const value = toolValue(hook.integration_id, hook.action_key);
+    const tool =
+      tools.find((candidate) => candidate.value === value) ??
+      hookTool(link, hook.action_key, undefined);
+    return [{ hook, title: tool.title }];
+  });
+
   // A user who is not an admin sees the section only when it has hooks.
-  if (!isAdmin && savedEditors.length === 0) return null;
+  if (!isAdmin && savedEditors.length === 0 && pluginCards.length === 0)
+    return null;
 
   return (
     <Section gap={1} alignItems="stretch" height="auto">
@@ -390,6 +448,14 @@ export default function ToolHooksSection({
         title={t("title")}
         description={isAdmin ? t("description") : t("readOnlyDescription")}
       />
+      {/* Plugin hooks run first, so they come first. */}
+      {pluginCards.map(({ hook, title }, index) => (
+        <PluginHookCard
+          key={`${index}:${hook.plugin_id}:${hook.integration_id}:${hook.action_key}`}
+          hook={hook}
+          title={title}
+        />
+      ))}
       {savedEditors.map(({ hook, tool }) => (
         <HookEditor
           key={`${tool.value}:${hook.updated_at}`}

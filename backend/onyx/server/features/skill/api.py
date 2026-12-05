@@ -73,6 +73,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
+from onyx.integrations.plugin_hook_conflicts import check_plugin_version_hooks
 from onyx.integrations.plugin_needs import (
     integrations_for_needs,
     need_views,
@@ -1069,6 +1070,10 @@ def publish_current_user_skill(
     skill = _editable_skill(
         plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
+    # A manager's publish needs no review, so it gets the check of an
+    # approval. A member's request gets it when an admin approves.
+    if has_global_permission(user, Permission.MANAGE_PLUGINS):
+        check_plugin_version_hooks(skill, skill.current_version_id, db_session)
     publish_skill__no_commit(skill, request.base_version_id, user, db_session)
     db_session.commit()
     db_session.expire(skill)
@@ -1085,6 +1090,8 @@ def approve_skill_review(
     skill = _editable_skill(
         plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
+    # The approval makes the hooks of the version run for other users.
+    check_plugin_version_hooks(skill, version_id, db_session)
     approve_skill_review__no_commit(skill, version_id, db_session)
     db_session.commit()
     db_session.expire(skill)

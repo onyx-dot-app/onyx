@@ -10836,7 +10836,12 @@
         },
         "saved": "Hook gespeichert.",
         "deleted": "Hook gelöscht.",
-        "failed": "Die Anfrage ist fehlgeschlagen."
+        "failed": "Die Anfrage ist fehlgeschlagen.",
+        "plugin": {
+          "description": "Aus dem Plugin {plugin}. Er läuft vor den Argumentüberschreibungen und dem Hook des Agenten, für jeden Benutzer, bei dem das Plugin aktiviert ist.",
+          "setsArguments": "Setzt: {names}",
+          "readsHeaders": "Liest die Header: {names}"
+        }
       },
       "avatar": {
         "edit": {
@@ -16678,6 +16683,10 @@
       "columns": {
         "name": "Name",
         "status": "Status"
+      },
+      "hooks": {
+        "title": "Pre-Tool-Hooks",
+        "description": "Onyx führt diese Skripte des Plugins vor den Aufrufen jeder Aktion aus, für jeden Benutzer, bei dem das Plugin aktiviert ist. Nur eine neue Version des Plugins ändert sie."
       }
     },
     "hooks": {

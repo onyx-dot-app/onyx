@@ -135,6 +135,7 @@ test("a skill of a plugin to install is in the catalog, and + installs the plugi
       personal: false,
     },
     plugin: {
+      hooks: [],
       manifest: null,
       needs: [],
       skills: [

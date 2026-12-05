@@ -14,6 +14,7 @@ from onyx.db.integration_policy import list_chat_task_links
 from onyx.db.models import ChatSession
 from onyx.db.tool_hooks import list_persona_tool_hooks
 from onyx.integrations.models import ActionSettings
+from onyx.integrations.plugin_hooks import user_plugin_hooks
 from onyx.integrations.policy import parse_action_settings, persona_link_settings
 from onyx.tools.argument_overrides import (
     is_credential_header,
@@ -23,8 +24,8 @@ from onyx.tools.argument_overrides import (
 
 def _override_header_names(db_session: Session, chat_session: ChatSession) -> set[str]:
     """The lowercase header names that the overrides and the tool hooks of
-    the chat's agent read, and the overrides of its task's links in the chat
-    of a scheduled run."""
+    the chat's agent read, the overrides of its task's links in the chat
+    of a scheduled run, and the hooks of the plugins of the chat's user."""
     links: list[ActionSettings] = []
     if chat_session.persona_id is not None:
         links += persona_link_settings(db_session, chat_session.persona_id).values()
@@ -44,6 +45,13 @@ def _override_header_names(db_session: Session, chat_session: ChatSession) -> se
         for template in arguments.values()
         for name in template_header_names(template)
     } | {name for hook in hooks for name in hook.reads_headers}
+    # Each hook of the user's plugins, also one whose server no integration
+    # of this chat reaches: the names only limit which headers the chat keeps.
+    names |= {
+        name
+        for targeted in user_plugin_hooks(chat_session.user_id, db_session)
+        for name in targeted.hook.reads_headers
+    }
     # A stored override or hook from before the save-time check cannot make
     # the chat save or give a credential header.
     return {name for name in names if not is_credential_header(name)}

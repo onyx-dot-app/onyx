@@ -41,6 +41,7 @@ from onyx.external_apps.matching.engine import (
 from onyx.external_apps.presentation.decode import decode_payload
 from onyx.integrations.kinds.api import chat_tool_name
 from onyx.integrations.models import EffectivePolicy
+from onyx.integrations.plugin_hooks import integration_plugin_hooks, user_plugin_hooks
 from onyx.integrations.policy import (
     chat_session_integrations,
     resolve_chat_action_policies,
@@ -120,8 +121,8 @@ def resolve_gate_policies(
     """The stored policy of each recognized action, as the gate applies it:
     the policies of the agent of the chat, with no chat grant and no run
     mode, so an Ask stays Ask. An action that the agent sets arguments for,
-    or has a tool hook for, is denied: the proxy cannot replace the arguments
-    of a request or run a hook for it."""
+    or that the agent or a plugin of the user has a tool hook for, is denied:
+    the proxy cannot replace the arguments of a request or run a hook for it."""
     integration = get_integration_by_id(
         recognized_actions.target.integration_id, db_session
     )
@@ -140,6 +141,11 @@ def resolve_gate_policies(
     )
     overridden = held.settings.argument_overrides if held is not None else {}
     hooked = chat_hooked_actions(db_session, chat_session_id, integration.id)
+    hooked |= set(
+        integration_plugin_hooks(
+            user_plugin_hooks(user_id, db_session), [integration.id], db_session
+        ).get(integration.id, {})
+    )
     return {
         key: ActionPolicy.DENY
         if key in overridden or key in hooked

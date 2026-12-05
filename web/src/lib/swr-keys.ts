@@ -288,6 +288,8 @@ export const SWR_KEYS = {
   // ── Integrations ──────────────────────────────────────────────────────────
   agentIntegrationCatalog: "/api/integrations/agent-catalog",
   agentToolHooks: (agentId: number) => `/api/persona/${agentId}/tool-hooks`,
+  agentPluginToolHooks: (agentId: number) =>
+    `/api/persona/${agentId}/plugin-tool-hooks`,
   adminAgentToolHook: (
     agentId: number,
     integrationId: number,

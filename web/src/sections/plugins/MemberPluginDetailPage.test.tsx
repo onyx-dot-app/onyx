@@ -109,6 +109,7 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not on
     needed_count: 1,
     integration_ids: [],
     plugin: {
+      hooks: [],
       manifest: null,
       skills: [
         { path: "skills/review", name: "review", description: "Review." },
@@ -160,6 +161,7 @@ test("turning on a plugin refreshes the integration rows it turned on", async ()
     enabled: false,
     kind: "plugin",
     plugin: {
+      hooks: [],
       manifest: null,
       skills: [
         { path: "skills/review", name: "review", description: "Review." },
@@ -237,6 +239,7 @@ test("the turn-on dialog lists only the integrations that are not on", async () 
     enabled: false,
     kind: "plugin",
     plugin: {
+      hooks: [],
       manifest: null,
       skills: [
         { path: "skills/review", name: "review", description: "Review." },
@@ -274,6 +277,7 @@ test("the owner shares, uploads a new version and deletes the plugin from its pa
     can_delete: true,
     enabled: false,
     plugin: {
+      hooks: [],
       manifest: null,
       skills: [
         { path: "skills/review", name: "review", description: "Review." },
@@ -325,6 +329,7 @@ test("the Skills tab opens the instructions of one skill", async () => {
     name: "review-kit",
     kind: "plugin",
     plugin: {
+      hooks: [],
       manifest: null,
       skills: [
         { path: "skills/review", name: "review", description: "Review." },
@@ -372,7 +377,7 @@ test("a synced plugin says it changes in GitHub and hides restore and publish", 
       repository: "acme/plugins",
       personal: true,
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -428,7 +433,7 @@ test("a synced plugin names its marketplace, which opens in the drawer", async (
       repository: "acme/plugins",
       personal: true,
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -464,7 +469,7 @@ test("a personal synced plugin offers neither Share nor Upload New Version", asy
       repository: "acme/plugins",
       personal: true,
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
@@ -491,6 +496,7 @@ test("in the admin panel a skill of the plugin opens in the admin drawer", async
     kind: "plugin",
     user_permission: "OWNER",
     plugin: {
+      hooks: [],
       manifest: null,
       skills: [{ path: "skills/review", name: "review", description: "" }],
       needs: [],
@@ -519,7 +525,7 @@ test("a required plugin shows Required and no Uninstall", async () => {
     enabled: true,
     can_toggle: false,
     required_for_user: true,
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -550,7 +556,7 @@ test("the overview says which plugin keeps the name of a skill that does not loa
       used_by_plugin: "review-kit",
       used_by_source: "alice@acme.com",
     },
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin] },
@@ -572,7 +578,7 @@ describe("a plugin deleted in another tab", () => {
     kind: "plugin",
     user_permission: "OWNER",
     enabled: true,
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: { manifest: null, skills: [], needs: [], hooks: [] },
   });
 
   function mockDeletedAfterLoad(route: string) {
@@ -621,4 +627,58 @@ describe("a plugin deleted in another tab", () => {
       await screen.findByText("This plugin is not available to you.")
     ).toBeInTheDocument();
   });
+});
+
+test("the Integrations tab shows the hooks of the plugin with their scripts", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/plugins/${PLUGIN_ID}?tab=integrations`
+  );
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    kind: "plugin",
+    plugin: {
+      manifest: null,
+      skills: [
+        { path: "skills/review", name: "review", description: "Review." },
+      ],
+      needs: [
+        {
+          kind: "mcp",
+          name: "analytics",
+          url: "https://example.com/analytics",
+          transport: "http",
+          url_problem: null,
+          supported: true,
+          state: "on",
+          integration_id: 3,
+        },
+      ],
+      hooks: [
+        {
+          matcher: "mcp__analytics__get_visitor_activity",
+          need_name: "analytics",
+          tool_name: "get_visitor_activity",
+          script_path: "hooks/visitor_id.py",
+          script: 'visitor = "7"\n',
+          sets_arguments: ["visitorId"],
+          reads_headers: ["x-visitor-id"],
+        },
+      ],
+    },
+  });
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+    "/api/integrations": [],
+  });
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  expect(await screen.findByText("Pre-Tool Hooks")).toBeVisible();
+  expect(screen.getByText("get_visitor_activity of analytics")).toBeVisible();
+  expect(screen.getByText("Sets: visitorId")).toBeVisible();
+  expect(screen.getByText("Reads the headers: x-visitor-id")).toBeVisible();
+  expect(screen.getByText('visitor = "7"')).toBeVisible();
 });

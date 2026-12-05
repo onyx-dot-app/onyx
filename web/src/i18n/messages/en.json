@@ -10836,7 +10836,12 @@
         },
         "saved": "Hook saved.",
         "deleted": "Hook deleted.",
-        "failed": "The request failed."
+        "failed": "The request failed.",
+        "plugin": {
+          "description": "From the plugin {plugin}. It runs before the argument overrides and the hook of the agent, for each user who has the plugin on.",
+          "setsArguments": "Sets: {names}",
+          "readsHeaders": "Reads the headers: {names}"
+        }
       },
       "avatar": {
         "edit": {
@@ -16678,6 +16683,10 @@
       "columns": {
         "name": "Name",
         "status": "Status"
+      },
+      "hooks": {
+        "title": "Pre-Tool Hooks",
+        "description": "Onyx runs these scripts of the plugin before the calls of each action, for each user who has the plugin on. Only a new version of the plugin changes them."
       }
     },
     "hooks": {

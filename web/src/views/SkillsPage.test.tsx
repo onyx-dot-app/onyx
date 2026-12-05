@@ -185,6 +185,7 @@ describe("admin SkillsPage", () => {
         ...customSkill("kit-id", "agent-teams"),
         kind: "plugin",
         plugin: {
+          hooks: [],
           manifest: null,
           needs: [],
           skills: [

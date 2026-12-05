@@ -10836,7 +10836,12 @@
         },
         "saved": "Hook enregistré.",
         "deleted": "Hook supprimé.",
-        "failed": "La requête a échoué."
+        "failed": "La requête a échoué.",
+        "plugin": {
+          "description": "Du plugin {plugin}. Il s'exécute avant les remplacements d'arguments et le hook de l'agent, pour chaque utilisateur qui a activé le plugin.",
+          "setsArguments": "Définit : {names}",
+          "readsHeaders": "Lit les en-têtes : {names}"
+        }
       },
       "avatar": {
         "edit": {
@@ -16678,6 +16683,10 @@
       "columns": {
         "name": "Nom",
         "status": "Statut"
+      },
+      "hooks": {
+        "title": "Hooks pré-outil",
+        "description": "Onyx exécute ces scripts du plugin avant les appels de chaque action, pour chaque utilisateur qui a activé le plugin. Seule une nouvelle version du plugin les modifie."
       }
     },
     "hooks": {

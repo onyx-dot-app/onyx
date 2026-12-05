@@ -1,12 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Card, Text } from "@opal/components";
+import { Card, CodePanel, Text } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
-import type { PluginHookSummary } from "@/lib/plugins/types";
+import type { PluginHook, PluginHookSummary } from "@/lib/plugins/types";
 
 interface PluginHookListProps {
-  hooks: PluginHookSummary[];
+  /** A hook with a `script` also shows the text of the script. */
+  hooks: (PluginHookSummary | PluginHook)[];
 }
 
 /** The pre-tool hooks of a plugin that Onyx runs: the action of each hook,
@@ -35,6 +36,17 @@ export default function PluginHookList({ hooks }: PluginHookListProps) {
             <Text as="p" font="secondary-body" color="text-03">
               {t("readsHeaders", { names: hook.reads_headers.join(", ") })}
             </Text>
+          )}
+          {"script" in hook && (
+            <CodePanel>
+              <CodePanel.Header title={hook.script_path} />
+              <CodePanel.Lines
+                lines={hook.script
+                  .replace(/\n$/, "")
+                  .split("\n")
+                  .map((content) => ({ content }))}
+              />
+            </CodePanel>
           )}
         </Card>
       ))}

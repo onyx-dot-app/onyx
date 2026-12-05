@@ -663,6 +663,51 @@ def version_changes_published_hooks(
     return hooks.get(version_id, []) != published
 
 
+class PublishedPluginHooks(BaseModel):
+    """The hooks of the published version of one plugin that the organization
+    sees, with the needs that the hooks name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    plugin_id: UUID
+    plugin_name: str
+    version_id: UUID
+    hooks: tuple[PluginHook, ...]
+    needs: tuple[PluginNeed, ...]
+
+
+def list_published_plugin_hooks(db_session: Session) -> list[PublishedPluginHooks]:
+    """Each plugin whose published version has hooks, by plugin name: the
+    order in which the hooks of two plugins run."""
+    rows = db_session.execute(
+        select(
+            Plugin.id,
+            Plugin.name,
+            PluginVersion.id,
+            PluginVersion.hooks,
+            PluginVersion.needs,
+        )
+        .join(PluginVersion, PluginVersion.id == Plugin.published_version_id)
+        .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+        .where(
+            seen_by_organization(Marketplace),
+            PluginVersion.hooks.is_not(None),
+            func.jsonb_array_length(PluginVersion.hooks) > 0,
+        )
+        .order_by(Plugin.name, Plugin.id)
+    ).tuples()
+    return [
+        PublishedPluginHooks(
+            plugin_id=plugin_id,
+            plugin_name=name,
+            version_id=version_id,
+            hooks=tuple(PluginHook.model_validate(hook) for hook in hooks or ()),
+            needs=tuple(PluginNeed.model_validate(need) for need in needs or ()),
+        )
+        for plugin_id, name, version_id, hooks, needs in rows
+    ]
+
+
 class OrganizationPluginVersion(BaseModel):
     plugin_id: UUID
     name: str
