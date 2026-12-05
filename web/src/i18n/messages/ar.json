@@ -14412,7 +14412,8 @@
         "connectorsTooltip": "تم الوصول إلى حد موصلات الـ playground. احذف واحدًا أو تحدث إلى المبيعات.",
         "title": "حدود الـ playground",
         "connectors": "الموصلات: {used} من {limit} تم إعدادها. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد. [تحدث إلى المبيعات]({salesUrl})",
-        "connectorsReached": "وصل فريقك إلى حد الـ playground البالغ {limit} موصلات. احذف واحدًا، أو [تحدث إلى المبيعات]({salesUrl}) لرفعه."
+        "connectorsReached": "وصل فريقك إلى حد الـ playground البالغ {limit} موصلات. احذف واحدًا، أو [تحدث إلى المبيعات]({salesUrl}) لرفعه.",
+        "sitemapPages": "في الـ playground، يمكن أن تسرد خريطة الموقع لموصل الويب ما يصل إلى {limit} صفحة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد."
       },
       "restricted": {
         "enterprise": {

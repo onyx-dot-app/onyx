@@ -14412,7 +14412,8 @@
         "connectorsTooltip": "La limite de connecteurs du playground est atteinte. Supprimez-en un ou parlez aux ventes.",
         "title": "Limites du playground",
         "connectors": "Connecteurs : {used} sur {limit} configurés. Votre propre Onyx n'a pas cette limite. [Parler aux ventes]({salesUrl})",
-        "connectorsReached": "Votre équipe a atteint la limite du playground de {limit} connecteurs. Supprimez-en un ou [parlez aux ventes]({salesUrl}) pour l'augmenter."
+        "connectorsReached": "Votre équipe a atteint la limite du playground de {limit} connecteurs. Supprimez-en un ou [parlez aux ventes]({salesUrl}) pour l'augmenter.",
+        "sitemapPages": "Dans le playground, le sitemap d'un connecteur web peut lister jusqu'à {limit} pages. Votre propre Onyx n'a pas cette limite."
       },
       "restricted": {
         "enterprise": {

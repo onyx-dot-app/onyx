@@ -1,6 +1,7 @@
 /** The schema a connector's creation form is rendered from. */
 import type { CheckFindingKey } from "@/lib/connectors/checks/types";
 import type { CredentialValues } from "@/lib/credentials/types";
+import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 
 export type InputType =
   | "list"
@@ -15,6 +16,13 @@ export type StringWithDescription = {
   value: string;
   name: string;
   description?: string;
+  /** The playground feature this option belongs to. Where the playground
+   * restricts it, `useConnectorConfiguration` disables the option. */
+  featureKey?: PlaygroundRestrictedFeature;
+  /** The option shows but cannot be picked. */
+  disabled?: boolean;
+  /** Hover text on the option, for the reason it is disabled. */
+  tooltip?: string;
 };
 
 export interface Option {
