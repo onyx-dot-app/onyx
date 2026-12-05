@@ -227,7 +227,9 @@ providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`, which creates or edits only
 decision rows. It stores the selected models with only the DECISION
 capability, hidden, with their admin names (`custom_display_names`), and
-removes a deselected model. On the web,
+removes a deselected model, except one with a cost override, which keeps its
+row without the capability. It applies the save's `default_changes` in the same
+transaction. On the web,
 `web/src/sections/modals/languageModels/DecisionProviderModal.tsx` is the
 standard provider modal (`ModalWrapper` with `purpose="decision"`). Its form
 selects models with `is_visible`, and `submitProvider` sends the selection
