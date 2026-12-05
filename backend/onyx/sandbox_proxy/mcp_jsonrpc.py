@@ -40,6 +40,9 @@ _PLUMBING_METHODS = frozenset(
         "prompts/get",
         "completion/complete",
         "logging/setLevel",
+        # 2026-07-28: version discovery and the change-notification stream.
+        "server/discover",
+        "subscriptions/listen",
     }
 )
 _NOTIFICATION_PREFIX = "notifications/"

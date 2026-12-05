@@ -178,6 +178,8 @@ def test_call_tool_does_not_fetch_tools_list() -> None:
 
     assert received is result
     session.send_request.assert_awaited_once()
+    # The runner negotiates the protocol version before the call.
+    session.initialize.assert_not_awaited()
     request, result_type = session.send_request.await_args_list[0].args
     assert isinstance(request, CallToolRequest)
     assert request.params.name == "lookup"
@@ -317,3 +319,17 @@ def test_an_auth_rejection_wins_over_a_later_timeout() -> None:
 
     assert isinstance(transport_error, httpx2.HTTPStatusError)
     assert client.has_unauthorized_response(transport_error)
+
+
+def test_the_listing_is_fresh_only_while_every_page_is() -> None:
+    from mcp.types import ListToolsResult
+
+    from onyx.server.features.mcp.client import _listing_ttl_seconds
+
+    def page(ttl_ms: int | None) -> ListToolsResult:
+        if ttl_ms is None:
+            return ListToolsResult(tools=[])
+        return ListToolsResult(tools=[], ttl_ms=ttl_ms, cache_scope="public")
+
+    assert _listing_ttl_seconds([page(86_400_000), page(7_200_000)]) == 7200
+    assert _listing_ttl_seconds([page(86_400_000), page(None)]) is None
