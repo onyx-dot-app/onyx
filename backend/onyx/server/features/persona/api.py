@@ -950,7 +950,9 @@ def get_persona(
 def get_persona_avatar(
     persona_id: int,
     request: Request,
-    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    user: User = Depends(
+        require_permission(Permission.BASIC_ACCESS, allow_anonymous=True)
+    ),
 ) -> Response:
     # Mirror `fetch_chat_file`: return 404 (not 403) for any failure so
     # callers cannot probe persona existence or avatar ownership.
@@ -965,6 +967,9 @@ def get_persona_avatar(
                 is_for_edit=False,
             )
         except ValueError:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
+
+        if user.is_anonymous and not persona.is_public:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Avatar not found")
 
         file_id = persona.uploaded_image_id
@@ -995,7 +1000,9 @@ def get_persona_avatar(
     cache_headers = {
         "Cache-Control": "private, max-age=31536000, immutable",
         "ETag": etag,
-        "Vary": "Cookie",
+        # Bearer-authenticated and anonymous requests must not share a
+        # cached avatar, so key the cache on both credential carriers.
+        "Vary": "Cookie, Authorization",
     }
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=cache_headers)

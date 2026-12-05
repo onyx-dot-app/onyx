@@ -297,7 +297,7 @@
   "GET /persona": "current_chat_accessible_user, scope_exempt",
   "GET /persona/labels": "basic",
   "GET /persona/{persona_id}": "current_limited_user",
-  "GET /persona/{persona_id}/avatar": "basic",
+  "GET /persona/{persona_id}/avatar": "basic +anonymous",
   "GET /plugins": "basic",
   "GET /plugins/agents/{persona_id}": "basic",
   "GET /plugins/chat-skills": "basic",
