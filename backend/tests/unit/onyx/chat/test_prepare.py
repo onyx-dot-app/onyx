@@ -42,6 +42,7 @@ from onyx.chat.prompt_utils import build_chat_prompt, prepare_prompt
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo
+from onyx.db.chat_inputs import START_FAILED_MESSAGE
 from onyx.db.enums import IncognitoRecordMode
 from onyx.db.models import (
     ChatMessage,
@@ -585,6 +586,75 @@ def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
     accept_picks.assert_not_called()
 
 
+def test_a_question_over_the_message_allowance_is_refused_before_it_is_saved(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """The playground's per-user message limit, checked with the question
+    pending, so the refused question leaves no row."""
+    user = User(id=uuid4(), email="reader@example.com")
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
+    with (
+        patch(
+            "onyx.chat.process_message.check_usage_and_raise", side_effect=refusal
+        ) as check,
+        patch("onyx.chat.process_message.create_new_chat_message") as create_message,
+        patch("onyx.chat.process_message.execute_hook") as query_hook,
+        pytest.raises(OnyxError) as raised,
+    ):
+        prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            user,
+            llm_overrides=None,
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    assert check.call_args.kwargs["pending_amount"] == 1
+    assert check.call_args.kwargs["user_id"] == user.id
+    create_message.assert_not_called()
+    query_hook.assert_not_called()
+
+
+def test_a_queued_question_is_checked_after_it_is_saved(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """A queued question is saved before its checks, so the check counts it
+    with nothing pending, and a refusal answers it."""
+    user = User(id=uuid4(), email="reader@example.com")
+    # One parent mock records the save and the check in the order they run.
+    order = MagicMock()
+    order.save.return_value = ChatMessage(id=5, message_type=MessageType.USER)
+    check = order.check
+    with (
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch("onyx.chat.process_message.create_new_chat_message", new=order.save),
+        patch("onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]),
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise", new=check),
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="Queued", chat_session_id=chat_session.id),
+            user,
+            llm_overrides=None,
+            queued_turn=QueuedChatTurn(
+                parent_response_id=1,
+                message=PendingChatMessage(
+                    mentions=[],
+                    id="queued",
+                    message="Queued",
+                    delivery=MessageDelivery.QUEUE,
+                    target_response_id=None,
+                ),
+            ),
+        )
+    assert [name for name, _, _ in order.mock_calls] == ["save", "check"]
+    assert "pending_amount" not in check.call_args.kwargs
+    assert check.call_args.kwargs["user_id"] == user.id
+    setup.admission.release()
+
+
 def test_a_queued_turn_uses_the_saved_tools_and_search_filters(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
@@ -841,6 +911,7 @@ def test_regeneration_reuses_user_message_without_writing(
         patch("onyx.chat.process_message.execute_hook") as query_hook,
         patch("onyx.chat.process_message.get_tokenizer") as tokenizer,
         patch("onyx.chat.process_message.create_new_chat_message") as create_message,
+        patch("onyx.chat.process_message.check_usage_and_raise") as message_check,
     ):
         setup = prepare_chat_turn(
             SendMessageRequest(message="Question", chat_session_id=chat_session.id),
@@ -854,7 +925,76 @@ def test_regeneration_reuses_user_message_without_writing(
     query_hook.assert_not_called()
     tokenizer.assert_not_called()
     create_message.assert_not_called()
+    # No new message, so nothing is pending; the user must still be within
+    # the allowance to get another answer.
+    message_check.assert_called_once()
+    assert "pending_amount" not in message_check.call_args.kwargs
     setup.admission.release()
+
+
+def test_a_refused_queued_question_keeps_the_refusal_as_its_answer(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """The queued question's reserved answer is saved as failed with the
+    refusal sentence, not the generic start failure."""
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
+    with (
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch(
+            "onyx.chat.process_message.create_new_chat_message",
+            return_value=ChatMessage(id=5, message_type=MessageType.USER),
+        ),
+        patch("onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]),
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise", side_effect=refusal),
+        patch("onyx.chat.process_message.fail_response_start__no_commit") as failed,
+        pytest.raises(OnyxError),
+    ):
+        prepare_chat_turn(
+            SendMessageRequest(message="Queued", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+            queued_turn=QueuedChatTurn(
+                parent_response_id=1,
+                message=PendingChatMessage(
+                    mentions=[],
+                    id="queued",
+                    message="Queued",
+                    delivery=MessageDelivery.QUEUE,
+                    target_response_id=None,
+                ),
+            ),
+        )
+    failed.assert_called_once_with(ANY, 6, "You've reached the limit.")
+
+
+def test_regeneration_over_the_message_allowance_is_refused(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """A refused queued question stays saved, so regenerating from it would
+    answer it; over the allowance, no answer is made."""
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
+    with (
+        patch(
+            "onyx.chat.process_message.load_message_branch",
+            return_value=([parent], parent),
+        ),
+        patch("onyx.chat.process_message.check_usage_and_raise", side_effect=refusal),
+        patch("onyx.chat.process_message.reserve_chat_response_ids") as reserve,
+        pytest.raises(OnyxError) as raised,
+    ):
+        prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    reserve.assert_not_called()
 
 
 @pytest.mark.parametrize("expiry_stage", ["files", "conversion", "history_load"])
@@ -1140,7 +1280,8 @@ def test_incognito_preparation_fails_its_response_when_the_context_ended(
                 User(id=uuid4(), email="reader@example.com"),
                 llm_overrides=None,
             )
-    fail_response.assert_called_once_with(ANY, 3)
+    # A RuntimeError is no refusal, so the answer keeps the generic failure.
+    fail_response.assert_called_once_with(ANY, 3, START_FAILED_MESSAGE)
 
 
 def test_incognito_preparation_saves_temporary_history_after_its_context_files(

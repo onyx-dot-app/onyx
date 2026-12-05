@@ -944,3 +944,110 @@ class TestPlaygroundRefusals:
         assert [call.args[2] for call in telemetry.call_args_list] == [
             MilestoneRecordType.USAGE_LIMIT_REFUSED
         ]
+
+
+class TestMessagesPerUser:
+    @pytest.mark.parametrize("playground", [True, False])
+    def test_only_the_playground_limits_messages(self, playground: bool) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", playground),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert usage_limits.is_usage_type_limited(UsageType.MESSAGES) is playground
+
+    @pytest.mark.parametrize("refused", [False, True])
+    def test_refuses_the_message_past_the_limit(self, refused: bool) -> None:
+        """With the question pending, the last allowed message goes through
+        and the one after it is refused."""
+        limit = PLAYGROUND.allowances[UsageType.MESSAGES].limit
+        sent = limit if refused else limit - 1
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+            patch.object(usage_limits, "mt_cloud_telemetry"),
+            patch.object(usage_limits, "get_cache_backend"),
+            patch.object(
+                usage_limits.tenant_usage_db, "count_user_messages", return_value=sent
+            ) as count,
+        ):
+            call = partial(
+                check_usage_and_raise,
+                MagicMock(),
+                UsageType.MESSAGES,
+                "t",
+                pending_amount=1,
+                user_id=_USER,
+            )
+            if refused:
+                with pytest.raises(OnyxError) as exc_info:
+                    call()
+                assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+                assert exc_info.value.detail == (
+                    "You've reached the playground's message limit for this trial. "
+                    "Talk to sales to raise it."
+                )
+                assert exc_info.value.extra is not None
+                assert exc_info.value.extra["scope"] == LimitScope.USER.value
+            else:
+                call()
+        count.assert_called_once_with(ANY, _USER)
+
+    @pytest.mark.parametrize("refused", [False, True])
+    def test_a_saved_question_counts_with_nothing_pending(self, refused: bool) -> None:
+        """A queued question is saved before its check, so it is in the count
+        and the check adds nothing: the last allowed one passes, one more is
+        refused."""
+        limit = PLAYGROUND.allowances[UsageType.MESSAGES].limit
+        saved = limit + 1 if refused else limit
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+            patch.object(usage_limits, "mt_cloud_telemetry"),
+            patch.object(usage_limits, "get_cache_backend"),
+            patch.object(
+                usage_limits.tenant_usage_db, "count_user_messages", return_value=saved
+            ),
+        ):
+            call = partial(
+                check_usage_and_raise,
+                MagicMock(),
+                UsageType.MESSAGES,
+                "t",
+                user_id=_USER,
+            )
+            if refused:
+                with pytest.raises(OnyxError):
+                    call()
+            else:
+                call()
+
+    def test_nobody_to_count_for_is_not_checked(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits.tenant_usage_db, "count_user_messages") as count,
+        ):
+            check_usage_and_raise(
+                MagicMock(), UsageType.MESSAGES, "t", pending_amount=1, user_id=None
+            )
+        count.assert_not_called()
+
+
+class TestLimitedUserId:
+    def test_a_person_is_counted(self) -> None:
+        user = MagicMock(id=_USER, email="ana@example.com", is_anonymous=False)
+        assert usage_limits.limited_user_id(user) == _USER
+
+    def test_the_anonymous_user_is_not(self) -> None:
+        """One row, which the Slack bot uses for a Slack user with no account."""
+        user = MagicMock(id=_USER, email="anonymous@example.com", is_anonymous=True)
+        assert usage_limits.limited_user_id(user) is None
+
+    def test_a_service_account_is_not(self) -> None:
+        """An API key or a bot acts as a service account."""
+        user = MagicMock(
+            id=_USER, email="api_key__discord@abc.onyxapikey.ai", is_anonymous=False
+        )
+        assert usage_limits.limited_user_id(user) is None

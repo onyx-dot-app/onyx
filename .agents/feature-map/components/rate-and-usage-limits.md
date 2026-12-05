@@ -27,8 +27,12 @@ limits are CE.
 - **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.
-- **A playground user** who hits a limit sees one sentence: what ran out, when
-  it opens again, and "talk to sales". The chat banner adds that it is a
+- **A playground user** may send 100 messages in the trial, over all their
+  chats and whichever way they send them. The 101st is refused: sent directly
+  it is not saved; queued behind a running answer, it is saved and the
+  refusal is its answer.
+  Anyone who hits a limit sees one sentence: what ran out, when it opens
+  again if it does, and "talk to sales". The chat banner adds that it is a
   playground limit, that their own Onyx has none, and a "Talk to sales" link.
   It shows no countdown and no count or amount: the only countdown on the
   playground is the trial's days left. A connector run stopped by the chunk
@@ -188,8 +192,17 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   must use the same windows. This is checked when the module loads.
 - **Per-user counts.** A `DERIVED` allowance counts rows that already exist
   instead of a counter, and a `USER` scope counts one user; the check then needs
-  `user_id`. The playground allows each user
-  `USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND` chat images for the whole
+  `user_id`. `limited_user_id` says whose: the signed-in user, and nobody for a
+  service account (an API key, the Discord bot) or the shared anonymous row the
+  Slack bot uses for a Slack user with no Onyx account. Those fall under the
+  tenant's limits only.
+  Messages: `USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND` per user for the trial,
+  counted by `backend/onyx/db/usage.py:count_user_messages` (the USER rows of
+  the user's own chats; agent chats left out) and checked in
+  `prepare_chat_turn` before the question is saved. A queued question is saved
+  first, then checked with nothing pending; so is a regeneration, which saves
+  no question but answers one.
+  Images: `USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND` per user for the
   trial, counted from the image files the chat image tool saved in the user's
   chat sessions (`backend/onyx/db/usage.py:count_generated_images`). The tool
   saves them during the call, only once the images are made, so a later check
@@ -363,18 +376,29 @@ rejected signup attempt still counts.
   being tuned; the playground's are (ENG-4756), and the `usage_limit_entered`
   event is what decides whether a credit system is ever needed (plan decision
   L8).
+- **Per-user limits skip service accounts and the anonymous user.** The
+  Discord bot acts as one service account, and the Slack bot files a Slack
+  user with no Onyx account under the one anonymous row, so counting those per
+  user would stop a whole channel after one allowance. Their messages fall
+  under the tenant's spend limit only, as the plan intends for sessions with no
+  Onyx user. Anonymous access itself is off on the playground.
 - **Vertex is metered on the playground only.** Onyx's Vertex credentials sit
   in `custom_config`, not `api_key`, so the key comparison never saw them, and
   tenant provisioning used to skip Vertex on the playground to keep its spend
   off an uncounted path. The playground now recognises those credentials and
   provisions Vertex; cloud's Vertex default provider stays uncounted, as it
   has been, so paying tenants see no change.
-- **The playground's per-user image limit is soft.** The check reserves
-  nothing, image calls in one model step keep running in parallel, and a user
-  can run two turns at once, so calls that start together all pass and a user
-  can end a few images over the limit. That is accepted: a trial user should
-  see the tool make several images at once, and the extra images cost cents.
-  Making the calls sequential or reserving images first is not wanted.
+- **The playground's per-user limits are soft.** A per-user check reads a
+  count and reserves nothing, and the chat lock is per chat, not per user, so
+  two of a user's turns that start together in different chats both pass with
+  one message left and the user ends one over (101). The planned cap of two
+  turns in flight per user bounds the answered messages there; refused queued
+  questions add saved rows past it, but no answers. Images go a few over:
+  image calls
+  in one model step keep running in parallel. That is accepted: a trial user
+  should see the tool make several images at once, the extra messages and
+  images cost cents, and serialising a user's turns or reserving allowance
+  first is not wanted.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
   has no supported way to create one. The Community downgrade deletes every

@@ -337,6 +337,11 @@ USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND = int(
 USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND = int(
     os.environ.get("USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND", "5")
 )
+# Chat messages each playground user may send for the whole trial. A user's
+# count only; anonymous and service-account messages fall under the spend limit.
+USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND", "100")
+)
 
 # Playground model price limits, in USD per million output tokens (used only
 # when IS_PLAYGROUND). The playground offers a recommended model only if it costs
