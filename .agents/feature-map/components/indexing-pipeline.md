@@ -351,8 +351,16 @@ the error type on purpose in auth code.
    ([[#no-transaction-across-index-write]]). The heartbeat check and the primary worker startup orphan check
    (`IndexingCoordination.get_orphaned_index_attempt_ids`) skip these attempts
    too; the targeted-reindex job owns their lifecycle. The indexing validator fails a job and its open
-   attempts if the job waits over 10 minutes or runs over 30 minutes, plus a
-   five-minute grace period. The task locks the job at claim and completion,
+   attempts if the job waits over 10 minutes, or if its attempts show no
+   start and no indexed batch for 30 minutes, plus a five-minute grace period
+   (`db/targeted_reindex.py:fail_stale_targeted_reindex_jobs`). The runner
+   indexes connector output in batches as it arrives, so each batch counts as
+   progress. A connector that reads for a long time between documents calls
+   `connectors/interfaces.py:Resolver.report_reindex_progress`; at most every
+   30 seconds the runner then indexes the documents waiting, or stamps
+   `last_progress_time` on the attempts. A connector that raises after it yielded documents keeps them,
+   and the targets it did not yield fail with its error. A connector error
+   before any document, and any pipeline error, fail the pair. The task locks the job at claim and completion,
    so a late worker cannot revive a failed job, and it stops before the next
    pair when the job failed. Submit and claim mark the tenant active, so the
    work gate keeps `check_for_indexing`, which runs the validator, scheduled.
