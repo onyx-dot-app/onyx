@@ -1051,6 +1051,11 @@ def _discover_and_sync(
     if integration.kind is IntegrationKind.MCP:
         # Discovery calls the server, so it runs before the lock. Under the
         # lock, an update that changed the server meanwhile refuses the result.
+        if keep_missing and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
+            # One member's credential can list tools, descriptions and
+            # argument choices that are about that member's account, and
+            # every member reads the catalog. Only an admin refresh changes it.
+            return
         integration_id = integration.id
         target = _mcp_target(integration_id, db_session)
         listing = fetch_mcp_actions(
@@ -1062,21 +1067,6 @@ def _discover_and_sync(
                 OnyxErrorCode.CONFLICT,
                 "The server settings changed while Onyx loaded the actions. "
                 "Refresh the actions again.",
-            )
-        if keep_missing and integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
-            # One member's credential can list tools that other members
-            # cannot use, and the catalog shows every action to each member.
-            # Only an admin refresh adds the tools of such a server.
-            saved = {
-                action.key
-                for action in list_integration_actions(integration_id, db_session)
-            }
-            listing = listing.model_copy(
-                update={
-                    "actions": [
-                        action for action in listing.actions if action.key in saved
-                    ]
-                }
             )
         _save_mcp_actions(
             integration_id, listing, db_session, keep_missing=keep_missing
@@ -2059,11 +2049,10 @@ def refresh_mcp_actions_in_background(integration_id: int, user_id: UUID) -> Non
     a server cannot send ``list_changed``; this timer is the bound instead.
     The refresh updates actions and removes
     none: the user's credential can show fewer tools than the server has,
-    and a removal deletes the action's policies. It adds new actions only
-    for a server with one shared connection or none: on a server where each
-    user connects, only an admin refresh adds them. A public ``ttlMs`` hint
-    longer than the interval delays the next refresh, up to
-    MCP_ACTIONS_MAX_REFRESH_TTL_S."""
+    and a removal deletes the action's policies. A server where each user
+    connects is not refreshed: only an admin refresh changes its catalog. A
+    public ``ttlMs`` hint longer than the interval delays the next refresh,
+    up to MCP_ACTIONS_MAX_REFRESH_TTL_S."""
     try:
         # The key holds this refresh's own token, so only this refresh can
         # extend it, and not after an update deleted it.

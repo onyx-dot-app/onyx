@@ -500,8 +500,17 @@ async def _discover_mcp_tools(session: ClientSession) -> MCPToolListing:
     return MCPToolListing(
         tools=[tool for page in pages for tool in page.tools],
         instructions=instructions[:MAX_SERVER_INSTRUCTIONS_CHARS] or None,
-        refresh_ttl_seconds=_public_ttl_seconds(pages[0]),
+        refresh_ttl_seconds=_listing_ttl_seconds(pages),
     )
+
+
+def _listing_ttl_seconds(pages: list[ListToolsResult]) -> int | None:
+    """The shortest public hint of the pages: each page has its own, and the
+    listing is fresh only while every page is. None if a page has none."""
+    ttls = [_public_ttl_seconds(page) for page in pages]
+    if not ttls or any(ttl is None for ttl in ttls):
+        return None
+    return min(ttl for ttl in ttls if ttl is not None)
 
 
 def _public_ttl_seconds(result: ListToolsResult) -> int | None:
