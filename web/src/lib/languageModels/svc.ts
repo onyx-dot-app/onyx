@@ -108,22 +108,6 @@ export async function deleteDefaultChatNamingModel(): Promise<void> {
   }
 }
 
-export async function saveDecisionModel(
-  model: DefaultModel | null
-): Promise<void> {
-  const response = await fetch("/api/admin/llm/decision-model", {
-    method: model ? "POST" : "DELETE",
-    ...(model && {
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(model),
-    }),
-  });
-  if (!response.ok) {
-    const errorData: ErrorResponseBody = await response.json();
-    throw new Error(errorData.detail);
-  }
-}
-
 export async function setDefaultSearchSelectionModel(
   providerId: number,
   modelName: string

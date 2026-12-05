@@ -61,10 +61,9 @@ import { LLMProviderName, LLMProviderView } from "@/lib/languageModels/types";
 import { markdown } from "@opal/utils";
 import { usePHFeatureFlag, PHFeatureFlag } from "@/lib/analytics/hooks";
 import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
-import DecisionModelSetting from "@/views/admin/DecisionModelSetting";
 import {
   ChatNamingModelSetting,
-  SearchDecisionModelSetting,
+  SearchSelectionModelSetting,
 } from "@/views/admin/ChatTaskModelSettings";
 import { DefaultImageModelSetting } from "@/lib/imageGeneration/components";
 import {
@@ -585,9 +584,6 @@ export default function LanguageModelsPage() {
     (provider) => !getProvider(provider.provider).decisionOnly
   );
   const hasProviders = chatProviders.length > 0;
-  const hasDecisionProviders = (existingLlmProviders ?? []).some(
-    (provider) => getProvider(provider.provider).decisionOnly
-  );
   const chatProviderCount = chatProviders.length;
   const isFirstProvider = chatProviderCount === 0;
 
@@ -808,6 +804,7 @@ export default function LanguageModelsPage() {
                     />
                   </InputHorizontal>
                   <ChatNamingModelSetting />
+                  <SearchSelectionModelSetting />
                   <InputHorizontal
                     title={t("modelRouting.autoMode.title")}
                     description={t("modelRouting.autoMode.description")}
@@ -972,33 +969,6 @@ export default function LanguageModelsPage() {
             >
               <Card border="solid" rounding={4}>
                 <DefaultImageModelSetting />
-              </Card>
-            </Disabled>
-          </Section>
-
-          {/* ── Decisions: the decision model ── */}
-          <Section
-            gap={3}
-            height="fit"
-            alignItems="stretch"
-            justifyContent="start"
-          >
-            <Content
-              font="main-content-emphasis"
-              title={t("sections.decisions.title")}
-            />
-            {/* Search Decision also runs on chat models, so the card needs
-                  either kind of provider. */}
-            <Disabled
-              disabled={!hasProviders && !hasDecisionProviders}
-              tooltip={t("sections.decisions.empty")}
-              tooltipAlign="follow"
-            >
-              <Card border="solid" rounding={4}>
-                <Section alignItems="stretch">
-                  <DecisionModelSetting />
-                  <SearchDecisionModelSetting />
-                </Section>
               </Card>
             </Disabled>
           </Section>

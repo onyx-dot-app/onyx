@@ -9,9 +9,8 @@ import {
 import { toast } from "@opal/layouts";
 import {
   ChatNamingModelSetting,
-  SearchDecisionModelSetting,
+  SearchSelectionModelSetting,
 } from "@/views/admin/ChatTaskModelSettings";
-import DecisionModelSetting from "@/views/admin/DecisionModelSetting";
 import type { DefaultModel, LLMProviderView } from "@/lib/languageModels/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
@@ -103,7 +102,7 @@ function TaskModels() {
   return (
     <>
       <ChatNamingModelSetting />
-      <SearchDecisionModelSetting />
+      <SearchSelectionModelSetting />
     </>
   );
 }
@@ -123,67 +122,21 @@ function taskSelector(row: 0 | 1): HTMLElement {
 describe("ChatTaskModelSettings", () => {
   let defaultChatNaming: DefaultModel | null;
   let defaultSearchSelection: DefaultModel | null;
-  let decisionModel: DefaultModel | null;
   let mutationResponse: () => Promise<Response>;
   let searchMutationResponse: () => Promise<Response>;
   let listedProviders: LLMProviderView[];
   let listingResponse: (() => Promise<Response>) | null;
-  let hasDecisionProviders: boolean;
 
   beforeEach(() => {
     defaultChatNaming = null;
     defaultSearchSelection = null;
-    decisionModel = null;
     listedProviders = providers;
     listingResponse = null;
-    hasDecisionProviders = true;
     mutationResponse = async () => new Response(null, { status: 204 });
     searchMutationResponse = async () => new Response(null, { status: 204 });
     jest.spyOn(toast, "success").mockReturnValue("success-toast");
     jest.spyOn(toast, "error").mockReturnValue("error-toast");
     jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
-      if (input === SWR_KEYS.decisionModel) {
-        if (init?.method === "POST")
-          decisionModel = JSON.parse(String(init.body)) as DefaultModel;
-        if (init?.method === "DELETE") decisionModel = null;
-        return new Response(
-          JSON.stringify({
-            model: decisionModel,
-            providers: hasDecisionProviders
-              ? [
-                  {
-                    ...providers[0],
-                    model_configurations: [
-                      {
-                        id: 31,
-                        name: "decisions",
-                        display_name: "Decision Model A",
-                        is_visible: false,
-                        max_input_tokens: null,
-                        supports_image_input: false,
-                        supports_reasoning: false,
-                        supports_chat: false,
-                        supports_decisions: true,
-                      },
-                      {
-                        id: 12,
-                        name: "gpt-6-luna",
-                        display_name: "GPT-6 Luna",
-                        display_name_code: "openai_decisions",
-                        is_visible: true,
-                        max_input_tokens: null,
-                        supports_image_input: false,
-                        supports_reasoning: false,
-                        supports_chat: true,
-                        supports_decisions: true,
-                      },
-                    ],
-                  },
-                ]
-              : [],
-          })
-        );
-      }
       if (input === "/api/admin/llm/default-chat-naming") {
         const response = await mutationResponse();
         if (response.ok) {
@@ -274,39 +227,13 @@ describe("ChatTaskModelSettings", () => {
     await renderTaskModels();
 
     expect(await screen.findByText("Chat Naming Model")).toBeInTheDocument();
-    expect(screen.getByText("Search Decision Model")).toBeInTheDocument();
+    expect(screen.getByText("Search Selection Model")).toBeInTheDocument();
     expect(taskSelector(0)).toHaveValue("Chat Default");
     expect(taskSelector(1)).toHaveValue("Chat Default");
     expect(screen.queryByText("(Optional)")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Reset" })
     ).not.toBeInTheDocument();
-  });
-
-  test("opts into a decision model and clears it without a chat fallback", async () => {
-    const user = setupUser();
-    render(<DecisionModelSetting />);
-    const input = await screen.findByPlaceholderText("Select model");
-    expect(
-      screen.queryByRole("button", { name: "Clear" })
-    ).not.toBeInTheDocument();
-    await user.click(input);
-    await user.click(await screen.findByText("Decision Model A"));
-    await waitFor(() =>
-      expect(decisionModel).toEqual({ provider_id: 7, model_name: "decisions" })
-    );
-    expect(global.fetch).toHaveBeenCalledWith(
-      SWR_KEYS.decisionModel,
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ provider_id: 7, model_name: "decisions" }),
-      })
-    );
-    await user.click(await screen.findByRole("button", { name: "Clear" }));
-    await waitFor(() => expect(decisionModel).toBeNull());
-    expect(await screen.findByPlaceholderText("Select model")).toHaveValue("");
-    expect(defaultChatNaming).toBeNull();
-    expect(defaultSearchSelection).toBeNull();
   });
 
   test("does not offer hidden models", async () => {
@@ -423,142 +350,5 @@ describe("ChatTaskModelSettings", () => {
       }
     );
     expect(toast.success).not.toHaveBeenCalled();
-  });
-
-  test("picking a decision model for search sets it and clears the search selection model", async () => {
-    defaultSearchSelection = { provider_id: 8, model_name: "search-mini" };
-    const user = setupUser();
-    await renderTaskModels();
-    await screen.findByDisplayValue("Search Mini");
-
-    await user.click(taskSelector(1));
-    await user.type(
-      screen.getByRole("searchbox", { name: "Search" }),
-      "Decision Model A"
-    );
-    await user.click(screen.getByRole("option", { name: /Decision Model A/ }));
-
-    await waitFor(() =>
-      expect(decisionModel).toEqual({ provider_id: 7, model_name: "decisions" })
-    );
-    await waitFor(() => expect(defaultSearchSelection).toBeNull());
-    expect(
-      await screen.findByDisplayValue("Decision Model A")
-    ).toBeInTheDocument();
-  });
-
-  test("picking a language model for search clears the decision model", async () => {
-    decisionModel = { provider_id: 7, model_name: "decisions" };
-    const user = setupUser();
-    await renderTaskModels();
-    await screen.findByDisplayValue("Decision Model A");
-
-    await user.click(taskSelector(1));
-    await user.type(
-      screen.getByRole("searchbox", { name: "Search" }),
-      "Search Mini"
-    );
-    await user.click(screen.getByRole("option", { name: /Search Mini/ }));
-
-    await waitFor(() =>
-      expect(defaultSearchSelection).toEqual({
-        provider_id: 8,
-        model_name: "search-mini",
-      })
-    );
-    await waitFor(() => expect(decisionModel).toBeNull());
-  });
-
-  test("shows the stored model when the second write of a search pick fails", async () => {
-    defaultSearchSelection = { provider_id: 8, model_name: "search-mini" };
-    searchMutationResponse = async () =>
-      new Response(JSON.stringify({ detail: "Clear failed" }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
-    const user = setupUser();
-    await renderTaskModels();
-    await screen.findByDisplayValue("Search Mini");
-
-    await user.click(taskSelector(1));
-    await user.type(
-      screen.getByRole("searchbox", { name: "Search" }),
-      "Decision Model A"
-    );
-    await user.click(screen.getByRole("option", { name: /Decision Model A/ }));
-
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Clear failed")
-    );
-    // The decision model was stored before the failure, so it is shown.
-    expect(
-      await screen.findByDisplayValue("Decision Model A")
-    ).toBeInTheDocument();
-    expect(taskSelector(1)).toBeEnabled();
-  });
-
-  test("lists decision models above language models, and a dual model in both", async () => {
-    const user = setupUser();
-    await renderTaskModels();
-
-    await user.click(taskSelector(1));
-    // A search opens every provider divider.
-    await user.type(screen.getByRole("searchbox", { name: "Search" }), "Luna");
-    const options = screen
-      .getAllByRole("option")
-      .map((option) => option.textContent ?? "");
-    const decisionIndex = options.findIndex((text) =>
-      text.includes("OpenAI Decisions (GPT-6 Luna)")
-    );
-    const languageIndex = options.findIndex(
-      (text) => text.includes("GPT-6 Luna") && !text.includes("Decision")
-    );
-    expect(screen.getByText("Decision Models")).toBeInTheDocument();
-    expect(decisionIndex).toBeGreaterThan(-1);
-    expect(languageIndex).toBeGreaterThan(decisionIndex);
-  });
-
-  test("the language copy of a dual model keeps LLM selection", async () => {
-    const user = setupUser();
-    await renderTaskModels();
-
-    await user.click(taskSelector(1));
-    await user.type(screen.getByRole("searchbox", { name: "Search" }), "Luna");
-    const lunaOptions = screen.getAllByRole("option", { name: /GPT-6 Luna/ });
-    const languageCopy = lunaOptions.find(
-      (option) => !option.textContent?.includes("Decision")
-    );
-    if (!languageCopy) throw new Error("Missing language copy of GPT-6 Luna");
-    await user.click(languageCopy);
-
-    await waitFor(() =>
-      expect(defaultSearchSelection).toEqual({
-        provider_id: 7,
-        model_name: "gpt-6-luna",
-      })
-    );
-    expect(decisionModel).toBeNull();
-    expect(taskSelector(1)).toHaveValue("GPT-6 Luna");
-  });
-
-  test("the decision copy of a dual model takes the decision path", async () => {
-    defaultSearchSelection = { provider_id: 8, model_name: "search-mini" };
-    const user = setupUser();
-    await renderTaskModels();
-    await screen.findByDisplayValue("Search Mini");
-
-    await user.click(taskSelector(1));
-    await user.click(screen.getByRole("option", { name: /OpenAI Decisions/ }));
-
-    await waitFor(() =>
-      expect(decisionModel).toEqual({
-        provider_id: 7,
-        model_name: "gpt-6-luna",
-      })
-    );
-    await waitFor(() => expect(defaultSearchSelection).toBeNull());
-    expect(
-      await screen.findByDisplayValue("OpenAI Decisions (GPT-6 Luna)")
-    ).toBeInTheDocument();
   });
 });

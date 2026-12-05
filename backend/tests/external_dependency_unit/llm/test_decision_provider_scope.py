@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
-    clear_role,
     fetch_role_model,
     set_role_model,
     upsert_decision_provider,
@@ -119,10 +118,9 @@ def test_decision_scope_preserves_shared_chat_model_and_default(
     assert saved.deployment_name == "shared-chat-deployment"
 
 
-def test_provider_setup_does_not_select_decision_model_or_enable_chat(
+def test_provider_setup_does_not_enable_chat(
     transaction: Session,
 ) -> None:
-    clear_role(transaction, ModelRole.DECISION)
     provider = upsert_decision_provider(
         DecisionProviderUpsertRequest(
             name=f"decision-unset-{uuid4().hex}",
@@ -133,7 +131,6 @@ def test_provider_setup_does_not_select_decision_model_or_enable_chat(
         transaction,
         discovered_models={"test/dual": True},
     )
-    assert fetch_role_model(transaction, ModelRole.DECISION) is None
     model = transaction.scalar(
         select(ModelConfiguration).where(
             ModelConfiguration.llm_provider_id == provider.id
@@ -146,39 +143,7 @@ def test_provider_setup_does_not_select_decision_model_or_enable_chat(
     }
 
 
-def test_selected_shared_zoom_connection_cannot_be_deleted(
-    transaction: Session,
-) -> None:
-    voice = upsert_voice_provider(
-        db_session=transaction,
-        provider_id=None,
-        name=f"zoom-link-{uuid4().hex}",
-        provider_type="zoom",
-        api_key="key",
-        api_key_changed=True,
-        api_secret="secret",
-        api_secret_changed=True,
-        link_decision_provider=True,
-    )
-    provider = transaction.scalar(
-        select(LLMProvider).where(LLMProvider.zoom_voice_provider_id == voice.id)
-    )
-    assert provider is not None
-    saved = transaction.get(LLMProvider, provider.id)
-    assert saved is not None
-    assert saved.zoom_voice_provider_id == voice.id
-    assert saved.api_key is None
-    assert saved.custom_config is None
-    set_role_model(transaction, ModelRole.DECISION, provider.id, "zoom-decisions")
-    with pytest.raises(OnyxError) as error:
-        delete_voice_provider(transaction, voice.id)
-    assert error.value.error_code == OnyxErrorCode.RESOURCE_IN_USE
-    assert "selected decision model" in error.value.detail
-    assert transaction.get(VoiceProvider, voice.id) is not None
-
-
 def test_shared_zoom_setup_rotation_and_deletion(transaction: Session) -> None:
-    clear_role(transaction, ModelRole.DECISION)
     name = f"zoom-shared-{uuid4().hex}"
     voice = upsert_voice_provider(
         db_session=transaction,
@@ -208,7 +173,6 @@ def test_shared_zoom_setup_rotation_and_deletion(transaction: Session) -> None:
         and model.llm_model_flow_types == [LLMModelFlowType.DECISION]
         for model in models
     )
-    assert fetch_role_model(transaction, ModelRole.DECISION) is None
     assert not voice.is_default_stt and not voice.is_default_tts
     upsert_voice_provider(
         db_session=transaction,
@@ -248,7 +212,6 @@ def test_shared_zoom_setup_rotation_and_deletion(transaction: Session) -> None:
 async def test_only_decision_setup_links_zoom_decisions(
     transaction: Session, mode: Literal["voice", "decision"]
 ) -> None:
-    clear_role(transaction, ModelRole.DECISION)
     with (
         patch(
             "onyx.voice.providers.zoom.ZoomVoiceProvider.validate_credentials",
@@ -278,7 +241,6 @@ async def test_only_decision_setup_links_zoom_decisions(
         select(LLMProvider.id).where(LLMProvider.zoom_voice_provider_id == saved.id)
     )
     assert (linked is not None) is (mode == "decision")
-    assert fetch_role_model(transaction, ModelRole.DECISION) is None
 
 
 @pytest.mark.asyncio
@@ -369,25 +331,6 @@ def test_scope_rejects_unverified_decision_flag(transaction: Session) -> None:
             ),
             transaction,
         )
-
-
-def test_decision_update_cannot_remove_selected_default(transaction: Session) -> None:
-    provider = upsert_decision_provider(
-        DecisionProviderUpsertRequest(
-            provider="openai", selected_model_names=["gpt-6-luna"]
-        ),
-        transaction,
-    )
-    set_role_model(transaction, ModelRole.DECISION, provider.id, "gpt-6-luna")
-    with pytest.raises(ValueError, match="Clear the selected decision model"):
-        upsert_decision_provider(
-            DecisionProviderUpsertRequest(
-                id=provider.id, provider="openai", selected_model_names=[]
-            ),
-            transaction,
-        )
-    selected = fetch_role_model(transaction, ModelRole.DECISION)
-    assert selected is not None and selected.name == "gpt-6-luna"
 
 
 def test_general_save_does_not_select_catalog_decision_models(
