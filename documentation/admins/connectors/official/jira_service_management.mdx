@@ -1,0 +1,90 @@
+---
+title: "Jira Service Management"
+description: "Access customer requests from Jira Service Management"
+---
+
+## How it works
+
+The Jira Service Management connector indexes the requests (tickets) of one service project.
+Onyx checks the project for new and changed requests on the connector's refresh schedule. The default is every **30** minutes.
+
+Each request becomes one document. Its text has:
+
+- The request summary and description
+- The comments, each marked as a **public reply** (visible to the customer) or an **internal note** (visible only to agents)
+
+The document also carries the [request metadata](#indexed-metadata), such as the request type, the customer portal link,
+and the status that the customer sees. The assignee is the document's primary owner and the reporter its secondary owner.
+
+Issues that were created in Jira directly, and not through the customer portal or the service desk, are indexed too.
+They have no request type, portal link, or comments in their document.
+
+Permission sync is not available for Jira Service Management.
+Everyone who can see the connector's documents in Onyx can see every indexed request, including its internal notes.
+Turn off **Include internal notes** if internal notes must not be searchable by everyone with access to the connector.
+Changing this setting needs a full re-index. Without that step, notes that are already indexed stay searchable until a later full re-index.
+
+## Set up access
+
+### 1. Choose a connector account
+
+Use a dedicated account for the connector and add it as an **agent** on the service project
+(**Project settings > People**). Customers and collaborators cannot read internal notes or list the project's requests.
+Agent seats are licensed in Jira Service Management.
+
+### 2. Create the token
+
+- **Jira Cloud** (the site URL usually ends in `atlassian.net`): create an API token from the connector account.
+  Follow Atlassian's [API token instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
+  Create the token without scopes.
+- **Jira Data Center**: create a personal access token from the connector account.
+  Follow Atlassian's [Jira Data Center token instructions](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html).
+
+## Configure the connector
+
+<Steps>
+  <Step title="Provide credentials">
+    Go to **Admin Panel → Connectors** and select **Jira Service Management**. Under **Authentication Account**,
+    select **New Jira Service Management Account** (the form opens on its own if there are no accounts yet).
+    For Jira Cloud, enter the connector account's email address and API token.
+    For Jira Data Center, leave the email field empty and enter the personal access token.
+  </Step>
+
+  <Step title="Choose the service project">
+    Enter the Jira site in **Site URL**, for example `https://your-domain.atlassian.net`,
+    and the key of the service project in **Service Project Key**, for example `SUP`.
+    The project key is the prefix of the request keys, such as `SUP` in `SUP-123`.
+
+    Onyx checks that the account can see the project as a service project and can search its requests.
+  </Step>
+
+  <Step title="Choose which comments to index">
+    **Include internal notes** is on by default. Turn it off to index only the replies that customers can see.
+
+    To skip the comments of automations or bots, add their email addresses to **Comment Email Blacklist**.
+  </Step>
+
+  <Step title="Choose document access and create the connector">
+    Under **Document Access**, select who can see the indexed requests.
+    Under **Test Connection**, select **Start Checks**, fix any failed checks, then select **Create Connector**.
+  </Step>
+</Steps>
+
+To index several service projects, create one connector for each project.
+
+### Indexed metadata
+
+- Request Key
+- Request Type
+- Customer Portal Link
+- Customer Status (the status name the customer sees in the portal)
+- Status
+- Priority
+- Issue Type
+- Resolution
+- Resolution Date
+- Labels
+- Reporter
+- Assignee
+- Created
+- Updated

@@ -320,6 +320,11 @@ class DocumentSource(str, Enum):
     OUTLINE = "outline"
     CONFLUENCE = "confluence"
     JIRA = "jira"
+    # Jira Service Management (Atlassian's product key: "jira-servicedesk").
+    # The name stays at 20 characters or less: credential_capability_report
+    # stores the member name in a non-native Enum column, which databases
+    # migrated before this source existed hold as VARCHAR(20).
+    JIRA_SERVICE_DESK = "jira_service_desk"
     SLAB = "slab"
     PRODUCTBOARD = "productboard"
     FILE = "file"
@@ -994,6 +999,7 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.OUTLINE: "Documentation and knowledge base pages",
     DocumentSource.CONFLUENCE: "Wiki pages, spaces, and documentation",
     DocumentSource.JIRA: "Issues, tickets, and project tracking",
+    DocumentSource.JIRA_SERVICE_DESK: "Service desk requests, customer tickets, and agent replies",
     DocumentSource.SLAB: "Documentation and knowledge base pages",
     DocumentSource.PRODUCTBOARD: "Product management boards and insights",
     DocumentSource.FILE: "Uploaded files",

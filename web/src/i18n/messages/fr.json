@@ -425,6 +425,9 @@
         "jira": {
           "description": "Suivi des tickets Atlassian"
         },
+        "jira_service_desk": {
+          "description": "Demandes et réponses du centre de services"
+        },
         "productboard": {
           "description": "Gestion de produit"
         },
@@ -3213,6 +3216,28 @@
             "comment_email_blacklist": {
               "label": "Liste noire d'e-mails des commentaires",
               "description": "Utile en général pour ignorer certains bots. Ajoutez les e-mails des utilisateurs dont les commentaires ne doivent PAS être indexés."
+            }
+          }
+        },
+        "jira_service_desk": {
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Indexe les demandes d'un projet de service, avec les réponses aux clients et, en option, les notes internes.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "URL du site",
+              "placeholder": "https://votre-domaine.atlassian.net"
+            },
+            "project_key": {
+              "label": "Clé du projet de service",
+              "description": "La clé du projet de service à indexer (par ex. « SUP » ou « IT »). Le compte doit être agent sur ce projet."
+            },
+            "include_internal_comments": {
+              "label": "Inclure les notes internes",
+              "description": "Indexe les commentaires internes, visibles uniquement par les agents dans Jira Service Management. Désactivez pour n'indexer que les réponses visibles par les clients."
+            },
+            "comment_email_blacklist": {
+              "label": "Liste noire des e-mails de commentaires",
+              "description": "Les commentaires de ces adresses e-mail ne sont pas indexés. Utile pour ignorer les réponses des automatisations et des bots."
             }
           }
         },
