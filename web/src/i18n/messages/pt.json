@@ -13064,6 +13064,8 @@
           "cancelled": "Solicitação de {server} cancelada",
           "answeredInChat": "Respondeu a {server} no chat",
           "notAnswered": "Não respondeu a {server}",
+          "mixed": "Solicitações de {server} respondidas",
+          "action": "Ação: {action}",
           "value": "{field}: {value}"
         }
       },

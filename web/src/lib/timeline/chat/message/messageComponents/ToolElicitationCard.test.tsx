@@ -592,3 +592,117 @@ test("the record names the request of each value", async () => {
   expect(departure).not.toHaveTextContent("2026-12-02");
   expect(back).toHaveTextContent("date: 2026-12-02");
 });
+
+test("a multi-select default outside the choices is dropped", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("contact", {
+      type: "object",
+      properties: {
+        channels: {
+          type: "array",
+          items: { enum: ["email", "sms"] },
+          default: ["email", "legacy"],
+        },
+      },
+      required: ["channels"],
+    }),
+  ]);
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toMatchObject({
+    answers: [{ content: { channels: [] } }],
+  });
+});
+
+test("an integer field refuses a decimal that rounds to a whole number", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("booking", {
+      type: "object",
+      properties: { count: { type: "integer" } },
+      required: ["count"],
+    }),
+  ]);
+  await user.type(field("count"), "1.0000000000000001");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  expect(screen.getByText("Enter a whole number.")).toBeInTheDocument();
+  expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test("an edit clears the error of a failed submit", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  jest.spyOn(global, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ detail: "Invalid email" }), {
+      status: 400,
+    })
+  );
+  const user = setupUser();
+  renderCard([
+    formQuestion("profile", {
+      type: "object",
+      properties: { email: { type: "string" } },
+      required: ["email"],
+    }),
+  ]);
+  await user.type(field("email"), "ada");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email");
+  await user.type(field("email"), "@example.com");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("the record shows each request's action when the actions differ", async () => {
+  const user = setupUser();
+  const dateForm = (id: string, message: string): ToolQuestion => {
+    const question = formQuestion(id, {
+      type: "object",
+      properties: { date: { type: "string" } },
+    });
+    const elicitation = question.elicitation!;
+    return {
+      ...question,
+      question: message,
+      elicitation: {
+        ...elicitation,
+        request: { ...elicitation.request, message },
+      },
+    };
+  };
+  const request: ToolQuestionRequest = {
+    type: PacketType.TOOL_QUESTION_REQUEST,
+    question_request_id: REQUEST_ID,
+    tool_call_id: "call-1",
+    questions: [dateForm("out", "Departure"), dateForm("back", "Return")],
+  };
+  render(
+    <ToolQuestionCard
+      question={{
+        turnIndex: 1,
+        request,
+        status: {
+          kind: "answered",
+          answers: [
+            { question_id: "out", option_labels: ["Decline"], content: null },
+            {
+              question_id: "back",
+              option_labels: ["Accept"],
+              content: { date: "2026-12-02" },
+            },
+          ],
+          message: null,
+        },
+      }}
+    />
+  );
+  await user.click(
+    screen.getByRole("button", { name: /Answered the requests of Booking/ })
+  );
+  const departure = screen.getByText("Departure").parentElement!;
+  const back = screen.getByText("Return").parentElement!;
+  expect(departure).toHaveTextContent("Action: Decline");
+  expect(back).toHaveTextContent("Action: Submit");
+  expect(back).toHaveTextContent("date: 2026-12-02");
+});
