@@ -10789,6 +10789,60 @@
         },
         "invalid": "Corrigez les remplacements d'arguments d'outils."
       },
+      "toolHooks": {
+        "title": "Hooks avant outil",
+        "description": "Exécutez un script Python avant chaque appel d'une action. Le script peut définir des arguments que le modèle ne voit pas, modifier d'autres arguments ou refuser l'appel. Un hook est enregistré à part, pas avec l'agent.",
+        "readOnlyDescription": "Un administrateur a défini ces scripts. Ils s'exécutent avant chaque appel d'une action. Seul un administrateur peut les modifier.",
+        "add": {
+          "label": "Ajouter un hook",
+          "disabledTooltip": "Enregistrez d'abord l'agent avec une intégration. Chaque action peut avoir un hook."
+        },
+        "action": {
+          "title": "Action",
+          "placeholder": "Sélectionnez une action",
+          "option": "{integration} · {action}"
+        },
+        "script": {
+          "title": "Script",
+          "description": "Python. Lisez l'appel avec hook_input(). Terminez par un dict qui contient arguments ou deny."
+        },
+        "setsArguments": {
+          "title": "Arguments définis par le script",
+          "description": "Le modèle ne voit pas ces arguments. Le script doit renvoyer chacun d'eux.",
+          "placeholder": "Sélectionnez des arguments"
+        },
+        "readsHeaders": {
+          "title": "En-têtes de requête lus par le script",
+          "description": "Le script reçoit seulement ces en-têtes de la requête de chat.",
+          "placeholder": "Saisissez un nom d'en-tête tel que {example}, puis appuyez sur Entrée"
+        },
+        "sample": {
+          "title": "Entrée d'exemple",
+          "description": "JSON avec les arguments et les en-têtes pour un test. Un test n'enregistre rien et n'appelle aucun outil.",
+          "invalid": "Saisissez un objet JSON avec arguments et headers."
+        },
+        "result": {
+          "arguments": "L'outil s'exécute avec ces arguments :",
+          "deny": "Le script a refusé l'appel :",
+          "error": "Le script a échoué :",
+          "printed": "Sortie imprimée :"
+        },
+        "test": {
+          "label": "Tester"
+        },
+        "save": {
+          "label": "Enregistrer le hook"
+        },
+        "delete": {
+          "label": "Supprimer le hook"
+        },
+        "cancel": {
+          "label": "Annuler"
+        },
+        "saved": "Hook enregistré.",
+        "deleted": "Hook supprimé.",
+        "failed": "La requête a échoué."
+      },
       "avatar": {
         "edit": {
           "label": "Modifier"

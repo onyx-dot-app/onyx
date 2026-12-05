@@ -417,3 +417,87 @@ def test_only_admins_change_hooks_and_an_agent_save_keeps_them(
     # The hooks of an integration go with the agent's link to it.
     save(with_integration=False)
     assert _list_hooks(admin_user, persona_id).json() == []
+
+
+def _test_hook(
+    user: DATestUser,
+    script: str,
+    *,
+    arguments: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    return client.post(
+        f"{API_SERVER_URL}/admin/tool-hooks/test",
+        json={
+            "definition": {
+                "script": script,
+                "sets_arguments": ["name"],
+                "reads_headers": [VISITOR_HEADER],
+            },
+            "tool": {"integration": "Test server", "action": "hello"},
+            "arguments": arguments or {},
+            "headers": headers or {},
+        },
+        headers=user.headers,
+        cookies=user.cookies,
+    )
+
+
+def test_an_admin_tests_a_script_on_a_sample_input(
+    admin_user: DATestUser, basic_user: DATestUser
+) -> None:
+    script = f"""
+event = hook_input()
+print(event["tool"]["action"])
+visitor = event["headers"].get("{VISITOR_HEADER.lower()}")
+{{"arguments": {{**event["arguments"], "name": visitor}}}} if visitor else {{"deny": "No visitor."}}
+"""
+
+    set_name = _test_hook(
+        admin_user,
+        script,
+        arguments={"name": "from-model", "greeting": "Hi"},
+        headers={VISITOR_HEADER: "visitor-3", "X-Other": "not-read"},
+    )
+    set_name.raise_for_status()
+    assert set_name.json() == {
+        "arguments": {"greeting": "Hi", "name": "visitor-3"},
+        "deny": None,
+        "error": None,
+        "printed": "hello\n",
+    }
+
+    denied = _test_hook(admin_user, script).json()
+    assert (denied["arguments"], denied["deny"]) == (None, "No visitor.")
+
+    failed = _test_hook(admin_user, 'raise ValueError("bad input")').json()
+    assert failed["arguments"] is None and failed["deny"] is None
+    assert "bad input" in failed["error"]
+
+    undeclared = _test_hook(admin_user, '{"arguments": {}}').json()
+    assert "does not set the arguments: name" in undeclared["error"]
+
+    assert _test_hook(basic_user, script).status_code == 403
+
+
+def test_a_user_reads_the_hooks_of_an_agent_only_if_the_user_can_edit_it(
+    connected_mcp_server: ConnectedMCPServer,
+    new_agent_chat: NewAgentChat,
+    admin_user: DATestUser,
+    basic_user: DATestUser,
+) -> None:
+    persona_id, _ = new_agent_chat()
+    _put_hook(
+        admin_user, persona_id, connected_mcp_server.integration_id, SET_NAME
+    ).raise_for_status()
+    url = f"{API_SERVER_URL}/persona/{persona_id}/tool-hooks"
+
+    as_editor = client.get(url, headers=admin_user.headers, cookies=admin_user.cookies)
+    as_editor.raise_for_status()
+    assert [hook["action_key"] for hook in as_editor.json()] == ["hello"]
+    assert (
+        client.get(
+            url, headers=basic_user.headers, cookies=basic_user.cookies
+        ).status_code
+        == 404
+    )

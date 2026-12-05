@@ -10789,6 +10789,60 @@
         },
         "invalid": "ツール引数の上書きを修正してください。"
       },
+      "toolHooks": {
+        "title": "ツール実行前フック",
+        "description": "アクションの各呼び出しの前に Python スクリプトを実行します。スクリプトは、モデルに見えない引数の設定、他の引数の変更、呼び出しの拒否ができます。フックはエージェントとは別に保存されます。",
+        "readOnlyDescription": "管理者がこれらのスクリプトを設定しました。アクションの各呼び出しの前に実行されます。変更できるのは管理者のみです。",
+        "add": {
+          "label": "フックを追加",
+          "disabledTooltip": "先にインテグレーション付きでエージェントを保存してください。各アクションに設定できるフックは 1 つです。"
+        },
+        "action": {
+          "title": "アクション",
+          "placeholder": "アクションを選択",
+          "option": "{integration} · {action}"
+        },
+        "script": {
+          "title": "スクリプト",
+          "description": "Python。hook_input() で呼び出しを読み取ります。arguments または deny を持つ dict で終了します。"
+        },
+        "setsArguments": {
+          "title": "スクリプトが設定する引数",
+          "description": "モデルにはこれらの引数が見えません。スクリプトはそれぞれを返す必要があります。",
+          "placeholder": "引数を選択"
+        },
+        "readsHeaders": {
+          "title": "スクリプトが読み取るリクエストヘッダー",
+          "description": "スクリプトはチャットリクエストのこれらのヘッダーのみを受け取ります。",
+          "placeholder": "{example} のようなヘッダー名を入力して Enter を押します"
+        },
+        "sample": {
+          "title": "サンプル入力",
+          "description": "テスト実行用の引数とヘッダーの JSON。テストは何も保存せず、ツールも呼び出しません。",
+          "invalid": "arguments と headers を持つ JSON オブジェクトを入力してください。"
+        },
+        "result": {
+          "arguments": "ツールはこれらの引数で実行されます:",
+          "deny": "スクリプトが呼び出しを拒否しました:",
+          "error": "スクリプトが失敗しました:",
+          "printed": "出力:"
+        },
+        "test": {
+          "label": "テスト"
+        },
+        "save": {
+          "label": "フックを保存"
+        },
+        "delete": {
+          "label": "フックを削除"
+        },
+        "cancel": {
+          "label": "キャンセル"
+        },
+        "saved": "フックを保存しました。",
+        "deleted": "フックを削除しました。",
+        "failed": "リクエストに失敗しました。"
+      },
       "avatar": {
         "edit": {
           "label": "編集"

@@ -10789,6 +10789,60 @@
         },
         "invalid": "Korrigieren Sie die Überschreibungen der Tool-Argumente."
       },
+      "toolHooks": {
+        "title": "Pre-Tool-Hooks",
+        "description": "Führen Sie vor jedem Aufruf einer Aktion ein Python-Skript aus. Das Skript kann Argumente setzen, die das Modell nicht sieht, andere Argumente ändern oder den Aufruf ablehnen. Ein Hook wird separat gespeichert, nicht mit dem Agenten.",
+        "readOnlyDescription": "Ein Admin hat diese Skripte festgelegt. Sie laufen vor jedem Aufruf einer Aktion. Nur ein Admin kann sie ändern.",
+        "add": {
+          "label": "Hook hinzufügen",
+          "disabledTooltip": "Speichern Sie den Agenten zuerst mit einer Integration. Jede Aktion kann einen Hook haben."
+        },
+        "action": {
+          "title": "Aktion",
+          "placeholder": "Aktion auswählen",
+          "option": "{integration} · {action}"
+        },
+        "script": {
+          "title": "Skript",
+          "description": "Python. Lesen Sie den Aufruf mit hook_input(). Beenden Sie mit einem Dict, das arguments oder deny enthält."
+        },
+        "setsArguments": {
+          "title": "Argumente, die das Skript setzt",
+          "description": "Das Modell sieht diese Argumente nicht. Das Skript muss jedes davon zurückgeben.",
+          "placeholder": "Argumente auswählen"
+        },
+        "readsHeaders": {
+          "title": "Request-Header, die das Skript liest",
+          "description": "Das Skript erhält nur diese Header der Chat-Anfrage.",
+          "placeholder": "Header-Namen wie {example} eingeben, dann Enter drücken"
+        },
+        "sample": {
+          "title": "Beispieleingabe",
+          "description": "JSON mit den Argumenten und Headern für einen Testlauf. Ein Test speichert nichts und ruft kein Tool auf.",
+          "invalid": "Geben Sie ein JSON-Objekt mit arguments und headers ein."
+        },
+        "result": {
+          "arguments": "Das Tool läuft mit diesen Argumenten:",
+          "deny": "Das Skript hat den Aufruf abgelehnt:",
+          "error": "Das Skript ist fehlgeschlagen:",
+          "printed": "Ausgabe:"
+        },
+        "test": {
+          "label": "Testen"
+        },
+        "save": {
+          "label": "Hook speichern"
+        },
+        "delete": {
+          "label": "Hook löschen"
+        },
+        "cancel": {
+          "label": "Abbrechen"
+        },
+        "saved": "Hook gespeichert.",
+        "deleted": "Hook gelöscht.",
+        "failed": "Die Anfrage ist fehlgeschlagen."
+      },
       "avatar": {
         "edit": {
           "label": "Bearbeiten"
