@@ -473,6 +473,41 @@ def test_the_chat_refresh_changes_tools_only_from_a_shared_connection(
     assert actions["saved"].description == expected_description
 
 
+@pytest.mark.parametrize(
+    ("header_template", "discovers"),
+    [
+        # A shared server whose headers need no member's value is refreshed.
+        (None, True),
+        # A header that needs the chatting member's email would put that
+        # member's view of the server into the catalog that every member reads.
+        ({"X-User": "{user_email}"}, False),
+    ],
+)
+def test_the_chat_refresh_sends_no_member_values(
+    db_session: Session,
+    created: Created,
+    header_template: dict[str, str] | None,
+    discovers: bool,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session, tools=("saved",), header_template=header_template
+    )
+    created.add(integration.id)
+    discover = MagicMock(return_value=MCPToolListing(tools=[], instructions=None))
+    with (
+        patch(
+            "onyx.integrations.service.start_thread_with_context",
+            side_effect=lambda target, args, **_: target(*args),
+        ),
+        patch("onyx.integrations.kinds.mcp_server.discover_mcp_tools", discover),
+    ):
+        service.refresh_mcp_actions_in_background(integration.id)
+
+    assert discover.called is discovers
+    for call in discover.call_args_list:
+        assert "X-User" not in (call.args[1] or {})
+
+
 def test_create_preset_keeps_client_and_host_on_the_oauth_client(
     db_session: Session, admin: User, created: Created
 ) -> None:
