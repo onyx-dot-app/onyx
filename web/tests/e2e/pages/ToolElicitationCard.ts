@@ -53,7 +53,8 @@ export class ToolElicitationCard {
       this.page
         .getByTestId("chat-scroll-container")
         .getByText(title, { exact: true })
-        .filter({ visible: true })
+        // The record repeats its title in a screen-reader status.
+        .and(this.page.locator(':not([role="status"] *)'))
         .first()
     ).toBeVisible();
   }
