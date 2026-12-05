@@ -11655,7 +11655,11 @@
           "waitHint": "请等待回复完成。",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。"
+        "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
+        "noModels": {
+          "manageTooltip": "未找到模型。请先在 [AI 提供商]({url}) 页面中设置一个模型，然后再继续。",
+          "askAdminTooltip": "未找到模型。请先让管理员设置一个模型，然后再继续。"
+        }
       },
       "baseInputBar": {
         "input": {

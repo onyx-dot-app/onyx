@@ -11655,7 +11655,11 @@
           "waitHint": "Wait for the response to finish.",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer."
+        "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
+        "noModels": {
+          "manageTooltip": "No models found. Set one up in the [AI Providers]({url}) page first before continuing.",
+          "askAdminTooltip": "No models found. Ask an admin to set one up before continuing."
+        }
       },
       "baseInputBar": {
         "input": {
