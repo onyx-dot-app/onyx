@@ -1502,7 +1502,7 @@ const AppInputBar = React.memo(
             </Text>
           </Section>
         )}
-        <Disabled disabled={disabled} allowClick>
+        <Disabled disabled={disabled}>
           <div
             ref={containerRef}
             id="onyx-chat-input"
