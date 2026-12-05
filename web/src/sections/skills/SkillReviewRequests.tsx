@@ -3,26 +3,36 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
+import useSWRImmutable from "swr/immutable";
 import { IconLoader } from "@opal/loaders";
 import {
+  Badge,
   BasicModalFooter,
   Button,
+  CodePanel,
   MessageCard,
   Modal,
   Table,
   Text,
+  type BadgeProps,
   type TableColumn,
 } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
-import { SvgBlocks, SvgCheck, SvgEye, SvgX } from "@opal/icons";
+import { ContentAction, Section, toast } from "@opal/layouts";
+import { SvgBlocks, SvgCheck, SvgEye, SvgFileText, SvgX } from "@opal/icons";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { reviewPluginVersion } from "@/lib/skills/api";
 import type {
+  SkillBundleFile,
+  SkillDiffLine,
+  SkillFileChange,
   SkillReviewRequest,
+  SkillVersionChanges,
   SkillVersionPreview,
 } from "@/lib/skills/types";
+import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
+import { SKILL_MD } from "@/sections/customize/SkillBundleEditor";
 
 type ReviewDecision = "approve" | "deny";
 
@@ -213,6 +223,8 @@ interface SkillReviewModalProps {
   onClose: () => void;
 }
 
+/** An update shows its changes from the published version; a first publish
+ * shows the whole version. A version never changes, so neither goes stale. */
 function SkillReviewModal({
   request,
   busy,
@@ -223,14 +235,18 @@ function SkillReviewModal({
   const versionCopy = useTranslations("skills.modals.versions");
   const modalCopy = useTranslations("skills.modals");
   const versionLabel = useVersionLabel();
-  const {
-    data: preview,
-    error,
-    isLoading,
-  } = useSWR<SkillVersionPreview, Error>(
-    SWR_KEYS.pluginVersion(request.skill_id, request.version_id),
+  const name = request.name ?? t("unnamedSkill");
+  const isUpdate = request.published_version_number !== null;
+  const { skill_id: skillId, version_id: versionId } = request;
+  const preview = useSWRImmutable<SkillVersionPreview, Error>(
+    isUpdate ? null : SWR_KEYS.pluginVersion(skillId, versionId),
     errorHandlingFetcher
   );
+  const changes = useSWRImmutable<SkillVersionChanges, Error>(
+    isUpdate ? SWR_KEYS.pluginVersionChanges(skillId, versionId) : null,
+    errorHandlingFetcher
+  );
+  const error = preview.error ?? changes.error;
   const close = busy ? undefined : onClose;
 
   return (
@@ -238,17 +254,12 @@ function SkillReviewModal({
       <Modal.Content width="lg" height="lg">
         <Modal.Header
           icon={SvgBlocks}
-          title={request.name ?? t("unnamedSkill")}
+          title={name}
           description={versionLabel(request)}
           onClose={close}
         />
         <Modal.Body>
-          {isLoading && (
-            <Section height="auto" className="min-h-40">
-              <IconLoader />
-            </Section>
-          )}
-          {error && !isLoading && (
+          {error ? (
             <MessageCard
               outerPadding={1}
               innerPadding={1}
@@ -258,20 +269,34 @@ function SkillReviewModal({
                 fetchErrorDetail(error) ?? versionCopy("loadError.description")
               }
             />
-          )}
-          {preview && !isLoading && !error && (
+          ) : changes.data ? (
             <Section gap={4} height="auto" alignItems="stretch">
-              {preview.description && (
-                <Text font="main-ui-body" color="text-03">
-                  {preview.description}
-                </Text>
-              )}
+              {changes.data.skill_md?.length ? (
+                <SkillMdDiff lines={changes.data.skill_md} />
+              ) : null}
+              <FileList files={changes.data.files} />
+            </Section>
+          ) : preview.data ? (
+            <Section gap={4} height="auto" alignItems="stretch">
               <SkillInstructionsPanel
                 instructionsMarkdown={
-                  preview.instructions_markdown ||
+                  preview.data.instructions_markdown ||
                   modalCopy("preview.noInstructions.message")
                 }
+                frontmatter={
+                  preview.data.frontmatter || {
+                    name,
+                    description: preview.data.description,
+                  }
+                }
               />
+              <FileList
+                files={preview.data.files.filter((f) => f.path !== SKILL_MD)}
+              />
+            </Section>
+          ) : (
+            <Section height="auto" className="min-h-40">
+              <IconLoader />
             </Section>
           )}
         </Modal.Body>
@@ -291,7 +316,7 @@ function SkillReviewModal({
             submit={
               <Button
                 icon={SvgCheck}
-                disabled={busy || !preview}
+                disabled={busy || !(preview.data ?? changes.data)}
                 onClick={() => onDecide("approve")}
               >
                 {t("approve.label")}
@@ -301,5 +326,85 @@ function SkillReviewModal({
         </Modal.Footer>
       </Modal.Content>
     </Modal>
+  );
+}
+
+interface SkillMdDiffProps {
+  lines: SkillDiffLine[];
+}
+
+function SkillMdDiff({ lines }: SkillMdDiffProps) {
+  const t = useTranslations("skills.reviewRequests.changes");
+  const count = (kind: SkillDiffLine["kind"]) =>
+    lines.filter((line) => line.kind === kind).length;
+  return (
+    <CodePanel>
+      <CodePanel.Header
+        title={SKILL_MD}
+        rightChildren={
+          <Text font="secondary-mono" color="text-03">
+            {t("lineStats", {
+              added: count("added"),
+              removed: count("removed"),
+            })}
+          </Text>
+        }
+      />
+      <CodePanel.Lines
+        lineNumbers
+        markers
+        grow
+        lines={lines.map((line) =>
+          line.kind === "skip"
+            ? { kind: "note", content: t("fromLine", { number: line.number }) }
+            : { kind: line.kind, content: line.text, number: line.number }
+        )}
+      />
+    </CodePanel>
+  );
+}
+
+const CHANGE_COLORS: Record<SkillFileChange["status"], BadgeProps["color"]> = {
+  added: "success",
+  removed: "error",
+  modified: "info",
+};
+
+interface FileListProps {
+  files: readonly (SkillBundleFile | SkillFileChange)[];
+}
+
+/** Supporting files, with each one's change when the rows are changes. */
+function FileList({ files }: FileListProps) {
+  const t = useTranslations("skills.reviewRequests");
+  const formatBytes = useFormatBytes();
+  if (files.length === 0) return null;
+  return (
+    <Section gap={1} height="auto" alignItems="stretch">
+      <Text as="p" font="main-ui-action" color="text-04">
+        {t("files.title")}
+      </Text>
+      {files.map((file) => (
+        <ContentAction
+          key={file.path}
+          icon={SvgFileText}
+          title={file.path}
+          description={formatBytes(file.size)}
+          font="main-ui-body"
+          padding={0.5}
+          rightChildren={
+            "status" in file && (
+              // The slot stretches to the row; keep the badge its own height.
+              <Section width="fit" height="full" justifyContent="center">
+                <Badge
+                  title={t(`changes.status.${file.status}`)}
+                  color={CHANGE_COLORS[file.status]}
+                />
+              </Section>
+            )
+          }
+        />
+      ))}
+    </Section>
   );
 }

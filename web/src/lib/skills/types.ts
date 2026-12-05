@@ -185,8 +185,33 @@ export interface SkillVersion {
 export interface SkillVersionPreview {
   description: string;
   instructions_markdown: string;
+  files: SkillBundleFile[];
   /** The skills, integrations and plugin.json of a plugin version. */
   plugin: PluginDetail | null;
+  /** The SKILL.md frontmatter YAML as stored; empty when unknown. */
+  frontmatter: string;
+}
+
+export interface SkillDiffLine {
+  /** "skip" stands for unchanged lines left out; `number` is the next line. */
+  kind: "context" | "added" | "removed" | "skip";
+  text: string;
+  /** The line in the new text, or in the old text for a removed line. */
+  number: number;
+}
+
+export interface SkillFileChange {
+  path: string;
+  status: "added" | "removed" | "modified";
+  /** The newer size, or the older one for a removed file. */
+  size: number;
+}
+
+/** What a version changes from the published version. */
+export interface SkillVersionChanges {
+  /** Null when either version has no root SKILL.md. */
+  skill_md: SkillDiffLine[] | null;
+  files: SkillFileChange[];
 }
 
 export interface SkillReviewRequest {

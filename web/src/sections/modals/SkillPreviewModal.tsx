@@ -37,8 +37,9 @@ interface SkillPreviewModalProps {
 
 interface SkillInstructionsPanelProps {
   instructionsMarkdown: string;
-  /** Shown in a folded Frontmatter section above the instructions. */
-  frontmatter?: { name: string; description: string };
+  /** Shown in a folded Frontmatter section above the instructions: the
+   * YAML as stored, or built from the name and description. */
+  frontmatter?: { name: string; description: string } | string;
   /** Shows an edit button that calls this. */
   onEdit?: () => void;
   /** Shows the edit button disabled, with this reason as its tooltip. */
@@ -67,9 +68,12 @@ export function SkillInstructionsPanel({
   const t = useTranslations("skills.modals.preview.instructions");
   const [source, setSource] = useState(false);
   const [frontmatterOpen, setFrontmatterOpen] = useState(false);
-  const frontmatterText = frontmatter
-    ? `name: ${yamlScalar(frontmatter.name)}\ndescription: ${yamlScalar(frontmatter.description)}`
-    : null;
+  const frontmatterText =
+    typeof frontmatter === "string"
+      ? frontmatter.trimEnd() || null
+      : frontmatter
+        ? `name: ${yamlScalar(frontmatter.name)}\ndescription: ${yamlScalar(frontmatter.description)}`
+        : null;
   const Chevron = frontmatterOpen ? SvgChevronDown : SvgChevronRight;
   const fullText = frontmatterText
     ? `---\n${frontmatterText}\n---\n\n${instructionsMarkdown}`
