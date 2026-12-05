@@ -327,6 +327,16 @@ describe("CustomToolRenderer", () => {
     expect(screen.queryByText(/Executed/)).not.toBeInTheDocument();
   });
 
+  test("an MCP call with no content still links to its integration", () => {
+    mockIntegration.current = { preset_id: null, name: "Reports" };
+    renderPackets(
+      packets(null, "mcp__4__reports__get_meta_data", "get_meta_data")
+    );
+    expect(
+      screen.getByRole("link", { name: "Open Reports" })
+    ).toBeInTheDocument();
+  });
+
   test("a call with no integration, or a custom one, keeps the tool icon", () => {
     expect(stepIcon()).toBe(STEP_ICONS.tool);
     mockIntegration.current = { preset_id: null, name: "Reports API" };

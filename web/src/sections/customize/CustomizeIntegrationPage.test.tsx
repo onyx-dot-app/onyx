@@ -602,7 +602,7 @@ function refused() {
       error_code: "CREDENTIAL_INVALID",
       detail: "Linear refused the sign-in.",
     }),
-    { status: 401 }
+    { status: 400 }
   );
 }
 

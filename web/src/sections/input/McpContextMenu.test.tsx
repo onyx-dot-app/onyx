@@ -30,6 +30,7 @@ const CONTEXT: McpContext = {
     },
   ],
   completions: false,
+  protocol_version: "2026-07-28",
 };
 
 type Menu = ReturnType<typeof useMcpContextMenu>;

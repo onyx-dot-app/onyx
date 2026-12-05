@@ -4,7 +4,11 @@ import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "@opal/layouts";
-import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
+import {
+  errorHandlingFetcher,
+  skipRetryOnAuthError,
+  skipRetryOnRefusedSignIn,
+} from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
 import {
   promptInsert,
@@ -322,7 +326,7 @@ export function useMcpCapabilities(
           version,
         ],
     ([url]) => errorHandlingFetcher<McpContext>(url),
-    { onErrorRetry: skipRetryOnAuthError, revalidateOnFocus: false }
+    { onErrorRetry: skipRetryOnRefusedSignIn, revalidateOnFocus: false }
   );
 }
 

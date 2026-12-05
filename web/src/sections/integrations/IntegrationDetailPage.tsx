@@ -226,15 +226,17 @@ function CapabilitiesTab({
         {t("actions.connectFirst.openIntegration")}
       </Button>
     ) : undefined;
-    connectDescription = canConnect
-      ? undefined
-      : memberState === "turned_off"
-        ? tCapabilities("states.connect.turnedOff", {
-            server: integration.name,
-          })
-        : tCapabilities("states.connect.noAccess", {
-            server: integration.name,
-          });
+    // Until the member list loads, the viewer's access is not known.
+    connectDescription =
+      canConnect || memberIntegrations === undefined
+        ? undefined
+        : memberState === "turned_off"
+          ? tCapabilities("states.connect.turnedOff", {
+              server: integration.name,
+            })
+          : tCapabilities("states.connect.noAccess", {
+              server: integration.name,
+            });
   }
 
   return (

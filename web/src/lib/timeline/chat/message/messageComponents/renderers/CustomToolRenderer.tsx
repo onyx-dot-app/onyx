@@ -512,7 +512,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   // An MCP call links to its integration's page, where the user sees what
   // the server offers and manages its connection.
   const linked =
-    content && fromMcp && integration && integrationName !== null ? (
+    fromMcp && integration && integrationName !== null ? (
       <Section alignItems="stretch" gap={1} height="fit">
         {content}
         <Section alignItems="start" height="fit">

@@ -2011,7 +2011,7 @@ function notConnected() {
       error_code: "CREDENTIAL_INVALID",
       detail: "Linear is not connected: Sign in first.",
     }),
-    { status: 401 }
+    { status: 400 }
   );
 }
 
@@ -2043,6 +2043,28 @@ test.each([
     ).not.toBeInTheDocument();
   }
 );
+
+test("a per-user server says nothing about access until the member list loads", async () => {
+  mockFetch({
+    [URL_DETAIL]: makeDetail({ auth_mode: "individual" }),
+    [URL_ACTIONS]: NO_ACTIONS,
+    [URL_CAPABILITIES]: notConnected,
+    "/api/integrations": () => new Promise(() => undefined),
+  });
+  open("capabilities");
+
+  const panel = await inPanel();
+  expect(
+    await panel.findByText(
+      capabilitiesCopy.states.connect.title.replace("{server}", "Linear")
+    )
+  ).toBeInTheDocument();
+  expect(
+    panel.queryByText(
+      capabilitiesCopy.states.connect.noAccess.replace("{server}", "Linear")
+    )
+  ).not.toBeInTheDocument();
+});
 
 test("a per-user server links to the member page when the admin can sign in there", async () => {
   mockFetch({
