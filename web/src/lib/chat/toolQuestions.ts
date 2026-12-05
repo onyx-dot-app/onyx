@@ -253,7 +253,8 @@ export function fieldProblem(
   if (field.type === "number" || field.type === "integer") {
     const number = typeof value === "string" ? parsedNumber(value) : null;
     if (number === null) return { key: "number" };
-    if (field.type === "integer" && !Number.isInteger(number))
+    // A larger integer would change when JSON sends it.
+    if (field.type === "integer" && !Number.isSafeInteger(number))
       return { key: "integer" };
     if (field.minimum !== undefined && number < field.minimum)
       return { key: "min", limit: field.minimum };

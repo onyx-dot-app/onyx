@@ -33,7 +33,10 @@ from tests.integration.common_utils.integration_rows import (
     set_admin_policies,
 )
 from tests.integration.common_utils.managers.chat import ChatSessionManager
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MockLLMScript,
+    requires_code_mode,
+)
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.test_models import (
     DATestChatSession,
@@ -470,17 +473,16 @@ def test_progress_shows_on_the_running_call(
     assert "Counted to 3." in _result(mock_llm, nonce)
 
 
+@requires_code_mode(True)
 def test_a_programs_call_is_not_offered_input(
     connected_mcp_server: ConnectedMCPServer,
     new_chat: NewChat,
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     streaming_api: str,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A program cannot wait on a card, so its call does not offer
     elicitation: the server runs without it, and the turn does not wait."""
-    monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", True)
     book = function_name(connected_mcp_server.callable_name("book_table"))
     program = ToolCall(
         id="program",

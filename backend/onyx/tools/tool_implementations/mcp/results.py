@@ -7,6 +7,7 @@ import json
 import posixpath
 from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from functools import cache
 from itertools import islice
 from typing import Any
@@ -72,15 +73,20 @@ def _repeats(text: str, structured: JsonValue) -> bool:
     or the text of a value that the Python SDKs wrap as {"result": value}."""
     if isinstance(structured, str) and text == structured:
         return True
-    if isinstance(structured, dict) and structured.keys() == {"result"}:
-        wrapped = structured["result"]
-        if text == (wrapped if isinstance(wrapped, str) else json.dumps(wrapped)):
-            return True
+    wrapped = (
+        structured["result"]
+        if isinstance(structured, dict) and structured.keys() == {"result"}
+        else None
+    )
+    if isinstance(wrapped, str) and text == wrapped:
+        return True
     try:
         parsed = json.loads(text, parse_constant=_reject_non_finite_number)
     except (ValueError, RecursionError):
         return False
-    return _same_json(parsed, structured)
+    return _same_json(parsed, structured) or (
+        wrapped is not None and _same_json(parsed, wrapped)
+    )
 
 
 def _same_json(left: Any, right: Any) -> bool:
@@ -286,8 +292,10 @@ def _multiple_of(
     if not validator.is_type(instance, "number") or isinstance(instance, bool):
         return
     try:
-        quotient = Decimal(str(instance)) / Decimal(str(divisor))
-        multiple = quotient == quotient.to_integral_value()
+        # Fractions are exact; a Decimal quotient rounds at 28 digits.
+        multiple = (
+            Fraction(Decimal(str(instance))) % Fraction(Decimal(str(divisor))) == 0
+        )
     except (InvalidOperation, ValueError, ArithmeticError):
         multiple = False
     if not multiple:
@@ -435,6 +443,8 @@ def checked_validator(
         regex = True
     if regex:
         raise SchemaUnchecked("the schema uses a regular expression")
+    if not isinstance(schema.get("$schema", ""), str):
+        raise SchemaUnchecked("$schema is not a string")
     try:
         validator_class = validator_for(schema)
         validator_class.check_schema(schema)
