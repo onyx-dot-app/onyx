@@ -45,7 +45,7 @@ The Agent editor has these sections:
 | **Conversation Starters** | Example prompts shown when a user opens the Agent. |
 | **Knowledge** | Connectors, Document Sets, and uploaded files the Agent can search. |
 | **Actions** | Built-in actions, and the plugins the Agent can use with a setting for each action. |
-| **Advanced Options** | Reminders that Onyx repeats to the model, and the option to overwrite the default system prompt. |
+| **Advanced Options** | Reminders that Onyx repeats to the model, the option to overwrite the default system prompt, and [tool argument overrides](#tool-argument-overrides). |
 | **Share** | Who can use the Agent. Admins can also feature an Agent and add labels. |
 
 ### Instructions (Prompting)
@@ -99,3 +99,53 @@ Common plugin actions:
 - Update a ticket status based on the conversation.
 - Check the status of a service to give a real-time answer.
 - Move a deal along a sales pipeline in a CRM from a call transcript or a user request.
+
+### Tool Argument Overrides
+
+A tool argument override sets one argument of a plugin action for the Agent.
+The model sees that the Agent sets the argument, but it does not see the value.
+Onyx replaces any value that the model sends. Use an override when the model must not choose a value,
+for example the ID of the customer whose data a tool reads.
+
+<Steps>
+  <Step title="Add the override">
+    Open **Advanced Options** in the Agent editor. Under **Tool Argument Overrides**, click **Add override**.
+  </Step>
+
+  <Step title="Pick the action and the argument">
+    Pick the action, then the argument. The list shows the actions of the plugins on the Agent.
+  </Step>
+
+  <Step title="Enter the value">
+    Enter a fixed value, such as `42`, or a value that reads a header of the chat request,
+    such as `{{header.X-Visitor-Id}}`. You can mix text and placeholders, as in `visitor-{{header.X-Visitor-Id}}`.
+  </Step>
+</Steps>
+
+Onyx converts the value to the argument's type. For an integer, number, boolean, array, or object argument,
+the value must be valid JSON, such as `42` or `true`.
+
+A fixed value means nobody can choose the argument. A header value means the caller of the chat API chooses it.
+Use a header value when a trusted server calls Onyx for many users,
+such as a [widget proxy](/deployment/configuration/website_widget#widget-proxy) that sends the signed-in visitor's ID.
+Any user who can chat with the Agent through the API can send their own header value,
+so limit who can use an Agent with a header value.
+
+Header values have these rules:
+- `{{header.Name}}` is the only placeholder. Header names are not case sensitive.
+- If a request does not send the header and the chat has no saved value for it, each call of the action fails.
+- If a request does not send a header that an earlier request in the chat sent, Onyx uses the saved value.
+- The model never chooses the value.
+- The chat saves the values of the headers that its Agent's overrides read. Onyx saves no other headers.
+- A queued message uses the header values of the request that queued it.
+- Turns that Onyx continues later, such as a turn after a user approves an action, use the chat's saved values.
+- Slack bots and scheduled tasks send no request headers, so actions with header values fail there.
+  Fixed values work everywhere.
+
+Commands that the Agent runs in a chat sandbox cannot call an action that has overrides.
+Onyx cannot replace the arguments of those requests.
+
+<Warning>
+  Users who can use the Agent can read its override values through the API. Do not put secrets, such as API keys,
+  in a fixed value. Use the plugin's sign-in settings for credentials.
+</Warning>

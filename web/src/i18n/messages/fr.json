@@ -10758,6 +10758,37 @@
         },
         "title": "Options avancées"
       },
+      "argumentOverrides": {
+        "title": "Remplacements d'arguments d'outils",
+        "description": "Définissez un argument pour l'agent. Le modèle ne le voit pas. Utilisez {example} pour le remplir à partir d'un en-tête de la requête de chat.",
+        "add": {
+          "label": "Ajouter un remplacement",
+          "disabledTooltip": "Ajoutez d'abord à l'agent une intégration avec des actions qui acceptent des arguments."
+        },
+        "tool": {
+          "placeholder": "Sélectionnez un outil",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "Sélectionnez un argument"
+        },
+        "value": {
+          "ariaLabel": "Valeur",
+          "placeholder": "42 ou {example}"
+        },
+        "remove": {
+          "ariaLabel": "Supprimer le remplacement"
+        },
+        "error": {
+          "argumentRequired": "Sélectionnez un argument.",
+          "invalidPlaceholder": "Seuls les espaces réservés {example} sont autorisés."
+        },
+        "warning": {
+          "actionUnavailable": "Cette action ne fait plus partie de l'intégration.",
+          "argumentUnavailable": "Cette action n'a plus cet argument."
+        },
+        "invalid": "Corrigez les remplacements d'arguments d'outils."
+      },
       "avatar": {
         "edit": {
           "label": "Modifier"
