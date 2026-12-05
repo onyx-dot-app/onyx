@@ -10,6 +10,7 @@ from collections.abc import Callable, Coroutine, Iterator
 from enum import Enum
 from typing import Any, Dict, TypeVar
 
+import anyio
 from httpx import HTTPStatusError, TransportError
 from mcp import ClientSession
 from mcp.client.auth import OAuthClientProvider
@@ -357,6 +358,8 @@ MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
 
 # A server that pages its tool list longer than this is broken or hostile.
 MAX_TOOL_LIST_PAGES = 100
+# Each page has its own read timeout; this bounds the whole list.
+MAX_TOOL_LIST_SECONDS = 300
 
 
 class MCPToolListIncomplete(Exception):
@@ -364,8 +367,19 @@ class MCPToolListIncomplete(Exception):
 
 
 async def _list_all_tools(session: ClientSession) -> list[MCPLibTool]:
-    """Every page of ``tools/list``. Raises instead of returning a partial
-    list, because a sync deletes the saved tools that the list leaves out."""
+    """Every page of ``tools/list``, within MAX_TOOL_LIST_SECONDS. Raises
+    instead of returning a partial list, because a sync deletes the saved
+    tools that the list leaves out."""
+    try:
+        with anyio.fail_after(MAX_TOOL_LIST_SECONDS):
+            return await _list_pages(session)
+    except TimeoutError as error:
+        raise MCPToolListIncomplete(
+            f"The server's tool list took longer than {MAX_TOOL_LIST_SECONDS} seconds."
+        ) from error
+
+
+async def _list_pages(session: ClientSession) -> list[MCPLibTool]:
     tools: list[MCPLibTool] = []
     cursor: str | None = None
     seen_cursors: set[str] = set()
