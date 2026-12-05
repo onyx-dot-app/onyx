@@ -656,6 +656,33 @@ test("a refused organization account asks the member to go to an admin", async (
   expect(within(region).queryByRole("button")).not.toBeInTheDocument();
 });
 
+test("a refused Onyx login tells the member to sign in to Onyx again", async () => {
+  open(
+    makeMemberIntegration({
+      auth_method: "onyx_login",
+      status: connected,
+      access: makeAccess({ state: "on" }),
+    }),
+    {
+      "/api/action-policies/integration/1": {
+        users_can_save_always_allow: false,
+        actions: [],
+      },
+      "/api/integrations/1/mcp-capabilities": refused,
+    }
+  );
+
+  const region = await screen.findByRole("region", { name: "Capabilities" });
+  expect(
+    await within(region).findByText(
+      messages.integrations.capabilities.states.connect.signInAgain.replace(
+        "{server}",
+        "Linear"
+      )
+    )
+  ).toBeInTheDocument();
+});
+
 test.each([
   ["on", true],
   ["turn_on", false],

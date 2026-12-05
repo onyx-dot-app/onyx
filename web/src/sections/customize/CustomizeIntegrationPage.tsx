@@ -157,7 +157,14 @@ function McpPanelSection({ integration }: IntegrationPanelProps) {
           ) : undefined
         }
         connectDescription={
-          personal ? undefined : tCapabilities("states.connect.askAdmin")
+          !personal
+            ? tCapabilities("states.connect.askAdmin")
+            : // The member renews an Onyx login by signing in to Onyx again.
+              integration.auth_method === "onyx_login"
+              ? tCapabilities("states.connect.signInAgain", {
+                  server: integration.name,
+                })
+              : undefined
         }
         // The paperclip menu lists the connected servers that are on.
         inChatMenu={

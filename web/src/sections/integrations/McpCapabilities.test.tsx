@@ -22,7 +22,8 @@ function context(overrides: Partial<McpContext> = {}): McpContext {
 }
 
 // The saved tools: one for the admin, three for the member. The member
-// cannot use a tool that the admin blocked, so it does not count.
+// cannot use a tool that the admin or the member blocked, so it does not
+// count.
 const TOOL_ROUTES = {
   "/api/admin/integrations/7/actions": {
     default_policy: null,
@@ -35,6 +36,7 @@ const TOOL_ROUTES = {
       makeMemberAction({ key: "b" }),
       makeMemberAction({ key: "c" }),
       makeMemberAction({ key: "d", effective_admin_policy: "blocked" }),
+      makeMemberAction({ key: "e", user_policy: "blocked" }),
     ],
   },
 };

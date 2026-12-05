@@ -85,7 +85,9 @@ function CapabilitiesBody({
     (scope === "admin"
       ? adminActions?.actions.length
       : memberActions?.actions.filter(
-          (action) => action.effective_admin_policy !== "blocked"
+          (action) =>
+            action.effective_admin_policy !== "blocked" &&
+            action.user_policy !== "blocked"
         ).length) ?? null;
 
   // A retry after an error shows the loader too.

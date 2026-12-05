@@ -17080,6 +17080,7 @@
         "connect": {
           "title": "Verbinden Sie {server}, um zu sehen, was es bietet",
           "askAdmin": "Onyx kann das Organisationskonto nicht verwenden. Bitten Sie Ihren Admin, es einzurichten oder neu zu verbinden.",
+          "signInAgain": "Melden Sie sich bei Onyx ab und erneut an, damit Onyx eine neue Anmeldung für {server} erhält.",
           "turnedOff": "Bei {server} meldet sich jeder Benutzer selbst an, und es ist für Benutzer ausgeschaltet. Schalten Sie es ein, um Ihr eigenes Konto zu verbinden.",
           "noAccess": "Bei {server} meldet sich jeder Benutzer selbst an. Sie können diese Integration nicht nutzen und daher kein eigenes Konto verbinden."
         },

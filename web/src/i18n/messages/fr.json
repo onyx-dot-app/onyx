@@ -17080,6 +17080,7 @@
         "connect": {
           "title": "Connectez {server} pour voir ce qu'il propose",
           "askAdmin": "Onyx ne peut pas utiliser le compte de l'organisation. Demandez à votre admin de le configurer ou de le reconnecter.",
+          "signInAgain": "Déconnectez-vous d'Onyx puis reconnectez-vous, pour qu'Onyx obtienne une nouvelle connexion pour {server}.",
           "turnedOff": "Chaque utilisateur se connecte à {server}, et il est désactivé pour les utilisateurs. Activez-le pour connecter votre propre compte.",
           "noAccess": "Chaque utilisateur se connecte à {server}. Vous ne pouvez pas utiliser cette intégration, donc vous ne pouvez pas y connecter votre propre compte."
         },
