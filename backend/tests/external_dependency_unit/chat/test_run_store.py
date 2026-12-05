@@ -1013,7 +1013,9 @@ def test_checkpoint_files_use_durable_references_and_session_cleanup(
                 llm=feature.llm,
                 tools=feature.configured_tools,
                 user_identity=None,
-                subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+                subagent_factory=lambda _depth, _definition: pytest.fail(
+                    "No agent tools"
+                ),
             )
             assert isinstance(rebuilt.feature, ChatFeature)
             assert [tool.name for tool in rebuilt.tools] == [

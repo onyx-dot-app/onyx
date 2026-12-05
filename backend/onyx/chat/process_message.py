@@ -154,6 +154,7 @@ from onyx.server.query_and_chat.token_limit import (
 )
 from onyx.server.settings.store import load_browser_enabled
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
+from onyx.skills.built_in import built_in_agent_definitions
 from onyx.skills.chat import (
     accept_picked_skills,
     regenerated_research_pick,
@@ -1085,6 +1086,11 @@ def prepare_chat_turn(
             use_memories=preferences.use_memories,
             enable_memory_tool=preferences.enable_memory_tool,
             has_chat_skills=bool(chat_skills),
+            agent_definitions=built_in_agent_definitions(
+                skill.built_in_skill_id
+                for skill in chat_skills
+                if skill.built_in_skill_id is not None
+            ),
             cache=get_cache_backend(),
             admission=admission,
             slack_context=slack_context,

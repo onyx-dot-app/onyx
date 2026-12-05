@@ -69,8 +69,10 @@ from onyx.prompts.chat_prompts import (
     ADDITIONAL_CONTEXT_PROMPT,
     ROOT_AGENT_INSTRUCTIONS,
     SUBAGENT_INSTRUCTIONS,
+    SUBAGENT_ROLE,
 )
 from onyx.server.query_and_chat.models import MessageOrigin
+from onyx.skills.models import AgentDefinition
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -133,6 +135,7 @@ from onyx.tools.tool_implementations.subagents.shapes import (
     WAIT_AGENT_TOOL_NAMES,
 )
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
+    AgentType,
     InterruptAgentTool,
     ListAgentsTool,
     SendMessageTool,
@@ -150,6 +153,27 @@ def _offered_preference(
     if preference is None or not any(tool.matches(preference) for tool in tools):
         return None
     return preference
+
+
+# Each tool that has a name per tool family, by its names.
+_SHAPED_TOOL_NAMES: tuple[frozenset[str], ...] = (
+    SHELL_TOOL_NAMES,
+    SPAWN_TOOL_NAMES,
+    WAIT_AGENT_TOOL_NAMES,
+    SKILLS_READ_TOOL_NAMES,
+    OPEN_URL_TOOL_NAMES,
+    QUESTION_TOOL_NAMES,
+    SCHEDULE_CREATE_TOOL_NAMES,
+    SCHEDULE_FIND_TOOL_NAMES,
+)
+
+
+def _names(tool_name: str) -> frozenset[str]:
+    """The tool's names across the tool families."""
+    return next(
+        (names for names in _SHAPED_TOOL_NAMES if tool_name in names),
+        frozenset({tool_name}),
+    )
 
 
 def chat_max_steps(tools: list[Tool], code_mode: bool) -> int:
@@ -192,6 +216,9 @@ class ChatFeature(AgentFeature):
         schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
         shows_command_approvals: bool = False,
         timezone: str = "UTC",
+        agent_types: Sequence[AgentType] = (),
+        definition: AgentDefinition | None = None,
+        definition_inherited: bool = False,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -201,8 +228,18 @@ class ChatFeature(AgentFeature):
         code mode tools, the agent tools, the question tool and the scheduled
         task tools. `shows_command_approvals`: a client streams this agent's
         progress (`ToolContext`). `timezone` is the user's IANA time zone,
-        for the date in the prompt and for new tasks."""
+        for the date in the prompt and for new tasks. `agent_types`: the
+        typed agents the spawn tool can start. `definition`: the agent
+        definition that bounds this agent's tools and steps. It is the
+        agent's own type, whose prompt it gets, or with
+        `definition_inherited` that of its nearest typed ancestor. A bounded
+        agent starts no typed agents."""
         self.llm = llm
+        self.definition = definition
+        self.definition_inherited = definition_inherited
+        if definition is not None:
+            tools = [tool for tool in tools if definition.offers(_names(tool.name))]
+            agent_types = ()
         self.shows_command_approvals = shows_command_approvals
         self.timezone = timezone
         tool_family = llm.config.tool_family
@@ -210,7 +247,9 @@ class ChatFeature(AgentFeature):
         # The fixed system block for the agent's role: a subagent, or a root
         # that can start agents.
         self.agent_instructions: str | None = None
-        if is_subagent:
+        if definition is not None and not definition_inherited:
+            self.agent_instructions = f"{SUBAGENT_ROLE}\n\n{definition.prompt}"
+        elif is_subagent:
             self.agent_instructions = SUBAGENT_INSTRUCTIONS
         elif create_subagent is not None:
             self.agent_instructions = ROOT_AGENT_INSTRUCTIONS.format(
@@ -297,12 +336,14 @@ class ChatFeature(AgentFeature):
         if create_subagent is not None:
             # A new list: code mode can return the configured tools themselves.
             # An agent at the nesting limit keeps the tools that reach existing agents.
-            self.application_tools = [
-                *self.application_tools,
+            agent_tools: list[Tool] = [
                 *(
                     [
                         SpawnAgentTool(
-                            create_subagent, agent_shape, max_steps=self.max_steps
+                            create_subagent,
+                            agent_shape,
+                            max_steps=self.max_steps,
+                            agent_types=agent_types,
                         )
                     ]
                     if can_spawn
@@ -325,6 +366,14 @@ class ChatFeature(AgentFeature):
                             ),
                         )
                     ]
+                ),
+            ]
+            self.application_tools = [
+                *self.application_tools,
+                *(
+                    tool
+                    for tool in agent_tools
+                    if definition is None or definition.offers(_names(tool.name))
                 ),
             ]
         # A call can wait for the user to connect an integration where the
@@ -381,16 +430,7 @@ class ChatFeature(AgentFeature):
         # The offered tool for each of its names in the other tool families'
         # shapes.
         self._own_names: dict[str, str] = {}
-        for names in (
-            SHELL_TOOL_NAMES,
-            SPAWN_TOOL_NAMES,
-            WAIT_AGENT_TOOL_NAMES,
-            SKILLS_READ_TOOL_NAMES,
-            OPEN_URL_TOOL_NAMES,
-            QUESTION_TOOL_NAMES,
-            SCHEDULE_CREATE_TOOL_NAMES,
-            SCHEDULE_FIND_TOOL_NAMES,
-        ):
+        for names in _SHAPED_TOOL_NAMES:
             own = next((name for name in names if name in offered), None)
             if own is not None:
                 self._own_names |= dict.fromkeys(names - {own}, own)
@@ -452,6 +492,7 @@ class ChatFeature(AgentFeature):
             on_finish=None if self.code_cells is None else self._finished_cells,
             on_suspend=None if self.code_cells is None else self._suspended_cells,
             capture_state=self.capture_state,
+            step_limit=None if self.definition is None else self.definition.max_turns,
         )
 
     def _unknown_tool_hint(self, name: str) -> str | None:
@@ -524,6 +565,8 @@ class ChatFeature(AgentFeature):
             has_called_search_tool=self.has_called_search_tool,
             search_context=self.search_context,
             code_cells=self.code_cells.saved() if self.code_cells is not None else [],
+            agent_type=None if self.definition is None else self.definition.address,
+            agent_type_inherited=self.definition_inherited,
         )
 
     def restore_state(self, state: Mapping[str, JsonValue]) -> None:
@@ -751,8 +794,12 @@ def build_chat_agent(
     on_drained: Callable[[], None] | None = None,
     question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
     schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
+    definition: AgentDefinition | None = None,
+    definition_inherited: bool = False,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
+    `definition` and `definition_inherited`: as `ChatFeature` takes them. The
+    children of a bounded agent inherit its definition.
 
     `with_subagents` adds the agent tools. Only callers that deliver follow-up
     responses, such as the web chat, enable them. `depth` counts levels below
@@ -765,9 +812,22 @@ def build_chat_agent(
             tools=tools,
             inject_memories=inject_memories,
             depth=depth + 1,
+            definition=definition,
+            definition_inherited=definition is not None,
         )
         if with_subagents
         else None,
+        agent_types=chat_agent_types(
+            setup=setup,
+            llm=llm,
+            tools=tools,
+            inject_memories=inject_memories,
+            depth=depth + 1,
+        )
+        if with_subagents
+        else (),
+        definition=definition,
+        definition_inherited=definition_inherited,
         can_spawn=depth < MAX_CHILD_DEPTH,
         is_subagent=is_subagent,
         messages=state.messages,
@@ -813,8 +873,12 @@ def chat_subagent_factory(
     tools: list[Tool],
     inject_memories: bool,
     depth: int,
+    definition: AgentDefinition | None = None,
+    definition_inherited: bool = False,
 ) -> Callable[[], Agent]:
-    """Build children at `depth` as saved children are restored; children can start children."""
+    """Build children at `depth` as saved children are restored; children can
+    start children. `definition` and `definition_inherited`: as `ChatFeature`
+    takes them."""
     return lambda: build_chat_agent(
         AgentState(),
         None,
@@ -826,4 +890,31 @@ def chat_subagent_factory(
         with_subagents=True,
         is_subagent=True,
         depth=depth,
+        definition=definition,
+        definition_inherited=definition_inherited,
     )[0]
+
+
+def chat_agent_types(
+    *,
+    setup: ChatTurnSetup,
+    llm: LLM,
+    tools: list[Tool],
+    inject_memories: bool,
+    depth: int,
+) -> tuple[AgentType, ...]:
+    """The typed agents that an agent of the turn can start at `depth`."""
+    return tuple(
+        AgentType(
+            definition,
+            chat_subagent_factory(
+                setup=setup,
+                llm=llm,
+                tools=tools,
+                inject_memories=inject_memories,
+                depth=depth,
+                definition=definition,
+            ),
+        )
+        for definition in setup.agent_definitions
+    )
