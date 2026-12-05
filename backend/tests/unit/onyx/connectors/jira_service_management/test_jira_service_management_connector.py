@@ -1,10 +1,10 @@
 """Unit tests for the Jira Service Management connector, against an in-memory
 fake of the Jira and Service Desk REST APIs."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
@@ -75,6 +75,16 @@ class FakeJsm:
         return [path for _, path, _ in self.calls]
 
 
+@pytest.fixture(autouse=True)
+def _mock_security_settings() -> Iterator[None]:
+    """Unit tests must not read security settings from DB/KV. Patch the I/O
+    boundary in `outbound_http` before any `load_credentials` call (including
+    the credential tests, which do not use `fake`)."""
+    with patch("onyx.connectors.outbound_http.get_security_settings") as settings:
+        settings.return_value.ssrf_protection_level = None
+        yield
+
+
 @pytest.fixture
 def fake(monkeypatch: pytest.MonkeyPatch) -> FakeJsm:
     fake_api = FakeJsm()
@@ -93,7 +103,7 @@ def _connector(cloud: bool = True, **kwargs: Any) -> JiraServiceManagementConnec
     return connector
 
 
-def _issue(key: str, updated: str = "2024-05-02T09:00:00.000+0000") -> dict:
+def _issue(key: str, updated: str = "2024-05-02T09:00:00.000+0000") -> dict[str, Any]:
     return {
         "key": key,
         "fields": {
@@ -119,7 +129,7 @@ def _issue(key: str, updated: str = "2024-05-02T09:00:00.000+0000") -> dict:
     }
 
 
-def _request(key: str) -> dict:
+def _request(key: str) -> dict[str, Any]:
     return {
         "issueKey": key,
         "requestType": {"id": "10", "name": "Report a hardware problem"},
@@ -128,7 +138,7 @@ def _request(key: str) -> dict:
     }
 
 
-def _comment(body: str, public: bool, email: str, name: str) -> dict:
+def _comment(body: str, public: bool, email: str, name: str) -> dict[str, Any]:
     return {
         "body": body,
         "public": public,
@@ -266,12 +276,41 @@ def test_cloud_poll_paginates_with_next_page_token_and_builds_documents(
     assert [o.email for o in doc.secondary_owners or []] == ["carla@customer.io"]
 
 
-def test_data_center_paginates_with_start_at(fake: FakeJsm) -> None:
+def test_cloud_continues_when_a_page_has_a_token_but_no_is_last(
+    fake: FakeJsm,
+) -> None:
+    pages = {
+        None: {"issues": [_issue("SUP-1")], "nextPageToken": "p2"},
+        "p2": {"issues": [_issue("SUP-2")]},
+    }
+    fake.route(
+        "GET",
+        "/rest/api/3/search/jql",
+        lambda params: (200, pages[params.get("nextPageToken")]),
+    )
+    _route_issue_details(fake, ["SUP-1", "SUP-2"])
+
+    docs = _all_docs(_connector().load_from_state())
+
+    assert [doc.metadata["key"] for doc in docs] == ["SUP-1", "SUP-2"]
+    search_calls = [c for c in fake.calls if c[1] == "/rest/api/3/search/jql"]
+    assert len(search_calls) == 2
+    assert search_calls[1][2]["nextPageToken"] == "p2"
+
+
+def test_data_center_paginates_by_issue_key(
+    fake: FakeJsm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(jsm_module, "_SEARCH_PAGE_SIZE", 2)
     issues = [_issue(f"SUP-{i}") for i in range(1, 4)]
 
     def search(params: dict[str, Any]) -> tuple[int, Any]:
-        start = params["startAt"]
-        return 200, {"issues": issues[start : start + 2], "total": len(issues)}
+        jql = params["jql"]
+        remaining = issues
+        if "key >" in jql:
+            after = jql.split('key > "')[1].split('"')[0]
+            remaining = [issue for issue in issues if issue["key"] > after]
+        return 200, {"issues": remaining[:2], "total": len(issues)}
 
     fake.route("GET", "/rest/api/2/search", search)
     _route_issue_details(fake, [issue["key"] for issue in issues])
@@ -279,12 +318,34 @@ def test_data_center_paginates_with_start_at(fake: FakeJsm) -> None:
     docs = _all_docs(_connector(cloud=False).load_from_state())
 
     assert [doc.metadata["key"] for doc in docs] == ["SUP-1", "SUP-2", "SUP-3"]
-    starts = [c[2]["startAt"] for c in fake.calls if c[1] == "/rest/api/2/search"]
-    assert starts == [0, 2]
+    jqls = [c[2]["jql"] for c in fake.calls if c[1] == "/rest/api/2/search"]
+    assert jqls[0] == 'project = "SUP" ORDER BY key ASC'
+    assert 'key > "SUP-2"' in jqls[1]
+    assert "startAt" not in fake.calls[0][2]
     assert "/rest/api/3/search/jql" not in fake.paths()
-    # load_from_state has no time window
-    jql = next(c[2]["jql"] for c in fake.calls if c[1] == "/rest/api/2/search")
-    assert jql == build_jsm_jql("SUP")
+
+
+def test_data_center_does_not_skip_tickets_when_results_are_reordered(
+    fake: FakeJsm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(jsm_module, "_SEARCH_PAGE_SIZE", 2)
+    """A concurrent update that would move an early ticket to the end must not
+    hide a later ticket from the next page (pruning would delete it)."""
+    page_one = [_issue("SUP-1"), _issue("SUP-2")]
+    # After page one, SUP-1 is updated and would sort last under ORDER BY updated,
+    # so startAt=2 would have returned [SUP-1] and skipped SUP-3.
+    page_two = [_issue("SUP-3")]
+
+    def search(params: dict[str, Any]) -> tuple[int, Any]:
+        if 'key > "SUP-2"' in params["jql"]:
+            return 200, {"issues": page_two}
+        return 200, {"issues": page_one}
+
+    fake.route("GET", "/rest/api/2/search", search)
+    _route_issue_details(fake, ["SUP-1", "SUP-2", "SUP-3"])
+
+    docs = _all_docs(_connector(cloud=False).load_from_state())
+    assert [doc.metadata["key"] for doc in docs] == ["SUP-1", "SUP-2", "SUP-3"]
 
 
 def test_internal_comments_can_be_excluded(fake: FakeJsm) -> None:
@@ -409,6 +470,64 @@ def test_auth_error_while_indexing_raises_credential_expired(fake: FakeJsm) -> N
 
     with pytest.raises(CredentialExpiredError):
         list(_connector().load_from_state())
+
+
+def test_retryable_http_statuses_are_retried_inside_the_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda *_args, **_kwargs: None)
+    attempts = {"n": 0}
+
+    def request(_method: str, _url: str, **_kwargs: Any) -> MagicMock:
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            return _response(503, {"error": "unavailable"})
+        return _response(200, {"ok": True})
+
+    connector = _connector()
+    monkeypatch.setattr(connector.session, "request", request)
+
+    assert connector._request("GET", "/rest/api/3/search/jql") == {"ok": True}
+    assert attempts["n"] == 3
+
+
+def test_permanent_auth_errors_are_not_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("time.sleep", lambda *_args, **_kwargs: None)
+    attempts = {"n": 0}
+
+    def request(_method: str, _url: str, **_kwargs: Any) -> MagicMock:
+        attempts["n"] += 1
+        return _response(401, {"error": "unauthorized"})
+
+    connector = _connector()
+    monkeypatch.setattr(connector.session, "request", request)
+
+    with pytest.raises(jsm_module.JiraServiceManagementApiError) as exc_info:
+        connector._request("GET", "/rest/api/3/search/jql")
+    assert exc_info.value.status_code == 401
+    assert attempts["n"] == 1
+
+
+def test_optional_404_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("time.sleep", lambda *_args, **_kwargs: None)
+    attempts = {"n": 0}
+
+    def request(_method: str, _url: str, **_kwargs: Any) -> MagicMock:
+        attempts["n"] += 1
+        return _response(404, {"errorMessages": ["not found"]})
+
+    connector = _connector()
+    monkeypatch.setattr(connector.session, "request", request)
+
+    assert (
+        connector._request(
+            "GET", "/rest/servicedeskapi/request/SUP-1", allow_not_found=True
+        )
+        is None
+    )
+    assert attempts["n"] == 1
 
 
 # ---------------------------------------------------------------- slim docs
