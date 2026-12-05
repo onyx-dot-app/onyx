@@ -5,22 +5,43 @@ icon: "sliders"
 ---
 
 <Note>
-  Image generation and voice are configured separately in [Image Generation](/admins/actions/image_generation)
-  and [Voice Mode](/admins/actions/voice_mode).
+  Voice is configured separately in [Voice Mode](/admins/actions/voice_mode).
 </Note>
 
-## Language Models
+## AI Models
 
-Open the **Admin Panel** and go to **Language Models**. On this page you connect providers,
-choose which models users can see, set the default model, and control model settings for the workspace.
+Open the **Admin Panel** and go to **AI Models**. On this page you connect providers, choose which models users can see,
+set the default models, and control model settings for the workspace.
 
-<img className="rounded-image" src="/assets/admins/ai_models/ai_config_overview.webp" alt="Language Models page overview"/>
+<img className="rounded-image" src="/assets/admins/ai_models/ai_config_overview.webp" alt="AI Models page overview"/>
 
 The page has these sections:
 
-- **Default Model**: the model Onyx uses for new chat sessions unless a user or agent picks another one.
-- **Available Providers**: the providers you have connected. You cannot delete the provider that owns the default model.
+- **Chat**:
+  - **Chat Model**: the model Onyx uses for new chat sessions unless a user or agent picks another one.
+  - **Chat Naming Model**: the model that generates chat session titles. A fast, low-cost model works well.
+    Choose **Chat Default** to name each chat with the model that the user chats with.
+  - The workspace model settings. See [Workspace Model Settings](#workspace-model-settings).
+- **Image Generation**: **Image Model**, the model the Image Generation action uses.
+  See [Image Generation](/admins/actions/image_generation).
+- **Decisions**:
+  - **Decision Model**: the model internal search uses to rank results and choose how much context to add.
+  - **Search Decision Model**: the model that picks the retrieved documents for an answer.
+    It can also use a decision model. See [Search Settings](/admins/managing_features/chat#search-settings).
+- **Available Providers**: every provider you have connected, also a provider that an image model
+  connected with its own API key uses.
 - **Add Provider**, **Gateways & Routers**, and **Self-hosted & Custom**: the providers you can connect.
+
+A section stays disabled until you connect a provider with a model it can use.
+
+If you clear or disconnect the model that holds a default, or delete its provider,
+Onyx asks what takes over each default:
+
+- If one other model can take it over, that model becomes the default.
+- If two or more models can take it over, you choose one.
+- If no other model can take it over, the feature turns off. For the chat default, chat turns off.
+
+The **Chat Naming Model** and the **Search Decision Model** can also go back to **Chat Default**.
 
 ### Provider Types
 
@@ -105,18 +126,23 @@ Every provider dialog has a **Models** section. Use it to control what users see
 - Select the models that users can pick in chat. Hidden models stay configured but do not appear in the model picker.
 - Click **Refresh models** to reload the list from a provider that publishes one.
   Type a name and click **Add Model** to add one by hand.
-- **Auto Update** (OpenAI, Anthropic, Vertex AI) adds and selects new models when the vendor releases them,
-  and removes models the vendor retires. A retired model that an agent uses is hidden instead.
-  It does not change your selection of the other models or the **Default Model**.
-- **Set as Default** makes a model the workspace **Default Model**.
-- A **Vision** badge shows that a model accepts images.
-  A **Decision** badge shows that a model can run decision tasks.
+- **Auto Update** (OpenAI, Anthropic, Vertex AI) adds and selects new chat models when the vendor releases them,
+  and removes chat models the vendor retires. It does not change image models.
+  A retired model that an agent uses is hidden instead.
+  It does not change your selection of the other models or the **Chat Model**.
+- The list also shows the provider's recommended image models and the image models you connected.
+  Select an image model to connect it. See [Image Generation](/admins/actions/image_generation).
+- Changes in the dialog save together when you click **Update**. **Cancel** discards them.
+- Tags beside a model's name show the defaults it holds, for example **Default Chat** or **Default Image**.
+  Set the defaults at the top of the **AI Models** page.
+- Tags under each model show what it can do: **Chat**, **Vision** (accepts images), **Decision** (runs
+  decision tasks) and **Image** (generates images).
 - **Model Settings** on a model row lets you rename it, set the default and maximum reasoning level,
   and set the default temperature. Reasoning models always run at temperature 1.
 
 ## Workspace Model Settings
 
-Below the provider list, the **Language Models** page has switches that apply to every model:
+The **Chat** section of the **AI Models** page has switches that apply to every model:
 
 - **Reasoning Control**: let users change the model's reasoning level per session.
 - **Temperature Control**: let users change the model's temperature per session.
@@ -144,12 +170,9 @@ See [Language Model Access Controls](/admins/advanced_configs/llm_access_control
 
 Some tasks use their own model setting instead of the default chat model:
 
-- **Chat Preferences**: set a **Chat Naming Model** for session titles and a **Search Decision Model**
-  for picking retrieved documents. Both default to the chat model.
-  **Search Decision Model** can also use a decision model from **Admin Panel → Decision Models**.
 - **Index Settings**:
   choose the model for [Contextual Retrieval](/admins/advanced_configs/search_configs#contextual-retrieval).
-- **Image Generation** and **Voice** have their own provider pages.
+- **Voice** has its own provider page.
 
 ## LLM Gateway
 
