@@ -86,7 +86,21 @@ class JiraServiceManagementApiError(Exception):
         self.body = body
 
 
-@retry_builder(tries=3, delay=1, backoff=2)
+# Transient HTTP statuses retried inside `_rate_limited_request`. 401/403/400/404
+# are not in this set, so a permanent auth or validation error is not retried.
+_RETRYABLE_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+
+class JiraServiceManagementRetryableError(JiraServiceManagementApiError):
+    """A transient HTTP error; `@retry_builder` retries these only."""
+
+
+@retry_builder(
+    tries=3,
+    delay=1,
+    backoff=2,
+    retry_if=lambda error: isinstance(error, JiraServiceManagementRetryableError),
+)
 def _rate_limited_request(
     session: requests.Session,
     method: str,
@@ -94,9 +108,14 @@ def _rate_limited_request(
     params: dict[str, Any] | None = None,
     json_body: dict[str, Any] | None = None,
 ) -> requests.Response:
-    return wrap_request_to_handle_ratelimiting(session.request)(
+    response = wrap_request_to_handle_ratelimiting(session.request)(
         method, url, params=params, json=json_body, timeout=REQUEST_TIMEOUT_SECONDS
     )
+    if response.status_code in _RETRYABLE_HTTP_STATUSES:
+        raise JiraServiceManagementRetryableError(
+            response.status_code, url, response.text[:500]
+        )
+    return response
 
 
 def build_jsm_jql(
@@ -243,25 +262,37 @@ class JiraServiceManagementConnector(LoadConnector, PollConnector, SlimConnector
                     params["nextPageToken"] = next_page_token
                 data = self._request("GET", "/rest/api/3/search/jql", params) or {}
                 yield from data.get("issues", [])
+                # Stop only when the token is missing. A missing `isLast` must
+                # not end pagination: pruning would treat unread tickets as gone.
                 next_page_token = data.get("nextPageToken")
-                if data.get("isLast", True) or not next_page_token:
+                if not next_page_token:
                     return
         else:
-            start_at = 0
+            # Keyset pagination on `key`. `startAt` plus `ORDER BY updated` skips
+            # tickets when a concurrent update moves an earlier row to the end
+            # (pruning would then delete the skipped document). Keys do not move.
+            last_key: str | None = None
+            order_at = jql.upper().rfind(" ORDER BY ")
+            base_jql = jql[:order_at] if order_at != -1 else jql
             while True:
+                page_jql = base_jql
+                if last_key is not None:
+                    page_jql += f' AND key > "{last_key}"'
+                page_jql += " ORDER BY key ASC"
                 params = {
-                    "jql": jql,
+                    "jql": page_jql,
                     "fields": ",".join(fields),
                     "maxResults": page_size,
-                    "startAt": start_at,
                 }
                 if rendered:
                     params["expand"] = "renderedFields"
                 data = self._request("GET", "/rest/api/2/search", params) or {}
                 issues = data.get("issues", [])
                 yield from issues
-                start_at += len(issues)
-                if not issues or start_at >= int(data.get("total", 0)):
+                if not issues:
+                    return
+                last_key = issues[-1]["key"]
+                if len(issues) < page_size:
                     return
 
     def _get_request(self, issue_key: str) -> dict[str, Any] | None:
