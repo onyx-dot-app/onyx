@@ -68,6 +68,7 @@ from onyx.db.utils import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.store import load_settings
+from onyx.skills.hook_changes import hook_server_key
 from onyx.skills.models import (
     PluginFileEntry,
     PluginHook,
@@ -652,15 +653,71 @@ def version_changes_published_hooks(
     plugin: Plugin, version_id: UUID, db_session: Session
 ) -> bool:
     """Whether the hooks of the version differ from the hooks of the plugin's
-    published version: one is new, changed or removed, or their order changed.
-    A plugin with no published version has no hooks to compare with."""
+    published version: one is new, changed or removed, their order changed,
+    or the URL of the MCP server that one names changed, so it runs on other
+    integrations. A plugin with no published version has no hooks to compare
+    with."""
     published_id = plugin.published_version_id
-    hooks = get_versions_hooks(
-        [version_id, *([published_id] if published_id is not None else [])],
-        db_session,
-    )
-    published = hooks.get(published_id, []) if published_id is not None else []
-    return hooks.get(version_id, []) != published
+    version_ids = [version_id, *([published_id] if published_id is not None else [])]
+    hooks = get_versions_hooks(version_ids, db_session)
+    needs = get_versions_needs(version_ids, db_session)
+
+    def targeted(of_version: UUID | None) -> list[tuple[PluginHook, str | None]]:
+        if of_version is None:
+            return []
+        by_name = {need.name: need for need in needs.get(of_version, [])}
+        return [
+            (hook, hook_server_key(by_name.get(hook.need_name)))
+            for hook in hooks.get(of_version, [])
+        ]
+
+    return targeted(version_id) != targeted(published_id)
+
+
+class PublishedPluginHooks(BaseModel):
+    """The hooks of the published version of one plugin that the organization
+    sees, with the needs that the hooks name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    plugin_id: UUID
+    plugin_name: str
+    version_id: UUID
+    hooks: tuple[PluginHook, ...]
+    needs: tuple[PluginNeed, ...]
+
+
+def list_published_plugin_hooks(db_session: Session) -> list[PublishedPluginHooks]:
+    """Each plugin whose published version has hooks, by plugin name: the
+    order in which the hooks of two plugins run."""
+    rows = db_session.execute(
+        select(
+            Plugin.id,
+            Plugin.name,
+            PluginVersion.id,
+            PluginVersion.hooks,
+            PluginVersion.needs,
+        )
+        .join(PluginVersion, PluginVersion.id == Plugin.published_version_id)
+        .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+        .where(
+            seen_by_organization(Marketplace),
+            # A version with no hooks stores SQL NULL or a JSON null.
+            func.jsonb_typeof(PluginVersion.hooks) == "array",
+        )
+        .order_by(Plugin.name, Plugin.id)
+    ).tuples()
+    return [
+        PublishedPluginHooks(
+            plugin_id=plugin_id,
+            plugin_name=name,
+            version_id=version_id,
+            hooks=tuple(PluginHook.model_validate(hook) for hook in hooks or ()),
+            needs=tuple(PluginNeed.model_validate(need) for need in needs or ()),
+        )
+        for plugin_id, name, version_id, hooks, needs in rows
+        if hooks
+    ]
 
 
 class OrganizationPluginVersion(BaseModel):

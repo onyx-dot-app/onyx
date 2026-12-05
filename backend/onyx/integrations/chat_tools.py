@@ -41,6 +41,11 @@ from onyx.integrations.models import (
     IntegrationConfig,
     PolicyRows,
 )
+from onyx.integrations.plugin_hooks import (
+    TargetedPluginHook,
+    integration_plugin_hooks,
+    user_plugin_hooks,
+)
 from onyx.integrations.policy import (
     apply_tool_options,
     chat_integrations,
@@ -54,7 +59,13 @@ from onyx.tools.models import (
     ResolvedArgumentOverrides,
     ToolApprovalScope,
 )
-from onyx.tools.tool_hooks.models import AGENT_HOOK_SOURCE, ResolvedToolHook
+from onyx.tools.tool_hooks.models import (
+    AGENT_HOOK_SOURCE,
+    ResolvedToolHook,
+    ToolHookDefinition,
+    ToolHookSource,
+    ToolHookSourceKind,
+)
 from onyx.tools.tool_implementations.api_app.connect_tool import AppConnectTool
 from onyx.utils.logger import setup_logger
 
@@ -74,10 +85,12 @@ def _integration_tools(
     granted_actions: set[str] | None = None,
     config: IntegrationConfig | None = None,
     hooks: Mapping[str, ToolHook] | None = None,
+    plugin_hooks: Mapping[str, Sequence[TargetedPluginHook]] | None = None,
 ) -> list[Tool]:
     """``link_settings``: the settings of the agent for the integration,
     narrowed by the tool options. ``hooks``: the agent's tool hooks for the
-    integration, by action key."""
+    integration, by action key. ``plugin_hooks``: the hooks of the user's
+    plugins for the integration, by action key, in the order they run."""
     acting_user = None if user.is_anonymous else user
     policies = resolve_action_policies(
         db_session,
@@ -156,22 +169,42 @@ def _integration_tools(
             tool.argument_overrides = ResolvedArgumentOverrides(
                 values=values, missing_headers=missing
             )
-        hook = hooks.get(action.action) if hooks and action else None
-        if hook is not None:
-            tool.argument_hooks = (
-                ResolvedToolHook(
-                    source=AGENT_HOOK_SOURCE,
-                    integration=integration.name,
-                    action=hook.action_key,
-                    script=hook.script,
-                    sets_arguments=frozenset(hook.sets_arguments),
-                    headers={
-                        name: request.argument_headers[name]
-                        for name in hook.reads_headers
-                        if name in request.argument_headers
-                    },
-                ),
+        if action is None:
+            continue
+
+        def resolved(
+            source: ToolHookSource,
+            definition: ToolHookDefinition | ToolHook,
+            action_key: str = action.action,
+        ) -> ResolvedToolHook:
+            return ResolvedToolHook(
+                source=source,
+                integration=integration.name,
+                action=action_key,
+                script=definition.script,
+                sets_arguments=frozenset(definition.sets_arguments),
+                headers={
+                    name: request.argument_headers[name]
+                    for name in definition.reads_headers
+                    if name in request.argument_headers
+                },
             )
+
+        # Plugin hooks run before the agent's hook.
+        chain = [
+            resolved(
+                ToolHookSource(
+                    kind=ToolHookSourceKind.PLUGIN, plugin_name=targeted.plugin_name
+                ),
+                targeted.hook,
+            )
+            for targeted in (plugin_hooks or {}).get(action.action, ())
+        ]
+        hook = hooks.get(action.action) if hooks else None
+        if hook is not None:
+            chain.append(resolved(AGENT_HOOK_SOURCE, hook))
+        if chain:
+            tool.argument_hooks = tuple(chain)
     return tools
 
 
@@ -225,6 +258,11 @@ def build_integration_chat_tools(
     hooks: dict[int, dict[str, ToolHook]] = {}
     for hook in list_persona_tool_hooks(db_session, request.persona_id):
         hooks.setdefault(hook.integration_id, {})[hook.action_key] = hook
+    # A plugin hook runs on each integration of the turn that reaches the
+    # server it names, for the default agent and for each other agent.
+    plugin_hooks = integration_plugin_hooks(
+        user_plugin_hooks(user_id, db_session), list(servers), db_session
+    )
     tools: list[Tool] = []
     for integration_id, agent_integration in selected.items():
         integration = agent_integration.integration
@@ -254,6 +292,7 @@ def build_integration_chat_tools(
                 granted_actions=grants[integration_id],
                 config=config,
                 hooks=hooks.get(integration_id),
+                plugin_hooks=plugin_hooks.get(integration_id),
             )
         except Exception:
             # One broken integration does not stop the turn.

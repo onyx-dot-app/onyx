@@ -73,6 +73,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
+from onyx.integrations.plugin_hook_conflicts import check_plugin_version_hooks
 from onyx.integrations.plugin_needs import (
     integrations_for_needs,
     need_views,
@@ -155,6 +156,7 @@ from onyx.skills.models import (
     ChatSkill,
     PluginBundle,
     PluginManifest,
+    PluginNeed,
     SkillBundleFile,
 )
 from onyx.skills.naming import name_error
@@ -995,13 +997,20 @@ def list_plugin_version_hook_changes(
     skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     get_plugin_version(skill.id, version_id, db_session)
     published_id = skill.published_version_id
-    hooks = get_versions_hooks(
-        [version_id, *([published_id] if published_id is not None else [])],
-        db_session,
-    )
+    version_ids = [version_id, *([published_id] if published_id is not None else [])]
+    hooks = get_versions_hooks(version_ids, db_session)
+    needs = get_versions_needs(version_ids, db_session)
+
+    def by_name(of_version: UUID | None) -> dict[str, PluginNeed]:
+        if of_version is None:
+            return {}
+        return {need.name: need for need in needs.get(of_version, [])}
+
     return plugin_hook_changes(
         hooks.get(published_id, []) if published_id is not None else [],
         hooks.get(version_id, []),
+        by_name(published_id),
+        by_name(version_id),
     )
 
 
@@ -1069,6 +1078,10 @@ def publish_current_user_skill(
     skill = _editable_skill(
         plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
+    # A manager's publish needs no review, so it gets the check of an
+    # approval. A member's request gets it when an admin approves.
+    if has_global_permission(user, Permission.MANAGE_PLUGINS):
+        check_plugin_version_hooks(skill, skill.current_version_id, db_session)
     publish_skill__no_commit(skill, request.base_version_id, user, db_session)
     db_session.commit()
     db_session.expire(skill)
@@ -1085,6 +1098,8 @@ def approve_skill_review(
     skill = _editable_skill(
         plugin_id, user, db_session, lock_for_update=True, any_plugin=True
     )
+    # The approval makes the hooks of the version run for other users.
+    check_plugin_version_hooks(skill, version_id, db_session)
     approve_skill_review__no_commit(skill, version_id, db_session)
     db_session.commit()
     db_session.expire(skill)
@@ -1320,6 +1335,14 @@ def share_current_user_skill(
             include_share_details=True,
         )
 
+    # A manager's first publish from the sharing dialog needs no review, so
+    # it gets the check of an approval.
+    if (
+        skill.published_version_id is None
+        and share_req.public_permission is not None
+        and has_global_permission(user, Permission.MANAGE_PLUGINS)
+    ):
+        check_plugin_version_hooks(skill, skill.current_version_id, db_session)
     share_skill__no_commit(skill, share_req.to_change(), user, db_session)
     db_session.commit()
     db_session.expire(skill)

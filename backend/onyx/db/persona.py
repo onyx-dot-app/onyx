@@ -64,6 +64,10 @@ from onyx.db.scoped_permissions import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ActionSettings, LinkValue, PersonaIntegrationLink
+from onyx.integrations.plugin_hook_conflicts import (
+    agent_overrides_conflict,
+    stored_argument_overrides,
+)
 from onyx.server.features.persona.models import (
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
@@ -1906,6 +1910,27 @@ def _write_persona_integrations(
     existing = {row.integration_id for row in rows}
     if integration_links is not None:
         links = list(integration_links)
+        # Refuse a changed override that sets an argument that the agent's
+        # hook or a published plugin hook sets.
+        stored = {
+            row.integration_id: stored_argument_overrides(row.action_settings)
+            for row in rows
+        }
+        for link in links:
+            overrides = link.action_settings.argument_overrides
+            changed = {
+                action_key: arguments
+                for action_key, arguments in overrides.items()
+                if stored.get(link.integration_id, {}).get(action_key) != arguments
+            }
+            conflict = agent_overrides_conflict(
+                db_session,
+                persona_id=persona_id,
+                integration_id=link.integration_id,
+                overrides=changed,
+            )
+            if conflict is not None:
+                raise ValueError(conflict)
     else:
         legacy_ids = {link.integration_id for link in legacy_links}
         selected: dict[int, set[str]] = {}

@@ -16,7 +16,7 @@ import {
   useCreateModal,
   type DropdownMenuItem,
 } from "@opal/components";
-import { Section } from "@opal/layouts";
+import { Content, Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgBlocks, SvgShare, SvgTrash, SvgUploadCloud } from "@opal/icons";
 import { SvgGitHub } from "@opal/logos";
@@ -64,6 +64,7 @@ import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
+import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
@@ -180,6 +181,16 @@ function IntegrationsTab({ plugin, onChanged }: IntegrationsTabProps) {
         {t("intro")}
       </Text>
       <PluginNeedList needs={plugin.needs} interactive onChanged={onChanged} />
+      {plugin.hooks.length > 0 && (
+        <Section gap={1} alignItems="stretch" height="auto">
+          <Content
+            font="main-ui-action"
+            title={t("hooks.title")}
+            description={t("hooks.description")}
+          />
+          <PluginHookList hooks={plugin.hooks} />
+        </Section>
+      )}
     </Section>
   );
 }

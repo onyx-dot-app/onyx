@@ -63,6 +63,8 @@ class PluginDetail(BaseModel):
     manifest: PluginManifest | None
     skills: list[PluginSkillSummary]
     needs: list[PluginNeedView]
+    # The pre-tool hooks of the version, each with the text of its script.
+    hooks: list[PluginHook] = []
 
 
 class SkillMarketplace(BaseModel):

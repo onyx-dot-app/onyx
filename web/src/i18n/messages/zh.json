@@ -10836,7 +10836,12 @@
         },
         "saved": "钩子已保存。",
         "deleted": "钩子已删除。",
-        "failed": "请求失败。"
+        "failed": "请求失败。",
+        "plugin": {
+          "description": "来自插件 {plugin}。对于启用了该插件的每位用户,它在智能体的参数覆盖和钩子之前运行。",
+          "setsArguments": "设置:{names}",
+          "readsHeaders": "读取请求头:{names}"
+        }
       },
       "avatar": {
         "edit": {
@@ -16420,7 +16425,8 @@
         },
         "before": "之前：{value}",
         "none": "无",
-        "loadFailed": "无法加载此版本的钩子。加载完成前请勿批准。"
+        "loadFailed": "无法加载此版本的钩子。加载完成前请勿批准。",
+        "server": "服务器:{url}"
       }
     },
     "installationPolicy": {
@@ -16678,6 +16684,10 @@
       "columns": {
         "name": "名称",
         "status": "状态"
+      },
+      "hooks": {
+        "title": "工具调用前钩子",
+        "description": "对于启用了该插件的每位用户,Onyx 会在每个操作的调用之前运行插件的这些脚本。只有插件的新版本才能更改它们。"
       }
     },
     "hooks": {

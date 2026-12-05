@@ -58,6 +58,8 @@ export interface PluginDetail {
   manifest: PluginManifest | null;
   skills: PluginSkillSummary[];
   needs: PluginNeed[];
+  /** The pre-tool hooks of the version, each with its script. */
+  hooks: PluginHook[];
 }
 
 export interface PluginUploadSkill extends PluginSkillSummary {
@@ -110,6 +112,11 @@ export interface PluginHookChange {
   hook: PluginHook;
   /** The published hook, when changed. */
   previous: PluginHook | null;
+  /** The URL of the MCP server that the hook names. The hook runs on the
+   * integrations that reach it. */
+  server_url: string | null;
+  /** The published URL, when the server URL of a changed hook changed. */
+  previous_server_url: string | null;
   /** Every line of the script, from the published one to the reviewed one. */
   script_diff: ScriptDiffLine[];
 }

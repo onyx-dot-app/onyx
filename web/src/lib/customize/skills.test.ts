@@ -124,6 +124,7 @@ test("an installed plugin's skills are From plugins; an uninstalled one's are wi
       enabled,
       owner: { id: ME, email: "me@example.com" },
       plugin: {
+        hooks: [],
         manifest: null,
         needs: [],
         skills: [

@@ -1,12 +1,20 @@
 """Tool hooks: the scripts that an agent runs before the calls of an action."""
 
+from collections.abc import Collection
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from onyx.db.models import ChatSession, Persona__Integration, ToolHook
+from onyx.db.models import (
+    ChatSession,
+    Integration,
+    Persona,
+    Persona__Integration,
+    ToolHook,
+)
 from onyx.tools.tool_hooks.models import ToolHookDefinition
 
 
@@ -35,6 +43,60 @@ def chat_hooked_actions(
             )
         ).all()
     )
+
+
+def list_mcp_integration_ids(db_session: Session) -> list[int]:
+    return list(
+        db_session.scalars(
+            select(Integration.id).where(Integration.mcp_server_id.is_not(None))
+        ).all()
+    )
+
+
+def list_agent_hooks_of_integrations(
+    db_session: Session, integration_ids: Collection[int]
+) -> list[tuple[str, ToolHook]]:
+    """Each tool hook of a live agent for the integrations, with the name of
+    the agent."""
+    if not integration_ids:
+        return []
+    return [
+        (name, hook)
+        for name, hook in db_session.execute(
+            select(Persona.name, ToolHook)
+            .join(Persona, Persona.id == ToolHook.persona_id)
+            .where(
+                ToolHook.integration_id.in_(integration_ids),
+                Persona.deleted.is_(False),
+            )
+            .order_by(Persona.name, ToolHook.id)
+        ).tuples()
+    ]
+
+
+def list_agent_link_settings_of_integrations(
+    db_session: Session, integration_ids: Collection[int]
+) -> list[tuple[str, int, dict[str, Any] | None]]:
+    """The agent name, the integration id and the stored action settings of
+    each link of a live agent to the integrations."""
+    if not integration_ids:
+        return []
+    return [
+        (name, integration_id, settings)
+        for name, integration_id, settings in db_session.execute(
+            select(
+                Persona.name,
+                Persona__Integration.integration_id,
+                Persona__Integration.action_settings,
+            )
+            .join(Persona, Persona.id == Persona__Integration.persona_id)
+            .where(
+                Persona__Integration.integration_id.in_(integration_ids),
+                Persona.deleted.is_(False),
+            )
+            .order_by(Persona.name, Persona.id)
+        ).tuples()
+    ]
 
 
 def persona_has_integration_link(

@@ -9,11 +9,13 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, JsonValue
 from sqlalchemy.orm import Session
 
-from onyx.auth.permissions import require_permission
+from onyx.auth.permissions import has_global_permission, require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
+from onyx.db.integration_policy import list_persona_integration_links
 from onyx.db.models import ToolHook, User
 from onyx.db.persona import get_persona_by_id
+from onyx.db.plugin_access import plugin_ids_visible_to
 from onyx.db.tool_hooks import (
     delete_tool_hook__no_commit,
     list_persona_tool_hooks,
@@ -23,6 +25,12 @@ from onyx.db.tool_hooks import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.actions import integration_actions_by_id
+from onyx.integrations.plugin_hook_conflicts import check_agent_hook_save
+from onyx.integrations.plugin_hooks import (
+    integration_plugin_hooks,
+    plugin_hooks_enabled,
+    published_plugin_hooks,
+)
 from onyx.tools.tool_hooks.models import (
     AGENT_HOOK_SOURCE,
     ResolvedToolHook,
@@ -92,6 +100,62 @@ def list_tool_hooks_of_editable_agent(
     ]
 
 
+class PluginToolHookSnapshot(ToolHookDefinition):
+    """A hook of a published plugin for an action of the agent."""
+
+    plugin_id: UUID
+    plugin_name: str
+    integration_id: int
+    action_key: str
+
+
+@basic_router.get("/{persona_id}/plugin-tool-hooks")
+def list_plugin_tool_hooks_of_editable_agent(
+    persona_id: int,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[PluginToolHookSnapshot]:
+    """The hooks of published plugins for the actions of the agent's
+    integrations, in the order they run. A hook runs only for a user who has
+    its plugin on, and before the agent's own hook. A user who does not
+    manage plugins gets only the hooks of the plugins that the user can
+    see: the right to edit an agent does not show the script of a plugin."""
+    try:
+        get_persona_by_id(persona_id, user, db_session, is_for_edit=True)
+    except ValueError:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Agent not found")
+    if not plugin_hooks_enabled():
+        return []
+    by_action = integration_plugin_hooks(
+        published_plugin_hooks(db_session),
+        [
+            link.integration_id
+            for link in list_persona_integration_links(db_session, persona_id)
+        ],
+        db_session,
+    )
+    visible = (
+        None
+        if has_global_permission(user, Permission.MANAGE_PLUGINS)
+        else plugin_ids_visible_to(user.id, db_session)
+    )
+    return [
+        PluginToolHookSnapshot(
+            plugin_id=targeted.plugin_id,
+            plugin_name=targeted.plugin_name,
+            integration_id=integration_id,
+            action_key=action_key,
+            script=targeted.hook.script,
+            sets_arguments=targeted.hook.sets_arguments,
+            reads_headers=targeted.hook.reads_headers,
+        )
+        for integration_id, actions in sorted(by_action.items())
+        for action_key, hooks in sorted(actions.items())
+        for targeted in hooks
+        if visible is None or targeted.plugin_id in visible
+    ]
+
+
 @admin_router.put("/{persona_id}/tool-hooks/{integration_id}/{action_key:path}")
 def put_tool_hook(
     persona_id: int,
@@ -111,6 +175,13 @@ def put_tool_hook(
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, "The integration does not have this action"
         )
+    check_agent_hook_save(
+        db_session,
+        persona_id=persona_id,
+        integration_id=integration_id,
+        action_key=action_key,
+        sets_arguments=definition.sets_arguments,
+    )
     hook = upsert_tool_hook__no_commit(
         db_session,
         persona_id=persona_id,

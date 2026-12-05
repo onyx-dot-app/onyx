@@ -10836,7 +10836,12 @@
         },
         "saved": "Hook guardado.",
         "deleted": "Hook eliminado.",
-        "failed": "La solicitud falló."
+        "failed": "La solicitud falló.",
+        "plugin": {
+          "description": "Del plugin {plugin}. Se ejecuta antes de las sustituciones de argumentos y del hook del agente, para cada usuario que tiene el plugin activado.",
+          "setsArguments": "Establece: {names}",
+          "readsHeaders": "Lee los encabezados: {names}"
+        }
       },
       "avatar": {
         "edit": {
@@ -16420,7 +16425,8 @@
         },
         "before": "Antes: {value}",
         "none": "Ninguno",
-        "loadFailed": "No se pudieron cargar los hooks de esta versión. No la apruebes hasta que se carguen."
+        "loadFailed": "No se pudieron cargar los hooks de esta versión. No la apruebes hasta que se carguen.",
+        "server": "Servidor: {url}"
       }
     },
     "installationPolicy": {
@@ -16678,6 +16684,10 @@
       "columns": {
         "name": "Nombre",
         "status": "Estado"
+      },
+      "hooks": {
+        "title": "Hooks previos a herramientas",
+        "description": "Onyx ejecuta estos scripts del plugin antes de las llamadas de cada acción, para cada usuario que tiene el plugin activado. Solo una versión nueva del plugin los cambia."
       }
     },
     "hooks": {
