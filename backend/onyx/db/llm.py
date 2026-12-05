@@ -32,6 +32,7 @@ from onyx.db.models import (
     LLMProvider__Persona,
     LLMProvider__UserGroup,
     ModelConfiguration,
+    ModelCostOverride,
     ModelRoleAssignment,
     Persona,
     SearchSettings,
@@ -57,6 +58,7 @@ from onyx.llm.model_catalog import (
     model_supports_decisions,
     model_supports_stt,
     model_supports_tts,
+    provider_supports_voice_direction,
     voice_catalog_model,
     voice_models_for_provider,
 )
@@ -685,10 +687,9 @@ def _provider_model_capabilities(
             (LLMModelFlowType.STT, mc_request.supports_stt, "stt"),
             (LLMModelFlowType.TTS, mc_request.supports_tts, "tts"),
         ):
-            if (
-                sent is True
-                and catalog_model is not None
-                and catalog_model.direction != direction
+            if sent is True and (
+                (catalog_model is not None and catalog_model.direction != direction)
+                or not provider_supports_voice_direction(request.provider, direction)
             ):
                 raise OnyxError(
                     OnyxErrorCode.VALIDATION_ERROR,
@@ -777,7 +778,8 @@ def upsert_decision_provider(
 ) -> LLMProviderView:
     """Create or edit a decision row: its credentials, name and decision
     models. The row holds only the selected models, each with only the
-    DECISION capability; a model the admin deselects is removed."""
+    DECISION capability; a model the admin deselects is removed, unless it
+    has a cost override, which keeps its row without the capability."""
     selected_names = set(request.selected_model_names)
     for name in selected_names:
         if not (
@@ -816,12 +818,34 @@ def upsert_decision_provider(
     provider.api_base = request.api_base
     provider.api_version = request.api_version
     provider.custom_config = request.custom_config
-    removed_ids = [
+    deselected_ids = [
         model.id for name, model in existing.items() if name not in selected_names
+    ]
+    # A deselected model with a cost override keeps its row without the
+    # DECISION flow, so the override still applies when it is selected again.
+    priced_ids = (
+        set(
+            db_session.scalars(
+                select(ModelCostOverride.model_configuration_id).where(
+                    ModelCostOverride.model_configuration_id.in_(deselected_ids)
+                )
+            ).all()
+        )
+        if deselected_ids
+        else set()
+    )
+    removed_ids = [
+        model_id for model_id in deselected_ids if model_id not in priced_ids
     ]
     if removed_ids:
         db_session.execute(
             delete(ModelConfiguration).where(ModelConfiguration.id.in_(removed_ids))
+        )
+    if priced_ids:
+        db_session.execute(
+            delete(LLMModelFlow).where(
+                LLMModelFlow.model_configuration_id.in_(priced_ids)
+            )
         )
     kept_ids = [model.id for name, model in existing.items() if name in selected_names]
     if kept_ids:
@@ -854,6 +878,22 @@ def upsert_decision_provider(
             for name in sorted(selected_names - existing.keys())
         ],
     )
+    if request.default_changes:
+        db_session.flush()
+        apply_default_changes__no_commit(
+            db_session,
+            {
+                role: (
+                    DefaultModel(
+                        provider_id=change.provider_id or provider.id,
+                        model_name=change.model_name,
+                    )
+                    if change is not None
+                    else None
+                )
+                for role, change in request.default_changes.items()
+            },
+        )
     provider_id = provider.id
     db_session.commit()
     db_session.expire_all()

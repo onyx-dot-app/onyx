@@ -188,6 +188,7 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
 from onyx.utils.url import SSRFException, SSRFGuardClient
 from onyx.voice.factory import build_transient_voice_provider, get_voice_provider
+from onyx.voice.interface import voice_provider_type_for_llm
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
@@ -620,6 +621,32 @@ def _validate_voice_target_uri(provider: str, api_base: str | None) -> None:
             OnyxErrorCode.VALIDATION_ERROR,
             "This voice provider does not support a target URI.",
         )
+
+
+def _validate_voice_config(
+    *,
+    provider: str,
+    api_key: str | None,
+    api_secret: str | None,
+    api_base: str | None,
+    voice_config: dict[str, Any] | None,
+) -> None:
+    """Build the voice client with the settings being saved, so settings it
+    refuses (such as two Azure locales of one language) are not stored."""
+    if not voice_config or voice_provider_type_for_llm(provider) is None:
+        return
+    try:
+        get_voice_provider(
+            build_transient_voice_provider(
+                provider_type=provider,
+                api_key=api_key,
+                api_secret=api_secret,
+                api_base=api_base,
+                voice_config=voice_config,
+            )
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
 
 
 def _is_voice_test(provider: str, model: str) -> bool:
@@ -1280,6 +1307,16 @@ def put_llm_provider(
                 f"Invalid persona IDs: {', '.join(map(str, missing_personas))}",
             )
         llm_provider_upsert_request.personas = list(dict.fromkeys(persona_ids))
+        # Voice runs outside agents, so an agent restriction would turn voice
+        # off for everyone.
+        purpose = llm_provider_upsert_request.purpose or (
+            existing_provider.purpose if existing_provider else None
+        )
+        if purpose == LLMProviderPurpose.VOICE:
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR,
+                "Voice providers cannot be limited to agents.",
+            )
 
     # the llm api key is sanitized when returned to clients, so the only time we
     # should get a real key is when it is explicitly changed
@@ -1303,6 +1340,19 @@ def put_llm_provider(
     )
     _validate_voice_target_uri(
         llm_provider_upsert_request.provider, llm_provider_upsert_request.api_base
+    )
+    _validate_voice_config(
+        provider=llm_provider_upsert_request.provider,
+        api_key=llm_provider_upsert_request.api_key,
+        api_secret=llm_provider_upsert_request.api_secret,
+        api_base=llm_provider_upsert_request.api_base,
+        # An update without voice_config keeps the stored settings.
+        voice_config=(
+            llm_provider_upsert_request.voice_config
+            if "voice_config" in llm_provider_upsert_request.model_fields_set
+            or not existing_provider
+            else existing_provider.voice_config
+        ),
     )
 
     llm_provider_upsert_request.custom_config = _validate_and_normalize_vertex_auth(

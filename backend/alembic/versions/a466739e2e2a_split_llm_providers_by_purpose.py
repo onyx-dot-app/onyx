@@ -149,14 +149,17 @@ def _create_section_row(bind: Connection, provider_id: int, section: str) -> int
         ),
         {"new_id": new_id, "provider_id": provider_id},
     )
-    bind.execute(
-        sa.text(
-            "INSERT INTO llm_provider__persona (llm_provider_id, persona_id) "
-            "SELECT :new_id, persona_id FROM llm_provider__persona "
-            "WHERE llm_provider_id = :provider_id ORDER BY persona_id"
-        ),
-        {"new_id": new_id, "provider_id": provider_id},
-    )
+    # Voice runs outside agents, so an agent restriction on a voice row would
+    # turn voice off for everyone. Voice rows keep only the group access.
+    if section != "VOICE":
+        bind.execute(
+            sa.text(
+                "INSERT INTO llm_provider__persona (llm_provider_id, persona_id) "
+                "SELECT :new_id, persona_id FROM llm_provider__persona "
+                "WHERE llm_provider_id = :provider_id ORDER BY persona_id"
+            ),
+            {"new_id": new_id, "provider_id": provider_id},
+        )
     return new_id
 
 
@@ -203,6 +206,20 @@ def _copy_model(
         ),
         {"copy_id": copy_id, "model_id": model_id},
     )
+    # Usage on the copy is recorded under its own id, so it gets the same
+    # per-model limits as the original.
+    bind.execute(
+        sa.text(
+            "INSERT INTO token_rate_limit (enabled, token_budget, "
+            "cost_budget_cents, period, scope, user_group_id, "
+            "model_configuration_id, action, threshold_percent, usage_reset_at) "
+            "SELECT enabled, token_budget, cost_budget_cents, period, scope, "
+            "user_group_id, :copy_id, action, threshold_percent, usage_reset_at "
+            "FROM token_rate_limit WHERE model_configuration_id = :model_id "
+            "ORDER BY id"
+        ),
+        {"copy_id": copy_id, "model_id": model_id},
+    )
     return copy_id
 
 
@@ -241,6 +258,11 @@ def _split_provider(bind: Connection, provider: Any) -> None:
         ),
         {"main": main, "id": provider.id},
     )
+    if main == "VOICE":
+        bind.execute(
+            sa.text("DELETE FROM llm_provider__persona WHERE llm_provider_id = :id"),
+            {"id": provider.id},
+        )
 
 
 def upgrade() -> None:

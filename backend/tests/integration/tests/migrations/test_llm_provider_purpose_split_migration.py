@@ -2,12 +2,13 @@
 decision or voice). A row whose models span sections keeps its main section,
 and each other section moves to a new row with copied credentials and access."""
 
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy.pool import NullPool
 
 from onyx.configs.app_configs import (
     POSTGRES_DB,
@@ -39,7 +40,10 @@ def engine(suffix: str) -> Generator[Engine, None, None]:
             host=POSTGRES_HOST,
             port=POSTGRES_PORT,
             db_api=SYNC_DB_API,
-        )
+        ),
+        # No pool, like the `isolated_engine` fixture: no session state from
+        # the migrations reaches a shared connection.
+        poolclass=NullPool,
     )
     # The outer finally restores head even when setup or cleanup fails.
     try:
@@ -62,39 +66,48 @@ def engine(suffix: str) -> Generator[Engine, None, None]:
         try:
             yield engine
         finally:
-            downgrade_postgres(
-                database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
-            )
-            with engine.begin() as conn:
-                conn.execute(
-                    text("DELETE FROM model_role WHERE role IN ('STT', 'TTS')")
+            # The rows and roles are restored even when this downgrade fails.
+            try:
+                downgrade_postgres(
+                    database=POSTGRES_DB,
+                    config_name="alembic",
+                    revision=PREVIOUS_REVISION,
                 )
-                conn.execute(
-                    text(
-                        "DELETE FROM llm_provider__user_group WHERE llm_provider_id IN "
-                        "(SELECT id FROM llm_provider WHERE name LIKE :pattern)"
-                    ),
-                    {"pattern": f"%-{suffix}%"},
-                )
-                conn.execute(
-                    text("DELETE FROM llm_provider WHERE name LIKE :pattern"),
-                    {"pattern": f"%-{suffix}%"},
-                )
-                conn.execute(
-                    text("DELETE FROM user_group WHERE name = :name"),
-                    {"name": f"group-{suffix}"},
-                )
-                for role, model_id in saved_roles:
-                    conn.execute(
-                        text(
-                            "INSERT INTO model_role (role, model_configuration_id) "
-                            "VALUES (:role, :model_id)"
-                        ),
-                        {"role": role, "model_id": model_id},
-                    )
+            finally:
+                _remove_seed_rows(engine, suffix, saved_roles)
     finally:
         upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
         engine.dispose()
+
+
+def _remove_seed_rows(
+    engine: Engine, suffix: str, saved_roles: Sequence[tuple[Any, Any]]
+) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM model_role WHERE role IN ('STT', 'TTS')"))
+        conn.execute(
+            text(
+                "DELETE FROM llm_provider__user_group WHERE llm_provider_id IN "
+                "(SELECT id FROM llm_provider WHERE name LIKE :pattern)"
+            ),
+            {"pattern": f"%-{suffix}%"},
+        )
+        conn.execute(
+            text("DELETE FROM llm_provider WHERE name LIKE :pattern"),
+            {"pattern": f"%-{suffix}%"},
+        )
+        conn.execute(
+            text("DELETE FROM user_group WHERE name = :name"),
+            {"name": f"group-{suffix}"},
+        )
+        for role, model_id in saved_roles:
+            conn.execute(
+                text(
+                    "INSERT INTO model_role (role, model_configuration_id) "
+                    "VALUES (:role, :model_id)"
+                ),
+                {"role": role, "model_id": model_id},
+            )
 
 
 def _insert_provider(

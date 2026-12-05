@@ -253,6 +253,8 @@ class DecisionProviderUpsertRequest(DecisionProviderConnection):
     # Admin names of selected models, by model name. None clears a name. A
     # selected model left out keeps its stored name.
     custom_display_names: dict[str, str | None] = {}
+    # Defaults this save moves or clears, as in LLMProviderUpsertRequest.
+    default_changes: dict[ModelRole, "DefaultModelRequest | None"] = {}
 
 
 class TestDecisionProviderRequest(DecisionProviderConnection):

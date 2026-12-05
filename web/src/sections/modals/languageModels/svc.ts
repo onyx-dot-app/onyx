@@ -14,6 +14,7 @@ import {
 } from "@/lib/analytics/utils";
 import {
   BaseLLMFormValues,
+  DefaultModelRequest,
   ImageModelChange,
   LlmModalsTranslator,
   TestApiKeyResult,
@@ -144,8 +145,11 @@ export interface ProviderRequests {
     model: string,
     fallbackErrorMessage: string
   ) => Promise<TestApiKeyResult>;
-  /** Saves the provider. */
-  save: (connection: ProviderConnectionRequest) => Promise<Response>;
+  /** Saves the provider, with the defaults the save moves or clears. */
+  save: (
+    connection: ProviderConnectionRequest,
+    defaultChanges: Record<string, DefaultModelRequest | null>
+  ) => Promise<Response>;
 }
 
 const DECISION_PROVIDER_URL = "/api/admin/llm/decision-provider";
@@ -175,7 +179,7 @@ export const decisionProviderRequests: ProviderRequests = {
       fallbackErrorMessage,
       `${DECISION_PROVIDER_URL}/test`
     ),
-  save: (connection) => {
+  save: (connection, defaultChanges) => {
     const selected = connection.model_configurations.filter(
       (model) => model.is_visible
     );
@@ -191,6 +195,7 @@ export const decisionProviderRequests: ProviderRequests = {
             model.custom_display_name ?? null,
           ])
         ),
+        default_changes: defaultChanges,
       }),
     });
   },
@@ -352,7 +357,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   const chatDefaultCandidate =
     shouldMarkAsDefault && testModelName !== "" ? testModelName : undefined;
   const response = requests
-    ? await requests.save(connection)
+    ? await requests.save(connection, defaultChanges ?? {})
     : await fetch(
         `${SWR_KEYS.adminLlmProviders}${
           existingLlmProvider ? "" : "?is_creation=true"
