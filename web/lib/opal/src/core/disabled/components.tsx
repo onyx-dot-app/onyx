@@ -46,6 +46,13 @@ interface DisabledProps extends WithoutStyles<
   /** Where the tooltip sits along its side. See `Tooltip`'s `align`. @default "center" */
   tooltipAlign?: TooltipAlign;
 
+  /**
+   * Hides the tooltip while it stays mounted, for a region whose reason holds
+   * only in some of its disabled states. Prefer it to dropping `tooltip`,
+   * which would remount the children.
+   */
+  tooltipHidden?: boolean;
+
   children?: React.ReactNode;
 }
 
@@ -80,12 +87,13 @@ function Disabled({
   tooltip,
   tooltipSide = "end",
   tooltipAlign = "center",
+  tooltipHidden = false,
   ref,
   children,
   ...rest
 }: DisabledProps) {
   const ancestorDims = useAncestorDims();
-  const showTooltip = disabled && tooltip;
+  const showTooltip = disabled && tooltip && !tooltipHidden;
   const enableClick = allowClick || showTooltip;
   // The CSS only blocks the pointer. A disabled fieldset also takes the form
   // controls inside out of the tab order and stops keyboard input. It is
@@ -112,7 +120,7 @@ function Disabled({
         aria-live="polite"
         aria-atomic="true"
       >
-        {disabled && tooltip ? toPlainString(tooltip) : ""}
+        {showTooltip ? toPlainString(tooltip) : ""}
       </span>
       <fieldset disabled={blockKeyboard} className="contents">
         {/* Always rendered, so toggling `disabled` does not remount. */}

@@ -39,13 +39,14 @@ const ancestorDims = useAncestorDims();
 
 ## Props
 
-| Prop           | Type                                    | Default    | Description                                                                                                |
-| -------------- | --------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------- |
-| `disabled`     | `boolean`                               | `false`    | Applies disabled styling when truthy                                                                       |
-| `allowClick`   | `boolean`                               | `false`    | Re-enables pointer events and keyboard input while keeping disabled visuals                                |
-| `tooltip`      | `string \| RichStr`                     | —          | Tooltip shown on hover when disabled (implies `allowClick`). Supports `markdown()`.                        |
-| `tooltipSide`  | `"top" \| "bottom" \| "start" \| "end"` | `"end"`    | Which side the tooltip appears on                                                                          |
-| `tooltipAlign` | `TooltipAlign`                          | `"center"` | Where the tooltip sits along its side; `"follow"` keeps it level with the pointer. See `Tooltip`'s `align` |
+| Prop            | Type                                    | Default    | Description                                                                                                |
+| --------------- | --------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------- |
+| `disabled`      | `boolean`                               | `false`    | Applies disabled styling when truthy                                                                       |
+| `allowClick`    | `boolean`                               | `false`    | Re-enables pointer events and keyboard input while keeping disabled visuals                                |
+| `tooltip`       | `string \| RichStr`                     | —          | Tooltip shown on hover when disabled (implies `allowClick`). Supports `markdown()`.                        |
+| `tooltipSide`   | `"top" \| "bottom" \| "start" \| "end"` | `"end"`    | Which side the tooltip appears on                                                                          |
+| `tooltipAlign`  | `TooltipAlign`                          | `"center"` | Where the tooltip sits along its side; `"follow"` keeps it level with the pointer. See `Tooltip`'s `align` |
+| `tooltipHidden` | `boolean`                               | `false`    | Hides the tooltip but keeps it mounted, for a reason that holds only in some disabled states               |
 
 ## CSS behavior
 

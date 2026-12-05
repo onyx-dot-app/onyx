@@ -399,9 +399,10 @@ const AppInputBar = React.memo(
     const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
     const noModels =
       !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
-    const lockedTooltip = !noModels
-      ? undefined
-      : providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
+    // Always given, so the lock's tooltip stays mounted and a change of
+    // state never remounts the composer; it shows only without models.
+    const lockedTooltip =
+      providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
         ? markdown(
             // The same reason Default Models' Chat section gives.
             tAdminModels("sections.chat.empty", {
@@ -1523,6 +1524,7 @@ const AppInputBar = React.memo(
         <Disabled
           disabled={disabled}
           tooltip={lockedTooltip}
+          tooltipHidden={!noModels}
           tooltipSide="top"
           tooltipAlign="follow"
         >
