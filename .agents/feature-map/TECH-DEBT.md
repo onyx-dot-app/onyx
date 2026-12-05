@@ -77,6 +77,19 @@ link here from **Known issues** and do not restate the entry.
   drops the table and the model.
 - **Owner:** Subash-Mohan. **Added:** 2026-11-27.
 
+## Two copies of the async SSRF guard (httpx and httpx2)
+
+- **What:** `backend/onyx/utils/url_httpx2.py` copies the async SSRF guard of
+  `backend/onyx/utils/url.py` (`SSRFGuardAsyncClient`, its transport, network
+  backend and proxy rewrite) for httpx2. A fix to one copy must go to the other.
+- **Why:** The MCP SDK (mcp 2.x) accepts only httpx2 clients. The rest of Onyx
+  uses httpx, and the two libraries share no base classes.
+- **Where:** `backend/onyx/utils/url_httpx2.py`, used by
+  `backend/onyx/server/features/mcp/ssrf.py:mcp_ssrf_httpx_client_factory`.
+- **Ends when:** Onyx moves its own httpx use to httpx2. Then delete the httpx
+  copy in `backend/onyx/utils/url.py` and keep one guard.
+- **Owner:** rohoswagger. **Added:** 2026-12-03.
+
 ## MCP output schema checks have no work limit
 
 - **What:** `output_schema_error` runs `jsonschema` on a tool's saved output

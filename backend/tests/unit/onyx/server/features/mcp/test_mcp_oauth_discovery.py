@@ -1,6 +1,6 @@
 import asyncio
 
-import httpx
+import httpx2
 import pytest
 from mcp.client.auth.exceptions import OAuthRegistrationError
 
@@ -31,21 +31,21 @@ def test_discovery_reads_capabilities_without_registration(
     automatic: bool,
     client_metadata: bool | None,
 ) -> None:
-    requests: list[httpx.Request] = []
+    requests: list[httpx2.Request] = []
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
         assert request.method == "GET"
         assert "authorization" not in request.headers
         if request.url.path == "/mcp":
-            return httpx.Response(
+            return httpx2.Response(
                 401,
                 headers={
                     "www-authenticate": 'Bearer resource_metadata="https://mcp.example/metadata"'
                 },
             )
         if request.url.path == "/metadata":
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "resource": "https://mcp.example/mcp",
@@ -56,8 +56,8 @@ def test_discovery_reads_capabilities_without_registration(
             assert authorize_status is not None
             assert request.url.params["client_id"] == _CIMD_CLIENT_ID
             assert request.url.params["resource"] == "https://mcp.example/mcp"
-            return httpx.Response(authorize_status)
-        return httpx.Response(
+            return httpx2.Response(authorize_status)
+        return httpx2.Response(
             200,
             json={
                 "issuer": "https://issuer.example",
@@ -72,7 +72,7 @@ def test_discovery_reads_capabilities_without_registration(
     monkeypatch.setattr(
         oauth_discovery,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
     monkeypatch.setattr(
         oauth_discovery,
@@ -109,15 +109,15 @@ def test_private_instance_skips_client_metadata(
 def test_unknown_metadata_does_not_claim_registration_is_unsupported(
     monkeypatch: pytest.MonkeyPatch, unreachable: bool
 ) -> None:
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         if unreachable:
-            raise httpx.ConnectError("private details", request=request)
-        return httpx.Response(404, text="<html>private details</html>")
+            raise httpx2.ConnectError("private details", request=request)
+        return httpx2.Response(404, text="<html>private details</html>")
 
     monkeypatch.setattr(
         oauth_discovery,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
     result = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
@@ -187,14 +187,14 @@ def test_invalid_resource_metadata_never_follows_untrusted_issuer(
 ) -> None:
     requested_hosts: list[str] = []
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         requested_hosts.append(request.url.host)
         if request.url.path == "/mcp":
-            return httpx.Response(401)
+            return httpx2.Response(401)
         if "oauth-protected-resource" in request.url.path:
             if metadata_kind == "invalid_json":
-                return httpx.Response(200, text="<html>not metadata</html>")
-            return httpx.Response(
+                return httpx2.Response(200, text="<html>not metadata</html>")
+            return httpx2.Response(
                 200,
                 json={
                     "resource": "https://other.example/mcp"
@@ -205,12 +205,12 @@ def test_invalid_resource_metadata_never_follows_untrusted_issuer(
                     else ["https://untrusted.example"],
                 },
             )
-        return httpx.Response(404)
+        return httpx2.Response(404)
 
     monkeypatch.setattr(
         oauth_discovery,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
     result = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
@@ -224,15 +224,15 @@ def test_invalid_resource_metadata_never_follows_untrusted_issuer(
 def test_provider_outage_is_unknown_not_unsupported(
     monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         if failure == "timeout":
-            raise httpx.ReadTimeout("secret upstream URL", request=request)
-        return httpx.Response(503)
+            raise httpx2.ReadTimeout("secret upstream URL", request=request)
+        return httpx2.Response(503)
 
     monkeypatch.setattr(
         oauth_discovery,
         "mcp_ssrf_httpx_client_factory",
-        lambda **_: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
     result = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
@@ -253,17 +253,17 @@ def test_discovery_blocks_metadata_network_hops_without_exposing_internal_url(
     blocked_url = "http://169.254.169.254/latest/meta-data/"
 
     async def respond(
-        _transport: httpx.AsyncHTTPTransport, request: httpx.Request
-    ) -> httpx.Response:
+        _transport: httpx2.AsyncHTTPTransport, request: httpx2.Request
+    ) -> httpx2.Response:
         requests.append(str(request.url))
         if hop == "redirect":
-            return httpx.Response(302, headers={"location": blocked_url})
-        return httpx.Response(
+            return httpx2.Response(302, headers={"location": blocked_url})
+        return httpx2.Response(
             401,
             headers={"www-authenticate": f'Bearer resource_metadata="{blocked_url}"'},
         )
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
     result = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://8.8.8.8/mcp")
     )
@@ -276,7 +276,7 @@ def test_discovery_blocks_metadata_network_hops_without_exposing_internal_url(
 @pytest.mark.parametrize(
     "error,reason",
     [
-        (httpx.ConnectError("secret"), "connection_failed"),
+        (httpx2.ConnectError("secret"), "connection_failed"),
         (TimeoutError("secret"), "connection_failed"),
         (RuntimeError("secret"), "oauth_failed"),
         (ExceptionGroup("secret", [RuntimeError("secret")]), "oauth_failed"),

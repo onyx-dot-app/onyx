@@ -17,7 +17,7 @@ Auth tests live in test_scim_tokens.py.
 User lifecycle tests live in test_scim_users.py.
 """
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import Permission
@@ -146,7 +146,7 @@ def _make_patch_request(operations: list[dict], idp_style: str = "okta") -> dict
     }
 
 
-def _create_scim_user(token: str, email: str, external_id: str) -> httpx.Response:
+def _create_scim_user(token: str, email: str, external_id: str) -> httpx2.Response:
     return ScimClient.post(
         "/Users", token, json=_make_user_resource(email, external_id)
     )
@@ -157,7 +157,7 @@ def _create_scim_group(
     display_name: str,
     external_id: str | None = None,
     members: list[dict] | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     return ScimClient.post(
         "/Groups",
         token,

@@ -22,7 +22,7 @@ Auth, revoked-token, and service-discovery tests live in test_scim_tokens.py.
 
 from datetime import datetime, timedelta, timezone
 
-import httpx
+import httpx2
 import pytest
 import redis
 
@@ -160,7 +160,7 @@ def _create_scim_user(
     email: str,
     external_id: str,
     idp_style: str = "okta",
-) -> httpx.Response:
+) -> httpx2.Response:
     return ScimClient.post(
         "/Users",
         token,

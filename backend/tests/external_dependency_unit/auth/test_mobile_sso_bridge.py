@@ -21,7 +21,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
-import httpx
+import httpx2
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 from fastapi_users.authentication import AuthenticationBackend, CookieTransport
@@ -141,7 +141,7 @@ def _authorize_and_get_state(client: TestClient, params: dict[str, str]) -> str:
     return parse_qs(urlparse(auth_url).query)["state"][0]
 
 
-def _callback(client: TestClient, state: str) -> httpx.Response:
+def _callback(client: TestClient, state: str) -> httpx2.Response:
     # Every callback test resolves the tenant the same way; centralize the patch.
     with patch(
         "onyx.auth.users.fetch_ee_implementation_or_noop",

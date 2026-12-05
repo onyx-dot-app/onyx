@@ -28,7 +28,11 @@ when you run your own server, or when no built-in [App](/admins/plugins/apps) ex
     Onyx checks the server and tells you what it found: the number of tools of a public server, OAuth sign-in,
     or a server that needs a sign-in.
 
-    The Onyx API server must be able to reach the URL.
+    The Onyx API server must be able to reach the URL. Enter the final URL of the server.
+    Onyx follows a redirect only to the same scheme, host, and port, or from http to https on the same host,
+    so a URL that redirects to another host fails.
+    Onyx checks the server's TLS certificate against the trusted certificates of the API server's operating system.
+    To trust a private certificate authority, add it to those certificates.
     Setup checks follow the [SSRF Protection](/admins/advanced_configs/security_hardening#ssrf-protection) level:
     by default Onyx blocks private, loopback, and link-local addresses.
     Cloud metadata addresses stay blocked at every level.

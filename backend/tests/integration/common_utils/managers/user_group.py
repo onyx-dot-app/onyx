@@ -1,7 +1,7 @@
 import time
 from uuid import uuid4
 
-import httpx
+import httpx2
 
 from ee.onyx.server.user_group.models import UserGroup
 from onyx.db.enums import ConnectorManageRole
@@ -139,7 +139,7 @@ class UserGroupManager:
         user_group_id: int | str,
         permissions: list[str],
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.put(
             f"{API_SERVER_URL}/manage/admin/user-group/{user_group_id}/permissions",
             json={"permissions": permissions},
@@ -151,7 +151,7 @@ class UserGroupManager:
         user_group: DATestUserGroup,
         permissions: list[str],
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return UserGroupManager.set_permissions_by_id(
             user_group.id, permissions, user_performing_action
         )
@@ -162,7 +162,7 @@ class UserGroupManager:
         user_id: str,
         is_manager: bool,
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.put(
             f"{API_SERVER_URL}/manage/admin/user-group/{user_group_id}/manager",
             json={"user_id": user_id, "is_manager": is_manager},
@@ -175,7 +175,7 @@ class UserGroupManager:
         user: DATestUser,
         is_manager: bool,
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """(De)assign a group manager. The target must already be a member."""
         return UserGroupManager.set_manager_by_id(
             user_group.id, user.id, is_manager, user_performing_action
@@ -186,7 +186,7 @@ class UserGroupManager:
         user_group: DATestUserGroup,
         cc_pair_ids: list[int],
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.put(
             f"{API_SERVER_URL}/manage/admin/user-group/{user_group.id}/data-access-cc-pairs",
             json={"cc_pair_ids": cc_pair_ids},

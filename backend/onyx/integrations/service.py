@@ -179,7 +179,7 @@ from onyx.server.features.integrations.models import (
     PresetConfigView,
     PresetView,
 )
-from onyx.server.features.mcp.client import discover_mcp_tools
+from onyx.server.features.mcp.client import discover_mcp_tools, http_status
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
@@ -958,12 +958,18 @@ def _mcp_target(
 
 @contextmanager
 def _reaching(name: str) -> Iterator[None]:
-    """An error that is not an ``OnyxError`` becomes a 502."""
+    """An error that is not an ``OnyxError`` becomes a 502, except a 429
+    from the server."""
     try:
         yield
     except OnyxError:
         raise
     except Exception as error:
+        if http_status(error) == 429:
+            raise OnyxError(
+                OnyxErrorCode.RATE_LIMITED,
+                f"{name} is limiting requests. Try again later.",
+            ) from error
         logger.exception("Could not reach %s", name)
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY, f"Could not reach {name}."
