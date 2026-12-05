@@ -271,6 +271,7 @@ const AppInputBar = React.memo(
     const responseStopped = useCurrentResponseStopped();
     const canStopGeneration = responding && !responseStopped;
     const tReadiness = useTranslations("chat.readiness");
+    const tAdminModels = useTranslations("admin.languageModels");
     const queuedMessages = queue.messages;
     // Typing during an edit's withdrawal would collide with the returned text.
     const [editWithdrawalSession, setEditWithdrawalSession] = useState<
@@ -402,7 +403,8 @@ const AppInputBar = React.memo(
       ? undefined
       : providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
         ? markdown(
-            t("appInputBar.noModels.manageTooltip", {
+            // The same reason Default Models' Chat section gives.
+            tAdminModels("sections.chat.empty", {
               url: ADMIN_ROUTES.AI_PROVIDERS.path,
             })
           )

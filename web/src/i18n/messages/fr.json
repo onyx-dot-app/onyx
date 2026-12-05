@@ -11648,8 +11648,7 @@
         },
         "questionAttachmentsHint": "Les réponses aux questions de l'agent ne peuvent pas inclure de fichiers. Retirez les fichiers pour répondre.",
         "noModels": {
-          "manageTooltip": "Aucun modèle trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
-          "askAdminTooltip": "Aucun modèle trouvé. Demandez à un administrateur d'en configurer un avant de continuer."
+          "askAdminTooltip": "Le chat n'est pas encore prêt. Demandez à votre administrateur de connecter un modèle d'IA, et vous pourrez commencer."
         }
       },
       "baseInputBar": {
