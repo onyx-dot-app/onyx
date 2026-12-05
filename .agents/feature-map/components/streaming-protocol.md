@@ -140,7 +140,7 @@ saved. A non-streaming caller still gets the error as an HTTP status.
 
 **`Placement`.** `turn_index` is the rendering block. `tab_index` separates
 parallel tool calls in one block. `sub_turn_index` is set for packets from a
-tool that runs its own loop, such as the research agent. `model_index` is the
+tool that runs its own loop, such as the research agent of a saved deep research response. `model_index` is the
 model column. It is `None` on packets that no `Emitter` tagged, such as
 heartbeats. `chat/renderer.py:ResponseLayout.next_section` hands out turn and
 sub-turn indexes.

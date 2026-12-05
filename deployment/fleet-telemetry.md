@@ -67,9 +67,10 @@ report the count of the model that answered first. If no answer token arrived, t
 number of calls that one model made: the models run in parallel, so their counts are not added. LLM calls
 inside tools do not count.
 
-Deep research requests report the `deep_research` mode instead of `chat`. They report tool usage, but not
-`llm_cycles`, because their orchestration is not a chat loop. Deploy the receiving server's optional
-`llm_cycles` field and `deep_research` mode before this instrumentation.
+Requests that set the `deep_research` option report the `deep_research` mode instead of `chat`. They report
+tool usage, but not `llm_cycles`. A request that picks the deep research skill without the option, as the
+web app does, reports `chat`. Deploy the receiving server's optional `llm_cycles` field and `deep_research`
+mode before this instrumentation.
 
 A failed query reports a fixed `error_code` and an `error_source`. `llm` means the error came from the
 LLM provider. `onyx` means it came from Onyx. LLM failures also report `llm_provider`, the provider type

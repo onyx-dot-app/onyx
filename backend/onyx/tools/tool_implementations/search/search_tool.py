@@ -349,7 +349,6 @@ class SearchTool(Tool):
 
     NAME = INTERNAL_SEARCH_TOOL_NAME
     DISPLAY_NAME = "Internal Search"
-    SUMMARY = "Search connected applications for information."
     DESCRIPTION = INTERNAL_SEARCH_DESCRIPTION
 
     def __init__(
@@ -792,10 +791,6 @@ class SearchTool(Tool):
     @property
     def description(self) -> str:
         return self.DESCRIPTION
-
-    @property
-    def summary(self) -> str:
-        return self.SUMMARY
 
     @property
     def display_name(self) -> str:

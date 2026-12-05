@@ -141,14 +141,13 @@ numbers back on history messages before the agent reads them.
 
 **Modes.** `CitationMode.HYPERLINK` is the default. `REMOVE` strips markers when
 a request sets `include_citations=False`, for example a public bot.
-`KEEP_MARKERS` keeps raw markers for the research agent's intermediate reports
-(`deep_research/research_agent.py`, and `chat/presentation.py:message_presentation`
-for their display). `KEEP_MARKERS` emits no `CitationInfo`, but a report still
+`KEEP_MARKERS` keeps raw markers in the intermediate reports of saved deep
+research responses (`chat/presentation.py:message_presentation` sets it for
+their replay). `KEEP_MARKERS` emits no `CitationInfo`, but a report still
 lists the sources it cites in `IntermediateReportCitedDocs`
 (`chat/renderer.py:MessageRenderer.finish`).
-`chat/citation_utils.py:collapse_citations` renumbers those markers when
-`deep_research/agent.py` merges the reports. Chat, research and deep research
-also use `remap_received_citations` before accepting background results.
+Chat uses `chat/citation_utils.py:remap_received_citations`, which renumbers
+with `collapse_citations`, before accepting background results.
 It preserves input identities and gives the received text and next answer the same source numbers.
 In `REMOVE` mode,
 `MessageRenderer.complete` does not re-send unrendered final text, so an answer
@@ -253,13 +252,13 @@ of only markers stays empty.
     temporary chat keeps each saved result with its documents
     (`chat/models.py:serialize_incognito_message`).
     A source that a history path drops lets a later search reuse its number,
-    and an old marker then points at a new document. Chat and deep research
-    both read these saved sources, so a mode switch keeps the links.
+    and an old marker then points at a new document. Chat reads the saved
+    sources of a deep research response too, so a later turn keeps the links.
 13. `restored-turn-keeps-numbers` **A resumed turn takes its numbers from the
     checkpoint, not from history.** `chat/agent.py:ChatFeature.capture_state`
     saves `citation_sources` and `citation_mapping` in
     `chat/models.py:ChatFeatureState`, and `restore_state` writes them back.
-    The research agents do the same with their own feature state. Put new
+    Put new
     citation state in that feature state, or a resumed turn reuses numbers.
 14. `token-split-invariant` **The output must not depend on where tokens
     split.** `chat/citation_processor.py:DynamicCitationProcessor` holds a
@@ -288,10 +287,9 @@ of only markers stays empty.
     fold. `ChatFeature._prepare_step` compares with the union of what earlier
     steps recorded, each citation number in its own copy, to find what a step
     adds. Saved steps that hold the
-    whole lists give the same result. Research steps hold only new
-    `ResearchMessageMetadata.sources` too (`deep_research/models.py:new_sources`),
-    except the report step: the parent and the final answer read its full
-    map alone.
+    whole lists give the same result. The research steps of a saved deep research response hold only new
+    `ResearchMessageMetadata.sources` too (`chat/research_models.py`),
+    except the report step, which holds its full map.
     `backend/tests/unit/onyx/chat/test_agent.py:test_each_step_carries_only_new_documents_and_shows_them_all`,
     `test_steps_that_hold_whole_lists_show_each_document_once` and
     `backend/tests/integration/tests/chat/test_chat_gathered_documents.py`

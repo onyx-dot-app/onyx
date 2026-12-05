@@ -31,9 +31,9 @@ from onyx.chat.models import (
     ResponseRecord,
     ToolApprovalDenial,
 )
+from onyx.chat.research_models import ResearchMessageMetadata
 from onyx.chat.response import response_snapshot
 from onyx.db.models import SAVED_TOOL_RESULT_TYPES
-from onyx.deep_research.models import ResearchMessageMetadata
 from onyx.llm.models import Message, ToolResult, ToolResultFields
 from onyx.tools.file_snapshot import SavedLoadedFile
 from onyx.tools.models import ToolOptions

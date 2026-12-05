@@ -176,7 +176,7 @@ ChatTurnExecution.run: one chat-response thread per model
   ChatRunStore: response ownership lease and record  [[agent-runtime]]
     (sessions that keep content only)
   open the trace, the agent of ChatFeature           [[agent-runtime]]
-    (or DeepResearchFeature) from its agent()
+    from its agent()
     .start, each step:
     ChatFeature._prepare_step: prompt and tool set     [[context-assembly]]
     compaction when history passes the budget        [[agent-runtime]]
@@ -209,7 +209,7 @@ generation spans -> user_usage                       [[observability]]
   `handle_stream_message_objects` in its own process, so it skips the route's
   `Depends` checks. It calls `check_token_rate_limits` itself, but no API-call
   cap applies ([[slack-bot]]). The Discord bot, the widget and API callers
-  use the HTTP route. Deep research and its research subagents run
+  use the HTTP route. Chat's subagents run
   on the same shared runtime ([[agent-runtime]]). The acting user for each
   caller is in [CROSS-CUTTING.md](CROSS-CUTTING.md).
 - **Budgets lag.** Usage reaches `user_usage` from tracing spans in batches, so

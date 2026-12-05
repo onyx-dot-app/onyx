@@ -33,6 +33,7 @@ from onyx.agents.tools import InputDecision
 from onyx.cache.interface import CacheBackend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.mention_models import Mentions, PickedSkillMessage, RecordedMention
+from onyx.chat.research_models import ResearchConfiguration
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -45,7 +46,6 @@ from onyx.db.enums import (
     QuestionOutcome,
 )
 from onyx.db.models import SAVED_TOOL_RESULT_TYPES, SavedToolResultDetails, UserFile
-from onyx.deep_research.models import ResearchConfiguration
 from onyx.file_store.models import (
     ChatLoadedFile,
     ExtractedContextFiles,
@@ -641,7 +641,7 @@ class ChatMessageMetadata(BaseModel):
     # The citation numbers and gathered documents that are new since the
     # run's earlier steps, or new copies; together the run's steps hold them
     # all (see RunDocuments). Every chat step, the answer too, holds only
-    # these; a research report step holds its full map (new_sources).
+    # these. A saved research report step holds its full map.
     sources: dict[int, SearchDoc] = Field(default_factory=dict)
     documents: list[SearchDoc] = Field(default_factory=list)
     include_citations: bool = True
@@ -1027,7 +1027,6 @@ class ChatTurnSetup(BaseModel):
     question_tool: bool = False
     # The root agent gets the scheduled task tools (scheduled_task_tools.py).
     schedule_tools: bool = False
-    research_tool_id: int | None
     checkpoint: CompactionCheckpoint | None
     # Child-result delivery has no new user message.
     user_message_id: int | None
@@ -1062,8 +1061,6 @@ class ChatTurnSetup(BaseModel):
     # The turn offers the skill tools when the user had custom skills as it
     # started; the tools and each agent's catalog read the current skills.
     has_chat_skills: bool
-    # For deep research: was the last assistant message a clarification request?
-    skip_clarification: bool
     cache: CacheBackend
     admission: ChatTurnAdmission
     # Execution params forwarded to per-model tool construction
@@ -1079,12 +1076,6 @@ class ChatTurnSetup(BaseModel):
     # Prepared only to rebuild the next turn's request (`prepare_chat_turn`'s
     # `request_rebuild`): its tools declare themselves and run nothing.
     request_rebuild: bool = False
-
-    @property
-    def is_deep_research(self) -> bool:
-        """Whether the turn runs deep research: one model with the request's
-        deep research option."""
-        return len(self.responses) == 1 and self.new_msg_req.deep_research
 
 
 class ResponseOwner(BaseModel):
