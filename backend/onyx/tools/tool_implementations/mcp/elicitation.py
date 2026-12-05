@@ -91,18 +91,17 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
         field_type = spec.get("type") if isinstance(spec, dict) else None
         if not isinstance(field_type, str) or field_type not in _FORM_PROPERTY_TYPES:
             raise ElicitationUnsupported(f"The form field {name!r} is not a primitive")
-        # Without its patterns, a oneOf of patterns matches every branch,
-        # so no value could pass.
-        if uses_regex(spec.get("oneOf")):
+        # Without its patterns, a oneOf of patterns matches every branch, so
+        # no value could pass; an anyOf of patterns would pass every value.
+        if uses_regex(spec.get("oneOf")) or uses_regex(spec.get("anyOf")):
             raise ElicitationUnsupported(
                 f"The form field {name!r} chooses between patterns"
             )
-        if spec.get("type") == "array":
-            items = spec.get("items")
-            if not isinstance(items, dict) or not ("enum" in items or "anyOf" in items):
-                raise ElicitationUnsupported(
-                    f"The form field {name!r} is not a list of choices"
-                )
+        if spec.get("type") == "array" and not _string_choices(spec.get("items")):
+            # An answer sends a list of strings only.
+            raise ElicitationUnsupported(
+                f"The form field {name!r} is not a list of string choices"
+            )
     if _has_reference(schema):
         raise ElicitationUnsupported("The form schema uses a reference")
     try:
@@ -111,6 +110,22 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
         raise ElicitationUnsupported(
             f"Onyx cannot check the form schema: {error}"
         ) from error
+
+
+def _string_choices(items: JsonValue) -> bool:
+    """Whether a multi-select's items are choices that are all strings."""
+    if not isinstance(items, dict):
+        return False
+    enum = items.get("enum")
+    if isinstance(enum, list):
+        return all(isinstance(value, str) for value in enum)
+    options = items.get("anyOf")
+    if isinstance(options, list):
+        return all(
+            isinstance(option, dict) and isinstance(option.get("const"), str)
+            for option in options
+        )
+    return False
 
 
 def _depth(value: JsonValue) -> int:

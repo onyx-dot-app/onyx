@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import {
   PacketType,
   CustomToolPacket,
@@ -141,12 +141,14 @@ interface ToolProgressProps {
  * and its message, or the count. */
 function ToolProgress({ progress }: ToolProgressProps) {
   const t = useTranslations("chat.messages.customTool");
+  const format = useFormatter();
   const total = progress.total ?? null;
+  const done = format.number(progress.progress);
   const label =
     progress.message ||
     (total !== null
-      ? t("progress.ofTotal", { progress: progress.progress, total })
-      : t("progress.count", { progress: progress.progress }));
+      ? t("progress.ofTotal", { progress: done, total: format.number(total) })
+      : t("progress.count", { progress: done }));
   return (
     <Section alignItems="stretch" gap={1} height="fit">
       {total !== null && <ProgressBar value={progress.progress} max={total} />}

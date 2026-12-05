@@ -255,6 +255,27 @@ def test_a_refused_answer_names_every_bad_field() -> None:
             id="oneOf-of-patterns",
         ),
         pytest.param(
+            {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "anyOf": [{"pattern": "^a$"}, {"pattern": "^b$"}],
+                    }
+                },
+            },
+            id="anyOf-of-patterns",
+        ),
+        pytest.param(
+            {
+                "type": "object",
+                "properties": {
+                    "sizes": {"type": "array", "items": {"enum": [1, 2, 3]}}
+                },
+            },
+            id="number-choices",
+        ),
+        pytest.param(
             {"type": "object", "properties": {"note": {"type": ["string", "null"]}}},
             id="type-list",
         ),
@@ -328,3 +349,16 @@ def test_every_bad_field_is_named_once() -> None:
         )
     named = [part.split(":")[0] for part in error.value.detail.split("; ")]
     assert named == names
+
+
+def test_string_multi_select_still_shows() -> None:
+    schema = {
+        "type": "object",
+        "properties": {
+            "channels": {
+                "type": "array",
+                "items": {"type": "string", "enum": ["email", "sms"]},
+            }
+        },
+    }
+    assert len(elicitation_questions(1, "Server", _form(schema))) == 1

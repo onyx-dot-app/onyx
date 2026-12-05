@@ -1188,8 +1188,10 @@ default agent, is Blocked.
     tools/call with `input_responses` on a new connection, on any pod after a
     park. A round that asks again opens a new row; more than
     `MAX_ELICITATION_ROUNDS` fails the call. A typed message cancels each
-    request, and the model reads it after the server's result; a Stop or a
-    deleted row ends the call with that answer, with no server call. The
+    request, and the model reads it after the server's result; a deleted
+    row ends the call with that answer, with no server call. A Stop while
+    the form is parked does not end the wait: a later answer still calls the
+    server. The
     answers route checks a form's values against the server's schema
     (`tools/tool_implementations/mcp/elicitation.py:elicitation_card_answer`)
     with the checker of tools/call results

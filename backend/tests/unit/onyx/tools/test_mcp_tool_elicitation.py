@@ -25,13 +25,17 @@ from onyx.integrations.call_credentials import CallCredentials
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolCall, ToolResult
 from onyx.server.features.mcp.models import (
+    MCPCallProgress,
     MCPCallResult,
     MCPElicitation,
     MCPInputRequired,
 )
 from onyx.server.metrics.mcp_common import MCPToolCallStatus
 from onyx.tools.models import ToolContext
-from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.mcp.mcp_tool import (
+    MAX_PROGRESS_MESSAGE_CHARS,
+    MCPTool,
+)
 from onyx.tools.tool_implementations.question.models import (
     CONNECTED_LABEL,
     NOT_CONNECTED_LABEL,
@@ -242,3 +246,23 @@ def test_a_declined_form_is_not_recorded_as_an_error() -> None:
         MCPToolCallStatus.SUCCESS,
         MCPToolCallStatus.INPUT_REQUIRED,
     ]
+
+
+def test_progress_is_bounded_in_size_and_rate() -> None:
+    sent: list[Any] = []
+    invocation = ToolInvocation(
+        call_id="call",
+        arguments={},
+        cancellation=CancellationSignal(),
+        update=sent.append,
+    )
+    forward, close = MCPTool._progress_forwarder(invocation)
+
+    forward(MCPCallProgress(progress=1, total=10, message="x" * 10_000))
+    # A server that repeats the total gets one exemption from the interval.
+    for _ in range(5):
+        forward(MCPCallProgress(progress=10, total=10))
+    close()
+
+    assert len(sent) == 2
+    assert len(sent[0].details.message) == MAX_PROGRESS_MESSAGE_CHARS

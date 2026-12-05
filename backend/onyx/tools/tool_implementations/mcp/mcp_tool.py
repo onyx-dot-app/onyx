@@ -98,9 +98,11 @@ _AUTH_ERROR_INDICATORS = (
 
 # How many times one call can ask the user for input before it fails.
 MAX_ELICITATION_ROUNDS = 10
-# Progress notifications closer together than this are dropped, except one
-# that reaches the total.
+# Progress notifications closer together than this are dropped, except the
+# first one that reaches the total.
 _PROGRESS_INTERVAL_SECONDS = 0.25
+# A server's progress message is cut to this length before the chat shows it.
+MAX_PROGRESS_MESSAGE_CHARS = 500
 
 
 def _normalize_parameters_schema(schema: dict[str, Any] | None) -> dict[str, Any]:
@@ -413,15 +415,22 @@ class MCPTool(Tool):
         once the call ends."""
         last_sent = [0.0]
         closed = [False]
+        done_sent = [False]
 
         def forward(progress: MCPCallProgress) -> None:
             now = time.monotonic()
             done = progress.total is not None and progress.progress >= progress.total
+            first_done = done and not done_sent[0]
             if closed[0] or (
-                not done and now - last_sent[0] < _PROGRESS_INTERVAL_SECONDS
+                not first_done and now - last_sent[0] < _PROGRESS_INTERVAL_SECONDS
             ):
                 return
             last_sent[0] = now
+            done_sent[0] = done_sent[0] or done
+            if progress.message is not None:
+                progress = progress.model_copy(
+                    update={"message": progress.message[:MAX_PROGRESS_MESSAGE_CHARS]}
+                )
             try:
                 invocation.update(ToolProgress(details=progress))
             except AgentCancelled:
