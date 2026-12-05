@@ -4,8 +4,9 @@ from enum import Enum
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
+from mcp.types import CallToolResult
 from mcp.types import Tool as MCPLibTool
-from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, Field, JsonValue
 
 from onyx.db.enums import (
     MCPAuthenticationPerformer,
@@ -265,3 +266,15 @@ class MCPToolListing(BaseModel):
     tools: list[MCPLibTool]
     # The server's `initialize` instructions.
     instructions: str | None
+
+
+class MCPCallResult(CallToolResult):
+    """A ``tools/call`` result. The current protocol lets ``structuredContent``
+    be any JSON value, also an array, a scalar or null, and a null differs
+    from no value: ``has_structured_content`` tells them apart."""
+
+    structuredContent: JsonValue = None
+
+    @property
+    def has_structured_content(self) -> bool:
+        return "structuredContent" in self.model_fields_set

@@ -76,3 +76,17 @@ link here from **Known issues** and do not restate the entry.
 - **Ends when:** The release after the one that adds `tenant_usage_counter`
   drops the table and the model.
 - **Owner:** Subash-Mohan. **Added:** 2026-11-27.
+
+## MCP output schema checks have no work limit
+
+- **What:** `output_schema_error` runs `jsonschema` on a tool's saved output
+  schema with no time or step limit. A small schema with nested `allOf` or
+  local `$ref` chains can make the check visit an exponential number of
+  paths.
+- **Why:** The schema comes from an MCP server that an admin added, and the
+  size, regex and self-reference guards cover the common cases. A step limit
+  needs a custom validator or a worker with a timeout.
+- **Where:** `backend/onyx/tools/tool_implementations/mcp/results.py:output_schema_error`.
+- **Ends when:** The check runs with a work bound, or in a process that Onyx
+  can stop.
+- **Owner:** rohoswagger. **Added:** 2026-12-04.
