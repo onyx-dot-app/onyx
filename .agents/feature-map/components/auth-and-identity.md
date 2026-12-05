@@ -291,7 +291,12 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    gone fails before it writes. A new link write path that skips the lock lets
    links survive a delete. The admin API refuses to disable or delete the last
    enabled provider while password login is off
-   (`server/manage/sso/api.py:_reject_removing_last_sign_in`).
+   (`server/manage/sso/api.py:_reject_removing_last_sign_in`). Creating the
+   first provider arms a KV flag. The first admin sign-in through any provider
+   then turns password login off, unless an admin set it first
+   (`server/security/store.py:apply_default_password_lockdown`). Every SSO login
+   path calls `onyx/auth/users.py:apply_default_password_lockdown_on_sso_login`;
+   a new path that skips it never applies the default.
 9. `sso-claim-windows-default-off` **Relinking and renamed-account claims stay
    closed unless an admin opens them.** A web-login user who already has a
    link, or who was renamed, cannot be claimed by an SSO login. The security
