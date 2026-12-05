@@ -54,7 +54,7 @@ from onyx.tools.models import (
     ResolvedArgumentOverrides,
     ToolApprovalScope,
 )
-from onyx.tools.tool_hooks.models import ResolvedToolHook
+from onyx.tools.tool_hooks.models import AGENT_HOOK_SOURCE, ResolvedToolHook
 from onyx.tools.tool_implementations.api_app.connect_tool import AppConnectTool
 from onyx.utils.logger import setup_logger
 
@@ -158,16 +158,19 @@ def _integration_tools(
             )
         hook = hooks.get(action.action) if hooks and action else None
         if hook is not None:
-            tool.argument_hook = ResolvedToolHook(
-                integration=integration.name,
-                action=hook.action_key,
-                script=hook.script,
-                sets_arguments=frozenset(hook.sets_arguments),
-                headers={
-                    name: request.argument_headers[name]
-                    for name in hook.reads_headers
-                    if name in request.argument_headers
-                },
+            tool.argument_hooks = (
+                ResolvedToolHook(
+                    source=AGENT_HOOK_SOURCE,
+                    integration=integration.name,
+                    action=hook.action_key,
+                    script=hook.script,
+                    sets_arguments=frozenset(hook.sets_arguments),
+                    headers={
+                        name: request.argument_headers[name]
+                        for name in hook.reads_headers
+                        if name in request.argument_headers
+                    },
+                ),
             )
     return tools
 
