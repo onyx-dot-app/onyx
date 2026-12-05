@@ -262,8 +262,10 @@ The **Integrations** tab of the plugin page shows each hook of the plugin with i
 
 A hook script runs on the Onyx server for each user of the plugin. Thus an admin must review it.
 When you publish a version that adds, changes, removes or moves a hook, Onyx makes a publish request,
-also when **Skill Publishing** is **Open**. The organization keeps the published version until an admin approves.
-The review shows each hook with the action, the arguments that it sets, the headers that it reads,
+also when **Skill Publishing** is **Open**.
+A version that changes the URL of the MCP server of a hook also makes a request,
+because the hook then runs on other integrations. The organization keeps the published version until an admin approves.
+The review shows each hook with the action, the server URL, the arguments that it sets, the headers that it reads,
 and the changes to its script. Users with the organization-wide `manage:plugins` permission publish at once.
 A company marketplace is trusted: the hooks of its plugins need no review.
 

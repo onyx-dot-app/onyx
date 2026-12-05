@@ -67,7 +67,8 @@ adds group shares, group ownership and per-agent usage stats.
   ([[plugins#plugin-hooks]]): the hooks of the published plugins that the
   user has on, for each integration of the turn that reaches the server URL
   of the hook. The section shows them read only above the agent's hooks
-  (`GET /persona/{id}/plugin-tool-hooks`).
+  (`GET /persona/{id}/plugin-tool-hooks`, which gives a user without
+  `MANAGE_PLUGINS` only the hooks of the plugins that the user can see).
   `Tool.prepare_arguments` runs the chain before the approval decision: the
   plugin hooks in their order, then the overrides, then the agent's hook.
   Each step gets the arguments of the step before it. A deny ends the chain.
