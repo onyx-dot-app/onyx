@@ -27,7 +27,8 @@ limits are CE.
 - **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.
-- **A playground admin** sees the data caps before hitting them: the catalog,
+- **A playground admin** sees the data caps, all but storage, before hitting
+  them: the catalog,
   the connectors list and the add-connector form carry a "Playground limits"
   notice with what is used of the 5 connectors and a "Talk to sales" link. At
   the cap the notice turns to a warning and the create button is disabled; the
@@ -38,7 +39,11 @@ limits are CE.
   sitemap may list up to 200 pages; a larger one is refused when the
   connector is created, with a sentence that gives both numbers. The File
   connector's form says a file may be up to 100 MB; a larger upload, or a
-  larger file inside a zip, is refused before anything is saved.
+  larger file inside a zip, is refused before anything is saved. A
+  playground team may store 2 GB (`USAGE_LIMIT_STORAGE_MB_PLAYGROUND`) of
+  uploaded files, over chat, projects and File connectors; an upload that
+  would pass it is refused
+  with a sentence that names the limit. No page shows the total beforehand.
 - **A playground user** may send 100 messages and start 3 deep research runs
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
@@ -287,21 +292,34 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
 - **Connector file size.** On the playground one file uploaded to a File
   connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
   `backend/onyx/server/documents/connector.py:upload_files`, which the create,
-  update and staged-edit routes share, checks connector origins only
-  (`_CONNECTOR_UPLOAD_ORIGINS`; chat files keep their own limit) against
-  `CONNECTOR_FILE_MAX_BYTES` before it saves anything
-  (`_check_connector_file_sizes`): each upload by its size, each file in a zip
-  by its declared size, including the zip's metadata file (`ONYX_METADATA_FILENAME`), which is saved
-  though its name starts with a dot. A refusal is `PAYLOAD_TOO_LARGE` with a
+  update and staged-edit routes share, reads each stored file's size on the
+  playground only (`_upload_sizes`): each upload by its size, each file in a
+  zip by its declared size, read as the extraction reads them, including the
+  zip's metadata file (`ONYX_METADATA_FILENAME`), which is saved though its
+  name starts with a dot. `_refuse_files_over` holds connector origins only
+  (`_CONNECTOR_UPLOAD_ORIGINS`; chat files keep their own limit) to
+  `CONNECTOR_FILE_MAX_BYTES`. A refusal is `PAYLOAD_TOO_LARGE` with a
   sentence that names the file, before anything is saved. Extraction also
   caps each entry's real size: an entry whose real size is over the limit,
   though its declared size was not, is refused there with `INVALID_INPUT`
-  ("Zip member is too large to extract"), and the files saved before it
-  stay. A Google Sites archive uses the same
+  ("Zip member is too large to extract"). A failed upload deletes the files
+  it saved before it failed (`_delete_saved_uploads`). A Google Sites archive uses the same
   origin with `unzip=false`, so the archive as a whole is held to the limit.
   The caps endpoint returns the limit as `connector_file_mb`; the File
   connector's add form, its edit form and its file manager while editing
   show it. Not a usage type: no count, no override.
+- **Stored upload bytes.** On the playground a tenant may store
+  `USAGE_LIMIT_STORAGE_MB_PLAYGROUND` (2048) MB of uploaded files:
+  `UsageType.STORAGE_BYTES`, a `DERIVED` tenant allowance in bytes, counted by
+  `backend/onyx/db/usage.py:count_stored_upload_bytes`: the stored size of
+  `USER_FILE` records (chat and project files) and of
+  connector records that carry the sha256 that `upload_files` writes on every
+  File connector upload. Files that connectors save while indexing, generated
+  files and caches do not count. `backend/onyx/server/usage_limits.py:check_storage_limit`
+  checks usage plus the upload's size before anything is saved, without a
+  lock. Caller: `backend/onyx/server/documents/connector.py:upload_files`
+  (chat and project files and every File connector upload). The refusal is
+  the usual 429; nothing shows the total before it.
 - **Refusals.** Every usage-limit refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector
@@ -481,7 +499,9 @@ rejected signup attempt still counts.
   L4 keeps counts out of the chat so a visible count never contradicts the
   invisible spend ceiling. ENG-4480 makes the data caps the one kind an admin
   sees before hitting them, on the pages where things are added, so their
-  notices and refusal sentences carry the number.
+  notices and refusal sentences carry the number. The storage limit is the
+  exception: it is spread over chat, projects and connectors, no one
+  page owns it, so only its refusal sentence names it.
 - **The playground's per-user limits are soft; the tenant inventory caps are
   strict.** A per-user check reads a count and reserves nothing, and the chat
   lock is per chat, not per user, so two of a user's turns that start together
@@ -505,6 +525,12 @@ rejected signup attempt still counts.
   page is one, and the sitemap page limit bounds a sitemap. The limit refuses
   a larger sitemap instead of indexing its first pages: a refusal says what
   happened, and cutting the list would index a part the admin did not pick.
+- **The storage limit is soft; the connector cap is strict.** A per-tenant
+  lock would be held while the files are written to storage, up to seconds
+  for a large batch, and every upload from the tenant would wait on it. The
+  storage check takes no lock, so uploads at the same moment can each pass
+  and end over the limit by up to the sum of their sizes, which costs
+  little. The connector cap's lock covers one short database transaction.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
   has no supported way to create one. The Community downgrade deletes every
@@ -524,6 +550,13 @@ rejected signup attempt still counts.
 
 ## Known issues
 
+- **Some uploads never free storage.** Deleting a File connector deletes the
+  files in its list, which frees them. A file removed from the list before
+  (`files/update` drops it from the list and keeps it stored) and a Google
+  Sites archive stay stored after their connector is deleted, so they keep
+  counting against the playground's storage limit. The other way round, an
+  image uploaded to a File connector stops counting once it is indexed:
+  indexing saves it again under its id without the upload's sha256.
 - **Web-search quota has no meter.** The MCP server's `search_web` and
   `open_urls` tools spend web-search provider quota that no check counts
   ([[mcp-server]]).

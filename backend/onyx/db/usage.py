@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
-from sqlalchemy import ColumnElement, String, cast, delete, func, select
+from sqlalchemy import ColumnElement, String, cast, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -36,6 +36,7 @@ from onyx.db.models import (
     FileRecord,
     TenantUsageCounter,
 )
+from onyx.file_store.constants import CONTENT_SHA256_METADATA_KEY
 from onyx.utils.datetime import get_window_start
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import USAGE_LIMIT_WINDOW_SECONDS
@@ -267,6 +268,29 @@ def count_connectors(db_session: Session) -> int:
             Connector.source != DocumentSource.INGESTION_API,
             ConnectorCredentialPair.processing_mode == ProcessingMode.REGULAR,
             ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
+        )
+    )
+    return int(total or 0)
+
+
+def count_stored_upload_bytes(db_session: Session) -> int:
+    """Bytes of the uploaded files the tenant stores: user files (chat and
+    project files) and File connector uploads, which
+    ``upload_files`` marks with their sha256. Files that connectors save
+    while indexing, generated files and caches are left out. A file with no
+    known size counts as 0. Deleting a file, or the connector that holds it,
+    lowers the total; removing a file from a connector's list does not."""
+    total = db_session.scalar(
+        select(
+            func.coalesce(func.sum(func.greatest(FileRecord.file_size, 0)), 0)
+        ).where(
+            or_(
+                FileRecord.file_origin == FileOrigin.USER_FILE,
+                FileRecord.file_origin.in_(
+                    [FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD]
+                )
+                & FileRecord.file_metadata.has_key(CONTENT_SHA256_METADATA_KEY),
+            )
         )
     )
     return int(total or 0)

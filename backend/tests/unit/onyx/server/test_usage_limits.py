@@ -1243,3 +1243,85 @@ class TestLimitedUserId:
             id=_USER, email="api_key__discord@abc.onyxapikey.ai", is_anonymous=False
         )
         assert usage_limits.limited_user_id(user) is None
+
+
+class TestStoragePerTenant:
+    @pytest.mark.parametrize("playground", [True, False])
+    def test_only_the_playground_limits_storage(self, playground: bool) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", playground),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert (
+                usage_limits.is_usage_type_limited(UsageType.STORAGE_BYTES)
+                is playground
+            )
+
+    @pytest.mark.parametrize("refused", [False, True])
+    def test_refuses_the_upload_past_the_limit(self, refused: bool) -> None:
+        """A tenant total in bytes; the sentence names it in GB."""
+        limit = PLAYGROUND.allowances[UsageType.STORAGE_BYTES].limit
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+            patch.object(usage_limits, "mt_cloud_telemetry"),
+            patch.object(usage_limits, "get_cache_backend"),
+            patch.object(
+                usage_limits.tenant_usage_db,
+                "count_stored_upload_bytes",
+                return_value=limit - 10,
+            ),
+        ):
+            call = partial(
+                check_usage_and_raise,
+                MagicMock(),
+                UsageType.STORAGE_BYTES,
+                "t",
+                pending_amount=11 if refused else 10,
+            )
+            if refused:
+                with pytest.raises(OnyxError) as exc_info:
+                    call()
+                assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+                assert exc_info.value.detail == (
+                    f"Your team has used the playground's {limit / 1024**3:g} GB "
+                    "of file storage. Delete files, or talk to sales to raise it."
+                )
+            else:
+                call()
+
+
+class TestCheckStorageLimit:
+    def test_off_the_playground_nothing_is_checked(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", False),
+            patch.object(usage_limits, "get_session_with_current_tenant") as session,
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+        ):
+            usage_limits.check_storage_limit("t", 100)
+        session.assert_not_called()
+        check.assert_not_called()
+
+    def test_checks_the_upload_against_the_tenants_limit(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "get_session_with_current_tenant") as session,
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+        ):
+            usage_limits.check_storage_limit("t", 100)
+        check.assert_called_once_with(
+            db_session=session.return_value.__enter__.return_value,
+            usage_type=UsageType.STORAGE_BYTES,
+            tenant_id="t",
+            pending_amount=100,
+        )
+
+    @pytest.mark.parametrize(
+        ("megabytes", "expected"),
+        [(2048, 2048 * 1024 * 1024), (NO_LIMIT, NO_LIMIT), (0, 0)],
+    )
+    def test_the_megabyte_setting_keeps_no_limit(
+        self, megabytes: int, expected: int
+    ) -> None:
+        assert usage_limits._megabytes_as_bytes(megabytes) == expected
