@@ -447,7 +447,7 @@ The agent can ask the user 1-4 multiple-choice questions when the reply changes 
 The response then waits for the user, as it does for an approval. A question has no time limit.
 A question can pause any API turn, so read `tool_question_request` packets,
 or `pending_tool_questions` with `stream=false`. The Slack and Discord bots, anonymous users,
-incognito chats that save no content, turns that compare models, and Deep Research do not get questions.
+incognito chats that save no content, and turns that compare models do not get questions.
 
 The stream sends a `tool_question_request` packet at the call's placement, with these fields:
 

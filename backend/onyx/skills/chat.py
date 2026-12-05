@@ -14,6 +14,7 @@ from onyx.chat.mention_models import (
     PickedSkillMessage,
     RecordedMention,
     RecordedSkillMention,
+    SkillMention,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.skill import find_chat_skill
@@ -242,6 +243,14 @@ def regenerated_research_pick(
     return [
         mention for mention in requested if mention.name == DEEP_RESEARCH_SKILL_NAME
     ][:1]
+
+
+def with_deep_research_pick(mentions: Sequence[Mention]) -> list[Mention]:
+    """The mentions with one pick of the deep research skill, first as the
+    web sends it."""
+    if any(mention.name == DEEP_RESEARCH_SKILL_NAME for mention in mentions):
+        return list(mentions)
+    return [SkillMention(name=DEEP_RESEARCH_SKILL_NAME), *mentions]
 
 
 def require_deep_research_pick(

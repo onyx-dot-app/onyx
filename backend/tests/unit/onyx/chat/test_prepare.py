@@ -541,55 +541,6 @@ def test_expired_preparation_does_not_save_user_messages(
     create_message.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    "setting, detail",
-    [
-        (
-            "incognito",
-            "Deep research is not available in incognito. "
-            "Start a normal chat to use it.",
-        ),
-        ("project", "Deep research is not supported for projects"),
-        ("context", "Deep research requires a model with at least 50,000 input tokens"),
-    ],
-)
-def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
-    setting: str,
-    detail: str,
-    chat_session: ChatSession,
-    _mock_chat_preparation: None,
-) -> None:
-    if setting == "incognito":
-        chat_session.incognito_record_mode = IncognitoRecordMode.USAGE_ONLY
-    if setting == "project":
-        chat_session.project_id = 1
-    model = ScriptedLLM([], max_input_tokens=4096 if setting == "context" else 200_000)
-    with (
-        patch(
-            "onyx.chat.process_message._select_models",
-            return_value=[(model, "Test")],
-        ),
-        patch("onyx.chat.process_message.create_new_chat_message") as create_message,
-        patch("onyx.chat.process_message.accept_picked_skills") as accept_picks,
-        pytest.raises(OnyxError) as raised,
-    ):
-        prepare_chat_turn(
-            SendMessageRequest(
-                message="Question",
-                chat_session_id=chat_session.id,
-                deep_research=True,
-                mentions=[SkillMention(name="review")],
-            ),
-            User(id=uuid4(), email="reader@example.com"),
-            llm_overrides=None,
-        )
-    assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
-    assert raised.value.detail == detail
-    create_message.assert_not_called()
-    # A rejected question reads no skills.
-    accept_picks.assert_not_called()
-
-
 def test_a_queued_turn_uses_the_saved_tools_and_search_filters(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
@@ -798,16 +749,21 @@ _DEEP_RESEARCH_SKILL = ChatSkill(
 )
 
 
-def _prepare_deep_research_pick(
+_DEEP_RESEARCH_PICK = SkillMention(name=_DEEP_RESEARCH_SKILL.name)
+
+
+def _prepare_deep_research(
     monkeypatch: pytest.MonkeyPatch,
     chat_session: ChatSession,
     *,
     listed: bool,
     deep_research: bool = False,
+    mentions: list[SkillMention] | None = None,
     enabled: bool | None = None,
 ) -> tuple[ChatTurnSetup, Mock]:
-    """Prepare a question that picks the deep research skill. The pick is
-    accepted when the skill is in the list it is accepted against."""
+    """Prepare a question that asks for deep research with the request's
+    option or with `mentions`. The pick is accepted when the skill is in the
+    list it is accepted against."""
     monkeypatch.setattr(
         "onyx.chat.process_message.list_chat_skills",
         lambda *_args, **_kwargs: [_DEEP_RESEARCH_SKILL] if listed else [],
@@ -819,9 +775,14 @@ def _prepare_deep_research_pick(
     record = RecordedSkillMention(
         name=_DEEP_RESEARCH_SKILL.name, version_id=_DEEP_RESEARCH_SKILL.version_id
     )
+    skill_message = PickedSkillMessage(
+        version_id=record.version_id, content="<skill>Research.</skill>", token_count=4
+    )
     accept = Mock(
         side_effect=lambda _picks, skills, *_args, **_kwargs: [
-            AcceptedPicks(mentions=[record] if skills else [])
+            AcceptedPicks(mentions=[record], skill_messages=[skill_message])
+            if skills
+            else AcceptedPicks()
         ]
     )
     monkeypatch.setattr("onyx.chat.process_message.accept_picked_skills", accept)
@@ -836,7 +797,7 @@ def _prepare_deep_research_pick(
             message="Research it.",
             chat_session_id=chat_session.id,
             deep_research=deep_research,
-            mentions=[SkillMention(name=_DEEP_RESEARCH_SKILL.name)],
+            mentions=mentions or [],
         ),
         User(id=uuid4(), email="reader@example.com"),
         llm_overrides=None,
@@ -849,7 +810,9 @@ def test_a_deep_research_pick_is_accepted_from_the_chat_skills(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
 ) -> None:
-    setup, accept = _prepare_deep_research_pick(monkeypatch, chat_session, listed=True)
+    setup, accept = _prepare_deep_research(
+        monkeypatch, chat_session, listed=True, mentions=[_DEEP_RESEARCH_PICK]
+    )
     setup.admission.release()
 
     assert accept.call_args.args[1] == [_DEEP_RESEARCH_SKILL]
@@ -857,48 +820,156 @@ def test_a_deep_research_pick_is_accepted_from_the_chat_skills(
     assert setup.has_chat_skills
 
 
-def test_a_deep_research_turn_does_not_list_the_deep_research_skill(
+@pytest.mark.parametrize(
+    "mentions",
+    [
+        [],
+        [_DEEP_RESEARCH_PICK],
+        [SkillMention(name="review"), _DEEP_RESEARCH_PICK],
+        [SkillMention(name="review")],
+    ],
+)
+def test_the_deep_research_option_picks_the_skill_once(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    mentions: list[SkillMention],
+) -> None:
+    create_message = Mock(return_value=ChatMessage(id=2, message_type=MessageType.USER))
+    monkeypatch.setattr(
+        "onyx.chat.process_message.create_new_chat_message", create_message
+    )
+    telemetry = Mock()
+    monkeypatch.setattr("onyx.chat.process_message.mt_cloud_telemetry", telemetry)
+
+    setup, accept = _prepare_deep_research(
+        monkeypatch, chat_session, listed=True, deep_research=True, mentions=mentions
+    )
+    setup.admission.release()
+
+    (picked,) = accept.call_args.args[0]
+    assert picked.count(_DEEP_RESEARCH_PICK) == 1
+    assert set(picked) == {*mentions, _DEEP_RESEARCH_PICK}
+    assert accept.call_args.args[1] == [_DEEP_RESEARCH_SKILL]
+    # The question records the pick, as a send with the mention does.
+    assert [
+        mention.name for mention in create_message.call_args.kwargs["mentions"]
+    ] == ["onyx:deep-research:run"]
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
+    # The turn is a chat turn: nothing starts the Deep Research agent.
+    assert not setup.is_deep_research
+    # Usage records still say that the user asked for deep research.
+    assert telemetry.call_args.kwargs["properties"]["deep_research"] is True
+
+
+_INCOGNITO_REFUSAL = (
+    "Deep research is not available in incognito. Start a normal chat to use it."
+)
+_PROJECT_REFUSAL = "Deep research is not supported for projects"
+
+
+def _set_chat_mode(chat_session: ChatSession, mode: str) -> None:
+    if mode == "incognito":
+        chat_session.incognito_record_mode = IncognitoRecordMode.USAGE_ONLY
+    if mode == "project":
+        chat_session.project_id = 1
+
+
+@pytest.mark.parametrize(
+    ("mode", "detail"),
+    [("incognito", _INCOGNITO_REFUSAL), ("project", _PROJECT_REFUSAL)],
+)
+def test_the_deep_research_option_is_refused_before_the_question_is_saved(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    mode: str,
+    detail: str,
+) -> None:
+    _set_chat_mode(chat_session, mode)
+    create_message = Mock()
+    monkeypatch.setattr(
+        "onyx.chat.process_message.create_new_chat_message", create_message
+    )
+    # A rejected question reads no skills.
+    monkeypatch.setattr(
+        "onyx.chat.process_message.accept_picked_skills",
+        Mock(side_effect=AssertionError("read skills")),
+    )
+
+    with pytest.raises(OnyxError) as raised:
+        prepare_chat_turn(
+            SendMessageRequest(
+                message="Question",
+                chat_session_id=chat_session.id,
+                deep_research=True,
+                mentions=[SkillMention(name="review")],
+            ),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+
+    assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
+    assert raised.value.detail == detail
+    create_message.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["incognito", "project"])
+def test_a_typed_deep_research_pick_has_no_chat_mode_rule(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    mode: str,
+) -> None:
+    _set_chat_mode(chat_session, mode)
+    # An incognito chat keeps its history in the cache, which a unit test lacks.
+    monkeypatch.setattr(
+        "onyx.chat.history_store.load_incognito_context",
+        lambda *_args, **_kwargs: IncognitoState(messages=[]),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.history_store.save_incognito_user_messages",
+        lambda *_args, **_kwargs: None,
+    )
+
+    setup, _ = _prepare_deep_research(
+        monkeypatch, chat_session, listed=True, mentions=[_DEEP_RESEARCH_PICK]
+    )
+    setup.admission.release()
+
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
+
+
+def test_the_deep_research_option_runs_on_a_small_model(
     monkeypatch: pytest.MonkeyPatch,
     chat_session: ChatSession,
     _mock_chat_preparation: None,
 ) -> None:
+    model = ScriptedLLM([], max_input_tokens=4096)
     monkeypatch.setattr(
-        "onyx.chat.process_message.list_chat_skills",
-        lambda *_args, **_kwargs: [_DEEP_RESEARCH_SKILL],
-    )
-    monkeypatch.setattr(
-        "onyx.chat.process_message.get_tools",
-        lambda *_args: [
-            Tool(id=9, name="research", in_code_tool_id=RESEARCH_AGENT_IN_CODE_ID)
-        ],
+        "onyx.chat.process_message._select_models", lambda *_args: [(model, "Test")]
     )
 
-    setup = prepare_chat_turn(
-        SendMessageRequest(
-            message="Research it.",
-            chat_session_id=chat_session.id,
-            deep_research=True,
-        ),
-        User(id=uuid4(), email="reader@example.com"),
-        llm_overrides=None,
+    setup, _ = _prepare_deep_research(
+        monkeypatch, chat_session, listed=True, deep_research=True
     )
     setup.admission.release()
 
-    assert not setup.has_chat_skills
+    assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
+    assert not setup.is_deep_research
 
 
 @pytest.mark.parametrize(
-    ("deep_research", "enabled", "error_code"),
+    ("enabled", "error_code"),
     [
         # The admin setting is off.
-        (False, False, OnyxErrorCode.FEATURE_DISABLED),
+        (False, OnyxErrorCode.FEATURE_DISABLED),
         # The skill is on, but the user's list does not have it.
-        (False, None, OnyxErrorCode.BAD_REQUEST),
-        # A Deep Research turn accepts no pick of the skill.
-        (True, None, OnyxErrorCode.BAD_REQUEST),
+        (None, OnyxErrorCode.BAD_REQUEST),
     ],
 )
-def test_a_deep_research_pick_that_cannot_run_is_refused_before_it_is_saved(
+@pytest.mark.parametrize("deep_research", [False, True])
+def test_deep_research_that_cannot_run_is_refused_before_it_is_saved(
     monkeypatch: pytest.MonkeyPatch,
     chat_session: ChatSession,
     _mock_chat_preparation: None,
@@ -912,11 +983,12 @@ def test_a_deep_research_pick_that_cannot_run_is_refused_before_it_is_saved(
     )
 
     with pytest.raises(OnyxError) as raised:
-        _prepare_deep_research_pick(
+        _prepare_deep_research(
             monkeypatch,
             chat_session,
-            listed=deep_research,
+            listed=False,
             deep_research=deep_research,
+            mentions=[] if deep_research else [_DEEP_RESEARCH_PICK],
             enabled=enabled,
         )
 
@@ -1030,9 +1102,11 @@ def _regenerate_with_deep_research(
     listed: bool = True,
     enabled: bool | None = None,
     picks_research: bool = True,
+    option: bool = False,
 ) -> tuple[ChatTurnSetup, Mock]:
     """Regenerate the answer to `parent` with the Deep Research pick in the
-    request, which is accepted when the skill is listed."""
+    request, or the `deep_research` option in its place. The pick is accepted
+    when the skill is listed."""
     monkeypatch.setattr(
         "onyx.chat.process_message.list_chat_skills",
         lambda *_args, **_kwargs: [_DEEP_RESEARCH_SKILL] if listed else [],
@@ -1066,11 +1140,12 @@ def _regenerate_with_deep_research(
         SendMessageRequest(
             message="Question",
             chat_session_id=chat_session.id,
+            deep_research=option,
             mentions=[
                 SkillMention(name="review"),
                 *(
                     [SkillMention(name=_DEEP_RESEARCH_SKILL.name)]
-                    if picks_research
+                    if picks_research and not option
                     else []
                 ),
             ],
@@ -1170,6 +1245,41 @@ def test_incognito_regeneration_without_the_deep_research_pick_accepts_no_pick(
     accept.assert_not_called()
     assert setup.mentions == []
     store.prepare_messages.assert_called_once()
+
+
+def test_regeneration_with_the_deep_research_option_adds_the_pick(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    setup, _accept = _regenerate_with_deep_research(
+        monkeypatch, chat_session, parent, option=True
+    )
+
+    assert [mention.name for mention in setup.mentions] == [_DEEP_RESEARCH_SKILL.name]
+    assert not setup.new_msg_req.deep_research
+    assert parent.mentions == []
+    setup.admission.release()
+
+
+def test_regeneration_with_the_deep_research_option_is_refused_when_turned_off(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    with pytest.raises(OnyxError) as raised:
+        _regenerate_with_deep_research(
+            monkeypatch,
+            chat_session,
+            parent,
+            listed=False,
+            enabled=False,
+            option=True,
+        )
+
+    assert raised.value.error_code == OnyxErrorCode.FEATURE_DISABLED
 
 
 def test_regeneration_without_the_deep_research_pick_accepts_no_pick(
