@@ -135,6 +135,7 @@ _ADMIN_ROUTES = [
     ("GET", "/{id}/actions"),
     ("PUT", "/{id}/actions"),
     ("POST", "/{id}/actions/refresh"),
+    ("GET", "/{id}/mcp-capabilities"),
     ("PUT", "/{id}/server-urls"),
     ("DELETE", "/{id}/server-urls"),
     ("PUT", "/{id}/organization-connection"),
