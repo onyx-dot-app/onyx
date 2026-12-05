@@ -17070,7 +17070,7 @@
       "states": {
         "connect": {
           "title": "Connect {server} to see what it offers",
-          "askAdmin": "The server refused the organization account. Ask your admin to reconnect it.",
+          "askAdmin": "Onyx cannot use the organization account. Ask your admin to set it up or reconnect it.",
           "turnedOff": "Each user signs in to {server}, and it is off for users. Turn it on to connect your own account.",
           "noAccess": "Each user signs in to {server}. You cannot use this integration, so you cannot connect your own account to it."
         },
