@@ -38,6 +38,10 @@ def _setup(
 ) -> MagicMock:
     """Patch the access checks and the file store; return the mock store."""
     monkeypatch.setattr(
+        "onyx.server.query_and_chat.chat_backend.get_session_with_current_tenant",
+        MagicMock(),
+    )
+    monkeypatch.setattr(
         "onyx.server.query_and_chat.chat_backend.get_file_id_by_user_file_id",
         lambda *_: None,
     )
@@ -70,7 +74,6 @@ def _call(
         parsed=parsed,
         preview=preview,
         user=cast(User, SimpleNamespace(id=uuid4())),
-        db_session=MagicMock(),
     )
 
 
@@ -277,7 +280,6 @@ def test_a_made_preview_pdf_is_inline_and_never_cached(
     response = make_chat_file_preview(
         file_id=FILE_ID,
         user=cast(User, SimpleNamespace(id=uuid4())),
-        db_session=MagicMock(),
     )
 
     assert response.status_code == 200

@@ -977,6 +977,8 @@ class ChatFeatureState(BaseModel):
     custom_prompt: str | None
     request_context: str | None = None
     reminders_enabled: bool
+    # The user's IANA time zone of the turn's request.
+    timezone: str = "UTC"
 
     elapsed_seconds: float
     citation_sources: dict[int, SearchDoc]
@@ -1023,6 +1025,8 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     # The root agent gets the question tool (question_tool.py).
     question_tool: bool = False
+    # The root agent gets the scheduled task tools (scheduled_task_tools.py).
+    schedule_tools: bool = False
     research_tool_id: int | None
     checkpoint: CompactionCheckpoint | None
     # Child-result delivery has no new user message.

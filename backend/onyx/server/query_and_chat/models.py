@@ -23,7 +23,11 @@ from onyx.server.query_and_chat.streaming_models import Packet, StreamingError
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
 from onyx.tools.tool_implementations.sandbox.models import PublishedFileView
+from onyx.utils.datetime import is_known_timezone
+from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_string
+
+logger = setup_logger()
 
 AUTO_PLACE_AFTER_LATEST_MESSAGE = -1
 
@@ -218,6 +222,25 @@ class SendMessageRequest(BaseModel):
     # (not shown in chat history). Used e.g. by the Chrome extension to pass
     # the current tab URL when "Read this tab" is enabled.
     additional_context: str | None = None
+
+    timezone: str = Field(
+        default="UTC",
+        description=(
+            "The user's IANA time zone, such as America/Los_Angeles. The date "
+            "in the model's instructions and the schedules of the tasks that "
+            "the chat creates use it. No time zone, or a name that the server "
+            "does not know, uses UTC."
+        ),
+    )
+
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def known_timezone(cls, value: object) -> str:
+        if isinstance(value, str) and is_known_timezone(value):
+            return value
+        if value is not None:
+            logger.warning("Unknown chat time zone %r; the chat uses UTC", value)
+        return "UTC"
 
     @model_validator(mode="before")
     @classmethod

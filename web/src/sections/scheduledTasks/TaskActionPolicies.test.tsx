@@ -37,8 +37,9 @@ const LINEAR_MCP: TaskIntegrationView = {
       locked: false,
     },
   ],
-  enabled: false,
-  action_settings: null,
+  // A new-task catalog turns each integration on, each action inherited.
+  enabled: true,
+  action_settings: { default: "inherit", actions: {} },
   runnable: true,
 };
 
@@ -90,16 +91,9 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("starts a new task with no integrations and turns one on with inherited actions", async () => {
+it("starts a new task with each integration on and turns one off", async () => {
   const user = setupUser();
   await renderLoaded(<Form />);
-  expect(screen.getByText("Disabled for this task")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Save task" }));
-  expect(mockSave).toHaveBeenLastCalledWith([]);
-
-  await user.click(
-    screen.getByRole("switch", { name: "Enable Linear for this task" })
-  );
   expect(screen.getByText("1 allow · 1 ask · 0 blocked")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Save task" }));
   expect(mockSave).toHaveBeenLastCalledWith([
@@ -112,6 +106,7 @@ it("starts a new task with no integrations and turns one on with inherited actio
   await user.click(
     screen.getByRole("switch", { name: "Enable Linear for this task" })
   );
+  expect(screen.getByText("Disabled for this task")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Save task" }));
   expect(mockSave).toHaveBeenLastCalledWith([]);
 });

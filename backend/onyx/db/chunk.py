@@ -1,9 +1,8 @@
-from datetime import datetime, timezone
-
-from sqlalchemy import delete
+from sqlalchemy import Float, Integer, delete, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.orm import Session
 
-from onyx.db.models import ChunkStats
+from onyx.db.models import ChunkStats, NullFilteredString
 from onyx.indexing.models import UpdatableChunkData
 
 
@@ -11,46 +10,67 @@ def update_chunk_boost_components__no_commit(
     chunk_data: list[UpdatableChunkData],
     db_session: Session,
 ) -> None:
-    """Updates the chunk_boost_components for chunks in the database.
-
-    Args:
-        chunk_data: List of dicts containing chunk_id, document_id, and boost_score
-        db_session: SQLAlchemy database session
-    """
+    """Stores the boost score of each chunk in one statement. A chunk with no
+    row and a neutral score gets no row. When a chunk id repeats (a large
+    chunk shares the id of its first chunk), the last score wins."""
+    for data in chunk_data:
+        if data.chunk_id < 0:
+            raise ValueError(f"Chunk ID is empty for chunk {data}")
+    # Keyed as stored: NullFilteredString drops NUL characters from the ids.
+    chunk_data = list(
+        {
+            (data.document_id.replace("\x00", ""), data.chunk_id): data
+            for data in chunk_data
+        }.values()
+    )
     if not chunk_data:
         return
 
-    for data in chunk_data:
-        chunk_in_doc_id = int(data.chunk_id)
-        if chunk_in_doc_id < 0:
-            raise ValueError(f"Chunk ID is empty for chunk {data}")
-
-        chunk_document_id = f"{data.document_id}__{chunk_in_doc_id}"
-        chunk_stats = (
-            db_session.query(ChunkStats)
-            .filter(
-                ChunkStats.id == chunk_document_id,
-            )
-            .first()
+    rows = (
+        func.unnest(
+            literal(
+                [f"{data.document_id}__{data.chunk_id}" for data in chunk_data],
+                ARRAY(NullFilteredString),
+            ),
+            literal(
+                [data.document_id for data in chunk_data], ARRAY(NullFilteredString)
+            ),
+            literal([data.chunk_id for data in chunk_data], ARRAY(Integer)),
+            literal([data.boost_score for data in chunk_data], ARRAY(Float)),
         )
-
-        score = data.boost_score
-
-        if chunk_stats:
-            chunk_stats.information_content_boost = score
-            chunk_stats.last_modified = datetime.now(timezone.utc)
-            db_session.add(chunk_stats)
-        else:
-            # do not save new chunks with a neutral boost score
-            if score == 1.0:
-                continue
-            # Create new record
-            chunk_stats = ChunkStats(
-                document_id=data.document_id,
-                chunk_in_doc_id=chunk_in_doc_id,
-                information_content_boost=score,
+        .table_valued("id", "document_id", "chunk_in_doc_id", "score")
+        .render_derived()
+    )
+    stmt = insert(ChunkStats).from_select(
+        [
+            ChunkStats.id,
+            ChunkStats.document_id,
+            ChunkStats.chunk_in_doc_id,
+            ChunkStats.information_content_boost,
+            ChunkStats.last_modified,
+        ],
+        select(
+            rows.c.id,
+            rows.c.document_id,
+            rows.c.chunk_in_doc_id,
+            rows.c.score,
+            func.now(),
+        ).where(
+            or_(
+                rows.c.score != 1.0,
+                select(ChunkStats.id).where(ChunkStats.id == rows.c.id).exists(),
             )
-            db_session.add(chunk_stats)
+        ),
+    )
+    db_session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[ChunkStats.id],
+            set_={
+                ChunkStats.information_content_boost: stmt.excluded.information_content_boost,
+                ChunkStats.last_modified: func.now(),
+            },
+        )
+    )
 
 
 def delete_chunk_stats_by_connector_credential_pair__no_commit(

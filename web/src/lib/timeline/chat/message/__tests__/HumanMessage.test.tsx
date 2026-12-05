@@ -16,6 +16,7 @@ test("edit hands the message, its mentions and its files to the composer", async
       nodeId={1}
       messageId={7}
       onEdit={onEdit}
+      setPresentingDocument={jest.fn()}
     />
   );
 

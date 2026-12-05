@@ -1,7 +1,6 @@
 import math
 from collections.abc import Callable
 
-import httpx
 from pydantic import JsonValue
 
 from onyx.llm.decisions.models import (
@@ -20,9 +19,11 @@ from onyx.llm.decisions.models import (
     SystemOneResponse,
     ZoomResponse,
 )
+from onyx.server.security.models import configured_server_ssrf_params
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode
 from onyx.tracing.llm_utils import traced_llm_call
+from onyx.utils.url import SSRFGuardClient
 
 _ENDPOINTS = {
     DecisionProvider.TYPESAFE: ("https://api.typesafe.ai/v1", "systemone"),
@@ -196,7 +197,10 @@ class DecisionClient:
             input_messages=body,
             model_configuration_id=self.model_configuration_id,
         ) as span:
-            with httpx.Client(timeout=self.timeout) as client:
+            with SSRFGuardClient(
+                configured_server_ssrf_params(allow_loopback=True),
+                timeout=self.timeout,
+            ) as client:
                 headers = dict(self._headers)
                 if self._api_key_resolver:
                     headers["Authorization"] = f"Bearer {self._api_key_resolver()}"

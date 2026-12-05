@@ -82,8 +82,8 @@ def test_linked_zoom_reads_rotated_credentials_for_each_request() -> None:
             factory, "fetch_voice_provider_by_id", side_effect=lambda *_, **__: voice
         ),
         patch(
-            "onyx.llm.decisions.client.httpx.Client",
-            side_effect=lambda **kwargs: original_client(
+            "onyx.llm.decisions.client.SSRFGuardClient",
+            side_effect=lambda _policy, **kwargs: original_client(
                 transport=httpx.MockTransport(handle), **kwargs
             ),
         ),

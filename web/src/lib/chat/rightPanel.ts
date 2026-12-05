@@ -29,7 +29,7 @@ export const RIGHT_PANEL_SOURCES_TAB = "sources";
 export const RIGHT_PANEL_BROWSER_TAB = "browser";
 const FILE_TAB_PREFIX = "file:";
 const DOCUMENT_TAB_PREFIX = "document:";
-// Session storage of each chat's panel width.
+// Session storage of each chat's panel and the answer its Sources show.
 export const CHAT_PANEL_STORAGE_PREFIX = "onyx:chat:output-panel:v1:";
 
 /** The tab ID of a published file's artifact. */
@@ -261,6 +261,7 @@ export function rightPanelReducer(
         document: {
           document_id: action.document.document_id,
           semantic_identifier: action.document.semantic_identifier,
+          file_id: action.document.file_id,
         },
       });
     case "closeTab": {
@@ -366,8 +367,14 @@ const storedDocumentTabSchema = yup.object({
     .object({
       document_id: yup.string().defined(),
       semantic_identifier: yup.string().nullable().defined(),
+      file_id: yup.string().nullable(),
     })
     .defined(),
+});
+
+// The saved message ID of the answer whose sources the Sources tab shows
+export const storedSourcesMessageSchema = yup.object({
+  sourcesMessageId: yup.number().integer().defined(),
 });
 
 /**

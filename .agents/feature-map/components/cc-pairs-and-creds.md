@@ -122,7 +122,9 @@ Connector (config, schedules)  1 ──< ConnectorCredentialPair >── 1  Cred
                                       └─< IndexAttempt, permission sync attempts   [[indexing-pipeline]], [[permission-sync]]
 ```
 
-**Create.** Three routes create a pair.
+**Create.** Three routes create a pair. On the playground each of them, and
+`POST /manage/admin/connector` before the pairing route, first refuses a
+connector past the tenant's cap ([[rate-and-usage-limits]]).
 `backend/onyx/server/documents/connector.py:create_connector_with_credential`
 creates the connector and pairs it in one call, and promotes a draft credential
 from the form. `backend/onyx/server/documents/cc_pair.py:associate_credential_to_connector`

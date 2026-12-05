@@ -144,6 +144,63 @@ kubectl $K annotate node <node> cluster-autoscaler.kubernetes.io/scale-down-disa
   onyx.app/craft-fc-scale-down-guard-
 ```
 
+### Add KVM nodes for microVM demand
+
+{/* depends: chart 0.14.0 (craft.hostAgent.nodeDemand) */} The cluster autoscaler adds a node only for a pending pod.
+microVMs are not pods, so by default the autoscaler never adds a KVM node for them. To let microVM demand add KVM nodes,
+turn on node demand:
+
+```yaml
+craft:
+  hostAgent:
+    nodeDemand:
+      enabled: true
+      headroomVms: 30 # free microVM slots to keep
+      minNodes: 1
+```
+
+The chart then runs a Deployment of pause pods in the host agent namespace, one pod on each KVM node. Every 30 seconds,
+the heavy worker sets its replicas to the number of KVM nodes that microVM demand needs:
+
+```text
+ceil((microVM slots in use + headroomVms) / craft.hostAgent.maxVms)
+```
+
+The count is between `minNodes` and `maxNodes`, and it is never less than the number of nodes that run microVMs.
+A pause pod on a node that takes no new microVMs adds one to the count,
+so that the autoscaler adds a node to replace it. Such a node has stopped reporting, or drains while it runs microVMs.
+The count uses only live nodes that accept new microVMs, from their state reports.
+While a registered node has stopped reporting, the count does not go down.
+
+- When the count goes up, a pause pod cannot be scheduled, and the autoscaler adds a KVM node.
+- When the count goes down, the autoscaler can remove a node that has no pause pod and no microVMs.
+  The scale-down guard keeps each node that runs microVMs.
+
+The maximum size of the KVM node group is the real limit. Set it to the most KVM nodes that you will pay for.
+`maxNodes` (default 1000) only stops a bad count.
+
+Node demand needs:
+
+- Celery beat and the heavy worker. The chart refuses node demand with `vectorDB.enabled=false`.
+- A cluster autoscaler on the KVM node group. Karpenter is not supported, because it does not read the scale-down guard.
+- `craft.hostAgent.maxVms` above 0. The count measures demand in microVM slots, not memory or disk.
+  If nodes refuse microVMs with `CAPACITY_MEMORY` before they are full, lower `maxVms`. For `CAPACITY_DISK`,
+  add nodes or disk by hand.
+- A node group that the autoscaler can grow from its current size. Keep the minimum size at 1 or more,
+  unless your autoscaler can read the `onyx.app/kvm` label and taint of an empty group.
+
+The chart gives the release service account (`serviceAccount.name`, and `craft.extraBoundServiceAccounts`)
+`get` and `patch` on the scale of this one Deployment, and `list` on pods in the host agent namespace.
+The heavy worker uses that account. The pause pods use the PriorityClass value -1: they never preempt other pods.
+The autoscaler ignores pending pods below `--expendable-pods-priority-cutoff` (default -10),
+so if you set `nodeDemand.priorityClassName`, keep its value above that cutoff.
+
+To see the count, read the heavy worker metrics `onyx_sandbox_fc_node_demand_desired_nodes`,
+`onyx_sandbox_fc_node_demand_live_nodes`, `onyx_sandbox_fc_node_demand_vm_slots_used`,
+and `onyx_sandbox_fc_node_demand_vm_slots_free`.
+The heavy worker logs `sandbox_fc_node_demand_scaled` when it changes the replicas,
+and `sandbox_fc_node_demand_failed` when a pass fails. A failed pass changes nothing, and the next pass tries again.
+
 ## Rotate the certificates
 
 The host agent reads its certificate files again on the next connection after they change, so it needs no restart.
@@ -471,7 +528,9 @@ The dashboard row "Node memory and disk" shows the trend.
 
 **Fix.**
 
-- Capacity on all nodes: add KVM nodes.
+- Capacity on all nodes: add KVM nodes. For `CAPACITY_VM_SLOTS`, you can also turn on
+  [node demand](#add-kvm-nodes-for-microvm-demand). With node demand on,
+  check that the node group is not at its maximum size.
 - Capacity on one node: look for microVMs that should have stopped (`agent List`). Stop the microVMs that the API
   server does not know.
 - `CAPACITY_DISK`: look for large files in `<data directory>/captures` and old templates in

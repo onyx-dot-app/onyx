@@ -117,7 +117,7 @@ test.describe("Integration access", () => {
     });
   });
 
-  test("a member row shows On, Turn on and Sign in, and a manager sees No access", async ({
+  test("a member sees installed, installable and sign-in integrations, and a manager sees No access", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -139,13 +139,13 @@ test.describe("Integration access", () => {
     await admin.expectNoAccess(privateName);
   });
 
-  test("a member turns an integration on and off", async ({ page }) => {
+  test("a member installs and uninstalls an integration", async ({ page }) => {
     await page.context().clearCookies();
     await apiLogin(page, member.email, member.password);
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(suffix);
-    await customize.setIntegrationEnabled(turnOnName, true);
+    await customize.installIntegration(turnOnName);
     await customize.expectIntegrationState(turnOnName, "on");
 
     const detail = new CustomizeIntegrationPage(page);
@@ -174,7 +174,7 @@ test.describe("Integration access", () => {
     await customize.expectIntegrationState(privateName, "turn_on");
   });
 
-  test("an admin makes an integration Required and the member cannot turn it off", async ({
+  test("an admin makes an integration Required and the member cannot uninstall it", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -189,9 +189,8 @@ test.describe("Integration access", () => {
     await customize.goto("Integrations");
     await customize.search(suffix);
     await customize.expectIntegrationState(turnOnName, "on");
-    await expect(customize.integrationSwitch(turnOnName)).toHaveAttribute(
-      "aria-disabled",
-      "true"
-    );
+    const detail = new CustomizeIntegrationPage(page);
+    await detail.goto(ids[turnOnName]!);
+    await expect(detail.uninstallButton(turnOnName)).toHaveCount(0);
   });
 });

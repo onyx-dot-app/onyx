@@ -10,6 +10,7 @@ import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types"
 import { findRenderer } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import {
   groupSpawnSteps,
+  toChatTimelineEntry,
   type TransformedStep,
 } from "@/lib/timeline/chat/transformers";
 import AgentGroupRenderer from "@/lib/timeline/chat/renderers/agent/AgentGroupRenderer";
@@ -202,6 +203,25 @@ test("consecutive spawns of a turn form one step, which the group card renders",
     ["alpha", "gamma"]
   );
   expect(findRenderer({ packets: alpha })).toBe(AgentToolRenderer);
+});
+
+test("a group fails only when every spawn failed, and runs until every spawn call ended", () => {
+  const status = (...spawns: CustomToolPacket[][]) => {
+    const [grouped] = groupSpawnSteps(
+      spawns.map((packets, tab) => step(tab, packets))
+    );
+    return grouped ? toChatTimelineEntry(grouped).status : null;
+  };
+  const alpha = spawn(0, "alpha", "Find sources");
+  const beta = spawn(1, "beta", "Check facts");
+  expect(status(alpha, beta)).toBe("done");
+  // One refused spawn does not turn the working agents' step red
+  expect(status(alpha, refusedSpawn(1, "beta"))).toBe("done");
+  expect(status(refusedSpawn(0, "alpha"), refusedSpawn(1, "beta"))).toBe(
+    "error"
+  );
+  expect(status(alpha, beta.slice(0, 2))).toBe("streaming");
+  expect(status(refusedSpawn(0, "alpha"), beta.slice(0, 2))).toBe("streaming");
 });
 
 test("the group counts the subagents by state, and a card opens its agent in the main view", async () => {

@@ -184,6 +184,7 @@ export const SWR_KEYS = {
   indexingStatus: "/api/manage/admin/connector/indexing-status",
   adminConnectorStatus: "/api/manage/admin/connector/status",
   federatedConnectors: "/api/federated",
+  playgroundCaps: "/api/manage/admin/playground-caps",
   connectorGroupRestrictions: "/api/manage/connector-group-restrictions",
   // The add-connector form's check session, client state shared by the
   // checks card, the configuration lock and the Connect button.
@@ -289,12 +290,15 @@ export const SWR_KEYS = {
   agentIntegrationCatalog: "/api/integrations/agent-catalog",
   adminIntegrations: "/api/admin/integrations",
   adminIntegrationPresets: "/api/admin/integrations/presets",
+  adminRequestedIntegrations: "/api/admin/integrations/requested",
   adminIntegration: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}`,
   adminIntegrationActions: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/actions`,
   adminIntegrationInstallationPolicy: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/installation-policy`,
+  adminIntegrationServerUrls: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}/server-urls`,
   adminIntegrationGroupSettings: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/group-settings`,
   integrations: "/api/integrations",

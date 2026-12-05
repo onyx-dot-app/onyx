@@ -324,3 +324,49 @@ USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL = int(
 USAGE_LIMIT_NON_STREAMING_CALLS_PAID = int(
     os.environ.get("USAGE_LIMIT_NON_STREAMING_CALLS_PAID", "160")
 )
+
+# Playground amounts (used only when IS_PLAYGROUND). Cost is per 7 days from the
+# tenant's trial start; chunks are for the whole trial.
+USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND", "5000")  # $50.00
+)
+USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND", "400000")
+)
+# Images each user may generate in chat for the whole trial.
+USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND", "5")
+)
+# Chat messages each playground user may send for the whole trial. A user's
+# count only; anonymous and service-account messages fall under the spend limit.
+USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND", "100")
+)
+# Deep research runs each playground user may start for the whole trial.
+USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND", "3")
+)
+# Connectors a playground tenant may set up, for the whole trial.
+USAGE_LIMIT_CONNECTORS_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_CONNECTORS_PLAYGROUND", "5")
+)
+# Pages a web connector's sitemap may list on the playground.
+PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR = int(
+    os.environ.get("PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR", "200")
+)
+# Megabytes one file uploaded to a File connector may have on the playground;
+# each file in a zip counts on its own.
+PLAYGROUND_CONNECTOR_FILE_MAX_MB = int(
+    os.environ.get("PLAYGROUND_CONNECTOR_FILE_MAX_MB", "100")
+)
+
+# Playground model price limits, in USD per million output tokens (used only
+# when IS_PLAYGROUND). The playground offers a recommended model only if it costs
+# at most the first; a provider's default may cost at most the second. Read at
+# startup, so a change takes effect after the pods restart.
+PLAYGROUND_MAX_OUTPUT_COST_PER_MTOK = float(
+    os.environ.get("PLAYGROUND_MAX_OUTPUT_COST_PER_MTOK", "20")
+)
+PLAYGROUND_DEFAULT_MAX_OUTPUT_COST_PER_MTOK = float(
+    os.environ.get("PLAYGROUND_DEFAULT_MAX_OUTPUT_COST_PER_MTOK", "10")
+)

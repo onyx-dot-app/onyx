@@ -249,7 +249,7 @@ def test_load_from_checkpoint_with_rate_limit(
     author_response.status_code = 200
     author_response.json.return_value = mock_author
 
-    # Create mock responses for requests.get
+    # Create mock responses for Session.get
     rate_limit_response = MagicMock()
     rate_limit_response.status_code = 429
     rate_limit_response.headers = {"Retry-After": "60"}
@@ -267,8 +267,10 @@ def test_load_from_checkpoint_with_rate_limit(
         },
     }
 
-    # Mock requests.get to simulate rate limit then success
-    with patch("onyx.connectors.zendesk.source_operations.requests.get") as mock_get:
+    # Mock Session.get to simulate rate limit then success
+    with patch(
+        "onyx.connectors.zendesk.source_operations.requests.Session.get"
+    ) as mock_get:
         mock_get.side_effect = [
             # First call: content tags
             MagicMock(

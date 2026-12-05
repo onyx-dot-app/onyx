@@ -21,7 +21,12 @@ from onyx.db.models import Integration, Persona, User
 from onyx.db.persona import upsert_persona
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.models import ActionSettings, LinkValue, PersonaIntegrationLink
+from onyx.integrations.models import (
+    ActionSettings,
+    EffectivePolicy,
+    LinkValue,
+    PersonaIntegrationLink,
+)
 from onyx.integrations.service import member_actions, set_action_grants__no_commit
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
@@ -104,7 +109,7 @@ def test_concurrent_saves_of_one_user_grant_both_succeed(
         set_action_grants__no_commit(
             session.get_one(User, user_id),
             session.get_one(Integration, integration_id),
-            {key: "allow"},
+            {key: EffectivePolicy.ALLOW},
             session,
         )
 
@@ -169,7 +174,7 @@ def test_grant_save_that_waited_for_integration_delete_is_not_found(
         set_action_grants__no_commit(
             session.get_one(User, user_id),
             session.get_one(Integration, integration_id),
-            {key: "allow"},
+            {key: EffectivePolicy.ALLOW},
             session,
         )
 

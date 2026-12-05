@@ -42,6 +42,49 @@ _CASES = [
         'with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:\n'
         '    conn.exec_driver_sql("CREATE INDEX CONCURRENTLY ix_status ON index_attempt (status)")',
     ),
+    (
+        "blocking-index",
+        'op.create_unique_constraint("uq_status", "index_attempt", ["status"])',
+        "bind = op.get_bind()\nbind.commit()\n"
+        'with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:\n'
+        '    conn.exec_driver_sql("CREATE UNIQUE INDEX CONCURRENTLY uq_status ON index_attempt (status)")\n'
+        '    conn.exec_driver_sql("ALTER TABLE index_attempt ADD CONSTRAINT uq_status UNIQUE USING INDEX uq_status")',
+    ),
+    (
+        "blocking-index",
+        'op.create_primary_key("pk", "index_attempt", ["id"])',
+        'op.execute("ALTER TABLE index_attempt ADD CONSTRAINT pk PRIMARY KEY USING INDEX pk")',
+    ),
+    (
+        "blocking-index",
+        'op.create_unique_constraint("uq_status", table_name="index_attempt", columns=["status"])',
+        'op.execute("ALTER TABLE index_attempt ADD CONSTRAINT uq_status UNIQUE USING INDEX uq_status")',
+    ),
+    (
+        "blocking-index",
+        'op.create_primary_key("pk", table_name="index_attempt", columns=["id"])',
+        'op.execute("ALTER TABLE index_attempt ADD CONSTRAINT pk PRIMARY KEY USING INDEX pk")',
+    ),
+    (
+        "blocking-index",
+        'op.create_exclude_constraint("ex", "index_attempt", ("id", "="))',
+        'op.create_table("index_attempt")\n'
+        'op.create_exclude_constraint("ex", "index_attempt", ("id", "="))',
+    ),
+    *(
+        (
+            "blocking-index",
+            f'op.add_column("index_attempt", sa.Column("key", sa.String(), {option}=True))',
+            'op.add_column("index_attempt", sa.Column("key", sa.String()))',
+        )
+        for option in ("index", "unique")
+    ),
+    (
+        "blocking-index",
+        'op.add_column("index_attempt", sa.Column("key", sa.Integer(), primary_key=True), '
+        "inline_primary_key=True)",
+        'op.add_column("index_attempt", sa.Column("key", sa.Integer(), primary_key=True))',
+    ),
 ]
 
 
@@ -84,6 +127,46 @@ def test_new_revision(
     assert check_migration_design.main() == 0
 
 
+def test_blocking_index_offers_both_build_methods(tmp_path: Path) -> None:
+    _revision(tmp_path, "marker", None, "pass")
+    _revision(tmp_path, "new", "marker", 'op.create_index("ix", "existing", ["name"])')
+    failures = list(check_migration_design.check_chain(tmp_path, "marker"))
+    assert len(failures) == 1
+    message = failures[0]
+    assert "Decide whether to build this index concurrently" in message
+    assert "docstring" in message
+    assert "CONCURRENTLY on an AUTOCOMMIT connection" in message
+    assert "9d8f310ac672" in message
+    assert "with_bounded_lock_wait" in message
+    assert "USING INDEX" in message
+    assert "NOT NULL" in message
+    assert "exclusion constraint" in message
+    assert (
+        "# migration-design: allow blocking-index - "
+        "<expected table size and its writers>" in message
+    )
+
+
+def test_not_valid_offers_valid_build_on_small_table(tmp_path: Path) -> None:
+    _revision(tmp_path, "marker", None, "pass")
+    _revision(
+        tmp_path,
+        "new",
+        "marker",
+        'op.create_foreign_key("fk", "existing", "other", ["other_id"], ["id"])',
+    )
+    failures = list(check_migration_design.check_chain(tmp_path, "marker"))
+    assert len(failures) == 1
+    message = failures[0]
+    assert "postgresql_not_valid=True" in message
+    assert "small table" in message
+    assert "with_bounded_lock_wait" in message
+    assert (
+        "# migration-design: allow not-valid - "
+        "<expected table size and its writers>" in message
+    )
+
+
 def test_tables_created_in_same_revision(tmp_path: Path) -> None:
     _revision(tmp_path, "marker", None, "pass")
     _revision(
@@ -92,6 +175,10 @@ def test_tables_created_in_same_revision(tmp_path: Path) -> None:
         "marker",
         'op.create_table("events")\n'
         'op.create_index("ix", "events", ["created_at"])\n'
+        'op.create_unique_constraint("uq", "events", ["created_at"])\n'
+        'op.create_primary_key("pk", "events", ["id"])\n'
+        'op.create_exclude_constraint("ex", "events", ("id", "="))\n'
+        'op.add_column("events", sa.Column("key", sa.String(), unique=True))\n'
         'op.add_column("events", sa.Column("name", sa.String(), nullable=False))\n'
         'op.create_check_constraint("ck", "events", "name <> \'\'")',
     )

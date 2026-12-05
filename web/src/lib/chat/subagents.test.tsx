@@ -1,4 +1,6 @@
 import { renderHook, waitFor } from "@tests/setup/test-utils";
+import type { ReactNode } from "react";
+import { SWRConfig } from "swr";
 import type { BackendMessage } from "@/app/app/types";
 import { StopReason, type Packet } from "@/app/app/services/streamingModels";
 import { useSubagentTranscript } from "@/lib/chat/hooks";
@@ -86,6 +88,13 @@ async function stream(lines: unknown[], open = false): Promise<Response> {
 
 afterEach(() => jest.restoreAllMocks());
 
+// A fresh SWR cache each test, so no test reads the last one's stream
+function FreshCache({ children }: { children: ReactNode }) {
+  return (
+    <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
+  );
+}
+
 test("a running response shows its live stream, then its saved output once the stream ends", async () => {
   let streamEnded = false;
   const fetchSpy = jest
@@ -117,8 +126,9 @@ test("a running response shows its live stream, then its saved output once the s
       );
     });
 
-  const { result } = renderHook(() =>
-    useSubagentTranscript("chat-1", "agent-1", null, null)
+  const { result } = renderHook(
+    () => useSubagentTranscript("chat-1", "agent-1", null, null),
+    { wrapper: FreshCache }
   );
 
   await waitFor(() => {
@@ -167,8 +177,9 @@ test("a dropped stream resumes from its last cursor", async () => {
     });
   });
 
-  const { result } = renderHook(() =>
-    useSubagentTranscript("chat-1", "agent-1", 7, null)
+  const { result } = renderHook(
+    () => useSubagentTranscript("chat-1", "agent-1", 7, null),
+    { wrapper: FreshCache }
   );
 
   await waitFor(
@@ -199,8 +210,9 @@ test("a follow-up run that the parent's message started shows after the first re
     })
   );
 
-  const { result } = renderHook(() =>
-    useSubagentTranscript("chat-1", "agent-1", null, null)
+  const { result } = renderHook(
+    () => useSubagentTranscript("chat-1", "agent-1", null, null),
+    { wrapper: FreshCache }
   );
 
   await waitFor(() =>
@@ -234,8 +246,9 @@ test("the streamed packets replace the running response's saved ones while it st
     });
   });
 
-  const { result } = renderHook(() =>
-    useSubagentTranscript("chat-1", "agent-1", 7, null)
+  const { result } = renderHook(
+    () => useSubagentTranscript("chat-1", "agent-1", 7, null),
+    { wrapper: FreshCache }
   );
 
   await waitFor(() =>
@@ -275,8 +288,9 @@ test("packets that a drop cut off from their cursor land once, when the stream r
     });
   });
 
-  const { result } = renderHook(() =>
-    useSubagentTranscript("chat-1", "agent-1", 7, null)
+  const { result } = renderHook(
+    () => useSubagentTranscript("chat-1", "agent-1", 7, null),
+    { wrapper: FreshCache }
   );
 
   await waitFor(
@@ -307,7 +321,7 @@ test("another branch's run of the agent replaces the transcript", async () => {
   const { result, rerender } = renderHook(
     ({ run }: { run: number }) =>
       useSubagentTranscript("chat-1", "agent-1", null, run),
-    { initialProps: { run: 1 } }
+    { initialProps: { run: 1 }, wrapper: FreshCache }
   );
   await waitFor(() =>
     expect(result.current.messages[1]?.packets).toEqual([text("Run 1")])

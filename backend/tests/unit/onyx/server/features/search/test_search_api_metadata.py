@@ -30,6 +30,7 @@ def test_search_returns_document_metadata() -> None:
     search_tool_cls.return_value.search.return_value = ToolResult(content=llm_facing)
 
     with (
+        patch(f"{_API}.get_session_with_current_tenant"),
         patch(f"{_API}.get_default_llm"),
         patch(f"{_API}.check_llm_cost_limit_for_provider"),
         patch(f"{_API}.check_model_spend_limits"),
@@ -42,7 +43,6 @@ def test_search_returns_document_metadata() -> None:
         response = search(
             request=SearchRequest(query="who reported PROJ-1"),
             user=MagicMock(spec=User),
-            db_session=MagicMock(),
         )
 
     with_metadata, without = response.results

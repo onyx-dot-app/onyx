@@ -42,16 +42,18 @@ def skewed_pairs(
     pairs = [make_cc_pair(db_session) for _ in range(_SMALL_PAIRS + 1)]
     large = pairs[0]
     try:
-        for pair in pairs:
-            size = _LARGE_PAIR_DOCS if pair is large else _SMALL_PAIR_DOCS
-            params = {
+        params_by_pair = [
+            {
                 "prefix": f"{prefix}{pair.id}-",
-                "size": size,
+                "size": _LARGE_PAIR_DOCS if pair is large else _SMALL_PAIR_DOCS,
                 # Only the large pair has recent documents.
                 "recent": _RECENT_DOCS if pair is large else 0,
                 "connector_id": pair.connector_id,
                 "credential_id": pair.credential_id,
             }
+            for pair in pairs
+        ]
+        for params in params_by_pair:
             db_session.execute(
                 text(
                     "INSERT INTO document (id, boost, hidden, semantic_id, doc_updated_at) "
@@ -62,6 +64,11 @@ def skewed_pairs(
                 ),
                 params,
             )
+        # The pair rows below check their foreign key to document once per row.
+        # A connection that an earlier test used can hold a plan for that check
+        # from when the table was small: a sequential scan. ANALYZE drops the plan.
+        db_session.execute(text("ANALYZE document"))
+        for params in params_by_pair:
             db_session.execute(
                 text(
                     "INSERT INTO document_by_connector_credential_pair "

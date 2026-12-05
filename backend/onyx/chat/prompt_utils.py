@@ -201,11 +201,13 @@ def build_chat_prompt(
     preferred_tool: ToolPreference | None = None,
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
+    timezone: str = "UTC",
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
-    mode run tool when code mode applies."""
+    mode run tool when code mode applies. The date is on the clock of
+    `timezone`, the user's."""
     values = memory.user_info.placeholder_values if memory else {}
 
     def substitute(text: str | None) -> str | None:
@@ -235,6 +237,7 @@ def build_chat_prompt(
             append_datetime_if_aware=append_datetime,
             should_cite_documents=citations,
             append_citation_if_missing=False,
+            timezone=timezone,
         )
         return rendered
 
@@ -253,6 +256,7 @@ def build_chat_prompt(
             include_user_info=False,
             called_name=called_name,
             code_mode_run_name=code_mode_run_name,
+            timezone=timezone,
         )
         user_info = build_user_information_prompt(memory).strip()
     else:
@@ -537,6 +541,7 @@ def build_system_prompt(
     all_guidance_sandbox: bool = False,
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
+    timezone: str = "UTC",
 ) -> str:
     """Should only be called with the default behavior system prompt.
     If the user has replaced the default behavior prompt with their custom agent prompt, do not call this function.
@@ -552,7 +557,8 @@ def build_system_prompt(
     environment section and sandbox tools' lines.
 
     With include_user_info=False the per-user block is left out so the result is
-    byte-identical across users; emit it separately via build_user_information_prompt.
+    byte-identical across users of one time zone (the date is on the clock of
+    `timezone`); emit it separately via build_user_information_prompt.
     The org-wide framing (and company context) for that block stays here.
     """
     system_prompt, should_append_citation_guidance = apply_prompt_placeholders(
@@ -562,6 +568,7 @@ def build_system_prompt(
         should_cite_documents=should_cite_documents,
         include_all_guidance=all_guidance_family is not None,
         append_citation_if_missing=True,
+        timezone=timezone,
     )
 
     system_prompt += _build_shared_user_information_section(get_company_context())

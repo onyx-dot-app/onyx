@@ -20,13 +20,13 @@ from jwt.algorithms import RSAAlgorithm  # ty: ignore[possibly-missing-import]
 from pydantic import BaseModel, ConfigDict, Field
 
 from onyx.auth.sso_url_guard import UnsafeSSOUrl, validate_idp_url
-from onyx.server.security.models import OutboundSSRFParams, outbound_ssrf_params
+from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import (
     env_pinned_active_fields,
     get_security_settings,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, ssrf_safe_get
+from onyx.utils.url import OutboundSSRFParams, SSRFException, ssrf_safe_get
 
 logger = setup_logger()
 

@@ -15,10 +15,10 @@ interface CodeFilePreviewProps {
 }
 
 /**
- * Code, data and plain text on a code background. Grammars load on demand
- * and highlight after paint; until then, and for unknown languages, the text
- * shows plain. Single-line
- * JSON shows indented. Code shows line numbers; plain text wraps instead.
+ * Code and data on a code background, plain text on the page background.
+ * Grammars load on demand and highlight after paint; until then, and for
+ * unknown languages, the text shows plain. Single-line JSON shows indented.
+ * Code shows line numbers; plain text wraps instead.
  */
 export function CodeFilePreview({ text, language }: CodeFilePreviewProps) {
   const plaintext = language === "plaintext";
@@ -45,7 +45,10 @@ export function CodeFilePreview({ text, language }: CodeFilePreviewProps) {
   return (
     <div
       dir="ltr"
-      className="h-full overflow-auto bg-background-code-01 p-4 pb-16"
+      className={cn(
+        "h-full overflow-auto p-4 pb-16",
+        plaintext ? "bg-background-neutral-00" : "bg-background-code-01"
+      )}
     >
       {lineNumbers !== null && (
         <pre

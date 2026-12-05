@@ -754,6 +754,7 @@ def convert_drive_item_to_document(
     first_error = None
     doc_or_failure = None
     retriever_emails = retriever_emails[:MAX_RETRIEVER_EMAILS]
+    reader_hints = list(dict.fromkeys(retriever_emails))
     # use seen instead of list(set()) to avoid re-ordering the retriever emails
     seen = set()
     for retriever_email in retriever_emails:
@@ -789,7 +790,7 @@ def convert_drive_item_to_document(
                 )
             )
         ):
-            return doc_or_failure
+            return _with_reader_hints(doc_or_failure, reader_hints)
 
         if first_error is None:
             first_error = doc_or_failure
@@ -811,7 +812,21 @@ def convert_drive_item_to_document(
             first_error.failure_message,
         )
         return None
-    return first_error
+    return _with_reader_hints(first_error, reader_hints)
+
+
+def _with_reader_hints(
+    result: Document | ConnectorFailure | None, reader_hints: list[str]
+) -> Document | ConnectorFailure | None:
+    """A document failure that names no readers gets ``reader_hints``: the
+    users that could list the file, which a later re-index tries."""
+    if (
+        isinstance(result, ConnectorFailure)
+        and result.failed_document is not None
+        and result.failed_document.reader_hints is None
+    ):
+        result.failed_document.reader_hints = reader_hints
+    return result
 
 
 def drive_file_size(file: GoogleDriveFileType) -> int | None:

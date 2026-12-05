@@ -245,6 +245,8 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
     lock = threading.Lock()
     active = 0
     started = 0
+    # No task ends before the drain, so no fourth task can start first
+    drained = threading.Event()
 
     def page() -> list[AdaptiveTask]:
         nonlocal active, started
@@ -253,7 +255,8 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
             started += 1
             if started == 3:
                 pool.drain()
-        time.sleep(0.02)
+                drained.set()
+        assert drained.wait(timeout=5)
         with lock:
             active -= 1
         return [page]
@@ -266,6 +269,27 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
     # The first three tasks ran. Their follow-ups and the other three wait.
     assert started == 3
     assert pool.pending_count == 6
+
+
+def test_a_drain_after_the_start_check_stops_that_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    concurrency = AdaptiveConcurrency(PushbackObserver(), initial=1, maximum=1)
+    pool = AdaptiveTaskPool(concurrency)
+    started: list[int] = []
+    observe = concurrency.observe
+
+    def observe_then_drain(in_flight: int) -> None:
+        # The pool observes after its drain check and before it starts a task.
+        observe(in_flight=in_flight)
+        pool.drain()
+
+    monkeypatch.setattr(concurrency, "observe", observe_then_drain)
+    pool.add(lambda: started.append(1))
+    pool.run()
+
+    assert started == []
+    assert pool.pending_count == 1
 
 
 def test_the_limit_is_readable_and_starts_the_next_pool() -> None:

@@ -1121,7 +1121,8 @@ def fail_response_start__no_commit(
     response_id: int,
     failure_message: str = START_FAILED_MESSAGE,
 ) -> None:
-    """Record that reserved work could not start, so it does not retry forever."""
+    """Record that reserved work could not start, so it does not retry forever.
+    An answer that never started is no deep research run, so its mark goes."""
     response = session.get(ChatMessage, response_id)
     if (
         response is None
@@ -1133,6 +1134,7 @@ def fail_response_start__no_commit(
     response.response_failure = RunFailure(
         kind=RunFailureKind.EXECUTION, message=failure_message
     )
+    response.is_deep_research = False
 
 
 def fail_inbox_start__no_commit(

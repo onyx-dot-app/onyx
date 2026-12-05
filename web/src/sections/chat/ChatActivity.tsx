@@ -15,7 +15,6 @@ import {
   SvgCheckCircle,
   SvgChevronDown,
   SvgChevronRight,
-  SvgFiles,
   SvgHelpCircle,
   SvgSquare,
   SvgStopCircle,
@@ -28,7 +27,7 @@ import {
   useRightPanelShown,
 } from "@/app/app/stores/useChatSessionStore";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
-import { CHAT_FILES_PANEL } from "@/sections/chat/ChatRightPanel";
+import { openPublishedFileInChat } from "@/sections/chat/ChatRightPanel";
 import { useChatSubagents, usePublishedFiles } from "@/lib/chat/hooks";
 import {
   SubagentLinksContext,
@@ -40,6 +39,13 @@ import {
 } from "@/lib/chat/toolApprovals";
 import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
+import {
+  artifactKey,
+  filesSharingALabel,
+  publishedFileLabel,
+  publishedFilePath,
+} from "@/lib/chat/publishedFiles";
+import { getFileIcon } from "@/lib/utils";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 
 /** A live agent: the agent glyph with a small blue dot, as T3 Code's. */
@@ -181,8 +187,8 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
 
 interface ChatActivityProps {
   sessionId: string;
-  // Lists the published files, whose row opens the chat's Files panel; a
-  // page without that panel, such as the extension's, leaves them out
+  // Lists the published files, each of which opens in the chat's output
+  // panel; a page without that panel, such as the extension's, leaves them out
   showFiles?: boolean;
 }
 
@@ -225,6 +231,7 @@ export default function ChatActivity({
   const { agents, loaded, stopAgent } = useChatSubagents(sessionId);
   const publishedFiles = usePublishedFiles("current");
   const files = showFiles ? publishedFiles : NO_FILES;
+  const sharingALabel = useMemo(() => filesSharingALabel(files), [files]);
   // Finished agents fold under one row, as their own list
   const [showFinished, setShowFinished] = useState(false);
   const finishedAgents = agents.filter(isFinished);
@@ -343,11 +350,19 @@ export default function ChatActivity({
                   <Text as="p" font="secondary-action" color="text-03">
                     {t("files.title")}
                   </Text>
-                  <LineItemButton
-                    icon={SvgFiles}
-                    title={t("files.viewAll", { count: files.length })}
-                    onClick={CHAT_FILES_PANEL.showFiles}
-                  />
+                  {files.map((file) => (
+                    <LineItemButton
+                      key={artifactKey(file)}
+                      icon={getFileIcon(file.name)}
+                      title={
+                        sharingALabel.has(file.file_id)
+                          ? publishedFilePath(file)
+                          : publishedFileLabel(file)
+                      }
+                      titleMaxLines={1}
+                      onClick={() => openPublishedFileInChat(file)}
+                    />
+                  ))}
                 </Section>
               )}
             </Section>

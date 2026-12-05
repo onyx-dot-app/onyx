@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { Line, Presence, Text } from "@opal/components";
 import { SvgSparkle } from "@opal/icons";
 import { formatDurationSeconds } from "@opal/time";
@@ -48,6 +48,8 @@ export interface RunCardProps<S extends RunCardStep> {
   renderStep: (step: S, position: TimelineStepPosition) => React.ReactNode;
   /** Header text while the run works. */
   workingText: string;
+  /** Header text once the run is done. Defaults to how long it worked. */
+  doneText?: string | RichStr;
   /**
    * Whether the run still works. Defaults to a step that streams; a run can
    * also work between steps, such as while it waits for an approval.
@@ -173,6 +175,7 @@ export function RunCard<S extends RunCardStep>({
   steps,
   renderStep,
   workingText,
+  doneText,
   isActive,
   autoCollapse = false,
   streamingStartTime,
@@ -276,9 +279,10 @@ export function RunCard<S extends RunCardStep>({
     : null;
   const headerTitle = isRunning
     ? workingText
-    : duration
-      ? t("thoughtDuration.label", { duration })
-      : t("thoughtUnknownDuration.label");
+    : (doneText ??
+      (duration
+        ? t("thoughtDuration.label", { duration })
+        : t("thoughtUnknownDuration.label")));
 
   return (
     <Presence show={visible} appear={arrivedLive} grow>
@@ -305,9 +309,14 @@ export function RunCard<S extends RunCardStep>({
                   </Presence>
                 )}
                 {/* The timer is plain text beside the button: a button label
-                    animates its changes, so each tick would flash. */}
+                    animates its changes, so each tick would flash. A finished
+                    run whose title says what it did keeps its time here. */}
                 <Presence
-                  show={isRunning && isOpen && elapsedSeconds > 0}
+                  show={
+                    isRunning
+                      ? isOpen && elapsedSeconds > 0
+                      : doneText !== undefined && duration !== null
+                  }
                   from="end"
                   width="fit"
                 >
@@ -318,7 +327,9 @@ export function RunCard<S extends RunCardStep>({
                       color="text-03"
                       wordWrap="whitespace-nowrap"
                     >
-                      {formatDurationSeconds(elapsedSeconds)}
+                      {isRunning
+                        ? formatDurationSeconds(elapsedSeconds)
+                        : (duration ?? "")}
                     </Text>
                   </div>
                 </Presence>

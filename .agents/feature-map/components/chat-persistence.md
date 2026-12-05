@@ -86,7 +86,8 @@ prepare_chat_turn                          chat/process_message.py
   create_new_chat_message (user row)       commits in one transaction with
   reserve_chat_response_ids                db/chat.py: assistant row(s), placeholder
                                            text, response_status NULL; moves the
-                                           parent's active pointer to it
+                                           parent's active pointer to it;
+                                           is_deep_research set for a deep research turn
   RedisChatHistoryStore.save_user_messages      USAGE_ONLY: Redis, after reservation
 ChatRunStore (content-persisting only)     chat/run_store.py; each save commits alone
   register (run start)                     save_response_record__no_commit: RUNNING,
@@ -425,7 +426,9 @@ background thread. The purge is best effort: a failure is logged and the
 delete stands. A chat deleted during its first sandbox call can leave its
 directory until the VM stops.
 Hard delete
-(`HARD_DELETE_CHATS` or the `hard_delete` parameter) runs
+(`HARD_DELETE_CHATS` or the `hard_delete` parameter; the playground ignores the
+parameter, since its per-user image limit counts the images of the user's chats,
+see [[rate-and-usage-limits]]) runs
 `db/chat.py:delete_messages_and_files_from_chat_session` over the session and
 its child sessions: first the files, thumbnails and preview PDFs of the root
 session's `chat_artifact` versions, through `delete_chat_artifact_files` (this covers a

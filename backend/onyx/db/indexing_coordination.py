@@ -65,9 +65,9 @@ class IndexingCoordination:
         try:
             # Check for existing active full-run attempts (the "fence" check).
             # Targeted reindex attempts are allowed to overlap with a full crawl
-            # by design (per-doc row-locks handle write conflicts), so they're
-            # excluded here. A backfill runs the connector like a full run, so
-            # it fences and is fenced.
+            # by design (per-document write locks keep their writes apart while
+            # the locks are held), so they're excluded here. A backfill runs
+            # the connector like a full run, so it fences and is fenced.
             existing_attempt = db_session.execute(
                 select(IndexAttempt)
                 .where(

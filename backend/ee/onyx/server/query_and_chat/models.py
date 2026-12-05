@@ -82,6 +82,7 @@ class SearchDocWithContent(SearchDoc):
                 primary_owners=chunk.primary_owners,
                 secondary_owners=chunk.secondary_owners,
                 is_internet=is_internet,
+                file_id=chunk.file_id,
                 content=section.combined_content if include_content else None,
             )
             for section in sections

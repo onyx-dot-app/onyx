@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel
 
+from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.airtable.config import AirtableConnectorConfig
 from onyx.connectors.asana.config import AsanaConnectorConfig
@@ -70,7 +71,7 @@ class ConnectorMapping(BaseModel):
 
 
 # Mapping of DocumentSource to connector details for lazy loading
-CONNECTOR_CLASS_MAP = {
+CONNECTOR_CLASS_MAP: dict[DocumentSource, ConnectorMapping] = {
     DocumentSource.WEB: ConnectorMapping(
         module_path="onyx.connectors.web.connector",
         class_name="WebConnector",
@@ -366,10 +367,12 @@ CONNECTOR_CLASS_MAP = {
         class_name="AzureDataLakeConnector",
         config_class=AzureDataLakeConnectorConfig,
     ),
-    # just for integration tests
-    DocumentSource.MOCK_CONNECTOR: ConnectorMapping(
+}
+
+# A test fixture, registered only in test mode.
+if INTEGRATION_TESTS_MODE:
+    CONNECTOR_CLASS_MAP[DocumentSource.MOCK_CONNECTOR] = ConnectorMapping(
         module_path="onyx.connectors.mock_connector.connector",
         class_name="MockConnector",
         config_class=MockConnectorConfig,
-    ),
-}
+    )

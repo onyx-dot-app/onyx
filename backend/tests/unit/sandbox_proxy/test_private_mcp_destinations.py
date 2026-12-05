@@ -370,7 +370,7 @@ def test_private_mcp_denies_real_settings_read_failure(
 @pytest.mark.parametrize(
     "host,allowed",
     [
-        ("localhost", False),
+        ("localhost", True),
         ("127.0.0.1", True),
         ("::1", True),
         ("metadata.google.internal", False),

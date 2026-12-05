@@ -392,11 +392,19 @@ def test_explicit_drive_image_needs_its_template_in_auto() -> None:
 
 
 @pytest.mark.parametrize(
-    "version", ["dev-build-craft-fc-56750c9", "edge", "v6.0.0-cloud.3"]
+    "version",
+    [
+        "dev-build-craft-fc-56750c9",
+        "edge",
+        # Cloud tags the release flow does not publish (cloudTagRe in
+        # tools/ods/internal/release/cloud.go): no counter, a leading zero.
+        "v6.0.0-cloud",
+        "v06.0.0-cloud.1",
+    ],
 )
 def test_tags_without_firecracker_images_render_no_agent_in_auto(version: str) -> None:
-    """Releases publish the Firecracker images only for stable, beta and
-    nightly-latest tags."""
+    """Releases publish the Firecracker images only for stable, beta, cloud
+    and nightly-latest tags."""
     docs = _render(["--set-string", f"global.version={version}", *_REGISTRATION])
     assert _agent(docs) is None
     assert _configmap(docs)["SANDBOX_RUNTIME"] == "auto"
@@ -421,12 +429,27 @@ def test_a_dev_build_renders_the_agent_with_explicit_image_tags() -> None:
     )
 
 
-@pytest.mark.parametrize("version", ["v6.0.0-beta.2", "nightly-latest-20261125"])
-def test_beta_and_nightly_tags_render_the_agent_in_auto(version: str) -> None:
+def test_a_cloud_counter_with_a_leading_zero_fails_the_render() -> None:
+    """The release flow publishes no images for v6.0.0-cloud.01, and the
+    pre-v6 check cannot parse it, so the chart renders nothing."""
+    result = render_chart(
+        ["--set-string", "global.version=v6.0.0-cloud.01", *_REGISTRATION]
+    )
+    assert result.returncode != 0
+    assert "craft-fc-host-agent:v6.0.0-cloud.01" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "version", ["v6.0.0-beta.2", "v6.0.0-cloud.3", "nightly-latest-20261125"]
+)
+def test_beta_cloud_and_nightly_tags_render_the_agent_in_auto(version: str) -> None:
     docs = _render(["--set-string", f"global.version={version}", *_REGISTRATION])
     agent = _agent(docs)
     assert agent is not None
-    assert _pod_spec(agent)["containers"][0]["image"].endswith(f":{version}")
+    spec = _pod_spec(agent)
+    assert spec["containers"][0]["image"].endswith(f":{version}")
+    assert spec["initContainers"][0]["image"].endswith(f":rootfs-{version}")
+    assert _configmap(docs)["SANDBOX_FC_TEMPLATE"] == version
 
 
 @pytest.mark.parametrize("component", ["api", "celery_shared"])

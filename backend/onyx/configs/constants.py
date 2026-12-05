@@ -110,6 +110,7 @@ SLACK_SERVICE_ACCOUNT_EMAIL = (
 
 # Key-Value store keys
 KV_PASSWORD_AUTH_ENABLED_KEY = "password_auth_enabled_override"
+KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY = "default_password_lockdown_pending"
 KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY = (
     "allow_same_provider_subject_relink_override"
 )
@@ -498,6 +499,10 @@ class FileStoreType(str, Enum):
 # artifact's (ChatArtifact).
 CHAT_SESSION_ID_FILE_METADATA_KEY = "chat_session_id"
 
+# Display name of each image the chat image tool saves. Code interpreter
+# outputs share FileOrigin.CHAT_IMAGE_GEN but keep their own file names.
+GENERATED_IMAGE_DISPLAY_NAME = "GeneratedImage"
+
 
 class FileOrigin(str, Enum):
     CHAT_UPLOAD = "chat_upload"
@@ -558,6 +563,10 @@ class MilestoneRecordType(str, Enum):
     CREATED_ASSISTANT = "created_assistant"
     CREATED_ONYX_BOT = "created_onyx_bot"
     REQUESTED_CONNECTOR = "requested_connector"
+    # Playground usage limits (onyx/server/usage_limits.py): one event per
+    # refusal, and one the first time a tenant or user is refused in a period.
+    USAGE_LIMIT_REFUSED = "usage_limit_refused"
+    USAGE_LIMIT_ENTERED = "usage_limit_entered"
 
 
 class OnyxCeleryQueues:
@@ -934,6 +943,7 @@ class OnyxCeleryTask:
     PURGE_EXPIRED_HARNESS_SESSIONS = "purge_expired_harness_sessions"
     SWEEP_HARNESS_CONTAINERS = "sweep_harness_containers"
     STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
+    SCALE_SANDBOX_FC_NODE_DEMAND = "scale_sandbox_fc_node_demand"
     SYNC_MARKETPLACE = "sync_marketplace"
 
     # Scheduled tasks (Craft)

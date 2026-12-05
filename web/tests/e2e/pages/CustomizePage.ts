@@ -28,21 +28,7 @@ export class CustomizePage {
     );
     // The URL changes before the page renders; the title shows the new tab.
     await expect(this.page.getByLabel("admin-page-title")).toHaveText(tab);
-    await expect(
-      tab === "Integrations"
-        ? this.page
-            .getByRole("table")
-            .or(this.page.getByText("No integrations yet", { exact: true }))
-        : this.page
-            .getByRole("region")
-            .first()
-            .or(
-              this.page.getByText(
-                tab === "Skills" ? "No skills yet" : "No plugins yet",
-                { exact: true }
-              )
-            )
-    ).toBeVisible();
+    await expect(this.searchInput).toBeVisible();
   }
 
   /** Opens Customize from the app sidebar; it lands on the Skills tab. */
@@ -54,6 +40,12 @@ export class CustomizePage {
     await expect(this.page).toHaveURL(/\/app\/customize\/skills$/);
   }
 
+  /** The installed items of a tab, by group; the sidebar's View all. */
+  async openInstalled(tab: CustomizeTab): Promise<void> {
+    await this.page.goto(`/app/customize/${tab.toLowerCase()}/installed`);
+    await expect(this.page.getByLabel("admin-page-title")).toHaveText(tab);
+  }
+
   async expectSkillInGroup(name: string, group: string): Promise<void> {
     await expect(
       this.page
@@ -62,78 +54,91 @@ export class CustomizePage {
     ).toBeVisible();
   }
 
-  async turnOffSkill(name: string): Promise<void> {
+  /** Uninstall on the page of the user's own skill deletes it, after a
+   * confirmation, and returns to the skills. */
+  async deleteOwnSkillWithUninstall(name: string): Promise<void> {
+    await this.skillRow(name).click();
+    await expect(this.page).toHaveURL(
+      /\/app\/customize\/skills\/[0-9a-f-]{36}/
+    );
     await this.page
-      .getByRole("button", { name: `More for ${name}`, exact: true })
+      .getByRole("button", { name: "Uninstall", exact: true })
       .click();
-    await this.page
-      .getByRole("menuitem", { name: "Turn off", exact: true })
-      .click();
-  }
-
-  /** An off skill shows Off and a Turn on button in its row. */
-  async expectSkillOff(name: string): Promise<void> {
-    const row = this.skillRow(name);
-    await expect(row.getByText("Off", { exact: true })).toBeVisible();
-    await expect(
-      row.getByRole("button", { name: "Turn on", exact: true })
-    ).toBeVisible();
+    const dialog = this.page.getByRole("dialog", { name: "Delete skill" });
+    const response = this.page.waitForResponse(
+      (candidate) =>
+        /\/api\/plugins\/[0-9a-f-]{36}$/.test(
+          new URL(candidate.url()).pathname
+        ) && candidate.request().method() === "DELETE"
+    );
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    expect((await response).ok()).toBeTruthy();
+    await expect(this.page).not.toHaveURL(/[0-9a-f-]{36}/);
   }
 
   skillRow(name: string): Locator {
     return this.page.getByRole("button", { name: `Open ${name}`, exact: true });
   }
 
+  /** An integration's card in the catalog or the Installed view. */
   integrationRow(name: string): Locator {
-    return this.page.getByRole("row", { name: `Open ${name}`, exact: true });
+    return this.page.getByRole("button", { name: `Open ${name}`, exact: true });
   }
 
-  /** The on/off switch of an integration row (states On and Turn on). */
-  integrationSwitch(name: string): Locator {
-    return this.integrationRow(name).getByRole("switch", {
-      name: `Use ${name}`,
+  /** The + of a catalog card: it installs, or opens the page to sign in. */
+  integrationAddButton(name: string): Locator {
+    return this.integrationRow(name).getByRole("button", {
+      name: `Add ${name}`,
       exact: true,
     });
   }
 
-  /** Waits for the state of a member row: a switch for On and Turn on,
-   * Connect for Sign in, and the reason text for No access. */
+  /** Waits for a member's state of an integration: installed ones are in
+   * the Installed view; ones to install or sign in to are catalog cards with
+   * a +; ones the user cannot use are not shown. Ends on the catalog with
+   * the same search. */
   async expectIntegrationState(
     name: string,
     state: "on" | "turn_on" | "sign_in" | "no_access"
   ): Promise<void> {
-    const row = this.integrationRow(name);
-    if (state === "on" || state === "turn_on") {
-      await expect(this.integrationSwitch(name)).toHaveAttribute(
-        "aria-checked",
-        String(state === "on")
-      );
+    if (state === "on") {
+      const query = await this.searchInput.inputValue();
+      await this.openInstalled("Integrations");
+      await this.search(query);
+      await expect(this.integrationRow(name)).toBeVisible();
+      await this.goto("Integrations");
+      await this.search(query);
+      await expect(this.integrationRow(name)).toHaveCount(0);
       return;
     }
-    if (state === "sign_in") {
+    if (state === "no_access") {
+      // The catalog loads after the search field shows; a failed load shows
+      // no cards either, so it must not count as absent.
       await expect(
-        row.getByRole("button", { name: `Connect ${name}`, exact: true })
-      ).toBeVisible();
+        this.page.getByText("Loading …", { exact: true })
+      ).toHaveCount(0);
+      await expect(
+        this.page.getByText("Could not load your integrations.", {
+          exact: true,
+        })
+      ).toHaveCount(0);
+      await expect(this.integrationRow(name)).toHaveCount(0);
       return;
     }
-    await expect(row.getByText(/^No access:/)).toBeVisible();
-    await expect(this.integrationSwitch(name)).toHaveCount(0);
+    await expect(this.integrationAddButton(name)).toBeVisible();
   }
 
-  /** Turns an integration on or off from its row. */
-  async setIntegrationEnabled(name: string, enabled: boolean): Promise<void> {
-    const toggle = this.integrationSwitch(name);
-    await expect(toggle).toBeEnabled();
-    if ((await toggle.getAttribute("aria-checked")) === String(enabled)) return;
+  /** Installs an integration that needs no sign-in from its catalog card. */
+  async installIntegration(name: string): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
         /\/api\/integrations\/\d+\/enabled$/.test(
           new URL(candidate.url()).pathname
         ) && candidate.request().method() === "PUT"
     );
-    await toggle.click();
+    await this.integrationAddButton(name).click();
     expect((await response).ok()).toBeTruthy();
-    await expect(toggle).toHaveAttribute("aria-checked", String(enabled));
+    await expect(this.integrationRow(name)).toHaveCount(0);
   }
 
   async search(query: string): Promise<void> {

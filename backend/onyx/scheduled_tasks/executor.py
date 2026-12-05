@@ -96,7 +96,7 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
                 run_id=run_id,
                 status=ScheduledTaskRunStatus.FAILED,
                 error_class=ScheduledTaskErrorClass.OWNER_CANNOT_CHAT,
-                error_detail="The task owner can no longer chat. The task is paused.",
+                error_detail="The task owner can no longer chat.",
             )
             pause_scheduled_task__no_commit(db_session, task.id)
             notify_run_owner__no_commit(

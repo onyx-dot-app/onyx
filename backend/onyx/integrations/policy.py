@@ -10,12 +10,14 @@ The order, for each action:
    Always allow on the integration.
 3. The setting of the agent or the task: Blocked blocks; Ask asks unless the
    admin blocks; Allow allows unless locked; Inherit keeps the admin value.
-4. The user's saved Always allow turns Ask into Allow, unless locked.
+4. The user's own setting: Blocked blocks, and Ask turns Allow into Ask.
+   Allow turns Ask into Allow, unless locked.
 5. "Approve for this chat" turns Ask into Allow. It never changes Blocked.
 6. With no approver, Ask is Blocked. In a run without questions, Ask runs.
 
-An action that always asks (``always_asks``) skips steps 4 to 6: it asks
-when a person can answer, and it is Blocked in each other run.
+An action that always asks (``always_asks``) skips the user's Allow and steps
+5 and 6: it asks when a person can answer, and it is Blocked in each other
+run. The user's Blocked still blocks it.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -45,6 +47,7 @@ from onyx.db.persona import user_can_access_persona
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.actions import integration_actions
 from onyx.integrations.models import (
+    ALWAYS_ASK_BUILTIN_ACTIONS,
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,
@@ -94,21 +97,25 @@ def parse_action_settings(raw: Mapping[str, object] | None) -> ActionSettings:
         return ActionSettings(default=LinkValue.BLOCKED)
 
 
-def always_asks(kind: IntegrationKind, action_key: str) -> bool:
-    """A request to an API app that matches no action (the request tool)
-    asks each time, unless the policy is Blocked. No setting, chat grant or
-    run mode makes it Allow. An MCP tool with the same name is a usual
-    action."""
+def always_asks(kind: IntegrationKind | None, action_key: str) -> bool:
+    """The action asks each time: no setting, chat grant or run mode makes it
+    Allow. It asks in an interactive run and is Blocked in a run with nobody
+    to ask. A request to an API app that matches no action (the request tool)
+    is one of these actions, unless its policy is Blocked; an MCP tool with
+    the same name is a usual action. `kind` None is a built-in action (no
+    integration): one of ALWAYS_ASK_BUILTIN_ACTIONS."""
+    if kind is None:
+        return action_key in ALWAYS_ASK_BUILTIN_ACTIONS
     return kind is IntegrationKind.API and action_key == OTHER_REQUEST_ACTION_KEY
 
 
 def integration_action_always_asks(
     db_session: Session, integration_id: int | None, action_key: str
 ) -> bool:
-    """``always_asks`` for the integration with the ID. False for a built-in
-    action (no integration) and for a deleted integration."""
+    """``always_asks`` for the integration with the ID, or for the built-in
+    action when the ID is None. False for a deleted integration."""
     if integration_id is None:
-        return False
+        return always_asks(None, action_key)
     integration = get_integration_by_id(integration_id, db_session)
     return integration is not None and always_asks(integration.kind, action_key)
 
@@ -181,6 +188,14 @@ def decide_action_policy(
     admin = admin_policy(rows.admin, key, action)
     locked = admin is EffectivePolicy.BLOCKED or not users_can_save_always_allow
     policy = _with_link(admin, locked, link.value_for(key))
+    user_value = rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
+    if user_value is IntegrationActionPolicyValue.BLOCKED:
+        return EffectivePolicy.BLOCKED
+    if (
+        user_value is IntegrationActionPolicyValue.ASK
+        and policy is EffectivePolicy.ALLOW
+    ):
+        policy = EffectivePolicy.ASK
     if always_asks(kind, key) and policy is not EffectivePolicy.BLOCKED:
         return (
             EffectivePolicy.ASK
@@ -188,10 +203,12 @@ def decide_action_policy(
             else EffectivePolicy.BLOCKED
         )
 
-    if policy is EffectivePolicy.ASK and not locked:
-        user_value = rows.user.get(key, rows.user.get(DEFAULT_ACTION_KEY))
-        if user_value is IntegrationActionPolicyValue.ALLOW:
-            policy = EffectivePolicy.ALLOW
+    if (
+        policy is EffectivePolicy.ASK
+        and not locked
+        and user_value is IntegrationActionPolicyValue.ALLOW
+    ):
+        policy = EffectivePolicy.ALLOW
     if policy is EffectivePolicy.ASK and granted:
         policy = EffectivePolicy.ALLOW
 

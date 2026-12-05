@@ -107,6 +107,7 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not on
     enabled: false,
     kind: "plugin",
     needed_count: 1,
+    integration_ids: [],
     plugin: {
       manifest: null,
       skills: [
@@ -130,7 +131,7 @@ test("an uploaded plugin lists its needs and turning it on shows the ones not on
   ).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Skills · 2" })).toBeInTheDocument();
 
-  await user.click(screen.getByRole("switch", { name: "Use review-kit" }));
+  await user.click(screen.getByRole("button", { name: "Install" }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("review-kit is on")).toBeInTheDocument();
   expect(within(dialog).getByText("Not added")).toBeInTheDocument();
@@ -211,9 +212,9 @@ test("turning on a plugin refreshes the integration rows it turned on", async ()
   const user = setupUser();
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  const row = await screen.findByLabelText("search");
+  const row = await screen.findByRole("row", { name: /^search / });
   expect(await within(row).findByText("Turn on")).toBeInTheDocument();
-  await user.click(screen.getByRole("switch", { name: "Use review-kit" }));
+  await user.click(screen.getByRole("button", { name: "Install" }));
 
   await waitFor(() => expect(within(row).getByText("On")).toBeInTheDocument());
 });
@@ -252,13 +253,15 @@ test("the turn-on dialog lists only the integrations that are not on", async () 
   const user = setupUser();
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  await user.click(
-    await screen.findByRole("switch", { name: "Use review-kit" })
-  );
+  await user.click(await screen.findByRole("button", { name: "Install" }));
 
   const dialog = await screen.findByRole("dialog");
-  expect(await within(dialog).findByLabelText("docs")).toBeInTheDocument();
-  expect(within(dialog).queryByLabelText("search")).not.toBeInTheDocument();
+  expect(
+    await within(dialog).findByRole("row", { name: /^docs / })
+  ).toBeInTheDocument();
+  expect(
+    within(dialog).queryByRole("row", { name: /^search / })
+  ).not.toBeInTheDocument();
 });
 
 test("the owner shares, uploads a new version and deletes the plugin from its page", async () => {
@@ -409,7 +412,7 @@ test("a synced plugin says it changes in GitHub and hides restore and publish", 
   ).not.toBeInTheDocument();
 });
 
-test("a synced plugin names its marketplace and says that GitHub holds it", async () => {
+test("a synced plugin names its marketplace, which opens in the drawer", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -433,15 +436,16 @@ test("a synced plugin names its marketplace and says that GitHub holds it", asyn
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  expect(
-    await screen.findByText("Managed by the acme-tools marketplace")
-  ).toBeInTheDocument();
-  // The managed card names the marketplace, so no Location fact repeats it.
+  // The breadcrumb names the marketplace, so no Location fact repeats it.
+  const back = await screen.findByRole("button", {
+    name: "Back to acme-tools",
+  });
   expect(screen.queryByText("Location")).toBeNull();
-  expect(
-    screen.getByRole("link", { name: "Open Marketplaces" })
-  ).toHaveAttribute("href", "/app/customize/plugins#marketplaces");
   expect(screen.queryByText("My uploads")).not.toBeInTheDocument();
+  await setupUser().click(back);
+  expect(window.location.pathname + window.location.search).toBe(
+    "/app/customize/plugins?marketplaces=22222222-2222-4222-8222-222222222222"
+  );
 });
 
 test("a personal synced plugin offers neither Share nor Upload New Version", async () => {
@@ -469,20 +473,28 @@ test("a personal synced plugin offers neither Share nor Upload New Version", asy
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
   expect(
-    await screen.findByText("Managed by the acme-tools marketplace")
+    await screen.findByRole("button", { name: "Back to acme-tools" })
   ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
   expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
 });
 
-test("in the admin panel the back link returns to the admin plugin list", async () => {
-  window.history.replaceState(null, "", `/admin/plugins/${PLUGIN_ID}`);
+test("in the admin panel a skill of the plugin opens in the admin drawer", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/admin/plugins/${PLUGIN_ID}?tab=skills`
+  );
   const plugin = customFixture({
     id: PLUGIN_ID,
     name: "review-kit",
     kind: "plugin",
     user_permission: "OWNER",
-    plugin: { manifest: null, skills: [], needs: [] },
+    plugin: {
+      manifest: null,
+      skills: [{ path: "skills/review", name: "review", description: "" }],
+      needs: [],
+    },
   });
   mockFetch({
     "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
@@ -490,13 +502,15 @@ test("in the admin panel the back link returns to the admin plugin list", async 
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  expect(await screen.findByRole("link", { name: "Plugins" })).toHaveAttribute(
-    "href",
-    "/admin/plugins"
+  await setupUser().click(
+    await screen.findByRole("button", { name: "Read the review skill" })
+  );
+  expect(window.location.pathname + window.location.search).toBe(
+    `/admin/plugins/${PLUGIN_ID}?skill=skills%2Freview`
   );
 });
 
-test("the overview says why the switch of a required plugin is disabled", async () => {
+test("a required plugin shows Required and no Uninstall", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -518,9 +532,10 @@ test("the overview says why the switch of a required plugin is disabled", async 
       "Your admin made this plugin required. You cannot turn it off."
     )
   ).toBeVisible();
+  expect(screen.getByText("Required")).toBeVisible();
   expect(
-    screen.getByRole("switch", { name: "Use review-kit" })
-  ).toHaveAttribute("aria-disabled", "true");
+    screen.queryByRole("button", { name: /^(Install|Uninstall)$/ })
+  ).not.toBeInTheDocument();
 });
 
 test("the overview says which plugin keeps the name of a skill that does not load", async () => {
@@ -581,13 +596,13 @@ describe("a plugin deleted in another tab", () => {
     window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`)
   );
 
-  test("a switch that gets a 404 shows the not-found state", async () => {
+  test("an Uninstall that gets a 404 shows the not-found state", async () => {
     mockDeletedAfterLoad(`PUT /api/plugins/${PLUGIN_ID}/enabled`);
     const user = setupUser();
     render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
     await user.click(
-      await screen.findByRole("switch", { name: "Use review-kit" })
+      await screen.findByRole("button", { name: /^(Install|Uninstall)$/ })
     );
 
     expect(

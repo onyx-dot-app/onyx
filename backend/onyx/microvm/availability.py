@@ -8,6 +8,8 @@ Tools are offered while a harness backend can serve a new sandbox:
   a compatible template for `SANDBOX_FC_TEMPLATE`. The check reads only the
   shared cache (no agent call), and each process reuses its answer for
   `SANDBOX_FC_AVAILABILITY_CACHE_SECONDS`.
+Ops can turn the tools off for one tenant, or limit it to the container
+backend (`server/features/sandbox/tenant_mode.py`).
 The backend of each sandbox is `harness_factory.harness_backend_for`.
 """
 
@@ -41,7 +43,12 @@ from onyx.microvm.registry import (
     list_registered_nodes,
     node_reports_stopped,
 )
+from onyx.server.features.sandbox.tenant_mode import (
+    TenantSandboxMode,
+    tenant_sandbox_mode,
+)
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -72,7 +79,17 @@ def _node_status(
         templates=[] if info is None else [t.version for t in info.templates],
         vm_count=None if info is None else info.vm_count,
         max_vms=None if info is None else info.max_vms,
+        vm_slots_used=None if info is None else info.vm_slots_used,
     )
+
+
+def list_node_statuses(shared_cache: CacheBackend, now: int) -> list[SandboxNodeStatus]:
+    """The status of every registered node, from the shared cache only.
+    Raises on a cache error."""
+    return [
+        _node_status(shared_cache, node.node_id, now)
+        for node in list_registered_nodes(shared_cache)
+    ]
 
 
 def _serving(node: SandboxNodeStatus) -> bool:
@@ -83,6 +100,18 @@ def _serving(node: SandboxNodeStatus) -> bool:
 def _accepts_new(node: SandboxNodeStatus) -> bool:
     # A draining node keeps its VMs but refuses new ones.
     return _serving(node) and not node.draining
+
+
+def nodes_accepting_new_sandboxes(
+    shared_cache: CacheBackend, now: int
+) -> list[SandboxNodeStatus]:
+    """The registered nodes that can take a new sandbox: live, with the
+    template, not draining."""
+    statuses = (
+        _node_status(shared_cache, node.node_id, now)
+        for node in list_registered_nodes(shared_cache)
+    )
+    return [status for status in statuses if _accepts_new(status)]
 
 
 # Why Firecracker serves no sandbox from the configuration alone; None when
@@ -104,10 +133,7 @@ def get_sandbox_status(
     if SANDBOX_FIRECRACKER_ENABLED:
         cache = shared_cache or get_shared_cache_backend()
         try:
-            nodes = [
-                _node_status(cache, node.node_id, now)
-                for node in list_registered_nodes(cache)
-            ]
+            nodes = list_node_statuses(cache, now)
         except Exception:
             logger.exception("sandbox_fc_status_read_failed")
             if reason is None and SANDBOX_RUNTIME is SandboxRuntime.AUTO:
@@ -232,10 +258,22 @@ def browser_tools_available(*, resumed: bool) -> bool:
     """Whether chat sandboxes can have the browser: only Firecracker reaches
     the browser service. A resumed run skips the node check, like
     `sandbox_tools_configured`."""
-    return STATIC_OFF_REASON is None if resumed else firecracker_available()
+    if resumed:
+        return STATIC_OFF_REASON is None
+    return (
+        firecracker_available()
+        and tenant_sandbox_mode(get_current_tenant_id()) is TenantSandboxMode.ON
+    )
 
 
 def sandbox_tools_available() -> bool:
-    """Whether this deployment offers chat sandbox tools now, on either
+    """Whether the current tenant gets chat sandbox tools now, on either
     backend."""
+    if not sandbox_tools_configured():
+        return False
+    mode = tenant_sandbox_mode(get_current_tenant_id())
+    if mode is TenantSandboxMode.OFF:
+        return False
+    if mode is TenantSandboxMode.CONTAINER:
+        return CONTAINER_HARNESS_ENABLED
     return CONTAINER_HARNESS_ENABLED or firecracker_available()

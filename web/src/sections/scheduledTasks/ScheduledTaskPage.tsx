@@ -27,12 +27,15 @@ import {
 } from "@/lib/scheduledTasks/paths";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import CustomizeDetailLayout, {
+import {
   BackLink,
   DetailOverview,
-  type DetailTab,
 } from "@/sections/customize/CustomizeDetailLayout";
+import CustomizePanel, {
+  type DetailTab,
+} from "@/sections/customize/CustomizePanel";
 import ScheduledRunHistory from "@/sections/scheduledTasks/ScheduledRunHistory";
+import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
 import { useScheduledTaskActions } from "@/sections/scheduledTasks/ScheduledTaskMenu";
 
 function parseTab(value: string | null): ScheduledTaskPageTab {
@@ -67,13 +70,7 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
   const actions = useScheduledTaskActions(task, () =>
     navigation.go(SCHEDULED_TASKS_PATH, { replace: true })
   );
-  const schedule = task
-    ? timeFormat.schedule(
-        task.editor_mode,
-        task.cron_expression,
-        task.next_run_at
-      )
-    : undefined;
+  const schedule = task ? timeFormat.schedule(task) : undefined;
 
   const tabs: DetailTab<ScheduledTaskPageTab>[] | null = task
     ? [
@@ -90,11 +87,18 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
               description={{ label: t("overview.prompt"), text: task.prompt }}
               facts={[
                 { label: t("overview.schedule"), value: schedule ?? "" },
+                { label: t("overview.timeZone"), value: task.timezone },
                 {
                   label: t("overview.nextRun"),
                   value:
                     task.next_run_at && task.status === "ACTIVE"
-                      ? timeFormat.absolute(task.next_run_at)
+                      ? t("overview.nextRunTime", {
+                          time: timeFormat.absolute(
+                            task.next_run_at,
+                            task.timezone
+                          ),
+                          timeZone: task.timezone,
+                        })
                       : t("overview.notScheduled"),
                 },
                 {
@@ -116,7 +120,7 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
     : null;
 
   return (
-    <CustomizeDetailLayout
+    <CustomizePanel
       back={<BackLink to={SCHEDULED_TASKS_PATH} label={t("back")} />}
       icon={SvgClock}
       title={task?.name ?? t("title")}
@@ -182,31 +186,36 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
                   ]}
                 />
               </Dropdown>,
-              <Section
-                key="switch"
-                flexDirection="row"
-                width="auto"
-                height="auto"
-                gap={1}
-                padding={1}
-              >
-                {!isMobile && (
-                  <Text font="main-ui-body" color="text-03">
-                    {t("switch.title")}
-                  </Text>
-                )}
-                <InputSwitch
-                  aria-label={t("switch.label", { name: task.name })}
-                  checked={task.status === "ACTIVE"}
-                  disabled={actions.busy}
-                  onCheckedChange={actions.toggleStatus}
-                />
-              </Section>,
+              // A completed task has no more runs to turn on.
+              task.status === "COMPLETED" ? (
+                <TaskStatusBadge key="status" status={task.status} />
+              ) : (
+                <Section
+                  key="switch"
+                  flexDirection="row"
+                  width="auto"
+                  height="auto"
+                  gap={1}
+                  padding={1}
+                >
+                  {!isMobile && (
+                    <Text font="main-ui-body" color="text-03">
+                      {t("switch.title")}
+                    </Text>
+                  )}
+                  <InputSwitch
+                    aria-label={t("switch.label", { name: task.name })}
+                    checked={task.status === "ACTIVE"}
+                    disabled={actions.busy}
+                    onCheckedChange={actions.toggleStatus}
+                  />
+                </Section>
+              ),
             ]
           : undefined
       }
     >
       {actions.modal}
-    </CustomizeDetailLayout>
+    </CustomizePanel>
   );
 }

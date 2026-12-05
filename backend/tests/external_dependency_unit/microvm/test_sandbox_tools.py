@@ -2342,19 +2342,13 @@ def test_a_chat_delete_purges_the_session_directory_hard_or_soft(
     # A session that never used the sandbox costs no archive call; while the
     # VM runs, its tool results directory, which no record shows, goes.
     list_calls = node.agent.list_calls
-    delete_chat_session_by_id(
-        unused.id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(unused.id, hard_delete=True, user=user)
     _wait_for_purges()
     assert node.agent.list_calls == list_calls + 1
 
-    delete_chat_session_by_id(
-        refs["hard"].session_id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(refs["hard"].session_id, hard_delete=True, user=user)
     # No one can restore a soft-deleted chat, so its files go too.
-    delete_chat_session_by_id(
-        refs["soft"].session_id, hard_delete=False, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(refs["soft"].session_id, hard_delete=False, user=user)
     _wait_for_purges()
     assert _files(node, refs["hard"]) == {}
     assert _files(node, refs["soft"]) == {}
@@ -2368,7 +2362,7 @@ def test_a_chat_delete_purges_the_session_directory_hard_or_soft(
         purge_session(session_id=session_id, **kwargs)
 
     monkeypatch.setattr(sandbox, "purge_session", recorded_purge_session)
-    delete_all_chat_sessions(user=user, db_session=db_session)
+    delete_all_chat_sessions(user=user)
     # Teardown deletes the records that the purge thread still writes.
     _wait_for_purges()
     assert _files(node, refs["bulk"]) == {}
@@ -2561,9 +2555,7 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
         file.file_id for file in published
     ]
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
     assert _remaining_file_ids(db_session, [file.file_id for file in published]) == []
 
 
@@ -2591,7 +2583,6 @@ def test_everyone_who_can_read_the_chat_can_download_a_published_file(
             Request({"type": "http", "headers": []}),
             parsed=False,
             user=reader,
-            db_session=db_session,
         ).status_code
 
     try:
@@ -2773,9 +2764,7 @@ def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
     db_session.commit()
     assert user_can_access_chat_file(thumbnail_ids[0], other, db_session)
 
-    delete_chat_session_by_id(
-        chat_session.id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat_session.id, hard_delete=True, user=user)
     assert _remaining_file_ids(db_session, [*thumbnail_ids, *preview_ids]) == []
 
 
@@ -2833,9 +2822,7 @@ def test_a_chat_delete_deletes_the_thumbnail_of_a_file_that_its_message_lists(
     assert _answer_file_ids(db_session, chat.chat_session_id) == [version.file_id]
     file_ids = [version.file_id, version.thumbnail_file_id]
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
     assert _remaining_file_ids(db_session, file_ids) == []
 
@@ -2884,7 +2871,6 @@ def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_chat_delete(
             chat.chat_session_id,
             hard_delete=True,
             user=chat.user,
-            db_session=db_session,
         )
     db_session.rollback()
 
@@ -2901,9 +2887,7 @@ def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_chat_delete(
     )
 
     store_down[0] = False
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
     assert _remaining_file_ids(db_session, [file_id, thumbnail_id]) == []
 
 
@@ -2950,9 +2934,7 @@ def test_a_failed_publish_keeps_a_file_whose_thumbnail_delete_fails(
     )
 
     store_down[0] = False
-    delete_chat_session_by_id(
-        chat_session.id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat_session.id, hard_delete=True, user=user)
     assert _remaining_file_ids(db_session, [version.file_id, thumbnail_id]) == []
 
 
@@ -3233,7 +3215,6 @@ def test_a_paged_chat_load_lists_the_latest_version_of_each_artifact(
             chat.chat_session_id,
             hard_delete=True,
             user=chat.user,
-            db_session=db_session,
         )
 
 
@@ -3261,9 +3242,7 @@ def test_a_program_publishes_files_that_belong_to_the_message(
     assert isinstance(call.details, PublishedFiles)
     [file] = call.details.files
     assert _answer_file_ids(db_session, chat.chat_session_id) == [file.file_id]
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -3314,9 +3293,7 @@ def test_the_non_streaming_response_lists_published_files(
             mime_type="text/markdown",
         )
     ]
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -3375,9 +3352,7 @@ def test_a_publish_in_the_step_of_a_patch_publishes_the_patched_file(
     [file] = ArtifactPublished.model_validate_json(last_tool_text(llm, "publish")).files
     assert file.file_id == record.file_id
     assert get_default_file_store().read_file(record.file_id).read() == b"x\n"
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -3417,9 +3392,7 @@ def test_a_later_turn_reads_no_text_of_published_files(
     assert (
         db_session.get(FileRecord, plaintext_file_name_for_id(record.file_id)) is None
     )
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -3509,7 +3482,6 @@ def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_delet
             chat.chat_session_id,
             hard_delete=True,
             user=chat.user,
-            db_session=db_session,
         )
         assert _remaining_file_ids(db_session, [file_id]) == []
         return
@@ -3531,9 +3503,7 @@ def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_delet
     _wait_until(completed)
     assert chat_turn_work.wait_idle(timeout=30)
     assert _answer_file_ids(db_session, chat.chat_session_id) == [file_id]
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
     assert _remaining_file_ids(db_session, [file_id]) == []
 
 
@@ -4272,9 +4242,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
         return [path for path in _spills(node, ref) if path.startswith(prefix)]
 
     assert len(spilled(chats[0])) == len(spilled(chats[1])) == 1
-    delete_chat_session_by_id(
-        chats[0].chat_session_id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chats[0].chat_session_id, hard_delete=True, user=user)
     _wait_for_purges()
 
     assert spilled(chats[0]) == []

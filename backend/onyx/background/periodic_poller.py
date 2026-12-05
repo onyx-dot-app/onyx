@@ -51,13 +51,11 @@ def _run_auto_llm_update() -> None:
     if not AUTO_LLM_CONFIG_URL:
         return
 
-    from onyx.db.engine.sql_engine import get_session_with_current_tenant
     from onyx.llm.well_known_providers.auto_update_service import (
         sync_auto_update_providers,
     )
 
-    with get_session_with_current_tenant() as db_session:
-        sync_auto_update_providers(db_session)
+    sync_auto_update_providers()
 
 
 def _run_cache_cleanup() -> None:
