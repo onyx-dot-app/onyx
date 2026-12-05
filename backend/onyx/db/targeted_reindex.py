@@ -431,6 +431,11 @@ def resolve_failure_derived_targets(
     return len(error_rows), summary
 
 
+def _merged_reader_hints(*hint_lists: list[str] | None) -> list[str] | None:
+    merged = list(dict.fromkeys(h for hints in hint_lists for h in hints or []))
+    return merged or None
+
+
 def targets_to_connector_failures(
     targets: Sequence[TargetedReindexJobTarget],
     db_session: Session,
@@ -447,13 +452,13 @@ def targets_to_connector_failures(
 
     With `with_reader_hints`, a target the cc-pair already owns (a normal
     indexing run of the cc-pair failed on it, or the cc-pair links the
-    document) is marked
-    `in_connector_scope`, and its `reader_hints` hold the external user
-    emails stored for the document. A connector that impersonates users
-    reads only such a target as users other than its admin: an admin can
-    target any document id, and a file outside the connector's scope must
-    not be read as an arbitrary user. Without it, the failures only record
-    an outcome, and no document row is read.
+    document) is marked `in_connector_scope`, and its `reader_hints` hold
+    the readers the original error recorded, then the external user emails
+    stored for the document. A connector that impersonates users reads only
+    such a target as users other than its admin: an admin can target any
+    document id, and a file outside the connector's scope must not be read
+    as an arbitrary user. Without it, no document row is read: the failures
+    only record an outcome, and keep the readers their errors saved.
     """
     owned: set[tuple[int, str]] = set()
     readers_by_doc_id: dict[str, list[str]] = {}
@@ -493,8 +498,12 @@ def targets_to_connector_failures(
                 failed_document=DocumentFailure(
                     document_id=t.document_id,
                     document_link=err.document_link if err else None,
-                    reader_hints=(
-                        readers_by_doc_id.get(t.document_id) if in_scope else None
+                    # The readers the error saved are always kept, so a
+                    # failure filed from this one keeps them too. The
+                    # connector reads as them only for an in-scope target.
+                    reader_hints=_merged_reader_hints(
+                        err.reader_hints if err else None,
+                        readers_by_doc_id.get(t.document_id) if in_scope else None,
                     ),
                     in_connector_scope=in_scope,
                 ),

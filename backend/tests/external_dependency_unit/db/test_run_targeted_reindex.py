@@ -31,6 +31,7 @@ from onyx.connectors.models import (
     TextSection,
 )
 from onyx.db.enums import IndexingStatus
+from onyx.db.index_attempt import create_index_attempt_error
 from onyx.db.models import (
     ConnectorCredentialPair,
     DocumentByConnectorCredentialPair,
@@ -464,3 +465,59 @@ def test_only_normal_run_errors_put_a_target_in_scope(
         for f in failures
         if f.failed_document is not None
     } == {"listed": True, "typed-in": False}
+
+
+def test_targets_to_connector_failures_hints_the_error_readers_first(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """The readers a failure recorded come first, then the stored ones."""
+    settings = get_current_search_settings(db_session)
+    parent = IndexAttempt(
+        connector_credential_pair_id=cc_pair.id,
+        search_settings_id=settings.id,
+        from_beginning=False,
+        status=IndexingStatus.FAILED,
+    )
+    db_session.add(parent)
+    db_session.commit()
+    error_id = create_index_attempt_error(
+        parent.id,
+        cc_pair.id,
+        ConnectorFailure(
+            failed_document=DocumentFailure(
+                document_id="hinted",
+                reader_hints=["lister@example.com", "viewer@example.com"],
+            ),
+            failure_message="download failed",
+        ),
+        db_session,
+    )
+    db_session.add(
+        DbDocument(
+            id="hinted",
+            semantic_id="",
+            external_user_emails=["viewer@example.com", "owner@example.com"],
+        )
+    )
+    db_session.commit()
+    try:
+        derived, _ = resolve_error_ids_to_targets(db_session, [error_id])
+        target_rows, _ = _job_with_targets(db_session, cc_pair, derived)
+
+        hinted = targets_to_connector_failures(target_rows, db_session)
+        unhinted = targets_to_connector_failures(
+            target_rows, db_session, with_reader_hints=False
+        )
+
+        assert [
+            f.failed_document.reader_hints for f in hinted if f.failed_document
+        ] == [["lister@example.com", "viewer@example.com", "owner@example.com"]]
+        # A failure filed from these keeps the saved readers.
+        assert [
+            f.failed_document.reader_hints for f in unhinted if f.failed_document
+        ] == [["lister@example.com", "viewer@example.com"]]
+    finally:
+        db_session.query(DbDocument).filter(DbDocument.id == "hinted").delete(
+            synchronize_session="fetch"
+        )
+        db_session.commit()
