@@ -374,3 +374,41 @@ def test_the_request_state_counts_toward_the_size_bound() -> None:
     )
     with pytest.raises(ElicitationUnsupported):
         elicitation_questions(1, "Server", required)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"type": "string", "oneOf": [{"enum": ["a"]}, {"enum": ["b"]}]},
+        {"type": "string", "anyOf": [{"const": "a"}, {"enum": ["b"]}]},
+    ],
+)
+def test_choices_without_a_string_const_are_declined(spec: dict[str, Any]) -> None:
+    schema = {"type": "object", "properties": {"size": spec}, "required": ["size"]}
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", _form(schema))
+
+
+def test_a_link_with_a_bad_port_is_declined() -> None:
+    required = MCPInputRequired(
+        elicitations={
+            "pay": MCPElicitation(
+                mode="url",
+                message="Pay.",
+                url="https://billing.example.com:bad/confirm",
+            )
+        }
+    )
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", required)
+
+
+def test_a_link_with_a_custom_port_is_shown() -> None:
+    required = MCPInputRequired(
+        elicitations={
+            "pay": MCPElicitation(
+                mode="url", message="Pay.", url="https://billing.example.com:8443/"
+            )
+        }
+    )
+    assert len(elicitation_questions(1, "Server", required)) == 1

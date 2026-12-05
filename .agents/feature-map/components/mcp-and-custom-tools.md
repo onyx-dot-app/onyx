@@ -1225,8 +1225,9 @@ default agent, is Blocked.
     own Open click opened it.
     JSONB does not keep the schema's property order, so `field_order` keeps it.
     Progress notifications reach the call's step as `MCPCallProgress` and the
-    `custom_tool_progress` packet, at most one per 0.25 s, and stop when the
-    call returns. A Stop cancels the request, and the SDK sends the server
+    `custom_tool_progress` packet, at most one per 0.25 s, except that the
+    first notification that reaches the total is always sent. They stop when
+    the call returns. A Stop cancels the request, and the SDK sends the server
     `notifications/cancelled`.
 
 `Tool.enabled` gates MCP tools everywhere and OpenAPI tools only in Default
