@@ -741,7 +741,9 @@ default agent, is Blocked.
    MCP integration that gave the turn tools, or that has no actions yet. A cache key
    (`mcp_actions_refresh:<id>`, `MCP_ACTIONS_REFRESH_INTERVAL_S`, one hour)
    allows one refresh for each integration in that time, in a thread, with
-   the chatting user's credential. That refresh passes `keep_missing=True` to
+   no acting user: no member's saved values or `{user_email}` reach the
+   server, and a server whose headers need them fails to resolve and is not
+   refreshed. That refresh passes `keep_missing=True` to
    `replace_integration_actions__no_commit`: it adds actions and updates the
    descriptions and schemas of existing ones. It removes no action and no
    policy, also not a policy that a failed sync kept without its action, and
