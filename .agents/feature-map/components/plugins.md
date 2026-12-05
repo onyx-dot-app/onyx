@@ -283,7 +283,8 @@ skill (a custom skill's id is its plugin id). `GET /plugins` also lists
 uploaded plugins: each row has `kind` (`skill` or `plugin`) and
 `available_count` of `needed_count` integrations. A `kind: plugin` row and
 `GET /plugins/{id}` add `plugin`: the skills, the plugin.json fields and the
-needs with their state for the user ([[skills#plugin-upload]]). The plugin page's Overview shows "N of M
+needs with their state for the user, and the hooks of the version with their scripts, which the
+Integrations tab shows read only ([[skills#plugin-upload]]). The plugin page's Overview shows "N of M
 integrations available" (the list row shows the description); a `kind: plugin` page reads `GET /plugins/{id}`
 (`lib/plugins/hooks.ts:usePluginDetail`) for its Skills and Integrations tabs
 and does not redirect to the skill page. A skill row sets
@@ -496,6 +497,28 @@ only the configuration of a chat that does not exist yet.
     the user has on (`integrations/craft.py:list_task_integration_views`). The
     plugin UI must not show
     read or write badges to members.
+12. `plugin-hooks` **A plugin hook runs only from a published version, for
+    a user who has the plugin on.** `integrations/plugin_hooks.py` resolves
+    the hooks of a turn. `db/plugin.py:list_published_plugin_hooks` reads the
+    hooks of each plugin that the organization sees, by plugin name.
+    `user_plugin_hooks` keeps a plugin only if `load_user_plugin_states`
+    gives it as runnable and the version the user runs is the published one,
+    so an author with a newer version runs no hook of that plugin. A caller
+    with no user gets none. `Settings.plugin_hooks_enabled` off gives none
+    (`plugin_hooks_enabled`; a failed settings read raises).
+    `integration_plugin_hooks` attaches a hook to each integration whose MCP
+    server URL or linked URL has the match key of the hook's need
+    (`utils/url.py:mcp_server_match_key`); the action key is the tool name
+    of the matcher. It does not use `need_views`: an agent turn can use an
+    integration that the user turned off in default chat, and that turn must
+    still run the hook. The callers: `integrations/chat_tools.py` (the chain,
+    [[agents-personas]]), `chat/argument_headers.py` (the header names the
+    chat keeps), `sandbox_proxy/addons/gate.py:resolve_gate_policies` (deny,
+    because the proxy cannot run a hook), and
+    `integrations/plugin_hook_conflicts.py` (the save-time checks, which use
+    the hooks of all published plugins, not of one user). The company
+    marketplace sync publishes with no conflict check, so the chain check at
+    call time is the last guard.
 
 ---
 

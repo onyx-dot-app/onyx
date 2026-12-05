@@ -191,7 +191,7 @@ A hook is saved on its own, not with the Agent's **Save** button. Each action of
 | Key | Value |
 | --- | --- |
 | `tool` | `{"integration": ..., "action": ...}`: the names of the plugin and the action. |
-| `arguments` | The arguments of the call, after the Agent's overrides. The arguments that the script sets are not included. |
+| `arguments` | The arguments of the call, after the hooks of plugins and the Agent's overrides. The arguments that the script sets are not included. |
 | `headers` | The values of the declared request headers. Names are in lowercase. A header with no value is absent. |
 
 The last expression of the script must be one of these:
@@ -208,6 +208,13 @@ Hooks have these rules:
   Slack bots and scheduled tasks send no request headers.
 - Commands that the Agent runs in a chat sandbox cannot call an action that has a hook.
 - If you remove the plugin from the Agent, Onyx deletes the hooks of its actions.
+
+An uploaded Claude Code or Codex plugin can also bring hooks for the tools of its MCP servers. For one action,
+the steps run in this order: the hooks of plugins, the Agent's overrides, then the Agent's hook.
+Each step gets the arguments from the step before it. No two steps can set the same argument:
+Onyx refuses the save of an override or a hook that sets an argument that a plugin hook already sets.
+The editor shows the plugin hooks of each action above the Agent's hooks. You cannot change them here.
+See [Hooks in plugins](/overview/core_features/plugins#hooks-in-plugins).
 
 <Warning>
   Users who can edit the Agent can read its hook scripts. Do not put secrets, such as API keys, in a script.
