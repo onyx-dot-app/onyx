@@ -96,15 +96,17 @@ def _serve_in_process(mcp: FastMCP) -> Generator[str, None, None]:
         target=lambda: asyncio.run(server.serve(sockets=[sock])), daemon=True
     )
     thread.start()
-    deadline = time.monotonic() + 10
-    while not server.started:
-        if time.monotonic() > deadline:
-            raise RuntimeError("MCP test server did not start")
-        time.sleep(0.05)  # test-flakes: allow uvicorn exposes no startup event
-    yield f"http://127.0.0.1:{port}/mcp"
-    server.should_exit = True
-    thread.join(timeout=5)
-    sock.close()
+    try:
+        deadline = time.monotonic() + 10
+        while not server.started:
+            if time.monotonic() > deadline:
+                raise RuntimeError("MCP test server did not start")
+            time.sleep(0.05)  # test-flakes: allow uvicorn exposes no startup event
+        yield f"http://127.0.0.1:{port}/mcp"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+        sock.close()
 
 
 def _modern_server(cache_scope: str) -> FastMCP:
@@ -347,7 +349,10 @@ def _refresh_inline(before: Callable[[], None] = lambda: None) -> Any:
 
 
 def test_a_public_cache_hint_delays_the_background_refresh(
-    db_session: Session, make_test_user: MakeTestUser, modern_server_url: str
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    modern_server_url: str,
+    request: pytest.FixtureRequest,
 ) -> None:
     admin: User = make_test_user("mcp-ttl-admin", is_admin=True)
     detail = _create_integration(db_session, admin, modern_server_url)
@@ -359,6 +364,7 @@ def test_a_public_cache_hint_delays_the_background_refresh(
         service.refresh_mcp_actions_in_background(detail.id, admin.id)
 
     key = f"{service._MCP_ACTIONS_REFRESH_KEY_PREFIX}{detail.id}"
+    request.addfinalizer(lambda: get_cache_backend().delete(key))
     assert (
         service.MCP_ACTIONS_REFRESH_INTERVAL_S
         < get_cache_backend().ttl(key)

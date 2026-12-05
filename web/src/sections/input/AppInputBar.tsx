@@ -1013,7 +1013,12 @@ const AppInputBar = React.memo(
     const mcpContextMenu = useMcpContextMenu({
       agentId: activeAgent?.id,
       enabled: attachMenuOpen,
-      currentScope: () => previousScopeRef.current,
+      scope: editorScope,
+      // After an unmount, no captured scope matches, so a late read is dropped.
+      currentScope: () =>
+        mountedRef.current
+          ? previousScopeRef.current
+          : `${previousScopeRef.current}\u0000unmounted`,
       onAttachFiles: handleFileUpload,
       // The prompt arrives after an await: read the input as it is now.
       onInsertPrompt: (text) => {

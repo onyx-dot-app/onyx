@@ -398,3 +398,19 @@ test("a real date is sent", async () => {
     answers: [{ content: { day: "2028-02-29" } }],
   });
 });
+
+test("an integer too large for JSON numbers is refused", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("booking", {
+      type: "object",
+      properties: { count: { type: "integer" } },
+      required: ["count"],
+    }),
+  ]);
+  await user.type(field("count"), "9007199254740993");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  expect(screen.getByText("Enter a whole number.")).toBeInTheDocument();
+  expect(fetchSpy).not.toHaveBeenCalled();
+});

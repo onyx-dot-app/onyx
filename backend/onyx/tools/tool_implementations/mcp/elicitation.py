@@ -26,6 +26,7 @@ from onyx.tools.tool_implementations.mcp.results import (
     checked_validator,
     schema_errors,
     uses_keywords,
+    uses_regex,
     without_regex_keywords,
 )
 from onyx.tools.tool_implementations.question.models import (
@@ -54,8 +55,9 @@ MAX_ELICITATIONS_PER_REQUEST = 10
 MAX_ELICITATION_REQUEST_BYTES = 64 * 1024
 MAX_FORM_FIELDS = 50
 MAX_FORM_SCHEMA_DEPTH = 8
-# The answers route reports the first of these errors, in field order.
-MAX_FORM_ERRORS = MAX_FORM_FIELDS
+# The errors that the answers route reads; it reports the first of each
+# field. A field fails few keywords, so this leaves room for every field.
+MAX_FORM_ERRORS = 10 * MAX_FORM_FIELDS
 # A form field may combine choices with oneOf or anyOf; these keywords could
 # turn a skipped pattern into another result, so a form does not use them.
 _UNCHECKED_COMBINATORS = frozenset({"not", "if", "then", "else", "allOf"})
@@ -83,8 +85,18 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
     if uses_keywords(schema, _UNCHECKED_COMBINATORS):
         raise ElicitationUnsupported("The form schema combines conditions")
     for name, spec in properties.items():
-        if not isinstance(spec, dict) or spec.get("type") not in _FORM_PROPERTY_TYPES:
+        if name == "__proto__":
+            # A browser object cannot hold a value under this name.
+            raise ElicitationUnsupported("The form has a field named __proto__")
+        field_type = spec.get("type") if isinstance(spec, dict) else None
+        if not isinstance(field_type, str) or field_type not in _FORM_PROPERTY_TYPES:
             raise ElicitationUnsupported(f"The form field {name!r} is not a primitive")
+        # Without its patterns, a oneOf of patterns matches every branch,
+        # so no value could pass.
+        if uses_regex(spec.get("oneOf")):
+            raise ElicitationUnsupported(
+                f"The form field {name!r} chooses between patterns"
+            )
         if spec.get("type") == "array":
             items = spec.get("items")
             if not isinstance(items, dict) or not ("enum" in items or "anyOf" in items):
@@ -124,8 +136,14 @@ def _has_reference(schema: JsonValue) -> bool:
 
 
 def _check_url(url: str | None) -> None:
-    parts = urlsplit(url or "")
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    try:
+        parts = urlsplit(url or "")
+        hostname = parts.hostname
+    except ValueError as error:
+        raise ElicitationUnsupported(
+            "The server asked to open a link that is not valid"
+        ) from error
+    if parts.scheme not in ("http", "https") or not hostname:
         raise ElicitationUnsupported("The server asked to open a link that is not web")
 
 
@@ -140,12 +158,13 @@ def elicitation_questions(
             f"The server asked more than {MAX_ELICITATIONS_PER_REQUEST} "
             "questions at once"
         )
+    # The keys count: each becomes a question id.
     size = len(
         json.dumps(
-            [
-                request.model_dump(mode="json")
-                for request in required.elicitations.values()
-            ]
+            {
+                key: request.model_dump(mode="json")
+                for key, request in required.elicitations.items()
+            }
         )
     )
     if size > MAX_ELICITATION_REQUEST_BYTES:
@@ -219,10 +238,14 @@ def _form_content(
             OnyxErrorCode.INVALID_INPUT, f"Onyx cannot check this form: {problem}"
         ) from problem
     if errors:
-        # Every bad field, so the user fixes them in one pass.
-        messages = []
+        # Every bad field once, so the user fixes them in one pass.
+        messages: list[str] = []
+        reported: set[str] = set()
         for error in errors:
             field = ".".join(str(part) for part in error.path)
+            if field and field in reported:
+                continue
+            reported.add(field)
             messages.append(f"{field}: {error.message}" if field else error.message)
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "; ".join(messages))
     try:

@@ -448,7 +448,15 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
               {error ? (
                 <CodePanel.Output error>{error.message}</CodePanel.Output>
               ) : toolFailed && typeof data === "string" ? (
-                <CodePanel.Output error>{data}</CodePanel.Output>
+                <>
+                  <CodePanel.Output error>{data}</CodePanel.Output>
+                  {/* A failed MCP call can still return saved files. */}
+                  {hasFiles && (
+                    <CodePanel.Content>
+                      <ToolFiles fileIds={fileIds ?? []} files={files} />
+                    </CodePanel.Content>
+                  )}
+                </>
               ) : hasFiles || showData ? (
                 <>
                   {hasFiles && (

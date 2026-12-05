@@ -285,7 +285,10 @@ the structured data, and a note for each file. The agent does not read the file 
 If a tool declares an output schema,
 Onyx checks the structured data against the schema that it loaded on the last refresh.
 A result that does not match the schema fails, and the agent gets the reason.
-If the server changes the schema of a tool, click **Refresh**.
+Onyx does not check a schema that uses `pattern` or `patternProperties`,
+a schema that refers to another document or to itself, a schema that is not valid,
+or a schema or a result that is too large. Such a result does not fail. If the server changes the schema of a tool,
+click **Refresh**.
 
 ## Capabilities tab
 
