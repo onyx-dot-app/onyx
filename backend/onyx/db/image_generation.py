@@ -1,3 +1,6 @@
+import hashlib
+import re
+
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
@@ -90,6 +93,11 @@ def add_image_generation_flow__no_commit(
         )
         .on_conflict_do_nothing()
     )
+    # The insert bypasses a loaded model's flows; a role check later in this
+    # session must see the new one.
+    model_configuration = db_session.get(ModelConfiguration, model_configuration_id)
+    if model_configuration is not None:
+        db_session.expire(model_configuration, ["llm_model_flows"])
 
 
 def create_image_generation_config__no_commit(
@@ -336,12 +344,20 @@ def is_model_used_for_image_generation(
     )
 
 
+def linked_image_provider_id(llm_provider_id: int, model_name: str) -> str:
+    """The id of the config that links a provider's model for image generation."""
+    slug = re.sub(r"[^a-z0-9._-]+", "-", model_name.lower()).strip("-")
+    digest = hashlib.sha256(model_name.encode()).hexdigest()[:8]
+    return f"llm-{llm_provider_id}-{slug}-{digest}"
+
+
 def link_image_generation_model__no_commit(
     db_session: Session,
     image_provider_id: str,
     llm_provider_id: int,
     model_name: str,
     is_default: bool = False,
+    custom_display_name: str | None = None,
 ) -> ImageGenerationConfig:
     """Point a new image generation config at a model on an existing LLM
     provider. The provider's own credentials are used at call time."""
@@ -356,6 +372,8 @@ def link_image_generation_model__no_commit(
         )
         db_session.add(model_configuration)
         db_session.flush()
+    if custom_display_name is not None:
+        model_configuration.custom_display_name = custom_display_name
 
     return create_image_generation_config__no_commit(
         db_session=db_session,
@@ -388,23 +406,22 @@ def unlink_image_generation_model__no_commit(
     db_session.flush()
 
 
-def is_usable_for_image_generation(llm_provider: LLMProvider) -> bool:
-    """Image generation is available to every user and agent, so only
-    unrestricted providers can back it."""
-    return llm_provider.is_public and not llm_provider.personas
-
-
-def unlink_image_generation_models_for_provider__no_commit(
-    db_session: Session,
-    llm_provider_id: int,
+def rename_image_generation_model__no_commit(
+    config: ImageGenerationConfig, custom_display_name: str | None
 ) -> None:
-    configs = db_session.scalars(
-        select(ImageGenerationConfig)
-        .join(ModelConfiguration)
-        .where(
-            ModelConfiguration.llm_provider_id == llm_provider_id,
-            ImageGenerationConfig.llm_provider_owned.is_(False),
+    """Sets the admin's name for a connected image model, on its model row."""
+    config.model_configuration.custom_display_name = custom_display_name
+
+
+def get_image_generation_configs_for_provider(
+    db_session: Session, llm_provider_id: int
+) -> list[ImageGenerationConfig]:
+    """The image generation configs behind a provider's models."""
+    return list(
+        db_session.scalars(
+            select(ImageGenerationConfig)
+            .join(ModelConfiguration)
+            .where(ModelConfiguration.llm_provider_id == llm_provider_id)
+            .options(selectinload(ImageGenerationConfig.model_configuration))
         )
-    ).all()
-    for config in configs:
-        unlink_image_generation_model__no_commit(db_session, config)
+    )

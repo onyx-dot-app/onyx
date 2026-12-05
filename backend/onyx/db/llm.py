@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session, load_only, selectinload
 from onyx.auth.permissions import Permission, has_global_permission
 from onyx.db.enums import IndexModelStatus, LLMModelFlowType, ModelRole
 from onyx.db.image_generation import (
-    unlink_image_generation_models_for_provider__no_commit,
+    fetch_default_image_model_configuration_id,
+    get_image_generation_configs_for_provider,
+    link_image_generation_model__no_commit,
+    linked_image_provider_id,
+    rename_image_generation_model__no_commit,
+    set_default_image_model__no_commit,
+    unlink_image_generation_model__no_commit,
 )
 from onyx.db.model_configuration import (
     fetch_model_configuration_by_provider_id_and_name,
@@ -51,6 +57,8 @@ from onyx.server.manage.embedding.models import (
 )
 from onyx.server.manage.llm.models import (
     DecisionProviderUpsertRequest,
+    DefaultModel,
+    ImageModelRequest,
     LLMProviderUpsertRequest,
     LLMProviderView,
     SyncModelEntry,
@@ -202,6 +210,26 @@ def can_user_access_llm_provider(
 
     # No groups: either persona-whitelisted (already passed) or MANAGE_LLMS-only if locked
     return has_personas or can_manage_llms
+
+
+def can_user_generate_images(
+    db_session: Session,
+    user: User,
+    persona_id: int | None,
+    config: ImageGenerationConfig | None,
+) -> bool:
+    """Whether the user, in this agent (none outside one), may use the image
+    model behind `config`: its LLM provider's groups and agents apply, as for
+    chat. Callers pass the config they will generate with, so the check and
+    the generation use the same model."""
+    if config is None or config.model_configuration is None:
+        return False
+    return can_user_access_llm_provider(
+        config.model_configuration.llm_provider,
+        fetch_user_group_ids(db_session, user),
+        db_session.get(Persona, persona_id) if persona_id is not None else None,
+        has_global_permission(user, Permission.MANAGE_LLMS),
+    )
 
 
 def validate_persona_ids_exist(
@@ -737,9 +765,16 @@ def upsert_llm_provider(
         ]
     )
 
+    # A role the save moves or clears never holds its old model in place.
+    default_changes = llm_provider_upsert_request.default_changes
+    roles_by_model_id = {
+        model_id: roles - default_changes.keys()
+        for model_id, roles in fetch_roles_by_model_id(db_session).items()
+    }
+
     _validate_provider_model_defaults(
         existing_by_name=existing_by_name,
-        roles_by_model_id=fetch_roles_by_model_id(db_session),
+        roles_by_model_id=roles_by_model_id,
         removed_ids=removed_ids,
         contextual_rag_model_ids=fetch_contextual_rag_model_ids(db_session),
         requested_visibility=requested_visibility,
@@ -839,6 +874,47 @@ def upsert_llm_provider(
         db_session, existing_llm_provider.id, new_models
     )
 
+    db_session.flush()
+    connected_image_model_ids = apply_image_model_changes__no_commit(
+        db_session, existing_llm_provider.id, llm_provider_upsert_request.image_models
+    )
+    if default_changes:
+        db_session.flush()
+        apply_default_changes__no_commit(
+            db_session,
+            {
+                role: (
+                    DefaultModel(
+                        provider_id=change.provider_id or existing_llm_provider.id,
+                        model_name=change.model_name,
+                    )
+                    if change is not None
+                    else None
+                )
+                for role, change in default_changes.items()
+            },
+        )
+    candidate = llm_provider_upsert_request.chat_default_candidate
+    if candidate is not None and ModelRole.CHAT not in default_changes:
+        db_session.flush()
+        candidate_model = fetch_model_configuration_by_provider_id_and_name(
+            db_session, existing_llm_provider.id, candidate
+        )
+        if candidate_model is not None and model_can_hold_role(
+            set(candidate_model.llm_model_flow_types), ModelRole.CHAT
+        ):
+            set_role_model__no_commit(
+                db_session, ModelRole.CHAT, existing_llm_provider.id, candidate
+            )
+    # Connecting an image model turns image generation on when nothing else
+    # holds it, unless this save clears it on purpose.
+    if (
+        connected_image_model_ids
+        and ModelRole.IMAGE_GENERATION not in default_changes
+        and fetch_default_image_model_configuration_id(db_session) is None
+    ):
+        set_default_image_model__no_commit(db_session, connected_image_model_ids[0])
+
     # Make sure the relationship table stays up to date
     update_group_llm_provider_relationships__no_commit(
         llm_provider_id=existing_llm_provider.id,
@@ -850,13 +926,6 @@ def upsert_llm_provider(
         llm_provider_id=existing_llm_provider.id,
         persona_ids=llm_provider_upsert_request.personas,
     )
-    if (
-        not llm_provider_upsert_request.is_public
-        or llm_provider_upsert_request.personas
-    ):
-        unlink_image_generation_models_for_provider__no_commit(
-            db_session, existing_llm_provider.id
-        )
 
     try:
         db_session.commit()
@@ -1992,6 +2061,61 @@ def update_model_configuration__no_commit(
         )
 
     db_session.flush()
+    # The writes above bypass the loaded collection; a later role check in this
+    # session must read the new flows.
+    db_session.expire(model_configuration, ["llm_model_flows"])
+
+
+def apply_image_model_changes__no_commit(
+    db_session: Session,
+    llm_provider_id: int,
+    image_models: list[ImageModelRequest],
+) -> list[int]:
+    """Connects, disconnects and renames a provider's image models. Returns
+    the models it connected, in request order."""
+    configs = {
+        config.model_configuration.name: config
+        for config in get_image_generation_configs_for_provider(
+            db_session, llm_provider_id
+        )
+    }
+    connected: list[int] = []
+    for image_model in image_models:
+        name = image_model.name.strip()
+        config = configs.get(name)
+        renames = "custom_display_name" in image_model.model_fields_set
+        if not image_model.connected:
+            if config is not None:
+                unlink_image_generation_model__no_commit(db_session, config)
+        elif config is None:
+            config = link_image_generation_model__no_commit(
+                db_session=db_session,
+                image_provider_id=linked_image_provider_id(llm_provider_id, name),
+                llm_provider_id=llm_provider_id,
+                model_name=name,
+                custom_display_name=image_model.custom_display_name,
+            )
+            connected.append(config.model_configuration_id)
+        elif renames:
+            rename_image_generation_model__no_commit(
+                config, image_model.custom_display_name
+            )
+    db_session.flush()
+    return connected
+
+
+def apply_default_changes__no_commit(
+    db_session: Session,
+    default_changes: dict[ModelRole, DefaultModel | None],
+) -> None:
+    """Moves each listed role to its model, or clears it (None)."""
+    for role, new_model in default_changes.items():
+        if new_model is None:
+            clear_role__no_commit(db_session, role)
+        else:
+            set_role_model__no_commit(
+                db_session, role, new_model.provider_id, new_model.model_name
+            )
 
 
 def set_role_model__no_commit(
