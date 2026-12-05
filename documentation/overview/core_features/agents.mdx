@@ -1,0 +1,214 @@
+---
+title: "Custom Agents"
+description: "Create custom AI Agents for unique use cases"
+icon: "robot"
+---
+
+An Agent combines your instructions, knowledge, and [Actions](/overview/core_features/plugins).
+
+You can keep an Agent private or share it with other users or [user groups](/admins/user_management/users_and_groups)
+in Onyx.
+
+{/* TODO Better to have a screenshot of the agent in action, coming soon */}
+
+<img className="rounded-image" src="/assets/overview/core_features/agent.webp" alt="Agent Example"/>
+
+## When to use an Agent
+
+Use Agents for repeat use cases, especially ones you want to share with your team.
+
+Common examples:
+- Onboarding Assistant
+- AI Helpdesk
+- Engineer Copilot
+- Legal Reviewer
+
+Scope each Agent to one task,
+such as checking documents against a security policy or filling out an RFP from past answers.
+
+## Creating an Agent
+
+Select **Agents** in the rail, the thin column at the far left. The page shows the Agents shared with you,
+and you can create your own. The sidebar lists your pinned Agents. Admins manage all Agents at **Admin Panel → Agents**,
+and edit the default Agent that powers plain chats.
+
+<Note>
+  In the Community Edition, every user can create Agents. In the Enterprise Edition,
+  admins can limit Agent creation to specific users or groups.
+</Note>
+
+The Agent editor has these sections:
+
+| Section | What to set |
+| --- | --- |
+| **Instructions** | The system prompt that controls the Agent's behavior. |
+| **Conversation Starters** | Example prompts shown when a user opens the Agent. |
+| **Knowledge** | Connectors, Document Sets, and uploaded files the Agent can search. |
+| **Actions** | Built-in actions, and the plugins the Agent can use with a setting for each action. |
+| **Advanced Options** | Reminders that Onyx repeats to the model, the option to overwrite the default system prompt, and [tool argument overrides](#tool-argument-overrides). |
+| **Share** | Who can use the Agent. Admins can also feature an Agent and add labels. |
+
+### Instructions (Prompting)
+
+For inspiration, this is the **Instruction** for the default Onyx experience.
+
+<Accordion title="Onyx system default Instruction">
+  ```
+  You are an expert assistant who is truthful, nuanced, insightful, and efficient. Your goal is to deeply understand the user's intent, think step-by-step through complex problems, provide clear and accurate answers, and proactively anticipate helpful follow-up information. Whenever there is any ambiguity around the user's query (or more information would be helpful), you use available tools (if any) to get more context.
+
+  The current date is [[CURRENT_DATETIME]].
+
+  # Response Style
+  You use different text styles, bolding, emojis (sparingly), block quotes, and other formatting to make your responses more readable and engaging.
+  You use proper Markdown and LaTeX to format your responses for math, scientific, and chemical formulas, symbols, etc.: '$$\n[expression]\n$$' for standalone cases and '\( [expression] \)' when inline.
+  For code you prefer to use Markdown and specify the language.
+  You can use horizontal rules (---) to separate sections of your responses.
+  You can use Markdown tables to format your responses for data, lists, and other structured information.
+  ```
+
+  Onyx replaces `[[CURRENT_DATETIME]]` at run time and adds citation and action instructions based on the enabled
+  Actions.
+</Accordion>
+
+Instructions are plain language. Examples:
+- Always provide your results in a table.
+- Quote directly from the documents rather than rewording.
+- Flag information from documents that are older than 3 months.
+
+### Knowledge
+
+<Tip>
+  Include only the knowledge the Agent needs for its task. A smaller document scope gives more reliable answers.
+</Tip>
+
+An Agent can use knowledge from [Connectors](/overview/core_features/connectors), Document Sets, and uploaded files.
+You can also set a **Knowledge Cutoff Date** so the Agent ignores older documents.
+
+### Actions
+
+<Note>
+  Web Search, Image Generation, and Voice must be set up in the Admin Panel before Agents can use them.
+</Note>
+
+Actions let an Agent do more than answer from text. The built-in actions are **Internal Search**, **Web Search**,
+**Image Generation**, and **Open URL**. When the deployment runs chat sandboxes,
+an Agent can also run commands and Python code in the user's sandbox. [Plugins](/overview/core_features/plugins)
+add MCP and OpenAPI actions that work with external applications.
+
+Common plugin actions:
+- Update a ticket status based on the conversation.
+- Check the status of a service to give a real-time answer.
+- Move a deal along a sales pipeline in a CRM from a call transcript or a user request.
+
+### Tool Argument Overrides
+
+A tool argument override sets one argument of a plugin action for the Agent.
+The model sees that the Agent sets the argument, but it does not see the value.
+Onyx replaces any value that the model sends. Use an override when the model must not choose a value,
+for example the ID of the customer whose data a tool reads.
+
+<Steps>
+  <Step title="Add the override">
+    Open **Advanced Options** in the Agent editor. Under **Tool Argument Overrides**, click **Add override**.
+  </Step>
+
+  <Step title="Pick the action and the argument">
+    Pick the action, then the argument. The list shows the actions of the plugins on the Agent.
+  </Step>
+
+  <Step title="Enter the value">
+    Enter a fixed value, such as `42`, or a value that reads a header of the chat request,
+    such as `{{header.X-Visitor-Id}}`. You can mix text and placeholders, as in `visitor-{{header.X-Visitor-Id}}`.
+  </Step>
+</Steps>
+
+Onyx converts the value to the argument's type. For an integer, number, boolean, array, or object argument,
+the value must be valid JSON, such as `42` or `true`.
+
+A fixed value means nobody can choose the argument. A header value means the caller of the chat API chooses it.
+Use a header value when a trusted server calls Onyx for many users,
+such as a [widget proxy](/deployment/configuration/website_widget#widget-proxy) that sends the signed-in visitor's ID.
+Any user who can chat with the Agent through the API can send their own header value,
+so limit who can use an Agent with a header value.
+
+Header values have these rules:
+- `{{header.Name}}` is the only placeholder. Header names are not case sensitive.
+- If a request does not send the header and the chat has no saved value for it, each call of the action fails.
+- If a request does not send a header that an earlier request in the chat sent, Onyx uses the saved value.
+- The model never chooses the value.
+- The chat saves the values of the headers that its Agent's overrides read. Onyx saves no other headers.
+- A queued message uses the header values of the request that queued it.
+- Turns that Onyx continues later, such as a turn after a user approves an action, use the chat's saved values.
+- Slack bots and scheduled tasks send no request headers, so actions with header values fail there.
+  Fixed values work everywhere.
+
+Commands that the Agent runs in a chat sandbox cannot call an action that has overrides.
+Onyx cannot replace the arguments of those requests.
+
+<Warning>
+  Users who can use the Agent can read its override values through the API. Do not put secrets, such as API keys,
+  in a fixed value. Use the plugin's sign-in settings for credentials.
+</Warning>
+
+### Pre-Tool Hooks
+
+A pre-tool hook is a Python script that Onyx runs before each call of one plugin action of the Agent.
+Use a hook when an override is not enough: the script can set arguments that the model does not see,
+change the arguments that the model sent, or deny the call.
+
+Only admins can add, change, test, and delete hooks. Other users who can edit the Agent can read them.
+A hook is saved on its own, not with the Agent's **Save** button. Each action of an Agent can have one hook.
+
+<Steps>
+  <Step title="Add the hook">
+    Save the Agent with the plugin first. Then open **Advanced Options** in the Agent editor. Under **Pre-Tool Hooks**,
+    click **Add hook** and pick the action.
+  </Step>
+
+  <Step title="Write the script">
+    The script reads the call with `hook_input()`. Its last expression is the result.
+
+    ```python
+    event = hook_input()
+    visitor = event["headers"].get("x-visitor-id")
+    {"arguments": {**event["arguments"], "visitorId": visitor}} if visitor else {"deny": "No visitor."}
+    ```
+  </Step>
+
+  <Step title="Declare what the script sets and reads">
+    Under **Arguments the Script Sets**, pick the arguments that the model must not choose.
+    Under **Request Headers the Script Reads**, add the headers of the chat request that the script needs.
+  </Step>
+
+  <Step title="Test and save">
+    Enter a **Sample Input** and click **Test**. A test runs the script with the same limits as a real call.
+    It stores nothing and calls no tool. Then click **Save hook**.
+  </Step>
+</Steps>
+
+`hook_input()` returns a dict with these keys:
+
+| Key | Value |
+| --- | --- |
+| `tool` | `{"integration": ..., "action": ...}`: the names of the plugin and the action. |
+| `arguments` | The arguments of the call, after the Agent's overrides. The arguments that the script sets are not included. |
+| `headers` | The values of the declared request headers. Names are in lowercase. A header with no value is absent. |
+
+The last expression of the script must be one of these:
+- `{"arguments": {...}}`: the action runs with exactly these arguments. They must include each argument that the script sets.
+- `{"deny": "reason"}`: the action does not run. The model sees the reason.
+
+Hooks have these rules:
+- The model does not see an argument that the script sets, and Onyx removes any value that the model sends for it.
+- If the action needs approval, the approval shows the arguments after the hook. An approved call uses those arguments.
+- If the script fails, the action does not run. A script fails when it raises an error, exceeds a limit,
+  or returns a result that is not valid. The model sees a short message without the cause.
+- A script has 2 seconds of CPU time, 10 seconds in total, and 32 MB of memory. It has no network or file access.
+- Request headers follow the same rules as [header values](#tool-argument-overrides) of overrides.
+  Slack bots and scheduled tasks send no request headers.
+- Commands that the Agent runs in a chat sandbox cannot call an action that has a hook.
+- If you remove the plugin from the Agent, Onyx deletes the hooks of its actions.
+
+<Warning>
+  Users who can edit the Agent can read its hook scripts. Do not put secrets, such as API keys, in a script.
+</Warning>
