@@ -99,6 +99,8 @@ from onyx.db.enums import (
     ConnectorManageRole,
     DefaultAppMode,
     ExternalAppType,
+    FileRevisionSource,
+    FileSetKind,
     GatedAppKind,
     GrantSource,
     HierarchyNodeType,
@@ -180,8 +182,9 @@ from onyx.skills.models import SkillOmission
 from onyx.tools.models import (
     CustomToolCallSummary,
     FileReadResult,
+    LegacyMemoryResult,
     LlmPythonExecutionResult,
-    MemoryUpdated,
+    MemoryResult,
     ToolExecutionError,
     ToolOptions,
 )
@@ -683,6 +686,10 @@ class UserPreferences(Base):
     enable_memory_tool: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    # Offers the search_chats tool.
+    search_past_chats: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
     # Free-text instructions that the chat prompt includes.
     instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -738,11 +745,21 @@ class Memory(Base):
     user_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), nullable=False
     )
+    # A file of the user's memory, such as "MEMORY.md" or "projects/onyx.md".
+    path: Mapped[str] = mapped_column(Text, nullable=False)
     memory_text: Mapped[str] = mapped_column(Text, nullable=False)
+    # The chat that last wrote the file.
     conversation_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), nullable=True
     )
     message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # From one sequence and new on every write, so a writer can tell whether
+    # the file changed after it read it, even across a delete and re-create.
+    revision: Mapped[int] = mapped_column(
+        BigInteger,
+        server_default=text("nextval('memory_revision_seq')"),
+        nullable=False,
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -754,6 +771,47 @@ class Memory(Base):
     )
 
     user: Mapped["User"] = relationship("User", back_populates="memories")
+
+    __table_args__ = (Index("uq_memory_user_id_path", "user_id", "path", unique=True),)
+
+
+class FileRevision(Base):
+    """One change to a group of files (such as a user's memory), like a git
+    commit: the text of each file it changed, before and after. None means the
+    file did not exist. Undo applies the reverse change; see
+    `db/file_revision.py`."""
+
+    __tablename__ = "file_revision"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    file_set_kind: Mapped[FileSetKind] = mapped_column(
+        Enum(FileSetKind, native_enum=False), nullable=False
+    )
+    # The owner of the file set.
+    user_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+    )
+    source: Mapped[FileRevisionSource] = mapped_column(
+        Enum(FileRevisionSource, native_enum=False), nullable=False
+    )
+    # The chat that made the change, for a CHAT revision.
+    chat_session_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), nullable=True
+    )
+    # [{"path", "before", "after"}], one entry per file.
+    changes: Mapped[list[dict[str, str | None]]] = mapped_column(
+        postgresql.JSONB(), nullable=False
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    undone_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        Index("ix_file_revision_file_set", "file_set_kind", "user_id", "created_at"),
+    )
 
 
 class ApiKey(Base):
@@ -4187,7 +4245,8 @@ SavedToolResultDetails = Annotated[
     | CustomToolCallSummary
     | FileReadResult
     | LlmPythonExecutionResult
-    | MemoryUpdated
+    | MemoryResult
+    | LegacyMemoryResult
     | ToolExecutionError
     | FinalImageGenerationResponse
     | CodeModeExecutionResult

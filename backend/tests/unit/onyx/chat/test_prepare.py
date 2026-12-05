@@ -280,7 +280,10 @@ def _mock_chat_preparation(
     monkeypatch.setattr(
         "onyx.chat.process_message.fetch_user_preferences",
         lambda user, _db_session: UserPreferences(
-            user_id=user.id, use_memories=True, enable_memory_tool=True
+            user_id=user.id,
+            use_memories=True,
+            enable_memory_tool=True,
+            search_past_chats=True,
         ),
     )
     monkeypatch.setattr(

@@ -85,19 +85,64 @@ class FileReadResult(BaseModel):
     preview_end: str = ""
 
 
-class MemoryOperation(str, Enum):
-    ADD = "add"
-    UPDATE = "update"
+MemoryCommand = Literal["view", "create", "str_replace", "append", "delete"]
+# A memory step in the timeline: a memory command, or a past-chat search.
+MemoryStepCommand = Literal[
+    "view", "create", "str_replace", "append", "delete", "search_chats"
+]
 
 
 class MemoryArguments(BaseModel):
-    memory: str = Field(
+    command: MemoryCommand = Field(
         description=(
-            "The text of the memory to add or update. "
-            "Should be a concise, standalone statement that "
-            "captures the key information. For example: "
-            "'User prefers dark mode' or 'User's favorite frontend framework is React'."
+            "view: read a file, or list all files when path is null. "
+            "create: make a new file with `content`. "
+            "str_replace: replace `old_str`, which must appear exactly once, with "
+            "`new_str`; an empty `new_str` deletes the text. "
+            "append: add `content` as new lines at the end of a file, creating it "
+            "if needed. delete: remove a file."
         )
+    )
+    path: str | None = Field(
+        default=None,
+        description=(
+            "File path relative to the memory folder, such as MEMORY.md or "
+            "projects/onyx.md. Null only for view, to list files."
+        ),
+    )
+    content: str | None = Field(default=None, description="Text for create and append.")
+    old_str: str | None = Field(
+        default=None, description="Exact text to replace, for str_replace."
+    )
+    new_str: str | None = Field(
+        default=None, description="Replacement text, for str_replace."
+    )
+
+
+class SearchChatsQueryArguments(BaseModel):
+    """OpenAI models: one self-contained query, as ChatGPT's own past-chat
+    search takes."""
+
+    query: str = Field(
+        description=(
+            "What to find, in a short self-contained phrase with the words the "
+            'user would have used, e.g. "restaurant booked for sister\'s birthday".'
+        ),
+    )
+
+
+class SearchChatsArguments(BaseModel):
+    """Claude models: keywords and a result count, as claude.ai's
+    conversation_search takes."""
+
+    query: str = Field(
+        description=(
+            "Keywords: the words the user would have used. Any word can match; "
+            "put a phrase in quotes."
+        ),
+    )
+    max_results: int = Field(
+        default=8, ge=1, le=10, description="How many matches to return."
     )
 
 
@@ -105,12 +150,25 @@ class KnowledgeGraphArguments(BaseModel):
     query: str = Field(description="What to search for")
 
 
-class MemoryUpdated(BaseModel):
+class MemoryResult(BaseModel):
+    # Saved results of the earlier single-entry tool used "memory_result"; they
+    # load as unavailable results.
+    type: Literal["memory_file_result"] = "memory_file_result"
+    command: MemoryStepCommand
+    path: str | None
+    removed: str | None = None
+    added: str | None = None
+    query: str | None = None
+
+
+class LegacyMemoryResult(BaseModel):
+    """A saved result of the earlier single-entry memory tool, alone or inside
+    a code mode program, so saved chats still load and replay the step."""
+
     type: Literal["memory_result"] = "memory_result"
-    memory_text: str
-    operation: MemoryOperation
-    memory_id: int | None = None
-    index: int | None = None
+    memory_text: str | None = None
+    # "add" or "update".
+    operation: str | None = None
 
 
 class ToolConfiguration(BaseModel):
@@ -434,6 +492,14 @@ class ChatFile(BaseModel):
         return object.__getattribute__(self, name)
 
 
+class MemorySeenRevisions(BaseModel):
+    """The memory file revisions a model has seen, by path; None means it saw
+    that the file does not exist. A model, not a dict, so a ToolContext holds
+    the agent's instance and not a copy."""
+
+    by_path: dict[str, int | None] = Field(default_factory=dict)
+
+
 class ToolContext(BaseModel):
     """Application data available to each tool in an agent step."""
 
@@ -452,6 +518,11 @@ class ToolContext(BaseModel):
     # When False, don't pass memory context to search tools for query expansion
     # (but still pass it to the memory tool for persistence)
     inject_memories_in_prompt: bool = True
+    # What this agent's model has seen of memory. The agent owns it; the
+    # memory tool updates it in place.
+    memory_seen: "MemorySeenRevisions" = Field(
+        default_factory=lambda: MemorySeenRevisions(), exclude=True
+    )
     # A code mode program made the call: its full value stays in the program's
     # memory, so a tool with a large full value keeps less.
     program_call: bool = False

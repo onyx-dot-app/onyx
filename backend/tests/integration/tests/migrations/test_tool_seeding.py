@@ -53,7 +53,7 @@ EXPECTED_TOOLS = {
     ),
     "MemoryTool": ToolSeedingExpectedResult(
         name="MemoryTool",
-        display_name="Add Memory",
+        display_name="Memory",
         in_code_tool_id="MemoryTool",
         user_id=None,
     ),

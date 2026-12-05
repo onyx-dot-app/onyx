@@ -33,7 +33,10 @@ from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileRea
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryRemovals,
+    MemoryTool,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -137,6 +140,13 @@ def should_disable_open_url_web_fetch(
         and not tool_options.allows_tool(tool.id)
         for tool in persona_tools
     )
+
+
+_MEMORY_REMOVALS: dict[ApprovalMode, MemoryRemovals] = {
+    ApprovalMode.INTERACTIVE: "ask",
+    ApprovalMode.RUN_WITHOUT_ASKING: "allow",
+    ApprovalMode.NO_APPROVER: "refuse",
+}
 
 
 def postgres_query_tool_for_turn(
@@ -387,7 +397,11 @@ def _construct_tools_impl(
             memory_tool_db_model = get_builtin_tool(db_session, MemoryTool)
             memory_tool = MemoryTool(
                 tool_id=memory_tool_db_model.id,
-                llm=llm,
+                user_id=user.id,
+                chat_session_id=(
+                    custom_tool_config.chat_session_id if custom_tool_config else None
+                ),
+                removals=_MEMORY_REMOVALS[approval_mode],
             )
             tools.append(memory_tool)
         except RuntimeError:
