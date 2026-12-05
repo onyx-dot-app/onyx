@@ -3310,6 +3310,11 @@ class IndexAttemptError(Base):
     )
 
     error_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Users known to read the document when it failed, most likely first.
+    # Null when none were known, and on rows older than the column.
+    reader_hints: Mapped[list[str] | None] = mapped_column(
+        postgresql.ARRAY(String), nullable=True
+    )
 
     time_created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),

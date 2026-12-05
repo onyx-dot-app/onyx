@@ -32,6 +32,7 @@ from onyx.integrations.service import (
     introspect_graphql_endpoint,
     link_server_url__no_commit,
     list_admin_integrations,
+    load_unloaded_mcp_actions,
     organization_status,
     preset_views,
     refresh_actions__no_commit,
@@ -275,6 +276,7 @@ def save_organization_connection(
     integration = get_manageable_integration(user, integration_id, db_session)
     save_connection_fields__no_commit(integration, None, request.fields, db_session)
     db_session.commit()
+    load_unloaded_mcp_actions(integration_id, user, db_session)
     return organization_status(integration, db_session)
 
 
