@@ -13022,6 +13022,8 @@
           "cancelled": "{server}의 요청을 취소했습니다",
           "answeredInChat": "채팅에서 {server}에 답했습니다",
           "notAnswered": "{server}에 답하지 않았습니다",
+          "mixed": "{server}의 요청에 응답함",
+          "action": "작업: {action}",
           "value": "{field}: {value}"
         }
       }

@@ -13022,6 +13022,8 @@
           "cancelled": "Demande de {server} annulée",
           "answeredInChat": "Réponse à {server} dans le chat",
           "notAnswered": "Aucune réponse à {server}",
+          "mixed": "Demandes de {server} traitées",
+          "action": "Action : {action}",
           "value": "{field} : {value}"
         }
       }

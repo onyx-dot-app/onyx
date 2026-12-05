@@ -13022,6 +13022,8 @@
           "cancelled": "已取消 {server} 的请求",
           "answeredInChat": "已在聊天中回复 {server}",
           "notAnswered": "未回复 {server}",
+          "mixed": "已回复 {server} 的请求",
+          "action": "操作：{action}",
           "value": "{field}：{value}"
         }
       }

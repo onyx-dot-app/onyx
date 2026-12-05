@@ -513,6 +513,7 @@ These requests get no `tool_question_request`:
 
 - More than 10 requests at one time.
 - Requests that are larger than 64 KiB in JSON.
+- A form with more than 50 fields, or a form schema that is nested more than 8 levels deep.
 - A form schema that is not a flat object of primitive fields and lists of string choices (multi-select),
   or that has a `$ref`, `$dynamicRef`, `not`, `if`, or `allOf`, or a `oneOf` or `anyOf` of patterns.
 - A link that is not an `http` or `https` URL.

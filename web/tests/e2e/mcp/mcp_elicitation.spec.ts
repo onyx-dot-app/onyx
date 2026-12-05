@@ -8,6 +8,7 @@ import {
 import {
   addMockLlmConversation,
   getMockLlmConversationRequests,
+  CODE_MODE_ENABLED,
   mockLlmNonce,
   mockLlmToolCallReply,
 } from "@tests/e2e/utils/mockLlm";
@@ -33,6 +34,7 @@ const QUESTION = "How many people, and when, at Nopa?";
  */
 test.describe("MCP elicitation in chat", () => {
   test.describe.configure({ mode: "serial" });
+  test.skip(CODE_MODE_ENABLED, "Code mode offers no elicitation");
 
   let serverProcess: McpServerProcess | null = null;
   let integrationId: number;
@@ -50,50 +52,54 @@ test.describe("MCP elicitation in chat", () => {
     const adminContext = await browser.newContext({
       storageState: "admin_auth.json",
     });
-    const adminClient = new OnyxApiClient(adminContext.request);
-    serverName = `PW Elicitation Server ${Date.now()}`;
-    const created = await adminClient.createIntegration({
-      for_organization: true,
-      name: serverName,
-      description: "MCP server whose tools ask the user for input (e2e)",
-      auth_mode: "shared",
-      auth_method: "api_key",
-      credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
-      header_template: { Authorization: "Bearer {api_key}" },
-      oauth_client: null,
-      config: {
-        shape: "mcp_server",
-        server_url: serverUrl,
-        transport: "STREAMABLE_HTTP",
-      },
-    });
-    integrationId = created.id;
-    const connect = await adminContext.request.put(
-      `/api/admin/integrations/${integrationId}/organization-connection`,
-      { data: { fields: { api_key: API_KEY } } }
-    );
-    expect(connect.ok(), await connect.text()).toBeTruthy();
-    const { actions } =
-      await adminClient.refreshIntegrationActions(integrationId);
-    if (!actions.some((action) => action.key === TOOL_NAME)) {
-      throw new Error(
-        `Missing ${TOOL_NAME}. Saw: ${actions.map((a) => a.key).join(", ")}`
+    // afterAll cleans up the IDs set so far; this context closes either way.
+    try {
+      const adminClient = new OnyxApiClient(adminContext.request);
+      serverName = `PW Elicitation Server ${Date.now()}`;
+      const created = await adminClient.createIntegration({
+        for_organization: true,
+        name: serverName,
+        description: "MCP server whose tools ask the user for input (e2e)",
+        auth_mode: "shared",
+        auth_method: "api_key",
+        credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
+        header_template: { Authorization: "Bearer {api_key}" },
+        oauth_client: null,
+        config: {
+          shape: "mcp_server",
+          server_url: serverUrl,
+          transport: "STREAMABLE_HTTP",
+        },
+      });
+      integrationId = created.id;
+      const connect = await adminContext.request.put(
+        `/api/admin/integrations/${integrationId}/organization-connection`,
+        { data: { fields: { api_key: API_KEY } } }
       );
+      expect(connect.ok(), await connect.text()).toBeTruthy();
+      const { actions } =
+        await adminClient.refreshIntegrationActions(integrationId);
+      if (!actions.some((action) => action.key === TOOL_NAME)) {
+        throw new Error(
+          `Missing ${TOOL_NAME}. Saw: ${actions.map((a) => a.key).join(", ")}`
+        );
+      }
+      // The call runs with no approval card, so only the server's form asks.
+      await adminClient.setIntegrationActionPolicies(integrationId, {
+        [TOOL_NAME]: "allow",
+      });
+      qualifiedToolName = qualifiedMcpToolName(
+        integrationId,
+        serverName,
+        TOOL_NAME
+      );
+      agentName = `PW Elicitation Agent ${Date.now()}`;
+      agentId = await adminClient.createAgentWithIntegrations(agentName, [
+        integrationId,
+      ]);
+    } finally {
+      await adminContext.close();
     }
-    // The call runs with no approval card, so only the server's form asks.
-    await adminClient.setIntegrationActionPolicies(integrationId, {
-      [TOOL_NAME]: "allow",
-    });
-    qualifiedToolName = qualifiedMcpToolName(
-      integrationId,
-      serverName,
-      TOOL_NAME
-    );
-    agentName = `PW Elicitation Agent ${Date.now()}`;
-    agentId = await adminClient.createAgentWithIntegrations(agentName, [
-      integrationId,
-    ]);
-    await adminContext.close();
   });
 
   test.afterAll(async ({ browser }) => {
