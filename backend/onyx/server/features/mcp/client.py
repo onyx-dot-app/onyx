@@ -671,6 +671,8 @@ MAX_SERVER_INSTRUCTIONS_CHARS = 4_000
 
 # A server that pages a list longer than this is broken or hostile.
 MAX_LIST_PAGES = 100
+# Each page has its own read timeout; this bounds the whole list.
+MAX_LIST_SECONDS = 300
 
 
 class MCPListIncomplete(Exception):
@@ -680,8 +682,21 @@ class MCPListIncomplete(Exception):
 async def _all_pages[P: PaginatedResult](
     fetch: Callable[[PaginatedRequestParams | None], Awaitable[P]], kind: str
 ) -> list[P]:
-    """Every page of a paginated list. Raises instead of returning a partial
-    list, because a sync deletes the saved tools that the list leaves out."""
+    """Every page of a paginated list, within MAX_LIST_SECONDS. Raises
+    instead of returning a partial list, because a sync deletes the saved
+    tools that the list leaves out."""
+    try:
+        with anyio.fail_after(MAX_LIST_SECONDS):
+            return await _pages(fetch, kind)
+    except TimeoutError as error:
+        raise MCPListIncomplete(
+            f"The server's {kind} list took longer than {MAX_LIST_SECONDS} seconds."
+        ) from error
+
+
+async def _pages[P: PaginatedResult](
+    fetch: Callable[[PaginatedRequestParams | None], Awaitable[P]], kind: str
+) -> list[P]:
     pages: list[P] = []
     cursor: str | None = None
     seen_cursors: set[str] = set()

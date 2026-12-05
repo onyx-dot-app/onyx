@@ -1010,23 +1010,32 @@ const AppInputBar = React.memo(
 
     // The MCP rows of the attach menu load when it opens.
     const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+    // The agent can change while the composer stays mounted, and its
+    // servers change with it.
+    const mcpScope = JSON.stringify([editorScope, activeAgent?.id ?? null]);
+    const mcpScopeRef = useRef(mcpScope);
+    useEffect(() => {
+      mcpScopeRef.current = mcpScope;
+    }, [mcpScope]);
     const mcpContextMenu = useMcpContextMenu({
       agentId: activeAgent?.id,
       enabled: attachMenuOpen,
-      scope: editorScope,
+      scope: mcpScope,
       // After an unmount, no captured scope matches, so a late read is dropped.
       currentScope: () =>
         mountedRef.current
-          ? previousScopeRef.current
-          : `${previousScopeRef.current}\u0000unmounted`,
+          ? mcpScopeRef.current
+          : `${mcpScopeRef.current}\u0000unmounted`,
       onAttachFiles: handleFileUpload,
-      // The prompt arrives after an await: read the input as it is now.
+      // The prompt arrives after an await: read the input as it is now, and
+      // keep the snapshot current, so a second prompt does not drop it.
       onInsertPrompt: (text) => {
         const current = composedRef.current;
-        setMessage(
-          current.message.trim() ? `${current.message}\n\n${text}` : text,
-          current.mentions
-        );
+        const message = current.message.trim()
+          ? `${current.message}\n\n${text}`
+          : text;
+        composedRef.current = { ...current, message };
+        setMessage(message, current.mentions);
       },
     });
 

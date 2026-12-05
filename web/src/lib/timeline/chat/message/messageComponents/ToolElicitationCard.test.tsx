@@ -414,3 +414,30 @@ test("an integer too large for JSON numbers is refused", async () => {
   expect(screen.getByText("Enter a whole number.")).toBeInTheDocument();
   expect(fetchSpy).not.toHaveBeenCalled();
 });
+
+test("an empty-string choice can be picked and sent", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("booking", {
+      type: "object",
+      properties: {
+        note: {
+          type: "string",
+          oneOf: [
+            { const: "", title: "No note" },
+            { const: "vip", title: "VIP" },
+          ],
+        },
+      },
+      required: ["note"],
+    }),
+  ]);
+  await user.click(screen.getByRole("combobox", { name: "note" }));
+  await user.click(screen.getByRole("option", { name: "No note" }));
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toMatchObject({
+    answers: [{ content: { note: "" } }],
+  });
+});
