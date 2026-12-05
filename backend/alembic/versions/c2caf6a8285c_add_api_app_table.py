@@ -25,6 +25,7 @@ keeps it, and its NOT VALID constraints are validated.
 from alembic import op
 import sqlalchemy as sa
 
+from onyx.db.engine.migration_catalog import column_names
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
@@ -194,10 +195,7 @@ def _create_api_app_and_copy() -> None:
 def upgrade() -> None:
     bind = op.get_bind()
     schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    if "api_app_id" not in {
-        column["name"]
-        for column in sa.inspect(bind).get_columns("integration", schema=schema)
-    }:
+    if "api_app_id" not in column_names(bind, "integration", schema):
         _create_api_app_and_copy()
     with_bounded_lock_wait(
         bind, _build_index_and_validate, f"Building {INDEX_NAME} and validating"

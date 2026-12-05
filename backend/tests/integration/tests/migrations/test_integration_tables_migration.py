@@ -30,7 +30,7 @@ from onyx.configs.app_configs import (
     POSTGRES_PORT,
     POSTGRES_USER,
 )
-from onyx.db.engine import migration_lock_wait
+from onyx.db.engine import migration_catalog, migration_lock_wait
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from onyx.tools.models import ToolOptions
 from onyx.utils.encryption import encrypt_string_to_bytes
@@ -1936,7 +1936,7 @@ def test_migration_reads_each_ciphertext_format(
 
 def test_migration_imports_no_app_code() -> None:
     """A later move or rename in the app must not break the revision. Only the
-    shared lock wait for migrations is allowed."""
+    shared migration helpers are allowed."""
     path = (
         Path(__file__).resolve().parents[4]
         / "alembic"
@@ -1958,7 +1958,7 @@ def test_migration_imports_no_app_code() -> None:
             m
             for m in modules
             if m.split(".")[0] not in allowed_roots
-            and m != migration_lock_wait.__name__
+            and m not in {migration_catalog.__name__, migration_lock_wait.__name__}
         )
         == []
     )
