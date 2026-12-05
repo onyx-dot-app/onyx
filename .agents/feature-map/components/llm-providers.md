@@ -182,7 +182,8 @@ sync, the playground re-applies
 the rule to each provider's models
 (`backend/onyx/llm/well_known_providers/auto_update_service.py:_offered_on_playground`):
 a model hidden on release appears once it qualifies, and a retired one stays
-hidden. A chat default that stops qualifying is then replaced by the first
+hidden. OpenRouter has no lab catalog, so the sync judges its saved models
+without one (`PLAYGROUND_RULE_ONLY_PROVIDERS`). A chat default that stops qualifying is then replaced by the first
 provider's playground default (`_replace_unoffered_chat_default`). Craft's fallback
 uses the same default, and `llm/factory.py:llm_from_provider` refuses a model on Onyx's
 keys the rule does not offer. Cloud is unchanged.
