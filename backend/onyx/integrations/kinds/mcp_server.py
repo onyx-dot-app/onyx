@@ -9,6 +9,7 @@ from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationActionSource,
     IntegrationAuthMethod,
+    IntegrationAuthMode,
     IntegrationKind,
     MCPTransport,
 )
@@ -40,6 +41,7 @@ from onyx.integrations.models import (
     McpServerConfig,
     RequestMatch,
 )
+from onyx.llm.cancellation import current_cancellation
 from onyx.sandbox_proxy.mcp_jsonrpc import (
     MCP_UNCLASSIFIABLE_ACTION_TYPE,
     classify_mcp_request,
@@ -54,12 +56,15 @@ from onyx.server.features.mcp.client import (
     has_auth_rejection_response,
     has_unauthorized_response,
 )
+from onyx.server.features.mcp.models import DENYLISTED_MCP_HEADERS, merge_mcp_headers
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.tools.interface import Tool
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+_CHAT_DISCOVERY_TIMEOUT_SECONDS = 5
 
 
 def mcp_action_default_policy(read_only: bool | None) -> IntegrationActionPolicyValue:
@@ -257,6 +262,53 @@ class McpServerKindHandler(IntegrationKindHandler):
         oauth_server = mcp_oauth_server(
             integration, ctx.credentials, server.transport, db_session
         )
+        visible_names: set[str] | None = None
+        if (
+            integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+            and integration.auth_method
+            in (IntegrationAuthMethod.API_KEY, IntegrationAuthMethod.OAUTH2)
+        ):
+            if (
+                integration.auth_method is IntegrationAuthMethod.OAUTH2
+                and ctx.credentials.sign_in_host != server.server_url
+            ):
+                logger.warning(
+                    "Skipping MCP integration %s: credential destination changed",
+                    integration.id,
+                )
+                return []
+            # The integration layer already resolves and refreshes this credential.
+            # Discovery sends that snapshot without synchronous SDK storage reads.
+            headers = merge_mcp_headers(
+                {
+                    name: value
+                    for name, value in (ctx.mcp_headers or {}).items()
+                    if name.lower() not in DENYLISTED_MCP_HEADERS
+                },
+                ctx.credentials.headers,
+            )
+
+            try:
+                visible_names = {
+                    tool.name
+                    for tool in discover_mcp_tools(
+                        server.server_url,
+                        headers,
+                        transport=server.transport or MCPTransport.STREAMABLE_HTTP,
+                        all_pages=True,
+                        cancellation=current_cancellation(),
+                        timeout_seconds=_CHAT_DISCOVERY_TIMEOUT_SECONDS,
+                    )
+                }
+            except Exception as error:
+                if has_unauthorized_response(error):
+                    mark_credential_rejected(ctx.credentials)
+                logger.warning(
+                    "Skipping MCP integration %s after discovery failed (%s)",
+                    integration.id,
+                    type(error).__name__,
+                )
+                return []
         return [
             MCPTool(
                 integration_id=integration.id,
@@ -275,6 +327,7 @@ class McpServerKindHandler(IntegrationKindHandler):
                 approval=ctx.approval_for(action.key),
             )
             for action in actions
+            if visible_names is None or action.key in visible_names
         ]
 
     def match_request(
