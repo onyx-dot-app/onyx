@@ -1,6 +1,6 @@
 "use client";
 
-import { IconLoader } from "@opal/loaders";
+import { IconLoader, PageLoader } from "@opal/loaders";
 import { useProviderImageModels } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 import React, {
@@ -147,6 +147,7 @@ export function DisplayNameField({
           name="name"
           placeholder={t("setup.displayNameField.placeholder")}
           variant={disabled ? "disabled" : undefined}
+          aria-required={required || undefined}
         />
       </InputVertical>
     </InputPadder>
@@ -190,7 +191,11 @@ export function APIKeyField({
         }
         suffix={optional ? t("setup.optionalSuffix.label") : undefined}
       >
-        <PasswordInputTypeInField name={name} existingValue={existingValue} />
+        <PasswordInputTypeInField
+          name={name}
+          existingValue={existingValue}
+          aria-required={!optional || undefined}
+        />
       </InputVertical>
     </InputPadder>
   );
@@ -250,6 +255,7 @@ export function APIBaseField({
           name="api_base"
           placeholder={placeholder ?? tPlaceholders("url")}
           rightChildren={rightChildren}
+          aria-required={!optional || undefined}
         />
       </InputVertical>
     </InputPadder>
@@ -1342,7 +1348,18 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
     }
   }
 
-  if (llmProvider && knownModelsLoading) return null;
+  // Every form starts from the known models, so a new provider waits too.
+  if (knownModelsLoading) {
+    return (
+      <ModalWrapperLoading
+        providerName={providerName}
+        llmProvider={llmProvider}
+        purpose={purpose}
+        description={description}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <Formik
@@ -1417,6 +1434,80 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
         </ModalWrapperInner>
       )}
     </Formik>
+  );
+}
+
+/** The icon, title and description a provider modal's header shows. */
+function useModalHeading(
+  providerName: string,
+  llmProvider: LLMProviderView | undefined,
+  purpose: LLMProviderPurpose,
+  descriptionOverride: string | undefined
+) {
+  const t = useTranslations("admin.languageModels.modals");
+  const providerEntry = getProvider(providerName);
+  const { companyName: providerDisplayName, productName: entryProductName } =
+    useProviderNames()(providerEntry);
+  const providerProductName = sectionProductName(
+    providerEntry,
+    entryProductName,
+    purpose
+  );
+  const title = llmProvider
+    ? markdown(
+        t("setup.title.configure", {
+          provider: llmProvider.name ?? providerProductName,
+        })
+      )
+    : t("setup.title.create", { product: providerProductName });
+  const description =
+    descriptionOverride ??
+    t("setup.description", {
+      company: providerDisplayName,
+      product: providerProductName,
+    });
+  return { providerIcon: providerEntry.icon, title, description };
+}
+
+interface ModalWrapperLoadingProps {
+  providerName: string;
+  llmProvider: LLMProviderView | undefined;
+  purpose: LLMProviderPurpose;
+  description: string | undefined;
+  onClose: () => void;
+}
+
+/** The provider modal while the provider's known models load: its header,
+ *  a loader, and a way out. */
+function ModalWrapperLoading({
+  providerName,
+  llmProvider,
+  purpose,
+  description: descriptionOverride,
+  onClose,
+}: ModalWrapperLoadingProps) {
+  const { providerIcon, title, description } = useModalHeading(
+    providerName,
+    llmProvider,
+    purpose,
+    descriptionOverride
+  );
+  return (
+    <Modal open onOpenChange={onClose}>
+      <Modal.Content width="lg" height="lg">
+        <Modal.Header
+          icon={providerIcon}
+          moreIcon1={SvgArrowExchange}
+          moreIcon2={SvgOnyxLogo}
+          title={title}
+          description={description}
+          onClose={onClose}
+        />
+        <Modal.Body padding={2} gap={0}>
+          <PageLoader />
+        </Modal.Body>
+      </Modal.Content>
+    </Modal>
   );
 }
 
@@ -1511,29 +1602,12 @@ function ModalWrapperInner({
           ? t("setup.submitButton.pristineTooltip")
           : undefined;
 
-  const providerEntry = getProvider(providerName);
-  const providerIcon = providerEntry.icon;
-  const { companyName: providerDisplayName, productName: entryProductName } =
-    useProviderNames()(providerEntry);
-  const providerProductName = sectionProductName(
-    providerEntry,
-    entryProductName,
-    purpose
+  const { providerIcon, title, description } = useModalHeading(
+    providerName,
+    llmProvider,
+    purpose,
+    descriptionOverride
   );
-
-  const title = llmProvider
-    ? markdown(
-        t("setup.title.configure", {
-          provider: llmProvider.name ?? providerProductName,
-        })
-      )
-    : t("setup.title.create", { product: providerProductName });
-  const description =
-    descriptionOverride ??
-    t("setup.description", {
-      company: providerDisplayName,
-      product: providerProductName,
-    });
 
   return (
     <Modal open onOpenChange={onClose}>

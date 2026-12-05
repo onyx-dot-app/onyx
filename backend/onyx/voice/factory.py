@@ -1,6 +1,7 @@
 from typing import Any
 
 from onyx.db.models import LLMProvider
+from onyx.llm.model_catalog import voice_model_id
 from onyx.utils.sensitive import SensitiveValue
 from onyx.voice.interface import (
     VoiceProviderInterface,
@@ -34,6 +35,11 @@ def get_voice_provider(
         ValueError: If the provider type has no voice client
     """
     provider_type = voice_provider_type_for_llm(provider.provider)
+    # A saved name can carry a `provider/` prefix; the API takes the bare id.
+    if stt_model is not None:
+        stt_model = voice_model_id(provider.provider, stt_model)
+    if tts_model is not None:
+        tts_model = voice_model_id(provider.provider, tts_model)
 
     # Handle both SensitiveValue (from DB) and plain string (from temp model)
     api_key = _extract_sensitive_string(provider.api_key)
