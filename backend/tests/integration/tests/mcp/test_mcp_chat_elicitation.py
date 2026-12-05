@@ -77,24 +77,28 @@ def new_chat(
         connected_mcp_server.integration_id,
         dict.fromkeys(TOOLS, IntegrationActionPolicyValue.ALLOW),
     )
-    chats: list[tuple[DATestChatSession, DATestPersona]] = []
+    personas: list[DATestPersona] = []
+    chats: list[DATestChatSession] = []
 
     def create() -> UUID:
         persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
+        # Tracked at once, so a failed step below still deletes it.
+        personas.append(persona)
         link_persona(
             persona.id, connected_mcp_server.integration_id, only_actions(TOOLS)
         )
         chat = ChatSessionManager.create(
             persona_id=persona.id, user_performing_action=admin_user
         )
-        chats.append((chat, persona))
+        chats.append(chat)
         return chat.id
 
     try:
         yield create
     finally:
-        for chat, persona in chats:
+        for chat in chats:
             ChatSessionManager.delete(chat, admin_user)
+        for persona in personas:
             PersonaManager.delete(persona, admin_user)
 
 

@@ -12153,7 +12153,7 @@
         },
         "progress": {
           "ofTotal": "{progress} sur {total}",
-          "count": "{progress} terminés"
+          "count": "Progression : {progress}"
         }
       },
       "customToolAuth": {
