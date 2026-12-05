@@ -63,6 +63,12 @@ function argumentFields(target: ArgumentsTarget): ArgumentField[] {
   }));
 }
 
+/** The value typed for `name`; a name such as "constructor" does not read
+ * an inherited property. */
+export function ownValue(values: Record<string, string>, name: string): string {
+  return Object.hasOwn(values, name) ? values[name]! : "";
+}
+
 function looksLikeUri(text: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\S+$/i.test(text.trim());
 }
@@ -72,14 +78,27 @@ function looksLikeUri(text: string): boolean {
  * the resources, templates and prompts of each connected MCP server of the
  * agent. The reads live in `useMcpContextActions`.
  */
-export function useMcpContextMenu(props: McpContextActionsProps) {
-  const { agentId } = props;
+export function useMcpContextMenu(
+  props: McpContextActionsProps & {
+    /** The composer's chat and agent; a change closes the dialog. */
+    scope: string;
+  }
+) {
+  const { agentId, scope } = props;
   const t = useTranslations("chat.input.mcpContext");
   const { servers, attachResource, runPrompt } = useMcpContextActions(props);
   const [browsing, setBrowsing] = useState<MemberIntegration | null>(null);
   const [search, setSearch] = useState("");
   const [argumentsTarget, setArgumentsTarget] =
     useState<ArgumentsTarget | null>(null);
+  // A dialog of another chat or agent would read from the old server.
+  const [openedScope, setOpenedScope] = useState(scope);
+  if (openedScope !== scope) {
+    setOpenedScope(scope);
+    setArgumentsTarget(null);
+    setBrowsing(null);
+    setSearch("");
+  }
   const context = useMcpContext(browsing?.id ?? null, agentId);
 
   function serverItems(server: McpContext): DropdownMenuItem[] {
@@ -298,10 +317,10 @@ function McpArgumentInput({
 }: McpArgumentInputProps) {
   const t = useTranslations("chat.input.mcpContext");
   const [open, setOpen] = useState(false);
-  const value = values[field.name] ?? "";
+  const value = ownValue(values, field.name);
   // One request when the typing pauses, also for a change to another field.
   const settled = useDebouncedValue(values, 200);
-  const typed = settled[field.name] ?? "";
+  const typed = ownValue(settled, field.name);
   const otherValues = Object.fromEntries(
     Object.entries(settled).filter(([name]) => name !== field.name)
   );
@@ -372,7 +391,7 @@ function McpArgumentsModal({
     Object.entries(values).filter(([, value]) => value !== "")
   );
   const missing = fields.some(
-    (field) => field.required && !(field.name in filled)
+    (field) => field.required && !Object.hasOwn(filled, field.name)
   );
   const title =
     target.kind === "prompt"

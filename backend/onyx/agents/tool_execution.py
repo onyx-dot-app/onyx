@@ -326,8 +326,9 @@ class ToolBatch:
             and pending.continuation is not None
             and call.name not in self.tools
         ):
+            # The call already ran and asked for input: it may have had effects.
             self.run.record_tool_results(
-                ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True), [call]
+                ToolResult(content=STOPPED_CALL_MESSAGE, is_error=True), [call]
             )
         elif isinstance(pending, PendingToolInput) and pending.continuation is not None:
             self._start(

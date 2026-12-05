@@ -69,7 +69,7 @@ from onyx.server.features.mcp.client import (
 )
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.security.models import ssrf_error_hint
-from onyx.tools.tool_implementations.mcp.results import mcp_file_name
+from onyx.tools.tool_implementations.mcp.results import base64_size, mcp_file_name
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -306,10 +306,6 @@ def template_variables(uri_template: str) -> list[MCPTemplateVariableView]:
     ]
 
 
-def _base64_size(data: str) -> int:
-    return len(data) * 3 // 4
-
-
 def _check_size(parts: int, total_bytes: int, what: str) -> None:
     if parts > MAX_MCP_CONTEXT_PARTS:
         raise OnyxError(
@@ -357,7 +353,7 @@ def read_resource(
         sum(
             len(part.text.encode())
             if isinstance(part, TextResourceContents)
-            else _base64_size(part.blob)
+            else base64_size(part.blob)
             for part in result.contents
         ),
         "resource",
