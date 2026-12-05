@@ -244,7 +244,7 @@ def test_an_incomplete_listing_leaves_the_saved_actions(
 
     with (
         # A slow list stops at the deadline for the whole list.
-        patch("onyx.server.features.mcp.client.MAX_TOOL_LIST_SECONDS", 0.5),
+        patch("onyx.server.features.mcp.client.MAX_LIST_SECONDS", 0.5),
         pytest.raises(OnyxError) as error,
     ):
         admin_api.refresh_integration_actions(integration.id, admin, db_session)

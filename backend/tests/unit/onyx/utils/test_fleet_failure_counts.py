@@ -271,12 +271,12 @@ def test_mcp_tool_list_deadline_counts_as_discovery_timeout(
     counts: FailureCounts,
 ) -> None:
     try:
-        raise mcp_client.MCPToolListIncomplete("deadline") from TimeoutError()
-    except mcp_client.MCPToolListIncomplete as wrapped:
+        raise mcp_client.MCPListIncomplete("deadline") from TimeoutError()
+    except mcp_client.MCPListIncomplete as wrapped:
         error = wrapped
     with (
         patch.object(mcp_client, "_call_mcp_client_function_sync", side_effect=error),
-        pytest.raises(mcp_client.MCPToolListIncomplete),
+        pytest.raises(mcp_client.MCPListIncomplete),
     ):
         mcp_client.discover_mcp_tools("https://mcp.example")
     assert counts.take() == {"mcp_failures": {MCPFailure.DISCOVERY_TIMEOUT.value: 1}}
