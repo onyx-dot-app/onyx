@@ -1,4 +1,5 @@
 import abc
+import copy
 import traceback
 from collections.abc import Callable, Collection, Sequence
 from functools import cache, partial
@@ -17,6 +18,11 @@ from onyx.agents.tools import (
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.configs.constants import MessageType
 from onyx.llm.models import Message, ToolDefinition, ToolResult
+from onyx.tools.argument_overrides import (
+    inline_root_ref,
+    override_value,
+    strip_overridden_arguments,
+)
 from onyx.tools.models import (
     DEFAULT_CODE_MODE_RESULT,
     CapabilityEntry,
@@ -25,6 +31,7 @@ from onyx.tools.models import (
     CodeModeFunctionName,
     CodeModeResultSpec,
     IntegrationActionRef,
+    ResolvedArgumentOverrides,
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolCallException,
@@ -257,6 +264,9 @@ class Tool(abc.ABC):
     approval: ToolApprovalScope | None = None
     # Set on the tool of an integration action; a preference names it.
     integration_action: IntegrationActionRef | None = None
+    # The arguments that the agent sets for this tool; the model does not
+    # see them. See onyx/tools/argument_overrides.py.
+    argument_overrides: ResolvedArgumentOverrides | None = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -360,6 +370,59 @@ class Tool(abc.ABC):
         raise NotImplementedError
 
     @final
+    def model_tool_definition(self) -> ToolDefinition:
+        """The definition that the model sees: without the overridden
+        arguments."""
+        definition = self.tool_definition()
+        if self.argument_overrides is None:
+            return definition
+        names = self.argument_overrides.argument_names
+        # The note names the arguments, never their values, so the model
+        # does not ask the user for them.
+        note = (
+            "These arguments are set by the agent's configuration and are not "
+            f"inputs: {', '.join(sorted(names))}."
+        )
+        return definition.model_copy(
+            update={
+                "description": f"{definition.description}\n\n{note}".strip(),
+                "parameters": strip_overridden_arguments(definition.parameters, names),
+            }
+        )
+
+    def _with_argument_overrides(self, invocation: ToolInvocation) -> ToolInvocation:
+        """The invocation with the agent's argument values in place of the
+        model's. Raise ToolCallException when a value is not available."""
+        overrides = self.argument_overrides
+        if overrides is None:
+            return invocation
+        if overrides.missing_headers:
+            argument, header = min(overrides.missing_headers.items())
+            raise ToolCallException(
+                f"Argument override {argument!r} of {self.name} needs header {header!r}",
+                f"This tool cannot run: the {argument!r} argument needs the "
+                f"{header!r} request header, which this chat request did not send.",
+            )
+        parameters = inline_root_ref(self.tool_definition().parameters)
+        properties = parameters.get("properties")
+        schemas = properties if isinstance(properties, dict) else {}
+        arguments = dict(invocation.arguments)
+        for argument, value in overrides.values.items():
+            try:
+                arguments[argument] = override_value(
+                    value, schemas.get(argument), parameters
+                )
+            except ValueError as error:
+                raise ToolCallException(
+                    f"Argument override {argument!r} of {self.name}: {error}",
+                    f"This tool cannot run: the agent's value for the "
+                    f"{argument!r} argument does not match its type.",
+                ) from error
+        overridden = copy.copy(invocation)
+        overridden.arguments = arguments
+        return overridden
+
+    @final
     def run(self, invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
         """Run with tracing and return tool errors to the model; cancellation propagates."""
 
@@ -369,7 +432,7 @@ class Tool(abc.ABC):
         def execute() -> ToolOutcome:
             if observation:
                 observation.tool_started(kind)
-            return self._run(invocation, context)
+            return self._run(self._with_argument_overrides(invocation), context)
 
         result = _invoke_tool(self.name, invocation, execute)
         if observation and isinstance(result, ToolResult) and result.is_error:
@@ -382,7 +445,7 @@ class Tool(abc.ABC):
         """Bind runtime callbacks; resolve application context only when they
         execute. With `summary_only`, the definition describes the tool by its
         `summary`."""
-        definition = self.tool_definition()
+        definition = self.model_tool_definition()
         if summary_only:
             definition = definition.model_copy(update={"description": self.summary})
         convert_child_results = self.result_from_children
