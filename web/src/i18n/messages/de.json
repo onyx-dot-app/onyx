@@ -11657,8 +11657,7 @@
         },
         "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten.",
         "noModels": {
-          "manageTooltip": "Keine Modelle gefunden. Richte zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor du fortfährst.",
-          "askAdminTooltip": "Keine Modelle gefunden. Bitte einen Administrator, eines einzurichten, bevor du fortfährst."
+          "askAdminTooltip": "Der Chat ist noch nicht bereit. Bitte deinen Admin, ein KI-Modell zu verbinden, dann kann es losgehen."
         }
       },
       "baseInputBar": {
