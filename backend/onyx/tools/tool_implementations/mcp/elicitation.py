@@ -66,6 +66,10 @@ _UNCHECKED_COMBINATORS = frozenset({"not", "if", "then", "else", "allOf"})
 # The primitive property types of the spec's restricted form schema.
 _FORM_PROPERTY_TYPES = frozenset({"string", "number", "integer", "boolean", "array"})
 
+# Characters that a browser refuses in a link's domain (the WHATWG URL
+# standard's forbidden domain code points, besides controls and space).
+_FORBIDDEN_HOST_CHARACTERS = frozenset("#%/:<>?@[\\]^|")
+
 
 class ElicitationUnsupported(ValueError):
     """A server asked for input that the card cannot show."""
@@ -79,6 +83,12 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
     properties = schema.get("properties")
     if not isinstance(properties, dict):
         raise ElicitationUnsupported("The form schema has no properties")
+    required_names = schema.get("required", [])
+    if not isinstance(required_names, list) or any(
+        not isinstance(name, str) or name not in properties for name in required_names
+    ):
+        # The card shows only the properties, so it could not answer this.
+        raise ElicitationUnsupported("The form requires a field it does not define")
     if len(properties) > MAX_FORM_FIELDS:
         raise ElicitationUnsupported(f"The form has more than {MAX_FORM_FIELDS} fields")
     if _depth(schema) > MAX_FORM_SCHEMA_DEPTH:
@@ -94,7 +104,12 @@ def _check_form_schema(schema: dict[str, JsonValue] | None) -> None:
             raise ElicitationUnsupported(f"The form field {name!r} is not a primitive")
         # Without its patterns, a oneOf of patterns matches every branch, so
         # no value could pass; an anyOf of patterns would pass every value.
-        if uses_regex(spec.get("oneOf")) or uses_regex(spec.get("anyOf")):
+        items = spec.get("items")
+        if any(
+            isinstance(part, dict)
+            and (uses_regex(part.get("oneOf")) or uses_regex(part.get("anyOf")))
+            for part in (spec, items)
+        ):
             raise ElicitationUnsupported(
                 f"The form field {name!r} chooses between patterns"
             )
@@ -175,6 +190,15 @@ def _check_url(url: str | None) -> None:
         ) from error
     if parts.scheme not in ("http", "https") or not hostname:
         raise ElicitationUnsupported("The server asked to open a link that is not web")
+    bracketed = parts.netloc.rpartition("@")[2].startswith("[")
+    if not bracketed and any(
+        char <= " " or char == "\x7f" or char in _FORBIDDEN_HOST_CHARACTERS
+        for char in hostname
+    ):
+        # The card could not open it, so the user could only decline.
+        raise ElicitationUnsupported(
+            "The server asked to open a link that is not valid"
+        )
 
 
 def elicitation_questions(
@@ -197,6 +221,9 @@ def elicitation_questions(
         )
     questions: list[ToolQuestion] = []
     for key, request in required.elicitations.items():
+        if not key:
+            # A question needs an id, and the key is the id.
+            raise ElicitationUnsupported("The server sent a request without a key")
         if request.mode == "form":
             _check_form_schema(request.requested_schema)
         else:

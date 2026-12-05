@@ -43,6 +43,8 @@ import {
 type FormValues = ElicitationFormValues;
 
 const CHOICE_PREFIX = "choice:";
+// The most digits a number format shows, so a value shows as it was sent.
+const FULL_PRECISION = { maximumSignificantDigits: 21 } as const;
 
 interface ToolElicitationCardProps {
   question: ToolQuestionCall;
@@ -310,6 +312,7 @@ function ElicitationRequest({
   onChange,
 }: ElicitationRequestProps) {
   const t = useTranslations("chat.messages.toolElicitation");
+  const format = useFormatter();
   const request = question.elicitation?.request;
   if (!request) return null;
   const schema = request.requested_schema;
@@ -369,7 +372,9 @@ function ElicitationRequest({
               error={
                 problem
                   ? "limit" in problem
-                    ? t(`field.${problem.key}`, { limit: problem.limit })
+                    ? t(`field.${problem.key}`, {
+                        limit: format.number(problem.limit, FULL_PRECISION),
+                      })
                     : t(`field.${problem.key}`)
                   : undefined
               }
@@ -547,22 +552,26 @@ export function ElicitationRecord({
           : label === ELICITATION_CANCEL_LABEL
             ? t("record.cancelled", { server })
             : t("record.notAnswered", { server });
-  const lines = questions.flatMap((item) => {
+  // The values sent, grouped by request: two requests can ask for the same
+  // field name.
+  const groups = questions.flatMap((item) => {
     const request = item.elicitation?.request;
     const content = answers?.find(
       (answer) => answer.question_id === item.id
     )?.content;
     if (!request || !content) return [];
-    return orderedFields(request).flatMap(([name, field]) => {
+    const lines = orderedFields(request).flatMap(([name, field]) => {
       const value = ownValue(content, name);
       if (value === undefined || value === null) return [];
       const shown = Array.isArray(value)
         ? value.join(", ")
         : typeof value === "number"
-          ? format.number(value)
+          ? format.number(value, FULL_PRECISION)
           : String(value);
       return [{ name, title: field.title || name, value: shown }];
     });
+    if (lines.length === 0) return [];
+    return [{ id: item.id, message: request.message || item.question, lines }];
   });
   return (
     <>
@@ -576,18 +585,40 @@ export function ElicitationRecord({
         icon={STEP_ICONS.request}
         title={title}
         body={
-          lines.length > 0 ? (
-            <Section gap={1} alignItems="stretch" height="auto">
-              {lines.map((line) => (
-                <Text
-                  key={line.name}
-                  as="p"
-                  font="secondary-body"
-                  color="text-04"
-                  wordWrap="wrap-anywhere"
+          groups.length > 0 ? (
+            <Section gap={2} alignItems="stretch" height="auto">
+              {groups.map((group) => (
+                <Section
+                  key={group.id}
+                  gap={1}
+                  alignItems="stretch"
+                  height="auto"
                 >
-                  {t("record.value", { field: line.title, value: line.value })}
-                </Text>
+                  {groups.length > 1 && (
+                    <Text
+                      as="p"
+                      font="secondary-action"
+                      color="text-04"
+                      wordWrap="wrap-anywhere"
+                    >
+                      {group.message}
+                    </Text>
+                  )}
+                  {group.lines.map((line) => (
+                    <Text
+                      key={line.name}
+                      as="p"
+                      font="secondary-body"
+                      color="text-04"
+                      wordWrap="wrap-anywhere"
+                    >
+                      {t("record.value", {
+                        field: line.title,
+                        value: line.value,
+                      })}
+                    </Text>
+                  ))}
+                </Section>
               ))}
             </Section>
           ) : undefined

@@ -44,13 +44,14 @@ export class ToolElicitationCard {
     ).toHaveCount(count);
   }
 
-  /** The step that records how the request ended. */
+  /** The step that records how the request ended. Its button, not the
+   * screen-reader status that repeats its title. */
   async expectRecord(title: string): Promise<void> {
     await expect(this.card).toHaveCount(0);
     await expect(
       this.page
         .getByTestId("chat-scroll-container")
-        .getByText(title, { exact: true })
+        .getByRole("button", { name: title })
         .first()
     ).toBeVisible();
   }

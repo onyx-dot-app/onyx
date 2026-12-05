@@ -97,20 +97,23 @@ test.describe("MCP elicitation in chat", () => {
   });
 
   test.afterAll(async ({ browser }) => {
-    const adminContext = await browser.newContext({
-      storageState: "admin_auth.json",
-    });
-    const adminClient = new OnyxApiClient(adminContext.request);
     // Each step runs even when an earlier one fails.
     try {
-      await Promise.allSettled([
-        agentId ? adminClient.deleteAgent(agentId) : undefined,
-        integrationId
-          ? adminClient.deleteIntegration(integrationId)
-          : undefined,
-      ]);
+      const adminContext = await browser.newContext({
+        storageState: "admin_auth.json",
+      });
+      try {
+        const adminClient = new OnyxApiClient(adminContext.request);
+        await Promise.allSettled([
+          agentId ? adminClient.deleteAgent(agentId) : undefined,
+          integrationId
+            ? adminClient.deleteIntegration(integrationId)
+            : undefined,
+        ]);
+      } finally {
+        await adminContext.close();
+      }
     } finally {
-      await adminContext.close();
       await serverProcess?.stop();
     }
   });
