@@ -362,3 +362,15 @@ def test_string_multi_select_still_shows() -> None:
         },
     }
     assert len(elicitation_questions(1, "Server", _form(schema))) == 1
+
+
+def test_the_request_state_counts_toward_the_size_bound() -> None:
+    schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+    required = MCPInputRequired(
+        elicitations={
+            "name": MCPElicitation(mode="form", message="Who?", requested_schema=schema)
+        },
+        request_state="s" * MAX_ELICITATION_REQUEST_BYTES,
+    )
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", required)

@@ -11,6 +11,7 @@ from mcp import ClientSession, MCPError
 from mcp.types import (
     REQUEST_TIMEOUT,
     CallToolRequest,
+    InputRequiredResult,
     TextContent,
 )
 
@@ -194,6 +195,33 @@ def test_call_tool_does_not_fetch_tools_list() -> None:
     assert request.params.name == "lookup"
     parsed = result_type.validate_python({"content": [{"type": "text", "text": "ok"}]})
     assert isinstance(parsed, client.MCPCallResult)
+
+
+def test_a_call_completes_after_the_last_state_only_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(client.anyio, "sleep", AsyncMock())
+    done = client.MCPCallResult(content=[TextContent(type="text", text="done")])
+    waiting = [
+        InputRequiredResult(request_state=f"s{index}")
+        for index in range(client.MAX_STATE_ONLY_RETRIES)
+    ]
+    session = ClientSession(MagicMock(), MagicMock())
+    session.send_request = AsyncMock(side_effect=[*waiting, done])
+
+    received = asyncio.run(
+        client._call_mcp_tool(
+            "lookup",
+            {},
+            offer_elicitation=False,
+            input_responses=None,
+            request_state=None,
+            on_progress=None,
+        )(session)
+    )
+
+    assert received is done
+    assert session.send_request.await_count == client.MAX_STATE_ONLY_RETRIES + 1
 
 
 def _mock_server_factory(
