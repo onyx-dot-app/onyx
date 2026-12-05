@@ -404,7 +404,7 @@ def test_a_hard_deleted_chat_deletes_its_mcp_files(
             code_step(
                 OPENAI_CODE_MODE,
                 "code",
-                f"media = await tools.{namespace}__media()\n"
+                f"media = await tools.{namespace}__media(name='q2')\n"
                 "print(len(media['content']))\n",
             ),
             Delta(content="Ok."),
