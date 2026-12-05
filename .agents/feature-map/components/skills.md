@@ -1,7 +1,8 @@
 # Skills
 
 > Agent Skills: instruction bundles that chat agents list and read (custom
-> skills, and on a deployment with chat VMs the chat built-ins). This component
+> skills and the chat built-ins, of which the ones that need the sandbox are
+> only on a deployment with chat VMs). This component
 > owns skill sharing, installation policy, the per-user write limit, the files a
 > chat VM loads, and the chat skill tools.
 
@@ -18,7 +19,8 @@
   you (owner is the user), From plugins (the skills of installed plugins), From
   marketplaces, From your organization (published), Shared with you, and
   Built-in, which shows the built-ins that chat offers (`GET
-  /api/plugins/chat-skills`, so only on a deployment with chat VMs; Craft is not a
+  /api/plugins/chat-skills`: deep-research on every deployment, the ones that
+  need the sandbox only on a deployment with chat VMs; Craft is not a
   condition) (`lib/customize/skills.ts:groupSkills`). The tab page is a catalog
   of the skills the user has not installed (`sections/customize/CustomizeList.tsx`,
   which Integrations and Plugins use too): source pills under the title (All,
@@ -227,7 +229,18 @@
 - **In chat**, the agent sees the names and descriptions of the user's
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx; chats browse with the browser tools, not the browser skill). In this catalog, a skill's
+  pptx; chats browse with the browser tools, not the browser skill).
+  A chat built-in whose provider sets `needs_sandbox=False` is in every
+  signed-in user's chat, with or without the sandbox tools: deep-research
+  (`onyx:deep-research:run`, a built-in in the plugin layout
+  `backend/onyx/skills/builtin/deep-research/skills/run/`), instructions alone, available while the
+  `deep_research_enabled` setting is not off. So every signed-in chat has a
+  catalog and the skill read tools, and the model can load deep-research
+  itself when its description matches. The `@` menu hides it in multi-model
+  and incognito chats (`sections/input/AppInputBar.tsx`); the server still
+  lists it there. A turn of the Deep Research agent
+  (`deep_research` on the request) gets no deep-research skill in its
+  catalog or picks (`chat/process_message.py:prepare_chat_turn`). In this catalog, a skill's
   `metadata.short-description` replaces its description when it has one;
   `skills_list` shows the full description. The agent reads a skill's
   SKILL.md with its skill read tool (`skills_read`, or `skill` for Claude
@@ -428,7 +441,9 @@ order and a version that is not invalid), with the name, description,
 `metadata.short-description` and id of the version the user runs. With
 `with_sandbox` (a turn with the sandbox tools), it also lists
 `list_chat_built_in_skills`, the built-ins that `load_skill` copies into the
-VM; they do not depend on the user. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
+VM; they do not depend on the user. Without it, it lists only the chat
+built-ins with `needs_sandbox=False` (deep-research), whose SKILL.md
+`skills/content.py:read_chat_skills_md` reads from the repo bundle. Anonymous users get none. `chat/process_message.py:prepare_chat_turn` reads it for the
 turn's picks and reservation, each agent reads it once when it is built (for
 its catalog), each skill tool call reads it, and so does each accepted
 mid-run message with picks. The `@` picker reads it through
@@ -918,7 +933,10 @@ the app from the same rule
     mentions are records.** Change which skills chat gets only in
     `db/skill.py:list_chat_skills`; the turn, the tools and the `@` picker all
     read it, and the web client does not decide which skills chat gets (the
-    composer only limits a message to 20 picks). It gives one skill for each
+    composer only limits a message to 20 picks, and hides deep-research in
+    multi-model and incognito chats). A built-in is in a chat without the
+    sandbox tools only when its provider sets `needs_sandbox=False`
+    (`skills/built_in.py:_REGISTRY`). It gives one skill for each
     `plugin_skill` row of each version the sandbox loads; a SKILL.md read is
     keyed by version id and folder (`db/plugin.py:SkillKey`). When a loaded
     plugin needs an integration that is not on for the user, the catalog
@@ -1319,7 +1337,9 @@ the app from the same rule
   and the providers in `skills/built_in.py:_REGISTRY`. Import-time checks fail
   on a duplicate id, a duplicate app type, a missing source file, or
   frontmatter whose `name` does not match the directory. A seeded
-  built-in needs a migration that creates its row. An app built-in gets its
+  built-in needs a migration that creates its row. Chat lists it only when
+  its id is in `CHAT_BUILT_IN_SKILL_IDS`; copy `deep-research` for a
+  skill of instructions alone that needs no sandbox. An app built-in gets its
   row when an admin connects the app ([[craft-external-apps]]).
 - `add-skill-mutation-route` **Add a skill mutation route.** Copy `share_current_user_skill` in
   `server/features/skill/api.py`: check access, apply the change, then

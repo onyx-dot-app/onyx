@@ -1058,20 +1058,14 @@ def test_usage_only_incognito_keeps_skill_text_in_temporary_history(
         assert _texts_after(request, question) == [_injected(skill.name, skill_md)]
 
 
-def test_user_without_custom_skills_gets_no_skills_tools(
+def test_user_without_custom_skills_gets_only_the_deep_research_skill(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     # The admin's skills from other tests are not visible to this user.
-    _create_skill(admin_user)
+    skill, _, _ = _create_skill(admin_user)
     user = UserManager.create(name=f"no-skills-{uuid4().hex[:8]}")
     chat_session_id = ChatSessionManager.create(user_performing_action=user).id
-    mock_llm.conversation(
-        "chat",
-        Reply(
-            text="Plain answer.",
-            conditions=RequestConditions(does_not_offer=sorted(_SKILLS_TOOLS)),
-        ),
-    )
+    mock_llm.conversation("chat", Reply(text="Plain answer."))
 
     response = ChatSessionManager.send_message(
         chat_session_id=chat_session_id,
@@ -1082,7 +1076,10 @@ def test_user_without_custom_skills_gets_no_skills_tools(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == "Plain answer."
     (request,) = mock_llm.requests_in("chat")
-    assert "<skills_instructions>" not in request.prompt_text
+    # Deep research needs no sandbox, so every signed-in chat lists it.
+    assert "<skills_instructions>" in request.prompt_text
+    assert "onyx:deep-research:run" in request.prompt_text
+    assert skill.name not in request.prompt_text
     # Code mode declares program functions inside `execute_code`.
     declared_tools = json.dumps(request.body.get("tools", []))
-    assert not [name for name in _SKILLS_TOOLS if name in declared_tools]
+    assert all(name in declared_tools for name in _SKILLS_TOOLS)
