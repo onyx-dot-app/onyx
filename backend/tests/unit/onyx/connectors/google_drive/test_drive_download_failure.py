@@ -108,3 +108,17 @@ def test_a_file_that_cannot_be_parsed_is_still_skipped() -> None:
         result, _ = _convert([b"\x00\x01"], _MARKDOWN_FILE)
 
     assert result is None
+
+
+@pytest.mark.parametrize(
+    "download",
+    [_http_error(500), [_http_error(404), _http_error(404)]],
+    ids=["server-error", "every-user-denied"],
+)
+def test_a_failure_names_the_users_that_listed_the_file(download: object) -> None:
+    """A later re-index reads the file as these users."""
+    result, _ = _convert(download, _MARKDOWN_FILE)
+
+    assert isinstance(result, ConnectorFailure)
+    assert result.failed_document is not None
+    assert result.failed_document.reader_hints == [_LISTER, _OWNER]
