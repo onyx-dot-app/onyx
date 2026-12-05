@@ -12,6 +12,8 @@ Create Date: 2026-11-29 12:00:00.000000
 from alembic import op
 import sqlalchemy as sa
 
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
+
 
 # revision identifiers, used by Alembic.
 revision = "3f1c9a7e2d4b"
@@ -21,16 +23,24 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "chat_message",
-        sa.Column(
-            "is_deep_research",
-            sa.Boolean(),
-            nullable=False,
-            server_default=sa.false(),
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.add_column(
+            "chat_message",
+            sa.Column(
+                "is_deep_research",
+                sa.Boolean(),
+                nullable=False,
+                server_default=sa.false(),
+            ),
         ),
+        "Adding chat_message.is_deep_research",
     )
 
 
 def downgrade() -> None:
-    op.drop_column("chat_message", "is_deep_research")
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.drop_column("chat_message", "is_deep_research"),
+        "Dropping chat_message.is_deep_research",
+    )
