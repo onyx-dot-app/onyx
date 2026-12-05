@@ -188,6 +188,16 @@ jest.mock("@/refresh-components/popovers/FilePickerPopover", () => ({
   default: () => null,
 }));
 jest.mock("@/lib/tools/components", () => ({ ToolsPopover: () => null }));
+type McpMenuProps = Parameters<
+  typeof import("@/sections/input/McpContextMenu").useMcpContextMenu
+>[0];
+const mockMcpMenuProps: { current: McpMenuProps | null } = { current: null };
+jest.mock("@/sections/input/McpContextMenu", () => ({
+  useMcpContextMenu: (props: McpMenuProps) => {
+    mockMcpMenuProps.current = props;
+    return { items: [], views: {}, modal: null };
+  },
+}));
 
 const agent: MinimalAgent = {
   id: 0,
@@ -1614,4 +1624,25 @@ describe("`@` skill mentions", () => {
       mentions: [],
     });
   });
+});
+
+test("two prompts that arrive together both stay in the composer", () => {
+  render(<Composer />);
+  act(() => {
+    mockMcpMenuProps.current!.onInsertPrompt("First prompt");
+    mockMcpMenuProps.current!.onInsertPrompt("Second prompt");
+  });
+  const text = screen.getByRole("textbox").textContent;
+  expect(text).toContain("First prompt");
+  expect(text).toContain("Second prompt");
+});
+
+test("an agent change is a new scope for MCP reads and dialogs", () => {
+  const view = render(<Composer agentId={0} />);
+  const before = mockMcpMenuProps.current!.scope;
+  view.rerender(<Composer agentId={1} />);
+  expect(mockMcpMenuProps.current!.scope).not.toBe(before);
+  expect(mockMcpMenuProps.current!.currentScope()).toBe(
+    mockMcpMenuProps.current!.scope
+  );
 });
