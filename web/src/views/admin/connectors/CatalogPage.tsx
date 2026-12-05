@@ -73,8 +73,10 @@ function SourceTile({
       sourceMetadata={sourceMetadata}
       description={description}
       navigationUrl={navigationUrl}
-      // Opening an existing federated connector adds no pair.
-      disabled={disabled && !existingFederatedConnector}
+      // A federated connection adds no pair, and a source that offers one
+      // links to its setup from its own form, which refuses an indexed
+      // connector at the cap. So such a source stays open.
+      disabled={disabled && !sourceMetadata.federated}
       disabledReason={disabledReason}
     />
   );
