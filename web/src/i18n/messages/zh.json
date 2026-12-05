@@ -6521,9 +6521,7 @@
         },
         "toasts": {
           "providerEnableFailed": "启用提供商失败：{message}",
-          "providerEnabled": "提供商已成功启用！",
           "providerUpdateFailed": "更新提供商失败：{message}",
-          "providerUpdated": "提供商已成功更新！",
           "testApiKeyFailed": "测试 API 密钥时出错。",
           "testCustomProviderFailed": "测试自定义提供商时出错。",
           "testProviderFailed": "测试提供商时出错。"

@@ -6521,9 +6521,7 @@
         },
         "toasts": {
           "providerEnableFailed": "Failed to enable provider: {message}",
-          "providerEnabled": "Provider enabled successfully!",
           "providerUpdateFailed": "Failed to update provider: {message}",
-          "providerUpdated": "Provider updated successfully!",
           "testApiKeyFailed": "An error occurred while testing the API key.",
           "testCustomProviderFailed": "An error occurred while testing the custom provider.",
           "testProviderFailed": "An error occurred while testing the provider."
