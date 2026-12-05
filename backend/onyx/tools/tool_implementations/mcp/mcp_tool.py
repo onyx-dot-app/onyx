@@ -297,9 +297,12 @@ class MCPTool(Tool):
             if details.answered_via != QuestionAnsweredVia.CARD or not connected(
                 details.answers
             ):
-                return answer.result or ToolResult(
+                result = answer.result or ToolResult(
                     content=UNAVAILABLE_CALL_MESSAGE, is_error=True
                 )
+                if continuation.typed_message is None:
+                    return result
+                return self._with_typed_message(result, continuation.typed_message)
             responses = {
                 key: ElicitResult.model_validate(value)
                 for key, value in continuation.responses.items()
@@ -346,7 +349,12 @@ class MCPTool(Tool):
             )
         if typed_message is None:
             return outcome
-        # The model reads what the user typed after the server's result.
+        return self._with_typed_message(outcome, typed_message)
+
+    def _with_typed_message(
+        self, outcome: ToolResult, typed_message: str
+    ) -> ToolResult:
+        """The model reads what the user typed after the call's result."""
         note = (
             "The user did not answer the request of "
             f"{self._integration_name} and wrote in the chat instead: "

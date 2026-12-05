@@ -584,6 +584,19 @@ def _call_mcp_tool(
             return await send(session, request)
 
     async def call_tool(session: ClientSession) -> MCPCallResult | MCPInputRequired:
+        # One deadline bounds the call with its retries, not each request.
+        try:
+            with anyio.fail_after(MCP_TOOL_CALL_TIMEOUT_SECONDS):
+                return await call_until_done(session)
+        except TimeoutError as error:
+            raise TimeoutError(
+                "The MCP tool call took longer than "
+                f"{MCP_TOOL_CALL_TIMEOUT_SECONDS} seconds"
+            ) from error
+
+    async def call_until_done(
+        session: ClientSession,
+    ) -> MCPCallResult | MCPInputRequired:
         responses, state = input_responses, request_state
         # A server that answers only with request state is asked again after
         # a wait that doubles to a cap, as the SDK's own driver does.

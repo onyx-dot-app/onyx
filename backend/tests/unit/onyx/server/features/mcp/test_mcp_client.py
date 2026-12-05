@@ -224,6 +224,31 @@ def test_a_call_completes_after_the_last_state_only_retry(
     assert session.send_request.await_count == client.MAX_STATE_ONLY_RETRIES + 1
 
 
+def test_one_deadline_bounds_a_call_with_its_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Each answer is quick, but the backoff between retries passes the
+    # deadline long before the retries run out.
+    monkeypatch.setattr(client, "MCP_TOOL_CALL_TIMEOUT_SECONDS", 0.1)
+    session = ClientSession(MagicMock(), MagicMock())
+    session.send_request = AsyncMock(
+        side_effect=lambda *_args, **_kwargs: InputRequiredResult(request_state="s")
+    )
+
+    with pytest.raises(TimeoutError, match="took longer than"):
+        asyncio.run(
+            client._call_mcp_tool(
+                "lookup",
+                {},
+                offer_elicitation=False,
+                input_responses=None,
+                request_state=None,
+                on_progress=None,
+            )(session)
+        )
+    assert session.send_request.await_count < client.MAX_STATE_ONLY_RETRIES
+
+
 def _mock_server_factory(
     answer: Callable[[httpx2.Request], httpx2.Response],
 ) -> Callable[..., httpx2.AsyncClient]:

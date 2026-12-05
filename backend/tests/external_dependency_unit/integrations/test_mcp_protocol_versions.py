@@ -538,21 +538,29 @@ def test_a_cancelled_call_tells_the_server(interactive_server_url: str) -> None:
         progress.append(item)
         signal.cancel()
 
-    with pytest.raises(AgentCancelled):
-        call_mcp_tool(
-            interactive_server_url,
-            "count_slowly",
-            {"steps": 50, "delay_seconds": 0.1, "key": key},
-            cancellation=signal,
-            on_progress=cancel_after_first_step,
-        )
-    assert len(progress) == 1
     status_url = interactive_server_url.removesuffix("/mcp")
-    deadline = time.monotonic() + 5
-    while httpx2.get(f"{status_url}/elicitation-test/cancelled").json().get(key) != 1:
-        if time.monotonic() > deadline:
-            raise AssertionError("The server never saw the cancellation")
-        time.sleep(0.05)  # test-flakes: allow the server handles the cancel async
+    try:
+        with pytest.raises(AgentCancelled):
+            call_mcp_tool(
+                interactive_server_url,
+                "count_slowly",
+                {"steps": 50, "delay_seconds": 0.1, "key": key},
+                cancellation=signal,
+                on_progress=cancel_after_first_step,
+            )
+        assert len(progress) == 1
+        deadline = time.monotonic() + 5
+        while (
+            httpx2.get(f"{status_url}/elicitation-test/cancelled").json().get(key) != 1
+        ):
+            if time.monotonic() > deadline:
+                raise AssertionError("The server never saw the cancellation")
+            time.sleep(0.05)  # test-flakes: allow the server handles the cancel async
+    finally:
+        httpx2.delete(
+            f"{status_url}/elicitation-test/cancelled/{key}"
+        ).raise_for_status()
+    assert key not in httpx2.get(f"{status_url}/elicitation-test/cancelled").json()
 
 
 def test_a_slow_call_times_out(interactive_server_url: str) -> None:

@@ -470,7 +470,7 @@ test("the record shows a sent number in the locale's format", async () => {
     questions: [
       formQuestion("booking", {
         type: "object",
-        properties: { budget: { type: "number" } },
+        properties: { budget: { type: "number" }, offset: { type: "number" } },
       }),
     ],
   };
@@ -485,7 +485,7 @@ test("the record shows a sent number in the locale's format", async () => {
             {
               question_id: "booking",
               option_labels: ["Accept"],
-              content: { budget: 1234.5 },
+              content: { budget: 1234.5, offset: -0.123456789 },
             },
           ],
           message: null,
@@ -497,4 +497,90 @@ test("the record shows a sent number in the locale's format", async () => {
     screen.getByRole("button", { name: /Sent the form to Booking/ })
   );
   expect(screen.getByText("budget: 1,234.5")).toBeInTheDocument();
+  expect(screen.getByText("offset: -0.123456789")).toBeInTheDocument();
+});
+
+test("a limit shows in the locale's format", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("booking", {
+      type: "object",
+      properties: { budget: { type: "number", maximum: 1234.5 } },
+      required: ["budget"],
+    }),
+  ]);
+  await user.type(field("budget"), "2000");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  expect(screen.getByText("Enter 1,234.5 or less.")).toBeInTheDocument();
+  expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test("a required multi-select with no choice sends an empty list", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("booking", {
+      type: "object",
+      properties: {
+        extras: { type: "array", items: { enum: ["a", "b"] } },
+      },
+      required: ["extras"],
+    }),
+  ]);
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toMatchObject({
+    answers: [{ content: { extras: [] } }],
+  });
+});
+
+test("the record names the request of each value", async () => {
+  const user = setupUser();
+  const dateForm = (id: string, message: string): ToolQuestion => {
+    const question = formQuestion(id, {
+      type: "object",
+      properties: { date: { type: "string" } },
+    });
+    const elicitation = question.elicitation!;
+    return {
+      ...question,
+      question: message,
+      elicitation: {
+        ...elicitation,
+        request: { ...elicitation.request, message },
+      },
+    };
+  };
+  const request: ToolQuestionRequest = {
+    type: PacketType.TOOL_QUESTION_REQUEST,
+    question_request_id: REQUEST_ID,
+    tool_call_id: "call-1",
+    questions: [dateForm("out", "Departure"), dateForm("back", "Return")],
+  };
+  render(
+    <ToolQuestionCard
+      question={{
+        turnIndex: 1,
+        request,
+        status: {
+          kind: "answered",
+          answers: ["out", "back"].map((id, index) => ({
+            question_id: id,
+            option_labels: ["Accept"],
+            content: { date: `2026-12-0${index + 1}` },
+          })),
+          message: null,
+        },
+      }}
+    />
+  );
+  await user.click(
+    screen.getByRole("button", { name: /Sent the form to Booking/ })
+  );
+  const departure = screen.getByText("Departure").parentElement!;
+  const back = screen.getByText("Return").parentElement!;
+  expect(departure).toHaveTextContent("date: 2026-12-01");
+  expect(departure).not.toHaveTextContent("2026-12-02");
+  expect(back).toHaveTextContent("date: 2026-12-02");
 });

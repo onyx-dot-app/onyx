@@ -134,7 +134,8 @@ export function orderedFields(
 /** The values a form starts with: each field's default, when the server
  * gives one of the field's type. A number field holds the text that the user
  * types; `formContent` reads it as a number. A required switch starts as
- * false. Any other field stays unset. */
+ * false, and a required multi-select as no choices. Any other field stays
+ * unset. */
 export function initialFormValues(
   schema: ElicitationSchema
 ): ElicitationFormValues {
@@ -158,6 +159,9 @@ export function initialFormValues(
     } else if (field.type === "boolean" && required.has(name)) {
       // A switch shows off, so a required one starts as false.
       values[name] = false;
+    } else if (field.type === "array" && required.has(name)) {
+      // Unchecked boxes are an empty list; minItems can still refuse it.
+      values[name] = [];
     }
   }
   return values;

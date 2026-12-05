@@ -3,7 +3,8 @@ report progress, for tests of interactive and long-running calls.
 
 Each elicitation tool asks only a client that offered elicitation; another
 client gets a text result that says so. Calls that the client cancels are
-counted at GET /elicitation-test/cancelled.
+counted at GET /elicitation-test/cancelled; DELETE
+/elicitation-test/cancelled/{key} removes a test's count.
 """
 
 import asyncio
@@ -215,3 +216,8 @@ def _add_repeat_tools(mcp: FastMCP) -> None:
     @mcp.custom_route("/elicitation-test/cancelled", methods=["GET"])
     async def cancelled(_request: Request) -> Response:
         return JSONResponse(_cancelled)
+
+    @mcp.custom_route("/elicitation-test/cancelled/{key}", methods=["DELETE"])
+    async def forget_cancelled(request: Request) -> Response:
+        _cancelled.pop(request.path_params["key"], None)
+        return JSONResponse({})
