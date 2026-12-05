@@ -29,6 +29,7 @@ from onyx.tools.tool_implementations.code_mode.store import (
     store_summary,
 )
 from onyx.tools.tool_implementations.code_mode.stubs import ToolStubs
+from onyx.tools.tool_implementations.code_mode.tool_search import ALL_TOOLS_NAME
 from onyx.tools.tool_implementations.images.models import (
     FinalImageGenerationResponse,
     ImageResult,
@@ -117,10 +118,18 @@ def _deferred_note(stubs: ToolStubs) -> str:
                 remaining = 0
             lines.append(f"  - {namespace}: {first_line}")
     listed = f"{heading}{'\n'.join(lines)}{ungrouped}" if lines else ""
+    found = (
+        f"Find them with `await {search}(query)`, which returns "
+        '`{"tools": [{name, description}]}`; each description ends with the '
+        f"function's stub. `{ALL_TOOLS_NAME}` lists every function's name and "
+        "description: filter it by `name` and `description` to find one."
+        if stubs.shape.codex_discovery
+        else f"Find them with `await {search}(query)`; each match has the "
+        "function's name, description and stub."
+    )
     return (
         "\n- More functions are available than the ones in the Functions list "
-        f"below. Find them with `await {search}(query)`; each match has the "
-        "function's name, description and stub. Read the stub before you call a "
+        f"below. {found} Read the stub before you call a "
         "function, then call it like a listed one, as "
         f"`await {TOOLS_NAMESPACE}.<name>(...)`, in this program or a later one."
         f"{listed}"
@@ -148,7 +157,7 @@ def code_mode_description(stubs: ToolStubs, limits: SandboxLimits) -> str:
 - `asyncio.gather` takes no keyword arguments, so `return_exceptions=True` is not available, and one failed call fails the whole gather. To keep the other results, wrap each call in `try`/`except` inside an async function and gather those functions.
 - Only text that the program prints and the value of the last expression come back to you; that value must be JSON data ({JSON_TYPES_TEXT}). Tool results stay inside the program until you print them. Print only the fields you need, such as titles, document numbers, URLs, and short excerpts. Do not print whole results.
 - Output over the limit is cut in the middle, and the result gives the original character count.
-- A tool error raises an exception in the program. To continue after an error, use `try:` / `except Exception as e:`. An uncaught exception stops the program and returns its traceback with the output printed before it.
+- A tool error raises an exception in the program. The exception: a failure that an MCP server reports itself comes back as the MCP tool function's `CallToolResult` with `isError: True`. To continue after an error, use `try:` / `except Exception as e:`. An uncaught exception stops the program and returns its traceback with the output printed before it.
 - Stored values stay available in all later `{run}` calls of this chat, also in later messages. Store only JSON values ({JSON_TYPES_TEXT}). Storing None deletes the key, and `load` returns None for a missing key. `store`, `load` and `yield_control` are plain functions: do not `await` them. A program saves its writes when it ends by itself: it completes, or stops at an uncaught exception. Later programs see them from then on. The writes of a program that is terminated or times out are discarded. Each value can be up to {MAX_STORED_VALUE_BYTES // 1024} KB as JSON, and the whole store up to {MAX_STORE_BYTES // (1024 * 1024)} MB. Store values that you plan to reuse, such as IDs, totals, or filtered results, instead of calling the tools again.
 - Each program is limited to {_limits_text(limits)}.
 - A program that runs longer than `{shape.run_yield_argument}`, or that calls `yield_control()`, returns its output so far and keeps running as cell N. Call `{shape.wait_name}` with the cell id to get more output or to stop the cell. Do other work while a cell runs. Open cells stop when you give your final answer, so wait for each cell whose result you need first. A cell stops after {limits.lifetime_seconds / 60:g} minutes.

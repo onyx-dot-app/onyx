@@ -48,6 +48,7 @@ from onyx.server.features.mcp.models import (
     MCPAuthTemplate,
     MCPServerSimpleUpdateRequest,
     MCPToolCreateRequest,
+    MCPToolListing,
 )
 from onyx.server.features.persona import api as persona_api
 from onyx.server.features.persona.models import PersonaUpsertRequest
@@ -70,7 +71,10 @@ OPENAPI_SPEC: dict[str, Any] = {
 
 @pytest.fixture(autouse=True)
 def _no_discovery() -> Generator[None, None, None]:
-    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
         yield
 
 

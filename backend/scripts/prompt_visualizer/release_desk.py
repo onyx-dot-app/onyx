@@ -43,7 +43,7 @@ def sample_release_desk() -> ReleaseDesk:
         MCPTool(
             integration_id=INTEGRATION_ID,
             integration_name=SERVER_NAME,
-            integration_description=SERVER_DESCRIPTION,
+            namespace_description=SERVER_DESCRIPTION,
             server_url="https://release-desk.invalid/mcp",
             transport=None,
             tool_name=action.key,
@@ -78,7 +78,11 @@ def sample_release_desk() -> ReleaseDesk:
                 tool_name=tool.name,
                 response_type="json",
                 tool_result=output,
-                structured_result=release,
+                call_result={
+                    "content": [{"type": "text", "text": json.dumps(release)}],
+                    "structuredContent": release,
+                    "isError": False,
+                },
             ),
         ),
     )

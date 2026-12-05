@@ -4,6 +4,7 @@ from enum import Enum
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
+from mcp.types import Tool as MCPLibTool
 from pydantic import AfterValidator, AnyUrl, BaseModel, ConfigDict, Field
 
 from onyx.db.enums import (
@@ -258,3 +259,9 @@ class MCPServerAdminView(BaseModel):
 
 class MCPServerDeleteResponse(BaseModel):
     success: bool
+
+
+class MCPToolListing(BaseModel):
+    tools: list[MCPLibTool]
+    # The server's `initialize` instructions.
+    instructions: str | None
