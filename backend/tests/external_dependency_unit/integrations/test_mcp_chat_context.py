@@ -690,3 +690,18 @@ def test_a_resource_above_the_size_bound_is_refused(
         with pytest.raises(OnyxError) as error:
             _read(user, integration, uri="notes://readme")
     assert error.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
+
+
+def test_a_blob_at_the_size_bound_is_read(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+    resource_only_server_url: str,
+) -> None:
+    """Base64 padding is not content: two bytes ("AAE=") fit a 2-byte bound."""
+    user = make_test_user("mcp-context-padding")
+    integration = _integration(db_session, integration_ids, resource_only_server_url)
+
+    with patch("onyx.integrations.mcp_context.MAX_MCP_CONTEXT_BYTES", 2):
+        [blob] = _read(user, integration, uri="docs://blob").contents
+    assert blob.blob == "AAE="

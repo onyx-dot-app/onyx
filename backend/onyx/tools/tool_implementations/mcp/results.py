@@ -106,6 +106,11 @@ def _same_json(left: Any, right: Any) -> bool:
     return left == right
 
 
+def base64_size(data: str) -> int:
+    """The decoded size of base64 ``data``; padding decodes to nothing."""
+    return len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
+
+
 def mcp_file_name(uri: str | None, mime_type: str, fallback: str) -> str:
     """The last path segment of the URI, or ``fallback``, with an extension
     for the type. Untyped bytes get ``.bin``, so the file is not nameless."""
@@ -141,7 +146,7 @@ def _save_media(
         return None, f"{kind} {mime_type} omitted: more files than the limit", 0
     # Some encoders wrap base64 lines.
     data = "".join(data.split())
-    size = len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
+    size = base64_size(data)
     if size > min(MAX_MCP_FILE_BYTES, budget):
         return None, f"{kind} {mime_type} omitted: larger than the file limit", 0
     try:
