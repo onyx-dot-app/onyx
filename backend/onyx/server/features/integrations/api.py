@@ -23,6 +23,7 @@ from onyx.integrations.connections import (
     integration_status,
 )
 from onyx.integrations.mcp_context import (
+    capabilities_target,
     complete_argument,
     get_prompt,
     list_context,
@@ -135,6 +136,16 @@ def get_mcp_context(
     with the user's credentials."""
     target = mcp_context_target(user, integration_id, persona_id)
     return list_context(target)
+
+
+@router.get("/{integration_id}/mcp-capabilities")
+def get_mcp_capabilities(
+    integration_id: int,
+    user: User = Depends(_member),
+) -> MCPContextView:
+    """What an MCP server that the user can use offers, read with the
+    credential that a chat of the user uses. The integration page shows it."""
+    return list_context(capabilities_target(user, integration_id, manage=False))
 
 
 @router.post("/{integration_id}/mcp-context/read")

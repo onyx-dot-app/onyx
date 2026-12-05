@@ -10387,7 +10387,8 @@
         "tabs": {
           "overview": "Vue d’ensemble",
           "configuration": "Configuration",
-          "actions": "Actions"
+          "actions": "Actions",
+          "capabilities": "Capacités"
         },
         "overview": {
           "readOnly": "Vous pouvez voir cette intégration, mais pas la modifier.",
@@ -10488,7 +10489,8 @@
             "individualDescription": "Chaque utilisateur se connecte à ce serveur. Connectez votre propre compte sur la page de l'intégration, puis cliquez sur Actualiser.",
             "openIntegration": "Ouvrir l'Intégration"
           }
-        }
+        },
+        "capabilitiesConnect": "Ouvrir la configuration"
       },
       "installation": {
         "select": "Paramètre d'installation de {name}",
@@ -13066,6 +13068,9 @@
           "action": "Action : {action}",
           "value": "{field} : {value}"
         }
+      },
+      "integrationLink": {
+        "label": "Ouvrir {name}"
       }
     },
     "modals": {
@@ -17063,6 +17068,39 @@
         "tooltip": "Chaque membre connecte son propre compte"
       },
       "none": "Aucune connexion requise"
+    },
+    "capabilities": {
+      "summary": {
+        "label": "Capacités",
+        "tools": "{count, plural, one {# outil} other {# outils}}",
+        "resources": "{count, plural, one {# ressource} other {# ressources}}",
+        "templates": "{count, plural, one {# modèle de ressource} other {# modèles de ressource}}",
+        "prompts": "{count, plural, one {# prompt} other {# prompts}}",
+        "protocol": "MCP {version}"
+      },
+      "states": {
+        "connect": {
+          "title": "Connectez {server} pour voir ce qu'il propose",
+          "askAdmin": "Onyx ne peut pas utiliser le compte de l'organisation. Demandez à votre admin de le configurer ou de le reconnecter.",
+          "signInAgain": "Déconnectez-vous d'Onyx puis reconnectez-vous, pour qu'Onyx obtienne une nouvelle connexion pour {server}.",
+          "turnedOff": "Chaque utilisateur se connecte à {server}, et il est désactivé pour les utilisateurs. Activez-le pour connecter votre propre compte.",
+          "noAccess": "Chaque utilisateur se connecte à {server}. Vous ne pouvez pas utiliser cette intégration, donc vous ne pouvez pas y connecter votre propre compte."
+        },
+        "error": {
+          "title": "Impossible de charger ce que propose {server}",
+          "retry": "Réessayer"
+        },
+        "empty": "{server} n'a ni ressources ni prompts."
+      },
+      "useInChat": "Dans un chat, cliquez sur le trombone, puis sur Ajouter depuis {server}, pour joindre une ressource ou utiliser un prompt.",
+      "groups": {
+        "resources": "Ressources",
+        "templates": "Modèles de ressource",
+        "prompts": "Prompts"
+      },
+      "groupTitle": "{title} ({count})",
+      "showAll": "Tout afficher ({count})",
+      "showFewer": "Afficher moins"
     }
   },
   "customize": {
@@ -17271,7 +17309,8 @@
       "usedBy": {
         "title": "Utilisé par {count, plural, one {# plugin} other {# plugins}}",
         "open": "Ouvrir {name}"
-      }
+      },
+      "capabilities": "Capacités"
     },
     "pluginPage": {
       "tabs": {

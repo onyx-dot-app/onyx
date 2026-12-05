@@ -326,6 +326,7 @@ class MCPContextListing(BaseModel):
     prompts: list[Prompt]
     # Whether the server suggests values for prompt and template arguments.
     completions: bool
+    protocol_version: str | None
 
 
 class MCPElicitation(BaseModel):

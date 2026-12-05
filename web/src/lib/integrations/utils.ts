@@ -1,12 +1,20 @@
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { AdminIntegration } from "@/lib/integrations/types";
 
-export type IntegrationDetailTab = "overview" | "configuration" | "actions";
+export type IntegrationDetailTab =
+  | "overview"
+  | "configuration"
+  | "actions"
+  | "capabilities";
 
 export function parseIntegrationTab(
   value: string | null
 ): IntegrationDetailTab {
-  return value === "configuration" || value === "actions" ? value : "overview";
+  return value === "configuration" ||
+    value === "actions" ||
+    value === "capabilities"
+    ? value
+    : "overview";
 }
 
 export function integrationDetailHref(

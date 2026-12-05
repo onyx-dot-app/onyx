@@ -10387,7 +10387,8 @@
         "tabs": {
           "overview": "개요",
           "configuration": "구성",
-          "actions": "액션"
+          "actions": "액션",
+          "capabilities": "기능"
         },
         "overview": {
           "readOnly": "이 연동을 볼 수는 있지만 변경할 수는 없습니다.",
@@ -10488,7 +10489,8 @@
             "individualDescription": "각 사용자가 이 서버에 로그인합니다. 통합 페이지에서 본인 계정을 연결한 다음 새로고침을 클릭하세요.",
             "openIntegration": "통합 열기"
           }
-        }
+        },
+        "capabilitiesConnect": "구성 열기"
       },
       "installation": {
         "select": "{name}의 설치 설정",
@@ -13066,6 +13068,9 @@
           "action": "작업: {action}",
           "value": "{field}: {value}"
         }
+      },
+      "integrationLink": {
+        "label": "{name} 열기"
       }
     },
     "modals": {
@@ -17063,6 +17068,39 @@
         "tooltip": "각 구성원이 자신의 계정을 연결합니다"
       },
       "none": "로그인 필요 없음"
+    },
+    "capabilities": {
+      "summary": {
+        "label": "기능",
+        "tools": "{count, plural, other {도구 #개}}",
+        "resources": "{count, plural, other {리소스 #개}}",
+        "templates": "{count, plural, other {리소스 템플릿 #개}}",
+        "prompts": "{count, plural, other {프롬프트 #개}}",
+        "protocol": "MCP {version}"
+      },
+      "states": {
+        "connect": {
+          "title": "{server}에 연결하면 제공 항목을 볼 수 있습니다",
+          "askAdmin": "Onyx가 조직 계정을 사용할 수 없습니다. 관리자에게 설정하거나 다시 연결해 달라고 요청하세요.",
+          "signInAgain": "Onyx에서 로그아웃한 후 다시 로그인하세요. 그러면 Onyx가 {server}에 대한 새 로그인을 받습니다.",
+          "turnedOff": "{server}에는 각 사용자가 로그인하지만 사용자에게 꺼져 있습니다. 본인 계정을 연결하려면 켜세요.",
+          "noAccess": "{server}에는 각 사용자가 로그인합니다. 이 통합을 사용할 수 없으므로 본인 계정을 연결할 수 없습니다."
+        },
+        "error": {
+          "title": "{server}의 제공 항목을 불러오지 못했습니다",
+          "retry": "다시 시도"
+        },
+        "empty": "{server}에는 리소스나 프롬프트가 없습니다."
+      },
+      "useInChat": "채팅에서 클립을 클릭한 다음 {server}에서 추가를 클릭하여 리소스를 첨부하거나 프롬프트를 사용하세요.",
+      "groups": {
+        "resources": "리소스",
+        "templates": "리소스 템플릿",
+        "prompts": "프롬프트"
+      },
+      "groupTitle": "{title} ({count})",
+      "showAll": "{count}개 모두 표시",
+      "showFewer": "간단히 표시"
     }
   },
   "customize": {
@@ -17271,7 +17309,8 @@
       "usedBy": {
         "title": "{count, plural, other {플러그인 #개}}에서 사용 중",
         "open": "{name} 열기"
-      }
+      },
+      "capabilities": "기능"
     },
     "pluginPage": {
       "tabs": {

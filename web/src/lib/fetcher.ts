@@ -164,3 +164,16 @@ export async function errorHandlingFetchWith<T>(
 ): Promise<T> {
   return parseFetcherResponse<T>(await fetch(url, init));
 }
+
+/** `skipRetryOnAuthError`, and no retry when the server refused the sign-in
+ * (`CREDENTIAL_INVALID`, a 400): only a reconnect changes that answer. */
+export const skipRetryOnRefusedSignIn: NonNullable<
+  import("swr").SWRConfiguration["onErrorRetry"]
+> = (error, key, config, revalidate, options) => {
+  if (
+    error instanceof FetchError &&
+    error.info?.error_code === "CREDENTIAL_INVALID"
+  )
+    return;
+  skipRetryOnAuthError(error, key, config, revalidate, options);
+};

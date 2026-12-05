@@ -352,6 +352,14 @@ test("a link accept that failed can be sent again", async () => {
   consoleError.mockRestore();
 });
 
+test("the card names the server and links to its integration page", () => {
+  renderCard([linkQuestion("pay", "https://billing.example.com/pay")]);
+  expect(screen.getByRole("link", { name: "Open Billing" })).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/1"
+  );
+});
+
 test.each(["tomorrow", "2026-02-30", "2026-1-5"])(
   "a date field refuses %s before it sends anything",
   async (value) => {

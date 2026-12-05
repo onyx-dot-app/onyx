@@ -593,3 +593,137 @@ test("Uninstall turns the integration off and removes the user's sign-in", async
     enabled: false,
   });
 });
+
+// ── Capabilities ─────────────────────────────────────────────────────────────
+
+function refused() {
+  return new Response(
+    JSON.stringify({
+      error_code: "CREDENTIAL_INVALID",
+      detail: "Linear refused the sign-in.",
+    }),
+    { status: 400 }
+  );
+}
+
+test("a saved personal key that the server refuses offers Reconnect", async () => {
+  // Onyx still holds the key as connected; only the server refuses it.
+  open(
+    makeMemberIntegration({
+      auth_method: "api_key",
+      credential_fields: [{ key: "api_key", label: "API Key", secret: true }],
+      status: connected,
+      access: makeAccess({ state: "on" }),
+    }),
+    {
+      "/api/action-policies/integration/1": {
+        users_can_save_always_allow: false,
+        actions: [],
+      },
+      "/api/integrations/1/mcp-capabilities": refused,
+    }
+  );
+
+  const region = await screen.findByRole("region", { name: "Capabilities" });
+  expect(
+    await within(region).findByRole("button", { name: "Reconnect Linear" })
+  ).toBeInTheDocument();
+});
+
+test("a refused organization account asks the member to go to an admin", async () => {
+  open(
+    makeMemberIntegration({
+      auth_mode: "shared",
+      auth_method: "api_key",
+      status: connected,
+      access: makeAccess({ state: "on" }),
+    }),
+    {
+      "/api/action-policies/integration/1": {
+        users_can_save_always_allow: false,
+        actions: [],
+      },
+      "/api/integrations/1/mcp-capabilities": refused,
+    }
+  );
+
+  const region = await screen.findByRole("region", { name: "Capabilities" });
+  expect(
+    await within(region).findByText(
+      messages.integrations.capabilities.states.connect.askAdmin
+    )
+  ).toBeInTheDocument();
+  expect(within(region).queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("a refused Onyx login tells the member to sign in to Onyx again", async () => {
+  open(
+    makeMemberIntegration({
+      auth_method: "onyx_login",
+      status: connected,
+      access: makeAccess({ state: "on" }),
+    }),
+    {
+      "/api/action-policies/integration/1": {
+        users_can_save_always_allow: false,
+        actions: [],
+      },
+      "/api/integrations/1/mcp-capabilities": refused,
+    }
+  );
+
+  const region = await screen.findByRole("region", { name: "Capabilities" });
+  expect(
+    await within(region).findByText(
+      messages.integrations.capabilities.states.connect.signInAgain.replace(
+        "{server}",
+        "Linear"
+      )
+    )
+  ).toBeInTheDocument();
+});
+
+test.each([
+  ["on", true],
+  ["turn_on", false],
+] as const)(
+  "the paperclip hint follows the chat menu (access %s)",
+  async (state, hinted) => {
+    open(
+      makeMemberIntegration({
+        auth_mode: "shared",
+        status: connected,
+        access: makeAccess({ state }),
+      }),
+      {
+        "/api/action-policies/integration/1": {
+          users_can_save_always_allow: false,
+          actions: [],
+        },
+        "/api/integrations/1/mcp-capabilities": {
+          integration_id: 1,
+          integration_name: "Linear",
+          resources: [
+            {
+              uri: "docs://guide",
+              name: "guide",
+              title: "Guide",
+              description: null,
+              mime_type: "text/plain",
+            },
+          ],
+          resource_templates: [],
+          prompts: [],
+          completions: false,
+          protocol_version: "2026-07-28",
+        },
+      }
+    );
+
+    const region = await screen.findByRole("region", { name: "Capabilities" });
+    expect(await within(region).findByText("Guide")).toBeInTheDocument();
+    expect(within(region).queryByText(/click the paperclip/) !== null).toBe(
+      hinted
+    );
+  }
+);

@@ -3,7 +3,11 @@
  * non-auth retries fire after backoff while visible; hidden tabs defer the
  * retry until visibility returns instead of dropping the chain.
  */
-import { FetchError, skipRetryOnAuthError } from "@/lib/fetcher";
+import {
+  FetchError,
+  skipRetryOnAuthError,
+  skipRetryOnRefusedSignIn,
+} from "@/lib/fetcher";
 import { setDocumentVisibility } from "@tests/setup/test-utils";
 
 type RetryParams = Parameters<typeof skipRetryOnAuthError>;
@@ -68,6 +72,51 @@ describe("skipRetryOnAuthError", () => {
 
     setDocumentVisibility(true);
     document.dispatchEvent(new Event("visibilitychange"));
+    expect(revalidate).toHaveBeenCalledWith({ retryCount: 0 });
+  });
+});
+
+describe("skipRetryOnRefusedSignIn", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    setDocumentVisibility(true);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  function badRequest(errorCode: string): FetchError {
+    const err = makeAuthError(400);
+    err.info = { error_code: errorCode, detail: "x" };
+    return err;
+  }
+
+  test("never retries a refused sign-in, which is a 400", () => {
+    const revalidate = makeRevalidate();
+    skipRetryOnRefusedSignIn(
+      badRequest("CREDENTIAL_INVALID"),
+      "key",
+      emptyConfig,
+      revalidate,
+      { retryCount: 0, dedupe: false }
+    );
+
+    jest.advanceTimersByTime(60000);
+    expect(revalidate).not.toHaveBeenCalled();
+  });
+
+  test("retries another 400", () => {
+    const revalidate = makeRevalidate();
+    skipRetryOnRefusedSignIn(
+      badRequest("BAD_GATEWAY"),
+      "key",
+      emptyConfig,
+      revalidate,
+      { retryCount: 0, dedupe: false }
+    );
+
+    jest.advanceTimersByTime(2000);
     expect(revalidate).toHaveBeenCalledWith({ retryCount: 0 });
   });
 });
