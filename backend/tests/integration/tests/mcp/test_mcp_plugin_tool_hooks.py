@@ -382,6 +382,34 @@ def test_an_admin_cannot_approve_a_plugin_hook_that_conflicts_with_an_agent(
         _delete_plugin(plugin_id, admin_user)
 
 
+def test_the_agent_editor_reads_the_plugin_hooks_of_the_agent_s_actions(
+    connected_mcp_server: ConnectedMCPServer,
+    published_plugin: UUID,
+    new_agent_chat: NewAgentChat,  # noqa: F811
+    admin_user: DATestUser,
+    basic_user: DATestUser,
+) -> None:
+    persona_id, _ = new_agent_chat()
+    url = f"{API_SERVER_URL}/persona/{persona_id}/plugin-tool-hooks"
+
+    response = client.get(url, headers=admin_user.headers, cookies=admin_user.cookies)
+    response.raise_for_status()
+    [hook] = response.json()
+    assert (hook["plugin_id"], hook["integration_id"], hook["action_key"]) == (
+        str(published_plugin),
+        connected_mcp_server.integration_id,
+        "hello",
+    )
+    assert hook["script"] == SET_NAME
+    # A user who cannot edit the agent does not read them.
+    assert (
+        client.get(
+            url, headers=basic_user.headers, cookies=basic_user.cookies
+        ).status_code
+        == 404
+    )
+
+
 def test_the_proxy_gate_denies_an_action_that_only_a_plugin_hook_targets(
     connected_mcp_server: ConnectedMCPServer,
     published_plugin: UUID,  # noqa: ARG001

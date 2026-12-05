@@ -100,54 +100,73 @@ export default function PluginHookChanges({
       <Text as="p" font="secondary-body" color="text-03">
         {t("note")}
       </Text>
-      {changes.map(({ kind, hook, previous, script_diff }, index) => (
-        <Section
-          key={`${index}:${hook.matcher}:${hook.script_path}`}
-          gap={1}
-          alignItems="stretch"
-          height="auto"
-        >
-          <Content
-            font="main-ui-action"
-            title={hookCopy("action", {
-              tool: hook.tool_name,
-              server: hook.need_name,
-            })}
-            badge={{ title: t(`kind.${kind}`), color: KIND_COLOR[kind] }}
-          />
-          <DeclaredNames
-            label={hookCopy("setsArguments", {
-              names: hook.sets_arguments.join(", ") || t("none"),
-            })}
-            before={
-              previous &&
-              !sameNames(previous.sets_arguments, hook.sets_arguments)
-                ? previous.sets_arguments
-                : null
-            }
-          />
-          <DeclaredNames
-            label={hookCopy("readsHeaders", {
-              names: hook.reads_headers.join(", ") || t("none"),
-            })}
-            before={
-              previous && !sameNames(previous.reads_headers, hook.reads_headers)
-                ? previous.reads_headers
-                : null
-            }
-          />
-          <CodePanel>
-            <CodePanel.Header title={hook.script_path} />
-            <CodePanel.Lines
-              lines={script_diff.map((line) => ({
-                content: line.content,
-                kind: line.kind,
-              }))}
-              markers={kind !== "unchanged"}
+      {changes.map(
+        (
+          {
+            kind,
+            hook,
+            previous,
+            server_url,
+            previous_server_url,
+            script_diff,
+          },
+          index
+        ) => (
+          <Section
+            key={`${index}:${hook.matcher}:${hook.script_path}`}
+            gap={1}
+            alignItems="stretch"
+            height="auto"
+          >
+            <Content
+              font="main-ui-action"
+              title={hookCopy("action", {
+                tool: hook.tool_name,
+                server: hook.need_name,
+              })}
+              badge={{ title: t(`kind.${kind}`), color: KIND_COLOR[kind] }}
             />
-          </CodePanel>
-        </Section>
-      ))}
+            <DeclaredNames
+              label={t("server", { url: server_url ?? t("none") })}
+              before={
+                previous_server_url !== null ? [previous_server_url] : null
+              }
+            />
+            <DeclaredNames
+              label={hookCopy("setsArguments", {
+                names: hook.sets_arguments.join(", ") || t("none"),
+              })}
+              before={
+                previous &&
+                !sameNames(previous.sets_arguments, hook.sets_arguments)
+                  ? previous.sets_arguments
+                  : null
+              }
+            />
+            <DeclaredNames
+              label={hookCopy("readsHeaders", {
+                names: hook.reads_headers.join(", ") || t("none"),
+              })}
+              before={
+                previous &&
+                !sameNames(previous.reads_headers, hook.reads_headers)
+                  ? previous.reads_headers
+                  : null
+              }
+            />
+            <CodePanel>
+              <CodePanel.Header title={hook.script_path} />
+              <CodePanel.Lines
+                lines={script_diff.map((line) => ({
+                  content: line.content,
+                  kind: line.kind,
+                }))}
+                markers={kind !== "unchanged"}
+              />
+            </CodePanel>
+          </Section>
+        )
+      )}
     </Section>
   );
 }

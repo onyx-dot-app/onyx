@@ -16425,7 +16425,8 @@
         },
         "before": "이전: {value}",
         "none": "없음",
-        "loadFailed": "이 버전의 훅을 불러올 수 없습니다. 불러올 때까지 승인하지 마세요."
+        "loadFailed": "이 버전의 훅을 불러올 수 없습니다. 불러올 때까지 승인하지 마세요.",
+        "server": "서버: {url}"
       }
     },
     "installationPolicy": {
