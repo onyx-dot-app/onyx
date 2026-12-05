@@ -140,15 +140,17 @@ export default function LanguageModelsPage() {
   const defaultModelConfigId = useMemo(() => {
     if (!defaultText || !existingLlmProviders) return null;
     // The router can be the chat default (Auto Model) while hidden from the
-    // paged listing, so it is looked up in the router list too.
-    const provider =
-      existingLlmProviders.find((p) => p.id === defaultText.provider_id) ??
-      routerProviders?.find((p) => p.id === defaultText.provider_id);
-    return (
-      provider?.model_configurations.find(
-        (m) => m.name === defaultText.model_name
-      )?.id ?? null
-    );
+    // paged listing, so each list is searched for the model on its own: a
+    // provider in both lists may page out the router in the first.
+    for (const providers of [existingLlmProviders, routerProviders ?? []]) {
+      const id = providers
+        .find((p) => p.id === defaultText.provider_id)
+        ?.model_configurations.find(
+          (m) => m.name === defaultText.model_name
+        )?.id;
+      if (id !== undefined) return id;
+    }
+    return null;
   }, [defaultText, existingLlmProviders, routerProviders]);
 
   const chatProviders = (existingLlmProviders ?? []).filter(
