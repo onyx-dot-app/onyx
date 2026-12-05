@@ -389,11 +389,12 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     [modelPaging, trimmedQuery, providerIdByValue]
   );
 
-  // Disabled by its caller, or with no model to offer, the select shows the
+  // Disabled by its caller, or with no row to offer, the select shows the
   // placeholder rather than a value or the Global Default row. A pending
   // save keeps showing the value it saves.
   const showPlaceholder =
-    disabled || (models.length === 0 && decisionRows.length === 0);
+    disabled ||
+    (models.length === 0 && decisionRows.length === 0 && !autoOption);
   const selectValue = showPlaceholder
     ? ""
     : decisionSection?.selected && value !== null
