@@ -26,8 +26,11 @@ protection level.
 With EE permission sync, a user sees a file when the file's NTFS access list
 lets the user in, as far as Onyx can evaluate it: an allow entry with a
 condition, or for a principal Onyx cannot name, grants nothing, and a deny
-entry with a condition counts in full (fail closed). The admin must confirm that the share permissions are not
-narrower than the NTFS permissions, or the sync does not run. A file that only
+entry with a condition counts in full (fail closed). The share
+permissions must let in every domain user, or the sync gives no access to any
+file of the share. Onyx reads them when the server shows them (Windows: to an
+administrator of the file server; Samba: to each user). Only when it cannot
+read them does the admin confirm them. A file that only
 local groups of the file server can read is visible to nobody.
 
 ---
@@ -110,11 +113,25 @@ it to emails, group SIDs and exclusion groups.
    whose Active Directory email matches an Onyx user
    (`external_permissions/smb/directory.py:ActiveDirectory.everyone_group_id`).
    Domain Users keeps its own group SID: an admin can take a user out of it.
-7. `share-permissions-not-read` **Permission sync reads NTFS permissions
-   only.** The share's own access list needs an RPC that `smbprotocol` does not
-   have. The `share_permissions_confirmed` config field records the admin's
-   statement, and the check that reads it also runs before each sync
-   (`ee/onyx/connectors/perm_sync_valid.py:validate_smb_perm_sync`).
+7. `share-permissions-gate-sync` **Permission sync reads NTFS permissions
+   only, so the share must let in every domain user.** The check reads the
+   share's own access list with the Server Service RPC
+   (`connectors/smb/srvsvc.py`, through
+   `connectors/smb/source_operations.py:SmbSourceOperations.read_share_security_descriptor`).
+   Windows answers only an administrator of the file server. Samba answers
+   each user. When the RPC is refused, the `share_permissions_confirmed`
+   config field records the admin's statement. A share that Onyx read as
+   narrower fails the check even with the confirmation
+   (`external_permissions/smb/share_access.py:share_access`). The check does
+   not stop a sync (`ee/onyx/connectors/perm_sync_valid.py:validate_smb_perm_sync`
+   leaves it out). Instead the doc sync gives every file and folder empty
+   access when the share is not shown to let in every domain user
+   (`external_permissions/smb/access.py:SmbAccessResolver.paths_access`), so a
+   narrowed share or a confirmation taken back removes stored access. A path
+   prefix that passes through a junction, a symbolic link or a DFS link, or
+   through a folder the account can neither list nor read, counts
+   as not shown, because its files can come from another share
+   (`connectors/smb/connector.py:path_prefix_crosses_link`).
 8. `security-descriptor-uses-internals` **The access list read uses smbclient
    internals.** `connectors/smb/source_operations.py:SmbSourceOperations.read_security_descriptor`
    builds a compound request with `smbclient._io`. The `smbprotocol` version is

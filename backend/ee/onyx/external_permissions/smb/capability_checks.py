@@ -8,6 +8,7 @@ from ee.onyx.external_permissions.smb.acl import (
     dacl_readers,
 )
 from ee.onyx.external_permissions.smb.directory import ActiveDirectory, user_email
+from ee.onyx.external_permissions.smb.share_access import ShareAccess, share_access
 from onyx.connectors.capability_checks.models import (
     CapabilityCheck,
     CapabilityCheckContext,
@@ -22,13 +23,14 @@ from onyx.connectors.exceptions import (
 from onyx.connectors.smb.capability_checks import (
     DOCS_LINK,
     SCOPE_FIELDS,
+    SHARE_FIELDS,
     SHARE_REQUIRED_FIELDS,
     gateway_from_context,
     probe,
     probe_folders,
 )
 from onyx.connectors.smb.config import SmbConnectorConfig
-from onyx.connectors.smb.connector import join_path
+from onyx.connectors.smb.connector import join_path, path_prefix_crosses_link
 from onyx.connectors.smb.models import (
     DirectoryGroup,
     DirectoryInfo,
@@ -259,31 +261,122 @@ class _DirectoryGroupMembersCheck(_DirectoryCheck):
         )
 
 
+_SHARE_PERMISSIONS_LOCATION = (
+    "On the file server, open the shared folder's Properties, then Sharing, "
+    "Advanced Sharing, Permissions."
+)
+_NARROW_SHARE_FIX = (
+    "Give the share Read for Everyone or Authenticated Users and restrict "
+    "access with NTFS permissions, or index this share without permission "
+    "sync."
+)
+_PRIVATE_UNTIL_FIXED = (
+    "Until then, permission sync gives no user access to the files of this share."
+)
+_EVERY_USER_NAMES = ("Everyone", "Authenticated Users", "Domain Users")
+
+
 class _SharePermissionsCheck(_DirectoryCheck):
+    """Permission sync reads NTFS permissions only, which is right when the
+    share lets in every domain user. Onyx reads the share permissions when
+    the service account may (an administrator of the file server). Otherwise
+    an admin confirms them with 'Share Permissions Confirmed'."""
+
     def __init__(self) -> None:
         super().__init__(
             capability=CredentialCapability.DOC_PERMISSION_SYNC,
             check_id=SHARE_PERMISSIONS_CHECK_ID,
-            display_name="The share permissions are confirmed",
+            display_name="The share lets in every domain user",
             remediation=(
-                "Make sure the share permissions grant access to Everyone or "
-                "Authenticated Users, so the NTFS permissions alone decide who "
-                "reads a file. Then turn on 'Share Permissions Confirmed'."
+                f"{_SHARE_PERMISSIONS_LOCATION} Give Read to Everyone or "
+                "Authenticated Users there, with no deny entry, and restrict "
+                "access with NTFS permissions. If Onyx cannot read the share "
+                "permissions, check "
+                "them yourself, then turn on 'Share Permissions Confirmed' "
+                "below Path Prefix."
             ),
-            depends_on=(),
-            config_fields=frozenset({"share_permissions_confirmed"}),
+            requires_fields=SHARE_REQUIRED_FIELDS,
+            config_fields=SHARE_FIELDS
+            | {"path_prefix", "share_permissions_confirmed", "email_attribute"},
         )
 
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
-        if not self.config(context).share_permissions_confirmed:
+        gateway = gateway_from_context(context)
+        config: SmbConnectorConfig = self.config(context)
+        if probe(
+            lambda: path_prefix_crosses_link(gateway, config.path_prefix),
+            "The path prefix could not be read.",
+        ):
             raise ConnectorValidationError(
-                "Onyx reads the NTFS permissions only. If the share permissions "
-                "are narrower, Onyx would show a file to a user the share "
-                "refuses. Confirm that the share permissions let in every user "
-                "the NTFS permissions let in."
+                f"The path prefix '{config.path_prefix}' passes through a link "
+                "(a junction, a symbolic link or a DFS link), or through a "
+                "folder that the service account may not list or read. Its files "
+                "can come from another share, whose permissions Onyx cannot "
+                "check. Set the file server, share and path prefix to where the "
+                "files are, or give the service account read access to the "
+                f"folders above the path prefix. {_PRIVATE_UNTIL_FIXED}"
+            )
+        descriptor: SecurityDescriptor | None = probe(
+            gateway.read_share_security_descriptor,
+            "The share permissions could not be read.",
+        )
+        if descriptor is None:
+            return self._confirmed_by_admin(config)
+        directory = ActiveDirectory(gateway, config.email_attribute)
+        access: ShareAccess = probe(
+            lambda: share_access(descriptor, directory),
+            "The domain could not be read.",
+        )
+        if access.admits_every_user:
+            via: str = next(
+                (name for name in access.allowed if name in _EVERY_USER_NAMES),
+                "every user",
+            )
+            return CheckOutput(
+                summary=(
+                    f"The share gives Read to {via}, so each file's NTFS "
+                    "permissions decide who finds it"
+                )
+            )
+        denied: str = (
+            f", and denies {', '.join(access.denied)}" if access.denied else ""
+        )
+        raise ConnectorValidationError(
+            f"The permissions of the share '{config.share}' let in only "
+            f"{', '.join(access.allowed) or 'nobody'}{denied}. Onyx reads each "
+            "file's NTFS permissions, so it would show files to users the share "
+            f"refuses. {_NARROW_SHARE_FIX} 'Share Permissions Confirmed' does "
+            "not change this: Onyx read the share permissions itself. "
+            f"{_PRIVATE_UNTIL_FIXED}"
+        )
+
+    def _confirmed_by_admin(self, config: SmbConnectorConfig) -> CheckOutput:
+        if not config.share_permissions_confirmed:
+            raise ConnectorValidationError(
+                f"Onyx cannot read the permissions of the share '{config.share}': "
+                "Windows shows them only to an administrator of the file server. "
+                f"Check them yourself. {_SHARE_PERMISSIONS_LOCATION} If they give "
+                "Read to Everyone or Authenticated Users with no deny entry (a "
+                "new share gives Read to Everyone), or to Domain Users while "
+                "every enabled domain user is a member, turn on 'Share "
+                "Permissions "
+                "Confirmed' below Path Prefix. Each file's NTFS permissions then "
+                "decide who finds it. If they let in fewer users, for example "
+                "only an HR group, leave it off: Onyx would show the files to "
+                f"users the share refuses. {_NARROW_SHARE_FIX} "
+                f"{_PRIVATE_UNTIL_FIXED}"
             )
         return CheckOutput(
-            summary="An admin confirmed that the NTFS permissions alone decide access"
+            summary="An admin confirmed that the share lets in every domain user",
+            advisories=[
+                CheckAdvisory(
+                    message=(
+                        "Onyx cannot read the share permissions to verify this. "
+                        "Windows shows them only to an administrator of the "
+                        "file server."
+                    )
+                )
+            ],
         )
 
 

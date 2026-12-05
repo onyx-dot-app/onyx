@@ -27,13 +27,16 @@ class SmbAccessWalker(ABC):
 
 
 def build_access_walker(
-    ops: SmbSourceOperations, email_attribute: EmailAttribute
+    ops: SmbSourceOperations,
+    email_attribute: EmailAttribute,
+    share_permissions_confirmed: bool,
+    prefix_crosses_link: bool,
 ) -> SmbAccessWalker | None:
     """None outside Enterprise Edition."""
     if not global_version.is_ee_version():
         return None
     build = cast(
-        Callable[[SmbSourceOperations, EmailAttribute], SmbAccessWalker],
+        Callable[[SmbSourceOperations, EmailAttribute, bool, bool], SmbAccessWalker],
         fetch_versioned_implementation(_EE_ACCESS_MODULE, "build_access_walker"),
     )
-    return build(ops, email_attribute)
+    return build(ops, email_attribute, share_permissions_confirmed, prefix_crosses_link)

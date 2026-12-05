@@ -73,7 +73,7 @@ def _access(*aces: Ace, dacl_present: bool = True) -> ExternalAccess:
     ops.read_security_descriptor.return_value = SecurityDescriptor(
         dacl_present=dacl_present, aces=list(aces)
     )
-    resolver = SmbAccessResolver(ops, EmailAttribute.MAIL)
+    resolver = SmbAccessResolver(ops, EmailAttribute.MAIL, False)
     return resolver.paths_access(["plan.txt"])["plan.txt"]
 
 
@@ -249,7 +249,7 @@ def test_a_builtin_group_is_never_looked_up_in_the_domain() -> None:
 def _resolver_with(side_effect: object) -> tuple[SmbAccessResolver, MagicMock]:
     ops = directory_ops()
     ops.read_security_descriptor.side_effect = side_effect
-    return SmbAccessResolver(ops, EmailAttribute.MAIL), ops
+    return SmbAccessResolver(ops, EmailAttribute.MAIL, False), ops
 
 
 @pytest.mark.parametrize(
@@ -334,3 +334,51 @@ def test_parser_rejects_a_list_that_is_cut_off() -> None:
         parse_security_descriptor(data[:-6])
     with pytest.raises(MalformedSecurityDescriptorError):
         parse_security_descriptor(data[:10])
+
+
+@pytest.mark.parametrize(
+    "share, confirmed, private",
+    [
+        # Onyx reads the share permissions: they decide.
+        (SecurityDescriptor(dacl_present=True, aces=[allow(EVERYONE)]), False, False),
+        (SecurityDescriptor(dacl_present=True, aces=[allow(ENGINEERING)]), True, True),
+        # Windows refuses to show them: the admin's confirmation decides.
+        (None, True, False),
+        (None, False, True),
+    ],
+)
+def test_a_share_not_shown_to_let_in_every_user_makes_every_path_private(
+    share: SecurityDescriptor | None, confirmed: bool, private: bool
+) -> None:
+    """A narrowed share, or a confirmation taken back, removes the access an
+    earlier sync stored."""
+    ops = directory_ops()
+    ops.read_share_security_descriptor.return_value = share
+    ops.read_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True, aces=[allow(ALICE)]
+    )
+    resolver = SmbAccessResolver(ops, EmailAttribute.MAIL, confirmed)
+
+    access = resolver.paths_access(["", "plan.txt"])
+
+    if private:
+        assert access == {
+            "": ExternalAccess.empty(),
+            "plan.txt": ExternalAccess.empty(),
+        }
+        ops.read_security_descriptor.assert_not_called()
+    else:
+        assert access["plan.txt"].external_user_emails == {"alice@example.com"}
+    assert ops.read_share_security_descriptor.call_count == 1
+
+
+def test_a_path_prefix_through_a_link_makes_every_path_private() -> None:
+    """The open share permissions Onyx reads belong to another share."""
+    ops = directory_ops()
+    ops.read_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True, aces=[allow(ALICE)]
+    )
+    resolver = SmbAccessResolver(ops, EmailAttribute.MAIL, True, True)
+
+    assert resolver.paths_access(["plan.txt"]) == {"plan.txt": ExternalAccess.empty()}
+    ops.read_share_security_descriptor.assert_not_called()
