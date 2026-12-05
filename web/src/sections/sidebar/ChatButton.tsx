@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, memo, useMemo, useEffect, useRef } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useDraggable } from "@dnd-kit/core";
 import useChatSessions from "@/hooks/useChatSessions";
 import { deleteChatSession, renameChatSession } from "@/app/app/services/lib";
@@ -31,8 +31,8 @@ import {
   showErrorNotification,
 } from "@/lib/sidebar/utils";
 import { handleMoveOperation } from "@/lib/sidebar/svc";
-import { compactElapsed } from "@/lib/sidebar/relativeTime";
 import { useNowMinute } from "@opal/hooks";
+import { timeAgo } from "@opal/time";
 import ButtonRenaming from "@/refresh-components/buttons/ButtonRenaming";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
@@ -103,7 +103,8 @@ const ChatButton = memo(
     jumpShortcut,
   }: ChatButtonProps) => {
     const t = useTranslations("sidebar");
-    const format = useFormatter();
+    const locale = useLocale();
+    // Re-renders each minute, so the row's time stays current.
     const nowMinute = useNowMinute();
     const appPosition = useAppPosition();
     const active = useMemo(
@@ -506,26 +507,21 @@ const ChatButton = memo(
       runStatus && runStatusLabel
         ? renderRunStatusMarker(runStatus, runStatusLabel)
         : null;
-    const elapsed = compactElapsed(chatSession.time_updated, nowMinute);
     const updatedDate = new Date(chatSession.time_updated);
     const hasUpdatedDate = !Number.isNaN(updatedDate.getTime());
     const timeLabel = hasUpdatedDate ? (
-      <div className="mx-1 shrink-0">
+      // Inset like the options button's icon, which replaces it on hover.
+      <Section width="fit" height="fit" className="me-1">
         <Text
           as="p"
           font="secondary-body"
-          color="text-03"
+          color="text-02"
           wordWrap="whitespace-nowrap"
         >
-          {elapsed
-            ? format.number(elapsed.value, {
-                style: "unit",
-                unit: elapsed.unit,
-                unitDisplay: "narrow",
-              })
-            : t("chatButton.updatedNow.label")}
+          {timeAgo(chatSession.time_updated, locale, true, nowMinute) ??
+            t("chatButton.updatedNow.label")}
         </Text>
-      </div>
+      </Section>
     ) : null;
     const restingMarker = runStatusMarker ?? timeLabel;
     const optionsButton = (
