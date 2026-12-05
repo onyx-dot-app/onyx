@@ -84,7 +84,7 @@ export function voiceInitialValues(
 /**
  * The form values as the provider save takes them: the voice fields folded
  * into `voice_config`, which keeps the stored keys the form does not own
- * (e.g. Azure's `speech_region`).
+ * (e.g. Azure's `speech_region`, until the endpoint changes).
  */
 export function toVoiceRequestValues(
   values: VoiceFormValues,
@@ -99,6 +99,11 @@ export function toVoiceRequestValues(
   } = values;
   const entry = getProvider(providerName).voice;
   const config: VoiceConfig = { ...existingLlmProvider?.voice_config };
+  // A stored region wins over the one the endpoint names, so a new endpoint
+  // drops it: requests then go to the new endpoint's region.
+  if ((values.api_base ?? "") !== (existingLlmProvider?.api_base ?? "")) {
+    delete config.speech_region;
+  }
   if (defaultVoice && hasSelectedTtsModel(values.model_configurations)) {
     config.default_voice = defaultVoice;
   } else {

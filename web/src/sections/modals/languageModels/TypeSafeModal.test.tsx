@@ -36,7 +36,7 @@ describe("TypeSafe provider setup", () => {
             id: 42,
             name: "TypeSafe AI",
             provider: "typesafe",
-            api_key: "********",
+            api_key: "tsk-****wxyz",
             model_configurations: [
               {
                 name: "jev-preview",
@@ -202,7 +202,7 @@ describe("TypeSafe provider setup", () => {
           id: 42,
           name: "TypeSafe AI",
           provider: "typesafe",
-          api_key: "********",
+          api_key: "tsk-****wxyz",
           model_configurations: [],
           is_public: true,
           is_auto_mode: false,
@@ -225,8 +225,9 @@ describe("TypeSafe provider setup", () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       "/api/admin/llm/typesafe/available-models",
       expect.objectContaining({
-        // The masked stored key: the backend swaps in the stored one.
-        body: JSON.stringify({ api_key: "********", provider_id: 42 }),
+        // The key as the backend masks it; the backend swaps the stored key
+        // back in.
+        body: JSON.stringify({ api_key: "tsk-****wxyz", provider_id: 42 }),
       })
     );
     expect(

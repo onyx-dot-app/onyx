@@ -250,6 +250,13 @@ def voice_catalog_model(provider: str, model_name: str) -> VoiceCatalogModel | N
     return None
 
 
+def voice_model_id(provider: str, model_name: str) -> str:
+    """The id the voice API takes: the catalog name, without a `provider/`
+    prefix. A name not in the catalog is sent as it is."""
+    model = voice_catalog_model(provider, model_name)
+    return model.name if model is not None else model_name
+
+
 def model_supports_stt(provider: str, model_name: str) -> bool:
     model = voice_catalog_model(provider, model_name)
     return model is not None and model.direction == "stt"
