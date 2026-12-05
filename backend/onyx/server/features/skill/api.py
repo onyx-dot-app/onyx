@@ -996,13 +996,20 @@ def list_plugin_version_hook_changes(
     skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     get_plugin_version(skill.id, version_id, db_session)
     published_id = skill.published_version_id
-    hooks = get_versions_hooks(
-        [version_id, *([published_id] if published_id is not None else [])],
-        db_session,
-    )
+    version_ids = [version_id, *([published_id] if published_id is not None else [])]
+    hooks = get_versions_hooks(version_ids, db_session)
+    needs = get_versions_needs(version_ids, db_session)
+
+    def server_urls(of_version: UUID | None) -> dict[str, str | None]:
+        if of_version is None:
+            return {}
+        return {need.name: need.url for need in needs.get(of_version, [])}
+
     return plugin_hook_changes(
         hooks.get(published_id, []) if published_id is not None else [],
         hooks.get(version_id, []),
+        server_urls(published_id),
+        server_urls(version_id),
     )
 
 
@@ -1327,6 +1334,14 @@ def share_current_user_skill(
             include_share_details=True,
         )
 
+    # A manager's first publish from the sharing dialog needs no review, so
+    # it gets the check of an approval.
+    if (
+        skill.published_version_id is None
+        and share_req.public_permission is not None
+        and has_global_permission(user, Permission.MANAGE_PLUGINS)
+    ):
+        check_plugin_version_hooks(skill, skill.current_version_id, db_session)
     share_skill__no_commit(skill, share_req.to_change(), user, db_session)
     db_session.commit()
     db_session.expire(skill)

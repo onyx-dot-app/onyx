@@ -71,6 +71,8 @@ const hookChanges: PluginHookChange[] = [
     kind: "changed",
     hook: visitorHook,
     previous: { ...visitorHook, reads_headers: ["x-visitor-id"] },
+    server_url: "https://new.example.com/mcp",
+    previous_server_url: "https://old.example.com/mcp",
     script_diff: [
       { kind: "removed", content: "visitor = header" },
       { kind: "added", content: 'visitor = "7"' },
@@ -170,6 +172,13 @@ describe("SkillReviewRequests", () => {
     expect(within(dialog).getByText("Changed")).toBeVisible();
     expect(within(dialog).getByText("Sets: visitorId")).toBeVisible();
     expect(within(dialog).getByText("Before: x-visitor-id")).toBeVisible();
+    // The hook now runs on the integrations of another server.
+    expect(
+      within(dialog).getByText("Server: https://new.example.com/mcp")
+    ).toBeVisible();
+    expect(
+      within(dialog).getByText("Before: https://old.example.com/mcp")
+    ).toBeVisible();
     expect(within(dialog).getByText("visitor = header")).toBeVisible();
     expect(within(dialog).getByText('visitor = "7"')).toBeVisible();
   });

@@ -2,11 +2,13 @@
 reviews it."""
 
 import difflib
+from collections.abc import Mapping
 from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
 
 from onyx.skills.models import PluginHook
+from onyx.utils.url import mcp_server_match_key
 
 
 class PluginHookChangeKind(str, Enum):
@@ -37,6 +39,11 @@ class PluginHookChange(BaseModel):
     hook: PluginHook
     # The published hook, for CHANGED.
     previous: PluginHook | None = None
+    # The URL of the MCP server that the hook names: the hook runs on the
+    # integrations that reach it. None when the server has no usable URL.
+    server_url: str | None = None
+    # The published URL, for a CHANGED hook whose server URL changed.
+    previous_server_url: str | None = None
     # Every line of the script, from the published script to the reviewed
     # one. An ADDED script has only added lines, a REMOVED one only removed
     # lines.
@@ -57,12 +64,24 @@ def _script_diff(before: str, after: str) -> list[ScriptDiffLine]:
     ]
 
 
+def same_server(first: str | None, second: str | None) -> bool:
+    """Whether two server URLs of a plugin match the same integrations."""
+    first_key = mcp_server_match_key(first) if first is not None else None
+    second_key = mcp_server_match_key(second) if second is not None else None
+    return first_key == second_key
+
+
 def plugin_hook_changes(
-    published: list[PluginHook], reviewed: list[PluginHook]
+    published: list[PluginHook],
+    reviewed: list[PluginHook],
+    published_urls: Mapping[str, str | None],
+    reviewed_urls: Mapping[str, str | None],
 ) -> list[PluginHookChange]:
     """The hooks of the reviewed version in their order, each compared with
     the published hook of the same matcher and script path, then the
-    published hooks that the reviewed version does not have."""
+    published hooks that the reviewed version does not have. The URLs are
+    the server URL of each need of the version, by need name: a hook whose
+    server URL changed is CHANGED, because it runs on other integrations."""
     remaining: dict[tuple[str, str], list[PluginHook]] = {}
     for hook in published:
         remaining.setdefault((hook.matcher, hook.script_path), []).append(hook)
@@ -70,19 +89,25 @@ def plugin_hook_changes(
     for hook in reviewed:
         earlier = remaining.get((hook.matcher, hook.script_path))
         previous = earlier.pop(0) if earlier else None
+        server_url = reviewed_urls.get(hook.need_name)
         if previous is None:
             changes.append(
                 PluginHookChange(
                     kind=PluginHookChangeKind.ADDED,
                     hook=hook,
+                    server_url=server_url,
                     script_diff=_script_diff("", hook.script),
                 )
             )
-        elif previous == hook:
+            continue
+        previous_url = published_urls.get(previous.need_name)
+        moved = not same_server(previous_url, server_url)
+        if previous == hook and not moved:
             changes.append(
                 PluginHookChange(
                     kind=PluginHookChangeKind.UNCHANGED,
                     hook=hook,
+                    server_url=server_url,
                     script_diff=_script_diff(hook.script, hook.script),
                 )
             )
@@ -92,6 +117,8 @@ def plugin_hook_changes(
                     kind=PluginHookChangeKind.CHANGED,
                     hook=hook,
                     previous=previous,
+                    server_url=server_url,
+                    previous_server_url=previous_url if moved else None,
                     script_diff=_script_diff(previous.script, hook.script),
                 )
             )
@@ -99,6 +126,7 @@ def plugin_hook_changes(
         PluginHookChange(
             kind=PluginHookChangeKind.REMOVED,
             hook=hook,
+            server_url=published_urls.get(hook.need_name),
             script_diff=_script_diff(hook.script, ""),
         )
         for hooks in remaining.values()
