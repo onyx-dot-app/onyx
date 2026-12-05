@@ -21,6 +21,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from onyx.background.indexing.run_targeted_reindex import process_targets_for_cc_pair
+from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.connectors.interfaces import Resolver
 from onyx.connectors.models import (
     ConnectorFailure,
@@ -105,6 +106,40 @@ class _StubResolver(Resolver):
 
     def validate_connector_settings(self) -> None:
         return None
+
+
+class _RaisingResolver(_StubResolver):
+    """Yields its documents, then fails the way a connector read can."""
+
+    def reindex(
+        self,
+        errors: list[ConnectorFailure],
+        include_permissions: bool = False,
+    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
+        yield from super().reindex(errors, include_permissions)
+        raise RuntimeError("Drive went away")
+
+
+class _SlowResolver(_StubResolver):
+    """Yields its first document, reports progress as a long read would, then
+    yields the rest. Records how many pipeline batches ran at the report."""
+
+    def __init__(self, yields: list[Document | ConnectorFailure]) -> None:
+        super().__init__(yields)
+        self.pipeline_calls_at_report: int | None = None
+        self.pipeline_calls: list[int] = []
+
+    def reindex(
+        self,
+        errors: list[ConnectorFailure],
+        include_permissions: bool = False,
+    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
+        del errors, include_permissions
+        first, *rest = self._yields
+        yield first
+        self.report_reindex_progress()
+        self.pipeline_calls_at_report = len(self.pipeline_calls)
+        yield from rest
 
 
 class _StubBaseConnector:
@@ -521,3 +556,199 @@ def test_targets_to_connector_failures_hints_the_error_readers_first(
             synchronize_session="fetch"
         )
         db_session.commit()
+
+
+def test_documents_before_a_connector_error_still_land(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """Documents are indexed as the connector yields them, so a connector that
+    raises partway keeps what it already returned."""
+    target_rows, attempts = _job_with_targets(
+        db_session,
+        cc_pair,
+        [
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d1"),
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d2"),
+        ],
+    )
+    stub = _RaisingResolver(yields=[_doc("d1")])
+    indexed: list[list[str]] = []
+
+    def pipeline(**kwargs: Any) -> MagicMock:
+        indexed.append([d.id for d in kwargs["document_batch"]])
+        return MagicMock(failures=[], total_docs=1, new_docs=1, total_chunks=1)
+
+    with (
+        patch(
+            "onyx.background.indexing.run_targeted_reindex.instantiate_connector",
+            return_value=stub,
+        ),
+        patch(
+            "onyx.background.indexing.run_targeted_reindex.run_indexing_pipeline",
+            side_effect=pipeline,
+        ),
+    ):
+        result = process_targets_for_cc_pair(
+            cc_pair_id=cc_pair.id,
+            targets=target_rows,
+            attempts=attempts,
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            db_session=db_session,
+        )
+
+    assert indexed == [["d1"]] * len(attempts)
+    assert result.landed_doc_ids == {"d1"}
+    assert result.failed_doc_ids == {"d2"}
+    assert "Drive went away" in result.failures["d2"].failure_message
+
+
+def _patched_run(
+    stub: Resolver,
+    pipeline: Any,
+    target_rows: list[TargetedReindexJobTarget],
+    attempts: list[IndexAttempt],
+    cc_pair: ConnectorCredentialPair,
+    db_session: Session,
+) -> None:
+    with (
+        patch(
+            "onyx.background.indexing.run_targeted_reindex.instantiate_connector",
+            return_value=stub,
+        ),
+        patch(
+            "onyx.background.indexing.run_targeted_reindex.run_indexing_pipeline",
+            side_effect=pipeline,
+        ),
+    ):
+        process_targets_for_cc_pair(
+            cc_pair_id=cc_pair.id,
+            targets=target_rows,
+            attempts=attempts,
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            db_session=db_session,
+        )
+
+
+def test_a_connector_error_before_any_document_fails_the_pair(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """Nothing to keep, so the pair fails with the full trace."""
+    target_rows, attempts = _job_with_targets(
+        db_session, cc_pair, [TargetSpec(cc_pair_id=cc_pair.id, document_id="d1")]
+    )
+
+    with pytest.raises(RuntimeError, match="Drive went away"):
+        _patched_run(
+            _RaisingResolver(yields=[]),
+            None,
+            target_rows,
+            attempts,
+            cc_pair,
+            db_session,
+        )
+
+
+def test_a_pipeline_error_is_not_taken_for_a_connector_error(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """A full batch fails to index while the connector still reads. The error
+    raises: it is not recorded as the connector's, and the batch is not
+    indexed again."""
+    target_rows, attempts = _job_with_targets(
+        db_session, cc_pair, [TargetSpec(cc_pair_id=cc_pair.id, document_id="d0")]
+    )
+    docs = [_doc(f"d{i}") for i in range(INDEX_BATCH_SIZE)]
+    calls: list[int] = []
+
+    def pipeline(**kwargs: Any) -> MagicMock:
+        calls.append(len(kwargs["document_batch"]))
+        if len(calls) == 1:
+            raise RuntimeError("index write failed")
+        return MagicMock(failures=[], total_docs=1, new_docs=1, total_chunks=1)
+
+    with pytest.raises(RuntimeError, match="index write failed"):
+        _patched_run(
+            _StubResolver(yields=list(docs)),
+            pipeline,
+            target_rows,
+            attempts,
+            cc_pair,
+            db_session,
+        )
+    assert calls == [INDEX_BATCH_SIZE]
+
+
+def test_progress_indexes_the_documents_found_so_far(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """A connector that reads for a long time reports progress. The documents
+    it yielded before land then, not when it finishes, so a job that fails
+    later keeps them."""
+    target_rows, attempts = _job_with_targets(
+        db_session,
+        cc_pair,
+        [
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d1"),
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d2"),
+        ],
+    )
+    stub = _SlowResolver(yields=[_doc("d1"), _doc("d2")])
+
+    def pipeline(**kwargs: Any) -> MagicMock:
+        stub.pipeline_calls.append(len(kwargs["document_batch"]))
+        return MagicMock(failures=[], total_docs=1, new_docs=1, total_chunks=1)
+
+    _patched_run(stub, pipeline, target_rows, attempts, cc_pair, db_session)
+
+    assert stub.pipeline_calls_at_report == len(attempts)
+    assert stub.pipeline_calls == [1] * (2 * len(attempts))
+
+
+def test_progress_with_nothing_found_records_progress(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """With no document waiting, a progress report stamps the attempts, so the
+    stale-job validator sees the pair as alive."""
+    target_rows, attempts = _job_with_targets(
+        db_session, cc_pair, [TargetSpec(cc_pair_id=cc_pair.id, document_id="d1")]
+    )
+    failure = ConnectorFailure(
+        failed_document=DocumentFailure(document_id="d1"),
+        failure_message="still unreadable",
+    )
+    stub = _SlowResolver(yields=[failure])
+
+    _patched_run(stub, None, target_rows, attempts, cc_pair, db_session)
+
+    db_session.expire_all()
+    for attempt in attempts:
+        refreshed = db_session.get(IndexAttempt, attempt.id)
+        assert refreshed is not None
+        assert refreshed.last_progress_time is not None
+
+
+def test_a_pipeline_error_during_progress_fails_the_pair(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """The error of a batch indexed during a progress report is a pipeline
+    error. It must not be taken for the connector's."""
+    target_rows, attempts = _job_with_targets(
+        db_session,
+        cc_pair,
+        [
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d1"),
+            TargetSpec(cc_pair_id=cc_pair.id, document_id="d2"),
+        ],
+    )
+    stub = _SlowResolver(yields=[_doc("d1"), _doc("d2")])
+
+    def pipeline(**kwargs: Any) -> MagicMock:
+        stub.pipeline_calls.append(len(kwargs["document_batch"]))
+        if len(stub.pipeline_calls) == 1:
+            raise RuntimeError("index write failed")
+        return MagicMock(failures=[], total_docs=1, new_docs=1, total_chunks=1)
+
+    # Only the progress report's batch fails, so only that error can fail
+    # the pair.
+    with pytest.raises(RuntimeError, match="index write failed"):
+        _patched_run(stub, pipeline, target_rows, attempts, cc_pair, db_session)
