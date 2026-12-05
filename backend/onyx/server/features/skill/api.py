@@ -156,6 +156,7 @@ from onyx.skills.models import (
     ChatSkill,
     PluginBundle,
     PluginManifest,
+    PluginNeed,
     SkillBundleFile,
 )
 from onyx.skills.naming import name_error
@@ -1000,16 +1001,16 @@ def list_plugin_version_hook_changes(
     hooks = get_versions_hooks(version_ids, db_session)
     needs = get_versions_needs(version_ids, db_session)
 
-    def server_urls(of_version: UUID | None) -> dict[str, str | None]:
+    def by_name(of_version: UUID | None) -> dict[str, PluginNeed]:
         if of_version is None:
             return {}
-        return {need.name: need.url for need in needs.get(of_version, [])}
+        return {need.name: need for need in needs.get(of_version, [])}
 
     return plugin_hook_changes(
         hooks.get(published_id, []) if published_id is not None else [],
         hooks.get(version_id, []),
-        server_urls(published_id),
-        server_urls(version_id),
+        by_name(published_id),
+        by_name(version_id),
     )
 
 
