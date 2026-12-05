@@ -510,7 +510,8 @@ const ChatButton = memo(
     const updatedDate = new Date(chatSession.time_updated);
     const hasUpdatedDate = !Number.isNaN(updatedDate.getTime());
     const timeLabel = hasUpdatedDate ? (
-      <Section width="fit" height="fit">
+      // Inset like the options button's icon, which replaces it on hover.
+      <Section width="fit" height="fit" className="me-1">
         <Text
           as="p"
           font="secondary-body"
