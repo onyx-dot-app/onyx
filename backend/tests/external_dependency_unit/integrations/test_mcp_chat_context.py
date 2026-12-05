@@ -40,6 +40,7 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    IntegrationConnectionStatus,
     PluginInstallationPolicy,
 )
 from onyx.db.models import Integration, User
@@ -690,6 +691,53 @@ def test_a_resource_above_the_size_bound_is_refused(
         with pytest.raises(OnyxError) as error:
             _read(user, integration, uri="notes://readme")
     assert error.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
+
+
+def _revoking_app(mcp: FastMCP) -> Any:
+    """The server's app, which answers 401 to the key ``revoked``."""
+    app = mcp.http_app(path="/mcp")
+
+    async def guarded(scope: Any, receive: Any, send: Any) -> None:
+        headers = dict(scope.get("headers") or [])
+        if scope["type"] == "http" and headers.get(b"x-key") == b"revoked":
+            await send({"type": "http.response.start", "status": 401, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+            return
+        await app(scope, receive, send)
+
+    return guarded
+
+
+def test_a_refused_sign_in_needs_a_reconnect(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+) -> None:
+    user = make_test_user("mcp-context-revoked")
+    with serve_asgi(_revoking_app(_resource_only_server())) as base_url:
+        integration = _integration(
+            db_session, integration_ids, f"{base_url}/mcp", per_user_key=True
+        )
+        connection = add_connection(
+            db_session,
+            integration,
+            user.id,
+            ConnectionSecret(fields={"api_key": "revoked"}),
+        )
+
+        # The listing is a GET, which writes nothing.
+        with pytest.raises(OnyxError) as error:
+            api.get_mcp_context(integration.id, DEFAULT_PERSONA_ID, user)
+        assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+        db_session.refresh(connection)
+        assert connection.status is IntegrationConnectionStatus.CONNECTED
+
+        with pytest.raises(OnyxError) as error:
+            _read(user, integration, uri="docs://guide")
+
+    assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    db_session.refresh(connection)
+    assert connection.status is IntegrationConnectionStatus.NEEDS_RECONNECT
 
 
 def test_a_blob_at_the_size_bound_is_read(

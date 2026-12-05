@@ -305,3 +305,114 @@ export interface IntegrationOAuthCallbackResult {
   integration_id: number;
   return_path: string | null;
 }
+
+export interface McpResource {
+  uri: string;
+  name: string;
+  title: string | null;
+  description: string | null;
+  mime_type: string | null;
+  size: number | null;
+}
+
+export interface McpResourceTemplate {
+  uri_template: string;
+  name: string;
+  title: string | null;
+  description: string | null;
+  mime_type: string | null;
+  /** The template's variables, in order: what the user fills in. */
+  variables: McpTemplateVariable[];
+}
+
+export interface McpTemplateVariable {
+  name: string;
+  /** A query variable (`{?page}`) can be left out; a path variable cannot. */
+  required: boolean;
+}
+
+export interface McpPromptArgument {
+  name: string;
+  title: string | null;
+  description: string | null;
+  required: boolean;
+}
+
+export interface McpPrompt {
+  name: string;
+  title: string | null;
+  description: string | null;
+  arguments: McpPromptArgument[];
+}
+
+/** What the user can add to a chat from one MCP server. */
+export interface McpContext {
+  integration_id: number;
+  integration_name: string;
+  resources: McpResource[];
+  resource_templates: McpResourceTemplate[];
+  prompts: McpPrompt[];
+  /** Whether the server suggests argument values. */
+  completions: boolean;
+}
+
+export interface McpResourceContent {
+  uri: string;
+  mime_type: string | null;
+  file_name: string;
+  text: string | null;
+  /** Base64. */
+  blob: string | null;
+}
+
+export interface McpResourceRead {
+  integration_id: number;
+  integration_name: string;
+  uri: string;
+  contents: McpResourceContent[];
+}
+
+export interface McpPromptMessage {
+  role: "user" | "assistant";
+  type: "text" | "file" | "resource_link";
+  text: string | null;
+  /** Base64. */
+  data: string | null;
+  uri: string | null;
+  name: string | null;
+  mime_type: string | null;
+  file_name: string | null;
+}
+
+export interface McpPromptResult {
+  integration_id: number;
+  integration_name: string;
+  description: string | null;
+  messages: McpPromptMessage[];
+}
+
+export type McpResourceReadRequest =
+  | { persona_id: number; uri: string }
+  | {
+      persona_id: number;
+      uri_template: string;
+      arguments: Record<string, string>;
+    };
+
+export interface McpPromptRequest {
+  persona_id: number;
+  name: string;
+  arguments: Record<string, string>;
+}
+
+export type McpCompletionRequest = {
+  persona_id: number;
+  argument_name: string;
+  value: string;
+  context_arguments: Record<string, string>;
+} & ({ prompt_name: string } | { uri_template: string });
+
+export interface McpCompletion {
+  values: string[];
+  has_more: boolean;
+}

@@ -1,9 +1,21 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
+import { toast } from "@opal/layouts";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
+import {
+  promptInsert,
+  resourceFiles,
+  splitAttachable,
+} from "@/lib/integrations/mcpContext";
+import {
+  completeMcpArgument,
+  getMcpPrompt,
+  readMcpResource,
+} from "@/lib/integrations/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import type {
@@ -13,6 +25,11 @@ import type {
   AgentCatalogIntegration,
   IntegrationActionsResponse,
   IntegrationPreset,
+  McpCompletion,
+  McpCompletionRequest,
+  McpContext,
+  McpPrompt,
+  McpResourceReadRequest,
   MemberActionPolicies,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -75,9 +92,9 @@ export function useAdminIntegrationActions(id: number) {
   );
 }
 
-export function useMemberIntegrations() {
+export function useMemberIntegrations(enabled = true) {
   return useSWR<MemberIntegration[], Error>(
-    SWR_KEYS.integrations,
+    enabled ? SWR_KEYS.integrations : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
@@ -157,12 +174,14 @@ export function useAgentIntegrationIds(agentId: number | undefined) {
   return { integrationIds, error, isLoading, mutate };
 }
 
-/** The integrations of an agent that a chat uses for the user. */
+/** The integrations of an agent that a chat uses for the user. Nothing is
+ * fetched until ``enabled``. */
 export function useAgentChatIntegrations(
-  agentId: number | undefined
+  agentId: number | undefined,
+  enabled = true
 ): AgentChatIntegrations {
-  const members = useMemberIntegrations();
-  const ids = useAgentIntegrationIds(agentId);
+  const members = useMemberIntegrations(enabled);
+  const ids = useAgentIntegrationIds(enabled ? agentId : undefined);
   const data = members.data;
   const { integrationIds } = ids;
 
@@ -281,4 +300,145 @@ export function useAgentIntegrationPreferences(enabled: boolean) {
     disabledIntegrationIds,
     setIntegrationsDisabled,
   };
+}
+
+/** The resources, templates and prompts of an MCP server, read with the
+ * user's credentials. Pass `null` to skip the request. */
+export function useMcpContext(
+  integrationId: number | null,
+  agentId: number | undefined
+) {
+  return useSWR<McpContext, Error>(
+    integrationId === null || agentId === undefined
+      ? null
+      : SWR_KEYS.integrationMcpContext(integrationId, agentId),
+    errorHandlingFetcher,
+    { onErrorRetry: skipRetryOnAuthError, revalidateOnFocus: false }
+  );
+}
+
+/** The server's suggestions for one argument. Pass `null` to skip. */
+export function useMcpCompletion(
+  integrationId: number,
+  request: McpCompletionRequest | null
+) {
+  return useSWR<McpCompletion, Error>(
+    request === null
+      ? null
+      : SWR_KEYS.integrationMcpCompletion(
+          integrationId,
+          JSON.stringify(request)
+        ),
+    () =>
+      request === null
+        ? { values: [], has_more: false }
+        : completeMcpArgument(integrationId, request),
+    // A suggestion that fails is left out; typed values still work.
+    {
+      revalidateOnFocus: false,
+      keepPreviousData: true,
+      shouldRetryOnError: false,
+    }
+  );
+}
+
+export interface McpContextActionsProps {
+  agentId: number | undefined;
+  /** Whether the attach menu is open: the server list loads only then. */
+  enabled: boolean;
+  /** Attach files to the message, as an upload does. */
+  onAttachFiles: (files: File[]) => void;
+  /** Put a prompt's text in the composer. */
+  onInsertPrompt: (text: string) => void;
+  /** The chat the composer writes to now. A result that arrives after the
+   * user moved to another chat is dropped. */
+  currentScope: () => string;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The connected MCP servers of the agent, and the reads that add their
+ * resources and prompts to the composer. */
+export function useMcpContextActions({
+  agentId,
+  enabled,
+  onAttachFiles,
+  onInsertPrompt,
+  currentScope,
+}: McpContextActionsProps) {
+  const t = useTranslations("chat.input.mcpContext");
+  const { integrations } = useAgentChatIntegrations(agentId, enabled);
+  const servers = integrations.filter(
+    (integration) =>
+      integration.kind === "mcp" && integration.status.state === "connected"
+  );
+
+  function attach(files: File[]): void {
+    const { attachable, untyped } = splitAttachable(files);
+    if (untyped.length > 0)
+      toast.error(t("toasts.untypedFile", { names: untyped.join(", ") }));
+    if (attachable.length > 0) onAttachFiles(attachable);
+  }
+
+  async function attachResource(
+    integrationId: number,
+    request: McpResourceReadRequest
+  ): Promise<void> {
+    const scope = currentScope();
+    try {
+      const files = resourceFiles(
+        await readMcpResource(integrationId, request)
+      );
+      if (files.length === 0) {
+        toast.error(t("toasts.emptyResource"));
+      } else if (currentScope() !== scope) {
+        toast.error(t("toasts.chatChanged"));
+      } else {
+        attach(files);
+      }
+    } catch (error) {
+      toast.error(t("toasts.readFailed", { error: errorText(error) }));
+    }
+  }
+
+  /** Reads the prompt and its linked resources, then adds them together,
+   * so a send never goes out with only part of the prompt. */
+  async function runPrompt(
+    server: McpContext,
+    prompt: McpPrompt,
+    values: Record<string, string>
+  ): Promise<void> {
+    if (agentId === undefined) return;
+    const persona_id = agentId;
+    const scope = currentScope();
+    try {
+      const inserted = promptInsert(
+        await getMcpPrompt(server.integration_id, {
+          persona_id,
+          name: prompt.name,
+          arguments: values,
+        }),
+        (role) => (role === "user" ? t("roles.user") : t("roles.assistant"))
+      );
+      const linked = await Promise.all(
+        inserted.linkedUris.map(async (uri) =>
+          resourceFiles(
+            await readMcpResource(server.integration_id, { persona_id, uri })
+          )
+        )
+      );
+      if (currentScope() !== scope) {
+        toast.error(t("toasts.chatChanged"));
+        return;
+      }
+      if (inserted.text) onInsertPrompt(inserted.text);
+      attach([...inserted.files, ...linked.flat()]);
+    } catch (error) {
+      toast.error(t("toasts.promptFailed", { error: errorText(error) }));
+    }
+  }
+
+  return { servers, attachResource, runPrompt };
 }
