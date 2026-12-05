@@ -142,6 +142,8 @@ function McpPanelSection({ integration }: IntegrationPanelProps) {
           integration.auth_mode,
           integration.auth_method ?? "",
           integration.status.state,
+          // The member route refuses an integration that is off.
+          integration.access.state,
         ].join("|")}
         connectAction={
           personal ? (

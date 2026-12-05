@@ -82,7 +82,11 @@ function CapabilitiesBody({
     scope === "member" ? integrationId : null
   );
   const toolCount =
-    (scope === "admin" ? adminActions : memberActions)?.actions.length ?? null;
+    (scope === "admin"
+      ? adminActions?.actions.length
+      : memberActions?.actions.filter(
+          (action) => action.effective_admin_policy !== "blocked"
+        ).length) ?? null;
 
   // A retry after an error shows the loader too.
   if (isLoading || (error && isValidating)) return <IconLoader />;

@@ -87,16 +87,21 @@ test.describe("MCP server capabilities on the integration page", () => {
     });
     const adminClient = new OnyxApiClient(adminContext.request);
     // Each step runs even when an earlier one fails.
+    let deletions: PromiseSettledResult<boolean>[] = [];
     try {
-      await Promise.allSettled(
-        [integrationId, privateIntegrationId].map((id) =>
-          id ? adminClient.deleteIntegration(id) : undefined
-        )
+      deletions = await Promise.allSettled(
+        [integrationId, privateIntegrationId]
+          .filter((id): id is number => Boolean(id))
+          .map((id) => adminClient.deleteIntegration(id))
       );
     } finally {
       await adminContext.close();
       await serverProcess?.stop();
     }
+    const failed = deletions.filter(
+      (result) => result.status === "rejected" || !result.value
+    );
+    expect(failed, "every test integration is deleted").toEqual([]);
   });
 
   async function expectServerContent(
