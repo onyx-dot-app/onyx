@@ -588,13 +588,15 @@ def _call_mcp_tool(
         # A server that answers only with request state is asked again after
         # a wait that doubles to a cap, as the SDK's own driver does.
         delay = STATE_ONLY_BACKOFF_INITIAL_SECONDS
-        for _ in range(MAX_STATE_ONLY_RETRIES):
+        for attempt in range(MAX_STATE_ONLY_RETRIES + 1):
             result = await call(session, responses, state)
             if isinstance(result, MCPCallResult):
                 return result
             if result.input_requests:
                 return _input_required(result, offer_elicitation)
             # Only request state: the server is not done yet.
+            if attempt == MAX_STATE_ONLY_RETRIES:
+                break
             await anyio.sleep(delay)
             delay = min(delay * 2, STATE_ONLY_BACKOFF_CAP_SECONDS)
             responses, state = None, result.request_state

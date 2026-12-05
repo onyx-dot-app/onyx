@@ -441,3 +441,68 @@ test("an empty-string choice can be picked and sent", async () => {
     answers: [{ content: { note: "" } }],
   });
 });
+
+test("a field named like an inherited property needs its own value", async () => {
+  const fetchSpy = answered();
+  const user = setupUser();
+  renderCard([
+    formQuestion("profile", {
+      type: "object",
+      properties: { constructor: { type: "string" as const } },
+      required: ["constructor"],
+    }),
+  ]);
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  expect(fetchSpy).not.toHaveBeenCalled();
+  await user.type(field("constructor"), "x");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
+  expect(posted(fetchSpy)).toEqual({
+    answers: [
+      {
+        question_id: "profile",
+        option_labels: ["Accept"],
+        user_note: null,
+        content: { constructor: "x" },
+      },
+    ],
+  });
+});
+
+test("the record shows a sent number in the locale's format", async () => {
+  const user = setupUser();
+  const request: ToolQuestionRequest = {
+    type: PacketType.TOOL_QUESTION_REQUEST,
+    question_request_id: REQUEST_ID,
+    tool_call_id: "call-1",
+    questions: [
+      formQuestion("booking", {
+        type: "object",
+        properties: { budget: { type: "number" } },
+      }),
+    ],
+  };
+  render(
+    <ToolQuestionCard
+      question={{
+        turnIndex: 1,
+        request,
+        status: {
+          kind: "answered",
+          answers: [
+            {
+              question_id: "booking",
+              option_labels: ["Accept"],
+              content: { budget: 1234.5 },
+            },
+          ],
+          message: null,
+        },
+      }}
+    />
+  );
+  await user.click(
+    screen.getByRole("button", { name: /Sent the form to Booking/ })
+  );
+  expect(screen.getByText("budget: 1,234.5")).toBeInTheDocument();
+});

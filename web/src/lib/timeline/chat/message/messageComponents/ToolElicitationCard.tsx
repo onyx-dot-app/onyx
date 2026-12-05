@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
   InputCheckbox,
@@ -35,6 +35,7 @@ import {
   initialFormValues,
   linkHost,
   orderedFields,
+  ownValue,
   type ToolQuestionCall,
   type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
@@ -101,7 +102,11 @@ export default function ToolElicitationCard({
     const required = new Set(schema.required ?? []);
     const request = item.elicitation?.request;
     return (request ? orderedFields(request) : []).flatMap(([name, field]) => {
-      const problem = fieldProblem(field, form[name], required.has(name));
+      const problem = fieldProblem(
+        field,
+        ownValue(form, name),
+        required.has(name)
+      );
       return problem ? [{ name, problem }] : [];
     });
   }
@@ -358,7 +363,7 @@ function ElicitationRequest({
               key={name}
               name={name}
               field={field}
-              value={values[name]}
+              value={ownValue(values, name)}
               optional={!required.has(name)}
               disabled={disabled}
               error={
@@ -522,6 +527,7 @@ export function ElicitationRecord({
   status,
 }: ElicitationRecordProps) {
   const t = useTranslations("chat.messages.toolElicitation");
+  const format = useFormatter();
   const server = questions[0]?.elicitation?.server_name ?? "";
   const answers =
     status.kind === "answered" && status.answers ? status.answers : null;
@@ -548,9 +554,13 @@ export function ElicitationRecord({
     )?.content;
     if (!request || !content) return [];
     return orderedFields(request).flatMap(([name, field]) => {
-      const value = content[name];
+      const value = ownValue(content, name);
       if (value === undefined || value === null) return [];
-      const shown = Array.isArray(value) ? value.join(", ") : String(value);
+      const shown = Array.isArray(value)
+        ? value.join(", ")
+        : typeof value === "number"
+          ? format.number(value)
+          : String(value);
       return [{ name, title: field.title || name, value: shown }];
     });
   });

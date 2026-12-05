@@ -360,6 +360,27 @@ describe("CustomToolRenderer", () => {
     expect(screen.getByText("1,500 of 3,000")).toBeInTheDocument();
   });
 
+  test("a progress past its total keeps the bar in range and the numbers in the label", () => {
+    const [start] = packets(null);
+    renderPackets([
+      start!,
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_PROGRESS,
+          tool_name: "get_meta_data",
+          progress: 12,
+          total: 10,
+          message: null,
+        },
+      },
+    ] as CustomToolPacket[]);
+    expect(screen.getByText("12 of 10")).toBeInTheDocument();
+    const bar = screen.getByRole("progressbar");
+    expect(bar).toHaveAttribute("aria-valuenow", "10");
+    expect(bar).toHaveAttribute("aria-valuemax", "10");
+  });
+
   test("a call with no integration, or a custom one, keeps the tool icon", () => {
     expect(stepIcon()).toBe(STEP_ICONS.tool);
     mockIntegration.current = { id: 4, preset_id: null, name: "Reports API" };

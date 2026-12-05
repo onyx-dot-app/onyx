@@ -152,7 +152,13 @@ function ToolProgress({ progress }: ToolProgressProps) {
       : t("progress.count", { progress: done }));
   return (
     <Section alignItems="stretch" gap={1} height="fit">
-      {total !== null && <ProgressBar value={progress.progress} max={total} />}
+      {total !== null && (
+        // The label keeps the server's numbers; the bar stays in its range.
+        <ProgressBar
+          value={Math.min(Math.max(progress.progress, 0), Math.max(total, 0))}
+          max={Math.max(total, 0)}
+        />
+      )}
       <Text
         as="p"
         font="secondary-body"
