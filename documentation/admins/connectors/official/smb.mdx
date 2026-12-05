@@ -1,0 +1,383 @@
+---
+title: "Windows File Share (SMB)"
+description: "Index the files of a share on a Windows file server and mirror its NTFS permissions"
+---
+
+The Windows File Share (SMB) connector indexes the files of one share on a file server in your network.
+The connector reads the share over SMB with a service account. With permission sync,
+it also mirrors who can read each file.
+
+<Note>
+  The Windows File Share (SMB) connector is available on self-hosted Onyx only.
+  Onyx Cloud cannot reach a file server inside your network.
+</Note>
+
+## What gets indexed
+
+The connector indexes the files in one share, or in one folder of the share with **Path Prefix**.
+Each file becomes one document. Each refresh reads only the files that changed,
+and the prune job removes the documents of deleted files. Onyx keeps the folder hierarchy for browsing and filtering.
+
+The service account defines the scope. Onyx leaves out a folder below the path prefix that the account cannot list.
+If the account cannot list the path prefix, or the share root when there is no path prefix, the run fails.
+
+<Warning>
+  Without permission sync, Onyx does not apply the NTFS permissions of the files.
+  The connector's **Document Access** setting decides who finds them.
+  Keep it restricted unless every user who can use the connector may read every file in the share or path prefix.
+</Warning>
+
+A document from a file share has no link, because browsers block links to files on a share.
+Search results and citations show the name of the file. The document's `path` metadata holds the UNC path,
+for example `\\fs01.corp.example.com\Plans\Projects\2026\site.pdf`.
+
+When you rename or move a folder, Onyx indexes the files below it again under the new path.
+
+<Accordion title="Supported file types">
+  Onyx indexes files with the following extensions:
+
+  | Kind         | Extensions                                                                       |
+  | ------------ | -------------------------------------------------------------------------------- |
+  | Documents    | `.pdf`, `.docx`, `.pptx`, `.eml`, `.epub`, `.html`                               |
+  | Spreadsheets | `.xlsx`, `.xlsm`, `.csv`, `.tsv`                                                 |
+  | Text         | `.txt`, `.md`, `.mdx`, `.conf`, `.log`, `.json`, `.xml`, `.yml`, `.yaml`, `.sql` |
+  | Images       | `.png`, `.jpg`, `.jpeg`, `.webp`                                                 |
+
+  Onyx indexes image files only when **Extract & Caption Images** is on.
+  See [Image Processing](/admins/advanced_configs/search_configs#image-processing).
+</Accordion>
+
+The connector skips these items:
+
+- Files of other types, such as CAD files (`.dwg`, `.rvt`) and TIFF images
+- Files larger than the size limit. See [Limits](#limits).
+- Junctions, symbolic links, and DFS links inside the share
+- Files in offline or tiered storage, unless **Index Offline Files** is on
+- Office lock files (names that start with `~$`), `Thumbs.db`, and `desktop.ini`
+- The folders in **Excluded Folders**
+
+Onyx does not run optical character recognition (OCR). A scanned PDF has no text,
+so Onyx indexes only its name and metadata. With **Extract & Caption Images** on,
+Onyx also describes the images in the PDF.
+
+## Before you begin
+
+You need the following:
+
+- A self-hosted Onyx deployment that can reach the SMB port of the file server (by default TCP port 445).
+- A file server that supports SMB 2.1 or later with SMB signing. Onyx never uses SMB 1.
+- SMB 3 encryption on the file server. Each version of Windows Server since 2012 supports SMB 3 encryption.
+  For an older server, see [Connection options](#connection-options).
+- A domain service account. Onyx signs in with NTLMv2 or with [Kerberos](#kerberos).
+  A local account of the file server also works with NTLM, but not with permission sync.
+
+Give the service account read access in two places:
+
+| Permission        | Where to set it                                            | Access                                |
+| ----------------- | ---------------------------------------------------------- | ------------------------------------- |
+| Share permissions | The **Sharing** tab of the shared folder, **Permissions**  | **Read**                              |
+| NTFS permissions  | The **Security** tab of the shared folder and its contents | **Read** and **List folder contents** |
+
+Permission sync has more requirements. See [Permission sync](#permission-sync).
+
+## Let Onyx reach the file server
+
+Do this section only if the file server has a private address, which is the usual case.
+
+At the default [SSRF protection level](/admins/advanced_configs/security_hardening#ssrf-protection),
+connectors cannot connect to private addresses.
+
+<Steps>
+  <Step title="Lower the SSRF protection level">
+    Go to **Admin Panel → Security & Hardening**. Set **SSRF Protection** to **Validate LLM Requests**. At that level,
+    connectors that an admin configured can reach private addresses.
+    Onyx continues to validate fetches that the LLM starts.
+  </Step>
+
+  <Step title="Open the SMB port">
+    Make sure that the firewalls between Onyx and the file server allow the SMB port (by default TCP port 445)
+    from Onyx to the server.
+  </Step>
+</Steps>
+
+Permission sync also connects to a domain controller. The same SSRF protection rule applies to that connection.
+
+## Configure the connector in Onyx
+
+<Steps>
+  <Step title="Enter the file server">
+    Go to **Admin Panel → Connectors** and select **Windows File Share (SMB)**. In **File Server**,
+    enter the DNS name or the IPv4 address of the file server, for example `fs01.corp.example.com`.
+    Do not add the share name. Kerberos needs the fully qualified DNS name.
+  </Step>
+
+  <Step title="Select or create an authentication account">
+    Under **Authentication Account**, select a saved account. To create an account,
+    select **New Windows File Share (SMB) Account**. On the **NTLM** tab, fill in these fields:
+
+    | Field                           | Value                                                                                    |
+    | ------------------------------- | ---------------------------------------------------------------------------------------- |
+    | **Account Domain**              | The NetBIOS or DNS name of the Active Directory domain. Leave empty for a local account. |
+    | **Windows File Share Username** | The name of the service account.                                                         |
+    | **Windows File Share Password** | The password of the service account.                                                     |
+
+    The account form also has the LDAP fields. Fill them in only for permission sync.
+    See [Set up permission sync](#set-up-permission-sync).
+
+    If your network does not allow NTLM, use the **Kerberos** tab. See [Kerberos](#kerberos).
+  </Step>
+
+  <Step title="Choose the content">
+    In **Share Name**, enter the share name alone, for example `Plans` for `\\fs01.corp.example.com\Plans`.
+    To index one folder only, enter its path in **Path Prefix**, for example `Projects/2026`.
+
+    <img className="rounded-image" src="/assets/admins/connectors/smb/connector-form.webp" alt="Windows File Share (SMB) connector form with the file server, a saved authentication account and the share name filled in"/>
+  </Step>
+
+  <Step title="Run the checks and create the connector">
+    Select **Start Checks**. Onyx does these checks:
+
+    - The file server answers on the SMB port.
+    - The service account can sign in.
+    - The session is signed or encrypted.
+    - The share is readable.
+    - The path prefix exists.
+    - Files are readable.
+
+    With permission sync, Onyx does more checks. See [Set up permission sync](#set-up-permission-sync).
+
+    A failed check says what to fix. Select **Create Connector**.
+  </Step>
+</Steps>
+
+## Permission sync
+
+With permission sync, an Onyx user finds a file in search only if the NTFS permissions let that user read the file.
+
+<Note>
+  Permission sync is a paid feature. A self-hosted deployment needs the Enterprise Edition.
+</Note>
+
+Onyx reads the NTFS access list (DACL) of each file and folder.
+An access list names users and groups by security identifier (SID).
+Onyx asks Active Directory for the user or group of each SID.
+Onyx connects to a domain controller over LDAP with TLS and signs in with the same service account.
+
+Onyx applies these rules:
+
+- A user gets access when the Active Directory email of the user is the same as the user's email in Onyx.
+  Onyx reads the `mail` attribute, then `userPrincipalName` for a user with no `mail`.
+- Onyx applies deny entries in the order in which Windows evaluates them.
+- Onyx expands nested groups. The group sync reads all security groups of the domain.
+- **Everyone** and **Authenticated Users** mean each enabled domain user whose Active Directory email matches an Onyx
+  user. **Domain Users** means its members, which can leave out a user that an admin took out of it.
+  A file is never public through this connector.
+- A disabled Active Directory account gets no access.
+
+### Share permissions
+
+Onyx does not read the share permissions. Onyx reads the NTFS permissions only.
+Onyx assumes that the share gives access to **Everyone** or **Authenticated Users**,
+and that the NTFS permissions decide who can read a file.
+
+<Warning>
+  If the share permissions let in fewer users than the NTFS permissions,
+  Onyx shows files to users that the share refuses.
+  Turn on **Share Permissions Confirmed** only after you examine the share permissions.
+</Warning>
+
+### Users and groups that Onyx cannot identify
+
+Active Directory does not know these principals, so Onyx cannot get their members:
+
+- Local groups of the file server, such as `BUILTIN\Users` and `BUILTIN\Administrators`
+- Local accounts of the file server
+- Users and groups of other domains, also trusted domains
+
+An allow entry for one of these principals gives no access in Onyx.
+If the read access to a file comes only from these principals, no user finds the file in Onyx.
+If a file has a deny entry for read access that applies to the file itself and names one of these principals,
+the file stays private.
+
+Give access to domain groups or domain users in the NTFS permissions.
+The **Access lists name domain users and groups** check shows how many sampled SIDs and files have this problem.
+
+### Set up permission sync
+
+You need the following:
+
+- A domain service account. A local account of the file server cannot sign in to the domain controller.
+- NTFS **Read** access for the service account. **Read** includes the right to read the permissions of a file.
+- Read access to the users and groups in Active Directory. Each domain user has this access by default.
+- A domain controller that Onyx can reach with LDAPS on TCP port 636, or with StartTLS on TCP port 389.
+  Onyx does not connect without TLS.
+- If the domain controller has a private address, the SSRF protection level from
+  [Let Onyx reach the file server](#let-onyx-reach-the-file-server).
+
+<Steps>
+  <Step title="Add the domain controller to the account">
+    Fill in these fields of the authentication account:
+
+    | Field                   | Value                                                                                                                                        |
+    | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+    | **LDAP Host**           | The DNS name of a domain controller, for example `dc01.corp.example.com`. The name must be in the TLS certificate of the domain controller. |
+    | **LDAP Encryption**     | **LDAPS** (default) or **StartTLS**.                                                                                                         |
+    | **LDAP Port**           | Optional. The default is `636` for LDAPS and `389` for StartTLS.                                                                             |
+    | **LDAP CA Certificate** | Optional. If an internal certificate authority signed the certificate of the domain controller, paste the PEM certificate of that authority. |
+
+    With **LDAP CA Certificate** empty, Onyx uses the trust store of its system.
+  </Step>
+
+  <Step title="Select the access">
+    Under **Document Access**, select **Sync with Windows File Share (SMB)**.
+  </Step>
+
+  <Step title="Confirm the share permissions">
+    Make sure that the share permissions let in each user that the NTFS permissions let in.
+    Then turn on **Share Permissions Confirmed**. Without it, the check fails and permission sync does not run.
+  </Step>
+
+  <Step title="Select the email attribute">
+    Do this step only if users sign in to Onyx with their user principal name and `mail` holds a different address.
+    Set **Email Attribute** to **userPrincipalName only**.
+  </Step>
+
+  <Step title="Run the checks">
+    Select **Start Checks**. For permission sync, Onyx also does these checks:
+
+    - The share permissions are confirmed.
+    - Sign in to the domain controller.
+    - Domain users have email addresses.
+    - Domain group members are readable.
+    - Access lists are readable.
+    - Access lists name domain users and groups.
+  </Step>
+</Steps>
+
+### Sync schedule
+
+The document sync runs each hour. The group sync runs each 30 minutes.
+You can change the intervals with `SMB_PERMISSION_DOC_SYNC_FREQUENCY` and `SMB_PERMISSION_GROUP_SYNC_FREQUENCY`,
+in seconds. A new file stays private until the next document sync reads its access list.
+
+## Kerberos
+
+Use Kerberos when your network does not allow NTLM.
+Onyx gets a Kerberos ticket with the username and the password of the service account. Onyx does not use a keytab.
+
+You need the following:
+
+- The fully qualified DNS name of the file server in **File Server**. If you use permission sync,
+  also enter the fully qualified DNS name of the domain controller in **LDAP Host**.
+  Kerberos identifies a server by its name,
+  so an IP address fails unless the domain has the service principal name `cifs/<ip>`.
+- A key distribution center (KDC) that Onyx can reach on port 88. A KDC is a domain controller that issues tickets.
+- Clocks that agree. The time of Onyx and the time of the domain controllers must be less than 5 minutes apart.
+
+<Steps>
+  <Step title="Select the Kerberos tab">
+    Under **Authentication Account**, select **New Windows File Share (SMB) Account**, then the **Kerberos** tab.
+  </Step>
+
+  <Step title="Fill in the account">
+    Fill in the username and the password of the service account. Kerberos has no domain field,
+    because the realm names the domain. Then fill in these fields:
+
+    | Field              | Value                                                                                                              |
+    | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+    | **Kerberos Realm** | The DNS name of the Active Directory domain in upper case, for example `CORP.EXAMPLE.COM`.                         |
+    | **Kerberos KDC**   | The host name of a KDC. Onyx does not look for a KDC through DNS. Leave the field empty only if the Kerberos settings of the Onyx host (`/etc/krb5.conf`) name the KDC of the realm. |
+  </Step>
+
+  <Step title="Run the checks">
+    Select **Start Checks**. One check gives a warning when **File Server** is an IP address.
+    One check makes sure that Onyx got a ticket.
+  </Step>
+</Steps>
+
+<Warning>
+  Each Onyx process keeps the first **Kerberos KDC** value that it gets for a realm, also an empty or a wrong value.
+  It keeps the realm of each server in the same way.
+  A later account with a different value fails until you restart the Onyx API server and background containers.
+</Warning>
+
+With Kerberos, permission sync also signs in to the domain controller with Kerberos. The connection uses TLS.
+
+## Connection options
+
+The connector form also has these optional fields.
+
+| Option                  | Default | What it does                                                                                                                                         |
+| ----------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Excluded Folders**    | Empty   | Folders to skip, as paths from the share root, for example `Archive/2019`. Onyx skips these folders and the folders below them.                         |
+| **Require Encryption**  | On      | Onyx connects only with SMB 3 encryption. Turn off only for a server that does not support SMB 3 encryption. Onyx continues to require SMB signing. |
+| **Index Offline Files** | Off     | Onyx also reads files in tiered or archive storage. Each read recalls the file from that storage.                                                     |
+| **Port**                | `445`   | The SMB port of the file server.                                                                                                                      |
+
+<Warning>
+  With **Require Encryption** off, file content crosses the network without encryption.
+</Warning>
+
+## Limits
+
+| Limit     | Value                   | Notes                                                                                                          |
+| --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| File size | 20 MB                   | Onyx skips larger files. Self-hosted deployments can change this with `BLOB_STORAGE_SIZE_THRESHOLD`, in bytes. |
+| Scope     | One share per connector | Create one connector for each share.                                                                           |
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Onyx may not connect to the file server">
+    The SSRF protection level blocks private addresses.
+    See [Let Onyx reach the file server](#let-onyx-reach-the-file-server).
+  </Accordion>
+
+  <Accordion title="Onyx cannot reach the file server">
+    Check **File Server** and **Port**.
+    Make sure that a firewall lets Onyx reach the SMB port on the server (by default TCP port 445).
+  </Accordion>
+
+  <Accordion title="The file server rejected the service account">
+    Check the domain, the username, and the password of the service account. With **NTLM**,
+    make sure that the server accepts NTLMv2 sign-in. If your network does not allow NTLM, use [Kerberos](#kerberos).
+  </Accordion>
+
+  <Accordion title="Onyx cannot get a Kerberos ticket">
+    Check **Kerberos Realm**. Make sure that **File Server** is a fully qualified DNS name, not an IP address.
+    If an account already used an empty or a wrong **Kerberos KDC** for the realm,
+    restart the Onyx API server and background containers. Each process keeps the first value that it gets for a realm.
+    Then enter a KDC in **Kerberos KDC**, and make sure that Onyx can reach it on port 88.
+    Make sure that the clock of Onyx and the clocks of the domain controllers are less than 5 minutes apart.
+  </Accordion>
+
+  <Accordion title="The file server does not support SMB 3 encryption">
+    Upgrade the file server. If you cannot, turn off **Require Encryption**.
+  </Accordion>
+
+  <Accordion title="The file server offers only SMB 1 or SMB 2.0">
+    Onyx needs SMB 2.1 or later. Turn on a later SMB version on the file server.
+  </Accordion>
+
+  <Accordion title="The service account may not read a file or folder">
+    Give the service account **Read** access in the share permissions and in the NTFS permissions.
+  </Accordion>
+
+  <Accordion title="Onyx cannot sign in to the domain controller">
+    Check **LDAP Host**, **LDAP Encryption**, and **LDAP Port**. Make sure that a firewall lets Onyx reach the port,
+    and that **LDAP Host** is a name in the certificate. If an internal certificate authority signed the certificate,
+    paste its PEM certificate into **LDAP CA Certificate**.
+  </Accordion>
+
+  <Accordion title="A file that users can read on the share is not in their search results">
+    Wait for the next document sync and group sync.
+    Make sure that the user's Onyx email is the same as the `mail` or `userPrincipalName` attribute in Active Directory.
+    Then make sure that the NTFS permissions give access to a domain user or a domain group, not to a local group.
+  </Accordion>
+
+  <Accordion title="A folder is not in Onyx">
+    Make sure that the service account can list the folder, and that the folder is not in **Excluded Folders**.
+    Onyx does not follow a junction, a symbolic link, or a DFS link.
+    Create a connector for the share that the link points to.
+  </Accordion>
+</AccordionGroup>
