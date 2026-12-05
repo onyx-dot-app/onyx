@@ -61,10 +61,14 @@ adds group shares, group ownership and per-agent usage stats.
   not part of the agent save. `POST /admin/tool-hooks/test` runs a script on
   a sample input and stores nothing. A user who can edit the agent reads its
   hooks with `GET /persona/{id}/tool-hooks`, and the section is read only for
-  a user who is not an admin. `_integration_tools` sets `Tool.argument_hook`.
-  `Tool.prepare_arguments` applies the overrides, then runs the script in
-  Monty on the API server (`backend/onyx/tools/tool_hooks/`), before the
-  approval decision. The script reads `hook_input()` and returns
+  a user who is not an admin. `_integration_tools` sets `Tool.argument_hooks`,
+  the ordered hooks of the tool, each with a `source` (plugin or agent).
+  `Tool.prepare_arguments` runs the chain before the approval decision: the
+  plugin hooks in their order, then the overrides, then the agent's hook.
+  Each step gets the arguments of the step before it. A deny ends the chain.
+  Two steps that set one argument fail the call with both steps named. Each
+  script runs in Monty on the API server (`backend/onyx/tools/tool_hooks/`).
+  The script reads `hook_input()` and returns
   `{"arguments": {...}}` or `{"deny": "reason"}`. The model does not see the
   arguments in `sets_arguments`. A script failure fails the call. An approved
   call uses the arguments that the card showed, without a second run of the

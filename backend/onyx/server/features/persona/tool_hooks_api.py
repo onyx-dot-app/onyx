@@ -23,7 +23,11 @@ from onyx.db.tool_hooks import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.actions import integration_actions_by_id
-from onyx.tools.tool_hooks.models import ResolvedToolHook, ToolHookDefinition
+from onyx.tools.tool_hooks.models import (
+    AGENT_HOOK_SOURCE,
+    ResolvedToolHook,
+    ToolHookDefinition,
+)
 from onyx.tools.tool_hooks.step import ToolHookTrial, try_tool_hook
 
 admin_router = APIRouter(prefix="/admin/persona")
@@ -162,6 +166,7 @@ def test_tool_hook(
     definition = request.definition
     return try_tool_hook(
         ResolvedToolHook(
+            source=AGENT_HOOK_SOURCE,
             integration=request.tool.integration,
             action=request.tool.action,
             script=definition.script,

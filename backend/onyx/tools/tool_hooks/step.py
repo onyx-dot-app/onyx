@@ -1,6 +1,9 @@
-"""The hook step of a tool call: run the tool's hook and check its output."""
+"""The hook steps of a tool call: run each hook of the tool and check its
+output."""
 
-from pydantic import BaseModel, JsonValue
+from collections.abc import Collection, Sequence
+
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from onyx.llm.cancellation import CancellationSignal
 from onyx.tools.models import ToolCallException
@@ -13,8 +16,8 @@ logger = setup_logger()
 # What the model sees when a hook fails. The cause goes to the log: it can
 # hold the script's text and the values that the model must not see.
 HOOK_FAILED_MESSAGE = (
-    "This tool cannot run: the agent's hook for it failed. Tell the user that "
-    "an admin must check the hook of this action."
+    "This tool cannot run: a hook for it failed. Tell the user that an admin "
+    "must check the hooks of this action."
 )
 MAX_DENY_REASON_CHARS = 2_000
 
@@ -25,7 +28,7 @@ class ToolHookFailed(ToolCallException):
 
     def __init__(self, hook: ResolvedToolHook, cause: str, printed: str = "") -> None:
         super().__init__(
-            f"The tool hook of {hook.integration}/{hook.action} failed: {cause}",
+            f"{hook.source.label} for {hook.integration}/{hook.action} failed: {cause}",
             HOOK_FAILED_MESSAGE,
         )
         self.cause = cause
@@ -37,12 +40,53 @@ class ToolHookDenied(ToolCallException):
 
     def __init__(self, hook: ResolvedToolHook, reason: str, printed: str) -> None:
         super().__init__(
-            f"The tool hook of {hook.integration}/{hook.action} denied the call: "
-            f"{reason}",
+            f"{hook.source.label} for {hook.integration}/{hook.action} denied the "
+            f"call: {reason}",
             reason,
         )
         self.reason = reason
         self.printed = printed
+
+
+class ArgumentStep(BaseModel):
+    """One step that sets arguments before a tool call: a hook, or the
+    agent's argument overrides."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # How an error names the step.
+    label: str
+    sets_arguments: frozenset[str]
+
+
+def argument_conflict_message(steps: Sequence[ArgumentStep]) -> str | None:
+    """The error for the first argument that two of ``steps`` set, or None.
+    It names both steps and the argument, never a value."""
+    owners: dict[str, ArgumentStep] = {}
+    for step in steps:
+        for argument in sorted(step.sets_arguments):
+            first = owners.setdefault(argument, step)
+            if first is not step:
+                return (
+                    f"{first.label} and {step.label} both set the {argument!r} "
+                    "argument. An admin must remove one of them."
+                )
+    return None
+
+
+def check_no_argument_conflict(steps: Sequence[ArgumentStep]) -> None:
+    """Raise ToolCallException when two of ``steps`` set one argument: the
+    call does not run with a value that one of them did not choose."""
+    message = argument_conflict_message(steps)
+    if message is not None:
+        raise ToolCallException(message, f"This tool cannot run: {message}")
+
+
+def hook_steps(hooks: Collection[ResolvedToolHook]) -> list[ArgumentStep]:
+    return [
+        ArgumentStep(label=hook.source.label, sets_arguments=hook.sets_arguments)
+        for hook in hooks
+    ]
 
 
 class ToolHookTrial(BaseModel):

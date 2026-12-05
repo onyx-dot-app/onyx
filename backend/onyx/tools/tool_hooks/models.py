@@ -1,11 +1,13 @@
-"""Tool hooks: scripts that an agent runs before the calls of an action.
+"""Tool hooks: scripts that run before the calls of an action.
 
 A hook reads the call's arguments and the chat request's headers, and gives
 the arguments that the tool runs with, or denies the call. The model does not
-see the arguments that the hook declares in ``sets_arguments``.
+see the arguments that the hook declares in ``sets_arguments``. A hook comes
+from an agent or from a plugin.
 """
 
 import re
+from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -59,10 +61,37 @@ class ToolHookDefinition(BaseModel):
         return names
 
 
-class ResolvedToolHook(BaseModel):
-    """The hook of one tool in one turn, with the turn's header values."""
+class ToolHookSourceKind(str, Enum):
+    PLUGIN = "plugin"
+    AGENT = "agent"
+
+
+class ToolHookSource(BaseModel):
+    """Where a hook comes from."""
 
     model_config = ConfigDict(frozen=True)
+
+    kind: ToolHookSourceKind
+    # The plugin's name; None for the hook of an agent.
+    plugin_name: str | None = None
+
+    @property
+    def label(self) -> str:
+        """How an error names the hook."""
+        if self.kind is ToolHookSourceKind.AGENT:
+            return "the agent's hook"
+        return f"the hook of the plugin {self.plugin_name!r}"
+
+
+AGENT_HOOK_SOURCE = ToolHookSource(kind=ToolHookSourceKind.AGENT)
+
+
+class ResolvedToolHook(BaseModel):
+    """One hook of one tool in one turn, with the turn's header values."""
+
+    model_config = ConfigDict(frozen=True)
+
+    source: ToolHookSource
 
     # How the script's event names the tool.
     integration: str

@@ -3,7 +3,11 @@ from pydantic import JsonValue, ValidationError
 
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.tools.models import ToolCallException
-from onyx.tools.tool_hooks.models import ResolvedToolHook, ToolHookDefinition
+from onyx.tools.tool_hooks.models import (
+    AGENT_HOOK_SOURCE,
+    ResolvedToolHook,
+    ToolHookDefinition,
+)
 from onyx.tools.tool_hooks.step import HOOK_FAILED_MESSAGE, run_tool_hook
 
 SET_VISITOR = """
@@ -19,6 +23,7 @@ def _hook(
     headers: dict[str, str] | None = None,
 ) -> ResolvedToolHook:
     return ResolvedToolHook(
+        source=AGENT_HOOK_SOURCE,
         integration="Analytics",
         action="track",
         script=script,

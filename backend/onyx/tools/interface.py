@@ -42,8 +42,13 @@ from onyx.tools.models import (
     ToolPreference,
 )
 from onyx.tools.ordering import ToolRank
-from onyx.tools.tool_hooks.models import ResolvedToolHook
-from onyx.tools.tool_hooks.step import run_tool_hook
+from onyx.tools.tool_hooks.models import ResolvedToolHook, ToolHookSourceKind
+from onyx.tools.tool_hooks.step import (
+    ArgumentStep,
+    check_no_argument_conflict,
+    hook_steps,
+    run_tool_hook,
+)
 from onyx.tracing.framework.create import function_span
 from onyx.tracing.framework.spans import SpanError
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION
@@ -266,9 +271,11 @@ class Tool(abc.ABC):
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
-    # The script that the agent runs before each call of this tool; the model
-    # does not see the arguments that it sets. See onyx/tools/tool_hooks.
-    argument_hook: ResolvedToolHook | None = None
+    # The scripts that run before each call of this tool, in their order; the
+    # model does not see the arguments that they set. The hooks of plugins run
+    # before the agent's overrides, and the agent's hook after them. See
+    # onyx/tools/tool_hooks.
+    argument_hooks: tuple[ResolvedToolHook, ...] = ()
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -374,7 +381,7 @@ class Tool(abc.ABC):
     @final
     def model_tool_definition(self) -> ToolDefinition:
         """The definition that the model sees: without the arguments that
-        the agent's overrides and hook set."""
+        the agent's overrides and the hooks set."""
         definition = self.tool_definition()
         names = self.agent_argument_names
         if not names:
@@ -394,32 +401,60 @@ class Tool(abc.ABC):
 
     @property
     def agent_argument_names(self) -> set[str]:
-        """The arguments that the agent sets; the model does not see them."""
+        """The arguments that the agent's overrides and the hooks set; the
+        model does not see them."""
         names: set[str] = set()
         if self.argument_overrides is not None:
             names |= self.argument_overrides.argument_names
-        if self.argument_hook is not None:
-            names |= self.argument_hook.sets_arguments
+        for hook in self.argument_hooks:
+            names |= hook.sets_arguments
         return names
 
     @property
     def prepares_arguments(self) -> bool:
-        """Whether the agent changes the model's arguments before a call."""
-        return self.argument_overrides is not None or self.argument_hook is not None
+        """Whether a step changes the model's arguments before a call."""
+        return self.argument_overrides is not None or bool(self.argument_hooks)
 
     @final
     def prepare_arguments(
         self, arguments: dict[str, JsonValue], cancellation: CancellationSignal
     ) -> dict[str, JsonValue]:
-        """The arguments that a call runs with, for the model's ``arguments``:
-        the agent's override values replace the model's, then the agent's
-        hook gets the result. This step runs before the user's approval, so
-        the approval shows these arguments. Raise ToolCallException when a
-        value is not available, or the hook fails or denies the call."""
+        """The arguments that a call runs with, for the model's ``arguments``.
+        Each step gets the arguments of the step before it: the hooks of
+        plugins in their order, then the agent's override values, then the
+        agent's hook. This chain runs before the user's approval, so the
+        approval shows its arguments. Raise ToolCallException when two steps
+        set one argument, a value is not available, or a hook fails or denies
+        the call; no later step runs."""
+        plugin_hooks = [
+            hook
+            for hook in self.argument_hooks
+            if hook.source.kind is ToolHookSourceKind.PLUGIN
+        ]
+        agent_hooks = [
+            hook
+            for hook in self.argument_hooks
+            if hook.source.kind is ToolHookSourceKind.AGENT
+        ]
+        override_steps = (
+            [
+                ArgumentStep(
+                    label="the agent's argument overrides",
+                    sets_arguments=frozenset(self.argument_overrides.argument_names),
+                )
+            ]
+            if self.argument_overrides is not None
+            else []
+        )
+        check_no_argument_conflict(
+            hook_steps(plugin_hooks) + override_steps + hook_steps(agent_hooks)
+        )
+        for hook in plugin_hooks:
+            arguments = run_tool_hook(hook, arguments, cancellation)
         arguments = self._with_argument_overrides(arguments)
-        if self.argument_hook is None:
-            return arguments
-        return run_tool_hook(self.argument_hook, arguments, cancellation)
+        for hook in agent_hooks:
+            arguments = run_tool_hook(hook, arguments, cancellation)
+        return arguments
 
     def _with_argument_overrides(
         self, model_arguments: dict[str, JsonValue]
