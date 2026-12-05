@@ -103,6 +103,15 @@ export function elicitationQuestions(
     : null;
 }
 
+/** The record's own value at `name`. A plain lookup would read an
+ * inherited value for a field named like `constructor`. */
+export function ownValue<T>(
+  record: Record<string, T>,
+  name: string
+): T | undefined {
+  return Object.hasOwn(record, name) ? record[name] : undefined;
+}
+
 /** A form's fields in the server's order: the saved order, then any field
  * that it does not name. */
 export function orderedFields(
@@ -111,11 +120,11 @@ export function orderedFields(
   const properties = request.requested_schema?.properties ?? {};
   const order = request.field_order ?? [];
   const names = [
-    ...order.filter((name) => name in properties),
+    ...order.filter((name) => Object.hasOwn(properties, name)),
     ...Object.keys(properties).filter((name) => !order.includes(name)),
   ];
   return names.flatMap((name) => {
-    const field = properties[name];
+    const field = ownValue(properties, name);
     if (!field) return [];
     const entry: [string, ElicitationField] = [name, field];
     return [entry];
@@ -182,7 +191,7 @@ export function formContent(
 ): ElicitationFormValues {
   const content: ElicitationFormValues = {};
   for (const [name, field] of fields) {
-    const value = values[name];
+    const value = ownValue(values, name);
     if (!isSet(field, value)) continue;
     content[name] =
       (field.type === "number" || field.type === "integer") &&

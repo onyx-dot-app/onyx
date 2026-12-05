@@ -49,8 +49,9 @@ _ACTIONS: dict[str, ElicitAction] = {
 }
 
 # Bounds of what one server's request shows and saves: the requests in one
-# result, the JSON size of all of them, the fields of one form, and the
-# nesting of a form schema (object, properties, field, items, choices).
+# result, the JSON size of all of them with the request state, the fields of
+# one form, and the nesting of a form schema (object, properties, field,
+# items, choices).
 MAX_ELICITATIONS_PER_REQUEST = 10
 MAX_ELICITATION_REQUEST_BYTES = 64 * 1024
 MAX_FORM_FIELDS = 50
@@ -173,15 +174,9 @@ def elicitation_questions(
             f"The server asked more than {MAX_ELICITATIONS_PER_REQUEST} "
             "questions at once"
         )
-    # The keys count: each becomes a question id.
-    size = len(
-        json.dumps(
-            {
-                key: request.model_dump(mode="json")
-                for key, request in required.elicitations.items()
-            }
-        )
-    )
+    # The keys count (each becomes a question id), and so does the request
+    # state, which the parked call saves.
+    size = len(json.dumps(required.model_dump(mode="json")))
     if size > MAX_ELICITATION_REQUEST_BYTES:
         raise ElicitationUnsupported(
             f"The request is larger than {MAX_ELICITATION_REQUEST_BYTES} bytes"
