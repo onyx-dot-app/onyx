@@ -175,12 +175,15 @@ provider's default is its recommended default if that costs at most
 model under it. Both limits are env settings in `shared_configs/configs.py`,
 read at startup. Tenant provisioning
 (`ee/onyx/server/tenants/provisioning.py:configure_default_api_keys`) shows only
-offered models, picks that default, and skips Vertex, whose cost is not counted
-toward the spend limit. On every auto-update sync, the playground re-applies
+offered models and picks that default, for Vertex too: on the playground, Onyx's
+Vertex credentials count as Onyx-managed ([[rate-and-usage-limits]]), so its
+spend lands on the ceiling like the key-based providers'. On every auto-update
+sync, the playground re-applies
 the rule to each provider's models
 (`backend/onyx/llm/well_known_providers/auto_update_service.py:_offered_on_playground`):
 a model hidden on release appears once it qualifies, and a retired one stays
-hidden. A chat default that stops qualifying is then replaced by the first
+hidden. OpenRouter has no lab catalog, so the sync judges its saved models
+without one (`PLAYGROUND_RULE_ONLY_PROVIDERS`). A chat default that stops qualifying is then replaced by the first
 provider's playground default (`_replace_unoffered_chat_default`). Craft's fallback
 uses the same default, and `llm/factory.py:llm_from_provider` refuses a model on Onyx's
 keys the rule does not offer. Cloud is unchanged.

@@ -322,10 +322,13 @@ rejected signup attempt still counts.
    Both kinds reset at the end of their calendar period
    (`backend/onyx/db/user_usage.py:get_period_window_reset`).
 10. `cost-cap-managed-keys-only` **The cloud cost cap applies only to
-    Onyx-managed provider keys.**
+    providers on Onyx's credentials.**
     `backend/onyx/server/usage_limits.py:check_llm_cost_limit_for_provider`
-    returns early when `is_onyx_managed_api_key` is false. A tenant with its own
-    key is exempt.
+    returns early when `is_onyx_managed_provider` is false. A tenant with its
+    own key or credentials is exempt. Managed means one of Onyx's default API
+    keys, or, on the playground only, Onyx's Vertex service account in
+    `custom_config["vertex_credentials"]`. Every caller passes the provider type
+    and `custom_config` with the key, or Vertex is never recognised.
 11. `control-plane-failure-directions` **The two control-plane reads fail in
     opposite directions.** When the trial status cannot be read,
     `backend/ee/onyx/server/usage_limits.py:get_tenant_billing_plan` treats the
@@ -360,6 +363,12 @@ rejected signup attempt still counts.
   being tuned; the playground's are (ENG-4756), and the `usage_limit_entered`
   event is what decides whether a credit system is ever needed (plan decision
   L8).
+- **Vertex is metered on the playground only.** Onyx's Vertex credentials sit
+  in `custom_config`, not `api_key`, so the key comparison never saw them, and
+  tenant provisioning used to skip Vertex on the playground to keep its spend
+  off an uncounted path. The playground now recognises those credentials and
+  provisions Vertex; cloud's Vertex default provider stays uncounted, as it
+  has been, so paying tenants see no change.
 - **The playground's per-user image limit is soft.** The check reserves
   nothing, image calls in one model step keep running in parallel, and a user
   can run two turns at once, so calls that start together all pass and a user
@@ -405,7 +414,7 @@ rejected signup attempt still counts.
 - [[editions-and-gating]]: `fetch_versioned_implementation` selects the CE or EE
   check.
 - [[multi-tenancy]]: every counter and the fast-path cache are tenant-scoped.
-- [[llm-providers]]: `is_onyx_managed_api_key` decides whether the cost cap
+- [[llm-providers]]: `is_onyx_managed_provider` decides whether the cost cap
   applies.
 - [[billing]]: the cached trial status that sets trial or paid limits.
 
