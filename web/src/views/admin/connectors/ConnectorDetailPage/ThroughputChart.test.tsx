@@ -9,6 +9,7 @@ import ThroughputChart, {
   binsForWidth,
   formatSliceRange,
   formatTickLabel,
+  rangeWithin,
   yScaleMax,
   type SliceRange,
 } from "@/views/admin/connectors/ConnectorDetailPage/ThroughputChart";
@@ -37,6 +38,26 @@ const LOCAL_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const SERVER_ZONE =
   LOCAL_ZONE === "Pacific/Kiritimati" ? "Etc/GMT+12" : "Pacific/Kiritimati";
 const serverFormat = createFormatter({ locale: "en", timeZone: SERVER_ZONE });
+
+describe("run-list time range", () => {
+  const span = {
+    since: "2026-11-30T09:00:00.000Z",
+    until: "2026-11-30T09:05:00.000Z",
+  };
+
+  it.each([span.until, "2026-11-30T09:06:00.000Z"])(
+    "uses the current window when its start %s is at or after the span end",
+    (since) => {
+      expect(rangeWithin(since, span)).toEqual({ since, until: null });
+    }
+  );
+
+  it("keeps the part of the span inside the current window", () => {
+    const since = "2026-11-30T09:02:00.000Z";
+    expect(rangeWithin(since, span)).toEqual({ since, until: span.until });
+    expect(rangeWithin(null, span)).toEqual(span);
+  });
+});
 
 describe("chart labels", () => {
   // Noon UTC is the next day in Kiritimati, so a day label shows the zone too.

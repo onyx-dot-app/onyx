@@ -129,12 +129,14 @@ export interface SliceRange {
   until: string;
 }
 
-/** The narrower of a window start and a slice, so a slice never reaches past the window it sits in. */
-export function rangeWithin(
-  since: string | null,
-  range: SliceRange | null
-): { since: string | null; until: string | null } {
-  if (range === null) return { since, until: null };
+/** The overlap with a selected slice, or the full window once that slice expires. */
+export function rangeWithin(since: string | null, range: SliceRange | null) {
+  if (
+    range === null ||
+    (since !== null && Date.parse(since) >= Date.parse(range.until))
+  ) {
+    return { since, until: null };
+  }
   return {
     since:
       since !== null && Date.parse(since) > Date.parse(range.since)
