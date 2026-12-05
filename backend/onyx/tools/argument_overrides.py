@@ -23,14 +23,36 @@ _JSON_TYPES = frozenset({"integer", "number", "boolean", "array", "object"})
 _MAX_SCHEMA_DEPTH = 8
 
 
+# Request headers that carry a credential of the user. No argument override
+# and no tool hook reads them, so a tool never gets the user's session or key.
+CREDENTIAL_HEADER_NAMES = frozenset(
+    {
+        "authorization",
+        "proxy-authorization",
+        "x-onyx-authorization",
+        "cookie",
+        "set-cookie",
+        "x-api-key",
+        "x-captcha-token",
+    }
+)
+
+
+def is_credential_header(name: str) -> bool:
+    return name.strip().lower() in CREDENTIAL_HEADER_NAMES
+
+
 def check_override_template(template: str) -> str:
     """Raise ValueError when the template has a placeholder that is not a
-    header placeholder."""
+    header placeholder, or that reads a credential header."""
     for placeholder in _ANY_PLACEHOLDER_RE.findall(template):
         if not _HEADER_PLACEHOLDER_RE.fullmatch(placeholder):
             raise ValueError(
                 f"Unsupported placeholder {placeholder!r}: use {{{{header.Name}}}}"
             )
+    for name in sorted(template_header_names(template)):
+        if is_credential_header(name):
+            raise ValueError(f"The {name!r} header holds a credential: it is not read")
     return template
 
 

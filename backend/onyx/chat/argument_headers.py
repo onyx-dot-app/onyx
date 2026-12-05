@@ -15,7 +15,10 @@ from onyx.db.models import ChatSession
 from onyx.db.tool_hooks import list_persona_tool_hooks
 from onyx.integrations.models import ActionSettings
 from onyx.integrations.policy import parse_action_settings, persona_link_settings
-from onyx.tools.argument_overrides import template_header_names
+from onyx.tools.argument_overrides import (
+    is_credential_header,
+    template_header_names,
+)
 
 
 def _override_header_names(db_session: Session, chat_session: ChatSession) -> set[str]:
@@ -34,13 +37,16 @@ def _override_header_names(db_session: Session, chat_session: ChatSession) -> se
         if chat_session.persona_id is not None
         else []
     )
-    return {
+    names = {
         name
         for settings in links
         for arguments in settings.argument_overrides.values()
         for template in arguments.values()
         for name in template_header_names(template)
     } | {name for hook in hooks for name in hook.reads_headers}
+    # A stored override or hook from before the save-time check cannot make
+    # the chat save or give a credential header.
+    return {name for name in names if not is_credential_header(name)}
 
 
 def override_header_values(

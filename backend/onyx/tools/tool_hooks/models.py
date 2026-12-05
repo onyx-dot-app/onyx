@@ -11,6 +11,8 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from onyx.tools.argument_overrides import is_credential_header
+
 MAX_HOOK_SCRIPT_CHARS = 20_000
 MAX_HOOK_NAMES = 50
 # An HTTP header name is a token (RFC 9110).
@@ -56,6 +58,10 @@ class ToolHookDefinition(BaseModel):
         for name in names:
             if not _HEADER_NAME_RE.fullmatch(name):
                 raise ValueError(f"{name!r} is not a header name")
+            if is_credential_header(name):
+                raise ValueError(
+                    f"The {name!r} header holds a credential: a hook cannot read it"
+                )
         if len(names) > MAX_HOOK_NAMES:
             raise ValueError(f"A hook reads at most {MAX_HOOK_NAMES} headers")
         return names
