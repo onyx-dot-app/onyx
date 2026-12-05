@@ -1221,6 +1221,7 @@ class UsageType(str, PyEnum):
     SANDBOX_SECONDS = "sandbox_seconds"
     MESSAGES = "messages"
     DEEP_RESEARCH_RUNS = "deep_research_runs"
+    CONNECTORS = "connectors"
 
 
 class WindowAnchor(str, PyEnum):

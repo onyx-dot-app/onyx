@@ -8,7 +8,8 @@ from uuid import UUID
 
 import pytest
 
-from onyx.configs.constants import MilestoneRecordType
+from onyx.configs.constants import DocumentSource, MilestoneRecordType
+from onyx.db.enums import ProcessingMode
 from onyx.db.usage import UsageLimitExceededError, UsagePeriod, UsageType
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -1082,6 +1083,148 @@ class TestDeepResearchRunsPerUser:
             else:
                 call()
         count.assert_called_once_with(ANY, _USER)
+
+
+class TestConnectorsPerTenant:
+    @pytest.mark.parametrize("playground", [True, False])
+    def test_only_the_playground_caps_connectors(self, playground: bool) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", playground),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert (
+                usage_limits.is_usage_type_limited(UsageType.CONNECTORS) is playground
+            )
+
+    @pytest.mark.parametrize("refused", [False, True])
+    def test_refuses_the_connector_past_the_cap(self, refused: bool) -> None:
+        """A tenant count: no user is needed, and the sentence names the cap."""
+        limit = PLAYGROUND.allowances[UsageType.CONNECTORS].limit
+        existing = limit if refused else limit - 1
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+            patch.object(usage_limits, "mt_cloud_telemetry"),
+            patch.object(usage_limits, "get_cache_backend"),
+            patch.object(
+                usage_limits.tenant_usage_db, "count_connectors", return_value=existing
+            ) as count,
+        ):
+            call = partial(
+                check_usage_and_raise,
+                MagicMock(),
+                UsageType.CONNECTORS,
+                "t",
+                pending_amount=1,
+            )
+            if refused:
+                with pytest.raises(OnyxError) as exc_info:
+                    call()
+                assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+                assert exc_info.value.detail == (
+                    f"Your team has reached the playground's limit of {limit} "
+                    "connectors. Remove one, or talk to sales to raise it."
+                )
+                assert exc_info.value.extra is not None
+                assert exc_info.value.extra["scope"] == LimitScope.TENANT.value
+            else:
+                call()
+        count.assert_called_once()
+
+
+class TestRefuseUsage:
+    def test_a_limit_error_from_a_write_becomes_the_same_429(self) -> None:
+        """A route that caught the db error gets the plan's sentence, the body
+        fields and the events, as the check would have given."""
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "mt_cloud_telemetry") as telemetry,
+            patch.object(usage_limits, "get_cache_backend"),
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            usage_limits.refuse_usage(
+                UsageType.CONNECTORS,
+                UsageLimitExceededError(UsageType.CONNECTORS, 6, 5),
+                "t",
+            )
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert exc_info.value.detail == (
+            "Your team has reached the playground's limit of 5 connectors. "
+            "Remove one, or talk to sales to raise it."
+        )
+        assert exc_info.value.extra is not None
+        assert exc_info.value.extra["limit_type"] == UsageType.CONNECTORS.value
+        telemetry.assert_called()
+
+
+class TestCheckConnectorCap:
+    def test_a_kind_the_count_leaves_out_is_refused_on_the_playground(self) -> None:
+        """The exclusions are for pairs Onyx creates itself; an admin picking
+        one of those kinds would get round the cap."""
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            usage_limits.check_connector_cap(
+                MagicMock(), "t", DocumentSource.FILE, ProcessingMode.RAW_BINARY
+            )
+        assert exc_info.value.error_code == OnyxErrorCode.PLAYGROUND_RESTRICTED
+        check.assert_not_called()
+
+    def test_a_counted_kind_is_checked_against_the_cap(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+        ):
+            usage_limits.check_connector_cap(
+                MagicMock(), "t", DocumentSource.FILE, ProcessingMode.REGULAR
+            )
+        assert check.call_args.kwargs["usage_type"] == UsageType.CONNECTORS
+        assert check.call_args.kwargs["pending_amount"] == 1
+
+    def test_off_the_playground_nothing_is_checked(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", False),
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+        ):
+            usage_limits.check_connector_cap(
+                MagicMock(), "t", DocumentSource.FILE, ProcessingMode.RAW_BINARY
+            )
+        check.assert_not_called()
+
+
+class TestPlaygroundCap:
+    def test_the_tenants_limit_with_its_override(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=8),
+        ):
+            assert usage_limits.playground_cap(UsageType.CONNECTORS, "t") == 8
+
+    def test_none_off_the_playground_or_when_unlimited(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", False),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert usage_limits.playground_cap(UsageType.CONNECTORS, "t") is None
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(
+                usage_limits, "tenant_limit_override_fn", return_value=NO_LIMIT
+            ),
+        ):
+            assert usage_limits.playground_cap(UsageType.CONNECTORS, "t") is None
+        # A type the playground does not cap.
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert usage_limits.playground_cap(UsageType.API_CALLS, "t") is None
 
 
 class TestLimitedUserId:

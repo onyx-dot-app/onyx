@@ -126,6 +126,7 @@ from onyx.db.enums import (
     IndexingMode,
     Permission,
     ProcessingMode,
+    UsageType,
 )
 from onyx.db.federated import fetch_all_federated_connectors_parallel
 from onyx.db.file_record import (
@@ -147,6 +148,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.search_settings import raise_if_port_reindex_in_progress
+from onyx.db.usage import UsageLimitExceededError, count_connectors
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
@@ -209,8 +211,13 @@ from onyx.server.documents.models import (
     SourceSummary,
 )
 from onyx.server.federated.models import FederatedConnectorStatus
-from onyx.server.models import StatusResponse
+from onyx.server.models import CapUsage, PlaygroundCaps, StatusResponse
 from onyx.server.security.store import get_security_settings
+from onyx.server.usage_limits import (
+    check_connector_cap,
+    playground_cap,
+    refuse_usage,
+)
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.audit import (
     AuditAction,
@@ -1635,6 +1642,22 @@ def _apply_federated_connector_status_filters(
     return filtered_statuses
 
 
+@router.get("/admin/playground-caps")
+def get_playground_caps(
+    _: User = Depends(require_permission(Permission.MANAGE_CONNECTORS)),
+    db_session: Session = Depends(get_session),
+) -> PlaygroundCaps:
+    """The playground's caps as they apply to this tenant, with what is used,
+    for the admin pages that show them before they are hit. Empty off the
+    playground."""
+    limit = playground_cap(UsageType.CONNECTORS, get_current_tenant_id())
+    if limit is None:
+        return PlaygroundCaps()
+    return PlaygroundCaps(
+        connectors=CapUsage(used=count_connectors(db_session), limit=limit)
+    )
+
+
 def _validate_connector_allowed(source: DocumentSource) -> None:
     # The registry has the mock connector only in test mode.
     if source == DocumentSource.MOCK_CONNECTOR and source not in CONNECTOR_CLASS_MAP:
@@ -1674,6 +1697,11 @@ def create_connector_from_model(
     # No GATE 2: creates only the Connector row (no cc_pair, no group/access
     # binding yet). Scope is enforced at credential association.
     tenant_id = get_current_tenant_id()
+    # The pair that follows is the connector that counts; refused here, the
+    # File and Google Sites flows stop before their connector row exists.
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, ProcessingMode.REGULAR
+    )
 
     try:
         _validate_connector_request(connector_data)
@@ -1744,6 +1772,9 @@ def create_connector_with_mock_credential(
 
     connector_id: int | None = None
     credential_id: int | None = None
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, ProcessingMode.REGULAR
+    )
     try:
         _validate_connector_request(connector_data)
         connector_response = create_connector(
@@ -1787,6 +1818,7 @@ def create_connector_with_mock_credential(
                 if paused
                 else ConnectorCredentialPairStatus.SCHEDULED
             ),
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
 
         if not paused:
@@ -1814,6 +1846,10 @@ def create_connector_with_mock_credential(
         )
         return response
 
+    except UsageLimitExceededError as e:
+        # The cap was reached while this request validated; nothing is kept.
+        _discard_unpaired_creation(db_session, connector_id, credential_id)
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.
@@ -1848,6 +1884,10 @@ def create_connector_with_credential(
         source=connector_data.source,
         access_type=request.pairing.access_type,
         data_access_group_ids=request.pairing.data_access,
+    )
+    # Before the form's credential is saved, so a refusal writes nothing.
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, request.pairing.processing_mode
     )
 
     # GATE 2 on the credential: validation builds and probes the connector.
@@ -1911,9 +1951,16 @@ def create_connector_with_credential(
             manage_access=manage_access,
             data_access_group_ids=request.pairing.data_access,
             processing_mode=request.pairing.processing_mode,
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
         if not response.success:
             raise OnyxError(OnyxErrorCode.CONFLICT, response.message)
+    except UsageLimitExceededError as e:
+        # The cap was reached while this request validated; nothing is kept.
+        _discard_unpaired_creation(
+            db_session, connector_id, None, promoted_draft_id=promoted_draft_id
+        )
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.

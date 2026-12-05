@@ -14408,6 +14408,12 @@
       "availableFor": "Disponible avec l’{plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "La limite de connecteurs du playground est atteinte. Supprimez-en un ou parlez aux ventes.",
+        "title": "Limites du playground",
+        "connectors": "Connecteurs : {used} sur {limit} configurés. Votre propre Onyx n'a pas cette limite. [Parler aux ventes]({salesUrl})",
+        "connectorsReached": "Votre équipe a atteint la limite du playground de {limit} connecteurs. Supprimez-en un ou [parlez aux ventes]({salesUrl}) pour l'augmenter."
+      },
       "restricted": {
         "enterprise": {
           "description": "Il s'agit d'une fonctionnalité Enterprise. Elle n'est pas disponible dans le playground. Votre propre Onyx l'inclut. [Parler aux ventes]({salesUrl})"

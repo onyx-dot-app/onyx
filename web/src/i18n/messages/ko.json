@@ -14408,6 +14408,12 @@
       "availableFor": "{plan}에서 사용 가능"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "플레이그라운드 커넥터 한도에 도달했습니다. 하나를 제거하거나 영업팀에 문의하세요.",
+        "title": "플레이그라운드 제한",
+        "connectors": "커넥터: {limit}개 중 {used}개 설정됨. 자체 Onyx에는 이 제한이 없습니다. [영업팀에 문의]({salesUrl})",
+        "connectorsReached": "팀이 플레이그라운드 커넥터 한도 {limit}개에 도달했습니다. 하나를 제거하거나 [영업팀에 문의]({salesUrl})하여 한도를 늘리세요."
+      },
       "restricted": {
         "enterprise": {
           "description": "이 기능은 Enterprise 기능입니다. 플레이그라운드에서는 사용할 수 없습니다. 자체 Onyx에서는 사용할 수 있습니다. [영업팀에 문의]({salesUrl})"

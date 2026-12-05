@@ -6,13 +6,15 @@ import base64
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import MessageType
+from onyx.configs.constants import DocumentSource, MessageType
+from onyx.connectors.models import InputType
 from onyx.db.chat import (
     create_chat_session__no_commit,
     create_new_chat_message,
@@ -20,22 +22,49 @@ from onyx.db.chat import (
     reserve_chat_response_ids,
 )
 from onyx.db.chat_inputs import fail_response_start__no_commit
+from onyx.db.connector import create_connector
+from onyx.db.connector_credential_pair import add_credential_to_connector
+from onyx.db.credentials import create_credential
 from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.enums import WindowAnchor
-from onyx.db.models import ChatMessage, ChatSession, TenantUsageCounter, User
+from onyx.db.enums import (
+    AccessType,
+    ConnectorCredentialPairStatus,
+    ProcessingMode,
+    WindowAnchor,
+)
+from onyx.db.models import (
+    ChatMessage,
+    ChatSession,
+    Connector,
+    ConnectorCredentialPair,
+    Credential,
+    TenantUsageCounter,
+    User,
+)
 from onyx.db.usage import (
     UsageLimitExceededError,
     UsagePeriod,
     UsageType,
     check_usage_limit,
+    count_connectors,
     count_deep_research_runs,
     count_generated_images,
     count_user_messages,
     get_usage,
     increment_usage,
 )
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.utils import save_chat_output_file, save_files
+from onyx.server import usage_limits
+from onyx.server.documents import cc_pair as cc_pair_api
+from onyx.server.documents.cc_pair import update_cc_pair_status
+from onyx.server.documents.models import (
+    CCStatusUpdateRequest,
+    ConnectorBase,
+    CredentialBase,
+)
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
@@ -422,3 +451,154 @@ def test_a_run_that_never_started_does_not_count(
     db_session.commit()
 
     assert count_deep_research_runs(db_session, owner.id) == 0
+
+
+@pytest.fixture
+def admin(db_session: Session) -> Generator[User, None, None]:
+    """An admin whose connectors are removed afterwards."""
+    user = create_test_user(db_session, "cap-admin", is_admin=True)
+    yield user
+    db_session.rollback()
+    credential_ids = select(Credential.id).where(Credential.user_id == user.id)
+    pairs = db_session.scalars(
+        select(ConnectorCredentialPair).where(
+            ConnectorCredentialPair.credential_id.in_(credential_ids)
+        )
+    ).all()
+    connector_ids = [pair.connector_id for pair in pairs]
+    for pair in pairs:
+        db_session.delete(pair)
+    db_session.flush()
+    db_session.execute(delete(Connector).where(Connector.id.in_(connector_ids)))
+    db_session.execute(delete(Credential).where(Credential.id.in_(credential_ids)))
+    db_session.commit()
+    delete_test_user(db_session, user)
+
+
+def _add_connector(
+    db_session: Session,
+    admin: User,
+    name: str,
+    processing_mode: ProcessingMode = ProcessingMode.REGULAR,
+    connector_cap: int | None = None,
+) -> None:
+    """Set up a connector the way the admin routes do."""
+    connector_id = create_connector(
+        db_session,
+        ConnectorBase(
+            name=name,
+            source=DocumentSource.MOCK_CONNECTOR,
+            input_type=InputType.LOAD_STATE,
+            connector_specific_config={},
+        ),
+    ).id
+    credential = create_credential(
+        CredentialBase(
+            credential_json={}, admin_public=True, source=DocumentSource.MOCK_CONNECTOR
+        ),
+        admin,
+        db_session,
+    )
+    try:
+        response = add_credential_to_connector(
+            db_session=db_session,
+            user=admin,
+            connector_id=connector_id,
+            credential_id=credential.id,
+            cc_pair_name=name,
+            access_type=AccessType.PUBLIC,
+            manage_access={},
+            processing_mode=processing_mode,
+            connector_cap=connector_cap,
+        )
+    except UsageLimitExceededError:
+        # As the routes do: a refused pair leaves no connector or credential.
+        db_session.rollback()
+        db_session.execute(delete(Connector).where(Connector.id == connector_id))
+        db_session.execute(delete(Credential).where(Credential.id == credential.id))
+        db_session.commit()
+        raise
+    assert response.success, response.message
+
+
+def test_counts_the_connectors_the_admins_set_up(
+    db_session: Session, admin: User
+) -> None:
+    """Pairs being deleted and Craft's raw-binary pairs are not connectors."""
+    before = count_connectors(db_session)
+    _add_connector(db_session, admin, "cap one")
+    _add_connector(db_session, admin, "cap two")
+    assert count_connectors(db_session) == before + 2
+    _add_connector(db_session, admin, "cap craft", ProcessingMode.RAW_BINARY)
+    assert count_connectors(db_session) == before + 2
+    _add_connector(db_session, admin, "cap going")
+    assert count_connectors(db_session) == before + 3
+    db_session.execute(
+        update(ConnectorCredentialPair)
+        .where(ConnectorCredentialPair.name == "cap going")
+        .values(status=ConnectorCredentialPairStatus.DELETING)
+    )
+    db_session.commit()
+
+    assert count_connectors(db_session) == before + 2
+
+
+def test_the_cap_holds_when_two_admins_create_at_once(
+    db_session: Session, admin: User
+) -> None:
+    """Two inserts racing for the last place: the pair insert serialises on
+    the tenant and counts inside its transaction, so exactly one succeeds."""
+    cap = count_connectors(db_session) + 1
+    outcomes: list[str] = []
+
+    def add(name: str) -> str:
+        with get_session_with_tenant(
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+        ) as session:
+            user = session.get_one(User, admin.id)
+            try:
+                _add_connector(session, user, name, connector_cap=cap)
+            except UsageLimitExceededError:
+                return "refused"
+            return "created"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(add, "race one"), pool.submit(add, "race two")]
+        outcomes = [future.result() for future in futures]
+
+    assert sorted(outcomes) == ["created", "refused"]
+    assert count_connectors(db_session) == cap
+
+
+def test_resuming_a_deleting_connector_takes_a_slot(
+    db_session: Session, admin: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pair being deleted frees its slot, so the route that resumes it
+    takes the slot again: refused at the cap, allowed with room."""
+    _add_connector(db_session, admin, "cap resumed")
+    pair = db_session.scalars(
+        select(ConnectorCredentialPair).where(
+            ConnectorCredentialPair.name == "cap resumed"
+        )
+    ).one()
+    pair.status = ConnectorCredentialPairStatus.DELETING
+    db_session.commit()
+    at_cap = count_connectors(db_session)
+    monkeypatch.setattr(usage_limits, "IS_PLAYGROUND", True)
+    monkeypatch.setattr(cc_pair_api, "client_app", MagicMock())
+    resume = CCStatusUpdateRequest(status=ConnectorCredentialPairStatus.ACTIVE)
+
+    monkeypatch.setattr(cc_pair_api, "playground_cap", lambda _type, _tenant: at_cap)
+    with pytest.raises(OnyxError) as refused:
+        update_cc_pair_status(pair.id, resume, user=admin, db_session=db_session)
+    assert refused.value.error_code == OnyxErrorCode.RATE_LIMITED
+    db_session.rollback()
+    db_session.refresh(pair)
+    assert pair.status == ConnectorCredentialPairStatus.DELETING
+
+    monkeypatch.setattr(
+        cc_pair_api, "playground_cap", lambda _type, _tenant: at_cap + 1
+    )
+    update_cc_pair_status(pair.id, resume, user=admin, db_session=db_session)
+    db_session.refresh(pair)
+    assert pair.status == ConnectorCredentialPairStatus.ACTIVE

@@ -17,14 +17,22 @@ from sqlalchemy.orm import Session
 from onyx.configs.constants import (
     CHAT_SESSION_ID_FILE_METADATA_KEY,
     GENERATED_IMAGE_DISPLAY_NAME,
+    DocumentSource,
     FileOrigin,
     MessageType,
 )
-from onyx.db.enums import UsageType, WindowAnchor
+from onyx.db.enums import (
+    ConnectorCredentialPairStatus,
+    ProcessingMode,
+    UsageType,
+    WindowAnchor,
+)
 from onyx.db.models import (
     TENANT_USAGE_COUNTER_PERIOD_END_KEY,
     ChatMessage,
     ChatSession,
+    Connector,
+    ConnectorCredentialPair,
     FileRecord,
     TenantUsageCounter,
 )
@@ -232,6 +240,33 @@ def count_deep_research_runs(db_session: Session, user_id: UUID) -> int:
             ChatMessage.message_type == MessageType.ASSISTANT,
             ChatMessage.is_deep_research.is_(True),
             ChatMessage.is_clarification.is_not(True),
+        )
+    )
+    return int(total or 0)
+
+
+def counts_as_connector(
+    source: DocumentSource, processing_mode: ProcessingMode
+) -> bool:
+    """Whether a connector pair of this kind is one the tenant's admins set
+    up. The ingestion API's pairs (the built-in pair among them) and Craft's
+    per-user file pairs (raw binary, not indexed) are not."""
+    return (
+        source != DocumentSource.INGESTION_API
+        and processing_mode == ProcessingMode.REGULAR
+    )
+
+
+def count_connectors(db_session: Session) -> int:
+    """How many connectors the tenant's admins have set up: the pairs that
+    count (``counts_as_connector``), minus pairs being deleted."""
+    total = db_session.scalar(
+        select(func.count(ConnectorCredentialPair.id))
+        .join(Connector, Connector.id == ConnectorCredentialPair.connector_id)
+        .where(
+            Connector.source != DocumentSource.INGESTION_API,
+            ConnectorCredentialPair.processing_mode == ProcessingMode.REGULAR,
+            ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
         )
     )
     return int(total or 0)

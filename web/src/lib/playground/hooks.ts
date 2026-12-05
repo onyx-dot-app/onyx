@@ -2,6 +2,10 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
+import useSWR, { mutate } from "swr";
+import { errorHandlingFetcher } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import type { PlaygroundCaps } from "@/lib/playground/caps";
 import { markdown } from "@opal/utils";
 import type { RichStr } from "@opal/types";
 import { CONTACT_SALES_URL } from "@/lib/constants";
@@ -78,4 +82,23 @@ export function usePlaygroundRestriction(
       tooltip: t("restricted.tooltip"),
     };
   }, [known, restricted, reason, t]);
+}
+
+/** The playground's caps for this tenant. Fetched on the playground only; off
+ * it, `caps` is empty, nothing is loading and nothing is capped. */
+export function usePlaygroundCaps(): {
+  caps: PlaygroundCaps;
+  isLoading: boolean;
+} {
+  const { is_playground } = useSettings();
+  const { data, isLoading } = useSWR<PlaygroundCaps>(
+    is_playground ? SWR_KEYS.playgroundCaps : null,
+    errorHandlingFetcher
+  );
+  return { caps: data ?? {}, isLoading: Boolean(is_playground) && isLoading };
+}
+
+/** Re-read the caps after a connector is added or removed. */
+export async function refreshPlaygroundCaps(): Promise<void> {
+  await mutate(SWR_KEYS.playgroundCaps);
 }

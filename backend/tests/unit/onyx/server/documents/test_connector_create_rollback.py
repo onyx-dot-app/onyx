@@ -1,7 +1,7 @@
 """A failed validation in the mock-credential create flow must remove the
 connector and credential rows it already committed, or the name stays taken."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -122,4 +122,72 @@ def test_transient_validation_failure_also_frees_the_name(
     assert raised.value.error_code == OnyxErrorCode.CONNECTOR_VALIDATION_FAILED
     stubbed_creation["discard_connector_if_unpaired"].assert_called_once_with(
         db_session, 7
+    )
+
+
+def test_a_connector_past_the_playground_cap_writes_nothing(
+    request_data: ConnectorUpdateRequest, stubbed_creation: dict[str, MagicMock]
+) -> None:
+    """The cap is checked before the connector and credential rows exist."""
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "Your team has reached the cap.")
+    with (
+        patch.object(connector_server, "check_connector_cap", side_effect=refusal),
+        pytest.raises(OnyxError) as raised,
+    ):
+        connector_server.create_connector_with_mock_credential(
+            connector_data=request_data, user=MagicMock(), db_session=MagicMock()
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    stubbed_creation["create_connector"].assert_not_called()
+    stubbed_creation["create_credential"].assert_not_called()
+
+
+def test_the_caps_endpoint_reports_what_is_used() -> None:
+    with (
+        patch.object(connector_server, "playground_cap", return_value=5),
+        patch.object(connector_server, "count_connectors", return_value=2),
+    ):
+        caps = connector_server.get_playground_caps(MagicMock(), MagicMock())
+    assert caps.connectors is not None
+    assert (caps.connectors.used, caps.connectors.limit) == (2, 5)
+
+
+def test_the_caps_endpoint_is_empty_off_the_playground() -> None:
+    with patch.object(connector_server, "playground_cap", return_value=None):
+        caps = connector_server.get_playground_caps(MagicMock(), MagicMock())
+    assert caps.connectors is None
+
+
+def test_a_cap_reached_during_creation_removes_both_rows(
+    request_data: ConnectorUpdateRequest, stubbed_creation: dict[str, MagicMock]
+) -> None:
+    """The insert enforces the cap inside its transaction; a refusal there
+    leaves no connector or credential behind and answers the same 429."""
+    from onyx.db.usage import UsageLimitExceededError, UsageType
+
+    stubbed_creation["validate_ccpair_for_user"].side_effect = None
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "Your team has reached the cap.")
+    db_session = MagicMock()
+    with (
+        patch.object(connector_server, "check_connector_cap"),
+        patch.object(connector_server, "playground_cap", return_value=5),
+        patch.object(
+            connector_server,
+            "add_credential_to_connector",
+            side_effect=UsageLimitExceededError(UsageType.CONNECTORS, 6, 5),
+        ) as add_pair,
+        patch.object(connector_server, "refuse_usage", side_effect=refusal) as refuse,
+        pytest.raises(OnyxError) as raised,
+    ):
+        connector_server.create_connector_with_mock_credential(
+            connector_data=request_data, user=MagicMock(), db_session=db_session
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    assert add_pair.call_args.kwargs["connector_cap"] == 5
+    refuse.assert_called_once()
+    stubbed_creation["discard_connector_if_unpaired"].assert_called_once_with(
+        db_session, 7
+    )
+    stubbed_creation["discard_credential_if_unpaired"].assert_called_once_with(
+        db_session, 9
     )
