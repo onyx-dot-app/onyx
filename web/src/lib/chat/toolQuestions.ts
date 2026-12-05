@@ -132,10 +132,10 @@ export function orderedFields(
 }
 
 /** The values a form starts with: each field's default, when the server
- * gives one of the field's type. A number field holds the text that the user
- * types; `formContent` reads it as a number. A required switch starts as
- * false, and a required multi-select as no choices. Any other field stays
- * unset. */
+ * gives one of the field's type, and a multi-select's only when each item is
+ * one of its choices. A number field holds the text that the user types;
+ * `formContent` reads it as a number. A required switch starts as false, and
+ * a required multi-select as no choices. Any other field stays unset. */
 export function initialFormValues(
   schema: ElicitationSchema
 ): ElicitationFormValues {
@@ -148,7 +148,9 @@ export function initialFormValues(
       (field.type === "boolean" && typeof value === "boolean") ||
       (field.type === "array" &&
         Array.isArray(value) &&
-        value.every((item) => typeof item === "string"))
+        value.every((item) =>
+          fieldChoices(field).some((choice) => choice.value === item)
+        ))
     ) {
       values[name] = value;
     } else if (
@@ -264,10 +266,15 @@ export function fieldProblem(
   | null {
   if (!isSet(field, value)) return required ? { key: "required" } : null;
   if (field.type === "number" || field.type === "integer") {
-    const number = typeof value === "string" ? parsedNumber(value) : null;
+    const text = typeof value === "string" ? value.trim() : "";
+    const number = parsedNumber(text);
     if (number === null) return { key: "number" };
-    // A larger integer would change when JSON sends it.
-    if (field.type === "integer" && !Number.isSafeInteger(number))
+    // Number() rounds a text such as 1.0000000000000001 to a whole number,
+    // and a larger integer would change when JSON sends it.
+    if (
+      field.type === "integer" &&
+      (!/^[+-]?\d+$/.test(text) || !Number.isSafeInteger(number))
+    )
       return { key: "integer" };
     if (field.minimum !== undefined && number < field.minimum)
       return { key: "min", limit: field.minimum };

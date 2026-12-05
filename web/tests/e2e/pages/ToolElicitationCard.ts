@@ -44,14 +44,16 @@ export class ToolElicitationCard {
     ).toHaveCount(count);
   }
 
-  /** The step that records how the request ended. Its button, not the
-   * screen-reader status that repeats its title. */
+  /** The step that records how the request ended: its visible title, not
+   * the screen-reader status that repeats it. A step with no values to show
+   * is a static row, not a button. */
   async expectRecord(title: string): Promise<void> {
     await expect(this.card).toHaveCount(0);
     await expect(
       this.page
         .getByTestId("chat-scroll-container")
-        .getByRole("button", { name: title })
+        .getByText(title, { exact: true })
+        .filter({ visible: true })
         .first()
     ).toBeVisible();
   }
