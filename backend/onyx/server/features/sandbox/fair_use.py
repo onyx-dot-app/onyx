@@ -12,6 +12,9 @@ A tenant is paying or non-paying from its billing (EE
 Non-paying sandboxes also stop sooner when idle
 (`SANDBOX_NON_PAYING_IDLE_TIMEOUT_SECONDS`).
 
+A tenant whose mode refuses the start (`tenant_mode`) gets none, also with
+the limits off.
+
 Only a new start is checked (`sandbox_start_admission`, called by each
 backend before it creates a VM or container); a running sandbox is never
 stopped by a limit. A refused start raises `SandboxBusyError`, which the
@@ -56,10 +59,12 @@ from onyx.configs.sandbox_configs import (
 )
 from onyx.microvm.availability import nodes_accepting_new_sandboxes
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
+from onyx.microvm.models import HarnessBackend
 from onyx.microvm.registry import get_live_node, get_sandbox_placement
 from onyx.server.features.sandbox.container.state import get_container_record
 from onyx.server.features.sandbox.harness_base import HarnessSandboxError
 from onyx.server.features.sandbox.models import SandboxTier, TenantSandboxPlan
+from onyx.server.features.sandbox.tenant_mode import check_new_sandbox_start
 from onyx.server.metrics.sandbox_fair_use import (
     SandboxStartOutcome,
     record_non_paying_usage,
@@ -408,7 +413,11 @@ def _may_still_run(start_may_run: Callable[[], bool]) -> bool:
 
 @contextmanager
 def sandbox_start_admission(
-    tenant_id: str, sandbox_id: UUID, *, start_may_run: Callable[[], bool]
+    tenant_id: str,
+    sandbox_id: UUID,
+    *,
+    backend: HarnessBackend,
+    start_may_run: Callable[[], bool],
 ) -> Iterator[None]:
     """Wrap a call that starts the sandbox. Raises SandboxBusyError when a
     fair-use limit refuses the start; cache errors propagate.
@@ -417,7 +426,10 @@ def sandbox_start_admission(
     succeeds deletes it. A failed start keeps it when `start_may_run()` (its
     VM or container may still run); the mark then expires after
     `START_MARK_SECONDS`, by which time such a VM is adopted into a
-    placement or stopped as an orphan."""
+    placement or stopped as an orphan.
+
+    Raises SandboxTurnedOffError when the tenant's mode refuses `backend`."""
+    check_new_sandbox_start(tenant_id, sandbox_id, backend)
     if not SANDBOX_FAIR_USE_LIMITS_ENABLED:
         yield
         return

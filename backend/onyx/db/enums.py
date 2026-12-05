@@ -1217,6 +1217,8 @@ class UsageType(str, PyEnum):
     NON_STREAMING_API_CALLS = "non_streaming_api_calls"
     # Images the chat image tool generated for one user.
     IMAGE_GENERATIONS = "image_generations"
+    # Wall-clock seconds the tenant's chat sandboxes (VMs or containers) ran.
+    SANDBOX_SECONDS = "sandbox_seconds"
 
 
 class WindowAnchor(str, PyEnum):

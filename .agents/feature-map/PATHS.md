@@ -247,6 +247,7 @@ covers new files that match it.
 | `backend/onyx/server/features/sandbox/` | craft-sandboxes |
 | `backend/onyx/server/features/sandbox/fair_use.py`, `backend/ee/onyx/server/features/sandbox/` | craft-sandboxes, rate-and-usage-limits |
 | `backend/onyx/server/metrics/sandbox_fair_use.py` | craft-sandboxes, rate-and-usage-limits, observability |
+| `backend/onyx/server/features/sandbox/usage_metering.py`, `backend/onyx/server/metrics/sandbox_usage.py` | craft-sandboxes, rate-and-usage-limits |
 | `deployment/craft-runtime/`, `deployment/craft-fc/rootfs/` | craft-sandboxes |
 | `backend/onyx/server/features/sandbox/file_copy_state.py` | craft-sandboxes, code-execution |
 | `backend/onyx/server/features/sandbox/image/sandbox_daemon/models.py` | craft-sandboxes |

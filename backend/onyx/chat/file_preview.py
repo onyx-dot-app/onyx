@@ -43,6 +43,7 @@ from onyx.server.features.sandbox.models import (
     RenderFileBytes,
     SandboxProvisionContentionError,
 )
+from onyx.server.features.sandbox.tenant_mode import SandboxTurnedOffError
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
@@ -167,6 +168,7 @@ def convert_chat_file_preview_pdf(file_record: FileRecord) -> IO[bytes]:
         SandboxBusyError,
         SandboxDaemonError,
         SandboxProvisionContentionError,
+        SandboxTurnedOffError,
         SandboxVmUnusableError,
     ) as e:
         logger.warning(

@@ -88,7 +88,9 @@ def _raised_end(
     message = str(error) or type(error).__name__
     failures = [
         failure.model_copy(update={"failure_message": message, "exception": error})
-        for failure in targets_to_connector_failures(targets, db_session)
+        for failure in targets_to_connector_failures(
+            targets, db_session, with_reader_hints=False
+        )
     ]
     return _PairEnd(
         failures=failures,

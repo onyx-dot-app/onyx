@@ -4,7 +4,7 @@ description: "Email and password authentication in Onyx"
 icon: "user-lock"
 ---
 
-Email and password sign-in is always on in Onyx.
+Email and password sign-in is on in Onyx until you set up SSO.
 
 - The first user who signs up becomes the admin.
 - Every later user signs up with an email and password, or signs in with SSO if you add a provider.
@@ -23,6 +23,8 @@ Set these in **Admin Panel → Organization → Security & Hardening**, in the *
 - **Allowed Email Domains**: only emails on these domains can sign up or sign in. You can also set `VALID_EMAIL_DOMAINS` as a comma-separated list in the environment.
 - **Disable Password Login & Signup**: everyone signs in and registers through SSO only.
   Requires at least one enabled SSO provider.
+  Onyx turns it on at the first admin sign-in through your first SSO provider.
+  See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login).
 
 ## Password Requirements
 

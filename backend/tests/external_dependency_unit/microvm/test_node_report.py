@@ -7,7 +7,7 @@ import json
 import threading
 import time
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -34,6 +34,7 @@ from onyx.microvm.models import (
     NODE_REPORT_MAX_VMS,
     AgentVm,
     NodeStateReport,
+    NodeStateReportResult,
     ReconcileReport,
     ReportedVm,
     VmState,
@@ -57,6 +58,7 @@ from onyx.microvm.registry import (
 )
 from onyx.server.auth_check import check_router_auth
 from onyx.server.features.microvm import api as microvm_api
+from tests.external_dependency_unit.conftest import SandboxSecondsDelta
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
     AddNode,
@@ -478,6 +480,76 @@ def test_report_without_ended_list_is_accepted(api: TestClient, node: Node) -> N
     response = _post(api, body, _token(node, body))
     assert response.status_code == 200, response.text
     assert response.json()["reconciled"] is True
+
+
+def _metered_vm(sandbox_id: UUID) -> dict[str, Any]:
+    return ReportedVm(
+        sandbox_id=str(sandbox_id),
+        tenant_id=TENANT_ID,
+        attempt=1,
+        generation=1,
+        state=VmState.RUNNING,
+        template="v1",
+        vcpus=2,
+        mem_mib=512,
+        scratch_gib=4,
+        pid=1,
+        started_at=datetime.now(timezone.utc) - timedelta(seconds=60),
+    ).model_dump(mode="json")
+
+
+def test_each_report_meters_its_live_vms(
+    api: TestClient,
+    node: Node,
+    new_sandbox_id: NewSandboxId,
+    sandbox_seconds_delta: SandboxSecondsDelta,
+) -> None:
+    """Each accepted report adds the run time of the node's live VMs since the
+    last report to the tenant's sandbox seconds."""
+    vm = _metered_vm(new_sandbox_id())
+
+    body = _body(node, vms=[vm])
+    assert _post(api, body, _token(node, body)).status_code == 200
+    first = sandbox_seconds_delta()
+    assert 60 <= first < 120
+
+    body = _body(node, vms=[vm])
+    assert _post(api, body, _token(node, body)).status_code == 200
+    # The second report adds only the time since the first one.
+    assert first < sandbox_seconds_delta() < first + 60
+
+
+def test_a_report_meters_up_to_when_it_arrived(
+    api: TestClient,
+    node: Node,
+    new_sandbox_id: NewSandboxId,
+    sandbox_seconds_delta: SandboxSecondsDelta,  # noqa: ARG001 - restores usage
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reconciliation can stop a VM of the report, so the report's VMs count
+    only up to before reconciliation starts."""
+    reconcile_started: list[datetime] = []
+    metered_until: list[datetime] = []
+    reconcile = microvm_api.reconcile_node_report
+    meter = microvm_api.meter_node_report
+
+    def timed_reconcile(*args: Any, **kwargs: Any) -> NodeStateReportResult:
+        reconcile_started.append(datetime.now(timezone.utc))
+        return reconcile(*args, **kwargs)
+
+    def recorded_meter(
+        report: NodeStateReport, observed_at: datetime
+    ) -> dict[str, float]:
+        metered_until.append(observed_at)
+        return meter(report, observed_at)
+
+    monkeypatch.setattr(microvm_api, "reconcile_node_report", timed_reconcile)
+    monkeypatch.setattr(microvm_api, "meter_node_report", recorded_meter)
+
+    body = _body(node, vms=[_metered_vm(new_sandbox_id())])
+    assert _post(api, body, _token(node, body)).status_code == 200
+    assert len(reconcile_started) == 1 and len(metered_until) == 1
+    assert metered_until[0] <= reconcile_started[0]
 
 
 def test_report_vm_round_trip() -> None:
