@@ -16,8 +16,9 @@ from onyx.db.integration import get_extra_server_urls, list_mcp_servers_by_integ
 from onyx.db.plugin import PublishedPluginHooks, list_published_plugin_hooks
 from onyx.db.plugin_access import load_user_plugin_states
 from onyx.server.settings.store import load_settings
+from onyx.skills.hook_changes import hook_server_key
 from onyx.skills.models import PluginHook
-from onyx.utils.url import mcp_server_match_key, mcp_server_url_problem
+from onyx.utils.url import mcp_server_match_key
 
 
 class TargetedPluginHook(BaseModel):
@@ -42,13 +43,7 @@ def targeted_plugin_hooks(
     order they run: by plugin name, then in the order of the plugin's config."""
     targeted: list[TargetedPluginHook] = []
     for plugin in plugins:
-        url_keys = {
-            need.name: mcp_server_match_key(need.url)
-            for need in plugin.needs
-            if need.supported
-            and need.url is not None
-            and mcp_server_url_problem(need.url) is None
-        }
+        url_keys = {need.name: hook_server_key(need) for need in plugin.needs}
         for hook in plugin.hooks:
             url_key = url_keys.get(hook.need_name)
             if url_key is not None:

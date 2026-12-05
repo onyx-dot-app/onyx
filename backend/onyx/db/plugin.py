@@ -68,6 +68,7 @@ from onyx.db.utils import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.store import load_settings
+from onyx.skills.hook_changes import hook_server_key
 from onyx.skills.models import (
     PluginFileEntry,
     PluginHook,
@@ -75,7 +76,6 @@ from onyx.skills.models import (
     PluginNeed,
     PluginVersionContent,
 )
-from onyx.utils.url import mcp_server_match_key
 
 # Same fixed id as the migration that made the plugin tables.
 ORGANIZATION_LIBRARY_ID = UUID("00000000-0000-4000-8000-00000000011b")
@@ -665,14 +665,9 @@ def version_changes_published_hooks(
     def targeted(of_version: UUID | None) -> list[tuple[PluginHook, str | None]]:
         if of_version is None:
             return []
-        urls = {need.name: need.url for need in needs.get(of_version, [])}
+        by_name = {need.name: need for need in needs.get(of_version, [])}
         return [
-            (
-                hook,
-                mcp_server_match_key(url)
-                if (url := urls.get(hook.need_name)) is not None
-                else None,
-            )
+            (hook, hook_server_key(by_name.get(hook.need_name)))
             for hook in hooks.get(of_version, [])
         ]
 
