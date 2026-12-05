@@ -431,20 +431,22 @@ def _described_spec(key: str, description: str) -> IntegrationActionSpec:
 
 
 @pytest.mark.parametrize(
-    ("auth_mode", "expected_keys"),
+    ("auth_mode", "expected_keys", "expected_description"),
     [
-        # One member's credential must not add tools that other members see.
-        (IntegrationAuthMode.INDIVIDUAL, ["saved"]),
-        (IntegrationAuthMode.SHARED, ["member_only", "saved"]),
-        (IntegrationAuthMode.NONE, ["member_only", "saved"]),
+        # One member's credential must not change what other members see:
+        # no new tools, and no descriptions about that member's account.
+        (IntegrationAuthMode.INDIVIDUAL, ["saved"], "The saved tool."),
+        (IntegrationAuthMode.SHARED, ["member_only", "saved"], "New description."),
+        (IntegrationAuthMode.NONE, ["member_only", "saved"], "New description."),
     ],
 )
-def test_the_chat_refresh_adds_tools_only_from_a_shared_connection(
+def test_the_chat_refresh_changes_tools_only_from_a_shared_connection(
     db_session: Session,
     admin: User,
     created: Created,
     auth_mode: IntegrationAuthMode,
     expected_keys: list[str],
+    expected_description: str,
 ) -> None:
     integration, _ = make_mcp_integration(
         db_session, tools=("saved",), auth_mode=auth_mode
@@ -467,8 +469,7 @@ def test_the_chat_refresh_adds_tools_only_from_a_shared_connection(
         for action in list_integration_actions(integration.id, db_session)
     }
     assert sorted(actions) == expected_keys
-    # An existing tool still gets the server's update.
-    assert actions["saved"].description == "New description."
+    assert actions["saved"].description == expected_description
 
 
 def test_create_preset_keeps_client_and_host_on_the_oauth_client(
