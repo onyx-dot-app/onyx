@@ -1,7 +1,11 @@
 import pytest
 from pydantic import JsonValue
 
-from onyx.tools.argument_overrides import override_value, strip_overridden_arguments
+from onyx.tools.argument_overrides import (
+    check_override_template,
+    override_value,
+    strip_overridden_arguments,
+)
 
 _DEFS: dict[str, JsonValue] = {
     "$defs": {"Account": {"type": "object", "properties": {"id": {"type": "integer"}}}}
@@ -56,3 +60,15 @@ def test_arguments_behind_a_root_ref_are_stripped() -> None:
     assert "$ref" not in stripped
     assert stripped["properties"] == {"q": {}}
     assert stripped["required"] == ["q"]
+
+
+@pytest.mark.parametrize("header", ["Cookie", "authorization", "X-Onyx-Authorization"])
+def test_a_template_cannot_read_a_credential_header(header: str) -> None:
+    with pytest.raises(ValueError, match="holds a credential"):
+        check_override_template(f"{{{{header.{header}}}}}")
+
+
+def test_a_template_can_read_another_header() -> None:
+    assert (
+        check_override_template("{{header.X-Visitor-Id}}") == "{{header.X-Visitor-Id}}"
+    )

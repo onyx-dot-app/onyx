@@ -87,6 +87,33 @@ export interface PluginHookSummary {
   reads_headers: string[];
 }
 
+/** A pre-tool hook of a plugin with the text of its script. */
+export interface PluginHook extends PluginHookSummary {
+  script: string;
+}
+
+export type PluginHookChangeKind =
+  | "added"
+  | "changed"
+  | "unchanged"
+  | "removed";
+
+export interface ScriptDiffLine {
+  kind: "context" | "added" | "removed";
+  content: string;
+}
+
+/** What a plugin version changes in one hook of the published version. */
+export interface PluginHookChange {
+  kind: PluginHookChangeKind;
+  /** The hook of the reviewed version; the published hook when removed. */
+  hook: PluginHook;
+  /** The published hook, when changed. */
+  previous: PluginHook | null;
+  /** Every line of the script, from the published one to the reviewed one. */
+  script_diff: ScriptDiffLine[];
+}
+
 export interface PluginUploadPreview {
   manifest: PluginManifest;
   skills: PluginUploadSkill[];

@@ -124,6 +124,10 @@ def test_a_definition_normalizes_its_names() -> None:
         {"script": "x" * 20_001},
         {"script": "{}", "sets_arguments": [" "]},
         {"script": "{}", "reads_headers": ["bad header"]},
+        # A hook cannot read a header that holds the user's credential.
+        {"script": "{}", "reads_headers": ["Cookie"]},
+        {"script": "{}", "reads_headers": ["authorization"]},
+        {"script": "{}", "reads_headers": ["X-Onyx-Authorization"]},
     ],
 )
 def test_a_definition_rejects_bad_values(fields: dict[str, JsonValue]) -> None:

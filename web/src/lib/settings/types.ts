@@ -91,6 +91,8 @@ export interface Settings {
   plugin_publishing?: PluginPublishingPolicy;
   // Whether members can share skills with people and groups. Admins always can.
   plugin_sharing?: boolean;
+  // Whether the pre-tool hooks of plugins run. The hooks of agents always run.
+  plugin_hooks_enabled?: boolean;
 
   // Whether EE features are unlocked (user has a valid enterprise license).
   // Controls UI visibility of EE features like user groups, analytics, RBAC.

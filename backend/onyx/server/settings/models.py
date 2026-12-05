@@ -143,6 +143,9 @@ class Settings(BaseModel):
     # Whether members can share skills with people and groups.
     # Organization-wide skill managers always can.
     plugin_sharing: bool = True
+    # Workspace-wide switch for the pre-tool hooks of plugins. When False, no
+    # hook of a plugin runs. The hooks of agents are not affected. Default on.
+    plugin_hooks_enabled: bool = True
 
     # Seat usage - populated by license enforcement when seat limit is exceeded
     seat_count: int | None = None

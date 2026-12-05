@@ -55,7 +55,9 @@ describe("SkillPublishingCard", () => {
     render(<SkillPublishingCard />);
 
     expect(
-      screen.getByText("Skill authors publish to the organization at once.")
+      screen.getByText(
+        "Skill authors publish to the organization at once. A version that changes the hooks of a plugin still waits for an admin."
+      )
     ).toBeVisible();
     await user.click(
       screen.getByRole("combobox", { name: "Skill Publishing" })
@@ -116,13 +118,28 @@ describe("SkillPublishingCard", () => {
     const user = setupUser();
     render(<SkillPublishingCard />);
 
-    const sharing = screen.getByRole("switch");
+    const sharing = screen.getByRole("switch", { name: /^Sharing/ });
     expect(sharing).toBeChecked();
     await user.click(sharing);
 
     await waitFor(() =>
       expect(mockUpdateAdminSettings).toHaveBeenCalledWith({
         plugin_sharing: false,
+      })
+    );
+  });
+
+  it("turns Plugin Hooks off", async () => {
+    const user = setupUser();
+    render(<SkillPublishingCard />);
+
+    const hooks = screen.getByRole("switch", { name: /^Plugin Hooks/ });
+    expect(hooks).toBeChecked();
+    await user.click(hooks);
+
+    await waitFor(() =>
+      expect(mockUpdateAdminSettings).toHaveBeenCalledWith({
+        plugin_hooks_enabled: false,
       })
     );
   });
