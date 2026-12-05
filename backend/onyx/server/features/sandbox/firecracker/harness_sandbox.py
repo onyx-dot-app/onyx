@@ -61,7 +61,7 @@ from onyx.microvm.lifecycle import (
     sandbox_daemon,
     wake_sandbox_vm,
 )
-from onyx.microvm.models import PlacedVm, VmInstance, VmRequest
+from onyx.microvm.models import HarnessBackend, PlacedVm, VmInstance, VmRequest
 from onyx.microvm.placement import find_vm, forget_placement, sandbox_placement_lock
 from onyx.microvm.registry import (
     clear_sandbox_daemon_key,
@@ -229,6 +229,7 @@ class FirecrackerHarnessSandbox(
 
         # A placement on a live node runs (or restarts) the counted VM;
         # anything else starts a new one, which the fair-use limits check.
+        # Placement checks the tenant mode before every new VM.
         admission: AbstractContextManager[None] = nullcontext()
         if fair_use.SANDBOX_FAIR_USE_LIMITS_ENABLED and not self._placed_on_live_node(
             shared_cache, tenant_cache, sandbox.sandbox_id
@@ -236,6 +237,7 @@ class FirecrackerHarnessSandbox(
             admission = fair_use.sandbox_start_admission(
                 sandbox.tenant_id,
                 sandbox.sandbox_id,
+                backend=HarnessBackend.FIRECRACKER,
                 # A kept reservation: a Create whose outcome is unknown.
                 start_may_run=lambda: (
                     get_sandbox_reservation(tenant_cache, sandbox.sandbox_id)
