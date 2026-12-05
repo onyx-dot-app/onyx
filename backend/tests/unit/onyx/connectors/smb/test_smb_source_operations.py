@@ -22,6 +22,7 @@ from onyx.connectors.smb.source_operations import (
     DirectoryRequestError,
     SmbAccessDeniedError,
     SmbNotFoundError,
+    SmbRequestError,
     SmbSourceOperations,
     validate_network_host,
 )
@@ -429,3 +430,16 @@ def test_an_incomplete_ldap_answer_is_an_error_not_a_short_listing(code: int) ->
         gateway.list_group_member_sids(
             base_dn="DC=corp", group_dns=[_ENGINEERING.distinguished_name]
         )
+
+
+def test_a_malformed_access_list_is_a_server_error_not_a_lost_connection() -> None:
+    gateway = _gateway()
+
+    with (
+        patch.object(gateway, "_call", return_value=b"\x01"),
+        patch.object(source_operations, "_close_connections") as close,
+        pytest.raises(SmbRequestError, match="malformed"),
+    ):
+        gateway.read_security_descriptor(path="plan.txt")
+
+    close.assert_not_called()

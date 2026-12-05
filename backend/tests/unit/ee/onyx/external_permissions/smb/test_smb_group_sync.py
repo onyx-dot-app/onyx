@@ -1,8 +1,9 @@
 import time
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from ee.onyx.connectors import perm_sync_valid
 from ee.onyx.external_permissions.microsoft_utils.exclusion_groups import (
     exclusion_group_emails,
 )
@@ -11,6 +12,10 @@ from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
     group_term,
 )
 from ee.onyx.external_permissions.smb import directory as directory_module
+from ee.onyx.external_permissions.smb.capability_checks import (
+    ACCESS_LIST_CHECK_ID,
+    SID_RESOLUTION_CHECK_ID,
+)
 from ee.onyx.external_permissions.smb.directory import ActiveDirectory, user_email
 from ee.onyx.external_permissions.smb.exclusion_groups import (
     exclusion_group_id,
@@ -250,3 +255,45 @@ def test_a_mail_of_only_spaces_falls_back_to_the_user_principal_name() -> None:
     )
 
     assert user_email(user, EmailAttribute.MAIL) == "erin@corp"
+
+
+def test_group_sync_validates_the_directory_and_not_the_sampled_files() -> None:
+    """A sample of files that turned private must not stop the refresh of
+    group memberships."""
+    group_check = MagicMock()
+    with (
+        patch.object(perm_sync_valid, "smb_check_context"),
+        patch.object(
+            perm_sync_valid,
+            "build_smb_group_sync_checks",
+            return_value=[group_check],
+        ),
+        patch.object(
+            perm_sync_valid,
+            "build_smb_doc_permission_sync_checks",
+            side_effect=AssertionError("file checks ran"),
+        ),
+    ):
+        perm_sync_valid.validate_smb_group_sync(MagicMock())
+
+    group_check.run.assert_called_once()
+
+
+def test_the_sync_gate_leaves_out_the_sid_check() -> None:
+    """Files whose readers Onyx cannot name get no access from the sync, so
+    that check must not stop the sync."""
+    sid_check = MagicMock(check_id=SID_RESOLUTION_CHECK_ID)
+    access_check = MagicMock(check_id=ACCESS_LIST_CHECK_ID)
+    with (
+        patch.object(perm_sync_valid, "smb_check_context"),
+        patch.object(
+            perm_sync_valid,
+            "build_smb_doc_permission_sync_checks",
+            return_value=[sid_check, access_check],
+        ),
+        patch.object(perm_sync_valid, "build_smb_group_sync_checks", return_value=[]),
+    ):
+        perm_sync_valid.validate_smb_perm_sync(MagicMock())
+
+    sid_check.run.assert_not_called()
+    access_check.run.assert_called_once()
