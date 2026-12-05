@@ -144,7 +144,18 @@ parents of its files the same way. It reads the files with batches of
 files.get (`connectors/google_drive/source_operations.py:batch_get_files`). A call of a batch that
 Google refuses for its rate, or fails with a server error, goes again in a new
 batch through the limiter, so only a denial, or a refusal that outlasts the
-retries, fails the document.
+retries, fails the document. `reindex` reads each file as the admin first. A
+file the admin is denied goes to the in-domain users that its failure's
+`reader_hints` name, one user at a time, with one batch for each user in a round
+(`connectors/google_drive/connector.py:_read_files_for_reindex`). Only a failure
+with `in_connector_scope` is read as another user: a retry can name any
+document id, and a file outside the connector's scope must not be read as an
+arbitrary user. Targeted re-index sets the flag when the cc-pair links the
+document or a normal indexing run of the cc-pair failed on it; an error of a
+targeted reindex attempt does not count. It then sets the hints from the document's
+stored `external_user_emails`
+(`db/targeted_reindex.py:targets_to_connector_failures`), so with no stored ACL
+only the admin reads the file.
 
 A checkpoint with no listing state starts the listing again from the window
 start. A checkpoint of the serial crawl that came before (`phase_progress`,

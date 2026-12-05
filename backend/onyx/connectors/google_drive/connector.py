@@ -71,6 +71,7 @@ from onyx.connectors.google_drive.file_retrieval import (
     owner_email,
 )
 from onyx.connectors.google_drive.models import (
+    DriveBatchResult,
     DriveListingPayload,
     DriveListingState,
     GoogleDriveCheckpoint,
@@ -402,6 +403,14 @@ def _stop_or_report_progress(
     if callback.should_stop():
         raise RuntimeError(f"{tag}: Stop signal detected")
     callback.progress(tag, 1)
+
+
+def _another_reader_may_read(error: Exception) -> bool:
+    """Whether a failed read of a file can work as another user: the user
+    was denied the file, or could not be impersonated."""
+    if isinstance(error, GoogleDriveRefreshError):
+        return True
+    return isinstance(error, GoogleDriveHttpError) and error.access_denied
 
 
 def _retrieval_failure(retrieved_file: RetrievedDriveFile) -> ConnectorFailure:
@@ -1845,6 +1854,112 @@ class GoogleDriveConnector(
             start, end, checkpoint, include_permissions=True
         )
 
+    def _reindex_readers(self, hints: Sequence[str] | None) -> list[str]:
+        """The hinted users, other than the admin, that this run may read a
+        file as, in order. Only a service account can act as another user,
+        and only as a user of its domain."""
+        if not hints or not self.is_service_account:
+            return []
+        admin = self.primary_admin_email.lower()
+        domain = self.google_domain.lower()
+        return [
+            email
+            for email in dict.fromkeys(hint.lower() for hint in hints)
+            if email != admin
+            and email.rsplit("@", 1)[-1] == domain
+            and self._may_impersonate(email, None)
+        ]
+
+    def _read_links_as(
+        self, user_email: str, links: list[str], field_type: DriveFileFieldType
+    ) -> DriveBatchResult:
+        """The files of ``links`` that ``user_email`` can read. A user that
+        cannot be impersonated fails each of its links. For a hinted user,
+        any other error of the whole batch fails only its links too, so the
+        files that the admin read still convert."""
+        try:
+            return get_files_by_web_view_links_batch(
+                self.ops, user_email, links, field_type
+            )
+        except ConnectorStopSignal:
+            raise
+        except Exception as error:
+            if user_email == self.primary_admin_email and not isinstance(
+                error, GoogleDriveRefreshError
+            ):
+                raise
+            logger.warning("Reindex cannot read as %s: %s", user_email, error)
+            return DriveBatchResult(errors=dict.fromkeys(links, error))
+
+    def _read_files_for_reindex(
+        self,
+        links: list[str],
+        reader_hints: dict[str, list[str] | None],
+        field_type: DriveFileFieldType,
+    ) -> tuple[list[RetrievedDriveFile], dict[str, Exception]]:
+        """Reads each file as the admin, then as each hinted user in turn,
+        until a read works. Each round reads every file one user tries in a
+        single batch. Returns the files read, each with the user that read
+        it, and the last error of each link no user could read."""
+        admin_result = self._read_links_as(self.primary_admin_email, links, field_type)
+        retrieved = [
+            RetrievedDriveFile(drive_file=file, user_email=self.primary_admin_email)
+            for file in admin_result.files.values()
+        ]
+        errors = dict(admin_result.errors)
+        pending = {
+            link: deque(self._reindex_readers(reader_hints.get(link)))
+            for link, error in errors.items()
+            if _another_reader_may_read(error)
+        }
+        user_batches = 1
+        while True:
+            links_by_user: dict[str, list[str]] = {}
+            for link, readers in list(pending.items()):
+                if readers:
+                    links_by_user.setdefault(readers.popleft(), []).append(link)
+                else:
+                    del pending[link]
+            if not links_by_user:
+                break
+            user_batches += len(links_by_user)
+            results = cast(
+                list[DriveBatchResult],
+                run_functions_tuples_in_parallel(
+                    [
+                        (self._read_links_as, (email, user_links, field_type))
+                        for email, user_links in links_by_user.items()
+                    ],
+                    max_workers=DRIVE_FETCH_WORKERS,
+                ),
+            )
+            for email, result in zip(links_by_user, results, strict=True):
+                for link, file in result.files.items():
+                    retrieved.append(
+                        RetrievedDriveFile(drive_file=file, user_email=email)
+                    )
+                    errors.pop(link, None)
+                    pending.pop(link, None)
+                # Only a denial says something about the file. Any other
+                # error of one user, such as an impersonation or a transient
+                # failure, keeps the earlier error, and the file goes to the
+                # next reader.
+                errors.update(
+                    {
+                        link: error
+                        for link, error in result.errors.items()
+                        if isinstance(error, GoogleDriveHttpError)
+                        and error.access_denied
+                    }
+                )
+        logger.info(
+            "Reindex read %s of %s files in %s per-user batch reads",
+            len(retrieved),
+            len(links),
+            user_batches,
+        )
+        return retrieved, errors
+
     @override
     def reindex(
         self,
@@ -1867,15 +1982,22 @@ class GoogleDriveConnector(
             if include_permissions or self.exclude_domain_link_only
             else DriveFileFieldType.STANDARD
         )
-        batch_result = get_files_by_web_view_links_batch(
-            self.ops, self.primary_admin_email, doc_ids, field_type
+        # Only a document in the connector's scope is read as another user.
+        reader_hints = {
+            failure.failed_document.document_id: failure.failed_document.reader_hints
+            for failure in errors
+            if failure.failed_document and failure.failed_document.in_connector_scope
+        }
+        read_files, read_errors = self._read_files_for_reindex(
+            doc_ids, reader_hints, field_type
         )
 
-        for doc_id, error in batch_result.errors.items():
+        for doc_id, error in read_errors.items():
             yield ConnectorFailure(
                 failed_document=DocumentFailure(
                     document_id=doc_id,
                     document_link=doc_id,
+                    reader_hints=reader_hints.get(doc_id),
                 ),
                 failure_message=f"Failed to retrieve file during error resolution: {error}",
                 exception=error,
@@ -1891,12 +2013,9 @@ class GoogleDriveConnector(
         )
 
         retrieved_files = [
-            RetrievedDriveFile(
-                drive_file=file,
-                user_email=self.primary_admin_email,
-            )
-            for file in batch_result.files.values()
-            if self._listing_skip_reason(file) is None
+            retrieved
+            for retrieved in read_files
+            if self._listing_skip_reason(retrieved.drive_file) is None
         ]
 
         # The files' folders, read up to their roots as a listing reads the

@@ -1904,3 +1904,27 @@ def delete_index_attempts_by_ids__no_commit(
 
 def add_index_attempt__no_commit(db_session: Session, row: IndexAttempt) -> None:
     db_session.add(row)
+
+
+def get_document_ids_failed_by_indexing(
+    db_session: Session,
+    cc_pair_id: int,
+    document_ids: Collection[str],
+) -> set[str]:
+    """Of `document_ids`, those that a normal indexing run of the cc-pair
+    failed on at some time, resolved or not. A targeted reindex attempt does
+    not count: it can be asked to fetch any document id, so its errors say
+    nothing about the connector's scope."""
+    if not document_ids:
+        return set()
+    stmt = (
+        select(IndexAttemptError.document_id)
+        .join(IndexAttempt, IndexAttempt.id == IndexAttemptError.index_attempt_id)
+        .where(
+            IndexAttemptError.connector_credential_pair_id == cc_pair_id,
+            IndexAttemptError.document_id.in_(list(document_ids)),
+            IndexAttempt.targeted_reindex_job_id.is_(None),
+        )
+        .distinct()
+    )
+    return {doc_id for doc_id in db_session.execute(stmt).scalars() if doc_id}

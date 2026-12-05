@@ -33,11 +33,13 @@ from onyx.connectors.models import (
 from onyx.db.enums import IndexingStatus
 from onyx.db.models import (
     ConnectorCredentialPair,
+    DocumentByConnectorCredentialPair,
     IndexAttempt,
     IndexAttemptError,
     TargetedReindexJob,
     TargetedReindexJobTarget,
 )
+from onyx.db.models import Document as DbDocument
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.targeted_reindex import (
     TargetSpec,
@@ -345,3 +347,120 @@ def test_targets_to_connector_failures_rehydrates_error_context(
         synth.failed_document is not None
         and synth.failed_document.document_link is None
     )
+
+
+def test_targets_to_connector_failures_hints_the_stored_readers(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """A target the cc-pair owns gets the readers its document row names. A
+    document the cc-pair does not link gets none, so a retry cannot read an
+    arbitrary file as its readers."""
+    readers = ["owner@example.com", "viewer@example.com"]
+    db_session.add_all(
+        [
+            DbDocument(id="owned", semantic_id="", external_user_emails=readers),
+            DbDocument(id="owned-no-readers", semantic_id=""),
+            DbDocument(id="not-owned", semantic_id="", external_user_emails=readers),
+        ]
+    )
+    db_session.flush()
+    db_session.add_all(
+        [
+            DocumentByConnectorCredentialPair(
+                id=doc_id,
+                connector_id=cc_pair.connector_id,
+                credential_id=cc_pair.credential_id,
+                has_been_indexed=False,
+            )
+            for doc_id in ("owned", "owned-no-readers")
+        ]
+    )
+    db_session.commit()
+    doc_ids = ("owned", "owned-no-readers", "not-owned", "no-row")
+    try:
+        target_rows, _ = _job_with_targets(
+            db_session,
+            cc_pair,
+            [TargetSpec(cc_pair_id=cc_pair.id, document_id=d) for d in doc_ids],
+        )
+
+        failures = targets_to_connector_failures(target_rows, db_session)
+
+        hints = {
+            f.failed_document.document_id: (
+                f.failed_document.in_connector_scope,
+                f.failed_document.reader_hints,
+            )
+            for f in failures
+            if f.failed_document is not None
+        }
+        assert hints == {
+            "owned": (True, readers),
+            "owned-no-readers": (True, None),
+            "not-owned": (False, None),
+            "no-row": (False, None),
+        }
+    finally:
+        db_session.query(DocumentByConnectorCredentialPair).filter(
+            DocumentByConnectorCredentialPair.id.in_(doc_ids)
+        ).delete(synchronize_session="fetch")
+        db_session.query(DbDocument).filter(DbDocument.id.in_(doc_ids)).delete(
+            synchronize_session="fetch"
+        )
+        db_session.commit()
+
+
+def test_only_normal_run_errors_put_a_target_in_scope(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """An error from a normal run of the cc-pair proves the connector found the
+    document. An error a targeted reindex left does not: a retry can name any
+    document id, so it would let a later retry read any file as any user."""
+    settings = get_current_search_settings(db_session)
+    normal = IndexAttempt(
+        connector_credential_pair_id=cc_pair.id,
+        search_settings_id=settings.id,
+        from_beginning=False,
+        status=IndexingStatus.FAILED,
+    )
+    db_session.add(normal)
+    db_session.commit()
+    db_session.add(
+        IndexAttemptError(
+            index_attempt_id=normal.id,
+            connector_credential_pair_id=cc_pair.id,
+            document_id="listed",
+            failure_message="conversion failed",
+        )
+    )
+    db_session.commit()
+    _, earlier_retry = _job_with_targets(
+        db_session,
+        cc_pair,
+        [TargetSpec(cc_pair_id=cc_pair.id, document_id="typed-in")],
+    )
+    db_session.add(
+        IndexAttemptError(
+            index_attempt_id=earlier_retry[0].id,
+            connector_credential_pair_id=cc_pair.id,
+            document_id="typed-in",
+            failure_message="404",
+        )
+    )
+    db_session.commit()
+
+    target_rows, _ = _job_with_targets(
+        db_session,
+        cc_pair,
+        [
+            TargetSpec(cc_pair_id=cc_pair.id, document_id=doc_id)
+            for doc_id in ("listed", "typed-in")
+        ],
+    )
+    failures = targets_to_connector_failures(target_rows, db_session)
+
+    assert {
+        f.failed_document.document_id: f.failed_document.in_connector_scope
+        for f in failures
+        if f.failed_document is not None
+    } == {"listed": True, "typed-in": False}
