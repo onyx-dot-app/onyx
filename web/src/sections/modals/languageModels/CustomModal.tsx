@@ -192,7 +192,8 @@ function ModelConfigurationList() {
 
   function handleAdd(name: string) {
     formikProps.setFieldValue("model_configurations", [
-      ...models,
+      // A new provider starts with one blank row; an added model replaces it.
+      ...models.filter((model) => model.name.trim() !== ""),
       {
         name,
         display_name: "",

@@ -242,6 +242,19 @@ def voice_models_for_provider(provider: str) -> tuple[VoiceCatalogModel, ...]:
     return VOICE_MODEL_CATALOG.get(provider, ())
 
 
+# Voice providers whose client serves only some directions. Zoom Scribe has
+# no text to speech, whatever the model is named.
+_VOICE_DIRECTIONS_BY_PROVIDER: dict[str, frozenset[str]] = {
+    "zoom_ai": frozenset({"stt"}),
+}
+
+
+def provider_supports_voice_direction(provider: str, direction: str) -> bool:
+    """Whether the provider's voice client serves `direction` ("stt"/"tts")."""
+    directions = _VOICE_DIRECTIONS_BY_PROVIDER.get(provider)
+    return directions is None or direction in directions
+
+
 def voice_catalog_model(provider: str, model_name: str) -> VoiceCatalogModel | None:
     name = model_name.removeprefix(f"{provider}/")
     for model in voice_models_for_provider(provider):

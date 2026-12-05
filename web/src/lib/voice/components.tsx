@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { SvgSlash } from "@opal/icons";
+import { DropdownLoader } from "@opal/loaders";
 import { useSWRConfig } from "swr";
 import { InputHorizontal, toast } from "@opal/layouts";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
@@ -32,7 +33,13 @@ export function DefaultVoiceModelSetting({
 }: DefaultVoiceModelSettingProps) {
   const t = useTranslations("admin.voice.defaultModels");
   const { mutate } = useSWRConfig();
-  const { defaultStt, defaultTts } = useAdminLanguageModels();
+  // The saved defaults come from the paged listing.
+  const {
+    defaultStt,
+    defaultTts,
+    isLoading: defaultsLoading,
+    error: defaultsError,
+  } = useAdminLanguageModels();
   // The full listing: a voice model can sit past the paged listing's page.
   const { llmProviders, error } = useAdminLanguageModelsWithImageModels();
   const current = role === "stt" ? defaultStt : defaultTts;
@@ -78,17 +85,27 @@ export function DefaultVoiceModelSetting({
       withLabel
       fillInput
     >
-      <SimpleModelSelector
-        nullable
-        aria-label={t(`${role}.title`)}
-        capabilities={role === "stt" ? STT_CAPABILITIES : TTS_CAPABILITIES}
-        providers={providers}
-        value={value}
-        onChange={(modelConfigurationId) => handleChange(modelConfigurationId)}
-        globalDefault={{ icon: SvgSlash, label: t(`${role}.noDefault.label`) }}
-        isError={error ? true : undefined}
-        disabled={noModels}
-      />
+      {defaultsLoading || (llmProviders === undefined && !error) ? (
+        <DropdownLoader />
+      ) : (
+        <SimpleModelSelector
+          nullable
+          aria-label={t(`${role}.title`)}
+          capabilities={role === "stt" ? STT_CAPABILITIES : TTS_CAPABILITIES}
+          providers={providers}
+          value={value}
+          onChange={(modelConfigurationId) =>
+            handleChange(modelConfigurationId)
+          }
+          globalDefault={{
+            icon: SvgSlash,
+            label: t(`${role}.noDefault.label`),
+          }}
+          // A failed defaults read would otherwise show as "No Default".
+          isError={error || defaultsError ? true : undefined}
+          disabled={noModels}
+        />
+      )}
     </InputHorizontal>
   );
 }
