@@ -6,6 +6,7 @@ from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import anyio
 import pytest
 from fastmcp import FastMCP
 from mcp.server.context import ServerRequestContext
@@ -120,6 +121,8 @@ def _lowlevel_server() -> Server:
             return ListToolsResult(tools=tools, next_cursor="")
         if _behavior.mode == "empty_cursor" and cursor == "":
             return ListToolsResult(tools=[_tool("after_empty_cursor")])
+        if _behavior.mode == "slow":
+            await anyio.sleep(1)
         if _behavior.mode == "endless":
             return ListToolsResult(tools=tools, next_cursor=str(page + 1))
         more = start + 1 < len(names)
@@ -218,7 +221,9 @@ def test_a_refresh_saves_the_tools_of_every_page(
     assert by_key["tool_24"].admin_policy is EffectivePolicy.BLOCKED
 
 
-@pytest.mark.parametrize("mode", ["fail_second_page", "repeat_cursor", "endless"])
+@pytest.mark.parametrize(
+    "mode", ["fail_second_page", "repeat_cursor", "endless", "slow"]
+)
 def test_an_incomplete_listing_leaves_the_saved_actions(
     db_session: Session,
     admin: User,
@@ -237,7 +242,11 @@ def test_an_incomplete_listing_leaves_the_saved_actions(
     give_access(db_session, [integration])
     behavior.mode = mode
 
-    with pytest.raises(OnyxError) as error:
+    with (
+        # A slow list stops at the deadline for the whole list.
+        patch("onyx.server.features.mcp.client.MAX_LIST_SECONDS", 0.5),
+        pytest.raises(OnyxError) as error,
+    ):
         admin_api.refresh_integration_actions(integration.id, admin, db_session)
 
     assert error.value.status_code == 502
