@@ -15,7 +15,6 @@ from sqlalchemy.pool import QueuePool
 
 from onyx.background.celery.tasks.llm_model_update import tasks as llm_update_tasks
 from onyx.db.engine.sql_engine import SqlEngine
-from onyx.db.enums import LLMModelFlowType
 from onyx.db.enums import ModelRole
 from onyx.db.llm import (
     fetch_existing_llm_provider,
