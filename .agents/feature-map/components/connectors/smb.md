@@ -122,6 +122,26 @@ it to emails, group SIDs and exclusion groups.
 9. `exclusion-ids-are-lowercase` **Stored group ids are in lower case, SIDs in
    code are in upper case.** `external_permissions/smb/exclusion_groups.py:parse_exclusion_group_id`
    restores the case of the SIDs it reads back.
+10. `kerberos-settings-are-process-wide` **Kerberos settings are one file for
+   the process.** The Kerberos library reads its settings from files, so
+   `connectors/smb/kerberos_config.py:register_realm` writes checked KDC
+   addresses and service-host mappings from credentials into one file and puts
+   it first in `KRB5_CONFIG`. The first credential to name a realm fixes its
+   KDC host, even when it names no KDC host; the first to name a server fixes
+   its realm. A later credential with a different KDC host for the realm or a
+   different realm for the server is refused until the process restarts.
+   The file holds the KDC addresses that passed the network policy, marks each
+   realm final so the system's file adds no KDC to it, and turns off the KDC
+   lookup through DNS. The values are checked before they are written, because
+   they come from a credential and go into a settings file. The module state
+   changes only after the file is written.
+11. `kerberos-libraries-are-optional` **The backend image holds the Kerberos
+   libraries; other deployments install them.** `gssapi` and `krb5` compile
+   against system headers, so they are in the `kerberos` dependency group and
+   outside the default groups. `connectors/smb/source_operations.py:_kerberos_library`
+   loads them by name and gives a clear error where they are absent, and
+   `_kerberos_errors` loads their error types on first use. Do not import them
+   at the top of a module or at import time.
 
 ---
 
