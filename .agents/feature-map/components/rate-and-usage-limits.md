@@ -214,7 +214,9 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
 Checks run before the increment, so the
 rejected request is not counted. Docprocessing increments
 `UsageType.CHUNKS_INDEXED` after each batch, and a failed increment does not fail
-indexing. LLM enrichment at indexing (contextual RAG and image summarization)
+indexing. Sandbox run time is recorded as `UsageType.SANDBOX_SECONDS` in every
+deployment (`backend/onyx/server/features/sandbox/usage_metering.py`); no plan
+limits it yet. LLM enrichment at indexing (contextual RAG and image summarization)
 checks the global budget per batch
 (`backend/onyx/indexing/indexing_pipeline.py:_partition_documents_blocked_by_llm_spend_limit`).
 A document that needs a blocked enrichment becomes a per-document failure.

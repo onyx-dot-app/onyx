@@ -42,6 +42,7 @@ from onyx.server.manage.sso.models import (
 )
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.security.store import (
+    arm_default_password_lockdown,
     load_effective_uncached,
     security_settings_write_lock,
 )
@@ -197,6 +198,10 @@ def create_sso_provider_endpoint(
     # New providers are created enabled, so an existing enabled provider
     # makes this a multi-SSO create.
     _require_business_tier_for_additional_enabled_provider(db_session)
+    # Arm before the create commits, so a failed arm leaves no provider behind.
+    # A failed create leaves the flag armed, which only an SSO sign-in reads.
+    if not fetch_sso_providers(db_session, enabled_only=False):
+        arm_default_password_lockdown()
 
     try:
         reject_masked_credentials(request.config)

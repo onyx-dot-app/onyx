@@ -5,10 +5,13 @@ network, no live IdP."""
 
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import Response
 from sqlalchemy.orm import Session
 
+from onyx.auth import users
 from onyx.auth.users import (
     CSRF_TOKEN_COOKIE_NAME,
     CSRF_TOKEN_KEY,
@@ -586,3 +589,42 @@ def test_state_pins_pkce_mode() -> None:
         expected_provider_name="okta",
     )
     assert data["pkce"] is True
+
+
+class _StubLoginClient:
+    name = "oidc-provider"
+
+    async def get_id_email(self, _access_token: str) -> tuple[str, str]:
+        return ("subject-1", "admin@example.com")
+
+
+@pytest.mark.asyncio
+async def test_provider_login_runs_the_default_password_lockdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = SimpleNamespace(is_active=True)
+    user_manager = SimpleNamespace(
+        oauth_callback=AsyncMock(return_value=user), on_after_login=AsyncMock()
+    )
+    backend = SimpleNamespace(login=AsyncMock(return_value=Response()))
+    lockdown = AsyncMock()
+    monkeypatch.setattr(users, "apply_default_password_lockdown_on_sso_login", lockdown)
+    monkeypatch.setattr(users, "capture_oauth_login_claims", AsyncMock())
+    monkeypatch.setattr(
+        users, "fetch_ee_implementation_or_noop", lambda *_a: lambda *_b: "tenant_1"
+    )
+
+    await users.complete_login_flow(
+        oauth_client=cast(Any, _StubLoginClient()),
+        token=cast(Any, {"access_token": "token"}),
+        state_data={},
+        request=cast(Any, SimpleNamespace(state=SimpleNamespace())),
+        user_manager=cast(Any, user_manager),
+        backend=cast(Any, backend),
+        strategy=cast(Any, object()),
+        associate_by_email=True,
+        is_verified_by_default=True,
+        sso_provider_id=1,
+    )
+
+    lockdown.assert_awaited_once_with(user)

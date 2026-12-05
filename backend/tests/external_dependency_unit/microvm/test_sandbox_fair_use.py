@@ -13,7 +13,7 @@ from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend, CacheLockLostError
 from onyx.cache.redis_backend import RedisCacheLock
 from onyx.microvm import availability
-from onyx.microvm.models import NodeInfo, TemplateInfo
+from onyx.microvm.models import HarnessBackend, NodeInfo, TemplateInfo
 from onyx.microvm.registry import (
     get_node_registration,
     record_node_info,
@@ -51,6 +51,7 @@ from tests.external_dependency_unit.microvm.conftest import (
 from tests.external_dependency_unit.microvm.fake_agent import InsecureClientFactory
 
 NON_PAYING = TenantSandboxPlan(tier=SandboxTier.NON_PAYING)
+CONTAINER = HarnessBackend.CONTAINER
 
 SetPlan = Callable[[str, TenantSandboxPlan], None]
 NewTenant = Callable[[], str]
@@ -116,7 +117,9 @@ def _record(sandbox_id: UUID, last_active: int | None = None) -> ContainerRecord
 def _start(tenant_id: str) -> UUID:
     """A start that the limits admit and that leaves a running container."""
     sandbox_id = uuid4()
-    with sandbox_start_admission(tenant_id, sandbox_id, start_may_run=lambda: False):
+    with sandbox_start_admission(
+        tenant_id, sandbox_id, backend=CONTAINER, start_may_run=lambda: False
+    ):
         set_container_record(
             get_cache_backend(tenant_id=tenant_id), sandbox_id, _record(sandbox_id)
         )
@@ -155,7 +158,9 @@ def test_restart_of_a_counted_sandbox_counts_only_the_others(
     restarted = _start(tenant)
     _start(tenant)
     _stop(tenant, restarted)
-    with sandbox_start_admission(tenant, restarted, start_may_run=lambda: False):
+    with sandbox_start_admission(
+        tenant, restarted, backend=CONTAINER, start_may_run=lambda: False
+    ):
         pass
 
 
@@ -192,7 +197,9 @@ def test_failed_start_whose_vm_may_run_keeps_its_slot(
     tenant = new_tenant()
     plans(tenant, NON_PAYING)
     with pytest.raises(RuntimeError):
-        with sandbox_start_admission(tenant, uuid4(), start_may_run=lambda: True):
+        with sandbox_start_admission(
+            tenant, uuid4(), backend=CONTAINER, start_may_run=lambda: True
+        ):
             raise RuntimeError("Create outcome unknown")
     _start(tenant)
     with pytest.raises(SandboxBusyError):
@@ -204,7 +211,9 @@ def test_failed_start_frees_its_slot(plans: SetPlan, new_tenant: NewTenant) -> N
     plans(tenant, NON_PAYING)
     _start(tenant)
     with pytest.raises(RuntimeError):
-        with sandbox_start_admission(tenant, uuid4(), start_may_run=lambda: False):
+        with sandbox_start_admission(
+            tenant, uuid4(), backend=CONTAINER, start_may_run=lambda: False
+        ):
             raise RuntimeError("no node accepts")
     _start(tenant)
 
@@ -434,7 +443,9 @@ def test_idle_timeout_by_tier_reads_no_billing(
     # The trial converts: the next start of its sandbox records it as paying.
     plans(trial, TenantSandboxPlan(tier=SandboxTier.PAYING))
     _stop(trial, trial_sandbox)
-    with sandbox_start_admission(trial, trial_sandbox, start_may_run=lambda: False):
+    with sandbox_start_admission(
+        trial, trial_sandbox, backend=CONTAINER, start_may_run=lambda: False
+    ):
         pass
     assert not is_idle_for_tenant(trial, trial_sandbox, 600, 900)
 

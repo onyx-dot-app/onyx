@@ -41,6 +41,8 @@ from onyx.tools.tool_implementations.api_app.connect_tool import (
     AppConnectTool,
     ask_to_connect_or,
 )
+from onyx.tools.tool_implementations.code_mode.code_mode_tool import with_code_mode
+from onyx.tools.tool_implementations.code_mode.shapes import CLAUDE_CODE_MODE
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import (
     ConnectTarget,
@@ -164,6 +166,24 @@ def test_the_connect_tool_fails_for_a_sign_in_only_an_admin_can_fix() -> None:
     outcome = tool.run(_invocation(), _asks(asked))
     assert isinstance(outcome, ToolResult) and outcome.is_error
     assert asked == []
+
+
+def test_code_mode_offers_a_connect_tool_that_can_wait_as_the_models_own_call() -> None:
+    waits = _connect_tool(ConnectionState.NOT_CONNECTED)
+    needs_admin = AppConnectTool(
+        integration_id=10,
+        integration_name="Linear",
+        problem=ConnectionProblem(
+            code=ConnectionState.NOT_CONNECTED, reason="Sign in to Linear."
+        ),
+        shared=True,
+        auth_method=IntegrationAuthMethod.API_KEY,
+    )
+    offered, cells = with_code_mode([waits, needs_admin], CLAUDE_CODE_MODE)
+    # A program's call cannot wait, so only the other tool is a function.
+    assert cells is not None
+    assert waits in offered
+    assert needs_admin not in offered
 
 
 def _saved(

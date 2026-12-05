@@ -62,6 +62,7 @@ from onyx.microvm.configs import (
 )
 from onyx.microvm.models import (
     AgentVm,
+    HarnessBackend,
     NodeInfo,
     NodeRefusal,
     PlacedVm,
@@ -88,6 +89,7 @@ from onyx.microvm.registry import (
     write_sandbox_placement,
 )
 from onyx.server.features.sandbox.models import SandboxProvisionContentionError
+from onyx.server.features.sandbox.tenant_mode import check_new_sandbox_start
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -816,6 +818,10 @@ def place_sandbox_vm(
         )
         if existing is not None:
             return existing
+        # Also for a VM that replaces a stopped one.
+        check_new_sandbox_start(
+            request.tenant_id, request.sandbox_id, HarnessBackend.FIRECRACKER
+        )
 
         reservation, pinned = _take_reservation(
             shared_cache, tenant_cache, request.sandbox_id, attempt
