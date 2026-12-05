@@ -99,7 +99,8 @@ function PortkeyModalInternals({
       | PortkeyApiMode
       | undefined) ?? DEFAULT_API_MODE;
   const modeDefaultBase = defaultBaseForMode(mode);
-  const canFetch = !!values.api_base && !!values.api_key;
+  // A self-hosted gateway can serve its catalog without a key.
+  const canFetch = !!values.api_base;
   const isBaseDefault = values.api_base === modeDefaultBase;
 
   const handleModeChange = (next: PortkeyApiMode) => {
