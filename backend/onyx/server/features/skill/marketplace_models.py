@@ -10,6 +10,7 @@ from onyx.db.enums import PluginInstallationPolicy
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import PluginNeedView
+from onyx.server.features.skill.models import PluginHookSummary
 from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.marketplace.models import (
     GitHubMarketplaceConfig,
@@ -92,6 +93,9 @@ class MarketplacePreviewEntry(BaseModel):
     version: str | None = None
     skills: list[MarketplacePreviewSkill] = Field(default_factory=list)
     needs: list[PluginNeedView] = Field(default_factory=list)
+    # The hooks that Onyx runs. Each hook that Onyx skips is in `warnings`
+    # with its reason.
+    hooks: list[PluginHookSummary] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     # The other repository, as owner/repo, of an entry the sync checks.
     source: str | None = None

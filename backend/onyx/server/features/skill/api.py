@@ -84,6 +84,7 @@ from onyx.server.features.skill.models import (
     GitHubSkillNotImported,
     GitHubSkillsImportResponse,
     OrganizationLibraryDefaultAccess,
+    PluginHookSummary,
     PluginSkillInstructions,
     PluginUploadPreview,
     PluginUploadResponse,
@@ -708,6 +709,7 @@ def inspect_plugin_upload(
             for skill in plugin_bundle.skills
         ],
         needs=need_views(plugin_bundle.needs, integrations_for_needs(user, db_session)),
+        hooks=[PluginHookSummary.from_hook(hook) for hook in plugin_bundle.hooks],
         warnings=plugin_bundle.warnings,
         target=target,
         will_enable=(

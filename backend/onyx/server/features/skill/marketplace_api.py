@@ -45,6 +45,7 @@ from onyx.server.features.skill.marketplace_models import (
     MarketplaceSourceRequest,
     MarketplaceSummary,
 )
+from onyx.server.features.skill.models import PluginHookSummary
 from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.marketplace.compare import entry_result
 from onyx.skills.marketplace.models import (
@@ -298,6 +299,9 @@ def preview_marketplace(
                         name=skill.content.name, description=skill.content.description
                     )
                     for skill in entry.bundle.skills
+                ],
+                hooks=[
+                    PluginHookSummary.from_hook(hook) for hook in entry.bundle.hooks
                 ],
                 warnings=entry.bundle.warnings,
             )

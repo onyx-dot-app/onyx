@@ -30,7 +30,9 @@ function PreviewEntry({ entry }: PreviewEntryProps) {
   const copy = useMarketplaceCopy();
   const installs =
     entry.status === "ok" &&
-    (entry.skills.length > 0 || entry.needs.length > 0);
+    (entry.skills.length > 0 ||
+      entry.needs.length > 0 ||
+      entry.hooks.length > 0);
   return (
     <Card padding={2} border="solid">
       <Section gap={2} alignItems="stretch" height="auto">
@@ -75,6 +77,16 @@ function PreviewEntry({ entry }: PreviewEntryProps) {
                   )}
                   {entry.needs.length > 0 && (
                     <PluginNeedList needs={entry.needs} interactive={false} />
+                  )}
+                  {entry.hooks.length > 0 && (
+                    <Text as="p" font="secondary-body" color="text-03">
+                      {t("preview.hooks", {
+                        count: entry.hooks.length,
+                        names: entry.hooks
+                          .map((hook) => hook.matcher)
+                          .join(", "),
+                      })}
+                    </Text>
                   )}
                 </Section>
               )}

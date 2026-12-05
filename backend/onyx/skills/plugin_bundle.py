@@ -1,9 +1,10 @@
 import json
+import re
 import zipfile
 from collections.abc import Iterable, Mapping, Set
 from typing import Final
 
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -24,6 +25,7 @@ from onyx.skills.models import (
     PluginAuthor,
     PluginBundle,
     PluginBundleSkill,
+    PluginHook,
     PluginManifest,
     PluginNeed,
     PluginSkillContent,
@@ -31,6 +33,7 @@ from onyx.skills.models import (
     strip_bidi_controls,
 )
 from onyx.skills.naming import name_error
+from onyx.tools.tool_hooks.models import MAX_HOOK_SCRIPT_CHARS
 from onyx.utils.url import mcp_server_url_problem, normalize_mcp_server_url
 
 MCP_JSON_PATH: Final = ".mcp.json"
@@ -41,6 +44,16 @@ NO_SKILL_OR_MCP_SERVER: Final = (
     f"in plugin.json names, and MCP servers in {MCP_JSON_PATH} or plugin.json."
 )
 _SKILLS_FIELD_SHAPE: Final = "Onyx skips a 'skills' value that is not a folder path."
+
+HOOKS_JSON_PATH: Final = "hooks/hooks.json"
+PRE_TOOL_USE_EVENT: Final = "PreToolUse"
+PYTHON_HOOK_TYPE: Final = "python"
+MAX_PLUGIN_HOOKS: Final = 50
+# A character of UTF-8 has at most 4 bytes.
+_HOOK_SCRIPT_MAX_BYTES: Final = 4 * MAX_HOOK_SCRIPT_CHARS
+# Claude Code reads a matcher with other characters as a regex.
+_EXACT_TOOL_NAME_RE: Final = re.compile(r"[A-Za-z0-9_-]+")
+_MCP_MATCHER_PREFIX: Final = "mcp__"
 
 _UNUSED_PART_PATHS: Final[Mapping[PluginUnusedPart, tuple[str, ...]]] = {
     PluginUnusedPart.COMMANDS: ("commands/",),
@@ -309,6 +322,219 @@ def _servers(
     return dict(value)
 
 
+def _hook_events(
+    value: JsonValue,
+    source: str,
+    bundle_zip: zipfile.ZipFile,
+    paths: Set[str],
+    *,
+    from_manifest: bool,
+) -> tuple[dict[str, JsonValue], list[str]]:
+    """The hook groups of one hook config by event name, and a warning for
+    each part that Onyx skips. In plugin.json, 'hooks' can also name config
+    files."""
+    if from_manifest and isinstance(value, list):
+        events: dict[str, JsonValue] = {}
+        warnings: list[str] = []
+        for entry in value:
+            entry_events, entry_warnings = _hook_events(
+                entry, source, bundle_zip, paths, from_manifest=True
+            )
+            warnings.extend(entry_warnings)
+            for event, groups in entry_events.items():
+                merged = events.setdefault(event, [])
+                if isinstance(merged, list) and isinstance(groups, list):
+                    merged.extend(groups)
+        return events, warnings
+    if from_manifest and isinstance(value, str):
+        try:
+            path = relative_bundle_path(value)
+        except ValueError as exc:
+            return {}, [f"Onyx skips the hook file '{value}'. {exc}"]
+        if path not in paths:
+            return {}, [f"Onyx skips the hook file '{value}'. It is missing."]
+        return _hook_events(
+            _read_json(bundle_zip, path), path, bundle_zip, paths, from_manifest=False
+        )
+    if not isinstance(value, dict):
+        return {}, [f"Onyx skips the hooks in {source}. They must be a JSON object."]
+    nested = value.get("hooks")
+    events = dict(nested) if isinstance(nested, dict) else dict(value)
+    warnings = []
+    for event in sorted(events):
+        if not isinstance(events[event], list):
+            warnings.append(
+                f"Onyx skips the {event} hooks in {source}. They must be a list."
+            )
+            del events[event]
+    return events, warnings
+
+
+def _matcher_target(matcher: JsonValue, need_names: Set[str]) -> tuple[str, str] | str:
+    """The MCP need and the tool that a matcher names, or why Onyx skips it."""
+    if not isinstance(matcher, str) or not matcher.startswith(_MCP_MATCHER_PREFIX):
+        return "Onyx runs a hook only for one tool of an MCP server, as mcp__<server>__<tool>."
+    rest = matcher.removeprefix(_MCP_MATCHER_PREFIX)
+    # The longest name first: a server name can hold "__".
+    for need_name in sorted(need_names, key=len, reverse=True):
+        if not rest.startswith(f"{need_name}__"):
+            continue
+        tool_name = rest.removeprefix(f"{need_name}__")
+        if not _EXACT_TOOL_NAME_RE.fullmatch(tool_name):
+            return "The matcher must name one tool. Onyx does not run a pattern."
+        return need_name, tool_name
+    return "The matcher does not name an MCP server of this plugin."
+
+
+def _hook_script(
+    entry: Mapping[str, JsonValue], bundle_zip: zipfile.ZipFile, paths: Set[str]
+) -> tuple[str, str] | str:
+    """The path and the text of a hook's script, or why Onyx skips the hook."""
+    declared = entry.get("script")
+    if not isinstance(declared, str) or not declared.strip():
+        return "The hook needs a 'script' path."
+    try:
+        path = relative_bundle_path(declared)
+    except ValueError as exc:
+        return str(exc)
+    if path not in paths:
+        return f"The script {declared} is missing."
+    info = bundle_zip.getinfo(path)
+    if info.file_size > _HOOK_SCRIPT_MAX_BYTES:
+        return f"The script {path} has more than {MAX_HOOK_SCRIPT_CHARS} characters."
+    try:
+        return path, bundle_zip.read(info).decode("utf-8")
+    except UnicodeDecodeError:
+        return f"The script {path} is not UTF-8 text."
+
+
+def _names(value: JsonValue) -> list[str] | None:
+    """A list of names, or None when the value is not a list of strings."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return None
+    names = [item for item in value if isinstance(item, str)]
+    return names if len(names) == len(value) else None
+
+
+def read_plugin_hooks(
+    events: Mapping[str, JsonValue],
+    need_names: Set[str],
+    bundle_zip: zipfile.ZipFile,
+    paths: Set[str],
+) -> tuple[list[PluginHook], list[str]]:
+    """The hooks that Onyx runs, in the order of the config, and a warning
+    with the reason for each hook that Onyx skips. Onyx runs a 'python' hook
+    of PreToolUse whose matcher names one tool of an MCP server of the plugin.
+    A bad hook skips only itself."""
+    hooks: list[PluginHook] = []
+    warnings = [
+        f"Onyx skips the {event} hooks. Onyx runs only {PRE_TOOL_USE_EVENT} hooks."
+        for event in sorted(events)
+        if event != PRE_TOOL_USE_EVENT
+    ]
+    groups = events.get(PRE_TOOL_USE_EVENT)
+    for group in groups if isinstance(groups, list) else []:
+        if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
+            warnings.append(
+                f"Onyx skips a {PRE_TOOL_USE_EVENT} entry. It needs a 'matcher' "
+                "and a list of 'hooks'."
+            )
+            continue
+        matcher = group.get("matcher")
+        shown = matcher if isinstance(matcher, str) and matcher else "every tool"
+        entries = group["hooks"]
+        target = _matcher_target(matcher, need_names)
+        for entry in entries if isinstance(entries, list) else []:
+            hook_type = entry.get("type") if isinstance(entry, dict) else None
+            if not isinstance(entry, dict) or hook_type != PYTHON_HOOK_TYPE:
+                kind = f"'{hook_type}'" if isinstance(hook_type, str) else "unknown"
+                warnings.append(
+                    f"Onyx skips a hook of type {kind} for {shown}. Onyx runs "
+                    f"only '{PYTHON_HOOK_TYPE}' hooks."
+                )
+                continue
+            script = _hook_script(entry, bundle_zip, paths)
+            sets_arguments = _names(entry.get("setsArguments"))
+            reads_headers = _names(entry.get("readsHeaders"))
+            reason: str | None = None
+            if isinstance(target, str):
+                reason = target
+            elif isinstance(script, str):
+                reason = script
+            elif sets_arguments is None or reads_headers is None:
+                reason = "'setsArguments' and 'readsHeaders' must be lists of names."
+            elif len(hooks) >= MAX_PLUGIN_HOOKS:
+                reason = f"A plugin has at most {MAX_PLUGIN_HOOKS} hooks."
+            else:
+                try:
+                    hooks.append(
+                        PluginHook(
+                            matcher=shown,
+                            need_name=target[0],
+                            tool_name=target[1],
+                            script_path=script[0],
+                            script=script[1],
+                            sets_arguments=sets_arguments,
+                            reads_headers=reads_headers,
+                        )
+                    )
+                except ValidationError as exc:
+                    reason = "; ".join(
+                        error["msg"].removeprefix("Value error, ")
+                        for error in exc.errors()
+                    )
+            if reason is not None:
+                warnings.append(f"Onyx skips a hook for {shown}. {reason}")
+    return hooks, warnings
+
+
+def _bundle_hooks(
+    raw_manifest: Mapping[str, JsonValue],
+    manifest_path: str,
+    need_names: Set[str],
+    bundle_zip: zipfile.ZipFile,
+    paths: Set[str],
+) -> tuple[list[PluginHook], list[str]]:
+    """The hooks of the plugin from 'hooks' in plugin.json, then from
+    hooks/hooks.json, and a warning for each part that Onyx skips."""
+    sources: list[tuple[JsonValue, str, bool]] = []
+    declared = raw_manifest.get("hooks")
+    if "hooks" in raw_manifest:
+        sources.append((declared, manifest_path, True))
+    named_files = set()
+    for entry in declared if isinstance(declared, list) else [declared]:
+        if isinstance(entry, str):
+            try:
+                named_files.add(relative_bundle_path(entry))
+            except ValueError:
+                # _hook_events warns about the path.
+                continue
+    # Onyx reads hooks/hooks.json once when plugin.json also names it.
+    if HOOKS_JSON_PATH in paths and HOOKS_JSON_PATH not in named_files:
+        sources.append(
+            (_read_json(bundle_zip, HOOKS_JSON_PATH), HOOKS_JSON_PATH, False)
+        )
+    hooks: list[PluginHook] = []
+    warnings: list[str] = []
+    for value, source, from_manifest in sources:
+        events, source_warnings = _hook_events(
+            value, source, bundle_zip, paths, from_manifest=from_manifest
+        )
+        source_hooks, skipped = read_plugin_hooks(events, need_names, bundle_zip, paths)
+        # The limit covers the hooks of every source.
+        kept = source_hooks[: MAX_PLUGIN_HOOKS - len(hooks)]
+        hooks.extend(kept)
+        warnings.extend(source_warnings + skipped)
+        warnings.extend(
+            f"Onyx skips a hook for {hook.matcher}. A plugin has at most "
+            f"{MAX_PLUGIN_HOOKS} hooks."
+            for hook in source_hooks[len(kept) :]
+        )
+    return hooks, warnings
+
+
 def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
     normalized = normalize_custom_bundle(zip_bytes, layout=PLUGIN_BUNDLE_LAYOUT)
     warnings: list[str] = []
@@ -417,6 +643,27 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
                     continue
                 servers[name] = entry
 
+        hooks, hook_warnings = _bundle_hooks(
+            raw_manifest,
+            manifest_path,
+            {strip_bidi_controls(name) for name in servers},
+            bundle_zip,
+            paths,
+        )
+        warnings.extend(hook_warnings)
+        if hooks and not hook_warnings:
+            # Onyx runs each hook of the plugin, so hooks are not an unused
+            # part.
+            manifest = manifest.model_copy(
+                update={
+                    "unused_parts": [
+                        part
+                        for part in manifest.unused_parts
+                        if part is not PluginUnusedPart.HOOKS
+                    ]
+                }
+            )
+
     if not skills and not servers:
         raise NoSkillOrMcpServerError(
             OnyxErrorCode.INVALID_INPUT, " ".join([NO_SKILL_OR_MCP_SERVER, *warnings])
@@ -429,5 +676,6 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
             mcp_need(strip_bidi_controls(name), servers[name])
             for name in sorted(servers)
         ],
+        hooks=hooks,
         warnings=warnings,
     )

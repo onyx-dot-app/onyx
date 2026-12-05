@@ -22,6 +22,7 @@ from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
+    PluginHook,
     PluginManifest,
     SkillBundleFile,
     SkillName,
@@ -357,10 +358,35 @@ class PluginUploadTarget(BaseModel):
     name_taken: bool = False
 
 
+class PluginHookSummary(BaseModel):
+    """A hook of a plugin that Onyx runs, without the text of its script."""
+
+    matcher: str
+    need_name: str
+    tool_name: str
+    script_path: str
+    sets_arguments: list[str]
+    reads_headers: list[str]
+
+    @classmethod
+    def from_hook(cls, hook: PluginHook) -> "PluginHookSummary":
+        return cls(
+            matcher=hook.matcher,
+            need_name=hook.need_name,
+            tool_name=hook.tool_name,
+            script_path=hook.script_path,
+            sets_arguments=hook.sets_arguments,
+            reads_headers=hook.reads_headers,
+        )
+
+
 class PluginUploadPreview(BaseModel):
     manifest: PluginManifest
     skills: list[PluginUploadSkill]
     needs: list[PluginNeedView]
+    # The hooks that Onyx runs. Each hook that Onyx skips is in `warnings`
+    # with its reason.
+    hooks: list[PluginHookSummary]
     warnings: list[str]
     target: PluginUploadTarget
     # The plugin is on for the user after a save.

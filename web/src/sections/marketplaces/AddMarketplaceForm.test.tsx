@@ -211,6 +211,7 @@ test("the preview lists a plugin from another repository as checked during sync"
           version: "2.0.0",
           skills: [],
           needs: [],
+          hooks: [],
           warnings: [],
         },
       ],
@@ -246,6 +247,7 @@ test("a sync limit reason and a not yet supported plugin show their copy", async
     version: null,
     skills: [],
     needs: [],
+    hooks: [],
     warnings: [],
   };
   mockFetch({

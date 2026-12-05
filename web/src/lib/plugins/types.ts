@@ -75,10 +75,24 @@ export type PluginUploadTarget =
   | (PluginUploadTargetBase & { kind: "new_version"; plugin_id: string })
   | (PluginUploadTargetBase & { kind: "new_plugin"; plugin_id: null });
 
+/** A pre-tool hook of a plugin that Onyx runs, without its script text. */
+export interface PluginHookSummary {
+  /** As the plugin wrote it: mcp__<server>__<tool>. */
+  matcher: string;
+  /** The plugin's MCP server that the matcher names. */
+  need_name: string;
+  tool_name: string;
+  script_path: string;
+  sets_arguments: string[];
+  reads_headers: string[];
+}
+
 export interface PluginUploadPreview {
   manifest: PluginManifest;
   skills: PluginUploadSkill[];
   needs: PluginNeed[];
+  /** The hooks that Onyx runs. `warnings` holds each skipped hook. */
+  hooks: PluginHookSummary[];
   warnings: string[];
   target: PluginUploadTarget;
   will_enable: boolean;
