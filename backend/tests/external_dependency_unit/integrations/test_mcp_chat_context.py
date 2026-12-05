@@ -705,3 +705,45 @@ def test_a_blob_at_the_size_bound_is_read(
     with patch("onyx.integrations.mcp_context.MAX_MCP_CONTEXT_BYTES", 2):
         [blob] = _read(user, integration, uri="docs://blob").contents
     assert blob.blob == "AAE="
+
+
+def test_suggestions_are_bounded_in_bytes(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+    context_server_url: str,
+) -> None:
+    user = make_test_user("mcp-context-completion-bytes")
+    integration = _integration(db_session, integration_ids, context_server_url)
+
+    with patch("onyx.integrations.mcp_context.MAX_COMPLETION_BYTES", 7):
+        view = api.complete_mcp_context_argument(
+            integration.id,
+            MCPCompletionRequest(
+                persona_id=DEFAULT_PERSONA_ID,
+                uri_template="colors://{color}/hex",
+                argument_name="color",
+                value="",
+            ),
+            user,
+        )
+    # "red" fits in 7 bytes; "red" and "green" (8 bytes) do not.
+    assert (view.values, view.has_more) == (["red"], True)
+
+
+def test_a_rate_limited_server_asks_to_try_again(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    integration_ids: list[int],
+) -> None:
+    async def too_many(scope: Any, receive: Any, send: Any) -> None:  # noqa: ARG001
+        await send({"type": "http.response.start", "status": 429, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    user = make_test_user("mcp-context-rate-limited")
+    with serve_asgi(too_many) as base_url:
+        integration = _integration(db_session, integration_ids, f"{base_url}/mcp")
+        with pytest.raises(OnyxError) as error:
+            _read(user, integration, uri="docs://guide")
+
+    assert error.value.error_code is OnyxErrorCode.RATE_LIMITED

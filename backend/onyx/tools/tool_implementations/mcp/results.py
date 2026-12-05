@@ -107,8 +107,10 @@ def _same_json(left: Any, right: Any) -> bool:
 
 
 def base64_size(data: str) -> int:
-    """The decoded size of base64 ``data``; padding decodes to nothing."""
-    return len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
+    """The decoded size of base64 ``data``; padding decodes to nothing.
+    Valid base64 has at most two padding characters, so a string of "="
+    does not count as small."""
+    return len(data) * 3 // 4 - min(2, len(data) - len(data.rstrip("=")))
 
 
 def mcp_file_name(uri: str | None, mime_type: str, fallback: str) -> str:
