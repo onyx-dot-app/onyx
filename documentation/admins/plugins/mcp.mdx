@@ -56,8 +56,8 @@ when you run your own server, or when no built-in [App](/admins/plugins/apps) ex
     and Chat does not keep the connection open while it waits for the user.
     Onyx shows the progress that a server reports with either version, and tells the server when the user stops a call.
     Only a direct tool call in Chat gets elicitation and progress. A tool that a code mode program calls gets neither.
-    Elicitation also needs a chat that can show a card. A chat through the API without streaming cannot.
-    Onyx does not support the optional tasks extension.
+    A chat through the API without streaming gets the request in `pending_tool_questions`,
+    and continues after the client answers it. Onyx does not support the optional tasks extension.
   </Step>
 
   <Step title="Select the owner">
