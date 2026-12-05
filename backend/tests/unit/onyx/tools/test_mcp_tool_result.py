@@ -404,6 +404,7 @@ def test_a_program_gets_the_call_result_without_media_bytes() -> None:
     [
         pytest.param({"$ref": "#"}, id="self-reference"),
         pytest.param({"$schema": ["not", "a", "uri"]}, id="bad-dialect"),
+        pytest.param({"$schema": 42}, id="number-dialect"),
     ],
 )
 def test_a_schema_that_cannot_be_checked_does_not_fail_the_call(
@@ -604,3 +605,26 @@ def test_a_regex_behind_a_local_ref_is_not_run() -> None:
 
     assert time.monotonic() - started < 1
     assert error is None
+
+
+@pytest.mark.parametrize(
+    ("value", "valid"),
+    [(10**28, True), (10**28 + 1, False)],
+)
+def test_multiple_of_is_exact_for_large_numbers(value: int, valid: bool) -> None:
+    result = MCPCallResult(content=[], structuredContent=value)
+
+    error = output_schema_error(result, {"type": "integer", "multipleOf": 2})
+
+    assert (error is None) is valid
+
+
+def test_text_that_repeats_a_wrapped_object_is_left_out() -> None:
+    result = MCPCallResult(
+        content=[TextContent(type="text", text='{"ok":true}')],
+        structuredContent={"result": {"ok": True}},
+    )
+
+    view = result_view(result, tool_name="check", chat_session_id=None)
+
+    assert view.payload == {"structured_content": {"result": {"ok": True}}}
