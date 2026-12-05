@@ -10667,7 +10667,7 @@
       "title": "Skill-Veröffentlichung",
       "open": {
         "label": "Offen",
-        "description": "Skill-Autoren veröffentlichen sofort für die Organisation."
+        "description": "Skill-Autoren veröffentlichen sofort für die Organisation. Eine Version, die die Hooks eines Plugins ändert, wartet trotzdem auf einen Admin."
       },
       "requiresReview": {
         "label": "Prüfung erforderlich",
@@ -10692,6 +10692,10 @@
       "sharing": {
         "title": "Teilen",
         "description": "Mitglieder können Skills mit Personen und Gruppen teilen. Skill-Manager können immer teilen."
+      },
+      "hooks": {
+        "title": "Plugin-Hooks",
+        "description": "Führt die Pre-Tool-Hooks von Plugins aus. Wenn aus, läuft kein Hook eines Plugins. Die Hooks von Agenten laufen weiter."
       }
     }
   },
@@ -16404,6 +16408,19 @@
       "banner": {
         "title": "{count, plural, one {# Skill wartet auf Veröffentlichung} other {# Skills warten auf Veröffentlichung}}",
         "review": "Prüfen"
+      },
+      "hooks": {
+        "title": "Pre-Tool-Hooks",
+        "note": "Onyx führt diese Skripte vor den Aufrufen jeder Aktion aus, für jeden Benutzer, der das Plugin aktiviert hat. Lesen Sie jedes Skript, bevor Sie genehmigen.",
+        "kind": {
+          "added": "Neu",
+          "changed": "Geändert",
+          "unchanged": "Unverändert",
+          "removed": "Entfernt"
+        },
+        "before": "Vorher: {value}",
+        "none": "Keine",
+        "loadFailed": "Die Hooks dieser Version konnten nicht geladen werden. Genehmigen Sie sie erst, wenn sie geladen sind."
       }
     },
     "installationPolicy": {

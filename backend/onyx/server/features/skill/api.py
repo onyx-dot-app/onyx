@@ -22,6 +22,7 @@ from onyx.db.plugin import (
     get_plugin_version,
     get_stored_version_content,
     get_user_uploads_id,
+    get_versions_hooks,
     get_versions_manifests,
     get_versions_needs,
     list_plugin_versions,
@@ -139,6 +140,7 @@ from onyx.skills.content import (
     read_version_contents,
     read_versions_skill_md,
 )
+from onyx.skills.hook_changes import PluginHookChange, plugin_hook_changes
 from onyx.skills.ingest import (
     IngestedBundle,
     delete_bundle_blob,
@@ -978,6 +980,28 @@ def preview_custom_skill_version(
         description=stored.description or "",
         instructions_markdown=contents.instructions_markdown,
         files=contents.files,
+    )
+
+
+@plugin_router.get("/{plugin_id}/versions/{version_id}/hook-changes")
+def list_plugin_version_hook_changes(
+    plugin_id: UUID,
+    version_id: UUID,
+    user: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
+    db_session: Session = Depends(get_session),
+) -> list[PluginHookChange]:
+    """What the version changes in the hooks of the plugin's published
+    version, with the text of each script, for the review of the version."""
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    get_plugin_version(skill.id, version_id, db_session)
+    published_id = skill.published_version_id
+    hooks = get_versions_hooks(
+        [version_id, *([published_id] if published_id is not None else [])],
+        db_session,
+    )
+    return plugin_hook_changes(
+        hooks.get(published_id, []) if published_id is not None else [],
+        hooks.get(version_id, []),
     )
 
 

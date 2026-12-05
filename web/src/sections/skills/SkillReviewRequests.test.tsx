@@ -6,6 +6,7 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
+import type { PluginHookChange } from "@/lib/plugins/types";
 import type { SkillReviewRequest } from "@/lib/skills/types";
 
 const mockFetch = jest.fn();
@@ -53,6 +54,30 @@ function request(
   };
 }
 
+const visitorHook = {
+  matcher: "mcp__analytics__get_visitor_activity",
+  need_name: "analytics",
+  tool_name: "get_visitor_activity",
+  script_path: "hooks/visitor_id.py",
+  script: 'visitor = "7"',
+  sets_arguments: ["visitorId"],
+  reads_headers: [],
+};
+
+/** Version 9 of weekly-report changes the script of its hook and stops
+ * reading a header. */
+const hookChanges: PluginHookChange[] = [
+  {
+    kind: "changed",
+    hook: visitorHook,
+    previous: { ...visitorHook, reads_headers: ["x-visitor-id"] },
+    script_diff: [
+      { kind: "removed", content: "visitor = header" },
+      { kind: "added", content: 'visitor = "7"' },
+    ],
+  },
+];
+
 describe("SkillReviewRequests", () => {
   beforeEach(() => {
     mockFetch.mockReset().mockImplementation(async (url: string) => {
@@ -79,6 +104,12 @@ describe("SkillReviewRequests", () => {
           description: "Writes the weekly report.",
           instructions_markdown: "Weekly report instructions.",
         };
+      }
+      if (url === "/api/plugins/skill-1/versions/version-1/hook-changes") {
+        return [];
+      }
+      if (url === "/api/plugins/skill-2/versions/version-9/hook-changes") {
+        return hookChanges;
       }
       throw new Error(`unexpected ${url}`);
     });
@@ -120,6 +151,53 @@ describe("SkillReviewRequests", () => {
       "/api/plugins/skill-2/versions/version-9"
     );
     expect(mockReviewSkillVersion).not.toHaveBeenCalled();
+  });
+
+  it("shows what the version changes in the hooks of the plugin", async () => {
+    const user = setupUser();
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Review weekly-report" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Pre-Tool Hooks")).toBeVisible();
+    expect(
+      within(dialog).getByText("get_visitor_activity of analytics")
+    ).toBeVisible();
+    expect(within(dialog).getByText("Changed")).toBeVisible();
+    expect(within(dialog).getByText("Sets: visitorId")).toBeVisible();
+    expect(within(dialog).getByText("Before: x-visitor-id")).toBeVisible();
+    expect(within(dialog).getByText("visitor = header")).toBeVisible();
+    expect(within(dialog).getByText('visitor = "7"')).toBeVisible();
+  });
+
+  it("keeps Approve off while the hooks of the version cannot load", async () => {
+    const user = setupUser();
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === "/api/plugins/review-requests") return [request()];
+      if (url === "/api/plugins/skill-1/versions/version-1")
+        return { description: "", instructions_markdown: "Instructions." };
+      throw new Error("boom");
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Review report-writer" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByText(
+        "Could not load the hooks of this version. Do not approve it until they load."
+      )
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: "Approve" })
+    ).toBeDisabled();
   });
 
   it("approves a request from the review and refreshes the skills", async () => {

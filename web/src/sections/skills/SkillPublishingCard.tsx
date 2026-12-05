@@ -41,12 +41,13 @@ function isDefaultAccessPolicy(
 }
 
 /** The admin skill policies: Publishing, Default access of the Organization
- * library, and Sharing. */
+ * library, Sharing, and the switch for the hooks of plugins. */
 export default function SkillPublishingCard() {
   const t = useTranslations("admin.skillPublishing");
   const settings = useSettings();
   const policy = settings.plugin_publishing ?? PluginPublishingPolicy.OPEN;
   const sharing = settings.plugin_sharing ?? true;
+  const pluginHooks = settings.plugin_hooks_enabled ?? true;
   const {
     data: defaultAccess,
     error: defaultAccessError,
@@ -100,6 +101,13 @@ export default function SkillPublishingCard() {
   async function saveSharing(next: boolean) {
     await saveSetting(
       () => updateAdminSettings({ plugin_sharing: next }),
+      SWR_KEYS.settings
+    );
+  }
+
+  async function savePluginHooks(next: boolean) {
+    await saveSetting(
+      () => updateAdminSettings({ plugin_hooks_enabled: next }),
       SWR_KEYS.settings
     );
   }
@@ -180,6 +188,19 @@ export default function SkillPublishingCard() {
             checked={sharing}
             disabled={isSaving}
             onCheckedChange={(checked: boolean) => void saveSharing(checked)}
+          />
+        </InputHorizontal>
+        <InputHorizontal
+          title={t("hooks.title")}
+          description={t("hooks.description")}
+          withLabel
+        >
+          <InputSwitch
+            checked={pluginHooks}
+            disabled={isSaving}
+            onCheckedChange={(checked: boolean) =>
+              void savePluginHooks(checked)
+            }
           />
         </InputHorizontal>
       </Section>

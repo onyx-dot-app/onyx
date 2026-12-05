@@ -10667,7 +10667,7 @@
       "title": "Publicação de habilidades",
       "open": {
         "label": "Aberta",
-        "description": "Os autores publicam na organização na hora."
+        "description": "Os autores de skills publicam para a organização imediatamente. Uma versão que altera os hooks de um plugin ainda aguarda um administrador."
       },
       "requiresReview": {
         "label": "Requer revisão",
@@ -10692,6 +10692,10 @@
       "sharing": {
         "title": "Compartilhamento",
         "description": "Os membros podem compartilhar skills com pessoas e grupos. Os gerenciadores de skills sempre podem compartilhar."
+      },
+      "hooks": {
+        "title": "Hooks de plugins",
+        "description": "Executa os hooks pré-ferramenta dos plugins. Quando desativado, nenhum hook de plugin é executado. Os hooks dos agentes continuam a ser executados."
       }
     }
   },
@@ -16404,6 +16408,19 @@
       "banner": {
         "title": "{count, plural, one {# habilidade aguarda publicação} other {# habilidades aguardam publicação}}",
         "review": "Revisar"
+      },
+      "hooks": {
+        "title": "Hooks pré-ferramenta",
+        "note": "O Onyx executa estes scripts antes das chamadas de cada ação, para cada usuário que tem o plugin ativado. Leia cada script antes de aprovar.",
+        "kind": {
+          "added": "Novo",
+          "changed": "Alterado",
+          "unchanged": "Sem alterações",
+          "removed": "Removido"
+        },
+        "before": "Antes: {value}",
+        "none": "Nenhum",
+        "loadFailed": "Não foi possível carregar os hooks desta versão. Não aprove até que sejam carregados."
       }
     },
     "installationPolicy": {

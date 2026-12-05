@@ -10667,7 +10667,7 @@
       "title": "Publication des compétences",
       "open": {
         "label": "Ouverte",
-        "description": "Les auteurs publient pour l'organisation immédiatement."
+        "description": "Les auteurs de skills publient immédiatement pour l'organisation. Une version qui modifie les hooks d'un plugin attend tout de même un administrateur."
       },
       "requiresReview": {
         "label": "Examen requis",
@@ -10692,6 +10692,10 @@
       "sharing": {
         "title": "Partage",
         "description": "Les membres peuvent partager des skills avec des personnes et des groupes. Les gestionnaires de skills peuvent toujours partager."
+      },
+      "hooks": {
+        "title": "Hooks de plugins",
+        "description": "Exécute les hooks avant outil des plugins. Si désactivé, aucun hook de plugin ne s'exécute. Les hooks des agents s'exécutent toujours."
       }
     }
   },
@@ -16404,6 +16408,19 @@
       "banner": {
         "title": "{count, plural, one {# compétence attend d’être publiée} other {# compétences attendent d’être publiées}}",
         "review": "Examiner"
+      },
+      "hooks": {
+        "title": "Hooks avant outil",
+        "note": "Onyx exécute ces scripts avant les appels de chaque action, pour chaque utilisateur qui a activé le plugin. Lisez chaque script avant d'approuver.",
+        "kind": {
+          "added": "Nouveau",
+          "changed": "Modifié",
+          "unchanged": "Inchangé",
+          "removed": "Supprimé"
+        },
+        "before": "Avant : {value}",
+        "none": "Aucun",
+        "loadFailed": "Impossible de charger les hooks de cette version. Ne l'approuvez pas avant leur chargement."
       }
     },
     "installationPolicy": {

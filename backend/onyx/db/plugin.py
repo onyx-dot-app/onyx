@@ -70,6 +70,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.store import load_settings
 from onyx.skills.models import (
     PluginFileEntry,
+    PluginHook,
     PluginManifest,
     PluginNeed,
     PluginVersionContent,
@@ -628,6 +629,40 @@ def get_versions_needs(
     }
 
 
+def get_versions_hooks(
+    version_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, list[PluginHook]]:
+    """The hooks of each version that has some, in the order of the plugin's
+    config."""
+    ids = sorted(set(version_ids))
+    if not ids:
+        return {}
+    return {
+        version_id: [PluginHook.model_validate(hook) for hook in hooks]
+        for version_id, hooks in db_session.execute(
+            select(PluginVersion.id, PluginVersion.hooks).where(
+                PluginVersion.id.in_(ids), PluginVersion.hooks.is_not(None)
+            )
+        ).tuples()
+        if hooks
+    }
+
+
+def version_changes_published_hooks(
+    plugin: Plugin, version_id: UUID, db_session: Session
+) -> bool:
+    """Whether the hooks of the version differ from the hooks of the plugin's
+    published version: one is new, changed or removed, or their order changed.
+    A plugin with no published version has no hooks to compare with."""
+    published_id = plugin.published_version_id
+    hooks = get_versions_hooks(
+        [version_id, *([published_id] if published_id is not None else [])],
+        db_session,
+    )
+    published = hooks.get(published_id, []) if published_id is not None else []
+    return hooks.get(version_id, []) != published
+
+
 class OrganizationPluginVersion(BaseModel):
     plugin_id: UUID
     name: str
@@ -897,7 +932,7 @@ def publish_or_request_review__no_commit(
 ) -> None:
     """Publish a version of a locked plugin, or make it the pending request
     (replacing any older one) when the Publishing setting requires review for
-    ``actor``; OFF raises. The one place the setting applies. ``actor`` None
+    ``actor``, or the version changes the plugin's hooks; OFF raises. The one place the setting applies. ``actor`` None
     is a system or approved publish and always publishes. An organization-wide
     plugin manager always publishes. A publish clears the pending request."""
     refuse_if_synced(plugin)
@@ -912,7 +947,12 @@ def publish_or_request_review__no_commit(
                 "Publishing to the organization is turned off. Ask an admin to "
                 "publish this skill.",
             )
-        if policy == PluginPublishingPolicy.REQUIRES_REVIEW:
+        # A member cannot make hook code run for other users, or stop a
+        # hook, without an admin's review, also when publishing is open.
+        if (
+            policy == PluginPublishingPolicy.REQUIRES_REVIEW
+            or version_changes_published_hooks(plugin, version_id, db_session)
+        ):
             plugin.pending_version_id = version_id
             db_session.flush()
             return

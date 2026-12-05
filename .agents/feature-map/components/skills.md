@@ -897,7 +897,17 @@ the app from the same rule
     `Settings.plugin_publishing` (`OPEN`, `REQUIRES_REVIEW`, `OFF`) applies; a
     failed settings read stops the publish. Global `MANAGE_PLUGINS` and a
     system write (`actor` None: community downgrade, approve) always
-    publish. Every publish path calls it: the access-change
+    publish. A version whose hooks differ from the hooks of the published
+    version (`version_changes_published_hooks`: add, change, remove or
+    reorder; a first publish with hooks) also becomes a request under `OPEN`,
+    because a hook script runs on the API server for every user of the plugin.
+    `GET /plugins/{id}/versions/{version_id}/hook-changes`
+    (`skills/hook_changes.py:plugin_hook_changes`) gives the review dialog
+    each hook with its kind and a line diff of the script
+    (`web/src/sections/plugins/PluginHookChanges.tsx`); Approve stays off
+    until it loads. `Settings.plugin_hooks_enabled` (default on, the
+    **Plugin Hooks** switch on the Skill Publishing card) is the kill switch
+    for plugin hooks. Every publish path calls it: the access-change
     write path for a private plugin, `POST /plugins/{id}/publish` and
     approve. A save never moves `published_version_id`. Review state is two
     pointers on `plugin`: a request sets `pending_version_id` (a newer request

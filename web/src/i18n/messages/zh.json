@@ -10667,7 +10667,7 @@
       "title": "技能发布",
       "open": {
         "label": "开放",
-        "description": "技能作者可以立即发布到组织。"
+        "description": "技能作者可立即发布到组织。更改插件钩子的版本仍需等待管理员批准。"
       },
       "requiresReview": {
         "label": "需要审核",
@@ -10692,6 +10692,10 @@
       "sharing": {
         "title": "共享",
         "description": "成员可以与他人和群组共享技能。技能管理员始终可以共享。"
+      },
+      "hooks": {
+        "title": "插件钩子",
+        "description": "运行插件的工具调用前钩子。关闭后，不会运行任何插件钩子。智能体的钩子仍会运行。"
       }
     }
   },
@@ -16404,6 +16408,19 @@
       "banner": {
         "title": "{count, plural, other {# 个技能等待发布}}",
         "review": "审核"
+      },
+      "hooks": {
+        "title": "工具调用前钩子",
+        "note": "对于每位启用该插件的用户，Onyx 会在每个操作调用前运行这些脚本。批准前请阅读每个脚本。",
+        "kind": {
+          "added": "新增",
+          "changed": "已更改",
+          "unchanged": "未更改",
+          "removed": "已移除"
+        },
+        "before": "之前：{value}",
+        "none": "无",
+        "loadFailed": "无法加载此版本的钩子。加载完成前请勿批准。"
       }
     },
     "installationPolicy": {

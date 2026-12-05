@@ -23,6 +23,7 @@ import type {
   SkillVersionPreview,
 } from "@/lib/skills/types";
 import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
+import PluginHookChanges from "@/sections/plugins/PluginHookChanges";
 
 type ReviewDecision = "approve" | "deny";
 
@@ -231,6 +232,8 @@ function SkillReviewModal({
     SWR_KEYS.pluginVersion(request.skill_id, request.version_id),
     errorHandlingFetcher
   );
+  // An admin approves hook code only after the dialog shows it.
+  const [hooksLoaded, setHooksLoaded] = useState(false);
   const close = busy ? undefined : onClose;
 
   return (
@@ -266,6 +269,11 @@ function SkillReviewModal({
                   {preview.description}
                 </Text>
               )}
+              <PluginHookChanges
+                pluginId={request.skill_id}
+                versionId={request.version_id}
+                onLoaded={setHooksLoaded}
+              />
               <SkillInstructionsPanel
                 instructionsMarkdown={
                   preview.instructions_markdown ||
@@ -291,7 +299,7 @@ function SkillReviewModal({
             submit={
               <Button
                 icon={SvgCheck}
-                disabled={busy || !preview}
+                disabled={busy || !preview || !hooksLoaded}
                 onClick={() => onDecide("approve")}
               >
                 {t("approve.label")}

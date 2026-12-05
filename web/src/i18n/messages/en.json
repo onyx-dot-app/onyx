@@ -10667,7 +10667,7 @@
       "title": "Skill Publishing",
       "open": {
         "label": "Open",
-        "description": "Skill authors publish to the organization at once."
+        "description": "Skill authors publish to the organization at once. A version that changes the hooks of a plugin still waits for an admin."
       },
       "requiresReview": {
         "label": "Requires review",
@@ -10692,6 +10692,10 @@
       "sharing": {
         "title": "Sharing",
         "description": "Members can share skills with people and groups. Skill managers can always share."
+      },
+      "hooks": {
+        "title": "Plugin Hooks",
+        "description": "Run the pre-tool hooks of plugins. When off, no hook of a plugin runs. The hooks of agents still run."
       }
     }
   },
@@ -16404,6 +16408,19 @@
       "banner": {
         "title": "{count, plural, one {# skill is waiting to be published} other {# skills are waiting to be published}}",
         "review": "Review"
+      },
+      "hooks": {
+        "title": "Pre-Tool Hooks",
+        "note": "Onyx runs these scripts before the calls of each action, for each user who has the plugin on. Read each script before you approve.",
+        "kind": {
+          "added": "New",
+          "changed": "Changed",
+          "unchanged": "Unchanged",
+          "removed": "Removed"
+        },
+        "before": "Before: {value}",
+        "none": "None",
+        "loadFailed": "Could not load the hooks of this version. Do not approve it until they load."
       }
     },
     "installationPolicy": {
