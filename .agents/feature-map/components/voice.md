@@ -183,9 +183,10 @@ and refuses an API base or custom config. Zoom Decisions is a separate
    offers a voice model only to an `stt` or `tts` picker. Auto-mode syncs never
    remove or hide a voice model.
 10. `first-model-takes-default` **The first voice model takes the default.**
-    After a provider save, `db/llm.py:_assign_unset_voice_roles__no_commit`
+    When a new provider is saved, `db/llm.py:_assign_unset_voice_roles__no_commit`
     gives an unset STT or TTS role to the provider's first visible model of that
-    direction, unless the save's `default_changes` sets the role.
+    direction, unless the save's `default_changes` sets the role. Edits of an
+    existing provider never fill a role, so a cleared default stays cleared.
 11. `legacy-voice-model-names` **Voice model names are the clients' ids.**
     Revision `c4addd9cad37` renamed the old admin UI's card ids
     (`azure-speech-stt`, `elevenlabs-tts`, `whisper`, ...) to the ids in

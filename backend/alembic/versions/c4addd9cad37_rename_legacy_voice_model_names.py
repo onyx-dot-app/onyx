@@ -99,6 +99,21 @@ def _rename(
             ),
             {"target_id": target.id, "old_id": row.id},
         )
+        # Spending limits move too. An enabled limit that the target already
+        # has for the same bucket stays the target's, as the unique index needs.
+        bind.execute(
+            sa.text(
+                "UPDATE token_rate_limit AS l SET model_configuration_id = :target_id "
+                "WHERE l.model_configuration_id = :old_id AND NOT (l.enabled AND EXISTS ("
+                "SELECT 1 FROM token_rate_limit AS t "
+                "WHERE t.enabled AND t.model_configuration_id = :target_id "
+                "AND t.scope = l.scope "
+                "AND COALESCE(t.user_group_id, 0) = COALESCE(l.user_group_id, 0) "
+                "AND t.period = l.period AND t.action = l.action "
+                "AND COALESCE(t.threshold_percent, 0) = COALESCE(l.threshold_percent, 0)))"
+            ),
+            {"target_id": target.id, "old_id": row.id},
+        )
         bind.execute(
             sa.text(
                 "UPDATE model_configuration SET is_visible = :visible WHERE id = :id"

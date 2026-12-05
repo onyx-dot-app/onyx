@@ -129,6 +129,12 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
    * `nullable`.
    */
   globalDefault?: Nullable extends true ? GlobalDefaultRow : never;
+  /**
+   * Picking the Global Default row emits null even while `value` is null,
+   * for a row that is an action rather than the current state (e.g.
+   * "Disable Auto Mode" while Auto Mode is on without a router).
+   */
+  emitNullWhenEmpty?: Nullable extends true ? boolean : never;
   disabled?: boolean;
   /**
    * Error chrome, e.g. while the models failed to load. Left undefined, the
@@ -171,6 +177,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
   grouped = true,
   capabilities = DEFAULT_CAPABILITIES,
   globalDefault,
+  emitNullWhenEmpty,
   disabled,
   isError,
   placeholder,
@@ -369,7 +376,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         // The Global Default row stands for null, so picking it while
         // nothing is chosen changes nothing; the family cannot tell, since
         // the select's own value is empty then.
-        if (id === null && value === null) return;
+        if (id === null && value === null && !emitNullWhenEmpty) return;
         pick
           .run(() =>
             // SAFETY: a non-nullable select never emits an empty value,
