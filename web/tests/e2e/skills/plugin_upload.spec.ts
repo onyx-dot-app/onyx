@@ -157,6 +157,50 @@ test.describe("Plugin upload", () => {
     await plugins.expectTab("Skills · 1");
   });
 
+  test("the preview lists the hooks that Onyx runs and each skipped hook", async ({
+    page,
+  }) => {
+    const matcher = "mcp__pw-on__get_visitor_activity";
+    const zip = await pluginZip({
+      name: uniqueSkillName("pw-hooks"),
+      skills: [],
+      mcpServers: { "pw-on": { type: "http", url: `${base}/on` } },
+      extra: {
+        "hooks/visitor_id.py":
+          'event = hook_input()\n{"arguments": event["arguments"]}\n',
+        "hooks/hooks.json": JSON.stringify({
+          hooks: {
+            PreToolUse: [
+              {
+                matcher,
+                hooks: [
+                  {
+                    type: "python",
+                    script: "hooks/visitor_id.py",
+                    setsArguments: ["visitorId"],
+                    readsHeaders: ["X-Visitor-Id"],
+                  },
+                  { type: "command", command: "./check.sh" },
+                ],
+              },
+            ],
+          },
+        }),
+      },
+    });
+    const plugins = new CustomizePluginPage(page);
+
+    await plugins.openUploadDialog();
+    await plugins.chooseZip(zip);
+    await plugins.expectPreviewText("Pre-Tool Hooks · 1");
+    await plugins.expectPreviewText("get_visitor_activity of pw-on");
+    await plugins.expectPreviewText("Sets: visitorId");
+    await plugins.expectPreviewText("Reads the headers: x-visitor-id");
+    await plugins.expectPreviewText(
+      `Onyx skips a hook of type 'command' for ${matcher}. Onyx runs only 'python' hooks.`
+    );
+  });
+
   test("a bad zip shows the reason, and a skill zip keeps the skill flow", async ({
     page,
   }) => {
