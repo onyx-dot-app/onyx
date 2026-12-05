@@ -270,6 +270,21 @@ def test_a_refused_answer_names_every_bad_field() -> None:
             {
                 "type": "object",
                 "properties": {
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "enum": ["a", "b"],
+                            "oneOf": [{"pattern": "^a$"}, {"pattern": "^b$"}],
+                        },
+                    }
+                },
+            },
+            id="items-oneOf-of-patterns",
+        ),
+        pytest.param(
+            {
+                "type": "object",
+                "properties": {
                     "sizes": {"type": "array", "items": {"enum": [1, 2, 3]}}
                 },
             },
@@ -282,6 +297,14 @@ def test_a_refused_answer_names_every_bad_field() -> None:
         pytest.param(
             {"type": "object", "properties": {"__proto__": {"type": "string"}}},
             id="proto-field",
+        ),
+        pytest.param(
+            {
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["age"],
+            },
+            id="required-without-property",
         ),
     ],
 )
@@ -397,6 +420,44 @@ def test_a_link_with_a_bad_port_is_declined() -> None:
                 message="Pay.",
                 url="https://billing.example.com:bad/confirm",
             )
+        }
+    )
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", required)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://exa mple.com/confirm",
+        "https://exa%20mple.com/confirm",
+        "https://exa|mple.com/confirm",
+        "https://exa^mple.com/confirm",
+    ],
+)
+def test_a_link_whose_host_a_browser_refuses_is_declined(url: str) -> None:
+    required = MCPInputRequired(
+        elicitations={"pay": MCPElicitation(mode="url", message="Pay.", url=url)}
+    )
+    with pytest.raises(ElicitationUnsupported):
+        elicitation_questions(1, "Server", required)
+
+
+@pytest.mark.parametrize(
+    "url", ["https://user@billing.example.com/", "http://[::1]:8443/confirm"]
+)
+def test_a_link_with_user_info_or_an_ipv6_host_is_shown(url: str) -> None:
+    required = MCPInputRequired(
+        elicitations={"pay": MCPElicitation(mode="url", message="Pay.", url=url)}
+    )
+    assert len(elicitation_questions(1, "Server", required)) == 1
+
+
+def test_a_request_without_a_key_is_declined() -> None:
+    schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+    required = MCPInputRequired(
+        elicitations={
+            "": MCPElicitation(mode="form", message="Who?", requested_schema=schema)
         }
     )
     with pytest.raises(ElicitationUnsupported):

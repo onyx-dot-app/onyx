@@ -4,7 +4,10 @@ elicitation), and shows the call's progress.
 The call waits as a question that the server wrote: the stream stops, the
 card shows the server's form or link, and the answer continues the same call
 with the server's request state. The mock server's tools are in
-`mock_services/mcp_test_server/elicitation_tools.py`."""
+`mock_services/mcp_test_server/elicitation_tools.py`.
+
+With code mode on, the model calls MCP tools only from a program, which a
+call does not offer input to, so the direct-call tests need code mode off."""
 
 import json
 from collections.abc import Callable, Generator, Iterator
@@ -195,6 +198,7 @@ def _asked(packets: list[PacketObj]) -> ToolQuestionRequest:
     return asked
 
 
+@requires_code_mode(False)
 def test_a_form_waits_for_valid_values_and_continues_the_call(
     connected_mcp_server: ConnectedMCPServer,
     new_chat: NewChat,
@@ -264,6 +268,7 @@ def test_a_form_waits_for_valid_values_and_continues_the_call(
     )
 
 
+@requires_code_mode(False)
 @pytest.mark.parametrize("label", ["Decline", "Cancel"])
 def test_a_declined_or_cancelled_form_reaches_the_server(
     connected_mcp_server: ConnectedMCPServer,
@@ -286,6 +291,7 @@ def test_a_declined_or_cancelled_form_reaches_the_server(
     )
 
 
+@requires_code_mode(False)
 def test_a_link_request_shows_its_destination(
     connected_mcp_server: ConnectedMCPServer,
     new_chat: NewChat,
@@ -315,6 +321,7 @@ def test_a_link_request_shows_its_destination(
     assert "Billing link answer: accept." in _result(mock_llm, nonce)
 
 
+@requires_code_mode(False)
 def test_a_typed_message_cancels_the_form_and_reaches_the_model(
     connected_mcp_server: ConnectedMCPServer,
     new_chat: NewChat,
@@ -336,6 +343,7 @@ def test_a_typed_message_cancels_the_form_and_reaches_the_model(
     assert result.endswith("wrote in the chat instead: Book Zuni instead.")
 
 
+@requires_code_mode(False)
 def test_a_typed_message_ends_a_call_that_would_ask_again(
     connected_mcp_server: ConnectedMCPServer,
     new_chat: NewChat,
@@ -359,6 +367,7 @@ def test_a_typed_message_ends_a_call_that_would_ask_again(
     assert result.endswith("wrote in the chat instead: I do not have one.")
 
 
+@requires_code_mode(False)
 def test_a_form_beyond_the_bounds_is_declined_to_the_server(
     connected_mcp_server: ConnectedMCPServer,
     new_chat: NewChat,
@@ -380,6 +389,7 @@ def test_a_form_beyond_the_bounds_is_declined_to_the_server(
     assert "so Onyx declined the request" in result
 
 
+@requires_code_mode(False)
 def test_a_call_that_asks_again_waits_again(
     connected_mcp_server: ConnectedMCPServer,
     new_chat: NewChat,
@@ -405,6 +415,7 @@ def test_a_call_that_asks_again_waits_again(
     assert "Trip planned: Oslo;3;" in _result(mock_llm, nonce)
 
 
+@requires_code_mode(False)
 def test_a_stop_while_the_form_waits_cancels_it(
     connected_mcp_server: ConnectedMCPServer,
     new_chat: NewChat,
@@ -437,6 +448,7 @@ def test_a_stop_while_the_form_waits_cancels_it(
     assert "The user chose decline; nothing was booked." in _result(mock_llm, nonce)
 
 
+@requires_code_mode(False)
 def test_progress_shows_on_the_running_call(
     connected_mcp_server: ConnectedMCPServer,
     new_chat: NewChat,
