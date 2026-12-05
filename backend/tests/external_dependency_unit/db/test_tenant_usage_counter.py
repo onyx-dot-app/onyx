@@ -17,7 +17,9 @@ from onyx.db.chat import (
     create_chat_session__no_commit,
     create_new_chat_message,
     get_or_create_root_message,
+    reserve_chat_response_ids,
 )
+from onyx.db.chat_inputs import fail_response_start__no_commit
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import WindowAnchor
 from onyx.db.models import ChatMessage, ChatSession, TenantUsageCounter, User
@@ -26,6 +28,7 @@ from onyx.db.usage import (
     UsagePeriod,
     UsageType,
     check_usage_limit,
+    count_deep_research_runs,
     count_generated_images,
     count_user_messages,
     get_usage,
@@ -345,3 +348,77 @@ def test_a_user_without_messages_counts_zero(
 ) -> None:
     owner, _, _ = users
     assert count_user_messages(db_session, owner.id) == 0
+
+
+def _start_run(
+    db_session: Session,
+    session: ChatSession,
+    text: str,
+    deep_research: bool = True,
+    clarification: bool = False,
+) -> int:
+    """Save a question and reserve its answer the way a turn does. Returns the
+    answer's id."""
+    parent = get_or_create_root_message(session.id, db_session)
+    question = create_new_chat_message(
+        session.id, parent, text, 1, MessageType.USER, db_session, commit=False
+    )
+    (answer_id,) = reserve_chat_response_ids(
+        db_session, session.id, question.id, ["Test"], deep_research=deep_research
+    )
+    if clarification:
+        db_session.get_one(ChatMessage, answer_id).is_clarification = True
+        db_session.commit()
+    return answer_id
+
+
+def test_counts_the_deep_research_runs_in_the_users_own_chats(
+    db_session: Session, users: tuple[User, User, list[str]]
+) -> None:
+    owner, other, _ = users
+    mine = create_chat_session__no_commit(db_session, None, owner.id, None)
+    theirs = create_chat_session__no_commit(db_session, None, other.id, None)
+    db_session.commit()
+    _start_run(db_session, mine, "research one")
+    _start_run(db_session, mine, "research two")
+    _start_run(db_session, mine, "a plain question", deep_research=False)
+    # A deep research turn that only asked a clarifying question is not a run.
+    _start_run(db_session, mine, "unclear", clarification=True)
+    _start_run(db_session, theirs, "their research")
+
+    assert count_deep_research_runs(db_session, owner.id) == 2
+    assert count_deep_research_runs(db_session, other.id) == 1
+
+
+def test_an_agents_research_chat_does_not_count_as_a_run(
+    db_session: Session, users: tuple[User, User, list[str]]
+) -> None:
+    owner, _, _ = users
+    session = create_chat_session__no_commit(db_session, None, owner.id, None)
+    db_session.commit()
+    _start_run(db_session, session, "research")
+    question = get_or_create_root_message(session.id, db_session).latest_child_message
+    assert question is not None
+    agents = create_chat_session__no_commit(db_session, None, owner.id, None)
+    agents.spawned_by_message_id = question.id
+    db_session.commit()
+    _start_run(db_session, agents, "agent task")
+
+    assert count_deep_research_runs(db_session, owner.id) == 1
+
+
+def test_a_run_that_never_started_does_not_count(
+    db_session: Session, users: tuple[User, User, list[str]]
+) -> None:
+    """A queued question reserves its answer before the checks; a failed
+    check records the answer as never started, and no research happened."""
+    owner, _, _ = users
+    session = create_chat_session__no_commit(db_session, None, owner.id, None)
+    db_session.commit()
+    answer_id = _start_run(db_session, session, "research")
+    assert count_deep_research_runs(db_session, owner.id) == 1
+
+    fail_response_start__no_commit(db_session, answer_id, "Refused.")
+    db_session.commit()
+
+    assert count_deep_research_runs(db_session, owner.id) == 0

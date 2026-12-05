@@ -506,6 +506,7 @@ def prepare_chat_turn(
                     chat_session_id=chat_session.id,
                     parent_message_id=chat_history[-1].id,
                     model_display_names=[""],
+                    deep_research=new_msg_req.deep_research,
                 )
                 # Write access can end while a message waits; the error response
                 # pauses the queue instead of retrying the turn.
@@ -572,6 +573,18 @@ def prepare_chat_turn(
                 )
             if new_msg_req.deep_research:
                 # Validate before the user message is saved.
+                if not agent_host and resumed_response_id is None:
+                    # The playground's deep research allowance. A queued turn's
+                    # answer is reserved already, so it counts and nothing is
+                    # pending; a direct question or a regeneration reserves
+                    # its answer after this.
+                    check_usage_and_raise(
+                        db_session=db_session,
+                        usage_type=UsageType.DEEP_RESEARCH_RUNS,
+                        tenant_id=get_current_tenant_id(),
+                        pending_amount=0 if queued_turn is not None else 1,
+                        user_id=limited_user_id(user),
+                    )
                 if chat_session.incognito_record_mode is not None:
                     raise OnyxError(
                         OnyxErrorCode.BAD_REQUEST,
@@ -755,6 +768,7 @@ def prepare_chat_turn(
                     chat_session_id=chat_session.id,
                     parent_message_id=user_message.id,
                     model_display_names=[name for _, name in selected_models],
+                    deep_research=new_msg_req.deep_research,
                 )
                 # A content-free question has no saved text to continue from,
                 # so its failure stays a rejected send.
@@ -1036,6 +1050,7 @@ def prepare_chat_turn(
                     chat_session_id=chat_session_id,
                     parent_message_id=response_parent_id,
                     model_display_names=[name for _, name in selected_models],
+                    deep_research=new_msg_req.deep_research,
                 )
         models = [
             ReservedChatResponse(llm=llm, display_name=name, message_id=message_id)

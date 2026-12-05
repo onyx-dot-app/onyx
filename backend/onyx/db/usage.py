@@ -218,6 +218,25 @@ def count_user_messages(db_session: Session, user_id: UUID) -> int:
     return int(total or 0)
 
 
+def count_deep_research_runs(db_session: Session, user_id: UUID) -> int:
+    """How many deep research runs this user has started, across all of the
+    user's own chats: the answers reserved for deep research turns, with the
+    clarifying questions left out. A regeneration reserves its own answer, so
+    it is a run of its own. Agent chats are left out as for messages."""
+    total = db_session.scalar(
+        select(func.count(ChatMessage.id))
+        .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+        .where(
+            ChatSession.user_id == user_id,
+            ChatSession.spawned_by_message_id.is_(None),
+            ChatMessage.message_type == MessageType.ASSISTANT,
+            ChatMessage.is_deep_research.is_(True),
+            ChatMessage.is_clarification.is_not(True),
+        )
+    )
+    return int(total or 0)
+
+
 def count_generated_images(db_session: Session, user_id: UUID) -> int:
     """How many images the chat image tool generated for this user, across all
     of the user's chat sessions. The tool saves one file per image, only after

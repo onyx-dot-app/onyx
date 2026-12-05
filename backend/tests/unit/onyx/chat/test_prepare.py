@@ -43,7 +43,7 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo
 from onyx.db.chat_inputs import START_FAILED_MESSAGE
-from onyx.db.enums import IncognitoRecordMode
+from onyx.db.enums import IncognitoRecordMode, UsageType
 from onyx.db.models import (
     ChatMessage,
     ChatSession,
@@ -52,6 +52,7 @@ from onyx.db.models import (
     UserPreferences,
     UserProject,
 )
+from onyx.deep_research.tool_definitions import RESEARCH_AGENT_IN_CODE_ID
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import (
@@ -652,6 +653,198 @@ def test_a_queued_question_is_checked_after_it_is_saved(
     assert [name for name, _, _ in order.mock_calls] == ["save", "check"]
     assert "pending_amount" not in check.call_args.kwargs
     assert check.call_args.kwargs["user_id"] == user.id
+    setup.admission.release()
+
+
+def _research_model() -> ScriptedLLM:
+    return ScriptedLLM([], max_input_tokens=200_000)
+
+
+def _research_tool() -> MagicMock:
+    """The research agent tool, which a deep research turn needs."""
+    tool = MagicMock()
+    tool.id = 9
+    tool.in_code_tool_id = RESEARCH_AGENT_IN_CODE_ID
+    return tool
+
+
+def test_a_deep_research_question_over_its_allowance_is_refused_before_it_is_saved(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    user = User(id=uuid4(), email="reader@example.com")
+    refusal = OnyxError(OnyxErrorCode.RATE_LIMITED, "You've reached the limit.")
+    with (
+        patch(
+            "onyx.chat.process_message._select_models",
+            return_value=[(_research_model(), "Test")],
+        ),
+        patch(
+            "onyx.chat.process_message.check_usage_and_raise", side_effect=refusal
+        ) as check,
+        patch("onyx.chat.process_message.create_new_chat_message") as create_message,
+        patch("onyx.chat.process_message.reserve_chat_response_ids") as reserve,
+        pytest.raises(OnyxError) as raised,
+    ):
+        prepare_chat_turn(
+            SendMessageRequest(
+                message="Question", chat_session_id=chat_session.id, deep_research=True
+            ),
+            user,
+            llm_overrides=None,
+        )
+    assert raised.value.error_code == OnyxErrorCode.RATE_LIMITED
+    assert check.call_args.kwargs["usage_type"] == UsageType.DEEP_RESEARCH_RUNS
+    assert check.call_args.kwargs["pending_amount"] == 1
+    assert check.call_args.kwargs["user_id"] == user.id
+    create_message.assert_not_called()
+    reserve.assert_not_called()
+
+
+def test_a_deep_research_question_reserves_a_marked_answer(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """The reserved answer carries the deep research mark, which is what the
+    allowance counts. A plain question's answer does not."""
+    with (
+        patch(
+            "onyx.chat.process_message._select_models",
+            return_value=[(_research_model(), "Test")],
+        ),
+        patch("onyx.chat.process_message.get_tools", return_value=[_research_tool()]),
+        patch("onyx.chat.process_message.check_usage_and_raise") as check,
+        patch("onyx.chat.process_message.create_new_chat_message"),
+        patch(
+            "onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]
+        ) as reserve,
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(
+                message="Question", chat_session_id=chat_session.id, deep_research=True
+            ),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+    assert reserve.call_args.kwargs["deep_research"] is True
+    assert [call.kwargs["usage_type"] for call in check.call_args_list] == [
+        UsageType.DEEP_RESEARCH_RUNS,
+        UsageType.MESSAGES,
+    ]
+    setup.admission.release()
+
+
+def test_a_plain_question_checks_no_deep_research_allowance(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    with (
+        patch("onyx.chat.process_message.check_usage_and_raise") as check,
+        patch("onyx.chat.process_message.create_new_chat_message"),
+        patch(
+            "onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]
+        ) as reserve,
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+    assert reserve.call_args.kwargs["deep_research"] is False
+    assert [call.kwargs["usage_type"] for call in check.call_args_list] == [
+        UsageType.MESSAGES
+    ]
+    setup.admission.release()
+
+
+def test_regenerating_a_deep_research_answer_is_a_run_of_its_own(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """A regeneration reserves a new marked answer, so it is checked with the
+    run pending, like a direct question."""
+    parent = ChatMessage(id=2, message_type=MessageType.USER, mentions=[])
+    with (
+        patch(
+            "onyx.chat.process_message.load_message_branch",
+            return_value=([parent], parent),
+        ),
+        patch(
+            "onyx.chat.process_message._select_models",
+            return_value=[(_research_model(), "Test")],
+        ),
+        patch("onyx.chat.process_message.get_tools", return_value=[_research_tool()]),
+        patch("onyx.chat.process_message.check_usage_and_raise") as check,
+        patch(
+            "onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]
+        ) as reserve,
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(
+                message="Question", chat_session_id=chat_session.id, deep_research=True
+            ),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+        )
+    assert reserve.call_args.kwargs["deep_research"] is True
+    research_check = next(
+        call
+        for call in check.call_args_list
+        if call.kwargs["usage_type"] == UsageType.DEEP_RESEARCH_RUNS
+    )
+    assert research_check.kwargs["pending_amount"] == 1
+    setup.admission.release()
+
+
+def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """Its answer is reserved before the check, so it counts already."""
+    with (
+        patch(
+            "onyx.chat.process_message._select_models",
+            return_value=[(_research_model(), "Test")],
+        ),
+        patch("onyx.chat.process_message.get_tools", return_value=[_research_tool()]),
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch(
+            "onyx.chat.process_message.create_new_chat_message",
+            return_value=ChatMessage(id=5, message_type=MessageType.USER),
+        ),
+        patch(
+            "onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]
+        ) as reserve,
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise") as check,
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(
+                message="Queued", chat_session_id=chat_session.id, deep_research=True
+            ),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+            queued_turn=QueuedChatTurn(
+                parent_response_id=1,
+                message=PendingChatMessage(
+                    mentions=[],
+                    id="queued",
+                    message="Queued",
+                    delivery=MessageDelivery.QUEUE,
+                    target_response_id=None,
+                    deep_research=True,
+                ),
+            ),
+        )
+    assert reserve.call_args.kwargs["deep_research"] is True
+    research_check = next(
+        call
+        for call in check.call_args_list
+        if call.kwargs["usage_type"] == UsageType.DEEP_RESEARCH_RUNS
+    )
+    assert research_check.kwargs["pending_amount"] == 0
     setup.admission.release()
 
 

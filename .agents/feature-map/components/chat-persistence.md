@@ -86,7 +86,8 @@ prepare_chat_turn                          chat/process_message.py
   create_new_chat_message (user row)       commits in one transaction with
   reserve_chat_response_ids                db/chat.py: assistant row(s), placeholder
                                            text, response_status NULL; moves the
-                                           parent's active pointer to it
+                                           parent's active pointer to it;
+                                           is_deep_research set for a deep research turn
   RedisChatHistoryStore.save_user_messages      USAGE_ONLY: Redis, after reservation
 ChatRunStore (content-persisting only)     chat/run_store.py; each save commits alone
   register (run start)                     save_response_record__no_commit: RUNNING,

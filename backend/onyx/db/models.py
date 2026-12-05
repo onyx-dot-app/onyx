@@ -3953,6 +3953,12 @@ class ChatMessage(Base):
     )
     # True if this assistant message is a clarification question (deep research flow)
     is_clarification: Mapped[bool] = mapped_column(Boolean, default=False)
+    # True if this assistant message answers a deep research turn. Set when the
+    # answer is reserved, so each run (regenerations too) has one. A run that
+    # only asked a clarifying question also has is_clarification set.
+    is_deep_research: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     # Duration in seconds for processing this message (assistant messages only)
     processing_duration_seconds: Mapped[float | None] = mapped_column(
         Float, nullable=True
