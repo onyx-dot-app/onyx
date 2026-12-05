@@ -72,6 +72,7 @@ from onyx.integrations.models import (
     PersonaIntegrationLink,
 )
 from onyx.integrations.oauth import start_integration_oauth
+from onyx.integrations.service import load_unloaded_mcp_actions
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
     ActionGrantsUpdate,
@@ -80,6 +81,8 @@ from onyx.server.features.integrations.models import (
     GraphQLConfigInput,
     IntegrationActionsUpdate,
     IntegrationCreate,
+    IntegrationGroupSettingsUpdate,
+    IntegrationInstallationPolicy,
     IntegrationShape,
     IntegrationUpdate,
     McpServerConfigInput,
@@ -369,7 +372,10 @@ def test_create_preset_keeps_client_and_host_on_the_oauth_client(
     assert oauth_client.additional_params == {"subdomain": "acme"}
     app = get_external_app_for_integration(detail.id, db_session)
     assert app is not None
-    assert app.organization_credentials.get_value(apply_mask=False) == {}
+    stored = db_session.scalar(
+        select(ExternalApp.organization_credentials).where(ExternalApp.id == app.id)
+    )
+    assert stored is not None and stored.get_value(apply_mask=False) == {}
     assert any("acme" in pattern for pattern in app.upstream_url_patterns)
     assert len(list_integration_actions(detail.id, db_session)) > 0
 
@@ -886,6 +892,48 @@ def test_per_user_key_mcp_without_a_template_needs_setup(
     assert view.needs_setup is False
 
 
+def test_install_setting_is_locked_until_setup_is_finished(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    """An organization API key integration with no key needs setup, so its
+    install setting cannot change. The chosen setting applies after setup."""
+    detail = admin_api.create_integration(_openapi_create(), admin, db_session)
+    created.add(detail.id)
+    assert detail.needs_setup is True
+    required = IntegrationInstallationPolicy(
+        installation_policy=PluginInstallationPolicy.REQUIRED
+    )
+
+    with pytest.raises(OnyxError) as error:
+        admin_api.set_integration_installation_policy(
+            detail.id, required, admin, db_session
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    with pytest.raises(OnyxError) as group_error:
+        admin_api.set_integration_group_settings(
+            detail.id,
+            IntegrationGroupSettingsUpdate(group_settings=[]),
+            admin,
+            db_session,
+        )
+    assert group_error.value.error_code is OnyxErrorCode.INVALID_INPUT
+
+    admin_api.save_organization_connection(
+        detail.id, ConnectionFieldsRequest(fields={"api_key": "k"}), admin, db_session
+    )
+    view = admin_api.get_integration_admin(detail.id, admin, db_session)
+    assert view.installation_policy is PluginInstallationPolicy.AVAILABLE
+    admin_api.set_integration_installation_policy(
+        detail.id, required, admin, db_session
+    )
+    assert (
+        admin_api.get_integration_admin(
+            detail.id, admin, db_session
+        ).installation_policy
+        is PluginInstallationPolicy.REQUIRED
+    )
+
+
 def test_organization_connection_put_and_delete(
     db_session: Session, admin: User, created: Created
 ) -> None:
@@ -1075,6 +1123,86 @@ def test_refresh_of_an_mcp_server_stores_discovered_tools(
             integration.id, admin, db_session
         )
     assert [action.key for action in refreshed.actions] == ["new"]
+
+
+def _unloaded_server(db_session: Session, created: Created) -> Integration:
+    integration, _ = make_mcp_integration(
+        db_session,
+        server_url="https://mcp.example.com/mcp",
+        name=f"mcp-{uuid4().hex[:8]}",
+        tools=(),
+    )
+    created.add(integration.id)
+    return integration
+
+
+def test_a_sign_in_loads_the_actions_of_an_mcp_server_that_has_none(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    integration = _unloaded_server(db_session, created)
+    spec = IntegrationActionSpec(
+        key="new",
+        source=IntegrationActionSource.MCP,
+        display_name="New",
+        description=None,
+        read_only=None,
+        default_policy=IntegrationActionPolicyValue.ALLOW,
+    )
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions", return_value=[spec]
+    ) as fetch:
+        load_unloaded_mcp_actions(integration.id, admin, db_session)
+        # A server that has actions keeps them until a refresh.
+        load_unloaded_mcp_actions(integration.id, admin, db_session)
+    assert fetch.call_count == 1
+    assert [
+        action.key for action in list_integration_actions(integration.id, db_session)
+    ] == ["new"]
+
+
+def test_a_sign_in_to_a_server_that_does_not_answer_leaves_no_actions(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    integration = _unloaded_server(db_session, created)
+    with patch(
+        "onyx.integrations.service.fetch_mcp_actions",
+        side_effect=OnyxError(OnyxErrorCode.BAD_GATEWAY, "The server is down."),
+    ):
+        load_unloaded_mcp_actions(integration.id, admin, db_session)
+    assert list_integration_actions(integration.id, db_session) == []
+
+
+def test_a_member_key_save_loads_the_actions_of_a_server_that_has_none(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    integration = admin_api.create_integration(
+        IntegrationCreate(
+            name=f"mcp-{uuid4().hex[:8]}",
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"Authorization": "Bearer {api_key}"},
+            config=McpServerConfigInput(server_url="https://mcp.example.com/mcp"),
+        ),
+        admin,
+        db_session,
+    )
+    created.add(integration.id)
+    assert list_integration_actions(integration.id, db_session) == []
+
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=[MCPLibTool(name="search", inputSchema={})],
+    ):
+        api.save_member_connection(
+            integration.id,
+            ConnectionFieldsRequest(fields={"api_key": "member-key"}),
+            admin,
+            db_session,
+        )
+
+    assert [
+        action.key for action in list_integration_actions(integration.id, db_session)
+    ] == ["search"]
 
 
 def test_refresh_refuses_actions_of_a_server_url_that_changed_meanwhile(
@@ -1307,7 +1435,7 @@ def test_member_connect_refuses_a_key_that_the_mcp_server_rejects(
 # Member
 
 
-def test_member_cannot_save_always_allow_over_an_admin_block_or_allow(
+def test_member_cannot_change_an_action_the_admin_blocks(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
     from onyx.integrations.models import EffectivePolicy
@@ -1321,20 +1449,83 @@ def test_member_cannot_save_always_allow_over_an_admin_block_or_allow(
         db_session,
     )
 
-    for key in ("set_alert", "get_forecast"):
+    for value in (EffectivePolicy.ALLOW, EffectivePolicy.ASK):
         with pytest.raises(OnyxError) as error:
             api.save_action_grants(
                 detail.id,
-                ActionGrantsUpdate(actions={key: "allow"}),
+                ActionGrantsUpdate(actions={"set_alert": value}),
                 member,
                 db_session,
             )
         assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
-        assert key in error.value.detail
+        assert "set_alert" in error.value.detail
+        db_session.rollback()
     assert all(
         action.user_policy is None
         for action in api.get_action_grants(detail.id, member, db_session).actions
     )
+
+
+def test_member_can_block_or_ask_for_an_action_the_admin_allows(
+    db_session: Session, admin: User, member: User, created: Created
+) -> None:
+    from onyx.integrations.models import EffectivePolicy
+
+    detail = admin_api.create_integration(_openapi_create(), admin, db_session)
+    created.add(detail.id)
+    admin_api.update_integration(
+        detail.id,
+        IntegrationUpdate(users_can_save_always_allow=False),
+        admin,
+        db_session,
+    )
+
+    def user_policies() -> dict[str, EffectivePolicy | None]:
+        return {
+            action.key: action.user_policy
+            for action in api.get_action_grants(detail.id, member, db_session).actions
+        }
+
+    # get_forecast is read only, so the admin allows it; set_alert asks.
+    api.save_action_grants(
+        detail.id,
+        ActionGrantsUpdate(
+            actions={
+                "get_forecast": EffectivePolicy.ASK,
+                "set_alert": EffectivePolicy.BLOCKED,
+            }
+        ),
+        member,
+        db_session,
+    )
+    assert user_policies() == {
+        "get_forecast": EffectivePolicy.ASK,
+        "set_alert": EffectivePolicy.BLOCKED,
+    }
+
+    # An Allow equal to the admin value follows the admin again. An Ask is
+    # kept even when the admin also asks, so an agent's Allow cannot skip it.
+    api.save_action_grants(
+        detail.id,
+        ActionGrantsUpdate(
+            actions={
+                "get_forecast": EffectivePolicy.ALLOW,
+                "set_alert": EffectivePolicy.ASK,
+            }
+        ),
+        member,
+        db_session,
+    )
+    assert user_policies() == {"get_forecast": None, "set_alert": EffectivePolicy.ASK}
+
+    # None clears the Ask, so the action follows the admin.
+    api.save_action_grants(
+        detail.id,
+        ActionGrantsUpdate(actions={"set_alert": None}),
+        member,
+        db_session,
+    )
+    assert user_policies() == {"get_forecast": None, "set_alert": None}
 
 
 def test_member_cannot_save_always_allow_for_an_action_that_always_asks(
@@ -2652,3 +2843,28 @@ def test_a_request_cannot_repeat_a_group_or_an_agent_integration() -> None:
         agent([first, PersonaIntegrationLink(integration_id=1)])
     assert agent([first, PersonaIntegrationLink(integration_id=2)]).integrations
     assert agent(None).integrations is None
+
+
+def test_linked_server_urls_dedupe_and_stop_at_the_limit(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    from onyx.integrations.service import MAX_LINKED_SERVER_URLS
+    from onyx.server.features.integrations.models import ServerUrlRequest
+
+    detail = admin_api.create_integration(_openapi_create(), admin, db_session)
+    created.add(detail.id)
+
+    def link(url: str) -> list[str]:
+        return admin_api.link_integration_server_url(
+            detail.id, ServerUrlRequest(url=url), admin, db_session
+        )
+
+    # A client tag and a trailing slash name the same server.
+    assert link("https://mcp.example.com/mcp/") == ["https://mcp.example.com/mcp"]
+    assert link("https://mcp.example.com/mcp?client=claude") == [
+        "https://mcp.example.com/mcp"
+    ]
+    for index in range(1, MAX_LINKED_SERVER_URLS):
+        link(f"https://mcp{index}.example.com/mcp")
+    with pytest.raises(OnyxError):
+        link("https://one-too-many.example.com/mcp")

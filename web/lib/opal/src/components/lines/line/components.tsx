@@ -51,7 +51,7 @@ type LineProps = LineExpandableProps &
     filled: boolean;
     /**
      * Status and weight: colours the icon and the title; heavy also tints
-     * the card, e.g. `error-heavy` for a failed step. @default "default"
+     * the card, e.g. `error-heavy` for a check that blocks. @default "default"
      */
     variant?: LineVariant;
     /**

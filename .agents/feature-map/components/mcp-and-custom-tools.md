@@ -52,7 +52,11 @@
   it and no time limit. The user picks Approve once, Approve for this chat, or
   Reject. Approve once runs the exact call. Approve for this chat also runs
   later calls of that tool in the chat session with no card. An action that
-  always asks (`integrations/policy.py:always_asks`) has no Approve for this
+  always asks (`integrations/policy.py:always_asks`: an app's other-request
+  action, and the built-in actions of
+  `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task and
+  an agent's update that turns a paused task on)
+  has no Approve for this
   chat, no saved grant skips its card, and `decide_approval` saves such an
   approval as a single one. Reject gives the
   model a "did not run" result. Once no request of the response waits, the
@@ -233,7 +237,11 @@ rollback but have no model (`backend/alembic/env.py` notes it). The models that
 remain for old tables are `OAuthConfig` and `MCPConnectionConfig` (the targets
 of `Tool.oauth_config_id` and `MCPServer.admin_connection_config_id`),
 `GatedApp` (the rollback key on approval rows) and `MCPServer__UserGroup` (a
-group delete and the community downgrade remove its rows).
+group delete and the community downgrade remove its rows). The old sign-in
+columns of `MCPServer` and `ExternalApp.organization_credentials` are mapped
+with `deferred_raiseload`, so a read raises.
+`backend/tests/unit/onyx/db/test_old_sign_in_tables_are_not_read.py` checks
+that, and fails when `onyx/` or `ee/` names an old sign-in table.
 
 **Access.** `backend/onyx/db/integration_access.py` holds the rule, and its
 module docstring states it. `_user_integration_pairs` is the one query that
@@ -338,10 +346,26 @@ preset's URL scope and the request matches only its own action. The
 setting, chat grant or run mode makes it Allow, it is Blocked with no person to
 answer, and its card offers no approval for the whole chat. `ApiTool` (REST and GraphQL) and
 `PresetActionTool` send through `tools/tool_implementations/http_request.py:send_tool_request`,
-which refuses redirects and caps the response. A preset, REST or GraphQL app whose
-credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `app__<id>__connect`):
-a call tells the model to ask the user to connect, and its auth error opens the
-connect card for the integration. Tool names use the integration id
+which refuses redirects and caps the response. An MCP server or a preset, REST or GraphQL app whose
+credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `app__<id>__connect`).
+Its call waits for the user to connect (`ask_to_connect_or`), and so does an
+`MCPTool` call whose sign-in the server rejects: the wait is a connect request, a
+question row that the server writes (`chat/tool_questions.py:open_connect_request`,
+`ToolQuestion.connect`), so the run parks and resumes as for a question. The
+root agent of a turn that can ask questions gives its tools the wait
+(`ToolContext.ask_to_connect`); a subagent, a program's call, a run with no
+person and a shared sign-in get the auth error and the sign-in card
+(`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`), which connects in place where the user can and
+links to the integration's page where only that page can fix the sign-in. In
+code mode an `AppConnectTool` that the user can connect is a DIRECT tool, so
+its call is the model's own and waits.
+The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
+connects in place and answers "Connect" once the integration, seen not
+connected first, shows as connected, or "Not now". A sign-in that already
+works when the card shows gets a Continue button. An `MCPTool` call waits only
+when its 401 marked the stored sign-in rejected. The answers route accepts "Connect" only when the
+sign-in resolves, and the resumed run builds the integration's tools. The
+mobile app shows the request as a plain question. Tool names use the integration id
 (`mcp__<id>__<name>__<tool>`, `custom__<id>__<operationId>` (or `custom__<id>__<query|mutation>.<field>`, sanitized),
 `app__<id>__<action>`), and each tool has `id = None`.
 A failed `MCPTool` call returns `failed_tool_result` like the API tools, so
@@ -354,12 +378,16 @@ with its status. Only an error without a status is checked for auth words.
 presets, create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 `organization-connection` PUT/DELETE) and `server/features/integrations/api.py`
 (`/integrations`: list, detail, `connection` PUT/DELETE, `agent-catalog`; and
-`/action-policies/integration/{id}` GET/PUT for the user's Always allow). The
+`/action-policies/integration/{id}` GET/PUT for the user's own Allow, Ask or
+Blocked). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
 `db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
-cannot save Always allow on an action whose admin value is not Ask.
+can make an action stricter (Ask, Blocked) but not open an admin Blocked, and
+can save Allow only over an admin Ask. A value equal to the admin value is saved
+as no row, so it follows the admin, except Ask: a saved Ask is kept, because it
+is the user's only way to make an agent's Allow ask again.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
   `PUT /integrations/{id}/enabled` writes the user's on/off choice (Required
@@ -402,7 +430,7 @@ cannot save Always allow on an action whose admin value is not Ask.
   and a save decodes it. Then it runs the create checks except the server URL ones, so a
   spec that imports also creates. A document that is not a spec is
   `INVALID_INPUT`; a spec that fails is `VALIDATION_ERROR`, which stops the
-  add modal at step 1. `backend/onyx/tools/tool_implementations/api_app/openapi_parsing.py:openapi_to_method_specs` merges
+  add form at step 1. `backend/onyx/tools/tool_implementations/api_app/openapi_parsing.py:openapi_to_method_specs` merges
   path-level `parameters` into each operation and resolves local parameter
   `$ref`s. Users cannot create a URL-pattern app
   (a CUSTOM `external_app`). Only legacy ones exist: migration `933a21d46472`
@@ -465,8 +493,13 @@ cannot save Always allow on an action whose admin value is not Ask.
   with the acting user's credential, the update saves no actions until a
   refresh, so the old server's actions do not stay. Their admin policies stay
   and apply again when a refresh finds the actions. A refresh that the server
-  answers without an action deletes the policy of that action. No code reads MCP `tool`
-  rows.
+  answers without an action deletes the policy of that action. A sign-in to a
+  server that has no actions also loads them
+  (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): the OAuth
+  callback, a member's key and the organization key. It keeps the policies and
+  never replaces actions that are there. Until then the chat offers such a
+  server's connect tool unless its default policy is Blocked. No code reads MCP
+  `tool` rows.
 - Agents: `PersonaUpsertRequest.integrations` replaces the
   `persona__integration` links (null keeps them). An editor adds only an
   integration that the editor has access to. An old custom or MCP id in
@@ -817,7 +850,8 @@ default agent, is Blocked.
     A run parks when it is suspended and idle and all of its waits are on
     people (`chat/run_store.py:ChatRunStore.may_park`): its approval requests
     in `Run.pending_inputs`, its questions there (a `RESULT` request that no
-    `ToolApprovals` opened; only the root question tool makes one), its
+    `ToolApprovals` opened; the root question tool makes one, and so does a
+    root call that waits for the user to connect an integration), its
     unfinished foreground children and, for a
     subagent, its unfinished delegated runs, each of them parked. A wait on a
     run that still runs keeps the waiter resident. One park pass in
@@ -994,8 +1028,9 @@ default agent, is Blocked.
     their agents, at any status; those show in that call's card, with the
     agent's name (`ToolApprovalRequest.agent_name`). Every request shows the
     arguments saved on its row, and the kind of its integration
-    (`SavedToolApproval.integration_kind`, read by `load_chat_approvals`)
-    decides Approve for this chat by `always_asks`, so a replayed card equals
+    (`SavedToolApproval.integration_kind`, read by `load_chat_approvals`;
+    none for a built-in action) decides Approve for this chat by
+    `always_asks`, so a replayed card equals
     the live one. An
     agent's request never shows in a live stream: the client sees
     `approvals_version` change in the session status
@@ -1179,11 +1214,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
   in `backend/tests/integration/mock_services/mcp_test_server/` (list them with
   `ls`). Copy
   `backend/tests/integration/mock_services/mcp_test_server/run_mcp_server_no_auth.py`
-  for a new one: it takes a port argument and serves `/mcp`. A loopback URL
-  passes the SSRF guard only when the admin SSRF Protection level is
-  `DISABLED` (or `MCP_SERVER_ALLOW_LOOPBACK` seeds it). Use `127.0.0.1`, not
-  `localhost`: `localhost` is in `utils/url.py:BLOCKED_HOSTNAMES` and fails at
-  every level.
+  for a new one: it takes a port argument and serves `/mcp`. A loopback URL,
+  `localhost` included, passes the SSRF guard only when the admin SSRF
+  Protection level is `DISABLED` (or `MCP_SERVER_ALLOW_LOOPBACK` seeds it).
 - `investigate-missing-mcp-tools` **Investigate "my MCP tools are missing in chat".** In order: the server
   must have an integration (`integration.mcp_server_id`) with `enabled` true;
   the agent must link it (`persona__integration`) and

@@ -9,6 +9,7 @@ email-domain gate, and email extraction from SAML attributes. No DB or live IdP.
 import base64
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi_users.authentication import Strategy
@@ -370,6 +371,9 @@ def _stub_callback(
     )
     monkeypatch.setattr(saml_multi, "upsert_saml_user", _fake_upsert)
     monkeypatch.setattr(saml_multi, "capture_saml_login_claims", _fake_capture)
+    monkeypatch.setattr(
+        saml_multi, "apply_default_password_lockdown_on_sso_login", _fake_capture
+    )
     monkeypatch.setattr(saml_multi.auth_backend, "login", _fake_login)
 
 
@@ -621,3 +625,19 @@ def test_extract_email_missing_raises() -> None:
     auth = _fake_auth({"displayName": ["Alice"]})
     with pytest.raises(OnyxError):
         saml_multi._extract_user_email(auth, _config())
+
+
+@pytest.mark.asyncio
+async def test_complete_runs_the_default_password_lockdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cache = _FakeCache()
+    ticket = await _ticket_for_login(monkeypatch, cache, relay_state=None)
+    lockdown = AsyncMock()
+    monkeypatch.setattr(
+        saml_multi, "apply_default_password_lockdown_on_sso_login", lockdown
+    )
+
+    await _run_complete(ticket)
+
+    lockdown.assert_awaited_once()

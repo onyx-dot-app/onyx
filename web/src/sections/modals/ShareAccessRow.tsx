@@ -2,11 +2,12 @@
 
 import { useMemo } from "react";
 
-import { Card, IconContainer } from "@opal/components";
-import { ContentAction, Section } from "@opal/layouts";
+import { Card, IconContainer, Text } from "@opal/components";
+import { Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
 interface PermissionColumnsProps {
+  install?: React.ReactNode;
   rightChildren?: React.ReactNode;
   trailing?: React.ReactNode;
 }
@@ -14,6 +15,7 @@ interface PermissionColumnsProps {
 // A fixed 10rem permission column, so every row's permission label starts at
 // the same x, plus the far-right slot.
 function PermissionColumns({
+  install,
   rightChildren,
   trailing,
 }: PermissionColumnsProps) {
@@ -26,6 +28,18 @@ function PermissionColumns({
       gap={0}
       shrink={false}
     >
+      {install !== undefined && (
+        // Right-aligned, so a short setting sits beside the permission.
+        <Section
+          flexDirection="row"
+          justifyContent="end"
+          alignItems="center"
+          width={11}
+          height="auto"
+        >
+          {install}
+        </Section>
+      )}
       <Section
         flexDirection="row"
         justifyContent="start"
@@ -35,7 +49,11 @@ function PermissionColumns({
       >
         {rightChildren}
       </Section>
-      {trailing}
+      {/* Every row keeps the far-right slot, so the permission column lines
+          up whether or not a row has a trailing button. */}
+      <Section width={2} height="auto" alignItems="end">
+        {trailing}
+      </Section>
     </Section>
   );
 }
@@ -55,6 +73,9 @@ export interface ShareAccessRowProps {
   rightChildren?: React.ReactNode;
   /** Far-right slot past the permission column (e.g. the owner swap icon) */
   trailing?: React.ReactNode;
+  /** A group's install setting, in a column before the permission. Null
+   * keeps the empty column so rows line up; left out, there is none. */
+  install?: React.ReactNode;
 }
 
 export function ShareAccessRow({
@@ -66,8 +87,9 @@ export function ShareAccessRow({
   description,
   rightChildren,
   trailing,
+  install,
 }: ShareAccessRowProps) {
-  // Stable identity: a fresh function each render makes ContentAction remount
+  // Stable identity: a fresh function each render makes IconContainer remount
   // the icon subtree instead of updating it.
   const LeadingIcon: IconFunctionComponent = useMemo(
     () =>
@@ -84,50 +106,53 @@ export function ShareAccessRow({
   );
 
   return (
-    <Card color="background-tint-01" rounding={3} padding={0.5}>
-      {titleSlot ? (
-        // ContentAction can't host a component title, so the scope row
-        // (a dropdown in the title position) lays out its own row.
+    // Plain rows, as Google Drive's sharing dialog has them.
+    <Card color="transparent" rounding={3} padding={0.5}>
+      <Section
+        flexDirection="row"
+        justifyContent="between"
+        alignItems="center"
+        height="auto"
+        gap={2}
+        padding={0.5}
+      >
         <Section
           flexDirection="row"
-          justifyContent="between"
+          justifyContent="start"
           alignItems="center"
           height="auto"
           gap={2}
-          padding={0.5}
+          grow={1}
+          className="min-w-0"
         >
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            alignItems="center"
-            height="auto"
-            gap={2}
-            grow={1}
-          >
-            <IconContainer icon={LeadingIcon} />
-            {titleSlot}
+          <IconContainer icon={LeadingIcon} />
+          <Section alignItems="start" height="auto" gap={0} className="min-w-0">
+            {titleSlot ?? (
+              <Text
+                font="main-ui-action"
+                color="text-04"
+                maxLines={1}
+                overflowTooltip
+              >
+                {title}
+              </Text>
+            )}
+            {description && (
+              // Under a dropdown title, the line starts where its text does.
+              <div className={titleSlot ? "ps-2" : undefined}>
+                <Text as="p" font="secondary-body" color="text-03">
+                  {description}
+                </Text>
+              </div>
+            )}
           </Section>
-          <PermissionColumns
-            rightChildren={rightChildren}
-            trailing={trailing}
-          />
         </Section>
-      ) : (
-        <ContentAction
-          font="main-ui-action"
-          responsive
-          description={description}
-          icon={LeadingIcon}
-          padding={1}
-          rightChildren={
-            <PermissionColumns
-              rightChildren={rightChildren}
-              trailing={trailing}
-            />
-          }
-          title={title ?? ""}
+        <PermissionColumns
+          install={install}
+          rightChildren={rightChildren}
+          trailing={trailing}
         />
-      )}
+      </Section>
     </Card>
   );
 }

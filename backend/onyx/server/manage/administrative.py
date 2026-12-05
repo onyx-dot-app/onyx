@@ -12,7 +12,6 @@ from onyx.configs.app_configs import GENERATIVE_MODEL_ACCESS_CHECK_FREQ
 from onyx.configs.constants import (
     KV_GEN_AI_KEY_CHECK_TIME,
     PUBLIC_API_TAGS,
-    DocumentSource,
     OnyxCeleryPriority,
     OnyxCeleryTask,
 )
@@ -39,7 +38,6 @@ from onyx.db.index_attempt import (
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import get_default_file_store
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.llm.factory import get_default_llm
@@ -206,12 +204,6 @@ def create_deletion_attempt_for_connector_id(
         "create_deletion_attempt_for_connector_id - running check_for_connector_deletion: cc_pair=%s",
         cc_pair.id,
     )
-
-    if cc_pair.connector.source == DocumentSource.FILE:
-        connector = cc_pair.connector
-        file_store = get_default_file_store()
-        for file_id in connector.connector_specific_config.get("file_locations", []):
-            file_store.delete_file(file_id)
 
 
 @router.get("/admin/indexing/failed-documents")

@@ -237,6 +237,16 @@ def _entity_failure(
     )
 
 
+def _is_locked_drive(failure: ConnectorFailure) -> bool:
+    """Indexing skips a locked drive, so the slim walk skips it too. Other
+    refusals still stop the walk, so pruning keeps documents it could not read."""
+    return (
+        failure.failed_entity is not None
+        and isinstance(failure.exception, OneDriveGraphError)
+        and failure.exception.is_locked
+    )
+
+
 def _document_failure(item: DriveItemData, error: Exception) -> ConnectorFailure:
     return ConnectorFailure(
         failed_document=DocumentFailure(
@@ -791,7 +801,7 @@ class OneDriveConnector(
                 include_permissions=include_permissions,
             ):
                 if isinstance(item, ConnectorFailure):
-                    if item.exception is None:
+                    if item.exception is None or _is_locked_drive(item):
                         continue
                     raise RuntimeError(
                         f"OneDrive slim retrieval failed: {item.failure_message}"

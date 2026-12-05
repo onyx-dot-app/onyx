@@ -12,17 +12,31 @@ record clears the link.
 Also indexes user_file.file_id, not unique: several user files can share one
 file, and the preview finds the file's user file by it.
 
-user_file can be large, so the foreign keys are added NOT VALID, and after a
-commit the indexes build concurrently, the unique ones become the unique
-constraints, and the foreign keys are validated. A retry repairs an index
-that an interrupted build left invalid.
+The whole upgrade runs in the schema's migration transaction. Both tables
+are small on any deployment. chat_artifact_version holds one row per
+published chat file. user_file holds one row per file that a user uploads to
+a chat or project, so it grows with uploads, not with connector documents.
+Chat file publishes, renames and preview links write chat_artifact_version.
+User uploads, project changes, preview links and background user file
+processing write user_file. The foreign key checks read only these rows, so
+the upgrade adds the foreign keys valid. It builds the unique constraints and
+the file_id index plainly, with no concurrent build, in milliseconds. Readers
+and writers of both tables, and writers of file_record, wait until the
+schema's migration transaction commits.
 
-A downgrade drops the columns and the file_id index. The preview PDFs stay in the file store with
-no link, and no delete removes them.
+The upgrade and the downgrade run in with_bounded_lock_wait. It keeps each
+lock wait short and retries after a lock timeout, so a transaction that holds
+a table for a few seconds delays the schema and does not fail it. Each attempt
+runs in a savepoint, so a retry starts from the state before the revision.
+
+A downgrade drops the columns and the file_id index. The preview PDFs stay in
+the file store with no link, and no delete removes them.
 """
 
 import sqlalchemy as sa
 from alembic import op
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "a4253e609025"
@@ -30,100 +44,42 @@ down_revision = "ce6d912380d7"
 branch_labels = None
 depends_on = None
 
-# Match the existing concurrent-index migrations.
-LOCK_TIMEOUT = "60s"
 TABLES = ("chat_artifact_version", "user_file")
 FILE_ID_INDEX = "ix_user_file_file_id"
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
-    for table in TABLES:
-        if "preview_file_id" in {
-            column["name"] for column in sa.inspect(bind).get_columns(table, schema)
-        }:
-            continue
-        op.add_column(table, sa.Column("preview_file_id", sa.String(), nullable=True))
-        op.create_foreign_key(
-            f"{table}_preview_file_id_fkey",
-            table,
-            "file_record",
-            ["preview_file_id"],
-            ["file_id"],
-            ondelete="SET NULL",
-            postgresql_not_valid=True,
+    def add_preview_file_id() -> None:
+        for table in TABLES:
+            op.add_column(
+                table, sa.Column("preview_file_id", sa.String(), nullable=True)
+            )
+            op.create_foreign_key(  # migration-design: allow not-valid - chat_artifact_version and user_file are small per schema and written by chat file publishes, preview links, user uploads, project changes and background user file processing; the check reads their rows in this transaction
+                f"{table}_preview_file_id_fkey",
+                table,
+                "file_record",
+                ["preview_file_id"],
+                ["file_id"],
+                ondelete="SET NULL",
+            )
+            op.create_unique_constraint(  # migration-design: allow blocking-index - chat_artifact_version and user_file are small per schema and written by chat file publishes, preview links, user uploads, project changes and background user file processing; the lock lasts until this schema's migration commits
+                f"{table}_preview_file_id_key", table, ["preview_file_id"]
+            )
+        op.create_index(  # migration-design: allow blocking-index - user_file is small per schema and written by user uploads, project changes, preview links and background user file processing; the lock lasts until this schema's migration commits
+            FILE_ID_INDEX, "user_file", ["file_id"]
         )
-    # Release the DDL locks before the concurrent index builds. env.py owns
-    # the transaction, so Alembic's autocommit_block cannot be used.
-    bind.commit()
-    with bind.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.exec_driver_sql(f"SET lock_timeout = '{LOCK_TIMEOUT}'")
-        # A plain SET outlives the transaction on this connection. Reset it so
-        # a pooled connection does not carry the timeout to its next user.
-        try:
-            quoted_schema = conn.dialect.identifier_preparer.quote_identifier(schema)
-            for table in TABLES:
-                _add_unique_constraint_and_validate(conn, quoted_schema, table)
-            _build_index(conn, quoted_schema, FILE_ID_INDEX, "user_file (file_id)")
-        finally:
-            conn.exec_driver_sql("RESET lock_timeout")
 
-
-def _add_unique_constraint_and_validate(
-    conn: sa.engine.Connection, quoted_schema: str, table: str
-) -> None:
-    constraint = f"{table}_preview_file_id_key"
-    exists = conn.execute(
-        sa.text(
-            "SELECT 1 FROM pg_constraint "
-            "WHERE conname = :name AND connamespace = to_regnamespace(:schema)"
-        ),
-        {"name": constraint, "schema": quoted_schema},
-    ).scalar_one_or_none()
-    if exists is None:
-        _build_index(
-            conn, quoted_schema, constraint, f"{table} (preview_file_id)", unique=True
-        )
-        conn.exec_driver_sql(
-            f"ALTER TABLE {quoted_schema}.{table} "
-            f"ADD CONSTRAINT {constraint} UNIQUE USING INDEX {constraint}"
-        )
-    conn.exec_driver_sql(
-        f"ALTER TABLE {quoted_schema}.{table} "
-        f"VALIDATE CONSTRAINT {table}_preview_file_id_fkey"
+    with_bounded_lock_wait(
+        op.get_bind(), add_preview_file_id, "Adding the chat file preview_file_id"
     )
 
 
-def _build_index(
-    conn: sa.engine.Connection,
-    quoted_schema: str,
-    name: str,
-    target: str,
-    *,
-    unique: bool = False,
-) -> None:
-    """Build the index `name` on `target` ("table (column)") concurrently,
-    unless a valid one exists. An invalid one, which an interrupted build
-    leaves, is dropped and built again."""
-    index = f"{quoted_schema}.{name}"
-    valid = conn.execute(
-        sa.text(
-            "SELECT i.indisvalid FROM pg_index i "
-            "WHERE i.indexrelid = to_regclass(:index)"
-        ),
-        {"index": index},
-    ).scalar_one_or_none()
-    if valid is False:
-        conn.exec_driver_sql(f"DROP INDEX CONCURRENTLY {index}")
-    if valid is not True:
-        conn.exec_driver_sql(
-            f"CREATE {'UNIQUE ' if unique else ''}INDEX CONCURRENTLY {name} "
-            f"ON {quoted_schema}.{target}"
-        )
-
-
 def downgrade() -> None:
-    op.drop_index(FILE_ID_INDEX, table_name="user_file", if_exists=True)
-    for table in TABLES:
-        op.drop_column(table, "preview_file_id")
+    def drop_preview_file_id() -> None:
+        op.drop_index(FILE_ID_INDEX, table_name="user_file")
+        for table in TABLES:
+            op.drop_column(table, "preview_file_id")
+
+    with_bounded_lock_wait(
+        op.get_bind(), drop_preview_file_id, "Dropping the chat file preview_file_id"
+    )

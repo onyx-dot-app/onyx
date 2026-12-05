@@ -57,12 +57,19 @@ export function useScheduledTaskActions(
     if (!task) return;
     const next = task.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
     void act(async () => {
-      await updateScheduledTask(task.id, { status: next });
+      const saved = await updateScheduledTask(task.id, { status: next });
       await Promise.all([
         mutate(SWR_KEYS.chatScheduledTasks),
         mutate(SWR_KEYS.chatScheduledTask(task.id)),
       ]);
-      return t(next === "ACTIVE" ? "toasts.resumed" : "toasts.paused");
+      // A resume of a task whose rule has ended completes it.
+      return t(
+        saved.status === "COMPLETED"
+          ? "toasts.completed"
+          : saved.status === "ACTIVE"
+            ? "toasts.resumed"
+            : "toasts.paused"
+      );
     }, t("toasts.statusFailed"));
   }
 
@@ -133,14 +140,20 @@ export default function ScheduledTaskMenu({ task }: ScheduledTaskMenuProps) {
             disabled: actions.busy,
             onSelect: actions.runNow,
           },
-          {
-            kind: "action",
-            id: "toggle",
-            icon: task.status === "ACTIVE" ? SvgPauseCircle : SvgPlayCircle,
-            title: t(task.status === "ACTIVE" ? "pause" : "resume"),
-            disabled: actions.busy,
-            onSelect: actions.toggleStatus,
-          },
+          // A completed task has no more runs to resume.
+          ...(task.status === "COMPLETED"
+            ? []
+            : [
+                {
+                  kind: "action" as const,
+                  id: "toggle",
+                  icon:
+                    task.status === "ACTIVE" ? SvgPauseCircle : SvgPlayCircle,
+                  title: t(task.status === "ACTIVE" ? "pause" : "resume"),
+                  disabled: actions.busy,
+                  onSelect: actions.toggleStatus,
+                },
+              ]),
           {
             kind: "action",
             id: "edit",

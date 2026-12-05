@@ -15,7 +15,13 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.login_claims_capture import capture_saml_login_claims
 from onyx.auth.sso_web_error import redirect_sso_errors_to_web
-from onyx.auth.users import UserManager, auth_backend, fastapi_users, get_user_manager
+from onyx.auth.users import (
+    UserManager,
+    apply_default_password_lockdown_on_sso_login,
+    auth_backend,
+    fastapi_users,
+    get_user_manager,
+)
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import REQUIRE_EMAIL_VERIFICATION, WEB_DOMAIN
 from onyx.db.engine.sql_engine import get_session
@@ -528,6 +534,7 @@ async def _complete_saml_login(
             OnyxErrorCode.UNAUTHORIZED,
             "Your account is deactivated. Contact your workspace admin.",
         )
+    await apply_default_password_lockdown_on_sso_login(user)
     # Best-effort directory-profile capture from the SAML assertion attributes.
     await capture_saml_login_claims(login.email, login.attributes, login.provider_name)
 

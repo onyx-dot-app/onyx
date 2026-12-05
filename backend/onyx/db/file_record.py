@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from datetime import timedelta
 
 from sqlalchemy import ColumnElement, String, and_, case, cast, func, select, update
@@ -255,6 +256,54 @@ def get_staged_file_ids_for_cc_pair_excluding_attempt(
             )
         ).all()
     )
+
+
+def retag_staged_files_to_attempt__no_commit(
+    db_session: Session,
+    cc_pair_id: int,
+    tenant_id: str,
+    from_attempt_ids: Collection[int],
+    to_attempt_id: int,
+) -> int:
+    """Tags this cc_pair's `INDEXING_STAGING` files of `from_attempt_ids` with
+    `to_attempt_id`. A resumed attempt takes over the stored batches of earlier
+    attempts, and those batches reference the files the earlier attempts
+    staged. With the new tag, the files belong to the attempt that processes
+    them: the start-of-run sweep keeps them while it runs, and its end cleanup
+    reaps them. Files of an attempt that still runs keep their tag, as the
+    sweep keeps them: that attempt may still write batches that need them.
+    Returns the number of files retagged."""
+    if not from_attempt_ids:
+        return 0
+    non_terminal_statuses = [s for s in IndexingStatus if not s.is_terminal()]
+    running_attempt_ids = select(cast(IndexAttempt.id, String)).where(
+        IndexAttempt.connector_credential_pair_id == cc_pair_id,
+        IndexAttempt.status.in_(non_terminal_statuses),
+    )
+    retagged = db_session.scalars(
+        update(FileRecord)
+        .where(FileRecord.file_origin == FileOrigin.INDEXING_STAGING)
+        .where(FileRecord.file_metadata["cc_pair_id"].as_string() == str(cc_pair_id))
+        .where(FileRecord.file_metadata["tenant_id"].as_string() == tenant_id)
+        .where(
+            FileRecord.file_metadata["index_attempt_id"]
+            .as_string()
+            .in_([str(attempt_id) for attempt_id in from_attempt_ids])
+        )
+        .where(
+            FileRecord.file_metadata["index_attempt_id"]
+            .as_string()
+            .notin_(running_attempt_ids)
+        )
+        .values(
+            file_metadata=FileRecord.file_metadata.op("||")(
+                func.jsonb_build_object("index_attempt_id", to_attempt_id)
+            )
+        )
+        .returning(FileRecord.file_id)
+        .execution_options(synchronize_session=False)
+    ).all()
+    return len(retagged)
 
 
 def upsert_filerecord(

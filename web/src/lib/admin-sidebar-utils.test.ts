@@ -191,7 +191,7 @@ test("off the playground the tier decides and nothing is restricted", () => {
   );
 });
 
-test("every feature the server can restrict has a page or is a toggle", () => {
+test("every feature the server can restrict has a page, a toggle or a form option", () => {
   // SAFETY: ADMIN_ROUTES satisfies Record<string, AdminRouteEntry>.
   const routes = Object.values(ADMIN_ROUTES) as AdminRouteEntry[];
   const onPages = new Set(
@@ -201,7 +201,13 @@ test("every feature the server can restrict has a page or is a toggle", () => {
   );
   // Anonymous access is a switch on the Security page.
   const toggles = [PlaygroundRestrictedFeature.ANONYMOUS_ACCESS];
+  // The recursive crawl is a Scrape Method option on the web connector form.
+  const formOptions = [PlaygroundRestrictedFeature.RECURSIVE_CRAWL];
   for (const feature of Object.values(PlaygroundRestrictedFeature)) {
-    expect(onPages.has(feature) || toggles.includes(feature)).toBe(true);
+    expect(
+      onPages.has(feature) ||
+        toggles.includes(feature) ||
+        formOptions.includes(feature)
+    ).toBe(true);
   }
 });

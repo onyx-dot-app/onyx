@@ -589,7 +589,8 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
 
     `RATE_LIMIT_MAX_REQUESTS`: Maximum requests per window
 
-    `REQUEST_TIMEOUT_SECONDS`: Default request timeout
+    `REQUEST_TIMEOUT_SECONDS`: Default request timeout (default 60).
+    It also limits how long Onyx waits for a source to answer when it validates a connector that you create or edit.
   </Accordion>
 
   <Accordion title="Indexing Configuration">

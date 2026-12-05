@@ -13,11 +13,13 @@ from psycopg2 import sql
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import (
+    CACHE_BACKEND,
     POSTGRES_HOST,
     POSTGRES_PASSWORD,
     POSTGRES_PORT,
     POSTGRES_USER,
 )
+from onyx.configs.constants import CacheBackendType
 from onyx.db.engine.shard_registry import ALEMBIC_TARGET_URL_ATTRIBUTE
 from onyx.db.engine.sql_engine import (
     build_connection_string,
@@ -25,6 +27,7 @@ from onyx.db.engine.sql_engine import (
 )
 from onyx.db.swap_index import check_and_perform_index_swap
 from onyx.file_store.file_store import get_default_file_store
+from onyx.redis.redis_pool import get_raw_redis_client
 from onyx.setup import setup_postgres
 from onyx.utils.logger import setup_logger
 from tests.integration.common_utils.timeout import run_with_timeout_multiproc
@@ -49,29 +52,31 @@ def _run_migrations(
     schema: str = "public",
 ) -> None:
     # hide info logs emitted during migration
-    logging.getLogger("alembic").setLevel(logging.CRITICAL)
+    alembic_logger = logging.getLogger("alembic")
+    level = alembic_logger.level
+    alembic_logger.setLevel(logging.CRITICAL)
+    try:
+        alembic_cfg = alembic_config(config_name)
+        alembic_cfg.set_section_option("logger_alembic", "level", "WARN")
+        alembic_cfg.attributes["configure_logger"] = False
 
-    alembic_cfg = alembic_config(config_name)
-    alembic_cfg.set_section_option("logger_alembic", "level", "WARN")
-    alembic_cfg.attributes["configure_logger"] = False
+        alembic_cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
+        alembic_cfg.cmd_opts.x = [f"schema={schema}"]  # ty: ignore[invalid-assignment]
 
-    alembic_cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
-    alembic_cfg.cmd_opts.x = [f"schema={schema}"]  # ty: ignore[invalid-assignment]
+        # env.py ignores sqlalchemy.url and reads this attribute instead.
+        alembic_cfg.attributes[ALEMBIC_TARGET_URL_ATTRIBUTE] = database_url
 
-    # env.py ignores sqlalchemy.url and reads this attribute instead.
-    alembic_cfg.attributes[ALEMBIC_TARGET_URL_ATTRIBUTE] = database_url
-
-    # Run the migration
-    if direction == "upgrade":
-        command.upgrade(alembic_cfg, revision)
-    elif direction == "downgrade":
-        command.downgrade(alembic_cfg, revision)
-    else:
-        raise ValueError(
-            f"Invalid direction: {direction}. Must be 'upgrade' or 'downgrade'."
-        )
-
-    logging.getLogger("alembic").setLevel(logging.INFO)
+        # Run the migration
+        if direction == "upgrade":
+            command.upgrade(alembic_cfg, revision)
+        elif direction == "downgrade":
+            command.downgrade(alembic_cfg, revision)
+        else:
+            raise ValueError(
+                f"Invalid direction: {direction}. Must be 'upgrade' or 'downgrade'."
+            )
+    finally:
+        alembic_logger.setLevel(level)
 
 
 def downgrade_postgres(
@@ -418,6 +423,16 @@ def reset_postgres_multitenant() -> None:
     _reset_postgres_schema_private()
 
 
+def reset_cache() -> None:
+    """Empty the cache of the test stack after its database reset. Cache keys
+    hold database IDs, such as a response's Stop request, and database IDs
+    start again after the reset, so an old key would apply to a new row. The
+    database is the source of each cached value, so nothing in the cache must
+    stay. A PostgreSQL cache is in the database and resets with it."""
+    if CACHE_BACKEND == CacheBackendType.REDIS:
+        get_raw_redis_client().flushdb()
+
+
 def reset_file_store() -> None:
     """Reset the FileStore."""
     filestore = get_default_file_store()
@@ -439,6 +454,8 @@ def reset_all() -> None:
 
     logger.info("Resetting Postgres...")
     reset_postgres()
+    logger.info("Resetting the cache...")
+    reset_cache()
     logger.info("Resetting FileStore...")
     reset_file_store()
 
@@ -456,4 +473,6 @@ def reset_all_multitenant() -> None:
 
     logger.info("Resetting Postgres for all tenants...")
     reset_postgres_multitenant()
+    logger.info("Resetting the cache...")
+    reset_cache()
     logger.info("Finished resetting all.")

@@ -17,13 +17,15 @@ suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/scheduled-tasks/new?template=<id>` with a name, prompt and daily or weekly schedule filled
 in), writes a prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
-chooses which integrations the task may use. New tasks start with every
-integration off. For each enabled integration the user can set Allow, Ask,
+chooses which integrations the task may use. New tasks start with each
+available integration on, each action inherited. For each enabled integration the user can set Allow, Ask,
 Blocked or Inherit per action, within the limits the admin set. "Run once"
 fires the task at once, even when it is paused. The "Run on schedule" switch
 on the task page (Pause or Resume in the list row menu) stops and starts the
 fires; Resume schedules the next fire from the time of resume, so missed fires
-do not run. Delete hides the task but keeps its runs. A run that is still
+do not run. A task whose rule has no more fires (`COUNT`, `UNTIL`) becomes
+COMPLETED, after its last fire or on a resume after it: it keeps its runs and stays in the list, and it cannot be resumed
+or rescheduled. Delete hides the task but keeps its runs. A run that is still
 queued is cancelled when the worker picks it up.
 
 Each fire adds a row to the task's run history. A run opens at
@@ -57,12 +59,25 @@ runs is recorded as skipped. There are no automatic retries.
 
 Runs from before the move to chat have no chat and do not open.
 
+The chat agent can also manage the user's tasks with tools, when the user asks
+in a chat; the operations depend on the model's tool family (Claude models
+create, list and delete; other models create, find, change and run). Creating a task and turning a
+paused task back on each wait for the user's approval in the chat; the card
+shows the task as it will run: its prompt, its schedule and time zone, and the
+integrations and skills that its runs get. The user approves each one: the
+card offers no approval for the whole chat. A new task gets each available
+integration and the time zone of its tool call (`default_timezone` or a
+DTSTART `TZID`), else the time zone that the chat sends (the client's; UTC
+when absent). The card of a tool call whose result has tasks names each task,
+its schedule and next run, and links to the task page.
+
 ---
 
 ## Scope
 
 This component owns:
-- the task API and schedule compilation;
+- the task API, the task operations and schedule compilation;
+- the agent tools that manage tasks, and their approval card payload;
 - the dispatcher, the sweeper and the executor;
 - task and run storage, and the run history;
 - the task pages in `/app` and the run banner.
@@ -88,13 +103,15 @@ Beat (per tenant, every 30 s, primary queue)
     per task: cancel runs AWAITING_APPROVAL (superseded_by_next_fire)
               run QUEUED or RUNNING     -> SKIPPED (prior_in_flight)
               else                      -> QUEUED run row
-              always advance next_run_at (cron fire + per-task offset)
+              always advance next_run_at (rule fire + per-task offset;
+                no next fire -> task COMPLETED)
     commit, send run_scheduled_task(run_id)
 
 run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
   1 run must still be QUEUED (Celery may redeliver)
     owner must be active, hold WRITE_CHAT and be in budget, as a chat send;
-    an owner who cannot chat -> FAILED (owner_cannot_chat), task PAUSED,
+    an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
+    PAUSED (a COMPLETED task stays COMPLETED),
     one notification
   2 create the chat (default agent), link run.chat_session_id, RUNNING:
     one commit, under the run's row lock
@@ -119,15 +136,43 @@ SUCCEEDED with a summary, cancelled → CANCELLED, error → FAILED. It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
 
-**Schedules.** `backend/onyx/server/features/scheduled_tasks/schedule.py:compile_to_cron`
-turns the three editor modes into one 5-field cron string, stored and
-evaluated in UTC. The browser converts local times to UTC at the date of the
-next fire (`web/src/lib/scheduledTasks/schedule.ts`). A change to the cron
-rules needs both compilers.
+**Schedules.** A task stores an RFC 5545 rule (`scheduled_task.rrule`: a
+`DTSTART` line with a local time and no `TZID`, then `RRULE` lines that form
+one set) and an IANA `timezone`. `scheduled_tasks/schedule.py`
+owns the format: `compile_to_rrule` compiles the editor modes in the time
+zone that the request sends (the browser's; when absent, UTC on create and
+the stored zone of the task on a schedule patch), `cron_to_rrule`
+converts cron input (a cron that restricts both day fields, with no ordinal
+weekday, gives two lines),
+`rrule_to_cron` gives the `cron_expression` of the API for a rule that came
+from cron, and `describe_rrule` gives `human_readable_schedule`.
+`validate_rrule` is the one check at save: it rejects a rule that is not
+supported or has no fire in the window, rejects a COUNT whose fires do not
+fit in the window, and stores COUNT as the UTC instant (`UNTIL=...Z`) of its
+last fire.
+Evaluation (`next_fires`) looks `_HORIZON` ahead and checks days itself, so
+its cost does not grow with the age of the rule; a rule with no fire in that
+window is treated as a rule with no future fire. A pure interval (MINUTELY or HOURLY with no BY
+part) counts elapsed time from the instant of DTSTART; other rules run on the
+local wall clock of the task zone, as cron does. The due-task query reads only
+`next_run_at`. The column holds the dispatch time (the fire plus the task
+offset); `dispatch_fire` gives the fire, which the API returns as
+`next_run_at` and which the user sees. `decode_editor_state` gives the editor mode and payload of a
+rule (`editor_state` in the API): the interval and daily/weekly modes from
+the rule, with the stored `editor_mode` as the hint when one rule shape fits
+both modes, and other cron-shaped rules as their cron in the advanced mode. The
+web editor and the task pages use it; a rule with no editor state, and the
+rule of a COMPLETED task, show read-only. A save sends the schedule and
+the browser zone only when the user changed the schedule.
 
 **Routes.** One router, `server/features/scheduled_tasks/api.py`, is
-mounted at `/scheduled-tasks`.
-`GET /scheduled-tasks/action-policies` is the new-task catalog and
+mounted at `/scheduled-tasks`. It compiles the editor payload to a rule and
+calls `scheduled_tasks/operations.py` (create, list, get, update, delete, run
+now), which the agent tools call too; each operation commits its own change
+and raises `OnyxError`.
+`GET /scheduled-tasks/action-policies` is the new-task catalog (each
+integration enabled); a create with no `integrations` saves a link for each
+catalog integration, and
 `GET /scheduled-tasks/chat-sessions/{id}/run` feeds the banner (null for a
 normal chat).
 
@@ -143,6 +188,59 @@ catalog (`list_task_integration_views`) lists what chat can run
 (`integrations/craft.py:_has_chat_tools`): MCP, OpenAPI and GraphQL
 integrations and built-in apps, not URL-pattern apps, which have no chat
 tools.
+
+**Agent tools.** `tools/tool_implementations/scheduled_tasks/` gives the
+root chat agent one tool per operation in the shape of its tool family
+(`SCHEDULE_SHAPES`; [[tools-framework]] "Tool shapes"): `CronCreate`,
+`CronList`, `CronDelete` for Claude models, and `automations_create`,
+`automations_update`, `automations_peek`, `automations_run_now` for the
+others. Cron input converts with `schedule.cron_schedule_rrule` (not
+recurring: `COUNT=1` at the first match after the model's call); RRULE or
+VEVENT text with `schedule.calendar_schedule_rrule` (a `TZID` on `DTSTART`
+sets the zone, no `DTSTART` starts when the card is made). The approval card
+carries the compiled `rrule`; after the approval, the create saves the task
+of the card, with its rule and only its integrations (`db/approval_request.py:approved_call_request`: the approved
+request of the call in its root response, for the action). A one-time task
+whose time has passed then creates nothing, and `schedule.validate_rrule`
+asks for a new time. The zone is the call's, else the chat's
+(`SendMessageRequest.timezone`, kept in `ChatFeatureState.timezone` so a
+resumed response keeps it, and handed by an ending turn to the queued turn
+that it starts: `dispatch_pending_chat_messages(timezone=)`), else UTC; a
+queued turn that another process starts uses UTC. The system prompt's date
+uses the same zone. The create tools carry `SCHEDULED_TASK_CREATE_APPROVAL`
+(`onyx:scheduled_tasks.create`, in
+`integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, so it always asks); their
+`approval_details` gives `operations.create_approval`, the typed
+`scheduled_task_create` payload that `approval_request.arguments` stores.
+`automations_update` carries `SCHEDULED_TASK_RESUME_APPROVAL`
+(`onyx:scheduled_tasks.resume`, also always asks): a call that turns a paused
+task on waits for `operations.resume_approval`, the `scheduled_task_resume`
+payload (the task as the update leaves it, its own integrations, and
+`task_id`, with no next run for a task whose schedule ended: the resume then
+completes it); other updates run. Under the task row lock, a resume of a
+paused task runs only with an approved card whose `task_updated_at` (the
+version of the task that the card read) equals the task's `updated_at`, which
+a change of the integrations sets too; a new schedule saves the card's rule.
+A list result gives the newest `LIST_MAX_TASKS` tasks, each prompt shortened
+to `LIST_PROMPT_MAX_CHARS`. As for each action that always asks, only a turn with a person to
+ask (`ApprovalMode.INTERACTIVE`) gets the create and update tools; a turn
+with no approver or an eval run (`RUN_WITHOUT_ASKING`) gets only the tools
+that never ask. `ChatFeature` adds the tools to the root only; the turn's
+`adopt_root` (`chat/execution.py`) gates the root's own tools in its run
+store (`ChatRunStore.add_gated_tools`), new or restored. The chat of a
+scheduled run (`get_run_of_chat_session`, read in `prepare_chat_turn`) and an
+anonymous user get no tools, so a run makes no tasks. `operations.update_task`
+compiles a new schedule (an editor payload, or calendar text from a tool) in
+the request's zone, else the task's, with one locked read of the task. The
+operations give `next_run_at` as the fire of the next run
+(`schedule.dispatch_fire` of the stored dispatch time), for a paused task the
+next fire after now, and none for a COMPLETED task; the API and the tool
+results read it. The web
+timeline finds the calls by name and by their built-in start packet (no tool
+id) (`web/src/lib/timeline/chat/renderers/scheduledTasks/`) and refreshes the
+task list after a change. The web, mobile and widget clients send the
+timezone, and the desktop app's window is the web client; the CLI and the
+desktop launcher's Ask send none (UTC).
 
 ---
 
@@ -171,7 +269,7 @@ tools.
    `chat_integrations` uses the task's current links in the chat of a run,
    also after the run ends, so a command that outlives the run never gains
    the agent's integrations. A task edit applies to that chat too. Saved
-   Always allow choices do not apply to a task link
+   user choices (Allow, Ask, Blocked) do not apply to a task link
    (`AgentIntegration.task_link`). The task's settings are link settings: an
    admin Blocked stays final
    (`integrations/policy.py:resolve_action_policies`).
@@ -222,9 +320,10 @@ tools.
 
 ## Known issues
 
-- A daily or weekly time keeps the UTC time of the save. After a
-  daylight-saving change the fire is one hour off in local time; the pages
-  show the true local time of each fire.
+- Each rule except a pure interval fires on the local wall clock, as cron does. In the
+  hour that a daylight-saving change repeats, it fires only in the first
+  instance; in the time that the change skips, a fire moves later by the size
+  of the change.
 - After an approval, the run status follows the resumed turn only at the next
   dispatch tick (up to 30 s late).
 
@@ -272,5 +371,8 @@ tools.
 - Dispatch, run sync, next-fire cancel, approval timeout, task authority and
   the hidden history: `backend/tests/external_dependency_unit/scheduled_tasks/`.
 - The API: `backend/tests/integration/tests/scheduled_tasks/test_scheduled_tasks_api.py`.
+- The agent tools of both families, the approval and the root-only rule:
+  `backend/tests/integration/tests/scheduled_tasks/test_scheduled_task_tools.py`;
+  each shape's `request()`: `backend/tests/unit/onyx/tools/tool_implementations/scheduled_tasks/test_shapes.py`.
 - Playwright: `web/tests/e2e/scheduled-tasks/` needs the `scheduled_tasks`
   Celery worker (the `full` ODS profile).

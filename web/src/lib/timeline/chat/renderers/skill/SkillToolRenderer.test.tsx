@@ -108,6 +108,7 @@ function renderStep(packets: CustomToolPacket[]) {
 test.each([
   ["skills_read", { name: "pptx" }],
   ["skill", { skill: "pptx" }],
+  ["skills_list", {}],
 ])(
   "routes %s to the skill step, not the generic tool step",
   (toolName, args) => {
@@ -136,8 +137,9 @@ test.each([
   ["skills_read", { name: "pptx" }, "Read skill pptx"],
   ["skill", { skill: "pptx" }, "Read skill pptx"],
   ["load_skill", { name: "pptx" }, "Loaded skill pptx"],
+  ["skills_list", { offset: 0 }, "Listed skills"],
 ])(
-  "a finished %s call names the skill and has no raw body",
+  "a finished %s call has its own title and no raw body",
   (toolName, args, title) => {
     const onComplete = renderStep(call(toolName, args, "done"));
     expect(screen.getByTestId("done")).toHaveTextContent(title);

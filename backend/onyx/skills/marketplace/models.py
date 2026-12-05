@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, JsonValue, field_validator
@@ -184,6 +184,14 @@ class MarketplaceEntryResult(BaseModel):
     reason: str | None = None
     reason_code: MarketplaceReasonCode | None = None
     unused_parts: list[PluginUnusedPart] = []
+
+    @classmethod
+    def from_stored(cls, item: dict[str, object]) -> Self:
+        """Use the saved reason text when its translation code has been retired."""
+        code = item.get("reason_code")
+        if isinstance(code, str) and code not in MarketplaceReasonCode:
+            item = {**item, "reason_code": None}
+        return cls.model_validate(item)
 
 
 class MarketplaceSyncStatus(str, Enum):

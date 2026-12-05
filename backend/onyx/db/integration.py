@@ -22,6 +22,7 @@ from onyx.db.models import (
     ApiApp,
     ExternalApp,
     Integration,
+    Integration__UserGroup,
     IntegrationAction,
     IntegrationActionPolicy,
     IntegrationConnection,
@@ -309,6 +310,47 @@ def list_external_apps_by_integration(
         )
         .tuples()
         .all()
+    )
+
+
+def get_extra_server_urls(
+    integration_ids: Collection[int], db_session: Session
+) -> dict[int, list[str]]:
+    if not integration_ids:
+        return {}
+    return {
+        integration_id: list(urls)
+        for integration_id, urls in db_session.execute(
+            select(Integration.id, Integration.extra_server_urls).where(
+                Integration.id.in_(integration_ids),
+                func.cardinality(Integration.extra_server_urls) > 0,
+            )
+        ).tuples()
+    }
+
+
+def organization_integration_ids(db_session: Session) -> set[int]:
+    """The integrations that reach people beyond their owner: an install
+    setting other than Not available, for the company or for a group."""
+    group_setting = (
+        select(Integration__UserGroup.integration_id)
+        .where(
+            Integration__UserGroup.installation_policy.is_not(None),
+            Integration__UserGroup.installation_policy
+            != PluginInstallationPolicy.NOT_AVAILABLE,
+        )
+        .scalar_subquery()
+    )
+    return set(
+        db_session.scalars(
+            select(Integration.id).where(
+                (
+                    Integration.installation_policy
+                    != PluginInstallationPolicy.NOT_AVAILABLE
+                )
+                | Integration.id.in_(group_setting)
+            )
+        )
     )
 
 

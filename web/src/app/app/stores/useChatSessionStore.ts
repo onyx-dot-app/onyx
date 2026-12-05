@@ -27,6 +27,7 @@ import {
   RIGHT_PANEL_BROWSER_TAB,
   rightPanelReducer,
   showsSources,
+  storedSourcesMessageSchema,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
@@ -228,7 +229,7 @@ interface ChatSessionStore {
 // The browser's pages come from its stream, so the browser is not stored
 function saveRightPanel(
   sessionId: string,
-  rightPanel: ChatRightPanelState
+  { rightPanel, selectedNodeIdForDocDisplay, messageTree }: ChatSessionData
 ): void {
   savePanelPreferences(`${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`, {
     proportion: rightPanel.proportion,
@@ -236,6 +237,14 @@ function saveRightPanel(
     tabs: rightPanel.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
     activeId: rightPanel.activeId,
     history: rightPanel.history,
+    // An answer from this tab keeps a temporary node ID, so store its
+    // saved message ID. Before the chat loads, the selection is the restored
+    // message ID.
+    sourcesMessageId:
+      selectedNodeIdForDocDisplay === null ||
+      !messageTree.has(selectedNodeIdForDocDisplay)
+        ? selectedNodeIdForDocDisplay
+        : (messageTree.get(selectedNodeIdForDocDisplay)?.messageId ?? null),
   });
 }
 
@@ -251,7 +260,16 @@ const createInitialSessionData = (
   submittedMessage: "",
   maxTokens: 128_000,
   chatSessionSharedStatus: ChatSessionSharedStatus.Private,
-  selectedNodeIdForDocDisplay: null,
+  // A loaded chat keys its saved messages by message ID, and its load keeps
+  // this answer when the chat holds it
+  selectedNodeIdForDocDisplay:
+    readPanelPreferences(
+      `${CHAT_PANEL_STORAGE_PREFIX}${sessionId}`,
+      (stored) =>
+        storedSourcesMessageSchema.isValidSync(stored, { strict: true })
+          ? stored.sourcesMessageId
+          : undefined
+    ) ?? null,
   abortController: new AbortController(),
   hasPerformedInitialScroll: true,
   rightPanel: {
@@ -506,6 +524,12 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         }),
       }),
     });
+    const updated = get().sessions.get(sessionId);
+    if (
+      updated?.incognito === false &&
+      selectedMessageForDocDisplay !== session?.selectedNodeIdForDocDisplay
+    )
+      saveRightPanel(sessionId, updated);
   },
 
   updateHasPerformedInitialScroll: (
@@ -532,7 +556,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         rightPanel.activeId !== session.rightPanel.activeId ||
         rightPanel.history !== session.rightPanel.history)
     )
-      saveRightPanel(currentSessionId, rightPanel);
+      saveRightPanel(currentSessionId, { ...session, rightPanel });
   },
 
   updateHasSentLocalUserMessage: (
@@ -704,7 +728,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         existingSession.incognito === undefined &&
         initialData.incognito === false
       )
-        saveRightPanel(sessionId, existingSession.rightPanel);
+        saveRightPanel(sessionId, existingSession);
     } else {
       get().createSession(sessionId, initialData);
     }

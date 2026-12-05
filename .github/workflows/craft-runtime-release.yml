@@ -1,7 +1,8 @@
 # Publishes onyxdotapp/craft-runtime on each Onyx tag, and the container
-# image (the runtime with the guest daemon) as <tag>-container. On stable, beta and
-# nightly tags it also publishes the Craft Firecracker images under the same
-# tag, which the Helm chart defaults to:
+# image (the runtime with the guest daemon) as <tag>-container. On stable, beta,
+# nightly-latest and cloud (vX.Y.Z-cloud.N) tags it also publishes the Craft
+# Firecracker images under the same tag only (no latest or semver aliases),
+# which the Helm chart defaults to:
 #   onyxdotapp/craft-fc-host-agent:<tag>
 #   onyxdotapp/craft-fc-artifacts:rootfs-<tag> (from craft-runtime:<tag>)
 name: Release Craft Runtime
@@ -20,6 +21,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       build-sandbox: ${{ steps.classify.outputs.build-sandbox }}
+      publish-craft-fc: ${{ steps.classify.outputs.publish-craft-fc }}
       is-stable: ${{ steps.classify.outputs.is-stable }}
       is-beta: ${{ steps.classify.outputs.is-beta }}
       is-latest: ${{ steps.classify.outputs.is-latest }}
@@ -219,7 +221,7 @@ jobs:
 
   publish-craft-fc-host-agent:
     needs: determine-builds
-    if: needs.determine-builds.outputs.is-test-run != 'true' && (needs.determine-builds.outputs.is-stable == 'true' || needs.determine-builds.outputs.is-beta == 'true' || startsWith(github.ref_name, 'nightly-latest-'))
+    if: needs.determine-builds.outputs.publish-craft-fc == 'true'
     permissions:
       contents: read
       id-token: write
@@ -232,7 +234,7 @@ jobs:
   # Converts the craft-runtime image that the publish job pushed.
   publish-craft-fc-rootfs:
     needs: [determine-builds, publish]
-    if: needs.determine-builds.outputs.is-test-run != 'true' && (needs.determine-builds.outputs.is-stable == 'true' || needs.determine-builds.outputs.is-beta == 'true' || startsWith(github.ref_name, 'nightly-latest-'))
+    if: needs.determine-builds.outputs.publish-craft-fc == 'true'
     permissions:
       contents: read
       id-token: write

@@ -206,3 +206,34 @@ func TestStampStackStopsOnIncompleteStack(t *testing.T) {
 		})
 	}
 }
+
+func TestStampStackApprovesGitHubStack(t *testing.T) {
+	calls := gitrelFakeGH(t, `
+"api user "*) echo reviewer ;;
+"repo view "*) echo main ;;
+"api repos/onyx-dot-app/onyx/stacks/20") echo '{"number":20,"pull_requests":[{"number":12},{"number":13},{"number":14}]}' ;;
+"api repos/onyx-dot-app/onyx/stacks/"*) echo '{"message":"Not Found"}'; exit 1 ;;
+"pr view 14 "*) echo '{"number":14,"baseRefName":"b13","headRefName":"b14"}' ;;
+*"--head b13 "*) echo '[{"number":13,"baseRefName":"main","headRefName":"b13"}]' ;;
+"pr list "*) echo '[]' ;;
+"api graphql "*) echo '{"state":"OPEN"}' ;;`)
+	cmd := NewStampCommand()
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	cmd.SetArgs([]string{"--allow-oss", "-s", "20", "14"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var approved []string
+	for _, args := range gitrelCallsWithPrefix(calls(), "pr", "review") {
+		approved = append(approved, args[2])
+	}
+	if !slices.Equal(approved, []string{"12", "13", "14"}) {
+		t.Fatalf("approved %v", approved)
+	}
+	for _, want := range []string{"Stack #20: #12, #13, #14\n", "Stack for #14: #13, #14\n"} {
+		if !strings.Contains(output.String(), want) {
+			t.Fatalf("missing %q: %s", want, &output)
+		}
+	}
+}

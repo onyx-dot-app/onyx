@@ -16,6 +16,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from onyx.db.chat import delete_chat_artifact_files
+from onyx.db.connector import create_initial_default_connector
+from onyx.db.connector_credential_pair import associate_default_cc_pair
+from onyx.db.credentials import create_initial_public_credential
+from onyx.db.engine.async_sql_engine import abandon_async_engines
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import AccountType, LLMModelFlowType, UserFileStatus
 from onyx.db.llm import (
@@ -44,6 +48,13 @@ from onyx.db.models import (
     UserProject,
 )
 from onyx.db.search_settings import get_current_search_settings
+from onyx.db.usage import (
+    UsageType,
+    current_calendar_period,
+    delete_usage,
+    get_usage,
+    increment_usage,
+)
 from onyx.db.users import assign_user_to_default_groups__no_commit
 from onyx.document_index.opensearch import pre_swap_warmup
 from onyx.file_store.file_store import get_default_file_store
@@ -110,16 +121,73 @@ def no_pre_swap_warmup() -> Generator[None, None, None]:
         yield
 
 
+_POOL_SIZE = 10
+_MAX_OVERFLOW = 5
+
+
+@pytest.fixture(scope="session", autouse=True)
+def suite_engine() -> None:
+    """Create the engine before any directory does. Tests from different
+    directories share one session, and the first init_engine call sets the pool
+    size. Some directories ask for a pool that is too small for the concurrency
+    tests of others."""
+    SqlEngine.init_engine(pool_size=_POOL_SIZE, max_overflow=_MAX_OVERFLOW)
+
+
+@pytest.fixture(autouse=True)
+def engines_from_earlier_tests() -> Generator[None, None, None]:
+    """Keep engine state of one test out of the next. A test that resets the
+    engine leaves none. An async engine keeps connections that belong to the
+    event loop of the test that made it."""
+    SqlEngine.init_engine(pool_size=_POOL_SIZE, max_overflow=_MAX_OVERFLOW)
+    yield
+    abandon_async_engines()
+
+
+@pytest.fixture(scope="session")
+def default_cc_pair() -> None:
+    """Seed the default pair as app startup does. It takes id 1, which the
+    connector routes hide. On a new database without it, the first pair a test
+    creates gets that id."""
+    SqlEngine.init_engine(pool_size=_POOL_SIZE, max_overflow=_MAX_OVERFLOW)
+    with get_session_with_current_tenant() as session:
+        create_initial_public_credential(session)
+        create_initial_default_connector(session)
+        associate_default_cc_pair(session)
+
+
 @pytest.fixture(scope="function")
-def db_session() -> Generator[Session, None, None]:
+def db_session(
+    default_cc_pair: None,  # noqa: ARG001
+) -> Generator[Session, None, None]:
     """Create a database session for testing using the actual PostgreSQL database"""
-    # Make sure that the db engine is initialized before any tests are run
-    SqlEngine.init_engine(
-        pool_size=10,
-        max_overflow=5,
-    )
     with get_session_with_current_tenant() as session:
         yield session
+
+
+class SandboxSecondsDelta(Protocol):
+    def __call__(self) -> float: ...
+
+
+@pytest.fixture
+def sandbox_seconds_delta(
+    db_session: Session,
+) -> Generator[SandboxSecondsDelta, None, None]:
+    """The tenant's sandbox seconds added during the test, in the current
+    calendar period. Restores the amount from before the test afterwards."""
+    period = current_calendar_period()
+    before = get_usage(db_session, UsageType.SANDBOX_SECONDS, period)
+
+    def delta() -> float:
+        db_session.expire_all()
+        return get_usage(db_session, UsageType.SANDBOX_SECONDS, period) - before
+
+    yield delta
+    with get_session_with_current_tenant() as session:
+        delete_usage(session, UsageType.SANDBOX_SECONDS, period)
+        if before:
+            increment_usage(session, UsageType.SANDBOX_SECONDS, before, period)
+        session.commit()
 
 
 @pytest.fixture

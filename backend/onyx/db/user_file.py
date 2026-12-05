@@ -132,15 +132,16 @@ def get_user_file_by_pk(db_session: Session, user_file_id: UUID) -> UserFile | N
     return db_session.get(UserFile, user_file_id)
 
 
-def lock_user_file_statuses_nowait(
-    db_session: Session, user_file_ids: Sequence[UUID]
+def lock_user_file_statuses(
+    db_session: Session, user_file_ids: Sequence[UUID], *, nowait: bool
 ) -> Sequence[Row[tuple[UUID, UserFileStatus]]]:
-    """Lock the given rows and return their (id, status). Raises OperationalError
-    when another transaction holds a lock on any of them."""
+    """Lock the given rows and return their (id, status). With nowait, raises
+    OperationalError when another transaction holds a lock on any of them;
+    otherwise waits for it."""
     stmt = (
         select(UserFile.id, UserFile.status)
         .where(UserFile.id.in_(user_file_ids))
-        .with_for_update(nowait=True)
+        .with_for_update(nowait=nowait)
     )
     return db_session.execute(stmt).all()
 

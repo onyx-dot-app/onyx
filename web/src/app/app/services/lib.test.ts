@@ -120,6 +120,27 @@ test("sendMessage sends each mention once, up to the per-message limit", async (
   );
 });
 
+test("sendMessage sends the browser time zone", async () => {
+  const fetchSpy = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValue(new Response(""));
+  const stream = sendMessage({
+    message: "hello",
+    parentMessageId: null,
+    chatSessionId: "chat-session-id",
+    toolOptions: {
+      allowed: null,
+      preferred: null,
+      internal_search_filters: null,
+    },
+  });
+  // Only the request matters, so the empty response's stream error does not.
+  await stream.next().catch(() => undefined);
+
+  const body = JSON.parse(String(fetchSpy.mock.calls[0]![1]!.body));
+  expect(body.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+});
+
 test("a deleted chat is no rail window's place", async () => {
   clearWindowPlaces();
   rememberWindowPlace("chat", "/app?chatId=gone");

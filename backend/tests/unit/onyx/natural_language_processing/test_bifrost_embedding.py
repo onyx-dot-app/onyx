@@ -462,3 +462,55 @@ async def test_queries_still_fail_on_provider_rate_limits() -> None:
                 model_name="openai/text-embedding-3-small",
             )
     assert len(gateway.requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_refused_request_is_not_replayed_by_the_outer_retry() -> None:
+    from onyx.utils.url import SSRFException
+
+    attempts: dict[str, int] = {}
+
+    def refuse_b(payload: dict[str, Any]) -> httpx.Response | None:
+        text = payload["input"][0]
+        attempts[text] = attempts.get(text, 0) + 1
+        if text == "b":
+            raise SSRFException("refused")
+        return None
+
+    gateway = _FakeGateway(respond=refuse_b)
+    async with _bifrost(gateway, "https://bifrost.example") as embedding:
+        with pytest.raises(EmbeddingRequestFailedError, match="SSRFException"):
+            await embedding.embed(
+                texts=["a", "b", "c"],
+                text_type=EmbedTextType.PASSAGE,
+                model_name="gemini/gemini-embedding-001",
+            )
+
+    assert attempts == {"a": 1, "b": 1, "c": 1}
+
+
+@pytest.mark.asyncio
+async def test_a_custom_openai_base_url_follows_redirects_through_the_guard() -> None:
+    """The OpenAI SDK's own client follows redirects, so the guarded client
+    that replaces it for a configured base URL does too."""
+    from onyx.natural_language_processing import search_nlp_models
+
+    embedding = CloudEmbedding(api_key="sk-test", provider=EmbeddingProvider.OPENAI)
+    built: list[dict[str, Any]] = []
+
+    class _Recorder(search_nlp_models.SSRFGuardAsyncClient):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            built.append(kwargs)
+            super().__init__(*args, **kwargs)
+
+    with (
+        patch.object(search_nlp_models, "SSRFGuardAsyncClient", _Recorder),
+        patch("openai.resources.embeddings.AsyncEmbeddings.create") as create,
+    ):
+        create.return_value = MagicMock(data=[MagicMock(embedding=[1.0])])
+        await embedding._embed_openai(
+            ["a"], "text-embedding-3-small", None, base_url="https://emb.example/v1"
+        )
+
+    assert [kwargs.get("follow_redirects") for kwargs in built] == [True]
+    await embedding.http_client.aclose()

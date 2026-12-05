@@ -1115,11 +1115,9 @@ class AdaptiveTaskPool:
 
     def drain(self) -> None:
         """Stop new starts. Safe to call from a task."""
-        self._draining.set()
-
-    def _next_task(self) -> AdaptiveTask | None:
+        # Under the lock that each start holds, so no start follows a drain.
         with self._lock:
-            return self._pending.popleft() if self._pending else None
+            self._draining.set()
 
     def _collect(
         self, done: collections.abc.Iterable[Future[list[AdaptiveTask]]]
@@ -1155,14 +1153,16 @@ class AdaptiveTaskPool:
                     self._concurrency.observe(in_flight=len(running))
                     if len(running) >= self._concurrency.limit:
                         break
-                    task = self._next_task()
-                    if task is None:
-                        break
-                    running.add(
-                        executor.submit(
-                            _run_adaptive_task, contextvars.copy_context(), task
+                    with self._lock:
+                        if self._draining.is_set() or not self._pending:
+                            break
+                        running.add(
+                            executor.submit(
+                                _run_adaptive_task,
+                                contextvars.copy_context(),
+                                self._pending.popleft(),
+                            )
                         )
-                    )
                 if not running:
                     if (
                         failure is not None

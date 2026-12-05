@@ -1,9 +1,12 @@
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { isSpawnPacket } from "@/lib/timeline/chat/renderers/agent/agentTools";
+import { constructCurrentFetchState } from "@/lib/timeline/chat/renderers/fetch/fetchStateUtils";
 import {
   CodeModeProgram,
   NestedCall,
+  failedProgramDelta,
   isGroupEndPacket,
+  packetsByCall,
 } from "@/lib/timeline/chat/packetHelpers";
 import {
   type ExecEnd,
@@ -85,8 +88,8 @@ export function groupStepsByTurn(steps: TransformedStep[]): TurnGroup[] {
 }
 
 /**
- * A packet that shows its step failed. A failed step is red (`RunStep`), so a
- * new error packet only needs a case here.
+ * A packet that shows its step failed. A failed step says so in its row
+ * (`RunStep`), so a new error packet only needs a case here.
  */
 function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
   const obj = packet.obj;
@@ -94,12 +97,16 @@ function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
     case PacketType.ERROR:
       return true;
     case PacketType.PYTHON_TOOL_DELTA:
-      return !!obj.stderr;
+      return !!obj.stderr || isFailedExitCode(obj.exit_code);
+    case PacketType.CODE_MODE_DELTA:
+      return failedProgramDelta(packet) !== null;
     case PacketType.EXEC_END:
       return didExecFail(obj, interrupted);
     case PacketType.APPLY_PATCH_END:
     case PacketType.PUBLISH_FILES_END:
       return obj.error !== null;
+    case PacketType.POSTGRES_TOOL_DOCUMENTS:
+      return obj.error != null;
     // Auth, unreachable, blocked and HTTP errors of an external tool, and a
     // call rejected without details.
     case PacketType.CUSTOM_TOOL_DELTA:
@@ -107,6 +114,10 @@ function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
     default:
       return false;
   }
+}
+
+export function isFailedExitCode(exitCode: number | null | undefined): boolean {
+  return exitCode != null && exitCode !== 0;
 }
 
 /** Input that holds Ctrl+C, e.g. to stop a running dev server. */
@@ -132,27 +143,57 @@ export function didExecFail(end: ExecEnd, sentInterrupt: boolean): boolean {
   return (
     end.completion !== "canceled" &&
     !isExpectedInterrupt(end, sentInterrupt) &&
-    ((end.exit_code !== null && end.exit_code !== 0) ||
-      end.completion === "signaled")
+    (isFailedExitCode(end.exit_code) || end.completion === "signaled")
   );
 }
 
-/** The step sent Ctrl+C to a running process. */
-function sendsInterrupt(step: TransformedStep): boolean {
-  return step.packets.some(
+/** The call sent Ctrl+C to a running process. */
+function sendsInterrupt(packets: Packet[]): boolean {
+  return packets.some(
     (packet) =>
       packet.obj.type === PacketType.WRITE_STDIN_START &&
       isInterruptInput(packet.obj.chars)
   );
 }
 
-function chatStepStatus(step: TransformedStep): TimelineEntryStatus {
-  const interrupted = sendsInterrupt(step);
-  const failed = step.packets.some((packet) =>
-    isFailurePacket(packet, interrupted)
+function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
+  const interrupted = sendsInterrupt(packets);
+  // A step that groups calls fails when every call failed, and ends when
+  // every call ended.
+  const calls = packetsByCall(packets);
+  if (calls.length === 0) return "streaming";
+  const failed = calls.every((call) =>
+    call.some((packet) => isFailurePacket(packet, interrupted))
   );
-  if (failed) return "error";
-  return step.packets.some(isGroupEndPacket) ? "done" : "streaming";
+  // A page fetch that ended without opening any of its URLs failed too.
+  if (failed || constructCurrentFetchState(packets).failed) return "error";
+  return calls.every((call) => call.some(isGroupEndPacket))
+    ? "done"
+    : "streaming";
+}
+
+/**
+ * The status of a step's row, from the step's own packets. A step that never
+ * closed counts as done once the stream ends, or as stopped when the user
+ * stopped it.
+ */
+export function runStatus(
+  packets: Packet[],
+  stopPacketSeen: boolean,
+  userStopped: boolean
+): TimelineEntryStatus {
+  const status = chatStepStatus(packets);
+  if (!stopPacketSeen) return status;
+  // The end of the stream closes each open step with a synthetic end, which
+  // is not the step finishing.
+  const closedByStop =
+    status === "done" &&
+    packets.some(
+      (packet) =>
+        packet.obj.type === PacketType.SECTION_END && packet.obj.synthetic
+    );
+  if (status !== "streaming" && !closedByStop) return status;
+  return userStopped ? "stopped" : "done";
 }
 
 /** A chat step as a timeline entry. */
@@ -161,7 +202,7 @@ export function toChatTimelineEntry(
 ): TimelineEntry<TransformedStep> {
   return {
     id: step.key,
-    status: chatStepStatus(step),
+    status: chatStepStatus(step.packets),
     groupId: null,
     payload: step,
   };
@@ -182,7 +223,8 @@ export interface CodeModeTimeline {
   steps: TransformedStep[];
   /** A program runs between tool calls: an observation runs it (see
    * CodeModeProgram.running) and none of its cell's calls is in flight. The
-   * program has no step of its own, so only the timeline header shows this. */
+   * running program has no step of its own, so only the timeline header
+   * shows this. */
   codeModeWorking: boolean;
 }
 
@@ -222,7 +264,8 @@ function callStep(
 /**
  * Shows code mode as the tool calls it makes. Each nested call of a program
  * becomes its own step, as a direct call would; the program itself has no
- * step. A call is its cell and sub_turn_index, as CodeModeRenderer in
+ * step, except one that failed before its cell made a call. A call is its
+ * cell and sub_turn_index, as CodeModeRenderer in
  * backend/onyx/chat/renderer.py states: a later report replaces an earlier one
  * in place. A report of a running call
  * can hold only its start, so it replaces only a report with no more packets;
@@ -245,6 +288,7 @@ export function expandCodeModeSteps(
   const cellKeys = new Map<number, string>();
   // Cell keys of observations whose program is running.
   const runningCells = new Set<string>();
+  const cellsWithCalls = new Set<string>();
   let nextTurn = 0;
 
   for (const step of steps) {
@@ -267,6 +311,13 @@ export function expandCodeModeSteps(
       runningCells.add(cellKey);
     } else {
       runningCells.delete(cellKey);
+    }
+
+    if (step.nestedCalls.length > 0) cellsWithCalls.add(cellKey);
+    // Without a call, nothing else shows that the program failed.
+    if (program.failed && !cellsWithCalls.has(cellKey)) {
+      const turn = nextTurn++;
+      out.push(turn === step.turnIndex ? step : { ...step, turnIndex: turn });
     }
 
     for (const call of step.nestedCalls) {

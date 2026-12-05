@@ -126,9 +126,10 @@ export class AdminIntegrationDetailPage {
 
   async expectSetByAdmin(action: string): Promise<void> {
     await expect(
+      // The name, the description and the note share one column.
       this.page
-        .getByRole("group", { name: action, exact: true })
-        .locator("xpath=../..")
+        .getByText(action, { exact: true })
+        .locator("..")
         .getByText("Set by admin", { exact: true })
     ).toBeVisible();
   }

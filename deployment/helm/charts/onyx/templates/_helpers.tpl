@@ -434,9 +434,32 @@ otherwise.
 {{- (.Values.harnessSandbox | default dict).daemonPort | default 8052 | int -}}
 {{- end }}
 
+{{/* Node selector of the pods on the Firecracker (KVM) nodes:
+craft.hostAgent.nodeSelector, else sandboxPod.nodeSelector (or
+onyx.app/workload=sandbox) plus onyx.app/kvm=true. */}}
+{{- define "onyx.craftKvmNodeSelector" -}}
+{{- $agent := (.Values.craft | default dict).hostAgent | default dict -}}
+{{- $nodeSelector := $agent.nodeSelector -}}
+{{- if not $nodeSelector -}}
+{{- $nodeSelector = merge (dict "onyx.app/kvm" "true") (deepCopy (index (.Values.sandboxPod | default dict) "nodeSelector" | default (dict "onyx.app/workload" "sandbox"))) -}}
+{{- end -}}
+{{- toYaml $nodeSelector -}}
+{{- end }}
+
+{{/* "true" when the KVM node demand Deployment renders (craft.hostAgent.nodeDemand). */}}
+{{- define "onyx.craftFcNodeDemandEnabled" -}}
+{{- if and (include "onyx.craftFcEnabled" .) (eq (toString (dig "hostAgent" "nodeDemand" "enabled" false (.Values.craft | default dict))) "true") -}}
+true
+{{- end -}}
+{{- end }}
+
+{{- define "onyx.craftFcNodeDemandName" -}}
+{{- include "onyx.resourceName" (list . "craft-fc-node-demand") -}}
+{{- end }}
+
 {{/* Tolerations (default: the sandbox tolerations) plus the onyx.app/kvm taint
 that Terraform puts on Firecracker nodes (kubelet does not count VM memory).
-Only the host agent and the preflight use this; pod sandboxes and the
+Only the host agent, the node demand pods and the preflight use this; pod sandboxes and the
 prepuller must not. Call with (dict "ctx" $ "tolerations" $list). */}}
 {{- define "onyx.craftKvmNodeTolerations" -}}
 {{- $sandboxPod := .ctx.Values.sandboxPod | default dict -}}
@@ -538,7 +561,7 @@ drive only under pinned tags (craft-runtime-release.yml), from v6 on.
 
 {{/*
 The Firecracker release tag of one Onyx image tag, or empty. Releases
-publish the images only for stable, beta and nightly-latest git tags
+publish the images only for stable, beta, cloud and nightly-latest git tags
 (craft-runtime-release.yml), so 6.0.0 maps to v6.0.0, and other tags
 (6, 6.0, dev-build-*, edge) give none.
 */}}
@@ -547,7 +570,9 @@ publish the images only for stable, beta and nightly-latest git tags
 {{- if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+" $v -}}
 {{- $v = printf "v%s" $v -}}
 {{- end -}}
-{{- if or (regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[0-9]+)?$" $v) (regexMatch "^nightly-latest-[0-9A-Za-z.-]+$" $v) -}}
+{{- /* Cloud tags: the same rule as cloudTagRe in tools/ods/internal/release/cloud.go (no leading zeroes), so the chart never pins a tag the release does not publish. */ -}}
+{{- $cloud := regexMatch "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)-cloud\\.(0|[1-9][0-9]*)$" $v -}}
+{{- if or (regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[0-9]+)?$" $v) $cloud (regexMatch "^nightly-latest-[0-9A-Za-z.-]+$" $v) -}}
 {{- $v -}}
 {{- end -}}
 {{- end }}
@@ -571,7 +596,7 @@ release tag. The rootfs image is rootfs-<version> and SANDBOX_FC_TEMPLATE is
 {{- define "onyx.craftFcPinnedTag" -}}
 {{- $v := index . 0 -}}
 {{- if not (include "onyx.craftFcPinned" $v) -}}
-{{- fail (printf "craft.sandboxRuntime=firecracker needs a pinned %s, not %q: set global.version to a stable, beta or nightly-latest Onyx release tag (for example v6.0.0; not latest, edge, beta or a dev build), or set %s" (index . 1) $v (index . 2)) -}}
+{{- fail (printf "craft.sandboxRuntime=firecracker needs a pinned %s, not %q: set global.version to a stable, beta, cloud or nightly-latest Onyx release tag (for example v6.0.0; not latest, edge, beta or a dev build), or set %s" (index . 1) $v (index . 2)) -}}
 {{- end -}}
 {{- $v -}}
 {{- end }}
@@ -1373,11 +1398,16 @@ immutable.
 {{- end }}
 
 {{/*
-"true" when the chart deploys a docconversion worker.
+"true" when the chart deploys a docconversion worker. The worker runs the
+celery_shared image, and Onyx images before v6.0.0 do not have it, so the
+chart deploys none for them. A "latest" tag is the chart appVersion
+(onyx.craftAppVersionIsLatest).
 */}}
 {{- define "onyx.docconversion.deployed" -}}
 {{- $worker := .Values.celery_worker_docconversion -}}
-{{- if and .Values.vectorDB.enabled (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
+{{- $tag := toString (dig "image" "tag" "" (.Values.celery_shared | default dict) | default .Values.global.version | default "latest") -}}
+{{- if eq (trimSuffix "-dev" $tag) "latest" -}}{{- $tag = toString .Chart.AppVersion -}}{{- end -}}
+{{- if and .Values.vectorDB.enabled (not (include "onyx.craftPreV6Version" $tag)) (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
 true
 {{- end -}}
 {{- end }}

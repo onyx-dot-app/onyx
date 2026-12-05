@@ -15,6 +15,7 @@ from onyx.agents.models import (
     ToolResultContext,
 )
 from onyx.agents.runtime import Agent, AgentFeature
+from onyx.agents.tools import PendingToolInput
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import (
     build_context_file_citation_mapping,
@@ -37,6 +38,7 @@ from onyx.chat.prompt_utils import (
     callable_tools,
     prepare_prompt,
 )
+from onyx.chat.tool_questions import open_connect_request
 from onyx.chat.tool_results import (
     merged_chat_files,
     tool_result_parts,
@@ -110,6 +112,12 @@ from onyx.tools.tool_implementations.sandbox.shapes import (
 )
 from onyx.tools.tool_implementations.sandbox.spill import spill_large_result
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.tools.tool_implementations.scheduled_tasks.shapes import (
+    SCHEDULE_CREATE_TOOL_NAMES,
+    SCHEDULE_FIND_TOOL_NAMES,
+    SCHEDULE_SHAPES,
+    ScheduleShape,
+)
 from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.search.search_tool import (
     SearchTool,
@@ -181,16 +189,22 @@ class ChatFeature(AgentFeature):
         create_subagent: Callable[[], Agent] | None = None,
         can_spawn: bool = True,
         question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
+        schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
         shows_command_approvals: bool = False,
+        timezone: str = "UTC",
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
-        agent gets a question tool: `question_tool` builds it in the given
-        shape. The model's tool family (LLMConfig.tool_family) selects the
-        shapes of the code mode tools, the agent tools and the question tool.
-        `shows_command_approvals`: a client streams this agent's progress
-        (`ToolContext`)."""
+        agent gets a question tool and the scheduled task tools:
+        `question_tool` builds the one in the given shape, and
+        `schedule_tools` the others in the given shape and time zone. The
+        model's tool family (LLMConfig.tool_family) selects the shapes of the
+        code mode tools, the agent tools, the question tool and the scheduled
+        task tools. `shows_command_approvals`: a client streams this agent's
+        progress (`ToolContext`). `timezone` is the user's IANA time zone,
+        for the date in the prompt and for new tasks."""
         self.llm = llm
         self.shows_command_approvals = shows_command_approvals
+        self.timezone = timezone
         tool_family = llm.config.tool_family
         agent_shape = AGENT_SHAPES[tool_family]
         # The fixed system block for the agent's role: a subagent, or a root
@@ -313,10 +327,22 @@ class ChatFeature(AgentFeature):
                     ]
                 ),
             ]
+        # A call can wait for the user to connect an integration where the
+        # agent can ask the user a question (ToolContext.ask_to_connect).
+        self._ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = None
         if question_tool is not None and not is_subagent:
+            asks = question_tool(QUESTION_SHAPES[tool_family])
+            self.application_tools = [*self.application_tools, asks]
+            self._ask_to_connect = partial(
+                open_connect_request,
+                tenant_id=asks.tenant_id,
+                chat_session_id=asks.chat_session_id,
+                response_id=asks.response_id,
+            )
+        if schedule_tools is not None and not is_subagent:
             self.application_tools = [
                 *self.application_tools,
-                question_tool(QUESTION_SHAPES[tool_family]),
+                *schedule_tools(SCHEDULE_SHAPES[tool_family], self.timezone),
             ]
         # A call of a tool that the agent does not offer can say what to call
         # instead (_unknown_tool_hint).
@@ -362,6 +388,8 @@ class ChatFeature(AgentFeature):
             SKILLS_READ_TOOL_NAMES,
             OPEN_URL_TOOL_NAMES,
             QUESTION_TOOL_NAMES,
+            SCHEDULE_CREATE_TOOL_NAMES,
+            SCHEDULE_FIND_TOOL_NAMES,
         ):
             own = next((name for name in names if name in offered), None)
             if own is not None:
@@ -487,6 +515,7 @@ class ChatFeature(AgentFeature):
             custom_prompt=self.custom_agent_prompt,
             request_context=self.additional_context,
             reminders_enabled=self.reminders_enabled,
+            timezone=self.timezone,
             elapsed_seconds=max(0.0, time.monotonic() - self.started),
             citation_sources=self.citation_processor.citation_to_doc,
             citation_mapping=self.citation_mapping,
@@ -549,6 +578,7 @@ class ChatFeature(AgentFeature):
             if self._sandbox_turn is not None
             else None,
             shows_command_approvals=self.shows_command_approvals,
+            ask_to_connect=self._ask_to_connect,
         )
 
     def _prepare_step(self, state: StepInput) -> PreparedStep:
@@ -619,6 +649,7 @@ class ChatFeature(AgentFeature):
             preferred_tool=self.preferred_tool,
             called_name=self.called_name,
             code_mode_run_name=self.code_mode_run_name,
+            timezone=self.timezone,
         )
         return PreparedStep(
             input_messages=received.messages,
@@ -719,6 +750,7 @@ def build_chat_agent(
     depth: int = 0,
     on_drained: Callable[[], None] | None = None,
     question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
+    schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
 
@@ -755,6 +787,8 @@ def build_chat_agent(
         all_injected_file_metadata=setup.all_injected_file_metadata,
         inject_memories_in_prompt=inject_memories,
         question_tool=question_tool,
+        schedule_tools=schedule_tools,
+        timezone=setup.new_msg_req.timezone,
         # A background agent's progress reaches no client, a non-streaming
         # caller reads only the final response, and the desktop launcher
         # shows no approval card.

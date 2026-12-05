@@ -11,74 +11,27 @@ server that existed when it was added, and a deployment without Craft does not
 show it. Tools of Craft servers in a tenant that uses Craft keep their Craft
 policies. Existing workspace policies are kept.
 
+Creating or dropping foreign keys to chat_session, chat_message and
+gated_app waits for their open transactions, and chat writes queue behind
+that wait. Each change runs with a bounded lock wait.
+
 Revision ID: 7c00f53ab75f
 Revises: c4e8a1f2b7d9
 Create Date: 2026-11-12 22:26:46.202126
 
 """
 
-import logging
-import time
-from collections.abc import Callable
-
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.exc import DBAPIError
 
-logger = logging.getLogger("alembic.runtime.migration")
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "7c00f53ab75f"
 down_revision = "c4e8a1f2b7d9"
 branch_labels = None
 depends_on = None
-
-# Alembic runs all pending revisions of a schema in one transaction, so while
-# this retries, the locks of earlier revisions stay held. Keep the budget short.
-_LOCK_TIMEOUT = "5s"
-_LOCK_ATTEMPTS = 6
-_RETRY_DELAY_S = 2
-# SQLSTATE lock_not_available: the error a lock_timeout raises.
-_LOCK_NOT_AVAILABLE = "55P03"
-
-
-def _is_lock_timeout(error: DBAPIError) -> bool:
-    # psycopg2 and SQLAlchemy's asyncpg adapter both set `pgcode` on the
-    # driver error, but the DBAPI error type does not declare it.
-    pgcode = getattr(error.orig, "pgcode", None)  # ods: ignore[getattr]
-    return pgcode == _LOCK_NOT_AVAILABLE
-
-
-def _with_bounded_lock_wait(change: Callable[[], None]) -> None:
-    """Runs a change of this migration with a bounded lock wait.
-
-    Creating or dropping foreign keys to chat_session, chat_message and
-    gated_app waits for their open transactions, and the transaction then
-    holds those locks until it ends. Chat writes queue behind any wait. A short
-    lock_timeout keeps each wait short; each attempt runs in a savepoint, so a
-    timeout retries instead of failing the migration.
-    """
-    bind = op.get_bind()
-    for attempt in range(1, _LOCK_ATTEMPTS + 1):
-        try:
-            with bind.begin_nested():
-                bind.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
-                change()
-            break
-        except DBAPIError as e:
-            # Only a lock timeout is worth a retry. Raise other errors at once.
-            if attempt == _LOCK_ATTEMPTS or not _is_lock_timeout(e):
-                raise
-            logger.warning(
-                "A chat tool approvals change timed out waiting for a lock "
-                "(attempt %s/%s). Retrying in %ss.",
-                attempt,
-                _LOCK_ATTEMPTS,
-                _RETRY_DELAY_S,
-            )
-            time.sleep(_RETRY_DELAY_S)
-    bind.execute(sa.text("SET LOCAL lock_timeout = DEFAULT"))
 
 
 def _create_approval_request() -> None:
@@ -203,14 +156,22 @@ def _keep_chat_auto_approve() -> None:
 
 
 def upgrade() -> None:
-    _with_bounded_lock_wait(_create_approval_request)
-    _with_bounded_lock_wait(_add_checkpoint_waits)
+    bind = op.get_bind()
+    with_bounded_lock_wait(bind, _create_approval_request, "Creating approval_request")
+    with_bounded_lock_wait(
+        bind, _add_checkpoint_waits, "Adding columns to chat_response_checkpoint"
+    )
     # The chat tables stay locked until the transaction ends, and an insert
     # can wait on a concurrent write of the same server or policy.
-    _with_bounded_lock_wait(_keep_chat_auto_approve)
+    with_bounded_lock_wait(
+        bind, _keep_chat_auto_approve, "Keeping chat auto-approve policies"
+    )
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
     # The Auto-approve policies stay; they are valid without this table.
-    _with_bounded_lock_wait(_drop_checkpoint_waits)
-    _with_bounded_lock_wait(_drop_approval_request)
+    with_bounded_lock_wait(
+        bind, _drop_checkpoint_waits, "Dropping columns of chat_response_checkpoint"
+    )
+    with_bounded_lock_wait(bind, _drop_approval_request, "Dropping approval_request")

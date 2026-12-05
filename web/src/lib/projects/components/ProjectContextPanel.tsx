@@ -64,6 +64,7 @@ export default function ProjectContextPanel({
       const documentForViewer: MinimalOnyxDocument = {
         document_id: `project_file__${file.file_id}`,
         semantic_identifier: file.name,
+        file_id: file.file_id,
       };
 
       setPresentingDocument(documentForViewer);

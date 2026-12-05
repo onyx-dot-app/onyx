@@ -156,6 +156,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
     footer,
     size = 2.75,
     prominence = "primary",
+    appearance = "cards",
     selectionBehavior = "no-select",
     onSelectionChange,
     onRowClick,
@@ -305,7 +306,8 @@ export function Table<TData>(props: DataTableProps<TData>) {
   function renderFooter(config: DataTableFooterConfig) {
     // Mode derived from selectionBehavior — single/multi-select use selection
     // footer, no-select uses summary footer.
-    if (isSelectable) {
+    // A page that shows the selected count itself gets the summary footer.
+    if (isSelectable && config.selectionSummary !== false) {
       return (
         <Footer
           mode="selection"
@@ -384,6 +386,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
         >
           <TableElement
             aria-label={label}
+            data-appearance={appearance}
             selectionBehavior={selectionBehavior}
             width={
               Object.keys(columnWidths).length > 0

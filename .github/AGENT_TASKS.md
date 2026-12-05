@@ -38,8 +38,9 @@ task checkout. Keep both the prompt and validator outside the approved output pa
 
 The runner copies the checkout into a temporary directory. Claude can read and
 edit that copy. After a successful run, the runner transfers only approved regular
-files and deletions into the publishing checkout. It rejects symlinks, new executable
-files, changes to executable permissions, absolute paths, traversal, and Git metadata paths.
+files and deletions into the publishing checkout. It leaves existing symlinks in
+place. It rejects new or changed symlinks, new executable files, changes to
+executable permissions, absolute paths, traversal, and Git metadata paths.
 The agent must also write a nonempty rationale for the PR body.
 
 The workflow runs the caller's validation script before publishing. This check
@@ -78,6 +79,8 @@ generation test fails.
 `run-coding-agent` is a composite action. The CVE workflow uses it within its
 existing triage and publishing flow. CVE retains its report validation and transfers
 approved manifest edits into a clean checkout before regenerating lockfiles.
+`dependabot-repair.yml` uses it the same way to fix the code that a Dependabot
+update broke, and commits onto Dependabot's PR, where CI is the validation.
 
 ```yaml
 - uses: ./.github/actions/run-coding-agent

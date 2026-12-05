@@ -5242,9 +5242,6 @@
           "description": "Connect an external API endpoint to extend the hook point.",
           "title": "Set Up Hook Extension"
         },
-        "editHeader": {
-          "title": "Manage Hook Extension"
-        },
         "endpoint": {
           "description": "Only connect to servers you trust. You are responsible for actions taken and data shared with this connection.",
           "title": "External API Endpoint URL"
@@ -5309,6 +5306,9 @@
         },
         "verifying": {
           "label": "Verifying connection…"
+        },
+        "editHeader": {
+          "title": "Manage Hook Extension"
         }
       },
       "logs": {
@@ -5320,10 +5320,6 @@
         },
         "empty": {
           "message": "No errors in the past 30 days."
-        },
-        "header": {
-          "description": "Hook: {name} • Hook Point: {point}",
-          "title": "Recent Errors"
         },
         "lineCount": {
           "label": "{count, plural, one {# line} other {# lines}}"
@@ -5339,6 +5335,10 @@
         },
         "unknownError": {
           "label": "Unknown error"
+        },
+        "header": {
+          "description": "Hook: {name} • Hook Point: {point}",
+          "title": "Recent Errors"
         }
       },
       "modals": {
@@ -6720,6 +6720,15 @@
             "tooltip": "Restore Default"
           }
         },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "Use the TrueFoundry gateway endpoint, or paste your self-hosted gateway base URL.",
+            "placeholder": "Your TrueFoundry gateway base URL"
+          },
+          "apiKeyField": {
+            "description": "Paste a Personal Access Token or Virtual Account Token from [TrueFoundry](https://www.truefoundry.com/) to load the models your token can access."
+          }
+        },
         "vercelAiGateway": {
           "apiBaseField": {
             "description": "Use the Vercel AI Gateway endpoint, or paste a custom base URL.",
@@ -7685,6 +7694,9 @@
         "warning": "Deletion cannot be undone."
       },
       "editModal": {
+        "removeGroupButton": {
+          "tooltip": "Remove from group"
+        },
         "cancelButton": {
           "label": "Cancel"
         },
@@ -7704,9 +7716,6 @@
             "description": "{name} is not in any groups.",
             "title": "No groups found"
           }
-        },
-        "removeGroupButton": {
-          "tooltip": "Remove from group"
         },
         "saveButton": {
           "label": "Save Changes"
@@ -8508,6 +8517,12 @@
         "title": "Edit Standard Answer"
       },
       "errors": {
+        "loadAnswersFailed": {
+          "title": "Error loading standard answers"
+        },
+        "loadCategoriesFailed": {
+          "title": "Error loading standard answer categories"
+        },
         "fetchAnswersFailed": {
           "message": "Failed to fetch standard answers"
         },
@@ -8516,12 +8531,6 @@
         },
         "genericTitle": {
           "title": "Something went wrong :("
-        },
-        "loadAnswersFailed": {
-          "title": "Error loading standard answers"
-        },
-        "loadCategoriesFailed": {
-          "title": "Error loading standard answer categories"
         },
         "notFound": {
           "message": "Did not find standard answer with ID: {id}"
@@ -8939,9 +8948,6 @@
           },
           "title": "Daily spend"
         },
-        "done": {
-          "label": "Done"
-        },
         "empty": {
           "description": "No per-model records for this period."
         },
@@ -8961,6 +8967,9 @@
           "spend": {
             "label": "Spend"
           }
+        },
+        "done": {
+          "label": "Done"
         }
       },
       "page": {
@@ -10162,7 +10171,6 @@
         "created": "Added {name}.",
         "createFailed": "Could not add the integration.",
         "preset": {
-          "loadFailed": "Could not load the presets.",
           "credentialRequired": "Add this value."
         },
         "name": {
@@ -10245,7 +10253,8 @@
         "menu": {
           "mcpServer": "MCP server",
           "customApi": "Custom API",
-          "fromCatalog": "From catalog"
+          "fromCatalog": "From catalog",
+          "searchCatalog": "Search catalog apps"
         },
         "modal": {
           "mcp_server": {
@@ -10256,16 +10265,7 @@
             "title": "Add Custom API",
             "description": "Connect a REST or GraphQL API. Onyx finds the endpoints from the URL or a spec."
           },
-          "catalog": {
-            "title": "Add from Catalog",
-            "description": "Pick an app or an MCP server to set up."
-          },
           "namedTitle": "Add {name}"
-        },
-        "catalog": {
-          "title": "Browse the Catalog",
-          "description": "Apps and hosted MCP servers that Onyx already knows how to connect.",
-          "browse": "Browse"
         },
         "api": {
           "url": {
@@ -10306,20 +10306,21 @@
           "copyCallbackUrl": "Copy the callback URL",
           "scopes": "Scopes",
           "open": "Open {name}"
+        },
+        "useExisting": {
+          "title": "You already have {name}",
+          "description": "Use it for this server instead of adding a new integration.",
+          "action": "Use {name}",
+          "done": "Plugins now use {name} for this server.",
+          "failed": "Could not link {name}."
         }
       },
       "filters": {
-        "label": "Integration type",
-        "selected": "Integration type: {type}",
-        "all": "All types",
         "mcp": "MCP servers",
         "api": "Apps"
       },
       "columns": {
         "name": "Name",
-        "type": "Type",
-        "signIn": "Sign-in",
-        "status": "Status",
         "installation": "Install Setting"
       },
       "empty": {
@@ -10404,7 +10405,6 @@
       },
       "detail": {
         "title": "Integration",
-        "back": "All integrations",
         "notFound": "This integration does not exist, or you cannot see it.",
         "loadFailed": "Could not load this integration.",
         "tabs": {
@@ -10419,37 +10419,29 @@
           "createdBy": "Added by",
           "needsSetup": "Needs setup",
           "needsSetupDefault": "Finish the sign-in settings on the Configuration tab.",
-          "enabled": {
-            "title": "Enabled",
-            "description": "When this is off, no agent or user can use the integration."
-          },
           "delete": {
-            "label": "Delete",
-            "confirmTitle": "Delete {name}?",
-            "confirmDescription": "Onyx deletes the integration with its connections and action settings, and removes it from each agent and task. You cannot undo this.",
-            "confirm": "Delete"
+            "label": "Uninstall",
+            "confirmTitle": "Uninstall {name}?",
+            "confirmDescription": "Onyx removes the integration with its connections and action settings, and removes it from each agent and task. You cannot undo this.",
+            "confirm": "Uninstall"
           },
-          "deleted": "Deleted {name}.",
-          "deleteFailed": "Could not delete the integration.",
+          "deleted": "Uninstalled {name}.",
+          "deleteFailed": "Could not uninstall the integration.",
           "saveFailed": "Could not save the change.",
-          "details": {
-            "name": "Name",
-            "nameRequired": "Give the integration a name.",
-            "description": "Description",
-            "save": "Save",
-            "saved": "Saved the name and description.",
-            "edit": "Edit details",
-            "title": "Edit Details",
-            "cancel": "Cancel",
-            "saveFailed": "Could not save the name and description."
-          },
           "description": "Description",
           "menu": "More actions",
           "owner": "Owner",
           "urlPatternApp": {
             "title": "This app uses URL patterns",
             "description": "Onyx no longer adds URL-pattern apps. To replace this app, add a custom REST app for each host that its URL patterns reach. Do the setup steps in the docs before you delete this app."
-          }
+          },
+          "turnOn": "Turn on",
+          "linkedUrls": {
+            "title": "Linked plugin servers",
+            "remove": "Remove {url}",
+            "removeFailed": "Could not remove the link."
+          },
+          "menuFor": "More actions for {name}"
         },
         "configuration": {
           "readOnly": "You can see this integration. You cannot change it.",
@@ -10528,13 +10520,29 @@
         "title": "Install Setting",
         "description": "Who in the organization gets this integration.",
         "notAvailable": "Private. Only the owner and the people it is shared with use it.",
-        "required": "Members who sign in with their own account must connect it before they can use chat."
+        "required": "Members who sign in with their own account must connect it before they can use chat.",
+        "needsSetup": "Not available until its setup is finished."
       },
       "ownedBy": "Owned by {owner}",
       "groupAccess": {
         "saved": "Group settings of {name} saved.",
         "saveFailed": "Could not save the group setting."
-      }
+      },
+      "requested": {
+        "title": "Requested",
+        "titleCount": "Requested ({count})",
+        "description": "MCP servers that your organization's plugins need. Add one, or use an integration that you already have.",
+        "usedBy": "Used by",
+        "plugins": "{name}{others, plural, =0 {} one { and # more} other { and # more}}",
+        "loadFailed": "Could not load the servers that plugins need.",
+        "retry": "Retry"
+      },
+      "bulk": {
+        "deleteTitle": "{count, plural, one {Uninstall # integration?} other {Uninstall # integrations?}}",
+        "deleted": "{count, plural, one {# integration uninstalled} other {# integrations uninstalled}}",
+        "deleteFailure": "{count, plural, one {# integration could not be uninstalled} other {# integrations could not be uninstalled}}"
+      },
+      "select": "Select {name}"
     },
     "plugins": {
       "title": "Plugins",
@@ -12271,6 +12279,9 @@
         },
         "stoppedStatus": {
           "text": "Image generation stopped"
+        },
+        "failedStatus": {
+          "text": "Could not generate image"
         }
       },
       "markdownImage": {
@@ -12330,6 +12341,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "This is a playground limit. Your own Onyx has none. <link>Talk to sales</link>."
+        },
         "defaultError": {
           "text": "You've reached your usage limit."
         },
@@ -12366,6 +12380,11 @@
         "collapseButton": {
           "ariaLabel": "Collapse timeline"
         },
+        "codeMode": {
+          "failed": {
+            "status": "The program failed"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Research Plan"
@@ -12386,6 +12405,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {Browsed web pages} one {Browsed # web page} other {Browsed # web pages}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {Could not open the web page} other {Could not open # web pages}}"
           }
         },
         "fileReader": {
@@ -12394,6 +12416,12 @@
           },
           "reading": {
             "status": "Reading file..."
+          },
+          "failed": {
+            "status": "Could not read file"
+          },
+          "notRead": {
+            "status": "File not read"
           }
         },
         "header": {
@@ -12485,8 +12513,9 @@
           },
           "timeWindow": {
             "since": "since {date}",
-            "before": "before {date}",
-            "between": "from {start} to {end}"
+            "before": "through {date}",
+            "between": "from {start} to {end}",
+            "on": "on {date}"
           }
         },
         "memory": {
@@ -12504,6 +12533,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "View Memories"
+          },
+          "failed": {
+            "status": "Could not update memory"
+          },
+          "notUpdated": {
+            "status": "Memory not updated"
           }
         },
         "memoryTag": {
@@ -12560,6 +12595,20 @@
             "message": "Message {id}",
             "allRetrieved": "All retrieved",
             "nextPage": "Next page"
+          },
+          "failed": {
+            "status": "Could not query knowledge base"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "Searching chat history..."
+            },
+            "queried": {
+              "status": "Searched chat history"
+            },
+            "failed": {
+              "status": "Could not search chat history"
+            }
           }
         },
         "python": {
@@ -12580,6 +12629,9 @@
           },
           "ran": {
             "status": "Ran Python"
+          },
+          "failed": {
+            "status": "Python code failed"
           }
         },
         "reasoning": {
@@ -12609,6 +12661,24 @@
         "stepsButton": {
           "label": "{count, plural, one {# step} other {# steps}}"
         },
+        "runSummary": {
+          "webSearch": "searched the web",
+          "search": "searched your documents",
+          "read": "read web pages",
+          "browser": "used the browser",
+          "command": "{count, plural, one {ran a command} other {ran # commands}}",
+          "edit": "edited files",
+          "publish": "published files",
+          "file": "{count, plural, one {read a file} other {read # files}}",
+          "agent": "ran agents",
+          "skill": "{count, plural, one {used a skill} other {used # skills}}",
+          "tool": "{count, plural, one {used a tool} other {used # tools}}",
+          "image": "made images",
+          "memory": "updated memory"
+        },
+        "stepFailed": {
+          "label": "Failed"
+        },
         "thoughtDuration": {
           "label": "Worked for {duration}"
         },
@@ -12628,15 +12698,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {Running command...} started {Started command} failed {Command failed} canceled {Canceled} done {Ran command} other {Ran command}}",
+            "status": "{phase, select, running {Running command...} started {Started command} failed {Could not run command} canceled {Canceled} done {Ran command} other {Ran command}}",
+            "named": {
+              "status": "{phase, select, running {Running {program}...} started {Started {program}} failed {Could not run {program}} canceled {Canceled} other {Ran {program}}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} exited with code {exitCode}} other {Command exited with code {exitCode}}}"
+            },
             "workdir": {
               "label": "in {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} was stopped by a signal} other {{program} was stopped at its time limit}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {Sending input to session {sessionId}...} failed {Could not send input to session {sessionId}} canceled {Canceled} done {Sent input to session {sessionId}} other {Sent input to session {sessionId}}}} check {{phase, select, running {Checking session {sessionId}...} failed {Could not check session {sessionId}} canceled {Canceled} done {Checked session {sessionId}} other {Checked session {sessionId}}}} other {Session {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {Sending input to the session...} failed {Could not send input to the session} canceled {Canceled} done {Sent input to the session} other {Sent input to the session}}} check {{phase, select, running {Checking the session...} failed {Could not check the session} canceled {Canceled} done {Checked the session} other {Checked the session}}} other {Session}}"
+            },
+            "interrupt": {
+              "status": "Interrupted session {sessionId}"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Sending Ctrl+C to session {sessionId}...} failed {Could not send Ctrl+C to session {sessionId}} canceled {Canceled} other {Sent Ctrl+C to session {sessionId}}}"
             }
           },
           "exitCode": {
@@ -12658,8 +12743,14 @@
             "edited": {
               "status": "{count, plural, one {Edited # file} other {Edited # files}}"
             },
+            "named": {
+              "status": "{change, select, add {Created {path}} delete {Deleted {path}} other {Edited {path}}}"
+            },
             "failed": {
-              "status": "Edit failed"
+              "status": "Could not edit files",
+              "named": {
+                "status": "{tool, select, write {Could not write {path}} other {Could not edit {path}}}"
+              }
             },
             "title": "Patch",
             "progress": {
@@ -12687,19 +12778,22 @@
             "published": {
               "status": "{count, plural, one {Published # file} other {Published # files}}"
             },
+            "named": {
+              "status": "{phase, select, running {Publishing **{name}**...} failed {Could not publish **{name}**} other {Published **{name}**}}"
+            },
             "failed": {
-              "status": "Publish failed"
+              "status": "Could not publish files"
             }
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {Opening {target}} failed {Could not open {target}} canceled {Canceled} other {Opened {target}}}"
+              "status": "{phase, select, running {Opening **{target}**} failed {Could not open **{target}**} canceled {Canceled} other {Opened **{target}**}}"
             },
             "openBlank": {
               "status": "{phase, select, running {Opening a new tab} failed {Could not open a new tab} canceled {Canceled} other {Opened a new tab}}"
             },
             "navigate": {
-              "status": "{phase, select, running {Going to {target}} failed {Could not go to {target}} canceled {Canceled} other {Went to {target}}}"
+              "status": "{phase, select, running {Going to **{target}**} failed {Could not go to **{target}**} canceled {Canceled} other {Went to **{target}**}}"
             },
             "snapshot": {
               "status": "{phase, select, running {Reading the page} failed {Could not read the page} canceled {Canceled} other {Read the page}}"
@@ -12722,7 +12816,7 @@
                 "status": "{phase, select, running {Dragging an element} failed {Could not drag the element} canceled {Canceled} other {Dragged an element}}"
               },
               "press": {
-                "status": "{phase, select, running {Pressing {key}} failed {Could not press {key}} canceled {Canceled} other {Pressed {key}}}"
+                "status": "{phase, select, running {Pressing **{key}**} failed {Could not press **{key}**} canceled {Canceled} other {Pressed **{key}**}}"
               },
               "scroll": {
                 "status": "{phase, select, running {Scrolling the page} failed {Could not scroll the page} canceled {Canceled} other {Scrolled the page}}"
@@ -12735,7 +12829,8 @@
               "status": "{phase, select, running {Waiting for the page} failed {The page did not get ready} canceled {Canceled} other {Waited for the page}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Running a page script} failed {The page script failed} canceled {Canceled} other {Ran a page script}}"
+              "status": "{phase, select, running {Running a page script} failed {The page script failed} canceled {Canceled} other {Ran a page script}}",
+              "emptyResult": "Empty result"
             },
             "dialog": {
               "status": "{phase, select, running {Answering a page dialog} failed {Could not answer the page dialog} canceled {Canceled} other {Answered a page dialog}}"
@@ -12764,6 +12859,11 @@
             "runningUnnamed": "Loading skill",
             "doneUnnamed": "Loaded skill",
             "failedUnnamed": "Could not load skill"
+          },
+          "list": {
+            "running": "Listing skills",
+            "done": "Listed skills",
+            "failed": "Could not list skills"
           }
         },
         "agentTool": {
@@ -12782,6 +12882,11 @@
             "runningUnnamed": "Interrupting subagent",
             "doneUnnamed": "Interrupted subagent",
             "failedUnnamed": "Could not interrupt subagent"
+          },
+          "wait": {
+            "running": "Waiting for subagents",
+            "done": "Waited for subagents",
+            "failed": "Could not wait for subagents"
           }
         },
         "agentGroup": {
@@ -12794,10 +12899,54 @@
           },
           "activity": "Using {tool}",
           "open": "Open {name}"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {Creating a scheduled task} failed {Could not create the scheduled task} canceled {Canceled} other {Created a scheduled task}}"
+          },
+          "update": {
+            "status": "{phase, select, running {Updating the scheduled task} failed {Could not update the scheduled task} canceled {Canceled} other {Updated the scheduled task}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {Deleting the scheduled task} failed {Could not delete the scheduled task} canceled {Canceled} other {Deleted the scheduled task}}"
+          },
+          "list": {
+            "status": "{phase, select, running {Checking scheduled tasks} failed {Could not check scheduled tasks} canceled {Canceled} other {Checked scheduled tasks}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {Starting a run of the scheduled task} failed {Could not start the scheduled task} canceled {Canceled} other {Started a run of the scheduled task}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · Next run {time} · {timeZone}",
+            "noNextRun": "{schedule} · No next run",
+            "paused": "{schedule} · Paused",
+            "open": "Open"
+          }
         }
       },
       "toolApproval": {
         "agentRequest": "{agent} wants to run {tool}"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "Could not check the connection.",
+          "retry": "Try again"
+        },
+        "continue": {
+          "label": "Continue"
+        },
+        "card": {
+          "title": "Connect {name} to continue",
+          "description": "The response continues when you connect."
+        },
+        "notNow": {
+          "label": "Not now"
+        },
+        "step": {
+          "waiting": "Waiting for you to connect {name}",
+          "connected": "Connected {name}",
+          "notConnected": "{name} was not connected"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, one {The agent has a question} other {The agent has # questions}}",
@@ -13576,8 +13725,7 @@
         "stopFailed": "Could not stop the agent."
       },
       "files": {
-        "title": "Files",
-        "viewAll": "{count, plural, one {View # file} other {View all # files}}"
+        "title": "Files"
       }
     },
     "find": {
@@ -14283,6 +14431,14 @@
       "availableFor": "Available for {plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "The playground's connector limit is reached. Remove one, or talk to sales.",
+        "title": "Playground Limits",
+        "connectors": "Connectors: {used} of {limit} connectors set up. Your own Onyx has no such limit. [Talk to sales]({salesUrl})",
+        "connectorsReached": "Your team has reached the playground's limit of {limit} connectors. Remove one, or [talk to sales]({salesUrl}) to raise it.",
+        "sitemapPages": "On the playground, a web connector's sitemap may list up to {limit} pages. Your own Onyx has no such limit.",
+        "connectorFileSize": "On the playground, each uploaded file may be up to {limit} MB, and each file in a zip counts on its own. Your own Onyx has no such limit."
+      },
       "restricted": {
         "enterprise": {
           "description": "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"
@@ -15912,7 +16068,6 @@
         },
         "requirements": {
           "frontmatter": "SKILL.md must include valid frontmatter with a name and description.",
-          "singleSkill": "Upload one skill at a time.",
           "title": "File requirements",
           "zip": "ZIP files must contain a SKILL.md file."
         },
@@ -15942,7 +16097,10 @@
         },
         "fallbackTitle": "Skill preview",
         "instructions": {
-          "title": "Instructions"
+          "frontmatter": "Frontmatter",
+          "source": "Show source",
+          "rendered": "Show rendered",
+          "edit": "Edit"
         },
         "loadError": {
           "description": "This skill’s instructions could not be loaded.",
@@ -15972,7 +16130,8 @@
           "label": "Done"
         },
         "header": {
-          "transferTitle": "Transfer *{name}*"
+          "transferTitle": "Transfer *{name}*",
+          "title": "Share {name}"
         },
         "loading": {
           "message": "Loading sharing details..."
@@ -16010,9 +16169,6 @@
         "description": "Choose who can use this skill and how it is installed.",
         "accessTitle": "Who can access",
         "peopleTitle": "People with access",
-        "manageIndividualAccess": "Manage individual access",
-        "individualAccessTitle": "Individual access",
-        "ownershipTitle": "Ownership",
         "published": {
           "title": "Organization",
           "description": "Published. Everyone in the organization can use this skill."
@@ -16040,7 +16196,9 @@
           "select": "Setting for {name}",
           "remove": "Remove {name}",
           "shared": "Shared with this group",
-          "settingOnly": "Group setting only"
+          "settingOnly": "Group setting only",
+          "section": "Install for {name}",
+          "sameAsEveryone": "Same as everyone"
         },
         "plugin": {
           "installation": {
@@ -16059,7 +16217,9 @@
         },
         "groupsLoadFailed": "Onyx could not load your groups, so group shares cannot change.",
         "groupsRetry": "Try again",
-        "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager."
+        "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager.",
+        "generalAccessTitle": "General access",
+        "privateDescription": "Only the people with access can use it."
       },
       "tabs": {
         "details": "Details",
@@ -16067,19 +16227,9 @@
         "versions": "Versions"
       },
       "versions": {
-        "tableLabel": "Skill versions",
-        "columns": {
-          "version": "Version",
-          "madeBy": "Made by",
-          "date": "Date",
-          "manifestVersion": "plugin.json"
-        },
         "versionLabel": "Version {number}",
         "currentBadge": "Current",
         "unknownAuthor": "Unknown",
-        "previewRow": {
-          "ariaLabel": "Preview version {number}"
-        },
         "restore": {
           "label": "Restore",
           "ariaLabel": "Restore version {number}",
@@ -16090,14 +16240,6 @@
         "loadError": {
           "title": "Couldn't load versions",
           "description": "Try again later."
-        },
-        "preview": {
-          "back": "All versions",
-          "loadError": {
-            "title": "Couldn't load this version"
-          },
-          "skills": "Skills · {count}",
-          "integrations": "Integrations · {count}"
         },
         "status": {
           "pending": "Pending review",
@@ -16110,9 +16252,13 @@
           "sentForReviewToast": "Version {number} went to an admin for review.",
           "offNotice": "Publishing is turned off. Ask an admin to publish this update."
         },
-        "noManifestVersion": "None",
         "manifestVersion": "plugin.json {version}",
-        "locked": "This plugin syncs from GitHub, so you change it in GitHub."
+        "locked": "This plugin syncs from GitHub, so you change it in GitHub.",
+        "preview": {
+          "loadError": {
+            "title": "Couldn't load this version"
+          }
+        }
       }
     },
     "page": {
@@ -16214,18 +16360,16 @@
       "adminDescription": "Manage skills and access across your organization.",
       "selected": "{count, plural, one {# selected} other {# selected}}",
       "share": "Share",
-      "enable": "Enable for me",
-      "disable": "Disable for me",
-      "delete": "Delete",
+      "delete": "Uninstall",
       "updated": "{count, plural, one {# skill updated} other {# skills updated}}",
       "failed": "Could not update skills. Try again.",
       "partialFailure": "{count, plural, one {# skill could not be updated} other {# skills could not be updated}}",
-      "deleted": "{count, plural, one {# skill deleted} other {# skills deleted}}",
-      "deleteFailure": "{count, plural, one {# skill could not be deleted} other {# skills could not be deleted}}",
-      "deleteTitle": "{count, plural, one {Delete # skill?} other {Delete # skills?}}",
-      "deleteDescription": "{count, plural, one {This deletes the selected skill for everyone who has access. This cannot be undone.} other {This deletes all # selected skills for everyone who has access. This cannot be undone.}}",
-      "deleteOneTitle": "Delete {name}?",
-      "deleteOneDescription": "This deletes the skill for everyone who has access. This cannot be undone.",
+      "deleted": "{count, plural, one {# skill uninstalled} other {# skills uninstalled}}",
+      "deleteFailure": "{count, plural, one {# skill could not be uninstalled} other {# skills could not be uninstalled}}",
+      "deleteTitle": "{count, plural, one {Uninstall # skill?} other {Uninstall # skills?}}",
+      "deleteDescription": "{count, plural, one {This removes the selected skill for everyone who has access. This cannot be undone.} other {This removes all # selected skills for everyone who has access. This cannot be undone.}}",
+      "deleteOneTitle": "Uninstall {name}?",
+      "deleteOneDescription": "This removes the skill for everyone who has access. This cannot be undone.",
       "shareTitle": "{count, plural, one {Update Access for # Skill} other {Update Access for # Skills}}",
       "shareDescription": "Apply these changes to every selected skill. Settings left unchanged keep their current values.",
       "unchanged": "Keep unchanged",
@@ -16237,7 +16381,7 @@
         "title": "Publishing cannot be undone",
         "description": "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them."
       },
-      "skipped": "{count, plural, one {# skill cannot be turned on or off by you and was skipped} other {# skills cannot be turned on or off by you and were skipped}}"
+      "editSharing": "Edit sharing"
     },
     "reviewRequests": {
       "title": "Publish Requests",
@@ -16289,9 +16433,9 @@
         "description": "Hidden. Members can't find or turn it on."
       },
       "inherit": {
-        "label": "{scope, select, group {Organization setting} other {Default access}}",
-        "labelWithPolicy": "{scope, select, group {Organization setting ({policy})} other {Default access ({policy})}}",
-        "description": "{scope, select, group {No group setting. The group uses the organization setting.} other {No own setting. The skill uses Default access, also after an admin changes it.}}"
+        "label": "{scope, select, group {Same as everyone} other {Default access}}",
+        "labelWithPolicy": "{scope, select, group {Same as everyone ({policy})} other {Default access ({policy})}}",
+        "description": "{scope, select, group {No group setting. The group gets the same setting as everyone.} other {No own setting. The skill uses Default access, also after an admin changes it.}}"
       }
     },
     "groups": {
@@ -16299,7 +16443,7 @@
         "placeholder": "Filter by group",
         "all": "All groups"
       },
-      "card": "Groups: {groups}",
+      "title": "Groups",
       "entry": "{name}: {policy}"
     },
     "limit": {
@@ -16320,7 +16464,6 @@
         "audience": "Audience"
       },
       "organizationLibrary": "Organization library",
-      "noOwner": "No owner",
       "version": "v{current}{published, select, none {} other { · v{published} live}}",
       "private": "Only the owner",
       "shared": "Shared with people or groups",
@@ -16328,7 +16471,8 @@
       "menu": "More for {name}",
       "share": "Share",
       "delete": "Delete",
-      "select": "Select {name}"
+      "select": "Select {name}",
+      "viewDetails": "View details"
     },
     "takenName": {
       "title": "Name",
@@ -16365,16 +16509,17 @@
           "notUsed": "Not used in Onyx"
         },
         "skills": {
-          "off": "Off",
-          "invalid": "Not valid",
-          "read": "Read",
           "readAriaLabel": "Read the {name} skill",
           "readFailed": "Could not read this skill.",
-          "noInstructions": "This skill has no instructions."
+          "noInstructions": "This skill has no instructions.",
+          "kind": "Skill",
+          "sourceUploaded": "Part of {plugin} · Uploaded plugin",
+          "sourceSynced": "Part of {plugin} · Synced from GitHub",
+          "editUploaded": "Part of {plugin}. To change it, upload a new version of {plugin}.",
+          "editSynced": "Synced from {repository} on GitHub. Change it there."
         },
         "switch": {
           "title": "Use this plugin",
-          "label": "Use {name}",
           "required": "Your admin made this plugin required. You cannot turn it off.",
           "unavailable": "You cannot turn this plugin on or off."
         },
@@ -16391,11 +16536,6 @@
           "pending": "Deleting…",
           "done": "Deleted {name}.",
           "failed": "Could not delete the plugin."
-        },
-        "managed": {
-          "title": "Managed by the {name} marketplace",
-          "description": "Onyx syncs this plugin from {repository}. Change it in GitHub, then sync the marketplace.",
-          "open": "Open Marketplaces"
         }
       },
       "connection": {
@@ -16431,18 +16571,22 @@
         }
       },
       "alwaysAllow": {
-        "description": "Your admin sets how each action runs. Turn on Don't ask me to run an action that asks without a prompt.",
         "loadFailed": "Could not load the actions.",
         "saveFailed": "Could not save. Try again.",
         "alwaysAsks": "Onyx asks for approval for each of these requests.",
-        "switch": {
-          "label": "Don't ask me for {name}",
-          "visibleLabel": "Don't ask me"
-        },
         "retry": {
           "label": "Try again"
         },
-        "readOnlyDescription": "Your admin sets how each action runs."
+        "title": "Actions",
+        "groups": {
+          "read": "Read",
+          "write": "Write"
+        },
+        "setAll": {
+          "label": "Set all"
+        },
+        "choice": "How {name} runs",
+        "blocked": "{count, plural, one {# action is blocked by your admin.} other {# actions are blocked by your admin.}}"
       },
       "oauthCallback": {
         "processing": "Connecting your account…",
@@ -16501,7 +16645,6 @@
         "no_access": "No access",
         "turned_off": "Turned off",
         "not_added": "Not added",
-        "more_than_one": "More than one match",
         "not_supported": "Not supported"
       },
       "note": {
@@ -16522,6 +16665,11 @@
         "variable": "The URL uses a variable. Onyx does not fill in variables.",
         "credential": "The URL has a credential in it. Onyx does not keep it.",
         "invalid": "The URL is not a valid http or https URL."
+      },
+      "label": "Integrations",
+      "columns": {
+        "name": "Name",
+        "status": "Status"
       }
     },
     "upload": {
@@ -16610,9 +16758,9 @@
         "version": "v{version}",
         "willInstall": "Will install",
         "skills": "{count, plural, one {Skill} other {Skills}}: {names}",
-        "remoteSource": "From {repository}",
         "showUnusable": "{count, plural, one {Show # entry that Onyx cannot use} other {Show # entries that Onyx cannot use}}",
-        "hideUnusable": "Hide the entries that Onyx cannot use"
+        "hideUnusable": "Hide the entries that Onyx cannot use",
+        "remoteSource": "From {repository}"
       },
       "add": {
         "menuItem": "Add marketplace",
@@ -16706,17 +16854,17 @@
         "failed": "Could not replace the login."
       },
       "remove": {
-        "label": "Remove",
-        "title": "Remove {name}?",
-        "description": "This deletes the marketplace and {count, plural, one {its plugin} other {its # plugins}}. Members lose these plugins.",
-        "listLabel": "Plugins to delete",
+        "label": "Uninstall",
+        "title": "Uninstall {name}?",
+        "description": "This uninstalls the marketplace and {count, plural, one {its plugin} other {its # plugins}}. Members lose these plugins.",
+        "listLabel": "Plugins to uninstall",
         "noPlugins": "This marketplace has no plugins.",
-        "confirm": "Remove",
-        "done": "Removed {name}.",
-        "failed": "Could not remove the marketplace.",
+        "confirm": "Uninstall",
+        "done": "Uninstalled {name}.",
+        "failed": "Could not uninstall the marketplace.",
         "loadFailed": "Could not load the plugins of this marketplace.",
         "retry": "Retry",
-        "personalDescription": "This deletes the marketplace and {count, plural, one {its plugin} other {its # plugins}}. You lose these plugins."
+        "personalDescription": "This uninstalls the marketplace and {count, plural, one {its plugin} other {its # plugins}}. You lose these plugins."
       },
       "detail": {
         "title": "Marketplace",
@@ -16739,26 +16887,37 @@
       "errors": {
         "rateLimited": "GitHub's API rate limit has been reached. Try again in a few minutes. Connect GitHub to raise the limit.",
         "rateLimitedUntil": "GitHub's API rate limit has been reached. It resets at {time}. Connect GitHub to raise the limit."
-      }
+      },
+      "entries": {
+        "column": "Entry",
+        "statusColumn": "Status",
+        "search": "Search entries",
+        "all": "All",
+        "filter": "{label} ({count})",
+        "tableLabel": "Entries",
+        "noMatches": "No entries match your search.",
+        "filterLabel": "Filter by status"
+      },
+      "search": "Search marketplaces",
+      "copyLink": "Copy GitHub link"
     },
     "bulk": {
       "updated": "{count, plural, one {# plugin updated} other {# plugins updated}}",
       "failed": "Could not update plugins. Try again.",
       "partialFailure": "{count, plural, one {# plugin could not be updated} other {# plugins could not be updated}}",
-      "deleted": "{count, plural, one {# plugin deleted} other {# plugins deleted}}",
-      "deleteFailure": "{count, plural, one {# plugin could not be deleted} other {# plugins could not be deleted}}",
-      "deleteTitle": "{count, plural, one {Delete # plugin?} other {Delete # plugins?}}",
-      "deleteDescription": "{count, plural, one {This deletes the selected plugin for everyone who has access. This cannot be undone.} other {This deletes all # selected plugins for everyone who has access. This cannot be undone.}}",
-      "deleteOneTitle": "Delete {name}?",
-      "deleteOneDescription": "This deletes the plugin for everyone who has access. This cannot be undone.",
+      "deleted": "{count, plural, one {# plugin uninstalled} other {# plugins uninstalled}}",
+      "deleteFailure": "{count, plural, one {# plugin could not be uninstalled} other {# plugins could not be uninstalled}}",
+      "deleteTitle": "{count, plural, one {Uninstall # plugin?} other {Uninstall # plugins?}}",
+      "deleteDescription": "{count, plural, one {This removes the selected plugin for everyone who has access. This cannot be undone.} other {This removes all # selected plugins for everyone who has access. This cannot be undone.}}",
+      "deleteOneTitle": "Uninstall {name}?",
+      "deleteOneDescription": "This removes the plugin for everyone who has access. This cannot be undone.",
       "shareTitle": "{count, plural, one {Update Access for # Plugin} other {Update Access for # Plugins}}",
       "shareDescription": "Apply these changes to every selected plugin. Settings left unchanged keep their current values.",
       "addAccessDescription": "Add these people and groups to every selected plugin. People and groups you list get the chosen permission. Everyone else keeps their current access.",
       "apply": "{count, plural, one {Apply to # plugin} other {Apply to # plugins}}",
       "publishWarning": {
         "description": "After you apply, everyone in the organization can use the selected plugins. Published plugins cannot be made private again. Only an organization-wide skill manager can delete them."
-      },
-      "skipped": "{count, plural, one {# plugin cannot be turned on or off by you and was skipped} other {# plugins cannot be turned on or off by you and were skipped}}"
+      }
     }
   },
   "integrations": {
@@ -16802,9 +16961,7 @@
         "reason": "Turned off by an admin."
       },
       "switch": {
-        "label": "Use {name}",
-        "required": "Your admin made this integration required. You cannot turn it off.",
-        "failed": "Could not change the integration."
+        "required": "Your admin made this integration required. You cannot turn it off."
       }
     },
     "menu": {
@@ -16817,7 +16974,15 @@
         "confirmMessage": "Each user in the organization can then turn it on. Admins set its install setting. The people you shared it with keep access.",
         "done": "{name} is now available to the organization.",
         "failed": "Could not publish the integration."
-      }
+      },
+      "toggle": {
+        "on": "Install",
+        "off": "Uninstall",
+        "failed": "Could not change the integration.",
+        "onLabel": "Install {name}",
+        "offLabel": "Uninstall {name}"
+      },
+      "disconnect": "Disconnect"
     },
     "requiredGate": {
       "title": "Connect your work tools",
@@ -16830,6 +16995,17 @@
       "continue": "Continue",
       "signOut": "Sign out",
       "signOutFailed": "Could not sign out. Try again."
+    },
+    "accessMode": {
+      "shared": {
+        "label": "Shared access",
+        "tooltip": "All members share a single connection"
+      },
+      "individual": {
+        "label": "Personal access",
+        "tooltip": "Each member connects their own account"
+      },
+      "none": "No sign-in needed"
     }
   },
   "customize": {
@@ -16844,8 +17020,8 @@
       "filter": {
         "label": "Filter",
         "all": "All skills",
-        "on": "Turned on",
-        "off": "Turned off"
+        "on": "Installed",
+        "off": "Not installed"
       },
       "add": {
         "label": "Add",
@@ -16860,20 +17036,19 @@
         "shared": "Shared with you",
         "builtin": "Built-in",
         "marketplace": "From marketplaces",
-        "private": "Private to other users"
+        "private": "Private to other users",
+        "plugins": "From plugins"
       },
       "source": {
         "mine": "by you",
         "organization": "from your organization",
-        "sharedBy": "shared by {email}",
         "shared": "shared with you",
         "builtin": "built-in",
         "marketplace": "from {name} ({scope, select, personal {personal} other {company}})",
-        "privateTo": "private to {email}"
+        "plugin": "from {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "off": "Off",
         "required": "Required",
         "pending": "Pending review",
         "invalid": "Not valid"
@@ -16881,10 +17056,9 @@
       "open": "Open {name}",
       "menu": {
         "label": "More for {name}",
-        "turnOn": "Turn on",
-        "turnOff": "Turn off",
-        "share": "Share",
-        "remove": "Remove"
+        "install": "Install",
+        "uninstall": "Uninstall",
+        "share": "Share"
       },
       "empty": {
         "title": "No skills yet",
@@ -16894,20 +17068,15 @@
         "title": "No matching skills",
         "description": "Try another search or filter.",
         "clear": "Show all skills"
-      }
+      },
+      "available": {
+        "none": "You installed every skill that you can use."
+      },
+      "adminSettings": "Manage skills for your organization"
     },
     "integrations": {
       "title": "Integrations",
       "loadFailed": "Could not load your integrations.",
-      "columns": {
-        "name": "Integration",
-        "type": "Type",
-        "authorization": "Authorization",
-        "status": "Status"
-      },
-      "status": {
-        "connected": "Connected"
-      },
       "open": "Open {name}",
       "empty": {
         "title": "No integrations yet",
@@ -16916,7 +17085,46 @@
       },
       "noMatches": {
         "title": "No matching integrations",
-        "description": "Try another search."
+        "description": "Try another search.",
+        "clear": "Show all integrations"
+      },
+      "row": {
+        "required": "Required",
+        "status": {
+          "notSetUp": "Waiting for an admin",
+          "off": "Not installed",
+          "forYou": "Installed for you",
+          "forOrganization": "Installed for your organization"
+        },
+        "using": {
+          "shared": {
+            "label": " · using <access>Shared access</access>",
+            "tooltip": "All members share a single connection"
+          },
+          "individual": {
+            "label": " · using <access>Personal access</access>",
+            "tooltip": "Each member connects their own account"
+          }
+        }
+      },
+      "catalog": {
+        "add": "Add {name}",
+        "source": {
+          "shared": "Shared by {owner}"
+        },
+        "groups": {
+          "onyx": "Onyx"
+        }
+      },
+      "adminSettings": "Manage integrations for your organization",
+      "showAll": "Show all ({count})",
+      "showLess": "Show less",
+      "kind": {
+        "mcp_server": "MCP",
+        "openapi": "API",
+        "graphql": "GraphQL",
+        "preset": "App",
+        "custom": "App"
       }
     },
     "plugins": {
@@ -16934,23 +17142,22 @@
         "clear": "Show all plugins"
       },
       "integrations": "{available} of {needed} integrations available",
+      "available": {
+        "none": "You installed every plugin that you can use."
+      },
+      "manageMarketplaces": "Manage marketplaces",
+      "adminSettings": "Manage plugins for your organization",
       "nameInUse": "Not loaded: {name} is already used by {plugin} ({source})"
     },
     "skillPage": {
       "title": "Skill",
-      "back": "Skills",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} is live for your organization}} · updated {updated}",
       "ownerYou": "by you",
       "ownerEmail": "by {email}",
       "ownerYouTitle": "You",
-      "fromOrganization": "From Organization library",
-      "copyLink": "Copy link",
       "share": "Share",
       "menu": "More",
       "edit": "Edit",
-      "remove": "Remove",
-      "add": "Add",
-      "switch": "Use {name}",
       "loadFailed": "This skill is not available to you.",
       "tabs": {
         "overview": "Overview",
@@ -16967,7 +17174,6 @@
         "tools": "Integrations & actions",
         "instructionsOnly": "Only adds instructions for the agent"
       },
-      "backAdmin": "Skill inventory",
       "contents": {
         "version": "{name} v{version} · current",
         "edit": "Edit",
@@ -16988,31 +17194,26 @@
         "loadFailed": "Could not load the contents of this skill.",
         "retry": "Retry",
         "reloadFailed": "Could not load the newest version. Your changes are kept. Try Reload again."
-      },
-      "required": {
-        "label": "Required",
-        "tooltip": "Your admin requires this skill, so you cannot turn it off."
       }
     },
     "integrationPage": {
       "title": "Integration",
-      "back": "Integrations",
       "loadFailed": "This integration is not available to you.",
-      "tabs": {
-        "overview": "Overview",
-        "actions": "Actions"
-      },
       "overview": {
         "type": "Type",
         "signIn": "Sign-in",
         "url": "Server URL",
         "owner": "Owner",
-        "organization": "Organization",
-        "switch": {
-          "title": "Use This Integration",
-          "description": "When this is on, you can use it in chats.",
-          "required": "Your admin made this integration required. You cannot turn it off."
-        }
+        "organization": "Organization"
+      },
+      "connection": "Connection",
+      "access": {
+        "required": "Required by your admin"
+      },
+      "advanced": "Advanced",
+      "usedBy": {
+        "title": "Used by {count, plural, one {# plugin} other {# plugins}}",
+        "open": "Open {name}"
       }
     },
     "pluginPage": {
@@ -17021,13 +17222,28 @@
         "integrations": "Integrations · {count}"
       }
     },
-    "search": "Search"
+    "search": "Search",
+    "drawer": {
+      "create": "Create",
+      "backTo": "Back to {name}"
+    },
+    "installed": {
+      "link": "Installed ({count})",
+      "empty": "Nothing is installed yet.",
+      "title": "Installed",
+      "viewAll": "View all ({count})"
+    },
+    "catalog": {
+      "all": "All",
+      "install": "Install {name}"
+    }
   },
   "scheduledTasks": {
     "unviewedResults": "New results",
     "runStatus": "{status, select, QUEUED {Queued} RUNNING {Running} AWAITING_APPROVAL {Awaiting approval} SUCCEEDED {Succeeded} FAILED {Failed} CANCELLED {Cancelled} SKIPPED {Skipped} other {Unknown}}",
+    "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Completed} other {Paused}}",
     "schedule": {
-      "cron": "Cron (UTC): {cron}",
+      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {Every minute} other {Every # minutes}}",
       "everyHours": "{count, plural, one {Every hour} other {Every # hours}}",
       "everyDays": "{count, plural, one {Every day at {time}} other {Every # days at {time}}}",
@@ -17049,6 +17265,7 @@
         "runFailed": "Could not start the run.",
         "resumed": "Task resumed.",
         "paused": "Task paused.",
+        "completed": "This task has no more runs, so it is completed.",
         "statusFailed": "Could not change the task status.",
         "deleted": "Deleted \"{name}\".",
         "deleteFailed": "Could not delete the task."
@@ -17101,7 +17318,9 @@
       "overview": {
         "prompt": "Prompt",
         "schedule": "Schedule",
+        "timeZone": "Time Zone",
         "nextRun": "Next Run",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Not scheduled",
         "lastRun": "Last Run",
         "never": "Never"
@@ -17143,7 +17362,12 @@
           "placeholder": "Describe what to do on each run"
         },
         "schedule": {
-          "label": "Schedule"
+          "label": "Schedule",
+          "timeZone": "Time zone: {timeZone}",
+          "timeZoneChange": "This task runs in {taskTimeZone}. A save changes it to your time zone, {timeZone}.",
+          "readOnly": "The editor cannot show this schedule. A save keeps it.",
+          "completed": "This task is completed. Its schedule has no more runs.",
+          "nextRuns": "Next runs in {timeZone}: {runs}"
         }
       }
     },
@@ -17194,7 +17418,7 @@
       }
     },
     "scheduleEditor": {
-      "localTimeHint": "Times use your local time zone.",
+      "timeZoneHint": "Times use the {timeZone} time zone.",
       "dailyWeekly": {
         "atLabel": "Time",
         "daysLabel": "Days",
@@ -17225,19 +17449,45 @@
       },
       "advanced": {
         "cronLabel": "Cron Expression",
-        "hint": "Five fields: minute, hour, day, month, weekday. The expression runs in UTC.",
+        "hint": "Five fields: minute, hour, day, month, weekday. The expression runs in the {timeZone} time zone.",
         "placeholder": "For example, 0 9 * * 1-5"
       },
       "errors": {
         "intervalNotPositiveInteger": "Interval must be a whole number of at least 1.",
-        "minutesIntervalTooLong": "Use hours for intervals over 59 minutes.",
-        "hoursIntervalTooLong": "Use a daily schedule for intervals over 23 hours.",
         "dayIntervalTimeRequired": "Pick a time of day for day-cadence intervals.",
         "timeRequired": "Pick a time of day.",
         "weekdayOutOfRange": "Weekday values must be 0-6 (Sun..Sat).",
         "cronRequired": "Enter a cron expression.",
         "cronFieldCount": "Cron must have exactly 5 fields (minute hour day month weekday)."
       }
+    },
+    "approval": {
+      "headline": {
+        "create": "Create scheduled task",
+        "resume": "Resume scheduled task"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, one {# integration} other {# integrations}}",
+        "countNeedsSignIn": "{count, plural, one {# integration, needs sign-in} other {# integrations, some need sign-in}}",
+        "loadFailed": "Could not load the integrations"
+      },
+      "skills": {
+        "count": "{count, plural, one {# skill} other {# skills}}",
+        "loadFailed": "Could not load the skills"
+      },
+      "approve": {
+        "create": {
+          "button": "Create",
+          "ariaLabel": "Create this scheduled task"
+        },
+        "resume": {
+          "button": "Resume",
+          "ariaLabel": "Resume this scheduled task"
+        }
+      },
+      "openTask": "Open task"
     }
   },
   "profile": {

@@ -96,6 +96,8 @@ from onyx.server.features.mcp.oauth import (
     oauth_token_from_secret,
 )
 from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.server.security.models import outbound_ssrf_params
+from onyx.server.security.store import get_security_settings
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     openapi_to_url,
     parse_openapi_document,
@@ -103,6 +105,7 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
 from onyx.utils.encryption import reject_masked_credentials
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
+from onyx.utils.url import SSRFGuardClient
 
 logger = setup_logger()
 
@@ -750,9 +753,11 @@ def _send_token_request(request: httpx.Request, *, mcp: bool) -> httpx.Response:
                 return response
 
         return run_async_sync_no_cancel(_send())
-    validate_oauth_endpoint_url(str(request.url))
-    with httpx.Client(
-        timeout=_TOKEN_REQUEST_TIMEOUT_S, follow_redirects=False
+    validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
+    with SSRFGuardClient(
+        outbound_ssrf_params(get_security_settings().ssrf_protection_level),
+        timeout=_TOKEN_REQUEST_TIMEOUT_S,
+        follow_redirects=False,
     ) as client:
         return client.send(request)
 

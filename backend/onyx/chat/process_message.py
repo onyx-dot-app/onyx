@@ -98,9 +98,15 @@ from onyx.db.chat_inputs import (
 )
 from onyx.db.document_set import require_document_set_access
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import HookPoint, Permission, record_mode_persists_content
+from onyx.db.enums import (
+    HookPoint,
+    Permission,
+    UsageType,
+    record_mode_persists_content,
+)
 from onyx.db.memory import get_memories
 from onyx.db.models import ChatSession, User
+from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
 from onyx.db.tools import capture_persona_tool_configuration, get_tools
 from onyx.db.user_file import capture_user_file_metadata, prepare_chat_file_inputs
@@ -157,7 +163,11 @@ from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
 from onyx.server.settings.store import load_browser_enabled
-from onyx.server.usage_limits import check_llm_cost_limit_for_provider
+from onyx.server.usage_limits import (
+    check_llm_cost_limit_for_provider,
+    check_usage_and_raise,
+    limited_user_id,
+)
 from onyx.skills.chat import accept_picked_skills, render_skills_catalog
 from onyx.tools.constants import (
     FILE_READER_TOOL_ID,
@@ -248,6 +258,8 @@ def _select_models(
             db_session=db_session,
             tenant_id=get_current_tenant_id(),
             llm_provider_api_key=llm.config.api_key,
+            provider=llm.config.model_provider,
+            custom_config=llm.config.custom_config,
         )
         check_model_spend_limits(user, llm.config.model_configuration_id)
         display_name = llm.config.model_name
@@ -494,6 +506,7 @@ def prepare_chat_turn(
                     chat_session_id=chat_session.id,
                     parent_message_id=chat_history[-1].id,
                     model_display_names=[""],
+                    deep_research=new_msg_req.deep_research,
                 )
                 # Write access can end while a message waits; the error response
                 # pauses the queue instead of retrying the turn.
@@ -560,6 +573,18 @@ def prepare_chat_turn(
                 )
             if new_msg_req.deep_research:
                 # Validate before the user message is saved.
+                if not agent_host and resumed_response_id is None:
+                    # The playground's deep research allowance. A queued turn's
+                    # answer is reserved already, so it counts and nothing is
+                    # pending; a direct question or a regeneration reserves
+                    # its answer after this.
+                    check_usage_and_raise(
+                        db_session=db_session,
+                        usage_type=UsageType.DEEP_RESEARCH_RUNS,
+                        tenant_id=get_current_tenant_id(),
+                        pending_amount=0 if queued_turn is not None else 1,
+                        user_id=limited_user_id(user),
+                    )
                 if chat_session.incognito_record_mode is not None:
                     raise OnyxError(
                         OnyxErrorCode.BAD_REQUEST,
@@ -623,6 +648,18 @@ def prepare_chat_turn(
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
             )
+            # The scheduled task tools; only a turn with a person to ask gets
+            # the create and update tools, whose calls can ask
+            # (chat/execution.py). The chat of a scheduled run gets none, so a
+            # run makes no tasks.
+            schedule_tools = (
+                not user.is_anonymous
+                and not agent_host
+                and len(selected_models) == 1
+                and not new_msg_req.deep_research
+                and get_run_of_chat_session(db_session, chat_session.id, user.id)
+                is None
+            )
             # One read serves the catalog's context reservation and the skills
             # that an accepted question picked.
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
@@ -660,6 +697,15 @@ def prepare_chat_turn(
                     },
                 )
                 db_session.commit()
+                if chat_history[-1].message_type == MessageType.USER:
+                    # The saved question is counted already, so nothing is
+                    # pending. Over the limit, the error answers it.
+                    check_usage_and_raise(
+                        db_session=db_session,
+                        usage_type=UsageType.MESSAGES,
+                        tenant_id=get_current_tenant_id(),
+                        user_id=limited_user_id(user),
+                    )
             token_counter = get_llm_token_counter(selected_models[0][0])
             # Regeneration reuses the user message and its accepted query.
             if (
@@ -668,6 +714,15 @@ def prepare_chat_turn(
                 and resumed_response_id is None
                 and parent_message.message_type != MessageType.USER
             ):
+                # The playground's message allowance, checked before the
+                # question is saved so a refused question leaves no row.
+                check_usage_and_raise(
+                    db_session=db_session,
+                    usage_type=UsageType.MESSAGES,
+                    tenant_id=get_current_tenant_id(),
+                    pending_amount=1,
+                    user_id=limited_user_id(user),
+                )
                 accepted_text = process_chat_query(
                     new_msg_req.message, chat_session, user, db_session
                 )
@@ -713,6 +768,7 @@ def prepare_chat_turn(
                     chat_session_id=chat_session.id,
                     parent_message_id=user_message.id,
                     model_display_names=[name for _, name in selected_models],
+                    deep_research=new_msg_req.deep_research,
                 )
                 # A content-free question has no saved text to continue from,
                 # so its failure stays a rejected send.
@@ -739,6 +795,16 @@ def prepare_chat_turn(
                             mentions,
                         )
                     )
+            elif queued_turn is None and not agent_host and resumed_response_id is None:
+                # Regeneration saves no question but answers one. A refused
+                # queued question stays saved, so the user may be over the
+                # allowance; then no answer is made.
+                check_usage_and_raise(
+                    db_session=db_session,
+                    usage_type=UsageType.MESSAGES,
+                    tenant_id=get_current_tenant_id(),
+                    user_id=limited_user_id(user),
+                )
             persona = chat_session.persona
             response_parent_id = chat_history[-1].id
             # Clients render no question for a follow-up response.
@@ -984,6 +1050,7 @@ def prepare_chat_turn(
                     chat_session_id=chat_session_id,
                     parent_message_id=response_parent_id,
                     model_display_names=[name for _, name in selected_models],
+                    deep_research=new_msg_req.deep_research,
                 )
         models = [
             ReservedChatResponse(llm=llm, display_name=name, message_id=message_id)
@@ -1006,6 +1073,7 @@ def prepare_chat_turn(
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
+            schedule_tools=schedule_tools,
             research_tool_id=research_tool_id,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
@@ -1051,13 +1119,21 @@ def prepare_chat_turn(
             resumed_response_id=resumed_response_id,
             request_rebuild=request_rebuild,
         )
-    except BaseException:
+    except BaseException as error:
         try:
             # A suspended response keeps its saved state for another attempt.
+            # A refusal is the saved answer, so its sentence is what is kept.
             if response_ids and resumed_response_id is None:
+                failure_message = (
+                    error.detail
+                    if isinstance(error, OnyxError)
+                    else START_FAILED_MESSAGE
+                )
                 with get_session_with_current_tenant() as db_session:
                     for response_id in response_ids:
-                        fail_response_start__no_commit(db_session, response_id)
+                        fail_response_start__no_commit(
+                            db_session, response_id, failure_message
+                        )
                     db_session.commit()
         except Exception:
             logger.exception("Could not save chat preparation failure")
@@ -1093,6 +1169,7 @@ def dispatch_pending_chat_messages(
     admission: ChatTurnAdmission | None = None,
     retry_resume: bool = False,
     resume_retries: int = 0,
+    timezone: str = "UTC",
 ) -> None:
     """Start the chat's next queued work through chat admission.
 
@@ -1120,6 +1197,11 @@ def dispatch_pending_chat_messages(
     branch, or the branch of a parked run. Started work, and the work that it dispatches when it ends, uses the
     pass-through headers of the request that led to it, such as a decision's
     `mcp_headers`. Work that a status read starts has none.
+
+    A queued turn uses `timezone`, the time zone of the turn that ends and
+    dispatches it. A resumed response uses the zone saved with it. Work that
+    another caller starts, such as a status read or a message submitted to
+    an idle chat, uses UTC: the server keeps no zone after a response ends.
     """
     # Released here unless a thread that starts the work takes it over.
     handed = admission
@@ -1344,6 +1426,7 @@ def dispatch_pending_chat_messages(
                         mentions=queued_turn.message.mentions
                         if queued_turn.message is not None
                         else [],
+                        timezone=timezone,
                         # Turns the server starts deliver their follow-ups through
                         # the chat, so they offer agent tools. The pending route
                         # does not check the client's `accepts_follow_ups`.

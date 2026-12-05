@@ -78,7 +78,7 @@ docprocessing_task, one per batch                  docprocessing/tasks.py
   -> run_indexing_pipeline                         indexing/indexing_pipeline.py
        prepare: upsert Document rows, dedup gate   get_docs_to_update
        chunk -> [contextual RAG] -> embed          ChunkBatchStore spills to local disk
-       lock rows -> enrich (ACL, sets, boost) -> write_chunks_to_vector_db_with_backoff
+       lock docs -> enrich (ACL, sets, boost) -> write_chunks_to_vector_db_with_backoff
   -> IndexingCoordination.update_batch_completion_and_docs   attempt row lock
   -> resolve_index_attempt_errors_for_documents              one UPDATE, no lock
 check_for_indexing (next tick): completed_batches >= total_batches -> mark done
@@ -288,6 +288,14 @@ the error type on purpose in auth code.
    recovers a staged batch that was never processed. A change to batch numbering
    must keep its arithmetic: it moves old batches first, then reads the old
    `completed_batches` again, because old tasks can still finish during the move.
+   A moved batch still references the files its attempt staged (raw files, sheet
+   CSVs). The reissue retags the source attempts' STAGING files to the new
+   attempt (`db/file_record.py:retag_staged_files_to_attempt__no_commit`), and
+   the start-of-run sweep (`file_store/staging.py:reap_prior_attempt_staged_files`)
+   runs after it. A sweep before the reissue deletes those files, and chunking
+   the re-issued batch fails with `FileRecordNotFoundError`. A running attempt's
+   files keep their tag, and a backfill (separate batch storage) skips the
+   sweep, since normal attempts' batches outlive it.
 4. `staged-data-crosses-deploys` **Staged batches and checkpoints outlive the
    code that wrote them.** A newer docprocessing pod reads a batch that an
    older docfetching pod staged, and a reissue can read one from days before.
@@ -337,13 +345,22 @@ the error type on purpose in auth code.
    reindex on purpose.**
    `db/indexing_coordination.py:IndexingCoordination.try_create_index_attempt`
    ignores rows with `targeted_reindex_job_id`. A targeted reindex and a full
-   crawl run at the same time. The per-document row lock in
-   `backend/onyx/db/document.py:prepare_to_modify_documents` keeps their writes
-   apart. The heartbeat check and the primary worker startup orphan check
+   crawl run at the same time. The per-document write lock of
+   `indexing/adapters/document_indexing_adapter.py:DocumentIndexingBatchAdapter.lock_context`
+   keeps their writes apart while its leases hold
+   ([[#no-transaction-across-index-write]]). The heartbeat check and the primary worker startup orphan check
    (`IndexingCoordination.get_orphaned_index_attempt_ids`) skip these attempts
    too; the targeted-reindex job owns their lifecycle. The indexing validator fails a job and its open
-   attempts if the job waits over 10 minutes or runs over 30 minutes, plus a
-   five-minute grace period. The task locks the job at claim and completion,
+   attempts if the job waits over 10 minutes, or if its attempts show no
+   start and no indexed batch for 30 minutes, plus a five-minute grace period
+   (`db/targeted_reindex.py:fail_stale_targeted_reindex_jobs`). The runner
+   indexes connector output in batches as it arrives, so each batch counts as
+   progress. A connector that reads for a long time between documents calls
+   `connectors/interfaces.py:Resolver.report_reindex_progress`; at most every
+   30 seconds the runner then indexes the documents waiting, or stamps
+   `last_progress_time` on the attempts. A connector that raises after it yielded documents keeps them,
+   and the targets it did not yield fail with its error. A connector error
+   before any document, and any pipeline error, fail the pair. The task locks the job at claim and completion,
    so a late worker cannot revive a failed job, and it stops before the next
    pair when the job failed. Submit and claim mark the tenant active, so the
    work gate keeps `check_for_indexing`, which runs the validator, scheduled.
@@ -395,6 +412,30 @@ the error type on purpose in auth code.
     never assume a locale. Percentages and mixed currencies are never summed,
     and a clipped breakdown says how much it shows. The tests in
     `backend/tests/unit/onyx/indexing/test_workbook_chunks.py` hold the cases.
+16. `no-transaction-across-index-write` **No database transaction stays open
+    across the index write of a connector document or a user file.** `index_doc_batch` opens
+    one short transaction from `lock_context` for the enrichment reads and
+    another for the post-index updates. A slow index write must not hold row
+    locks or a connection for minutes.
+    `indexing/document_write_lock.py:document_write_lock` keeps the writers of
+    a document apart with a cache lease per document, taken in id order and
+    renewed by `utils/lease_heartbeat.py:LeaseHeartbeat`. A nested call
+    reuses the locks its context holds. The connector
+    adapter, the cleanup task (pruning and connector deletion) and the
+    ingestion API delete hold it across their index I/O. Each confirms its
+    leases just before a commit, and a lost lease raises `CacheLockLostError`
+    instead of the commit. A write already sent to the index still lands, so
+    the lock keeps writers apart only while its leases hold. Permission and
+    metadata changes do not wait for the write. The post-index transaction
+    sets `last_modified` after the write, and a batch that fails after its
+    enrichment read marks its documents modified. The metadata sync then
+    repairs chunks written with older access. Keep both. Work outside
+    Postgres between the two steps, such as a file-store write, goes in
+    `after_index_write`. The user-file adapter holds the same write lock,
+    which its delete and project sync also take, and takes its row lock
+    again for each step ([[file-store-and-user-files]]). The published-file
+    adapter keeps one transaction with a row lock across the write, because
+    its delete waits on that lock.
 
 ## Decisions
 

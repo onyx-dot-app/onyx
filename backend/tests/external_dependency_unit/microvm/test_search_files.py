@@ -738,9 +738,7 @@ def test_a_chat_delete_purges_its_search_files(
     _wait_until(lambda: len(_search_files(node, ref)) == 1)
     _wait_until(idle)
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=user)
     _wait_until(lambda: not _session_files(node, ref))
 
 

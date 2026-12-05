@@ -31,11 +31,13 @@ from onyx.connectors.models import (
     HierarchyNode,
     TextSection,
 )
-from onyx.server.security.models import connector_ssrf_enforced
-from onyx.server.security.store import get_security_settings
+from onyx.connectors.outbound_http import (
+    connector_http_session,
+    validate_connector_url,
+)
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import SSRFException
 
 T = TypeVar("T")
 
@@ -157,22 +159,17 @@ def _should_exclude(path: str) -> bool:
 
 
 def _validate_credential_url(gitlab_url: str) -> None:
-    enforced: bool = connector_ssrf_enforced(
-        get_security_settings().ssrf_protection_level
-    )
     try:
         _ = urlsplit(gitlab_url).port
-        validate_outbound_http_url(
-            gitlab_url,
-            https_only=True,
-            allow_private_network=not enforced,
-            block_link_local_only=not enforced,
-        )
+        validate_connector_url(gitlab_url, https_only=True)
     except (SSRFException, ValueError) as e:
         raise ConnectorValidationError(f"Invalid GitLab URL '{gitlab_url}': {e}") from e
 
 
 class _GitlabSession(requests.Session):
+    """Sends only to the credential's origin, so the token cannot follow a
+    redirect to another host. The SSRF guard is mounted by the caller."""
+
     def __init__(self, base_url: str) -> None:
         super().__init__()
         parsed = urlsplit(base_url)
@@ -184,10 +181,13 @@ class _GitlabSession(requests.Session):
     ) -> requests.Response:
         if request.url is None:
             raise ConnectorValidationError("GitLab request has no destination")
-        _validate_credential_url(request.url)
         parsed = urlsplit(request.url)
         port = parsed.port if parsed.port is not None else 443
-        if parsed.hostname != self._host or port != self._port:
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != self._host
+            or port != self._port
+        ):
             raise ConnectorValidationError("GitLab request changed credential origin")
         return super().send(request, **kwargs)
 
@@ -218,7 +218,7 @@ class GitlabConnector(LoadConnector, PollConnector):
         self.gitlab_client = gitlab.Gitlab(
             gitlab_url,
             private_token=credentials["gitlab_access_token"],
-            session=_GitlabSession(gitlab_url),
+            session=connector_http_session(_GitlabSession(gitlab_url)),
         )
         return None
 

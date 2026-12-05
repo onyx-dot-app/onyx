@@ -110,6 +110,27 @@ table.tbl .tbl-row:has(:focus-visible) > td {
   @apply bg-action-selection-01;
 }
 
+/* ---- Rows: a list ---- */
+
+/* appearance="list": the rows rest on the page, with a hairline between
+   them, and take the row surface only on hover, focus and selection. */
+table.tbl[data-appearance="list"] .tbl-row > td {
+  @apply border-y-0 border-b border-border-01 rounded-none;
+}
+table.tbl[data-appearance="list"] .tbl-row.interactive {
+  clip-path: none;
+}
+/* The footer's top border closes the list; the last row draws none. */
+table.tbl[data-appearance="list"] tbody .tbl-row:last-child > td {
+  @apply border-b-0;
+}
+table.tbl[data-appearance="list"]
+  .tbl-row.interactive[data-interactive-state="empty"]:not(:hover):not(
+    [data-interaction="hover"]
+  ) {
+  background-color: transparent;
+}
+
 /* ---- Qualifier tile ---- */
 
 /* At rest the tile stands apart from its row: tint-01 on a primary (tint-00)

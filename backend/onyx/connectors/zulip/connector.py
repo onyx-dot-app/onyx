@@ -21,6 +21,7 @@ from onyx.connectors.models import (
     HierarchyNode,
     TextSection,
 )
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.connectors.zulip.schemas import GetMessagesResponse, Message
 from onyx.connectors.zulip.utils import (
     build_search_narrow,
@@ -34,6 +35,17 @@ from onyx.utils.logger import setup_logger
 # 2. Add end date support once https://github.com/zulip/zulip/issues/25436 is solved
 
 logger = setup_logger()
+
+
+class _GuardedZulipClient(Client):
+    """A Zulip client whose requests, the server-settings read during
+    construction included, are held to the connector SSRF policy."""
+
+    def ensure_session(self) -> None:
+        if self.session is not None:
+            return
+        super().ensure_session()
+        self.session = connector_http_session(self.session)
 
 
 class ZulipConnector(LoadConnector, PollConnector):
@@ -86,7 +98,7 @@ class ZulipConnector(LoadConnector, PollConnector):
         try:
             with os.fdopen(fd, "w") as f:
                 f.write(contents_spaces_to_newlines)
-            self.client = Client(config_file=config_file)
+            self.client = _GuardedZulipClient(config_file=config_file)
         finally:
             os.unlink(config_file)
         return None

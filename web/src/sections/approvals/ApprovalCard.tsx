@@ -1,20 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { Button, Collapsible, Text, Tooltip } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { cn, stripBidiControls } from "@opal/utils";
+import { cn } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { SvgChevronDown, SvgLoader } from "@opal/icons";
 import CometEdge from "@/refresh-components/CometEdge";
 import { RunStep } from "@/lib/timeline/components/RunStep";
 import { STEP_ICONS } from "@/lib/timeline/icons";
+import type { RichStr } from "@opal/types";
 import type {
   ApprovalStatus,
   ApprovalSubmitDecision,
 } from "@/lib/approvals/types";
-import PayloadView from "@/sections/approvals/PayloadView";
 
 export interface ApprovalCardAction {
   id: string;
@@ -27,7 +28,20 @@ export interface ApprovalCardProps {
   actions: ApprovalCardAction[];
   /** Omitted for a single action, the headline is the action name alone. */
   appName?: string;
-  payload: Record<string, unknown>;
+  /** The request's details, below the action descriptions. */
+  body: React.ReactNode;
+  /** A second header line that stays visible while the card is collapsed. */
+  subtitle?: string | RichStr;
+  /**
+   * Whether the header opens and closes the details. A card with a short body
+   * shows it at all times.
+   * @default true
+   */
+  collapsible?: boolean;
+  /** Content at the start of the footer, across from the decisions. */
+  footerStart?: React.ReactNode;
+  /** Replaces "Approve once" for an action with its own verb. */
+  approveLabel?: { button: string | RichStr; ariaLabel: string };
   /** ISO 8601 deadline shown while the request waits. */
   expiresAt?: string | null;
   /**
@@ -51,7 +65,11 @@ export interface ApprovalCardProps {
 export default function ApprovalCard({
   actions: rawActions,
   appName: rawAppName,
-  payload,
+  body,
+  subtitle,
+  approveLabel,
+  collapsible = true,
+  footerStart,
   expiresAt,
   sessionScope = "session",
   canApproveForSession = true,
@@ -61,6 +79,7 @@ export default function ApprovalCard({
   const t = useTranslations("common.approvalCard");
   const format = useFormatter();
   const [isOpen, setIsOpen] = useState(true);
+  const subtitleId = useId();
   const deadlineTime = expiresAt
     ? format.dateTime(new Date(expiresAt), {
         hour: "numeric",
@@ -140,8 +159,82 @@ export default function ApprovalCard({
 
   const single = actions.length === 1;
 
+  // The spinner, the headline with its subtitle, and the deadline. A
+  // folding header is a button, which holds only inline content.
+  const HeadlineBox = collapsible ? "span" : "div";
+  const header = (
+    <>
+      {/* Icons and the deadline center on the headline's first line. */}
+      <SvgLoader className="mt-0.5 size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
+      <HeadlineBox className="min-w-0 flex-1">
+        {collapsible ? (
+          <Text font="main-ui-muted" color="text-04" wordWrap="wrap-anywhere">
+            {headline}
+          </Text>
+        ) : (
+          // A card that does not fold keeps its headline to one line; a cut
+          // headline shows in full in a tooltip.
+          <Text
+            as="p"
+            font="main-ui-muted"
+            color="text-04"
+            maxLines={1}
+            overflowTooltip
+          >
+            {headline}
+          </Text>
+        )}
+        {/* The headline's style in a quieter colour, so the two read as
+            one header. */}
+        {subtitle &&
+          (collapsible ? (
+            <span id={subtitleId} className="block leading-none">
+              <Text
+                font="main-ui-muted"
+                color="text-03"
+                wordWrap="wrap-anywhere"
+              >
+                {subtitle}
+              </Text>
+            </span>
+          ) : (
+            <Text
+              as="p"
+              font="main-ui-muted"
+              color="text-03"
+              wordWrap="wrap-anywhere"
+            >
+              {subtitle}
+            </Text>
+          ))}
+      </HeadlineBox>
+      {deadline && (
+        <span className="mt-0.5">
+          <Text
+            font="secondary-body"
+            color="text-03"
+            wordWrap="whitespace-nowrap"
+          >
+            {deadline}
+          </Text>
+        </span>
+      )}
+    </>
+  );
+
   const details = (
     <Section gap={1.5} alignItems="stretch" height="auto">
+      {/* A record has no header subtitle, so its details start with it. */}
+      {record !== null && subtitle && (
+        <Text
+          as="p"
+          font="secondary-body"
+          color="text-03"
+          wordWrap="wrap-anywhere"
+        >
+          {subtitle}
+        </Text>
+      )}
       {single
         ? action?.description && (
             <Text
@@ -167,7 +260,7 @@ export default function ApprovalCard({
                 : item.name}
             </Text>
           ))}
-      <PayloadView payload={payload} />
+      {body}
       {error && (
         <Text as="p" role="alert" font="secondary-body" color="status-error-05">
           {t("submitError")}
@@ -194,90 +287,104 @@ export default function ApprovalCard({
       ) : (
         <CometEdge active tone="info" speedSeconds={3.6}>
           <div className="rounded-08 border border-status-info-03 overflow-hidden bg-background-neutral-00">
-            <Collapsible.Root open={isOpen} onOpenChange={setIsOpen}>
-              {/* The spinner and the decisions show the wait; only screen
+            {collapsible ? (
+              <Collapsible.Root open={isOpen} onOpenChange={setIsOpen}>
+                {/* The spinner and the decisions show the wait; only screen
                   readers hear "Approval requested". */}
-              <Collapsible.Trigger
-                aria-label={
-                  deadlineTime
-                    ? t("header.requiredBy", { headline, time: deadlineTime })
-                    : t("header.required", { headline })
-                }
-                className="flex w-full items-center gap-2 px-3 py-2 text-start transition-colors hover:bg-background-tint-02"
-              >
-                <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-                <span className="min-w-0 flex-1">
-                  <Text
-                    font="main-ui-muted"
-                    color="text-04"
-                    wordWrap="wrap-anywhere"
+                <Collapsible.Trigger
+                  aria-label={
+                    deadlineTime
+                      ? t("header.requiredBy", { headline, time: deadlineTime })
+                      : t("header.required", { headline })
+                  }
+                  aria-describedby={subtitle ? subtitleId : undefined}
+                  className="flex w-full items-start gap-2 px-3 py-2 text-start transition-colors hover:bg-background-tint-02"
+                >
+                  {header}
+                  <SvgChevronDown
+                    className={cn(
+                      "mt-0.5 size-4 shrink-0 stroke-text-03 transition-transform duration-150",
+                      !isOpen && "-rotate-90"
+                    )}
+                  />
+                </Collapsible.Trigger>
+                <Collapsible.Content>
+                  {/* Indented under the header text, past the spinner. */}
+                  <div className="ps-9 pe-3 pb-2">{details}</div>
+                </Collapsible.Content>
+              </Collapsible.Root>
+            ) : (
+              <>
+                <div className="px-3 pt-2.5 pb-1">
+                  <Section
+                    flexDirection="row"
+                    justifyContent="start"
+                    alignItems="start"
+                    gap={2}
+                    height="auto"
                   >
-                    {headline}
-                  </Text>
-                </span>
-                {deadline && (
-                  <Text
-                    font="secondary-body"
-                    color="text-03"
-                    wordWrap="whitespace-nowrap"
-                  >
-                    {deadline}
-                  </Text>
-                )}
-                <SvgChevronDown
-                  className={cn(
-                    "size-4 shrink-0 stroke-text-03 transition-transform duration-150",
-                    !isOpen && "-rotate-90"
-                  )}
-                />
-              </Collapsible.Trigger>
-              <Collapsible.Content>
-                {/* Indented under the header text, past the spinner. */}
-                <div className="ps-9 pe-3 pb-2">{details}</div>
-              </Collapsible.Content>
-            </Collapsible.Root>
+                    {header}
+                  </Section>
+                </div>
+                <div className="ps-9 pe-3 pt-1 pb-1">{details}</div>
+              </>
+            )}
             <div className="px-3 pb-3 pt-1">
               <Section
                 flexDirection="row"
-                justifyContent="end"
+                justifyContent={footerStart ? "between" : "end"}
                 gap={1}
                 wrap
                 height="auto"
               >
-                <Button
-                  prominence="primary"
-                  size="sm"
-                  disabled={submitting}
-                  onClick={() => void decide("approve_once")}
-                  aria-label={t("approveOnce.ariaLabel")}
+                {footerStart}
+                {/* The decisions stay at the end, also when the start content
+                    wraps above them. */}
+                <Section
+                  flexDirection="row"
+                  justifyContent="end"
+                  gap={1}
+                  width="fit"
+                  height="auto"
+                  className="ms-auto"
                 >
-                  {t("approveOnce.button")}
-                </Button>
-                {canApproveForSession && (
-                  <Tooltip
-                    tooltip={t(`${sessionCopy}.tooltip`)}
-                    delayDuration={200}
+                  <Button
+                    prominence="primary"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => void decide("approve_once")}
+                    aria-label={
+                      approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
+                    }
                   >
-                    <Button
-                      prominence="secondary"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={() => void decide(scope.decision)}
-                      aria-label={t(`${sessionCopy}.tooltip`)}
+                    {approveLabel?.button ?? t("approveOnce.button")}
+                  </Button>
+                  {canApproveForSession && (
+                    <Tooltip
+                      tooltip={t(`${sessionCopy}.tooltip`)}
+                      delayDuration={200}
                     >
-                      {t(`${sessionCopy}.button`)}
-                    </Button>
-                  </Tooltip>
-                )}
-                <Button
-                  prominence="secondary"
-                  size="sm"
-                  disabled={submitting}
-                  onClick={() => void decide("reject")}
-                  aria-label={t("reject.ariaLabel")}
-                >
-                  {t("reject.button")}
-                </Button>
+                      <Button
+                        prominence="secondary"
+                        size="sm"
+                        disabled={submitting}
+                        onClick={() => void decide(scope.decision)}
+                        aria-label={t(`${sessionCopy}.tooltip`)}
+                      >
+                        {t(`${sessionCopy}.button`)}
+                      </Button>
+                    </Tooltip>
+                  )}
+                  <Button
+                    prominence="secondary"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => void decide("reject")}
+                    aria-label={t("reject.ariaLabel")}
+                  >
+                    {t("reject.button")}
+                  </Button>
+                </Section>
               </Section>
             </div>
           </div>

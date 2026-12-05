@@ -334,10 +334,10 @@ def _user_can_access_connector_file(
 
     Two lookup paths:
     1. `Document.file_id == file_id` — fast path; set by most connectors
-       and by tabular File-connector uploads.
+       and by File-connector uploads.
     2. `Connector.connector_specific_config['file_locations']` — fallback
-       for non-tabular File-connector uploads (which leave
-       `Document.file_id=NULL`). Documents under one cc_pair share its
+       for File-connector uploads indexed before the connector stamped
+       `Document.file_id` (which keep `Document.file_id=NULL`). Documents under one cc_pair share its
        ACL, so any one representative document answers the question.
 
     `FileRecord.file_origin` is deliberately not consulted: the stamp has

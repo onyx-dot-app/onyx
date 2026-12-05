@@ -197,15 +197,17 @@ def is_atlassian_date_error(e: Exception) -> bool:
     return "field 'updated' is invalid" in str(e)
 
 
-def get_cloudId(base_url: str) -> str:
+def get_cloudId(base_url: str, session: requests.Session) -> str:
     tenant_info_url = urljoin(base_url, "/_edge/tenant_info")
-    response = requests.get(tenant_info_url, timeout=10)
+    response = session.get(tenant_info_url, timeout=10)
     response.raise_for_status()
     return response.json()["cloudId"]
 
 
-def scoped_url(url: str, product: str) -> str:
+def scoped_url(url: str, product: str, session: requests.Session) -> str:
+    """The api.atlassian.com URL of the site at ``url``. ``session`` sends the
+    site's cloud id lookup."""
     parsed = urlparse(url)
     base_url = parsed.scheme + "://" + parsed.netloc
-    cloud_id = get_cloudId(base_url)
+    cloud_id = get_cloudId(base_url, session)
     return f"https://api.atlassian.com/ex/{product}/{cloud_id}{parsed.path}"

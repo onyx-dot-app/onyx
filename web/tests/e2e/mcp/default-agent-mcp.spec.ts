@@ -136,7 +136,7 @@ test.describe("Default Agent MCP Integration", () => {
     await detail.refreshActions();
   });
 
-  test("A member sees the integration as connected on the Integrations tab", async ({
+  test("A member sees the integration ready to install on the Integrations tab", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -147,9 +147,9 @@ test.describe("Default Agent MCP Integration", () => {
     await customize.expectIntegrationState(serverName, "turn_on");
     await customize.openIntegration(serverName);
 
+    // The organization key signs in for the member: Install needs no sign-in.
     const detail = new CustomizeIntegrationPage(page);
-    await detail.expectStatus("Connected");
-    await expect(detail.disconnectButton(serverName)).toHaveCount(0);
+    await detail.expectInstalled(serverName, false);
   });
 
   // The default agent runs only the integrations that a member turned on.
