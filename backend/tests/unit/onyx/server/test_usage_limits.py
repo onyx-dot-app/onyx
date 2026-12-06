@@ -1325,3 +1325,94 @@ class TestCheckStorageLimit:
         self, megabytes: int, expected: int
     ) -> None:
         assert usage_limits._megabytes_as_bytes(megabytes) == expected
+
+
+class TestIntegrationCaps:
+    @pytest.mark.parametrize(
+        "usage_type", [UsageType.MCP_SERVERS, UsageType.CUSTOM_APIS]
+    )
+    @pytest.mark.parametrize("playground", [True, False])
+    def test_only_the_playground_caps_integrations(
+        self, usage_type: UsageType, playground: bool
+    ) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", playground),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        ):
+            assert usage_limits.is_usage_type_limited(usage_type) is playground
+
+    @pytest.mark.parametrize(
+        ("usage_type", "count", "noun"),
+        [
+            (UsageType.MCP_SERVERS, "count_mcp_servers", "MCP servers"),
+            (UsageType.CUSTOM_APIS, "count_custom_apis", "custom APIs"),
+        ],
+    )
+    @pytest.mark.parametrize("refused", [False, True])
+    def test_refuses_the_one_past_the_cap(
+        self, usage_type: UsageType, count: str, noun: str, refused: bool
+    ) -> None:
+        """The count includes the one just added: past the limit it is
+        refused; at the limit it fits."""
+        limit = PLAYGROUND.allowances[usage_type].limit
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+            patch.object(usage_limits, "tenant_limit_override_fn", return_value=None),
+            patch.object(usage_limits, "mt_cloud_telemetry"),
+            patch.object(usage_limits, "get_cache_backend"),
+            patch.object(
+                usage_limits.tenant_usage_db,
+                count,
+                return_value=limit + 1 if refused else limit,
+            ),
+        ):
+            call = partial(check_usage_and_raise, MagicMock(), usage_type, "t")
+            if not refused:
+                call()
+                return
+            with pytest.raises(OnyxError) as exc_info:
+                call()
+        assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+        assert exc_info.value.detail == (
+            f"Your team has reached the playground's limit of {limit} {noun}. "
+            "Your own Onyx has no such limit. Remove one, or talk to sales to "
+            "raise it."
+        )
+
+    def test_locks_then_checks_the_added_one(self) -> None:
+        events: list[str] = []
+        db_session = MagicMock()
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", True),
+            patch.object(
+                usage_limits.tenant_usage_db,
+                "lock_tenant_integrations",
+                side_effect=lambda *_: events.append("lock"),
+            ) as lock,
+            patch.object(
+                usage_limits,
+                "check_usage_and_raise",
+                side_effect=lambda **_: events.append("check"),
+            ) as check,
+        ):
+            usage_limits.check_integration_cap(db_session, "t", UsageType.MCP_SERVERS)
+        assert events == ["lock", "check"]
+        lock.assert_called_once_with(db_session, "t")
+        check.assert_called_once_with(
+            db_session=db_session,
+            usage_type=UsageType.MCP_SERVERS,
+            tenant_id="t",
+        )
+
+    def test_off_the_playground_nothing_is_locked_or_checked(self) -> None:
+        with (
+            patch.object(usage_limits, "IS_PLAYGROUND", False),
+            patch.object(
+                usage_limits.tenant_usage_db, "lock_tenant_integrations"
+            ) as lock,
+            patch.object(usage_limits, "check_usage_and_raise") as check,
+        ):
+            usage_limits.check_integration_cap(MagicMock(), "t", UsageType.CUSTOM_APIS)
+        lock.assert_not_called()
+        check.assert_not_called()

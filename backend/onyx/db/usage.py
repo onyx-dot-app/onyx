@@ -23,6 +23,7 @@ from onyx.configs.constants import (
 )
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
+    IntegrationKind,
     ProcessingMode,
     UsageType,
     WindowAnchor,
@@ -34,6 +35,7 @@ from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
     FileRecord,
+    Integration,
     TenantUsageCounter,
 )
 from onyx.file_store.constants import CONTENT_SHA256_METADATA_KEY
@@ -294,6 +296,41 @@ def count_stored_upload_bytes(db_session: Session) -> int:
         )
     )
     return int(total or 0)
+
+
+def count_mcp_servers(db_session: Session) -> int:
+    """How many MCP servers the tenant has added. Onyx adds none itself."""
+    total = db_session.scalar(
+        select(func.count(Integration.id)).where(
+            Integration.kind == IntegrationKind.MCP
+        )
+    )
+    return int(total or 0)
+
+
+def count_custom_apis(db_session: Session) -> int:
+    """How many custom APIs the tenant has added: OpenAPI integrations (REST
+    without a spec too) and GraphQL integrations. Catalog presets, which
+    point at an external app, do not count."""
+    total = db_session.scalar(
+        select(func.count(Integration.id)).where(
+            Integration.kind == IntegrationKind.API,
+            Integration.external_app_id.is_(None),
+            or_(Integration.tool_id.is_not(None), Integration.api_app_id.is_not(None)),
+        )
+    )
+    return int(total or 0)
+
+
+def lock_tenant_integrations(db_session: Session, tenant_id: str) -> None:
+    """Holds the tenant's integration lock until ``db_session`` commits or
+    rolls back, so two admins adding the last allowed integration at once
+    count one after the other."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(func.hashtext(f"integration_cap:{tenant_id}"))
+        )
+    )
 
 
 def count_generated_images(db_session: Session, user_id: UUID) -> int:

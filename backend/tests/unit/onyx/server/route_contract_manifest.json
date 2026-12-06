@@ -247,7 +247,7 @@
   "GET /manage/admin/indexing/targeted-reindex/{job_id}": "manage:connectors +scope",
   "GET /manage/admin/manage-access-prefill": "manage:connectors +scope",
   "GET /manage/admin/permissions/registry": "admin",
-  "GET /manage/admin/playground-caps": "manage:connectors",
+  "GET /manage/admin/playground-caps": "basic",
   "GET /manage/admin/similar-credentials/{source_type}": "manage:connectors +scope",
   "GET /manage/admin/slack-app/bots": "manage:bots",
   "GET /manage/admin/slack-app/bots/{bot_id}/config": "manage:bots",

@@ -14414,7 +14414,12 @@
         "connectors": "الموصلات: {used} من {limit} تم إعدادها. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد. [تحدث إلى المبيعات]({salesUrl})",
         "connectorsReached": "وصل فريقك إلى حد الـ playground البالغ {limit} موصلات. احذف واحدًا، أو [تحدث إلى المبيعات]({salesUrl}) لرفعه.",
         "sitemapPages": "في الـ playground، يمكن أن تسرد خريطة الموقع لموصل الويب ما يصل إلى {limit} صفحة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد.",
-        "connectorFileSize": "في الـ playground، يمكن أن يصل حجم كل ملف مرفوع إلى {limit} ميغابايت، ويُحسب كل ملف داخل ملف zip على حدة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد."
+        "connectorFileSize": "في الـ playground، يمكن أن يصل حجم كل ملف مرفوع إلى {limit} ميغابايت، ويُحسب كل ملف داخل ملف zip على حدة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد.",
+        "mcpServers": "خوادم MCP: تمت إضافة {used} من {limit}.",
+        "customApis": "واجهات API مخصصة (OpenAPI أو GraphQL): تمت إضافة {used} من {limit}.",
+        "integrationsFooter": "عندما تبلغ حدًا، احذف عنصرًا كي تضيف آخر. نسخة Onyx الخاصة بك لا تحتوي على هذه الحدود. [تحدث إلى المبيعات]({salesUrl})",
+        "mcpServersTooltip": "تم بلوغ حد خوادم MCP في الـ playground. احذف واحدًا أو تحدث إلى المبيعات.",
+        "customApisTooltip": "تم بلوغ حد واجهات API المخصصة في الـ playground. احذف واحدة أو تحدث إلى المبيعات."
       },
       "restricted": {
         "enterprise": {
