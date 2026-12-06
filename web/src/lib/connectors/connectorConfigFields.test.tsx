@@ -1,10 +1,14 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { PointerEventsCheckLevel } from "@testing-library/user-event";
+import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import { Formik } from "formik";
 import ConnectorConfigFields from "@/views/admin/connectors/AddConnectorPage/form/ConnectorConfigFields";
 import { useConnectorConfiguration } from "@/lib/connectors/connectors";
 import { createConnectorInitialValues } from "@/lib/connectors/utils";
+import type { ConfigurableSources } from "@/lib/connectors/types/source";
 import { ValidSources } from "@/lib/connectors/types/source";
 import type { Credential } from "@/lib/credentials/types";
+import { usePlaygroundRestrictions } from "@/lib/playground/hooks";
+import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 
 // Field descriptions render as Opal markdown. Under Jest, react-markdown's
 // default export loads as a module object, so render the source text as is.
@@ -12,6 +16,15 @@ jest.mock("react-markdown", () => ({
   __esModule: true,
   default: ({ children }: { children?: string }) => children ?? null,
 }));
+
+jest.mock("@/lib/playground/hooks", () => ({
+  ...jest.requireActual("@/lib/playground/hooks"),
+  usePlaygroundRestrictions: jest.fn(() => new Set()),
+}));
+
+const mockRestrictions = usePlaygroundRestrictions as jest.MockedFunction<
+  typeof usePlaygroundRestrictions
+>;
 
 function credentialWith(json: Record<string, unknown>): Credential<unknown> {
   return { id: 1, credential_json: json } as unknown as Credential<unknown>;
@@ -60,4 +73,90 @@ test("an advanced field shows when its visibleCondition passes", () => {
   renderDriveFields(credentialWith({ google_service_account_key: "key" }));
 
   expect(screen.getByText("Specific User Emails")).toBeInTheDocument();
+});
+
+// ---------------------------------------------------------------------------
+// Select options the playground restricts
+// ---------------------------------------------------------------------------
+
+function SourceFields({ source }: { source: ConfigurableSources }) {
+  const config = useConnectorConfiguration(source);
+  return (
+    <ConnectorConfigFields
+      config={config}
+      values={createConnectorInitialValues(source)}
+      connector={source}
+      currentCredential={null}
+      reportScope={null}
+    />
+  );
+}
+
+/** Opens the select and returns its options, each with whether it is disabled. */
+async function optionsOf(
+  name: string
+): Promise<{ title: string; disabled: boolean }[]> {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(screen.getByRole("combobox", { name }));
+  const listbox = await screen.findByRole("listbox");
+  return within(listbox)
+    .getAllByRole("option")
+    .map((option) => ({
+      title: option.textContent ?? "",
+      disabled: option.getAttribute("aria-disabled") === "true",
+    }));
+}
+
+function renderWebFields() {
+  render(
+    <Formik
+      initialValues={createConnectorInitialValues(ValidSources.Web)}
+      onSubmit={() => {}}
+    >
+      <SourceFields source={ValidSources.Web} />
+    </Formik>
+  );
+}
+
+test("the web connector offers every scrape method off the playground", async () => {
+  mockRestrictions.mockReturnValue(new Set());
+  renderWebFields();
+
+  expect(await optionsOf("Select an option")).toEqual([
+    { title: "recursive", disabled: false },
+    { title: "single", disabled: false },
+    { title: "sitemap", disabled: false },
+  ]);
+});
+
+test("the web connector disables the recursive crawl where the playground restricts it", async () => {
+  mockRestrictions.mockReturnValue(
+    new Set([PlaygroundRestrictedFeature.RECURSIVE_CRAWL])
+  );
+  renderWebFields();
+
+  expect(await optionsOf("Select an option")).toEqual([
+    { title: "recursive", disabled: true },
+    { title: "single", disabled: false },
+    { title: "sitemap", disabled: false },
+  ]);
+});
+
+test("the disabled recursive crawl says why on hover", async () => {
+  mockRestrictions.mockReturnValue(
+    new Set([PlaygroundRestrictedFeature.RECURSIVE_CRAWL])
+  );
+  renderWebFields();
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(screen.getByRole("combobox", { name: "Select an option" }));
+
+  await user.hover(await screen.findByRole("option", { name: /recursive/ }));
+
+  expect(
+    (
+      await screen.findAllByText(
+        "Not available on the playground. Your own Onyx has it."
+      )
+    )[0]
+  ).toBeInTheDocument();
 });

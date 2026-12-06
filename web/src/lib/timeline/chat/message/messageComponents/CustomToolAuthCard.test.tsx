@@ -1,4 +1,6 @@
-import { render, screen, waitFor } from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import type { MemberIntegration } from "@/lib/integrations/types";
 import CustomToolAuthCard from "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { ToolSnapshot } from "@/lib/tools/types";
@@ -9,6 +11,23 @@ const mockTools: { current: ToolSnapshot[] } = { current: [] };
 
 jest.mock("@/lib/tools/hooks", () => ({
   useAvailableTools: () => ({ tools: mockTools.current }),
+}));
+
+jest.mock("@/sections/plugins/IntegrationConnectButton", () => ({
+  __esModule: true,
+  default: ({
+    integration,
+    returnPath,
+    onConnected,
+  }: {
+    integration: MemberIntegration;
+    returnPath: string;
+    onConnected: () => void;
+  }) => (
+    <button type="button" data-return-path={returnPath} onClick={onConnected}>
+      Connect {integration.name}
+    </button>
+  ),
 }));
 
 let integrationsFetch: jest.SpyInstance;
@@ -85,6 +104,48 @@ test("names the integration, not the tool, once the list loads", async () => {
   );
   expect(await screen.findByText("GitHub not connected")).toBeInTheDocument();
   expect(screen.queryByText(/get_me/)).not.toBeInTheDocument();
+  fetchMock.mockRestore();
+});
+
+test("connects in place a sign-in that the user can make", async () => {
+  mockTools.current = [];
+  const github = makeMemberIntegration({ id: 9, name: "GitHub" });
+  const fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async () => new Response(JSON.stringify([github])));
+  const user = setupUser();
+  render(
+    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+  );
+  const connect = await screen.findByRole("button", {
+    name: "Connect GitHub",
+  });
+  expect(connect).toHaveAttribute("data-return-path", "/");
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  await user.click(connect);
+  expect(screen.queryByText("GitHub not connected")).not.toBeInTheDocument();
+  fetchMock.mockRestore();
+});
+
+test("links to the page for a sign-in that only an admin can fix", async () => {
+  mockTools.current = [];
+  const shared = makeMemberIntegration({
+    id: 9,
+    name: "GitHub",
+    auth_mode: "shared",
+  });
+  const fetchMock = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async () => new Response(JSON.stringify([shared])));
+  render(
+    <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+  );
+  expect(await screen.findByText("GitHub not connected")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /connect/i })).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/9"
+  );
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
   fetchMock.mockRestore();
 });
 

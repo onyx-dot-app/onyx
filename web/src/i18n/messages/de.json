@@ -6697,6 +6697,15 @@
             "tooltip": "Standard wiederherstellen"
           }
         },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "Verwenden Sie den TrueFoundry-Gateway-Endpunkt oder fügen Sie die Basis-URL Ihres selbst gehosteten Gateways ein.",
+            "placeholder": "Ihre TrueFoundry-Gateway-Basis-URL"
+          },
+          "apiKeyField": {
+            "description": "Fügen Sie ein Personal Access Token oder Virtual Account Token von [TrueFoundry](https://www.truefoundry.com/) ein, um die Modelle zu laden, auf die Ihr Token zugreifen kann."
+          }
+        },
         "vercelAiGateway": {
           "apiBaseField": {
             "description": "Verwenden Sie den Vercel AI Gateway-Endpunkt oder fügen Sie eine eigene Basis-URL ein.",
@@ -12309,6 +12318,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "Dies ist ein Playground-Limit. Ihr eigenes Onyx hat keines. <link>Mit dem Vertrieb sprechen</link>."
+        },
         "defaultError": {
           "text": "Sie haben Ihr Nutzungslimit erreicht."
         },
@@ -14396,6 +14408,14 @@
       "availableFor": "Verfügbar im {plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "Das Playground-Limit für Connectors ist erreicht. Entfernen Sie einen oder sprechen Sie mit dem Vertrieb.",
+        "title": "Playground-Limits",
+        "connectors": "Connectors: {used} von {limit} eingerichtet. Ihr eigenes Onyx hat dieses Limit nicht. [Mit dem Vertrieb sprechen]({salesUrl})",
+        "connectorsReached": "Ihr Team hat das Playground-Limit von {limit} Connectors erreicht. Entfernen Sie einen, oder [sprechen Sie mit dem Vertrieb]({salesUrl}), um es zu erhöhen.",
+        "sitemapPages": "Im Playground darf die Sitemap eines Web-Connectors bis zu {limit} Seiten auflisten. Ihr eigenes Onyx hat dieses Limit nicht.",
+        "connectorFileSize": "Im Playground darf jede hochgeladene Datei bis zu {limit} MB groß sein; jede Datei in einer ZIP-Datei zählt einzeln. Ihr eigenes Onyx hat dieses Limit nicht."
+      },
       "restricted": {
         "enterprise": {
           "description": "Dies ist eine Enterprise-Funktion. Sie ist im Playground nicht verfügbar. Ihr eigenes Onyx hat sie. [Mit dem Vertrieb sprechen]({salesUrl})"

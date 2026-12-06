@@ -402,7 +402,7 @@ def _sync_on_playground(
 ) -> None:
     with (
         patch(f"{_SERVICE}.IS_PLAYGROUND", True),
-        patch(f"{_SERVICE}.is_onyx_managed_api_key", return_value=onyx_key),
+        patch(f"{_SERVICE}.is_onyx_managed_provider", return_value=onyx_key),
         patch(
             f"{_SERVICE}.is_offered_on_playground",
             side_effect=lambda _provider, name, _rec: name in offered,
@@ -563,7 +563,7 @@ def test_playground_sync_takes_a_replacement_default_from_another_provider(
         with (
             patch(_CATALOG_PATH, side_effect=lambda name: catalogs[name]),
             patch(f"{_SERVICE}.IS_PLAYGROUND", True),
-            patch(f"{_SERVICE}.is_onyx_managed_api_key", return_value=True),
+            patch(f"{_SERVICE}.is_onyx_managed_provider", return_value=True),
             patch(
                 f"{_SERVICE}.is_offered_on_playground",
                 side_effect=lambda _provider, name, _rec: name == "claude-cheap",
@@ -585,6 +585,71 @@ def test_playground_sync_takes_a_replacement_default_from_another_provider(
     finally:
         db_session.rollback()
         _cleanup_provider(db_session, other_name)
+
+
+def _create_provisioned_openrouter(
+    db_session: Session, name: str, models: dict[str, bool]
+) -> LLMProviderModel:
+    """An OpenRouter provider as playground provisioning saves it: in auto
+    mode, which the provider API refuses to an aggregator."""
+    provider = _create_provider(
+        db_session, name, LlmProviderNames.OPENROUTER, is_auto_mode=True, models=models
+    )
+    provider.is_auto_mode = True
+    db_session.commit()
+    return provider
+
+
+def test_playground_sync_applies_the_rule_to_openrouter_without_a_catalog(
+    db_session: Session, provider_name: str
+) -> None:
+    """OpenRouter has no lab catalog, but the playground rule still decides
+    which of its saved models show, so a model the rule stops offering is
+    hidden instead of failing when it is picked."""
+    _create_provisioned_openrouter(
+        db_session, provider_name, {"z-ai/glm-cheap": True, "z-ai/glm-pricey": True}
+    )
+
+    with (
+        patch(_CATALOG_PATH) as catalog_fetch,
+        patch(f"{_SERVICE}.IS_PLAYGROUND", True),
+        patch(f"{_SERVICE}.is_onyx_managed_provider", return_value=True),
+        patch(
+            f"{_SERVICE}.is_offered_on_playground",
+            side_effect=lambda _provider, name, _rec: name == "z-ai/glm-cheap",
+        ),
+        patch(f"{_SERVICE}.playground_default_model", return_value=None),
+    ):
+        sync_auto_update_providers()
+
+    # OpenRouter has no lab catalog to fetch.
+    catalog_fetch.assert_not_called()
+    assert _visibility(db_session, provider_name) == {
+        "z-ai/glm-cheap": True,
+        "z-ai/glm-pricey": False,
+    }
+
+
+@pytest.mark.usefixtures("restore_chat_default")
+def test_playground_sync_replaces_an_openrouter_chat_default_it_no_longer_offers(
+    db_session: Session, provider_name: str
+) -> None:
+    provider = _create_provisioned_openrouter(
+        db_session, provider_name, {"z-ai/glm-cheap": True, "z-ai/glm-pricey": True}
+    )
+    update_default_model(
+        db_session=db_session,
+        provider_id=provider.id,
+        model="z-ai/glm-pricey",
+        flow_type=LLMModelFlowType.CHAT,
+    )
+
+    _sync_on_playground([], {"z-ai/glm-cheap"}, "z-ai/glm-cheap")
+
+    default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    assert default_model is not None
+    assert default_model.llm_provider_id == provider.id
+    assert default_model.name == "z-ai/glm-cheap"
 
 
 def test_playground_sync_leaves_a_provider_on_the_tenants_own_key_alone(
@@ -652,7 +717,7 @@ def test_playground_sync_replaces_a_chat_default_only_with_a_chat_model(
         with (
             patch(_CATALOG_PATH, side_effect=lambda name: catalogs[name]),
             patch(f"{_SERVICE}.IS_PLAYGROUND", True),
-            patch(f"{_SERVICE}.is_onyx_managed_api_key", return_value=True),
+            patch(f"{_SERVICE}.is_onyx_managed_provider", return_value=True),
             patch(
                 f"{_SERVICE}.is_offered_on_playground",
                 side_effect=lambda _provider, name, _rec: name != "gpt-pricey",

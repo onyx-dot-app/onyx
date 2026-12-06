@@ -6697,6 +6697,15 @@
             "tooltip": "恢复默认"
           }
         },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "使用 TrueFoundry 网关端点，或粘贴您自托管网关的基础 URL。",
+            "placeholder": "您的 TrueFoundry 网关基础 URL"
+          },
+          "apiKeyField": {
+            "description": "粘贴来自 [TrueFoundry](https://www.truefoundry.com/) 的 Personal Access Token 或 Virtual Account Token，以加载您的令牌可访问的模型。"
+          }
+        },
         "vercelAiGateway": {
           "apiBaseField": {
             "description": "使用 Vercel AI Gateway 端点，或粘贴自定义基础 URL。",
@@ -12309,6 +12318,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "这是 playground 的限制，您自己的 Onyx 没有此限制。<link>联系销售</link>"
+        },
         "defaultError": {
           "text": "您已达到用量上限。"
         },
@@ -14396,6 +14408,14 @@
       "availableFor": "{plan}可用"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "已达到 playground 的连接器上限。请删除一个，或联系销售。",
+        "title": "Playground 限制",
+        "connectors": "连接器：已设置 {used} 个，上限 {limit} 个。您自己的 Onyx 没有此限制。[联系销售]({salesUrl})",
+        "connectorsReached": "您的团队已达到 playground 的连接器上限（{limit} 个）。请删除一个，或[联系销售]({salesUrl})提高上限。",
+        "sitemapPages": "在 playground 中，网页连接器的站点地图最多可列出 {limit} 个页面。您自己的 Onyx 没有此限制。",
+        "connectorFileSize": "在 playground 中，每个上传的文件最大为 {limit} MB，zip 中的每个文件单独计算。您自己的 Onyx 没有此限制。"
+      },
       "restricted": {
         "enterprise": {
           "description": "这是企业版功能，在 Playground 中不可用。您自己的 Onyx 包含此功能。[联系销售]({salesUrl})"

@@ -84,9 +84,9 @@ def test_auto_provision_disabled_skips_default_providers() -> None:
     assert image_gen_mock.call_count == 0
 
 
-def test_playground_skips_vertex_and_uses_the_playground_default() -> None:
-    """On the playground, Vertex is not created (its cost is not counted), and
-    the chat default comes from the playground's price rule."""
+def test_playground_creates_vertex_and_uses_the_playground_default() -> None:
+    """On the playground, Vertex is created like the key-based providers (its
+    cost counts there), and the chat default comes from the price rule."""
     with (
         patch(f"{_PROVISIONING_MODULE}.IS_PLAYGROUND", True),
         patch(f"{_PROVISIONING_MODULE}.AUTO_PROVISION_DEFAULT_LLM_PROVIDERS", True),
@@ -120,7 +120,7 @@ def test_playground_skips_vertex_and_uses_the_playground_default() -> None:
         configure_default_api_keys(MagicMock())
 
     created = [call.args[0].provider for call in upsert_mock.call_args_list]
-    assert created == ["anthropic"]
+    assert created == ["anthropic", "vertex_ai"]
     assert default_mock.call_args.kwargs["model"] == "playground-default"
 
 
@@ -159,11 +159,9 @@ def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
     assert {m.name: m.is_visible for m in cloud} == {"cheap": True, "pricey": True}
 
 
-@pytest.mark.parametrize(
-    ("playground", "vertex_created"), [(True, False), (False, True)]
-)
-def test_vertex_is_skipped_only_on_the_playground(
-    playground: bool, vertex_created: bool
+@pytest.mark.parametrize("playground", [True, False])
+def test_vertex_is_created_wherever_its_credentials_are_set(
+    playground: bool,
 ) -> None:
     with (
         patch(f"{_PROVISIONING_MODULE}.IS_PLAYGROUND", playground),
@@ -193,7 +191,8 @@ def test_vertex_is_skipped_only_on_the_playground(
 
         configure_default_api_keys(MagicMock())
 
-    assert (upsert_mock.call_count == 1) is vertex_created
+    assert upsert_mock.call_count == 1
+    assert upsert_mock.call_args.args[0].provider == "vertex_ai"
 
 
 @pytest.mark.parametrize(

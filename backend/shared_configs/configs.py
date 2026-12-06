@@ -337,6 +337,32 @@ USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND = int(
 USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND = int(
     os.environ.get("USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND", "5")
 )
+# Chat messages each playground user may send for the whole trial. A user's
+# count only; anonymous and service-account messages fall under the spend limit.
+USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND", "100")
+)
+# Deep research runs each playground user may start for the whole trial.
+USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND", "3")
+)
+# Connectors a playground tenant may set up, for the whole trial.
+USAGE_LIMIT_CONNECTORS_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_CONNECTORS_PLAYGROUND", "5")
+)
+# Pages a web connector's sitemap may list on the playground.
+PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR = int(
+    os.environ.get("PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR", "200")
+)
+# Megabytes of uploaded files a playground tenant may store, for the whole trial.
+USAGE_LIMIT_STORAGE_MB_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_STORAGE_MB_PLAYGROUND", "2048")
+)
+# Megabytes one file uploaded to a File connector may have on the playground;
+# each file in a zip counts on its own.
+PLAYGROUND_CONNECTOR_FILE_MAX_MB = int(
+    os.environ.get("PLAYGROUND_CONNECTOR_FILE_MAX_MB", "100")
+)
 
 # Playground model price limits, in USD per million output tokens (used only
 # when IS_PLAYGROUND). The playground offers a recommended model only if it costs

@@ -6697,6 +6697,15 @@
             "tooltip": "Restaurar el valor predeterminado"
           }
         },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "Use el endpoint del gateway de TrueFoundry o pegue la URL base de su gateway autoalojado.",
+            "placeholder": "Su URL base del gateway de TrueFoundry"
+          },
+          "apiKeyField": {
+            "description": "Pegue un Personal Access Token o Virtual Account Token de [TrueFoundry](https://www.truefoundry.com/) para cargar los modelos a los que su token tiene acceso."
+          }
+        },
         "vercelAiGateway": {
           "apiBaseField": {
             "description": "Use el endpoint de Vercel AI Gateway o pegue una URL base personalizada.",
@@ -12309,6 +12318,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "Este es un límite del playground. Su propio Onyx no lo tiene. <link>Hablar con ventas</link>."
+        },
         "defaultError": {
           "text": "Alcanzaste tu límite de uso."
         },
@@ -14396,6 +14408,14 @@
       "availableFor": "Disponible en el {plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "Se alcanzó el límite de conectores del playground. Elimine uno o hable con ventas.",
+        "title": "Límites del playground",
+        "connectors": "Conectores: {used} de {limit} configurados. Su propio Onyx no tiene este límite. [Hablar con ventas]({salesUrl})",
+        "connectorsReached": "Su equipo ha alcanzado el límite del playground de {limit} conectores. Elimine uno o [hable con ventas]({salesUrl}) para ampliarlo.",
+        "sitemapPages": "En el playground, el sitemap de un conector web puede incluir hasta {limit} páginas. Su propio Onyx no tiene este límite.",
+        "connectorFileSize": "En el playground, cada archivo subido puede ocupar hasta {limit} MB, y cada archivo de un zip cuenta por separado. Su propio Onyx no tiene este límite."
+      },
       "restricted": {
         "enterprise": {
           "description": "Esta es una función Enterprise. No está disponible en el playground. Su propio Onyx la tiene. [Hablar con ventas]({salesUrl})"
