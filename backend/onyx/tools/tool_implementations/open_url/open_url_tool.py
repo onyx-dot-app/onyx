@@ -236,7 +236,8 @@ def _resolve_urls_to_document_ids(
     """
     matches: list[IndexedDocumentRequest] = []
     unresolved: list[str] = []
-    # Ordered by connector-defined candidate priority; the first indexed variant wins.
+    # Ordered by connector-defined candidate priority. Every indexed variant is
+    # requested; the caller uses the first one that is readable.
     normalized_map: dict[str, list[str]] = {}
 
     for url in urls:
@@ -279,21 +280,68 @@ def _resolve_urls_to_document_ids(
 
     # Match URLs to documents
     for url, variants in normalized_map.items():
-        matched_doc_id = next(
-            (variant for variant in variants if variant in existing_document_ids),
-            None,
-        )
-        if matched_doc_id:
-            matches.append(
-                IndexedDocumentRequest(
-                    document_id=matched_doc_id,
-                    original_url=url,
-                )
+        matched_doc_ids = [
+            variant for variant in variants if variant in existing_document_ids
+        ]
+        if matched_doc_ids:
+            matches.extend(
+                IndexedDocumentRequest(document_id=doc_id, original_url=url)
+                for doc_id in matched_doc_ids
             )
         else:
             unresolved.append(url)
 
     return matches, unresolved
+
+
+def _pick_readable_document_ids(
+    requests: list[IndexedDocumentRequest], readable_ids: set[str]
+) -> dict[str, str]:
+    """Map each original URL to its first candidate id the caller can read.
+
+    Falls back to the URL's first candidate when none is readable.
+    """
+    picked: dict[str, str] = {}
+    for request in requests:
+        url = request.original_url
+        if url is None:
+            continue
+        if url not in picked or (
+            picked[url] not in readable_ids and request.document_id in readable_ids
+        ):
+            picked[url] = request.document_id
+    return picked
+
+
+def _drop_unselected_candidates(
+    result: IndexedRetrievalResult,
+    requests: list[IndexedDocumentRequest],
+    picked_ids: dict[str, str],
+    readable_ids: set[str],
+) -> None:
+    """Remove fallback candidates of a URL whose picked id is readable.
+
+    Drops them from both the sections and the missing ids of `result`.
+    """
+    unused_alternates = {
+        r.document_id
+        for r in requests
+        if r.original_url in picked_ids
+        and picked_ids[r.original_url] in readable_ids
+        and r.document_id != picked_ids[r.original_url]
+    } - set(picked_ids.values())
+    if not unused_alternates:
+        return
+    result.missing_document_ids = [
+        doc_id
+        for doc_id in result.missing_document_ids
+        if doc_id not in unused_alternates
+    ]
+    result.sections = [
+        s
+        for s in result.sections
+        if s.center_chunk.document_id not in unused_alternates
+    ]
 
 
 def _estimate_result_chars(result: SearchResult) -> int:
@@ -653,7 +701,7 @@ class OpenURLTool(Tool):
 
             for request in url_requests:
                 if request.original_url:
-                    url_to_doc_id[request.original_url] = request.document_id
+                    url_to_doc_id.setdefault(request.original_url, request.document_id)
 
             def _retrieve_indexed_with_filters(
                 requests: list[IndexedDocumentRequest],
@@ -731,6 +779,13 @@ class OpenURLTool(Tool):
             crawled_pages, failed_web_fetches = crawled_result or (
                 fetched_so_far,
                 [],
+            )
+
+            readable_ids = {s.center_chunk.document_id for s in indexed_result.sections}
+            picked_ids = _pick_readable_document_ids(url_requests, readable_ids)
+            url_to_doc_id.update(picked_ids)
+            _drop_unselected_candidates(
+                indexed_result, url_requests, picked_ids, readable_ids
             )
 
             # Before link-based fallback (retries index retrieval with no timeout).
