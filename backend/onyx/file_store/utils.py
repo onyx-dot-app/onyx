@@ -4,11 +4,14 @@ from io import BytesIO
 from typing import cast
 from uuid import UUID
 
-import requests
 from sqlalchemy.orm import Session
 
-from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS, WEB_DOMAIN
-from onyx.configs.constants import CHAT_SESSION_ID_FILE_METADATA_KEY, FileOrigin
+from onyx.configs.app_configs import WEB_DOMAIN
+from onyx.configs.constants import (
+    CHAT_SESSION_ID_FILE_METADATA_KEY,
+    GENERATED_IMAGE_DISPLAY_NAME,
+    FileOrigin,
+)
 from onyx.db.models import UserFile
 from onyx.db.projects import get_project_user_files_by_file_ids
 from onyx.db.user_file import get_user_file_by_id
@@ -213,7 +216,7 @@ def load_user_file_content(user_file: UserFileMetadata) -> InMemoryChatFile:
         # An empty plaintext entry is a "we tried and there is no text"
         # sentinel written by `get_or_extract_plaintext` / `store_plaintext`
         # for unprocessable files (e.g. .zip).  Treat it as a cache miss
-        # here so downstream tools (code interpreter, file reader) still
+        # here so downstream tools (such as the file reader) still
         # receive the original bytes instead of an empty file.
         if not plaintext_bytes:
             raise ValueError("plaintext cache entry is empty; falling back to original")
@@ -338,7 +341,7 @@ def save_chat_output_file(
     file_type: str,
     chat_session_id: UUID,
 ) -> str:
-    """Save a generated image or code interpreter output, stamped with the
+    """Save a generated image or tool output file, stamped with the
     chat session: `access.py:user_can_access_chat_file` gives the file to the
     users who may read that session. A file without the stamp is open to
     every signed-in user (see `user_can_access_chat_file`). Returns the file
@@ -352,69 +355,21 @@ def save_chat_output_file(
     )
 
 
-def save_file_from_url(url: str, chat_session_id: UUID) -> str:
-    response = requests.get(url, timeout=(10, REQUEST_TIMEOUT_SECONDS))
-    response.raise_for_status()
-    return save_chat_output_file(
-        response.content,
-        display_name="GeneratedImage",
-        file_type="image/png;base64",
-        chat_session_id=chat_session_id,
-    )
-
-
 def save_file_from_base64(base64_string: str, chat_session_id: UUID) -> str:
     return save_chat_output_file(
         base64.b64decode(base64_string),
-        display_name="GeneratedImage",
+        display_name=GENERATED_IMAGE_DISPLAY_NAME,
         file_type=get_image_type(base64_string),
         chat_session_id=chat_session_id,
     )
 
 
-def save_file(
-    url: str | None,
-    base64_data: str | None,
-    chat_session_id: UUID,
-) -> str:
-    """Save a file from either a URL or base64 encoded string.
-
-    Args:
-        url: URL to download file from
-        base64_data: Base64 encoded file data
-        chat_session_id: Owning chat session, stamped so the file is readable
-            only by users who may read that session
-
-    Returns:
-        The unique ID of the saved file
-
-    Raises:
-        ValueError: If neither url nor base64_data is provided, or if both are provided
-    """
-    if url is not None and base64_data is not None:
-        raise ValueError("Cannot specify both url and base64_data")
-
-    if url is not None:
-        return save_file_from_url(url, chat_session_id=chat_session_id)
-    elif base64_data is not None:
-        return save_file_from_base64(base64_data, chat_session_id=chat_session_id)
-    else:
-        raise ValueError("Must specify either url or base64_data")
-
-
-def save_files(
-    urls: list[str],
-    base64_files: list[str],
-    chat_session_id: UUID,
-) -> list[str]:
+def save_files(base64_files: list[str], chat_session_id: UUID) -> list[str]:
+    """Save base64-encoded files, each stamped with the owning chat session so
+    only users who may read that session can read it. Returns the file IDs."""
     # NOTE: be explicit about typing so that if we change things, we get notified
-    funcs: list[
-        tuple[
-            Callable[[str | None, str | None, UUID], str],
-            tuple[str | None, str | None, UUID],
-        ]
-    ] = [(save_file, (url, None, chat_session_id)) for url in urls] + [
-        (save_file, (None, base64_file, chat_session_id))
+    funcs: list[tuple[Callable[[str, UUID], str], tuple[str, UUID]]] = [
+        (save_file_from_base64, (base64_file, chat_session_id))
         for base64_file in base64_files
     ]
 

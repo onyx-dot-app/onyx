@@ -1,28 +1,41 @@
 """External dependency tests for the `Document.file_id` enrichment pipeline.
 
-Two tightly-coupled surfaces live in this file:
+Three tightly-coupled surfaces live in this file:
 
   1. `get_document_id_to_file_id_map` — the batched DB lookup that joins
      chunk-level `document_id`s to their `Document.file_id` rows.
   2. `populate_file_ids_on_sections` — the post-retrieval enrichment step
      that calls (1) and stamps `file_id` onto every `InferenceChunk` in a
      batch of sections.
+  3. The saved search doc of a chat, which keeps the `file_id` it was cited
+     with so a reloaded chat previews the same file.
 
 Uses real Postgres — mocking the ORM would defeat the point of the batched
 query (1) and would hide the section-mutation behavior of (2).
 """
 
 from collections.abc import Generator
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
-from onyx.context.search.models import InferenceChunk, InferenceSection
+from onyx.connectors.models import Document, InputType, TextSection
+from onyx.context.search.models import InferenceChunk, InferenceSection, SearchDoc
 from onyx.context.search.utils import populate_file_ids_on_sections
-from onyx.db.document import get_document_id_to_file_id_map
+from onyx.db.chat import (
+    create_db_search_doc,
+    translate_db_search_doc_to_saved_search_doc,
+)
+from onyx.db.document import (
+    get_document_id_to_file_id_map,
+    get_file_ids_for_document_ids,
+)
+from onyx.db.models import Connector
 from onyx.db.models import Document as DBDocument
+from onyx.indexing.indexing_pipeline import _delete_replaced_files
 from onyx.kg.models import KGStage
 
 
@@ -259,3 +272,95 @@ class TestPopulateFileIdsOnSections:
         sections = [_make_section(_make_chunk(f"ghost-{i}")) for i in range(3)]
         populate_file_ids_on_sections(sections, db_session)
         assert all(s.center_chunk.file_id is None for s in sections)
+
+
+def test_saved_search_doc_keeps_file_id(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    search_doc = SearchDoc(
+        document_id="zip-metadata-id",
+        chunk_ind=0,
+        semantic_identifier="notes.md",
+        blurb="",
+        source_type=DocumentSource.FILE,
+        boost=0,
+        hidden=False,
+        metadata={},
+        match_highlights=[],
+        file_id="stored-file",
+    )
+    try:
+        saved = create_db_search_doc(search_doc, db_session, commit=False)
+        db_session.expire(saved)
+        assert (
+            translate_db_search_doc_to_saved_search_doc(saved).file_id == "stored-file"
+        )
+    finally:
+        db_session.rollback()
+
+
+@pytest.fixture
+def file_connector(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+) -> Generator[Connector, None, None]:
+    connector = Connector(
+        name=f"files-{uuid4().hex[:8]}",
+        source=DocumentSource.FILE,
+        input_type=InputType.LOAD_STATE,
+        connector_specific_config={"file_locations": ["listed-file"]},
+    )
+    db_session.add(connector)
+    db_session.commit()
+    try:
+        yield connector
+    finally:
+        db_session.delete(connector)
+        db_session.commit()
+
+
+def test_cleanup_keeps_files_a_connector_lists(
+    db_session: Session,
+    doc_cleanup: list[str],
+    file_connector: Connector,  # noqa: ARG001
+) -> None:
+    listed_doc = f"doc-{uuid4().hex[:8]}"
+    removed_doc = f"doc-{uuid4().hex[:8]}"
+    _seed_doc(db_session, doc_cleanup, listed_doc, file_id="listed-file")
+    _seed_doc(db_session, doc_cleanup, removed_doc, file_id="removed-file")
+
+    assert get_file_ids_for_document_ids(db_session, [listed_doc, removed_doc]) == [
+        "removed-file"
+    ]
+
+
+def test_replacement_keeps_files_a_connector_lists(
+    db_session: Session,
+    file_connector: Connector,  # noqa: ARG001
+) -> None:
+    documents = [
+        Document(
+            id=doc_id,
+            sections=[TextSection(text="text")],
+            source=DocumentSource.FILE,
+            semantic_identifier=doc_id,
+            metadata={},
+            file_id="new-file",
+        )
+        for doc_id in ("shared-id", "other-id")
+    ]
+    file_store = MagicMock()
+    with patch(
+        "onyx.indexing.indexing_pipeline.get_default_file_store",
+        return_value=file_store,
+    ):
+        _delete_replaced_files(
+            documents,
+            {"shared-id": "listed-file", "other-id": "unlisted-file"},
+            db_session,
+        )
+
+    file_store.delete_file.assert_called_once_with(
+        "unlisted-file", error_on_missing=False
+    )

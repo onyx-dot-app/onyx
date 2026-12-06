@@ -113,6 +113,7 @@ test.each([
   ["agent", { description: "limerick-6", prompt }],
   ["send_message", { target: "/root/limerick-6", message: "Hurry" }],
   ["interrupt_agent", { target: "/root/limerick-6" }],
+  ["wait_agent", { targets: ["/root/limerick-6"] }],
 ])("routes %s to the agent step, not the generic tool step", (name, args) => {
   expect(findRenderer({ packets: call(name, args, "done") })).toBe(
     AgentToolRenderer
@@ -155,11 +156,11 @@ test.each([
   [{ target: "/root/limerick-6", message: "Hurry" }],
   [{ to: "/root/limerick-6", message: "Hurry" }],
 ])(
-  "a finished send_message call names the agent and shows the text sent",
+  "a finished send_message call names the agent as its card does and shows the text sent",
   (args) => {
     const onComplete = renderStep(call("send_message", args, "done"));
     expect(screen.getByTestId("done")).toHaveTextContent(
-      "Sent message to /root/limerick-6"
+      /^Sent message to limerick-6$/
     );
     expect(screen.getByTestId("body").textContent).toBe("Hurry");
     expect(onComplete).toHaveBeenCalled();
@@ -169,10 +170,36 @@ test.each([
 test("a finished interrupt names the agent and has no body", () => {
   renderStep(call("interrupt_agent", { target: "/root/limerick-6" }, "done"));
   expect(screen.getByTestId("done")).toHaveTextContent(
-    "Interrupted /root/limerick-6"
+    /^Interrupted limerick-6$/
   );
   expect(screen.getByTestId("body")).toBeEmptyDOMElement();
 });
+
+test("a message to a nested agent names the agent, not its path", () => {
+  renderStep(
+    call(
+      "send_message",
+      { target: "/root/research/facts", message: "Hurry" },
+      "done"
+    )
+  );
+  expect(screen.getByTestId("done")).toHaveTextContent(
+    /^Sent message to facts$/
+  );
+});
+
+test.each([
+  ["running", "status", "Waiting for subagents"],
+  ["done", "done", "Waited for subagents"],
+  ["rejected", "done", "Could not wait for subagents"],
+] as const)(
+  "a %s wait says so in plain words and shows no arguments",
+  (end, testId, title) => {
+    renderStep(call("wait_agent", { targets: ["/root/limerick-6"] }, end));
+    expect(screen.getByTestId(testId).textContent).toBe(title);
+    expect(screen.getByTestId("body")).toBeEmptyDOMElement();
+  }
+);
 
 test.each(["error", "toolError", "rejected"] as const)(
   "a failed spawn (%s) says so on its card",

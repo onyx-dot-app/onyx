@@ -5,19 +5,25 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/audit"
 )
 
-// fakeGateScans swaps the gate's scans for canned results and records the
-// images it was asked to scan.
-func fakeGateScans(t *testing.T, deps *audit.Result, depsErr error, images map[string]*audit.Result, imageErr error) *[]string {
+const backendSBOM = "/app/.cache/ms-playwright/browser.cdx.json"
+
+// fakeGateScans swaps the gate's scans for canned results, runs the gate in a
+// checkout whose backend Dockerfile writes the browser inventory, and records
+// the image scans it was asked to run.
+func fakeGateScans(t *testing.T, deps *audit.Result, depsErr error, images map[string]*audit.Result, imageErr error) *[]audit.ImageOptions {
 	t.Helper()
+	t.Chdir(t.TempDir())
+	writeBackendDockerfile(t, "RUN write-inventory > \"${PLAYWRIGHT_BROWSERS_PATH}/browser.cdx.json\"\n")
 	origDeps, origImage := runDeps, runImage
 	t.Cleanup(func() { runDeps, runImage = origDeps, origImage })
-	var scanned []string
+	var scanned []audit.ImageOptions
 	runDeps = func(opts audit.Options) (*audit.Result, error) {
 		if !opts.Strict {
 			t.Fatal("the gate must run the dependency audit strictly")
@@ -28,13 +34,43 @@ func fakeGateScans(t *testing.T, deps *audit.Result, depsErr error, images map[s
 		if !opts.Strict {
 			t.Fatalf("the gate must scan %s strictly", opts.Image)
 		}
-		scanned = append(scanned, opts.Image)
+		scanned = append(scanned, opts)
 		if imageErr != nil {
 			return nil, imageErr
 		}
 		return images[opts.Image], nil
 	}
 	return &scanned
+}
+
+func writeBackendDockerfile(t *testing.T, body string) {
+	t.Helper()
+	if err := os.MkdirAll("backend", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join("backend", "Dockerfile"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func scannedImages(scanned []audit.ImageOptions) string {
+	images := make([]string, len(scanned))
+	for i, opts := range scanned {
+		images[i] = opts.Image
+	}
+	return strings.Join(images, ",")
+}
+
+// scanOf returns the options the gate scanned image with.
+func scanOf(t *testing.T, scanned []audit.ImageOptions, image string) audit.ImageOptions {
+	t.Helper()
+	for _, opts := range scanned {
+		if opts.Image == image {
+			return opts
+		}
+	}
+	t.Fatalf("%s was not scanned", image)
+	return audit.ImageOptions{}
 }
 
 func writeGateScript(t *testing.T, body string) string {
@@ -64,7 +100,7 @@ func TestRunAuditGate_sumsBlockingAcrossScans(t *testing.T) {
 		t.Fatalf("expected four blocking findings across the scans, got %v", err)
 	}
 	want := []string{"dhi.io/node:24@sha256:a", "dhi.io/python:3.13@sha256:b", "onyx-backend-os:audit", "onyx-sandbox-os:audit"}
-	if strings.Join(*scanned, ",") != strings.Join(want, ",") {
+	if scannedImages(*scanned) != strings.Join(want, ",") {
 		t.Fatalf("scanned %v, want %v in order", *scanned, want)
 	}
 	if !strings.Contains(stderr.String(), "Scanning backend: onyx-backend-os:audit") {
@@ -77,6 +113,59 @@ func TestRunAuditGate_cleanPasses(t *testing.T) {
 	script := writeGateScript(t, `case "$1" in web) echo a;; model-server) echo b;; backend) echo c;; sandbox) echo d;; esac`)
 	if err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatalf("expected a clean gate to pass, got %v", err)
+	}
+}
+
+func TestRunAuditGate_backendBrowserCriticalFails(t *testing.T) {
+	critical := audit.Finding{ID: "CVE-1", Severity: audit.SeverityCritical}
+	scanned := fakeGateScans(t, &audit.Result{}, nil, map[string]*audit.Result{"a": {}, "b": {}, "c": {}, "d": {}}, nil)
+	scanImage := runImage
+	runImage = func(opts audit.ImageOptions) (*audit.Result, error) {
+		if opts.Image == "c" && slices.Contains(opts.SBOMs, backendSBOM) {
+			_, _ = scanImage(opts)
+			return &audit.Result{Blocking: []audit.Finding{critical}}, nil
+		}
+		return scanImage(opts)
+	}
+	script := writeGateScript(t, `case "$1" in web) echo a;; model-server) echo b;; backend) echo c;; sandbox) echo d;; esac`)
+
+	err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &bytes.Buffer{})
+
+	var blocking *blockingError
+	if !errors.As(err, &blocking) || blocking.count != 1 {
+		t.Fatalf("expected the backend browser critical to fail the gate, got %v (scans %+v)", err, *scanned)
+	}
+}
+
+func TestRunAuditGate_updatePolicyIsSandboxOnly(t *testing.T) {
+	scanned := fakeGateScans(t, &audit.Result{}, nil, map[string]*audit.Result{"a": {}, "b": {}, "c": {}, "d": {}}, nil)
+	script := writeGateScript(t, `case "$1" in web) echo a;; model-server) echo b;; backend) echo c;; sandbox) echo d;; esac`)
+	if err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("expected a clean gate to pass, got %v", err)
+	}
+
+	if backend := scanOf(t, *scanned, "c"); !slices.Equal(backend.SBOMs, []string{backendSBOM}) || backend.UpdatePolicyURL != "" {
+		t.Fatalf("backend scan: want its browser inventory and no update policy, got %+v", backend)
+	}
+	if sandbox := scanOf(t, *scanned, "d"); !slices.Equal(sandbox.SBOMs, []string{"/opt/chrome/browser.cdx.json"}) || sandbox.UpdatePolicyURL != audit.DefaultUpdatePolicyURL {
+		t.Fatalf("sandbox scan: want its browser inventory with the update policy, got %+v", sandbox)
+	}
+	for _, image := range []string{"a", "b"} {
+		if opts := scanOf(t, *scanned, image); len(opts.SBOMs) > 0 || opts.UpdatePolicyURL != "" {
+			t.Fatalf("scan of %s: want the OS layer only, got %+v", image, opts)
+		}
+	}
+}
+
+func TestRunAuditGate_backendWithoutInventoryScansTheOSLayer(t *testing.T) {
+	scanned := fakeGateScans(t, &audit.Result{}, nil, map[string]*audit.Result{"a": {}, "b": {}, "c": {}, "d": {}}, nil)
+	writeBackendDockerfile(t, "RUN playwright install --only-shell chromium\n")
+	script := writeGateScript(t, `case "$1" in web) echo a;; model-server) echo b;; backend) echo c;; sandbox) echo d;; esac`)
+	if err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("expected a clean gate to pass, got %v", err)
+	}
+	if backend := scanOf(t, *scanned, "c"); len(backend.SBOMs) > 0 {
+		t.Fatalf("backend scan: want no inventory when the Dockerfile writes none, got %+v", backend)
 	}
 }
 
@@ -103,7 +192,7 @@ func TestRunAuditGate_failures(t *testing.T) {
 		if err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &stderr); err != nil {
 			t.Fatalf("expected the gate to pass without the sandbox, got %v", err)
 		}
-		if strings.Join(*scanned, ",") != "a,b,c" || !strings.Contains(stderr.String(), "Skipping sandbox") {
+		if scannedImages(*scanned) != "a,b,c" || !strings.Contains(stderr.String(), "Skipping sandbox") {
 			t.Fatalf("scanned %v, stderr:\n%s", *scanned, stderr.String())
 		}
 	})

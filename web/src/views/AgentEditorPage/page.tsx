@@ -42,7 +42,6 @@ import {
 import {
   IMAGE_GENERATION_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
-  PYTHON_TOOL_ID,
   SEARCH_TOOL_ID,
   OPEN_URL_TOOL_ID,
 } from "@/lib/tools/constants";
@@ -89,6 +88,7 @@ import { ConfirmationModalLayout } from "@opal/layouts";
 import { ShareAgentModal, type ShareDraftState } from "@/lib/agents/components";
 import AgentKnowledgePane from "@/sections/knowledge/AgentKnowledgePane";
 import { Permission } from "@/lib/types";
+import { MinimalOnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
@@ -497,16 +497,13 @@ export default function AgentEditorPage({
   const { allRecentFiles, beginUpload } = useProjectsContext();
   const { data: documentSets } = useDocumentSets();
   const userFilesModal = useCreateModal();
-  const [presentingDocument, setPresentingDocument] = useState<{
-    document_id: string;
-    semantic_identifier: string;
-  } | null>(null);
+  const [presentingDocument, setPresentingDocument] =
+    useState<MinimalOnyxDocument | null>(null);
 
   // Check if the *BUILT-IN* tools are available.
   // The built-in tools are:
   // - image-gen
   // - web-search
-  // - code-interpreter
   const { tools: availableTools, isLoading: isToolsLoading } =
     useAvailableTools();
   const searchTool = availableTools?.find(
@@ -520,9 +517,6 @@ export default function AgentEditorPage({
   );
   const openURLTool = availableTools?.find(
     (t) => t.in_code_tool_id === OPEN_URL_TOOL_ID
-  );
-  const codeInterpreterTool = availableTools?.find(
-    (t) => t.in_code_tool_id === PYTHON_TOOL_ID
   );
   const isImageGenerationAvailable = !!imageGenTool;
   const imageGenerationDisabledTooltip = isImageGenerationAvailable
@@ -593,12 +587,6 @@ export default function AgentEditorPage({
       !!openURLTool &&
       (existingAgent?.tools?.some(
         (tool) => tool.in_code_tool_id === OPEN_URL_TOOL_ID
-      ) ??
-        false),
-    code_interpreter:
-      !!codeInterpreterTool &&
-      (existingAgent?.tools?.some(
-        (tool) => tool.in_code_tool_id === PYTHON_TOOL_ID
       ) ??
         false),
     integrations: (existingAgent?.integrations ?? []).map(draftFromLink),
@@ -692,9 +680,6 @@ export default function AgentEditorPage({
       }
       if (values.open_url && openURLTool) {
         toolIds.push(openURLTool.id);
-      }
-      if (values.code_interpreter && codeInterpreterTool) {
-        toolIds.push(codeInterpreterTool.id);
       }
 
       // Build submission data
@@ -861,6 +846,7 @@ export default function AgentEditorPage({
     setPresentingDocument({
       document_id: `project_file__${file.file_id}`,
       semantic_identifier: file.name,
+      file_id: file.file_id,
     });
   }
 
@@ -1048,6 +1034,7 @@ export default function AgentEditorPage({
                       setPresentingDocument({
                         document_id: `project_file__${file.file_id}`,
                         semantic_identifier: file.name,
+                        file_id: file.file_id,
                       });
                     }}
                   />
@@ -1405,19 +1392,6 @@ export default function AgentEditorPage({
                               disabled={!openURLTool}
                             >
                               <InputSwitchField name="open_url" />
-                            </InputHorizontal>
-                          </Card>
-
-                          <Card border="solid" rounding={4}>
-                            <InputHorizontal
-                              withLabel="code_interpreter"
-                              title={t("editor.actions.codeInterpreter.title")}
-                              description={t(
-                                "editor.actions.codeInterpreter.description"
-                              )}
-                              disabled={!codeInterpreterTool}
-                            >
-                              <InputSwitchField name="code_interpreter" />
                             </InputHorizontal>
                           </Card>
 

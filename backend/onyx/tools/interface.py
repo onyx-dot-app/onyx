@@ -17,6 +17,7 @@ from onyx.agents.tools import (
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.configs.constants import MessageType
 from onyx.llm.models import Message, ToolDefinition, ToolResult
+from onyx.tools.action_call_limit import count_action_call
 from onyx.tools.models import (
     DEFAULT_CODE_MODE_RESULT,
     CapabilityEntry,
@@ -45,6 +46,10 @@ if TYPE_CHECKING:
 
 
 logger = setup_logger()
+
+# Starts the model-facing text of a failure the tool did not raise itself.
+# The rest is the raw exception, which can hold SQL or connection details.
+UNEXPECTED_FAILURE_PREFIX = "Tool failed with error: "
 
 CITATIONS_PER_TOOL_CALL = 100
 
@@ -168,7 +173,7 @@ def _invoke_tool[T: ToolOutcome](
             logger.exception("Tool execution failed for %s", name)
             span.set_error(_tool_span_error(name, invocation, error))
             result = ToolResult(
-                content=f"Tool failed with error: {error}",
+                content=f"{UNEXPECTED_FAILURE_PREFIX}{error}",
                 is_error=True,
                 details=ToolExecutionError(message=str(error))
                 if isinstance(error, ToolExecutionException) and error.emit_error_packet
@@ -194,7 +199,6 @@ def _tool_kind_classes() -> tuple[tuple[type["Tool"], ToolKind], ...]:
     )
     from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
     from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
-    from onyx.tools.tool_implementations.python.python_tool import PythonTool
     from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
     from onyx.tools.tool_implementations.search.search_tool import SearchTool
     from onyx.tools.tool_implementations.web_search.web_search_tool import (
@@ -208,7 +212,6 @@ def _tool_kind_classes() -> tuple[tuple[type["Tool"], ToolKind], ...]:
         (MCPTool, ToolKind.MCP),
         (RestTool, ToolKind.CUSTOM),
         (ImageGenerationTool, ToolKind.IMAGE),
-        (PythonTool, ToolKind.PYTHON),
         (CodeModeTool, ToolKind.CODE_MODE),
         (WaitCodeTool, ToolKind.CODE_MODE),
         (SandboxTool, ToolKind.SANDBOX),
@@ -258,6 +261,10 @@ class Tool(abc.ABC):
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
+    # True for tools that call out to a service the tenant added: each run
+    # counts toward the playground's action call limit
+    # (onyx/tools/action_call_limit.py).
+    counts_as_action_call: ClassVar[bool] = False
 
     @property
     def execution_mode(self) -> ToolExecutionMode:
@@ -367,6 +374,8 @@ class Tool(abc.ABC):
         def execute() -> ToolOutcome:
             if observation:
                 observation.tool_started(kind)
+            if self.counts_as_action_call:
+                count_action_call()
             return self._run(invocation, context)
 
         result = _invoke_tool(self.name, invocation, execute)

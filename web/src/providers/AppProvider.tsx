@@ -39,7 +39,6 @@ import { NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK } from "@/lib/constants";
 import { WideChatProvider } from "@/providers/WideChatProvider";
 import { IncognitoProvider } from "@/providers/IncognitoProvider";
 import { UnsavedChangesNavigationProvider } from "@/providers/UnsavedChangesNavigationProvider";
-import { CraftStreamingProvider } from "@/providers/CraftStreamingProvider";
 
 interface SidebarPersistenceProviderProps {
   children: React.ReactNode;
@@ -81,33 +80,31 @@ export default function AppProvider({ children }: AppProviderProps) {
     <SettingsProvider>
       <UserProvider>
         <AppearancePreferencesProvider>
-          <CraftStreamingProvider>
-            <AppBackgroundProvider>
-              <ProviderContextProvider>
-                <ModalProvider>
-                  <SidebarPersistenceProvider>
-                    <QueryControllerProvider>
-                      <WideChatProvider>
-                        <IncognitoProvider>
-                          <UnsavedChangesNavigationProvider>
-                            <ToastProvider
-                              errorAppendix={
-                                NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK
-                                  ? "Need help? Join our community at https://discord.gg/4NA5SbzrWb for support!"
-                                  : undefined
-                              }
-                            >
-                              {children}
-                            </ToastProvider>
-                          </UnsavedChangesNavigationProvider>
-                        </IncognitoProvider>
-                      </WideChatProvider>
-                    </QueryControllerProvider>
-                  </SidebarPersistenceProvider>
-                </ModalProvider>
-              </ProviderContextProvider>
-            </AppBackgroundProvider>
-          </CraftStreamingProvider>
+          <AppBackgroundProvider>
+            <ProviderContextProvider>
+              <ModalProvider>
+                <SidebarPersistenceProvider>
+                  <QueryControllerProvider>
+                    <WideChatProvider>
+                      <IncognitoProvider>
+                        <UnsavedChangesNavigationProvider>
+                          <ToastProvider
+                            errorAppendix={
+                              NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK
+                                ? "Need help? Join our community at https://discord.gg/4NA5SbzrWb for support!"
+                                : undefined
+                            }
+                          >
+                            {children}
+                          </ToastProvider>
+                        </UnsavedChangesNavigationProvider>
+                      </IncognitoProvider>
+                    </WideChatProvider>
+                  </QueryControllerProvider>
+                </SidebarPersistenceProvider>
+              </ModalProvider>
+            </ProviderContextProvider>
+          </AppBackgroundProvider>
         </AppearancePreferencesProvider>
       </UserProvider>
     </SettingsProvider>

@@ -217,9 +217,6 @@
       "openUrl": {
         "label": "Ouvrir l'URL"
       },
-      "codeInterpreter": {
-        "label": "Interpréteur de code"
-      },
       "fileReader": {
         "label": "Lecteur de fichiers"
       },
@@ -229,9 +226,6 @@
     },
     "toolsPopover": {
       "configureLinks": {
-        "codeInterpreter": {
-          "tooltip": "Configurer l'interpréteur de code"
-        },
         "imageGeneration": {
           "tooltip": "Configurer la génération d'images"
         },
@@ -288,9 +282,6 @@
         },
         "imageGeneration": {
           "description": "Génère des images à partir d'une consigne."
-        },
-        "python": {
-          "description": "Exécute du code pour des analyses complexes."
         },
         "search": {
           "description": "Recherche dans les connaissances connectées pour éclairer la réponse."
@@ -1457,10 +1448,6 @@
         "unknownError": "Une erreur inconnue est survenue"
       },
       "tools": {
-        "codeInterpreter": {
-          "description": "Générez et exécutez du code.",
-          "title": "Interpréteur de code"
-        },
         "description": "Outils et fonctionnalités que la discussion peut utiliser. Cela ne s'applique pas aux agents.",
         "pluginsNote": "Gérez les serveurs MCP et les applications OpenAPI dans [Intégrations]({url}).",
         "imageGeneration": {
@@ -1485,67 +1472,6 @@
       "browser": {
         "title": "Navigateur",
         "description": "Autorisez l'agent à utiliser un navigateur web dans son bac à sable. Les utilisateurs peuvent le regarder et en prendre le contrôle dans le panneau du chat."
-      }
-    },
-    "codeInterpreter": {
-      "card": {
-        "description": "Environnement d'exécution Python intégré",
-        "disconnectButton": {
-          "tooltip": "Déconnecter"
-        },
-        "disconnectedTitle": "Interpréteur de code (déconnecté)",
-        "reconnectButton": {
-          "label": "Reconnecter"
-        },
-        "refreshButton": {
-          "tooltip": "Actualiser"
-        },
-        "title": "Interpréteur de code"
-      },
-      "disconnectModal": {
-        "body": {
-          "description": "Toutes les sessions en cours connectées à <emphasis>Interpréteur de code</emphasis> cesseront de fonctionner. Cette action ne supprime aucune donnée de votre environnement d'exécution. Vous pourrez vous y reconnecter plus tard si nécessaire."
-        },
-        "header": {
-          "title": "Déconnecter l'interpréteur de code"
-        },
-        "submitButton": {
-          "label": "Déconnecter"
-        }
-      },
-      "errorCard": {
-        "connectionLost": {
-          "title": "Erreur : connexion perdue"
-        },
-        "generic": {
-          "title": "Erreur de l'interpréteur de code"
-        }
-      },
-      "header": {
-        "description": "Environnement d'exécution Python sûr et isolé, mis à disposition de votre LLM. Consultez la documentation pour plus de détails.",
-        "title": "Interpréteur de code"
-      },
-      "status": {
-        "checking": {
-          "label": "Vérification..."
-        },
-        "connectionLost": {
-          "label": "Connexion perdue"
-        },
-        "healthy": {
-          "label": "Connecté"
-        },
-        "unhealthy": {
-          "label": "Défaillant"
-        }
-      },
-      "toggleError": {
-        "disconnect": {
-          "message": "Échec de la déconnexion de l'interpréteur de code"
-        },
-        "reconnect": {
-          "message": "Échec de la reconnexion de l'interpréteur de code"
-        }
       }
     },
     "connector": {
@@ -3166,7 +3092,13 @@
           }
         },
         "gmail": {
-          "description": "Configurer le connecteur Gmail"
+          "description": "Configurer le connecteur Gmail",
+          "fields": {
+            "collaborative_inbox_groups": {
+              "label": "Groupes avec boîte de réception collaborative",
+              "description": "Saisissez les adresses des groupes Google Groupes dont la boîte de réception collaborative est activée. Les e-mails de chaque groupe sont indexés une seule fois. Si les autorisations sont synchronisées avec Gmail, les personnes autorisées à voir les conversations du groupe peuvent les trouver. Nécessite un compte de service disposant de l'autorisation des paramètres des groupes."
+            }
+          }
         },
         "bookstack": {
           "description": "Configurer le connecteur Bookstack",
@@ -3660,6 +3592,10 @@
             "calls_per_minute": {
               "label": "Appels d'API par minute",
               "description": "Limite le nombre d'appels d'API Zendesk que ce connecteur peut effectuer par minute (s'applique uniquement à ce connecteur). Voir les valeurs par défaut : https://developer.zendesk.com/api-reference/introduction/rate-limits/"
+            },
+            "grant_end_users": {
+              "label": "Donner accès aux utilisateurs finaux",
+              "description": "Avec la synchronisation des autorisations, donne aussi aux utilisateurs finaux (demandeurs, personnes en CC et membres des organisations qui partagent leurs tickets) l'accès à leurs tickets sans notes internes. Les commentaires de chacun de ces tickets sont alors lus à chaque synchronisation, ce qui ralentit beaucoup la synchronisation sur les grands comptes. Si l'option est désactivée, seuls les agents et les administrateurs ont accès aux tickets."
             }
           }
         },
@@ -4059,207 +3995,6 @@
         "removeFailed": "Échec de la suppression du remplacement : {message}",
         "saveFailed": "Échec de l'enregistrement du remplacement : {message}",
         "unknownError": "Erreur inconnue"
-      }
-    },
-    "craft": {
-      "accessCell": {
-        "error": {
-          "message": "Échec de la mise à jour de l'accès à Craft"
-        }
-      },
-      "accessSummary": {
-        "description": "Actuellement : {enabledCount} utilisateurs sur {total} ont accès"
-      },
-      "confirmModal": {
-        "disableBody": {
-          "description": "L'accès est retiré à tout le monde. Les sessions en cours ne sont pas affectées.",
-          "withExceptions": {
-            "description": "L'accès est retiré à tout le monde, sauf aux {enabledCount} utilisateurs activés ci-dessous. Les sessions en cours ne sont pas affectées."
-          }
-        },
-        "disableButton": {
-          "label": "Désactiver par défaut"
-        },
-        "disableHeader": {
-          "title": "Désactiver Craft par défaut ?"
-        },
-        "enableBody": {
-          "description": "Les {total} utilisateurs obtiennent l'accès. Les agents Craft s'exécutent dans des bacs à sable et peuvent agir en votre nom avec votre autorisation et vos approbations.",
-          "withExclusions": {
-            "description": "Les {total} utilisateurs obtiennent l'accès, sauf les {excludedCount} désactivés ci-dessous. Les agents Craft s'exécutent dans des bacs à sable et peuvent agir en votre nom avec votre autorisation et vos approbations."
-          }
-        },
-        "enableButton": {
-          "label": "Activer pour tout le monde"
-        },
-        "enableHeader": {
-          "title": "Activer Craft pour tous les utilisateurs ?"
-        }
-      },
-      "defaultToggle": {
-        "disabled": {
-          "description": "Craft est désactivé pour tout le monde. Activez-le utilisateur par utilisateur ci-dessous."
-        },
-        "disabledSuccess": {
-          "message": "Craft est maintenant désactivé par défaut"
-        },
-        "enabled": {
-          "description": "Craft est activé pour tout le monde. Désactivez-le utilisateur par utilisateur ci-dessous."
-        },
-        "enabledSuccess": {
-          "message": "Craft est maintenant activé par défaut"
-        },
-        "title": "Activer Craft par défaut"
-      },
-      "emptyState": {
-        "description": "Aucun utilisateur ne correspond à votre recherche.",
-        "title": "Aucun utilisateur trouvé"
-      },
-      "header": {
-        "description": "Contrôlez qui peut utiliser Craft, le créateur d'applications agentiques d'Onyx.",
-        "title": "Accès"
-      },
-      "perUserAccess": {
-        "description": "Les utilisateurs que vous réglez différemment de la valeur par défaut de l'espace de travail gardent leur réglage si cette valeur change.",
-        "title": "Accès par utilisateur"
-      },
-      "saveError": {
-        "message": "Échec de la mise à jour des paramètres"
-      },
-      "search": {
-        "placeholder": "Rechercher des utilisateurs..."
-      },
-      "settingsLoadError": {
-        "description": "Échec du chargement des paramètres. Essayez d'actualiser la page."
-      },
-      "table": {
-        "accessColumn": {
-          "header": "Accès"
-        },
-        "footer": {
-          "units": "utilisateurs"
-        },
-        "groupsColumn": {
-          "header": "Groupes"
-        },
-        "userColumn": {
-          "header": "Utilisateur"
-        }
-      },
-      "unavailable": {
-        "description": "Craft est activé déploiement par déploiement par Onyx. Contactez votre représentant Onyx pour y accéder.",
-        "title": "Craft n'est pas disponible sur ce déploiement"
-      },
-      "usersLoadError": {
-        "description": "Échec du chargement des utilisateurs. Essayez d'actualiser la page."
-      }
-    },
-    "craftPreferences": {
-      "baseInstructions": {
-        "description": "Le prompt intégré auquel vos instructions sont ajoutées. Les sections dynamiques sont remplies à chaque session.",
-        "loadError": {
-          "description": "Échec du chargement des instructions de base."
-        },
-        "title": "Voir les instructions de base"
-      },
-      "defaultModel": {
-        "clearButton": {
-          "label": "Effacer"
-        },
-        "help": {
-          "description": "Craft utilise ce modèle pour les nouvelles sessions et les tâches planifiées. S'il n'est pas défini, Craft utilise le modèle de chat par défaut de l'espace de travail."
-        },
-        "inheritedTag": {
-          "label": "Valeur par défaut de l’espace de travail"
-        },
-        "label": "Modèle par défaut",
-        "placeholder": "Sélectionner un modèle",
-        "resetError": {
-          "message": "Échec de l'effacement du modèle par défaut"
-        },
-        "saveError": {
-          "message": "Échec de l'enregistrement du modèle par défaut"
-        }
-      },
-      "header": {
-        "description": "Le modèle par défaut et les instructions valables dans tout l'espace de travail, que chaque agent Craft suit en plus de son comportement intégré.",
-        "title": "Préférences"
-      },
-      "instructions": {
-        "charCount": {
-          "label": "{count} / {max}"
-        },
-        "help": {
-          "description": "Les modifications s'appliquent au démarrage ou à la restauration d'une session : elles n'affectent pas les sessions en cours."
-        },
-        "label": "Instructions de l'espace de travail",
-        "placeholder": "ex. Respectez toujours notre charte de marque et privilégiez un texte concis et formel."
-      },
-      "resetButton": {
-        "label": "Rétablir la valeur par défaut"
-      },
-      "resetModal": {
-        "body": {
-          "description": "Les nouvelles sessions Craft s'exécuteront avec les seules instructions intégrées. Cette action supprime vos instructions d'espace de travail pour tout le monde."
-        },
-        "header": {
-          "title": "Réinitialiser les instructions Craft ?"
-        },
-        "resettingLabel": "Réinitialisation…",
-        "submitButton": {
-          "label": "Réinitialiser"
-        }
-      },
-      "saveButton": {
-        "label": "Enregistrer",
-        "savingLabel": "Enregistrement…"
-      },
-      "saveError": {
-        "message": "Échec de l'enregistrement des instructions"
-      },
-      "saveSuccess": {
-        "message": "Instructions Craft enregistrées"
-      },
-      "settingsLoadError": {
-        "description": "Échec du chargement des paramètres. Essayez d'actualiser la page."
-      },
-      "tryInCraftButton": {
-        "label": "Essayer dans Craft"
-      },
-      "unavailable": {
-        "description": "Craft est activé déploiement par déploiement par Onyx. Contactez votre représentant Onyx pour y accéder.",
-        "title": "Craft n'est pas disponible sur ce déploiement"
-      },
-      "publishing": {
-        "title": "Publication des compétences",
-        "open": {
-          "label": "Ouverte",
-          "description": "Les auteurs publient pour l'organisation immédiatement."
-        },
-        "requiresReview": {
-          "label": "Examen requis",
-          "description": "Un administrateur approuve chaque publication et chaque mise à jour."
-        },
-        "off": {
-          "label": "Désactivée",
-          "description": "Seuls les administrateurs publient des compétences pour l'organisation."
-        },
-        "saveSuccess": {
-          "message": "Paramètre enregistré."
-        },
-        "saveError": {
-          "message": "Échec de l'enregistrement du paramètre."
-        },
-        "defaultAccess": {
-          "title": "Accès par défaut",
-          "description": "S'applique à chaque skill publié sans réglage propre, y compris ceux publiés plus tard.",
-          "loadFailed": "Impossible de charger l'accès par défaut.",
-          "retry": "Réessayer"
-        },
-        "sharing": {
-          "title": "Partage",
-          "description": "Les membres peuvent partager des skills avec des personnes et des groupes. Les gestionnaires de skills peuvent toujours partager."
-        }
       }
     },
     "credentials": {
@@ -5019,50 +4754,6 @@
         }
       }
     },
-    "externalApps": {
-      "apps": {
-        "empty": {
-          "addButton": {
-            "label": "Ajouter une application"
-          },
-          "description": "Ajoutez une application pour la rendre disponible à toute votre organisation.",
-          "title": "Aucune application pour l'instant"
-        },
-        "tab": {
-          "label": "Applications"
-        }
-      },
-      "card": {
-        "deleteAction": {
-          "label": "Supprimer"
-        },
-        "deleteModal": {
-          "description": "Cette action supprime l'application pour toute votre organisation : sa configuration, la connexion de chaque membre et toutes les compétences gérées par le fournisseur.",
-          "submit": {
-            "label": "Supprimer l'application"
-          },
-          "title": "Supprimer “{name}” ?"
-        },
-        "toasts": {
-          "deleteFailed": "Échec de la suppression de \"{name}\""
-        }
-      },
-      "loading": {
-        "label": "Chargement…"
-      },
-      "mcpServers": {
-        "empty": {
-          "description": "Connectez un serveur dans Actions, puis activez-le ici pour votre organisation.",
-          "title": "Aucun serveur MCP pour l'instant"
-        },
-        "tab": {
-          "label": "Serveurs MCP"
-        }
-      },
-      "page": {
-        "description": "Configurez les applications que l'agent Craft de votre organisation peut utiliser. Chaque membre connecte son propre compte depuis la page Applications de Craft."
-      }
-    },
     "federated": {
       "error": {
         "loadFailed": "Échec du chargement du connecteur : {details}",
@@ -5528,9 +5219,6 @@
           "description": "Connectez un point de terminaison d'API externe pour étendre le point d'ancrage.",
           "title": "Configurer l'extension de hook"
         },
-        "editHeader": {
-          "title": "Gérer l'extension de hook"
-        },
         "endpoint": {
           "description": "Ne vous connectez qu'à des serveurs de confiance. Vous êtes responsable des actions effectuées et des données partagées via cette connexion.",
           "title": "URL du point de terminaison d'API externe"
@@ -5595,6 +5283,9 @@
         },
         "verifying": {
           "label": "Vérification de la connexion…"
+        },
+        "editHeader": {
+          "title": "Gérer l'extension de hook"
         }
       },
       "logs": {
@@ -5606,10 +5297,6 @@
         },
         "empty": {
           "message": "Aucune erreur au cours des 30 derniers jours."
-        },
-        "header": {
-          "description": "Hook : {name} • Point d'ancrage : {point}",
-          "title": "Erreurs récentes"
         },
         "lineCount": {
           "label": "{count, plural, one {# ligne} other {# lignes}}"
@@ -5625,6 +5312,10 @@
         },
         "unknownError": {
           "label": "Erreur inconnue"
+        },
+        "header": {
+          "description": "Hook : {name} • Point d'ancrage : {point}",
+          "title": "Erreurs récentes"
         }
       },
       "modals": {
@@ -7006,6 +6697,15 @@
             "tooltip": "Restaurer la valeur par défaut"
           }
         },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "Utilisez le point de terminaison de la passerelle TrueFoundry ou collez l'URL de base de votre passerelle auto-hébergée.",
+            "placeholder": "Votre URL de base de la passerelle TrueFoundry"
+          },
+          "apiKeyField": {
+            "description": "Collez un Personal Access Token ou un Virtual Account Token depuis [TrueFoundry](https://www.truefoundry.com/) pour charger les modèles accessibles avec votre jeton."
+          }
+        },
         "vercelAiGateway": {
           "apiBaseField": {
             "description": "Utilisez le point de terminaison Vercel AI Gateway ou collez une URL de base personnalisée.",
@@ -7631,13 +7331,13 @@
           "label": "Dernières 24 heures"
         },
         "month": {
-          "label": "Mois dernier"
+          "label": "30 derniers jours"
         },
         "week": {
-          "label": "Semaine dernière"
+          "label": "7 derniers jours"
         },
         "year": {
-          "label": "Année dernière"
+          "label": "12 derniers mois"
         }
       }
     },
@@ -7971,6 +7671,9 @@
         "warning": "Cette suppression est irréversible."
       },
       "editModal": {
+        "removeGroupButton": {
+          "tooltip": "Retirer du groupe"
+        },
         "cancelButton": {
           "label": "Annuler"
         },
@@ -7990,9 +7693,6 @@
             "description": "{name} ne fait partie d'aucun groupe.",
             "title": "Aucun groupe trouvé"
           }
-        },
-        "removeGroupButton": {
-          "tooltip": "Retirer du groupe"
         },
         "saveButton": {
           "label": "Enregistrer les modifications"
@@ -8794,6 +8494,12 @@
         "title": "Modifier la réponse standard"
       },
       "errors": {
+        "loadAnswersFailed": {
+          "title": "Erreur lors du chargement des réponses standard"
+        },
+        "loadCategoriesFailed": {
+          "title": "Erreur lors du chargement des catégories de réponses standard"
+        },
         "fetchAnswersFailed": {
           "message": "Échec de la récupération des réponses standard"
         },
@@ -8802,12 +8508,6 @@
         },
         "genericTitle": {
           "title": "Une erreur est survenue :("
-        },
-        "loadAnswersFailed": {
-          "title": "Erreur lors du chargement des réponses standard"
-        },
-        "loadCategoriesFailed": {
-          "title": "Erreur lors du chargement des catégories de réponses standard"
         },
         "notFound": {
           "message": "Aucune réponse standard trouvée avec l'ID : {id}"
@@ -9225,9 +8925,6 @@
           },
           "title": "Dépenses quotidiennes"
         },
-        "done": {
-          "label": "Terminé"
-        },
         "empty": {
           "description": "Aucun enregistrement par modèle pour cette période."
         },
@@ -9247,6 +8944,9 @@
           "spend": {
             "label": "Dépenses"
           }
+        },
+        "done": {
+          "label": "Terminé"
         }
       },
       "page": {
@@ -9893,7 +9593,7 @@
         "description": "Autorisez les utilisateurs à appeler les modèles de langue de l'espace de travail depuis des outils externes comme Claude Code ou Cursor. Les appels utilisent des jetons d'accès à portée limitée et sont facturés à vos fournisseurs configurés.",
         "toggle": {
           "title": "Activer LLM Gateway",
-          "description": "Lorsque cette option est désactivée, tous les points de terminaison de la passerelle rejettent les requêtes, les jetons existants cessent de fonctionner et la portée de la passerelle est masquée dans le sélecteur de jetons. Le trafic du sandbox Craft est contrôlé séparément par les paramètres Craft."
+          "description": "Lorsque cette option est désactivée, tous les points de terminaison de la passerelle rejettent les requêtes, les jetons existants cessent de fonctionner et la portée de la passerelle est masquée dans le sélecteur de jetons."
         }
       },
       "tierTooltip": "LLM Gateway nécessite le forfait Business ou Enterprise.",
@@ -10448,7 +10148,6 @@
         "created": "{name} a été ajoutée.",
         "createFailed": "Impossible d’ajouter l’intégration.",
         "preset": {
-          "loadFailed": "Impossible de charger les modèles.",
           "credentialRequired": "Saisissez cette valeur."
         },
         "name": {
@@ -10531,7 +10230,8 @@
         "menu": {
           "mcpServer": "Serveur MCP",
           "customApi": "API personnalisée",
-          "fromCatalog": "Depuis le catalogue"
+          "fromCatalog": "Depuis le catalogue",
+          "searchCatalog": "Rechercher dans les apps du catalogue"
         },
         "modal": {
           "mcp_server": {
@@ -10542,16 +10242,7 @@
             "title": "Ajouter une API personnalisée",
             "description": "Connectez une API REST ou GraphQL. Onyx trouve les points de terminaison à partir de l'URL ou d'une spécification."
           },
-          "catalog": {
-            "title": "Ajouter depuis le catalogue",
-            "description": "Choisissez une application ou un serveur MCP à configurer."
-          },
           "namedTitle": "Ajouter {name}"
-        },
-        "catalog": {
-          "title": "Parcourir le catalogue",
-          "description": "Des apps et des serveurs MCP hébergés auxquels Onyx sait déjà se connecter.",
-          "browse": "Parcourir"
         },
         "api": {
           "url": {
@@ -10592,20 +10283,21 @@
           "copyCallbackUrl": "Copier l’URL de rappel",
           "scopes": "Portées",
           "open": "Ouvrir {name}"
+        },
+        "useExisting": {
+          "title": "Vous avez déjà {name}",
+          "description": "Utilisez-le pour ce serveur au lieu d'ajouter une nouvelle intégration.",
+          "action": "Utiliser {name}",
+          "done": "Les plugins utilisent désormais {name} pour ce serveur.",
+          "failed": "Impossible de lier {name}."
         }
       },
       "filters": {
-        "label": "Type d’intégration",
-        "selected": "Type d’intégration : {type}",
-        "all": "Tous les types",
         "mcp": "Serveurs MCP",
         "api": "Applications"
       },
       "columns": {
         "name": "Nom",
-        "type": "Type",
-        "signIn": "Connexion",
-        "status": "Statut",
         "installation": "Installation"
       },
       "empty": {
@@ -10641,7 +10333,8 @@
           "oauth2": "OAuth",
           "apiKey": "Clé API",
           "onyxLogin": "Connexion Onyx",
-          "managed": "Géré par Onyx"
+          "managed": "Géré par Onyx",
+          "clientCredentials": "Identifiants client (machine à machine)"
         },
         "header": {
           "name": {
@@ -10676,16 +10369,19 @@
           "clientSecret": "Secret client",
           "clientSecretPlaceholder": "Saisir le secret client",
           "clientSecretSaved": "Enregistré. Saisissez un nouveau secret pour le remplacer.",
+          "clientSecretError": "Ajoutez le secret du client.",
           "scopes": {
             "title": "Portées",
             "description": "Séparez les portées par des espaces.",
             "placeholder": "Par exemple : read write"
           }
+        },
+        "clientCredentials": {
+          "description": "Onyx obtient son propre jeton d'accès auprès de l'URL du jeton avec l'ID et le secret du client, et le renouvelle avant son expiration. Personne ne se connecte."
         }
       },
       "detail": {
         "title": "Intégration",
-        "back": "Toutes les intégrations",
         "notFound": "Cette intégration n’existe pas, ou vous ne pouvez pas la voir.",
         "loadFailed": "Impossible de charger cette intégration.",
         "tabs": {
@@ -10700,37 +10396,29 @@
           "createdBy": "Ajoutée par",
           "needsSetup": "Configuration requise",
           "needsSetupDefault": "Terminez les paramètres de connexion dans l’onglet Configuration.",
-          "enabled": {
-            "title": "Activée",
-            "description": "Si ce paramètre est désactivé, aucun agent ni utilisateur ne peut utiliser l’intégration."
-          },
           "delete": {
-            "label": "Supprimer",
-            "confirmTitle": "Supprimer {name} ?",
-            "confirmDescription": "Onyx supprime l'intégration avec ses connexions et paramètres d'action, et la retire de chaque agent et tâche. Cette action est irréversible.",
-            "confirm": "Supprimer"
+            "label": "Désinstaller",
+            "confirmTitle": "Désinstaller {name} ?",
+            "confirmDescription": "Onyx retire l'intégration avec ses connexions et paramètres d'action, et la retire de chaque agent et tâche. Cette action est irréversible.",
+            "confirm": "Désinstaller"
           },
-          "deleted": "{name} a été supprimée.",
-          "deleteFailed": "Impossible de supprimer l’intégration.",
+          "deleted": "{name} a été désinstallée.",
+          "deleteFailed": "Impossible de désinstaller l’intégration.",
           "saveFailed": "Impossible d’enregistrer la modification.",
-          "details": {
-            "name": "Nom",
-            "nameRequired": "Donnez un nom à l'intégration.",
-            "description": "Description",
-            "save": "Enregistrer",
-            "saved": "Nom et description enregistrés.",
-            "edit": "Modifier les détails",
-            "title": "Modifier les détails",
-            "cancel": "Annuler",
-            "saveFailed": "Impossible d’enregistrer le nom et la description."
-          },
           "description": "Description",
           "menu": "Plus d’actions",
           "owner": "Propriétaire",
           "urlPatternApp": {
             "title": "Cette app utilise des modèles d'URL",
             "description": "Onyx n'ajoute plus d'apps à modèles d'URL. Pour remplacer cette app, ajoutez une app REST personnalisée pour chaque hôte que ses modèles d'URL atteignent. Suivez les étapes de configuration de la documentation avant de supprimer cette app."
-          }
+          },
+          "turnOn": "Activer",
+          "linkedUrls": {
+            "title": "Serveurs de plugins liés",
+            "remove": "Retirer {url}",
+            "removeFailed": "Impossible de retirer le lien."
+          },
+          "menuFor": "Plus d'actions pour {name}"
         },
         "configuration": {
           "readOnly": "Vous pouvez voir cette intégration, mais pas la modifier.",
@@ -10741,7 +10429,8 @@
           },
           "signIn": {
             "title": "Connexion",
-            "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter."
+            "description": "Si vous modifiez la méthode de connexion, le client, les URL ou les portées, chaque utilisateur doit se reconnecter.",
+            "clientCredentialsDescription": "Lorsque vous enregistrez une modification des paramètres de connexion, Onyx obtient un nouveau jeton. Les utilisateurs n'ont pas besoin de se connecter."
           },
           "alwaysAllow": {
             "title": "Les utilisateurs peuvent enregistrer « Toujours autoriser »",
@@ -10758,7 +10447,8 @@
             "disconnect": "Déconnecter",
             "connected": "Le compte de l’organisation a été connecté.",
             "disconnected": "Le compte de l’organisation a été déconnecté.",
-            "failed": "Impossible de modifier la connexion de l’organisation."
+            "failed": "Impossible de modifier la connexion de l’organisation.",
+            "newToken": "Obtenir un nouveau jeton"
           },
           "preset": {
             "title": "Paramètres du compte",
@@ -10807,13 +10497,29 @@
         "title": "Paramètre d'Installation",
         "description": "Qui reçoit cette intégration dans l’organisation.",
         "notAvailable": "Privée. Seuls le propriétaire et les personnes avec qui elle est partagée l’utilisent.",
-        "required": "Les membres qui se connectent avec leur propre compte doivent la connecter avant d'utiliser le chat et Craft."
+        "required": "Les membres qui se connectent avec leur propre compte doivent la connecter avant d'utiliser le chat.",
+        "needsSetup": "Non disponible tant que la configuration n'est pas terminée."
       },
       "ownedBy": "Propriété de {owner}",
       "groupAccess": {
         "saved": "Paramètres de groupe de {name} enregistrés.",
         "saveFailed": "Impossible d’enregistrer le paramètre de groupe."
-      }
+      },
+      "requested": {
+        "title": "Demandées",
+        "titleCount": "Demandées ({count})",
+        "description": "Serveurs MCP nécessaires aux plugins de votre organisation. Ajoutez-en un, ou utilisez une intégration existante.",
+        "usedBy": "Utilisé par",
+        "plugins": "{name}{others, plural, =0 {} one { et # autre} other { et # autres}}",
+        "loadFailed": "Impossible de charger les serveurs dont les plugins ont besoin.",
+        "retry": "Réessayer"
+      },
+      "bulk": {
+        "deleteTitle": "{count, plural, one {Désinstaller # intégration ?} other {Désinstaller # intégrations ?}}",
+        "deleted": "{count, plural, one {# intégration désinstallée} other {# intégrations désinstallées}}",
+        "deleteFailure": "{count, plural, one {# intégration n'a pas pu être désinstallée} other {# intégrations n'ont pas pu être désinstallées}}"
+      },
+      "select": "Sélectionner {name}"
     },
     "plugins": {
       "title": "Plugins",
@@ -10925,13 +10631,81 @@
         },
         "dismiss": "Ignorer"
       }
+    },
+    "sandboxStatus": {
+      "page": {
+        "description": "Indique où s'exécutent les outils sandbox du chat et pourquoi les chats ne les reçoivent pas.",
+        "loadFailed": "Impossible de charger l'état du sandbox.",
+        "refreshFailed": "Impossible d'actualiser l'état du sandbox",
+        "refreshFailedDescription": "La page affiche le dernier état lu. Elle réessaie toutes les 20 secondes."
+      },
+      "summary": {
+        "toolsOffered": "Les outils sandbox du chat sont activés",
+        "toolsOff": "Les outils sandbox du chat sont désactivés",
+        "toolsOfferedDescription": "Au moins un nœud sandbox est actif et possède le modèle du sandbox.",
+        "runtime": "Environnement : {runtime}",
+        "template": "Modèle : {template}",
+        "noTemplate": "Modèle : non défini",
+        "toolsOfferedAlwaysDescription": "L'environnement est firecracker, donc les chats reçoivent toujours les outils. Un sandbox ne démarre pas si aucun nœud ne le sert."
+      },
+      "reasons": {
+        "runtimeWithoutFirecracker": "L'environnement du sandbox n'est pas Firecracker. Définissez l'environnement sur auto ou firecracker dans un cluster avec des nœuds KVM.",
+        "templateNotConfigured": "Aucun modèle de sandbox n'est défini (SANDBOX_FC_TEMPLATE).",
+        "noRegisteredNode": "Aucun nœud sandbox n'est enregistré. Ajoutez des nœuds KVM avec le label onyx.app/kvm=true.",
+        "noLiveNodeWithTemplate": "Aucun nœud sandbox actif ne possède le modèle du sandbox. Vérifiez les pods de l'agent hôte et leurs rapports.",
+        "nodeStateUnreadable": "Impossible de lire l'état des nœuds sandbox."
+      },
+      "nodes": {
+        "title": "Nœuds",
+        "empty": "Aucun nœud sandbox n'est enregistré.",
+        "live": "Actif",
+        "stale": "Aucun rapport",
+        "draining": "En vidage",
+        "hasTemplate": "Modèle prêt",
+        "noTemplate": "Aucun modèle",
+        "neverReported": "Aucun rapport pour l'instant",
+        "lastReport": "Dernier rapport il y a {seconds, plural, one {# seconde} other {# secondes}}",
+        "agentVersion": "Version de l'agent : {version}",
+        "vms": "{count, plural, one {# VM} other {# VM}}",
+        "vmsOfCap": "{count, plural, one {# VM} other {# VM}} sur {cap}",
+        "templates": "Modèles : {templates}",
+        "noTemplates": "Aucun modèle"
+      }
+    },
+    "skillPublishing": {
+      "title": "Publication des compétences",
+      "open": {
+        "label": "Ouverte",
+        "description": "Les auteurs publient pour l'organisation immédiatement."
+      },
+      "requiresReview": {
+        "label": "Examen requis",
+        "description": "Un administrateur approuve chaque publication et chaque mise à jour."
+      },
+      "off": {
+        "label": "Désactivée",
+        "description": "Seuls les administrateurs publient des compétences pour l'organisation."
+      },
+      "saveSuccess": {
+        "message": "Paramètre enregistré."
+      },
+      "saveError": {
+        "message": "Échec de l'enregistrement du paramètre."
+      },
+      "defaultAccess": {
+        "title": "Accès par défaut",
+        "description": "S'applique à chaque skill publié sans réglage propre, y compris ceux publiés plus tard.",
+        "loadFailed": "Impossible de charger l'accès par défaut.",
+        "retry": "Réessayer"
+      },
+      "sharing": {
+        "title": "Partage",
+        "description": "Les membres peuvent partager des skills avec des personnes et des groupes. Les gestionnaires de skills peuvent toujours partager."
+      }
     }
   },
   "agents": {
     "card": {
-      "actionsCount": {
-        "label": "{count, plural, =0 {Aucune action} one {# action} other {# actions}}"
-      },
       "edit": {
         "tooltip": "Modifier l'agent"
       },
@@ -10944,9 +10718,6 @@
       "share": {
         "tooltip": "Partager l'agent"
       },
-      "startChat": {
-        "label": "Démarrer une discussion"
-      },
       "unpin": {
         "tooltip": "Détacher de la barre latérale"
       },
@@ -10956,10 +10727,6 @@
     },
     "editor": {
       "actions": {
-        "codeInterpreter": {
-          "description": "Générez et exécutez du code.",
-          "title": "Interpréteur de code"
-        },
         "description": "Outils et capacités que cet agent peut utiliser.",
         "imageGeneration": {
           "description": "Générez et manipulez des images à l'aide d'outils basés sur l'IA.",
@@ -11192,7 +10959,8 @@
         },
         "search": {
           "placeholder": "Filtrer les actions..."
-        }
+        },
+        "title": "Actions"
       },
       "creator": {
         "all": {
@@ -11209,7 +10977,12 @@
         },
         "single": {
           "label": "Par {email}"
-        }
+        },
+        "title": "Créé par"
+      },
+      "label": "Filtrer",
+      "search": {
+        "placeholder": "Rechercher des personnes et des actions"
       }
     },
     "modals": {
@@ -11362,16 +11135,12 @@
       }
     },
     "navigation": {
-      "countSeparator": {
-        "label": "{count, plural, one {# Agent} other {# Agents}}"
-      },
       "empty": {
         "description": "Les agents que vous créez et ceux partagés avec vous apparaissent ici.",
-        "filteredDescription": "Aucun agent ne correspond à l’onglet et aux filtres sélectionnés.",
+        "filteredDescription": "Aucun agent ne correspond aux filtres sélectionnés.",
         "item": "agents"
       },
       "header": {
-        "description": "Personnalisez le comportement et les connaissances de l'IA pour vos cas d'usage et ceux de votre équipe.",
         "title": "Agents"
       },
       "newAgent": {
@@ -11384,27 +11153,35 @@
         "ariaLabel": "Page des agents"
       },
       "sections": {
-        "all": {
-          "title": "Tous les agents"
-        },
         "featured": {
-          "description": "Sélectionnés par votre équipe",
-          "title": "Agents à la une"
+          "title": "À la une"
+        },
+        "mine": {
+          "title": "Créés par vous"
+        },
+        "others": {
+          "title": "Créés par d'autres"
         }
       },
-      "tabs": {
-        "all": {
-          "label": "Tous les agents"
-        },
-        "your": {
-          "label": "Vos agents"
-        }
+      "search": {
+        "placeholder": "Rechercher des agents"
       }
     },
     "userVariables": {
       "insert": {
         "tooltip": "Insérer une variable utilisateur"
       }
+    },
+    "row": {
+      "source": {
+        "mine": "par vous",
+        "owner": "par {email}",
+        "group": "par {group}",
+        "onyx": "par Onyx"
+      },
+      "subtitle": "{source} · {description}",
+      "menu": "Plus pour {name}",
+      "viewDetails": "Voir les détails"
     }
   },
   "auth": {
@@ -12059,23 +11836,6 @@
         }
       }
     },
-    "documentSidebar": {
-      "citedSources": {
-        "title": "Sources citées"
-      },
-      "closeButton": {
-        "tooltip": "Fermer la barre latérale"
-      },
-      "foundSources": {
-        "title": "Sources trouvées"
-      },
-      "moreSources": {
-        "title": "Plus"
-      },
-      "userFiles": {
-        "title": "Fichiers de l'utilisateur"
-      }
-    },
     "federatedOAuth": {
       "connectButton": {
         "label": "Connecter"
@@ -12195,16 +11955,6 @@
           "tooltip": "Arrêter · échap"
         }
       },
-      "buildFileCard": {
-        "pending": {
-          "tooltip": "En attente que la session soit prête..."
-        }
-      },
-      "entryInfoPopover": {
-        "dialog": {
-          "ariaLabel": "Compétence : {name}"
-        }
-      },
       "entryPickerPopover": {
         "appsGroup": {
           "label": "Applications"
@@ -12229,11 +11979,6 @@
         },
         "manageSkills": {
           "label": "Gérer les compétences"
-        }
-      },
-      "inputChip": {
-        "removeButton": {
-          "ariaLabel": "Retirer {label}"
         }
       },
       "microphoneButton": {
@@ -12273,12 +12018,6 @@
           "removeButton": {
             "ariaLabel": "Retirer le texte collé"
           }
-        }
-      },
-      "plusMenuButton": {
-        "trigger": {
-          "ariaLabel": "Ouvrir le menu d'ajout",
-          "tooltip": "Ajouter"
         }
       },
       "queuedMessageBar": {
@@ -12517,6 +12256,9 @@
         },
         "stoppedStatus": {
           "text": "Génération d'images arrêtée"
+        },
+        "failedStatus": {
+          "text": "Impossible de générer l'image"
         }
       },
       "markdownImage": {
@@ -12576,6 +12318,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "Il s'agit d'une limite du playground. Votre propre Onyx n'en a pas. <link>Parler aux ventes</link>."
+        },
         "defaultError": {
           "text": "Vous avez atteint votre limite d'utilisation."
         },
@@ -12612,6 +12357,11 @@
         "collapseButton": {
           "ariaLabel": "Réduire la chronologie"
         },
+        "codeMode": {
+          "failed": {
+            "status": "Échec du programme"
+          }
+        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Plan de recherche"
@@ -12632,6 +12382,9 @@
           },
           "read": {
             "status": "{count, plural, =0 {Pages web consultées} one {# page web consultée} other {# pages web consultées}}"
+          },
+          "failed": {
+            "status": "{count, plural, one {Impossible d’ouvrir la page web} other {Impossible d’ouvrir # pages web}}"
           }
         },
         "fileReader": {
@@ -12640,6 +12393,12 @@
           },
           "reading": {
             "status": "Lecture du fichier..."
+          },
+          "failed": {
+            "status": "Impossible de lire le fichier"
+          },
+          "notRead": {
+            "status": "Fichier non lu"
           }
         },
         "header": {
@@ -12731,8 +12490,9 @@
           },
           "timeWindow": {
             "since": "depuis le {date}",
-            "before": "avant le {date}",
-            "between": "du {start} au {end}"
+            "before": "jusqu'au {date}",
+            "between": "du {start} au {end}",
+            "on": "le {date}"
           }
         },
         "memory": {
@@ -12750,6 +12510,12 @@
           },
           "viewMemoriesButton": {
             "tooltip": "Voir les mémoires"
+          },
+          "failed": {
+            "status": "Impossible de mettre à jour la mémoire"
+          },
+          "notUpdated": {
+            "status": "Mémoire non mise à jour"
           }
         },
         "memoryTag": {
@@ -12806,6 +12572,20 @@
             "message": "Message {id}",
             "allRetrieved": "Tous les résultats récupérés",
             "nextPage": "Page suivante"
+          },
+          "failed": {
+            "status": "Impossible d'interroger la base de connaissances"
+          },
+          "chatHistory": {
+            "querying": {
+              "status": "Consultation de l'historique des discussions..."
+            },
+            "queried": {
+              "status": "Historique des discussions consulté"
+            },
+            "failed": {
+              "status": "Impossible de consulter l'historique des discussions"
+            }
           }
         },
         "python": {
@@ -12826,6 +12606,9 @@
           },
           "ran": {
             "status": "Python exécuté"
+          },
+          "failed": {
+            "status": "Échec du code Python"
           }
         },
         "reasoning": {
@@ -12855,6 +12638,24 @@
         "stepsButton": {
           "label": "{count, plural, one {# étape} other {# étapes}}"
         },
+        "runSummary": {
+          "webSearch": "a cherché sur le Web",
+          "search": "a cherché dans vos documents",
+          "read": "a lu des pages web",
+          "browser": "a utilisé le navigateur",
+          "command": "{count, plural, one {a exécuté une commande} other {a exécuté # commandes}}",
+          "edit": "a modifié des fichiers",
+          "publish": "a publié des fichiers",
+          "file": "{count, plural, one {a lu un fichier} other {a lu # fichiers}}",
+          "agent": "a lancé des agents",
+          "skill": "{count, plural, one {a utilisé une compétence} other {a utilisé # compétences}}",
+          "tool": "{count, plural, one {a utilisé un outil} other {a utilisé # outils}}",
+          "image": "a créé des images",
+          "memory": "a mis à jour la mémoire"
+        },
+        "stepFailed": {
+          "label": "Échec"
+        },
         "thoughtDuration": {
           "label": "A travaillé pendant {duration}"
         },
@@ -12874,15 +12675,30 @@
         },
         "sandbox": {
           "exec": {
-            "status": "{phase, select, running {Exécution de la commande...} started {Commande lancée} failed {Échec de la commande} canceled {Annulé} done {Commande exécutée} other {Commande exécutée}}",
+            "status": "{phase, select, running {Exécution de la commande...} started {Commande lancée} failed {Impossible d'exécuter la commande} canceled {Annulé} done {Commande exécutée} other {Commande exécutée}}",
+            "named": {
+              "status": "{phase, select, running {Exécution de {program}...} started {{program} lancé} failed {Impossible d'exécuter {program}} canceled {Annulé} other {{program} exécuté}}"
+            },
+            "exited": {
+              "status": "{named, select, yes {{program} s'est terminé avec le code {exitCode}} other {La commande s'est terminée avec le code {exitCode}}}"
+            },
             "workdir": {
               "label": "Dans {workdir}"
+            },
+            "ended": {
+              "status": "{completion, select, signaled {{program} a été arrêté par un signal} other {{program} a été arrêté à sa limite de temps}}"
             }
           },
           "stdin": {
             "status": "{kind, select, send {{phase, select, running {Envoi de la saisie à la session {sessionId}...} failed {Impossible d'envoyer la saisie à la session {sessionId}} canceled {Annulé} done {Saisie envoyée à la session {sessionId}} other {Saisie envoyée à la session {sessionId}}}} check {{phase, select, running {Vérification de la session {sessionId}...} failed {Impossible de vérifier la session {sessionId}} canceled {Annulé} done {Session {sessionId} vérifiée} other {Session {sessionId} vérifiée}}} other {Session {sessionId}}}",
             "noSession": {
               "status": "{kind, select, send {{phase, select, running {Envoi de la saisie à la session...} failed {Impossible d'envoyer la saisie à la session} canceled {Annulé} done {Saisie envoyée à la session} other {Saisie envoyée à la session}}} check {{phase, select, running {Vérification de la session...} failed {Impossible de vérifier la session} canceled {Annulé} done {Session vérifiée} other {Session vérifiée}}} other {Session}}"
+            },
+            "interrupt": {
+              "status": "Session {sessionId} interrompue"
+            },
+            "ctrlC": {
+              "status": "{phase, select, running {Envoi de Ctrl+C à la session {sessionId}...} failed {Impossible d'envoyer Ctrl+C à la session {sessionId}} canceled {Annulé} other {Ctrl+C envoyé à la session {sessionId}}}"
             }
           },
           "exitCode": {
@@ -12904,8 +12720,14 @@
             "edited": {
               "status": "{count, plural, one {# fichier modifié} other {# fichiers modifiés}}"
             },
+            "named": {
+              "status": "{change, select, add {{path} créé} delete {{path} supprimé} other {{path} modifié}}"
+            },
             "failed": {
-              "status": "Échec de la modification"
+              "status": "Impossible de modifier les fichiers",
+              "named": {
+                "status": "{tool, select, write {Impossible d'écrire {path}} other {Impossible de modifier {path}}}"
+              }
             },
             "title": "Correctif",
             "progress": {
@@ -12933,19 +12755,22 @@
             "published": {
               "status": "{count, plural, one {# fichier publié} other {# fichiers publiés}}"
             },
+            "named": {
+              "status": "{phase, select, running {Publication de **{name}**...} failed {Impossible de publier **{name}**} other {**{name}** publié}}"
+            },
             "failed": {
-              "status": "Échec de la publication"
+              "status": "Impossible de publier les fichiers"
             }
           },
           "browser": {
             "open": {
-              "status": "{phase, select, running {Ouverture de {target}} failed {Impossible d’ouvrir {target}} canceled {Annulé} other {{target} ouvert}}"
+              "status": "{phase, select, running {Ouverture de **{target}**} failed {Impossible d’ouvrir **{target}**} canceled {Annulé} other {**{target}** ouvert}}"
             },
             "openBlank": {
               "status": "{phase, select, running {Ouverture d’un nouvel onglet} failed {Impossible d’ouvrir un nouvel onglet} canceled {Annulé} other {Nouvel onglet ouvert}}"
             },
             "navigate": {
-              "status": "{phase, select, running {Accès à {target}} failed {Impossible d’accéder à {target}} canceled {Annulé} other {Accès à {target} effectué}}"
+              "status": "{phase, select, running {Accès à **{target}**} failed {Impossible d’accéder à **{target}**} canceled {Annulé} other {Accès à **{target}** effectué}}"
             },
             "snapshot": {
               "status": "{phase, select, running {Lecture de la page} failed {Impossible de lire la page} canceled {Annulé} other {Page lue}}"
@@ -12968,7 +12793,7 @@
                 "status": "{phase, select, running {Glissement d’un élément} failed {Impossible de faire glisser l’élément} canceled {Annulé} other {Élément glissé}}"
               },
               "press": {
-                "status": "{phase, select, running {Appui sur {key}} failed {Impossible d’appuyer sur {key}} canceled {Annulé} other {Appui sur {key} effectué}}"
+                "status": "{phase, select, running {Appui sur **{key}**} failed {Impossible d’appuyer sur **{key}**} canceled {Annulé} other {Appui sur **{key}** effectué}}"
               },
               "scroll": {
                 "status": "{phase, select, running {Défilement de la page} failed {Impossible de faire défiler la page} canceled {Annulé} other {Page défilée}}"
@@ -12981,7 +12806,8 @@
               "status": "{phase, select, running {Attente de la page} failed {La page n’a pas été prête} canceled {Annulé} other {Page attendue}}"
             },
             "evaluate": {
-              "status": "{phase, select, running {Exécution d’un script de page} failed {Le script de page a échoué} canceled {Annulé} other {Script de page exécuté}}"
+              "status": "{phase, select, running {Exécution d’un script de page} failed {Le script de page a échoué} canceled {Annulé} other {Script de page exécuté}}",
+              "emptyResult": "Résultat vide"
             },
             "dialog": {
               "status": "{phase, select, running {Réponse à une boîte de dialogue} failed {Impossible de répondre à la boîte de dialogue} canceled {Annulé} other {Boîte de dialogue répondue}}"
@@ -13010,6 +12836,11 @@
             "runningUnnamed": "Chargement de la compétence",
             "doneUnnamed": "Compétence chargée",
             "failedUnnamed": "Impossible de charger la compétence"
+          },
+          "list": {
+            "running": "Liste des compétences en cours",
+            "done": "Compétences listées",
+            "failed": "Impossible de lister les compétences"
           }
         },
         "agentTool": {
@@ -13028,6 +12859,11 @@
             "runningUnnamed": "Interruption du sous-agent",
             "doneUnnamed": "Sous-agent interrompu",
             "failedUnnamed": "Impossible d'interrompre le sous-agent"
+          },
+          "wait": {
+            "running": "En attente des sous-agents",
+            "done": "Attente des sous-agents terminée",
+            "failed": "Impossible d'attendre les sous-agents"
           }
         },
         "agentGroup": {
@@ -13040,10 +12876,54 @@
           },
           "activity": "Utilise {tool}",
           "open": "Ouvrir {name}"
+        },
+        "scheduledTasks": {
+          "create": {
+            "status": "{phase, select, running {Création d’une tâche planifiée} failed {Impossible de créer la tâche planifiée} canceled {Annulé} other {Tâche planifiée créée}}"
+          },
+          "update": {
+            "status": "{phase, select, running {Mise à jour de la tâche planifiée} failed {Impossible de mettre à jour la tâche planifiée} canceled {Annulé} other {Tâche planifiée mise à jour}}"
+          },
+          "delete": {
+            "status": "{phase, select, running {Suppression de la tâche planifiée} failed {Impossible de supprimer la tâche planifiée} canceled {Annulé} other {Tâche planifiée supprimée}}"
+          },
+          "list": {
+            "status": "{phase, select, running {Vérification des tâches planifiées} failed {Impossible de vérifier les tâches planifiées} canceled {Annulé} other {Tâches planifiées vérifiées}}"
+          },
+          "runNow": {
+            "status": "{phase, select, running {Lancement d’une exécution de la tâche planifiée} failed {Impossible de lancer la tâche planifiée} canceled {Annulé} other {Exécution de la tâche planifiée lancée}}"
+          },
+          "task": {
+            "nextRun": "{schedule} · Prochaine exécution {time} · {timeZone}",
+            "noNextRun": "{schedule} · Aucune prochaine exécution",
+            "paused": "{schedule} · En pause",
+            "open": "Ouvrir"
+          }
         }
       },
       "toolApproval": {
         "agentRequest": "{agent} veut exécuter {tool}"
+      },
+      "toolConnect": {
+        "refresh": {
+          "error": "Impossible de vérifier la connexion.",
+          "retry": "Réessayer"
+        },
+        "continue": {
+          "label": "Continuer"
+        },
+        "card": {
+          "title": "Connectez {name} pour continuer",
+          "description": "La réponse reprend une fois la connexion établie."
+        },
+        "notNow": {
+          "label": "Pas maintenant"
+        },
+        "step": {
+          "waiting": "En attente de votre connexion à {name}",
+          "connected": "{name} connecté",
+          "notConnected": "{name} n’a pas été connecté"
+        }
       },
       "toolQuestion": {
         "header": "{count, plural, one {L'agent a une question} other {L'agent a # questions}}",
@@ -13636,14 +13516,6 @@
         },
         "title": "Créer un nouveau projet"
       },
-      "foldedPopover": {
-        "empty": {
-          "title": "Aucun projet trouvé"
-        },
-        "search": {
-          "placeholder": "Rechercher des projets..."
-        }
-      },
       "folder": {
         "collapse": {
           "ariaLabel": "Réduire le projet"
@@ -13760,7 +13632,10 @@
         "olderVersion": "<isolate>{name}</isolate> (v{version} sur {latest})"
       },
       "sourcesTab": {
-        "label": "Sources"
+        "label": "Sources",
+        "search": {
+          "placeholder": "Rechercher des sources"
+        }
       },
       "toggleButton": {
         "label": "Afficher ou masquer le panneau"
@@ -13827,8 +13702,7 @@
         "stopFailed": "Impossible d'arrêter l'agent."
       },
       "files": {
-        "title": "Fichiers",
-        "viewAll": "{count, plural, one {Voir # fichier} other {Voir les # fichiers}}"
+        "title": "Fichiers"
       }
     },
     "find": {
@@ -13960,6 +13834,53 @@
         "error": "Impossible de téléverser les fichiers. Réessayez."
       },
       "answerError": "Impossible de répondre à la page. Réessayez."
+    },
+    "toolCards": {
+      "read": {
+        "emptyFile": {
+          "label": "(fichier vide)"
+        },
+        "moreLines": {
+          "label": "{count, plural, one {# ligne de plus} other {# lignes de plus}}"
+        },
+        "showAll": {
+          "button": "Tout afficher"
+        }
+      },
+      "diff": {
+        "stat": {
+          "label": "{added, plural, one {# ajout} other {# ajouts}}, {removed, plural, one {# suppression} other {# suppressions}}"
+        },
+        "unchangedLines": {
+          "label": "{count, plural, one {# ligne inchangée} other {# lignes inchangées}}"
+        },
+        "viewToggle": {
+          "sideBySideTooltip": "Passer en vue côte à côte",
+          "unifiedTooltip": "Passer en vue unifiée"
+        }
+      }
+    },
+    "sourcesPanel": {
+      "title": "Sources",
+      "cited": "Citées",
+      "alsoFound": "Également trouvées",
+      "found": "Trouvées",
+      "attachedFiles": "Fichiers joints",
+      "closeButton": {
+        "tooltip": "Fermer la barre latérale"
+      },
+      "sourceFilter": {
+        "all": "Toutes les sources",
+        "count": "{count, plural, one {# source} other {# sources}}"
+      },
+      "timeFilter": {
+        "all": "Toute période",
+        "day": "Dernières 24 heures",
+        "week": "7 derniers jours",
+        "month": "30 derniers jours",
+        "year": "12 derniers mois"
+      },
+      "noMatch": "Aucune source ne correspond."
     }
   },
   "common": {
@@ -14363,11 +14284,6 @@
         "alt": "Logo"
       }
     },
-    "initializingLoader": {
-      "initializing": {
-        "text": "Initialisation de {appName}"
-      }
-    },
     "inputElement": {
       "removeButton": {
         "tooltip": "Supprimer"
@@ -14492,6 +14408,19 @@
       "availableFor": "Disponible avec l’{plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "La limite de connecteurs du playground est atteinte. Supprimez-en un ou parlez aux ventes.",
+        "title": "Limites du playground",
+        "connectors": "Connecteurs : {used} sur {limit} configurés. Votre propre Onyx n'a pas cette limite. [Parler aux ventes]({salesUrl})",
+        "connectorsReached": "Votre équipe a atteint la limite du playground de {limit} connecteurs. Supprimez-en un ou [parlez aux ventes]({salesUrl}) pour l'augmenter.",
+        "sitemapPages": "Dans le playground, le sitemap d'un connecteur web peut lister jusqu'à {limit} pages. Votre propre Onyx n'a pas cette limite.",
+        "connectorFileSize": "Dans le playground, chaque fichier envoyé peut faire jusqu'à {limit} Mo, et chaque fichier d'un zip compte séparément. Votre propre Onyx n'a pas cette limite.",
+        "mcpServers": "Serveurs MCP : {used} sur {limit} ajoutés.",
+        "customApis": "API personnalisées (OpenAPI ou GraphQL) : {used} sur {limit} ajoutées.",
+        "integrationsFooter": "Lorsque vous atteignez une limite, supprimez-en une pour en ajouter une autre. Votre propre Onyx n'a pas ces limites. [Parler aux ventes]({salesUrl})",
+        "mcpServersTooltip": "La limite de serveurs MCP du playground est atteinte. Supprimez-en un ou parlez aux ventes.",
+        "customApisTooltip": "La limite d'API personnalisées du playground est atteinte. Supprimez-en une ou parlez aux ventes."
+      },
       "restricted": {
         "enterprise": {
           "description": "Il s'agit d'une fonctionnalité Enterprise. Elle n'est pas disponible dans le playground. Votre propre Onyx l'inclut. [Parler aux ventes]({salesUrl})"
@@ -14626,1164 +14555,6 @@
       "actionWithDescription": "{action} : {description}"
     }
   },
-  "craft": {
-    "agentSwitcher": {
-      "mainAgent": {
-        "label": "Agent principal"
-      },
-      "subagentFallback": {
-        "label": "sous-agent"
-      },
-      "switch": {
-        "ariaLabel": "Changer d'agent"
-      }
-    },
-    "apps": {},
-    "artifactsTab": {
-      "download": {
-        "button": "Télécharger"
-      },
-      "empty": {
-        "description": "Les fichiers de sortie et les applications web apparaîtront ici",
-        "title": "Aucun artefact pour l'instant"
-      },
-      "nextjsApp": {
-        "label": "Application Next.js"
-      },
-      "openItem": {
-        "ariaLabel": "Ouvrir {name}"
-      },
-      "toggleItem": {
-        "ariaLabel": "Basculer {name}"
-      },
-      "status": {
-        "loading": "Chargement des résultats…",
-        "incomplete": "Certains résultats ne peuvent pas être affichés. Ouvrez Fichiers pour parcourir l’espace de travail.",
-        "error": "Impossible d’actualiser les résultats. Réessayez."
-      }
-    },
-    "chatPanel": {
-      "input": {
-        "continuePlaceholder": "Poursuivez la conversation...",
-        "subagentPlaceholder": "Passez à l'agent principal pour envoyer un message"
-      },
-      "openSidebar": {
-        "ariaLabel": "Ouvrir la barre latérale"
-      },
-      "outputPanel": {
-        "closeTooltip": "Fermer le panneau de sortie",
-        "openTooltip": "Ouvrir le panneau de sortie"
-      },
-      "responseStopped": {
-        "label": "Réponse arrêtée"
-      },
-      "scrollToBottom": {
-        "label": "Aller en bas"
-      },
-      "toast": {
-        "operationWait": "Veuillez attendre la fin de l'opération en cours.",
-        "sandboxWait": "Veuillez attendre l'initialisation du bac à sable"
-      },
-      "loadError": {
-        "title": "Impossible de charger la session",
-        "retry": "Réessayer"
-      },
-      "queuedSendError": {
-        "title": "Impossible d’envoyer le message en attente"
-      },
-      "settlementError": {
-        "title": "Impossible de confirmer la fin de la tâche",
-        "description": "Réessayez pour vérifier la tâche et charger sa réponse enregistrée."
-      }
-    },
-    "compaction": {
-      "marker": {
-        "label": "Contexte compacté pour libérer de l'espace"
-      }
-    },
-    "connectDataBanner": {
-      "cta": {
-        "label": "Connectez vos données"
-      }
-    },
-    "debugLogs": {
-      "clear": {
-        "tooltip": "Effacer"
-      },
-      "copy": {
-        "doneTooltip": "Copié",
-        "tooltip": "Copier le visible"
-      },
-      "empty": {
-        "noLines": "Aucune ligne pour l'instant.",
-        "noMatch": "Aucune ligne ne correspond à \"{filter}\"",
-        "waiting": "En attente de la première ligne de journal…"
-      },
-      "error": {
-        "endpointDisabled": "Point de terminaison de débogage désactivé (ENABLE_OPENCODE_DEBUGGING=false)",
-        "http": "HTTP {status}",
-        "noSandbox": "Aucun bac à sable en cours d'exécution pour suivre les journaux"
-      },
-      "filter": {
-        "placeholder": "Filtrer…"
-      },
-      "lines": {
-        "count": "{count, plural, one {# ligne} other {# lignes}}",
-        "filteredCount": "{visible, number} / {total, number} lignes"
-      },
-      "modal": {
-        "description": "Suivi en direct du conteneur bac à sable — dev/débogage uniquement.",
-        "title": "Journaux du pod Opencode"
-      },
-      "newSincePaused": {
-        "button": "+{count, number} nouvelles · aller"
-      },
-      "open": {
-        "button": "Journaux du pod"
-      },
-      "status": {
-        "closed": "Fermé",
-        "connecting": "Connexion",
-        "error": "Erreur",
-        "paused": "En pause",
-        "streaming": "Diffusion"
-      }
-    },
-    "entryMenu": {
-      "addFiles": {
-        "label": "Ajouter des fichiers ou des photos"
-      },
-      "apps": {
-        "label": "Applications"
-      },
-      "browseSkills": {
-        "label": "Parcourir les compétences"
-      },
-      "connect": {
-        "hint": "Connecter"
-      },
-      "connectApp": {
-        "label": "Connecter une application"
-      },
-      "library": {
-        "label": "Bibliothèque"
-      },
-      "manageLibrary": {
-        "label": "Gérer la bibliothèque…"
-      },
-      "mcpServer": {
-        "description": "Serveur MCP"
-      },
-      "skills": {
-        "label": "Compétences"
-      }
-    },
-    "filePreview": {
-      "cannotPreview": {
-        "title": "L’aperçu de ce type de fichier n’est pas disponible actuellement"
-      },
-      "error": {
-        "inline": "Erreur : {message}",
-        "title": "Impossible de charger l’aperçu",
-        "description": "L’aperçu n’a pas pu être chargé. Réessayez ou téléchargez le fichier pour l’ouvrir."
-      },
-      "loading": {
-        "label": "Chargement du fichier..."
-      },
-      "noContent": {
-        "label": "Aucun contenu"
-      },
-      "csv": {
-        "truncated": "Aperçu limité à {rows, number} lignes, {columns, number} colonnes et {cells, number} cellules. Téléchargez le fichier original pour toutes les données.",
-        "malformed": "Ce CSV contient un champ entre guillemets non valide. Téléchargez le fichier original pour le vérifier."
-      },
-      "imageTooLarge": {
-        "description": "Les images jusqu’à 10 Mo peuvent être prévisualisées. Téléchargez le fichier pour l’ouvrir.",
-        "title": "Image trop volumineuse pour l’aperçu"
-      },
-      "unsupported": {
-        "description": "Téléchargez le fichier pour consulter son contenu."
-      },
-      "download": {
-        "label": "Télécharger le fichier"
-      },
-      "tooLarge": {
-        "title": "Fichier trop volumineux pour l’aperçu",
-        "description": "Les fichiers jusqu’à {size, number} Mo peuvent être prévisualisés ici. Téléchargez le fichier pour l’ouvrir."
-      },
-      "playback": {
-        "title": "Lecture non prise en charge",
-        "description": "Votre navigateur ne peut pas lire ce fichier. Téléchargez-le pour l’ouvrir."
-      }
-    },
-    "filesTab": {
-      "empty": {
-        "description": "Les fichiers créés pendant la construction apparaîtront ici",
-        "title": "Aucun fichier pour l'instant"
-      },
-      "error": {
-        "title": "Erreur de chargement des fichiers"
-      },
-      "loading": {
-        "label": "Chargement des fichiers..."
-      },
-      "preparing": {
-        "description": "Configuration de votre environnement de développement",
-        "title": "Préparation du bac à sable..."
-      },
-      "download": {
-        "label": "Télécharger"
-      },
-      "partial": {
-        "label": "Certains dossiers n’ont pas pu être chargés. Actualisez pour réessayer."
-      },
-      "noMatches": {
-        "label": "Aucun fichier correspondant"
-      },
-      "previousPage": {
-        "label": "Page précédente"
-      },
-      "nextPage": {
-        "label": "Page suivante"
-      },
-      "page": {
-        "label": "Page {page} sur {total}"
-      },
-      "upload": {
-        "label": "Importer des fichiers",
-        "error": "Impossible d’importer les fichiers. Réessayez."
-      },
-      "emptyDirectory": {
-        "label": "Aucun fichier dans ce répertoire"
-      }
-    },
-    "imagePreview": {
-      "background": {
-        "contrast": "Fond contrasté"
-      },
-      "error": {
-        "description": "L'image n'a pas pu être affichée",
-        "title": "Échec du chargement de l'image"
-      },
-      "loading": {
-        "label": "Chargement de l'image..."
-      },
-      "preview": {
-        "ariaLabel": "Aperçu de {name}"
-      }
-    },
-    "inputBar": {
-      "entryInfo": {
-        "connected": "Connecté",
-        "connectionRequired": "Connexion requise"
-      },
-      "plusMenu": {
-        "tooltip": "Ajouter des fichiers ou des compétences"
-      },
-      "contextRing": {
-        "label": "Utilisation de la fenêtre de contexte",
-        "tooltip": "{percent} % du contexte utilisé"
-      }
-    },
-    "interruptHint": {
-      "stopping": {
-        "label": "Arrêt en cours…"
-      },
-      "toInterrupt": {
-        "label": "pour interrompre"
-      }
-    },
-    "intro": {
-      "returnHome": {
-        "button": "Retour à l'accueil"
-      },
-      "startCrafting": {
-        "button": "Commencer à créer"
-      },
-      "wordmark": {
-        "label": "Craft"
-      }
-    },
-    "llmPopover": {
-      "noModels": {
-        "label": "Aucun modèle trouvé"
-      },
-      "recommended": {
-        "label": "Recommandé"
-      },
-      "recommendedOnly": {
-        "label": "Modèles recommandés uniquement"
-      }
-    },
-    "messageList": {
-      "turnFailed": {
-        "message": "Le tour a échoué."
-      }
-    },
-    "onboarding": {
-      "livingMap": {
-        "examplePrompts": {
-          "flakyRetryTest": "« Corrige le test de retry instable et ouvre une PR. »",
-          "launchDeck": "« Crée le deck du lancement de printemps à partir du brief sur Drive. »",
-          "rfpSecurity": "« Remplis l'appel d'offres reçu par e-mail avec nos informations de sécurité. »",
-          "slackToLinear": "« Condense notre discussion Slack en tickets Linear. »",
-          "vendorSpend": "« Résume nos dépenses fournisseurs du T2 dans un document sur Drive. »"
-        },
-        "modal": {
-          "backButton": "Retour",
-          "ctaButton": "Mettez Craft au travail",
-          "nextButton": "Suivant",
-          "title": "Découvrez Craft"
-        },
-        "outputs": {
-          "ariaLabel": "Résultat : {name}",
-          "githubPr": {
-            "caption": "Ouvert pour relecture",
-            "label": "PR GitHub"
-          },
-          "googleDoc": {
-            "caption": "Enregistré dans votre Drive",
-            "label": "Google Doc"
-          },
-          "liveApp": {
-            "caption": "Hébergée, partage par lien",
-            "label": "App en ligne"
-          }
-        },
-        "prompt": {
-          "label": "Votre prompt"
-        },
-        "schedule": {
-          "ariaLabel": "Tâche planifiée : relance ce prompt selon un minuteur",
-          "caption": "S'exécute pendant votre absence",
-          "label": "Tous les lundis à 8h00"
-        },
-        "sources": {
-          "connectedAriaLabel": "Source connectée : {name}",
-          "yourFiles": {
-            "ariaLabel": "Vos fichiers importés",
-            "label": "Vos fichiers"
-          }
-        },
-        "stages": {
-          "constellation": {
-            "caption": "Cliquez sur n'importe quelle partie de la carte pour la revoir.",
-            "title": "Voilà Craft. À vous de jouer."
-          },
-          "machine": {
-            "caption": "Il lit ce que vous pouvez voir. Jamais vos secrets.",
-            "title": "Il travaille sur sa propre machine."
-          },
-          "output": {
-            "caption": "À la demande, ou selon un calendrier pendant votre absence.",
-            "title": "Le travail ressort terminé."
-          },
-          "prompt": {
-            "caption": "Décrivez le résultat, Craft s'occupe du reste.",
-            "title": "Confiez à Craft un vrai travail."
-          }
-        },
-        "team": {
-          "ariaLabel": "Votre équipe : un seul lien partage le travail de Craft",
-          "caption": "Un lien suffit pour partager",
-          "label": "Votre équipe"
-        },
-        "workspace": {
-          "approvalPill": "En attente de votre approbation",
-          "label": "Espace de travail de Craft",
-          "sandboxBadge": "Sandbox isolé"
-        }
-      },
-      "llmLocked": {
-        "backToChatButton": "Retour au chat",
-        "description": "Onyx Craft a besoin d'un fournisseur de modèles, et seuls les administrateurs peuvent en configurer un. Demandez à votre administrateur de connecter Anthropic, OpenAI ou OpenRouter.",
-        "title": "Un fournisseur de LLM est requis"
-      },
-      "llmSetup": {
-        "description": "Les agents Craft ont besoin d'un fournisseur de modèles pour construire.",
-        "title": "Connectez un fournisseur de modèles"
-      },
-      "welcomeMock": {
-        "input": {
-          "placeholder": "Analyse mes données et crée un tableau de bord..."
-        },
-        "modelPill": {
-          "label": "Claude Opus 4.8"
-        },
-        "promptPills": {
-          "engineering": "Ingénierie",
-          "marketing": "Marketing",
-          "product": "Produit",
-          "sales": "Ventes"
-        }
-      }
-    },
-    "outputPanel": {
-      "closeTab": {
-        "ariaLabel": "Fermer {fileName}"
-      },
-      "artifactsEmpty": {
-        "tooltip": "Commencez à construire quelque chose pour voir des artefacts !"
-      },
-      "devServerStarting": {
-        "tooltip": "Démarrage du serveur de développement..."
-      },
-      "noWebapp": {
-        "label": "Pas encore d'application web dans cette session"
-      }
-    },
-    "pdfPreview": {
-      "controls": {
-        "label": "Commandes PDF"
-      },
-      "thumbnails": {
-        "toggle": "Afficher ou masquer les miniatures",
-        "resize": "Redimensionner les miniatures",
-        "label": "Miniatures des pages"
-      },
-      "page": {
-        "previous": "Page précédente",
-        "next": "Page suivante",
-        "counter": "{current} / {total}",
-        "preview": "Aperçu de la page {page}",
-        "select": "Aller à la page {page}"
-      },
-      "zoom": {
-        "out": "Zoom arrière",
-        "in": "Zoom avant",
-        "label": "Zoom",
-        "fitWidth": "Ajuster à la largeur",
-        "fitPage": "Ajuster à la page"
-      },
-      "error": {
-        "description": "Le fichier PDF n'a pas pu être chargé.",
-        "title": "Impossible de prévisualiser le PDF"
-      },
-      "frame": {
-        "title": "Aperçu PDF"
-      },
-      "loading": {
-        "label": "Chargement du PDF..."
-      }
-    },
-    "pptxPreview": {
-      "controls": {
-        "label": "Commandes de présentation"
-      },
-      "thumbnails": {
-        "toggle": "Afficher ou masquer les miniatures des diapositives"
-      },
-      "resize": {
-        "ariaLabel": "Redimensionner les miniatures des diapositives"
-      },
-      "slides": {
-        "label": "Diapositives"
-      },
-      "previous": {
-        "label": "Diapositive précédente"
-      },
-      "next": {
-        "label": "Diapositive suivante"
-      },
-      "converting": {
-        "label": "Préparation de l’aperçu..."
-      },
-      "empty": {
-        "label": "Aucune diapositive dans cette présentation"
-      },
-      "error": {
-        "title": "Impossible de prévisualiser la présentation"
-      },
-      "loadingSlide": {
-        "label": "Chargement de la diapositive..."
-      },
-      "slide": {
-        "counter": "Diapositive {current} sur {total}"
-      }
-    },
-    "previewTab": {
-      "empty": {
-        "description": "Un aperçu en direct apparaîtra ici dès qu'une application web sera en cours d'exécution."
-      },
-      "frame": {
-        "title": "Aperçu de l'application web"
-      },
-      "starting": {
-        "description": "Installation des dépendances et démarrage.",
-        "title": "Démarrage du serveur de développement..."
-      }
-    },
-    "redirect": {
-      "redirecting": {
-        "label": "Redirection..."
-      }
-    },
-    "sandboxAsleep": {
-      "dismiss": {
-        "button": "Ignorer"
-      },
-      "modal": {
-        "description": "Il s'est endormi après une période d'inactivité. Votre travail est sauvegardé. Réveillez-le pour continuer.",
-        "title": "Votre bac à sable s'est endormi"
-      },
-      "wake": {
-        "button": "Réveiller le bac à sable"
-      }
-    },
-    "setupCard": {
-      "appFallback": {
-        "label": "Application externe {id}"
-      },
-      "connect": {
-        "title": "Connecter {app}"
-      },
-      "connected": {
-        "title": "{app} connecté."
-      },
-      "error": {
-        "generic": "Une erreur s'est produite. Veuillez réessayer.",
-        "notConfigurable": "Cette application ne peut pas être configurée d'ici.",
-        "startFailed": "Échec du démarrage de la configuration"
-      },
-      "loading": {
-        "button": "Chargement…"
-      },
-      "notNow": {
-        "button": "Pas maintenant"
-      },
-      "reason": {
-        "fallback": "L'agent a besoin de {app} pour poursuivre cette tâche."
-      },
-      "skipped": {
-        "title": "Connexion de {app} ignorée."
-      },
-      "waiting": {
-        "button": "En attente…"
-      }
-    },
-    "share": {
-      "copyLink": {
-        "ariaLabel": "Copier le lien"
-      },
-      "organization": {
-        "description": "Toute personne connectée à {appName} peut voir cette application.",
-        "label": "Organisation"
-      },
-      "private": {
-        "description": "Vous seul pouvez voir cette application.",
-        "label": "Privé"
-      },
-      "share": {
-        "label": "Partager"
-      },
-      "shared": {
-        "label": "Partagé"
-      },
-      "trigger": {
-        "ariaLabel": "Partager l'application web"
-      }
-    },
-    "sideBar": {
-      "apps": {
-        "label": "Applications"
-      },
-      "backToChat": {
-        "label": "Retour au chat"
-      },
-      "delete": {
-        "label": "Supprimer"
-      },
-      "deleteModal": {
-        "body": "Cela supprime définitivement la session Craft et toutes ses données. Cette action est irréversible.",
-        "confirm": "Supprimer",
-        "deleting": "Suppression...",
-        "title": "Supprimer \"{title}\" ?"
-      },
-      "newSession": {
-        "label": "Nouvelle session"
-      },
-      "options": {
-        "label": "Options de la session"
-      },
-      "rename": {
-        "label": "Renommer"
-      },
-      "scheduledTasks": {
-        "label": "Tâches planifiées"
-      },
-      "sessions": {
-        "empty": "Commencez à construire ! L'historique des sessions apparaîtra ici.",
-        "title": "Sessions"
-      },
-      "toast": {
-        "deleteFailed": "Échec de la suppression de la session",
-        "deleted": "\"{title}\" supprimé."
-      },
-      "customize": {
-        "label": "Personnaliser"
-      }
-    },
-    "skillsStale": {
-      "notice": {
-        "description": "Rechargez cette session pour appliquer les dernières compétences et les derniers accès aux applications.",
-        "title": "Les capacités de votre agent ont changé"
-      },
-      "reload": {
-        "button": "Recharger",
-        "inProgress": "Rechargement…"
-      },
-      "toast": {
-        "reloadFailed": "Échec du rechargement de la session"
-      }
-    },
-    "subagentView": {
-      "notFound": {
-        "label": "Sous-agent introuvable."
-      }
-    },
-    "suggestedPrompts": {
-      "close": {
-        "ariaLabel": "Fermer les suggestions"
-      }
-    },
-    "tasks": {
-      "detailPage": {
-        "confirmDelete": {
-          "deleteButton": "Supprimer",
-          "deletingButton": "Suppression...",
-          "description": "Cela arrête les exécutions futures et supprime la tâche. L'historique des exécutions passées (et les sessions sous-jacentes) sera conservé pour audit.",
-          "title": "Supprimer « {name} » ?"
-        },
-        "deleteButton": "Supprimer",
-        "editButton": "Modifier",
-        "fallbackTitle": "Tâche planifiée",
-        "loadFailed": "Échec du chargement de la tâche planifiée.",
-        "missingTaskId": "Id de tâche manquant.",
-        "pauseButton": "Mettre en pause",
-        "resumeButton": "Reprendre",
-        "runHistoryTab": "Historique des exécutions",
-        "runNowButton": "Exécuter une fois",
-        "toasts": {
-          "deleteFailed": "Échec de la suppression de la tâche",
-          "deleted": "« {name} » supprimée.",
-          "paused": "Tâche mise en pause.",
-          "resumed": "Tâche reprise.",
-          "runQueued": "Exécution de « {name} » mise en file d'attente.",
-          "runStartFailed": "Échec du démarrage de l'exécution",
-          "statusUpdateFailed": "Échec de la mise à jour du statut"
-        }
-      },
-      "editPage": {
-        "fallbackTitle": "Modifier la tâche planifiée",
-        "loadFailed": "Échec du chargement de la tâche planifiée.",
-        "missingTaskId": "Id de tâche manquant.",
-        "title": "Modifier « {name} »"
-      },
-      "form": {
-        "errors": {
-          "nameRequired": "Le nom est requis.",
-          "promptRequired": "Le prompt est requis."
-        },
-        "fields": {
-          "name": {
-            "label": "Nom",
-            "placeholder": "p. ex. Synthèse hebdomadaire des escalades clients"
-          },
-          "prompt": {
-            "description": "Ce message est envoyé à Craft à chaque déclenchement de la tâche.",
-            "label": "Prompt",
-            "placeholder": "Décrivez ce que Craft doit faire à chaque exécution..."
-          },
-          "schedule": {
-            "label": "Planification"
-          }
-        },
-        "saveAndRunNowButton": "Enregistrer et exécuter maintenant",
-        "saveButton": "Enregistrer",
-        "saveChangesButton": "Enregistrer les modifications",
-        "savingLabel": "Enregistrement...",
-        "toasts": {
-          "created": "Tâche planifiée créée.",
-          "createdAndQueued": "Tâche planifiée créée et mise en file d'attente.",
-          "saveFailed": "Échec de l'enregistrement de la tâche planifiée",
-          "updated": "Tâche planifiée mise à jour."
-        }
-      },
-      "listPage": {
-        "columns": {
-          "lastRun": "Dernière exécution",
-          "name": "Nom",
-          "nextRun": "Prochaine exécution",
-          "schedule": "Planification",
-          "status": "Statut"
-        },
-        "confirmDelete": {
-          "deleteButton": "Supprimer",
-          "deletingButton": "Suppression...",
-          "description": "Cela arrête les exécutions futures et supprime la tâche. L'historique des exécutions passées (et les sessions sous-jacentes) sera conservé pour audit.",
-          "title": "Supprimer « {name} » ?"
-        },
-        "empty": {
-          "description": "Aucune tâche planifiée n'a encore été créée.",
-          "title": "Aucune tâche planifiée trouvée"
-        },
-        "errors": {
-          "loadFailed": "Échec du chargement des tâches planifiées.",
-          "tryAgainButton": "Réessayer"
-        },
-        "header": {
-          "description": "Exécutez des prompts Craft selon un minuteur. Chaque déclenchement crée une nouvelle session qui s'exécute en arrière-plan.",
-          "title": "Tâches planifiées"
-        },
-        "newTaskButton": "Nouvelle tâche planifiée",
-        "rowActions": {
-          "deleteTooltip": "Supprimer"
-        },
-        "toasts": {
-          "deleteFailed": "Échec de la suppression de la tâche",
-          "deleted": "« {name} » supprimée."
-        }
-      },
-      "newPage": {
-        "description": "Enregistrez un prompt + une planification. Craft l'exécutera selon un minuteur.",
-        "title": "Nouvelle tâche planifiée"
-      },
-      "runHistory": {
-        "columns": {
-          "duration": "Durée",
-          "started": "Début",
-          "status": "Statut",
-          "summary": "Résumé",
-          "trigger": "Déclencheur"
-        },
-        "empty": {
-          "label": "Aucune exécution pour le moment. La tâche en créera une à chaque déclenchement, ou utilisez Exécuter une fois ci-dessus."
-        },
-        "errors": {
-          "loadFailed": "Échec du chargement de l'historique des exécutions.",
-          "tryAgainButton": "Réessayer"
-        },
-        "loadMore": {
-          "button": "Charger plus",
-          "loadingButton": "Chargement..."
-        },
-        "nonClickable": {
-          "noSession": "Cette exécution n'a pas encore créé de session.",
-          "queued": "Cette exécution n'a pas encore commencé, il n'y a donc pas de session à ouvrir.",
-          "skipped": "Cette exécution a été ignorée car une précédente était encore en cours, aucune session n'a donc été créée."
-        },
-        "status": {
-          "notOpenableAriaLabel": "Impossible à ouvrir"
-        },
-        "trigger": {
-          "runNow": "Exécuter une fois",
-          "schedule": "Planification"
-        },
-        "markAllViewed": {
-          "label": "Tout marquer comme vu",
-          "error": "Impossible de marquer les exécutions comme vues. Réessayez."
-        }
-      },
-      "scheduleEditor": {
-        "localTimeHint": "Les heures utilisent votre fuseau horaire local.",
-        "dailyWeekly": {
-          "atLabel": "Heure",
-          "daysLabel": "Jours",
-          "runsEveryDay": "S'exécute tous les jours",
-          "runsOn": "S'exécute le {days}"
-        },
-        "interval": {
-          "everyLabel": "Répéter toutes les"
-        },
-        "intervalUnits": {
-          "days": "jours",
-          "hours": "heures",
-          "minutes": "minutes"
-        },
-        "tabs": {
-          "dailyWeekly": "Quotidien / Hebdomadaire",
-          "interval": "Intervalle",
-          "advanced": "Avancé"
-        },
-        "weekdays": {
-          "fri": "Ven",
-          "mon": "Lun",
-          "sat": "Sam",
-          "sun": "Dim",
-          "thu": "Jeu",
-          "tue": "Mar",
-          "wed": "Mer"
-        },
-        "advanced": {
-          "cronLabel": "Expression cron",
-          "hint": "Cinq champs : minute, heure, jour, mois, jour de la semaine. L'expression s'exécute en UTC.",
-          "placeholder": "Par exemple, 0 9 * * 1-5"
-        },
-        "errors": {
-          "intervalNotPositiveInteger": "L'intervalle doit être un nombre entier d'au moins 1.",
-          "minutesIntervalTooLong": "Utilisez des heures pour les intervalles de plus de 59 minutes.",
-          "hoursIntervalTooLong": "Utilisez une planification quotidienne pour les intervalles de plus de 23 heures.",
-          "dayIntervalTimeRequired": "Choisissez une heure pour les intervalles en jours.",
-          "timeRequired": "Choisissez une heure.",
-          "weekdayOutOfRange": "Les jours de la semaine doivent être compris entre 0 et 6 (dim..sam).",
-          "cronRequired": "Saisissez une expression cron.",
-          "cronFieldCount": "Cron doit comporter exactement 5 champs (minute heure jour mois jour de la semaine)."
-        }
-      },
-      "unviewedResults": "Nouveaux résultats"
-    },
-    "todoList": {
-      "empty": {
-        "label": "Aucune tâche"
-      },
-      "header": {
-        "title": "Tâches"
-      },
-      "progress": {
-        "label": "{completed}/{total} terminées"
-      }
-    },
-    "toolCards": {
-      "bash": {
-        "noOutput": {
-          "label": "Aucune sortie"
-        }
-      },
-      "diff": {
-        "stat": {
-          "label": "{added, plural, one {# ajout} other {# ajouts}}, {removed, plural, one {# suppression} other {# suppressions}}"
-        },
-        "unchangedLines": {
-          "label": "{count, plural, one {# ligne inchangée} other {# lignes inchangées}}"
-        },
-        "viewToggle": {
-          "sideBySideTooltip": "Passer en vue côte à côte",
-          "unifiedTooltip": "Passer en vue unifiée"
-        }
-      },
-      "generic": {
-        "noOutput": {
-          "label": "Pas encore de sortie..."
-        }
-      },
-      "group": {
-        "working": {
-          "label": "En cours..."
-        }
-      },
-      "read": {
-        "emptyFile": {
-          "label": "(fichier vide)"
-        },
-        "moreLines": {
-          "label": "{count, plural, one {# ligne de plus} other {# lignes de plus}}"
-        },
-        "showAll": {
-          "button": "Tout afficher"
-        }
-      },
-      "search": {
-        "noMatches": {
-          "label": "Aucun résultat"
-        }
-      }
-    },
-    "uploadFiles": {
-      "errors": {
-        "fileTooLarge": "Fichier trop volumineux ({size}). Le maximum est de {max}.",
-        "network": "Erreur réseau",
-        "notFound": "Ressource introuvable",
-        "server": "Erreur du serveur",
-        "sessionExpired": "Session expirée",
-        "tooManyFiles": "Trop de fichiers. Le maximum est de {max} fichiers par session.",
-        "totalSizeExceeded": "La taille totale dépasse la limite. Le maximum est de {max} par session.",
-        "uploadFailed": "Échec de l'importation"
-      }
-    },
-    "urlBar": {
-      "back": {
-        "ariaLabel": "Revenir en arrière"
-      },
-      "copyUrl": {
-        "ariaLabel": "Copier l'URL : {url}"
-      },
-      "downloadFile": {
-        "tooltip": "Télécharger le fichier",
-        "label": "Télécharger"
-      },
-      "export": {
-        "button": "Exporter en .docx",
-        "inProgress": "Exportation..."
-      },
-      "forward": {
-        "ariaLabel": "Aller en avant"
-      },
-      "openInNewTab": {
-        "tooltip": "ouvrir dans un nouvel onglet"
-      },
-      "refresh": {
-        "ariaLabel": "Actualiser"
-      }
-    },
-    "userLibrary": {
-      "delete": {
-        "action": "supprimer",
-        "button": "Supprimer",
-        "entityTypeFile": "fichier",
-        "entityTypeFolder": "dossier",
-        "fileDetails": "Ce fichier sera retiré de votre bibliothèque.",
-        "folderDetails": "Cela supprimera le dossier et tout son contenu."
-      },
-      "dropzone": {
-        "formats": "Excel, Word, PowerPoint, PDF ou ZIP",
-        "title": "Glissez des fichiers ici ou cliquez pour importer"
-      },
-      "errors": {
-        "createFolderFailed": "Échec de la création du dossier",
-        "deleteFailed": "Échec de la suppression",
-        "loadFailed": "Échec du chargement des fichiers",
-        "uploadFailed": "Échec de l'importation"
-      },
-      "loading": {
-        "label": "Chargement des fichiers…"
-      },
-      "modal": {
-        "description": "Fichiers que votre agent peut lire à chaque session.",
-        "doneButton": "Terminé",
-        "title": "Bibliothèque"
-      },
-      "newFolder": {
-        "cancelButton": "Annuler",
-        "createButton": "Créer",
-        "label": "Nouveau dossier",
-        "nameLabel": "Nom du dossier",
-        "namePlaceholder": "Saisissez le nom du dossier"
-      },
-      "search": {
-        "noResults": "Aucun fichier ne correspond à votre recherche",
-        "placeholder": "Rechercher des fichiers..."
-      },
-      "tree": {
-        "collapseTooltip": "Réduire",
-        "deleteTooltip": "Supprimer",
-        "expandTooltip": "Développer",
-        "toggleAriaLabel": "Basculer {name}",
-        "uploadToFolderTooltip": "Importer dans ce dossier"
-      },
-      "upload": {
-        "button": "Importer",
-        "dropOverlay": "Déposez les fichiers pour les importer",
-        "uploadingButton": "Importation…"
-      }
-    },
-    "welcome": {
-      "input": {
-        "placeholder": "Analyse mes données et crée un tableau de bord..."
-      }
-    },
-    "resourceTabs": {
-      "files": {
-        "label": "Tous les fichiers"
-      },
-      "browser": {
-        "label": "Apps"
-      },
-      "outputs": {
-        "label": "Résultats"
-      }
-    },
-    "browserTab": {
-      "localApp": {
-        "label": "Prévisualisez votre application"
-      },
-      "home": {
-        "title": "Apps",
-        "action": "Apps"
-      },
-      "checking": {
-        "label": "Vérification des applications web"
-      },
-      "failed": {
-        "description": "Impossible de vérifier les applications web locales. Rechargez pour réessayer."
-      },
-      "unavailable": {
-        "description": "L’application web est indisponible. Restaurez le bac à sable ou rechargez pour réessayer.",
-        "label": "Indisponible"
-      },
-      "empty": {
-        "title": "Aucune application web disponible",
-        "description": "Les applications locales apparaissent ici lorsqu’elles fonctionnent."
-      },
-      "starting": {
-        "label": "Démarrage de l’application web"
-      },
-      "loading": {
-        "label": "Chargement de l’application web"
-      }
-    },
-    "outputWorkspace": {
-      "open": {
-        "ariaLabel": "Ouvrir les résultats"
-      },
-      "close": {
-        "ariaLabel": "Fermer les résultats"
-      },
-      "expand": {
-        "ariaLabel": "Agrandir les résultats"
-      },
-      "restore": {
-        "ariaLabel": "Restaurer les résultats"
-      },
-      "resize": {
-        "ariaLabel": "Redimensionner les résultats"
-      },
-      "files": {
-        "search": {
-          "placeholder": "Rechercher des fichiers"
-        },
-        "location": {
-          "label": "Tous les fichiers de votre environnement"
-        }
-      },
-      "browser": {
-        "placeholder": "Applications web dans votre sandbox"
-      },
-      "reload": {
-        "file": "Recharger le fichier",
-        "files": "Actualiser les fichiers",
-        "browser": "Actualiser les applications web",
-        "unavailable": "Restaurez le bac à sable pour actualiser"
-      },
-      "export": {
-        "failed": "Impossible d’exporter ce fichier. Réessayez."
-      },
-      "empty": {
-        "title": "Choisissez une vue de l’espace de travail"
-      },
-      "status": {
-        "provisioning": "Initialisation du bac à sable",
-        "running": "Bac à sable en cours d’exécution",
-        "sleeping": "Bac à sable en veille",
-        "restoring": "Restauration de la session",
-        "terminated": "Bac à sable arrêté",
-        "failed": "Échec du bac à sable",
-        "ready": "Bac à sable prêt",
-        "loading": "Recherche du bac à sable"
-      }
-    },
-    "outputsTab": {
-      "markAllViewed": {
-        "label": "Tout marquer comme vu",
-        "error": "Impossible de marquer les sorties comme vues. Réessayez."
-      },
-      "home": {
-        "description": "Fichiers créés par votre agent"
-      },
-      "empty": {
-        "description": "Les fichiers créés par votre agent apparaîtront ici."
-      },
-      "loading": {
-        "label": "Chargement des résultats…"
-      },
-      "unavailable": {
-        "description": "Les résultats apparaîtront lorsque votre environnement sera prêt."
-      },
-      "error": {
-        "description": "Impossible d’actualiser les résultats. Réessayez."
-      },
-      "incomplete": {
-        "description": "Certains résultats n’ont pas pu être chargés."
-      },
-      "filter": {
-        "label": "Type de fichier",
-        "all": "Tous",
-        "folders": "Dossiers",
-        "noExtension": "Sans extension"
-      },
-      "folders": {
-        "ariaLabel": "Dossiers de résultats",
-        "root": "Résultats"
-      },
-      "filtered": {
-        "empty": "Aucun résultat correspondant"
-      },
-      "search": {
-        "placeholder": "Rechercher des résultats"
-      },
-      "scope": {
-        "turn": "Résultats du tour {turn, number}",
-        "all": "Toutes les sorties"
-      }
-    },
-    "turnOutputs": {
-      "showAll": "Voir les {count} résultats",
-      "app": "Application",
-      "unavailable": "N’est plus disponible",
-      "appTitle": "Aperçu de votre application"
-    },
-    "upgrade": {
-      "title": "Craft nécessite un forfait Business",
-      "adminDescription": "Craft est disponible avec les forfaits Business et Enterprise. Il n’est pas pris en charge dans la Community Edition tant que Craft n’est pas intégré au chat principal.",
-      "userDescription": "Craft est disponible avec les forfaits Business et Enterprise. Demandez à votre administrateur de passer à un forfait supérieur pour utiliser Craft.",
-      "backToChat": {
-        "label": "Retour au chat"
-      },
-      "viewPlans": {
-        "label": "Voir les forfaits"
-      }
-    },
-    "actionPolicies": {
-      "appTitle": "Paramètres d’approbation de {name}",
-      "title": "Paramètres d’approbation",
-      "personalDescription": "Ces paramètres déterminent si les actions s’exécutent automatiquement ou nécessitent une approbation dans les conversations Craft, les nouvelles tâches et les appels d’outils MCP dans le chat ; les tâches existantes conservent leurs propres paramètres.",
-      "taskDescription": "Choisissez les intégrations que cette tâche peut utiliser, puis gérez les actions exécutées automatiquement. Les modifications s'appliquent uniquement à cette tâche.",
-      "userManagement": "Autoriser les utilisateurs à gérer les paramètres d’approbation",
-      "userManagementDescription": "Les utilisateurs peuvent modifier les approbations des actions disponibles.",
-      "loading": "Chargement des paramètres d’approbation…",
-      "loadError": "Impossible de charger les paramètres d’approbation.",
-      "retry": "Réessayer",
-      "saving": "Enregistrement…",
-      "cancel": "Annuler",
-      "emptyActions": "Aucune action connue. Les actions inconnues nécessitent une approbation.",
-      "agentPermissionRequired": "Cette exécution s’est arrêtée car une action nécessitait une approbation. Vérifiez les autorisations, puis relancez la tâche.",
-      "enableForTask": "Activer pour cette tâche",
-      "enableAppForTask": "Activer {app} pour cette tâche",
-      "enabledForTask": "Activée pour cette tâche",
-      "disabledForTask": "Désactivée pour cette tâche",
-      "taskAppsTitle": "Intégrations",
-      "taskAccessTitle": "Accès aux Intégrations",
-      "noEnabledApps": "Aucune intégration n'est activée pour cette tâche.",
-      "actionPolicies": "Paramètres d’approbation",
-      "manageActions": "Gérer les actions",
-      "taskModalDescription": "Les modifications s’appliquent lorsque vous enregistrez la tâche. Les restrictions de l’espace de travail s’appliquent toujours.",
-      "searchActions": "Rechercher des actions",
-      "setPermissions": "Définir les autorisations",
-      "applyMatching": "{count} actions modifiables correspondantes",
-      "close": "Fermer",
-      "saveChanges": "Enregistrer",
-      "resetDefaults": "Tout rétablir par défaut",
-      "resetAll": "Tout réinitialiser aux valeurs de l’espace de travail",
-      "needsSignIn": "{name} nécessite une connexion.",
-      "taskPolicyCounts": "{allow} autoriser · {ask} demander · {blocked} bloquées",
-      "actionSetting": "Paramètre pour {action}",
-      "lockedAllow": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Autoriser n'a aucun effet.",
-      "value": {
-        "inherit": "Utiliser le paramètre de l'intégration ({policy})",
-        "allow": "Autoriser",
-        "ask": "Demander",
-        "blocked": "Bloquée"
-      },
-      "newTaskIntegrationsDescription": "Activez les intégrations que cette tâche peut utiliser. Chaque action utilise le paramètre de son intégration jusqu'à ce que vous le modifiiez.",
-      "emptyIntegrations": "Aucune intégration disponible.",
-      "notRunnable": "Craft ne peut pas exécuter {name} pour le moment : la tâche l’ignore."
-    },
-    "skillRuntimeNotice": {
-      "title": "{count, plural, one {# skill n’a pas été chargé} other {# skills n’ont pas été chargés}}",
-      "description": "Cette session ne peut pas utiliser {names}. Vos skills doivent tenir dans {maxSize} et {maxFiles, number} fichiers. Désactivez les skills dont vous n’avez pas besoin pour libérer de la place.",
-      "manage": "Gérer les skills",
-      "dismiss": "Ignorer"
-    }
-  },
   "outputPanel": {
     "tabStrip": {
       "list": {
@@ -15839,6 +14610,9 @@
       },
       "loadingMore": {
         "description": "Chargement..."
+      },
+      "parentHidden": {
+        "description": "Affiché ici, car vous ne pouvez pas ouvrir le dossier qui le contient."
       },
       "selectedCount": {
         "label": "{count, plural, one {# élément sélectionné} other {# éléments sélectionnés}}"
@@ -16552,9 +15326,6 @@
       "header": {
         "title": "Paramètres"
       },
-      "sectionSelect": {
-        "placeholder": "Sélectionnez une section"
-      },
       "tabs": {
         "appearance": {
           "label": "Apparence"
@@ -16815,6 +15586,9 @@
     }
   },
   "sidebar": {
+    "brand": {
+      "home": "Accueil"
+    },
     "adminNav": {
       "hiddenRoutes": {
         "documentExplorer": {
@@ -16848,18 +15622,6 @@
         },
         "chatPreferences": {
           "label": "Préférences de discussion"
-        },
-        "codeInterpreter": {
-          "label": "Interpréteur de code"
-        },
-        "craftAccess": {
-          "label": "Accès"
-        },
-        "craftApps": {
-          "label": "Applications"
-        },
-        "craftPreferences": {
-          "label": "Préférences"
         },
         "customAnalytics": {
           "label": "Statistiques personnalisées"
@@ -16950,12 +15712,12 @@
         },
         "serviceStatus": {
           "label": "État du service"
+        },
+        "sandboxStatus": {
+          "label": "État du sandbox"
         }
       },
       "sections": {
-        "craft": {
-          "label": "Craft"
-        },
         "documentsAndKnowledge": {
           "label": "Documents et connaissances"
         },
@@ -16977,14 +15739,19 @@
       }
     },
     "adminSidebar": {
-      "exitAdminPanel": {
-        "label": "Quitter le panneau d'administration"
-      },
-      "search": {
-        "label": "Rechercher"
-      },
       "searchInput": {
         "placeholder": "Rechercher..."
+      }
+    },
+    "appRail": {
+      "agents": {
+        "label": "Agents"
+      },
+      "chat": {
+        "label": "Discussions"
+      },
+      "scheduled": {
+        "label": "Planifiées"
       }
     },
     "appSidebar": {
@@ -16994,14 +15761,8 @@
       "agents": {
         "title": "Agents"
       },
-      "craft": {
-        "label": "Craft"
-      },
       "exploreAgents": {
         "label": "Explorer les agents"
-      },
-      "moreAgents": {
-        "label": "Plus d'agents"
       },
       "moveChatError": {
         "message": "Impossible de déplacer la discussion. Veuillez réessayer."
@@ -17027,9 +15788,6 @@
       },
       "customize": {
         "label": "Personnaliser"
-      },
-      "scheduledTasks": {
-        "label": "Tâches planifiées"
       }
     },
     "chatButton": {
@@ -17159,6 +15917,9 @@
         "title": "Raccourcis",
         "toggleSidebar": {
           "label": "Afficher/masquer la barre latérale"
+        },
+        "toggleOutputPanel": {
+          "label": "Afficher ou masquer le panneau de sortie"
         }
       }
     },
@@ -17289,7 +16050,6 @@
         },
         "requirements": {
           "frontmatter": "SKILL.md doit inclure un frontmatter valide, avec un nom et une description.",
-          "singleSkill": "Téléversez une seule compétence à la fois.",
           "title": "Exigences pour les fichiers",
           "zip": "Les fichiers ZIP doivent contenir un fichier SKILL.md."
         },
@@ -17313,22 +16073,16 @@
           "configureButton": "Configurer l’accès"
         }
       },
-      "nameConflict": {
-        "body": "La nouvelle compétence démarrera désactivée. Vous pouvez changer celle qui est active depuis la page Compétences.",
-        "confirmButton": {
-          "label": "Créer quand même",
-          "pendingLabel": "Création..."
-        },
-        "description": "Vous avez déjà une compétence activée portant ce nom.",
-        "title": "Créer une autre compétence “{name}” ?"
-      },
       "preview": {
         "closeButton": {
           "label": "Fermer"
         },
         "fallbackTitle": "Aperçu de la compétence",
         "instructions": {
-          "title": "Instructions"
+          "frontmatter": "Frontmatter",
+          "source": "Afficher la source",
+          "rendered": "Afficher le rendu",
+          "edit": "Modifier"
         },
         "loadError": {
           "description": "Les instructions de cette compétence n’ont pas pu être chargées.",
@@ -17358,7 +16112,8 @@
           "label": "Terminé"
         },
         "header": {
-          "transferTitle": "Transférer *{name}*"
+          "transferTitle": "Transférer *{name}*",
+          "title": "Partager {name}"
         },
         "loading": {
           "message": "Chargement des détails de partage..."
@@ -17396,16 +16151,13 @@
         "description": "Choisissez qui peut utiliser cette compétence et comment elle est installée.",
         "accessTitle": "Qui peut accéder",
         "peopleTitle": "Personnes ayant accès",
-        "manageIndividualAccess": "Gérer les accès individuels",
-        "individualAccessTitle": "Accès individuels",
-        "ownershipTitle": "Propriété",
         "published": {
           "title": "Organisation",
           "description": "Publiée. Tout le monde dans l'organisation peut utiliser cette compétence."
         },
         "publishWarning": {
           "title": "La publication est irréversible",
-          "description": "Après l'enregistrement, tout le monde dans l'organisation peut utiliser cette compétence. Vous ne pourrez plus la rendre privée. Seul un administrateur peut la supprimer.",
+          "description": "Après l'enregistrement, tout le monde dans l'organisation peut utiliser cette compétence. Vous ne pourrez plus la rendre privée. Seul un gestionnaire de skills de toute l'organisation peut la supprimer.",
           "reviewDescription": "La compétence reste privée jusqu'à ce qu'un administrateur approuve la demande. Après l'approbation, vous ne pourrez plus la rendre privée."
         },
         "reviewRequestedToast": {
@@ -17426,7 +16178,9 @@
           "select": "Paramètre pour {name}",
           "remove": "Retirer {name}",
           "shared": "Partagé avec ce groupe",
-          "settingOnly": "Paramètre de groupe uniquement"
+          "settingOnly": "Paramètre de groupe uniquement",
+          "section": "Installation pour {name}",
+          "sameAsEveryone": "Comme pour tout le monde"
         },
         "plugin": {
           "installation": {
@@ -17436,7 +16190,7 @@
             "description": "Publié. Tout le monde dans l’organisation peut utiliser ce plugin."
           },
           "publishWarning": {
-            "description": "Après l’enregistrement, tout le monde dans l’organisation peut utiliser ce plugin. Vous ne pouvez plus le rendre privé. Seul un administrateur peut le supprimer.",
+            "description": "Après l’enregistrement, tout le monde dans l’organisation peut utiliser ce plugin. Vous ne pouvez plus le rendre privé. Seul un gestionnaire de skills de toute l'organisation peut le supprimer.",
             "reviewDescription": "Le plugin reste privé jusqu’à ce qu’un administrateur approuve la demande. Après l’approbation, vous ne pouvez plus le rendre privé."
           },
           "publishOff": {
@@ -17445,7 +16199,9 @@
         },
         "groupsLoadFailed": "Onyx n'a pas pu charger vos groupes, les partages de groupe ne peuvent donc pas changer.",
         "groupsRetry": "Réessayer",
-        "groupSharesLocked": "Cette compétence est partagée avec un groupe que vous ne gérez pas, vous ne pouvez donc pas modifier ses partages de groupe. Demandez à un gestionnaire de compétences de l'organisation."
+        "groupSharesLocked": "Cette compétence est partagée avec un groupe que vous ne gérez pas, vous ne pouvez donc pas modifier ses partages de groupe. Demandez à un gestionnaire de compétences de l'organisation.",
+        "generalAccessTitle": "Accès général",
+        "privateDescription": "Seules les personnes ayant accès peuvent l'utiliser."
       },
       "tabs": {
         "details": "Détails",
@@ -17453,19 +16209,9 @@
         "versions": "Versions"
       },
       "versions": {
-        "tableLabel": "Versions de la compétence",
-        "columns": {
-          "version": "Version",
-          "madeBy": "Créée par",
-          "date": "Date",
-          "manifestVersion": "plugin.json"
-        },
         "versionLabel": "Version {number}",
         "currentBadge": "Actuelle",
         "unknownAuthor": "Inconnu",
-        "previewRow": {
-          "ariaLabel": "Aperçu de la version {number}"
-        },
         "restore": {
           "label": "Restaurer",
           "ariaLabel": "Restaurer la version {number}",
@@ -17476,14 +16222,6 @@
         "loadError": {
           "title": "Impossible de charger les versions",
           "description": "Réessayez plus tard."
-        },
-        "preview": {
-          "back": "Toutes les versions",
-          "loadError": {
-            "title": "Impossible de charger cette version"
-          },
-          "skills": "Compétences · {count}",
-          "integrations": "Intégrations · {count}"
         },
         "status": {
           "pending": "Examen en attente",
@@ -17496,9 +16234,13 @@
           "sentForReviewToast": "La version {number} a été envoyée à un administrateur pour examen.",
           "offNotice": "La publication est désactivée. Demandez à un administrateur de publier cette mise à jour."
         },
-        "noManifestVersion": "Aucune",
         "manifestVersion": "plugin.json {version}",
-        "locked": "Ce plugin se synchronise depuis GitHub, donc vous le modifiez dans GitHub."
+        "locked": "Ce plugin se synchronise depuis GitHub, donc vous le modifiez dans GitHub.",
+        "preview": {
+          "loadError": {
+            "title": "Impossible de charger cette version"
+          }
+        }
       }
     },
     "page": {
@@ -17539,23 +16281,11 @@
       "search": {
         "placeholder": "Rechercher des compétences..."
       },
-      "switchModal": {
-        "body": "Continuer désactivera la compétence actuellement activée et activera celle-ci.",
-        "description": "Une seule compétence nommée « {name} » peut être activée à la fois.",
-        "submit": {
-          "label": "Changer",
-          "pendingLabel": "Changement..."
-        },
-        "title": "Activer « {name} » ?",
-        "descriptionNamed": "{names} utilise déjà un nom de compétence que « {name} » utilise aussi. Un seul peut être activé à la fois.",
-        "bodyNamed": "Activer « {name} » désactive {names}."
-      },
       "toasts": {
         "disableFailed": "Échec de la désactivation de {name}",
         "enableFailed": "Échec de l'activation de {name}",
         "refreshFailed": "{name} a été mise à jour, mais la liste des compétences n'a pas pu être actualisée.",
-        "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification.",
-        "requiredHolder": "Impossible d'activer {name}. Une compétence obligatoire porte déjà ce nom."
+        "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification."
       }
     },
     "sections": {
@@ -17612,16 +16342,16 @@
       "adminDescription": "Gérez les compétences et les accès dans votre organisation.",
       "selected": "{count, plural, one {# sélectionnée} other {# sélectionnées}}",
       "share": "Partager",
-      "enable": "Activer pour moi",
-      "disable": "Désactiver pour moi",
-      "delete": "Supprimer",
+      "delete": "Désinstaller",
       "updated": "{count, plural, one {# compétence mise à jour} other {# compétences mises à jour}}",
       "failed": "Impossible de mettre à jour les compétences. Réessayez.",
       "partialFailure": "{count, plural, one {# compétence n’a pas pu être mise à jour} other {# compétences n’ont pas pu être mises à jour}}",
-      "deleted": "{count, plural, one {# compétence supprimée} other {# compétences supprimées}}",
-      "deleteFailure": "{count, plural, one {# compétence n’a pas pu être supprimée} other {# compétences n’ont pas pu être supprimées}}",
-      "deleteTitle": "{count, plural, one {Supprimer # compétence ?} other {Supprimer # compétences ?}}",
-      "deleteDescription": "{count, plural, one {La compétence sélectionnée sera supprimée pour toutes les personnes qui y ont accès. Cette action est irréversible.} other {Les # compétences sélectionnées seront supprimées pour toutes les personnes qui y ont accès. Cette action est irréversible.}}",
+      "deleted": "{count, plural, one {# skill désinstallé} other {# skills désinstallés}}",
+      "deleteFailure": "{count, plural, one {# skill n'a pas pu être désinstallé} other {# skills n'ont pas pu être désinstallés}}",
+      "deleteTitle": "{count, plural, one {Désinstaller # skill ?} other {Désinstaller # skills ?}}",
+      "deleteDescription": "{count, plural, one {Cela retire le skill sélectionné pour toutes les personnes qui y ont accès. Cette action est irréversible.} other {Cela retire les # skills sélectionnés pour toutes les personnes qui y ont accès. Cette action est irréversible.}}",
+      "deleteOneTitle": "Désinstaller {name} ?",
+      "deleteOneDescription": "Cela retire le skill pour toutes les personnes qui y ont accès. Cette action est irréversible.",
       "shareTitle": "{count, plural, one {Mettre à jour l’accès à # compétence} other {Mettre à jour l’accès à # compétences}}",
       "shareDescription": "Appliquez ces modifications à chaque compétence sélectionnée. Les paramètres non modifiés conservent leurs valeurs actuelles.",
       "unchanged": "Ne pas modifier",
@@ -17631,9 +16361,9 @@
       "moreActions": "Plus d’actions",
       "publishWarning": {
         "title": "La publication est irréversible",
-        "description": "Après l'application, tout le monde dans l'organisation peut utiliser les compétences sélectionnées. Les compétences publiées ne peuvent plus redevenir privées. Seul un administrateur peut les supprimer."
+        "description": "Après l'application, tout le monde dans l'organisation peut utiliser les compétences sélectionnées. Les compétences publiées ne peuvent plus redevenir privées. Seul un gestionnaire de skills de toute l'organisation peut les supprimer."
       },
-      "skipped": "{count, plural, one {# compétence ne peut pas être activée ou désactivée par vous et a été ignorée} other {# compétences ne peuvent pas être activées ou désactivées par vous et ont été ignorées}}"
+      "editSharing": "Modifier le partage"
     },
     "reviewRequests": {
       "title": "Demandes de publication",
@@ -17685,9 +16415,9 @@
         "description": "Masqué. Les membres ne peuvent ni le trouver ni l'activer."
       },
       "inherit": {
-        "label": "{scope, select, group {Paramètre de l'organisation} other {Accès par défaut}}",
-        "labelWithPolicy": "{scope, select, group {Paramètre de l'organisation ({policy})} other {Accès par défaut ({policy})}}",
-        "description": "{scope, select, group {Aucun paramètre de groupe. Le groupe utilise le paramètre de l'organisation.} other {Aucun paramètre propre. La compétence utilise l'accès par défaut, même après une modification par un administrateur.}}"
+        "label": "{scope, select, group {Comme pour tout le monde} other {Accès par défaut}}",
+        "labelWithPolicy": "{scope, select, group {Comme pour tout le monde ({policy})} other {Accès par défaut ({policy})}}",
+        "description": "{scope, select, group {Aucun paramètre de groupe. Le groupe reçoit le même paramètre que tout le monde.} other {Aucun paramètre propre. La compétence utilise l'accès par défaut, même après une modification par un administrateur.}}"
       }
     },
     "groups": {
@@ -17695,7 +16425,7 @@
         "placeholder": "Filtrer par groupe",
         "all": "Tous les groupes"
       },
-      "card": "Groupes : {groups}",
+      "title": "Groupes",
       "entry": "{name} : {policy}"
     },
     "limit": {
@@ -17703,7 +16433,7 @@
       "banner": {
         "title": "{count, plural, one {# utilisateur dépasse la limite de skills} other {# utilisateurs dépassent la limite de skills}}",
         "description": "Les paramètres de groupe et les partages peuvent faire dépasser à un utilisateur {maxSize} ou {maxFiles, number} fichiers de compétences. Certaines de ses compétences risquent alors de ne pas se charger. Modifiez les paramètres de groupe ou demandez aux utilisateurs de désactiver des compétences.",
-        "user": "{email} : {size}, {files, plural, one {# fichier} other {# fichiers}}, {notLoaded, plural, one {# skill non chargé} other {# skills non chargés}}",
+        "user": "{email} : {size}, {files, plural, one {# fichier} other {# fichiers}}",
         "more": "Et {count, number} de plus."
       }
     },
@@ -17716,7 +16446,6 @@
         "audience": "Audience"
       },
       "organizationLibrary": "Bibliothèque de l’organisation",
-      "noOwner": "Aucun propriétaire",
       "version": "v{current}{published, select, none {} other { · v{published} en ligne}}",
       "private": "Le propriétaire seul",
       "shared": "Partagée avec des personnes ou des groupes",
@@ -17724,7 +16453,8 @@
       "menu": "Plus d’options pour {name}",
       "share": "Partager",
       "delete": "Supprimer",
-      "select": "Sélectionner {name}"
+      "select": "Sélectionner {name}",
+      "viewDetails": "Voir les détails"
     },
     "takenName": {
       "title": "Nom",
@@ -17761,16 +16491,17 @@
           "notUsed": "Non utilisé dans Onyx"
         },
         "skills": {
-          "off": "Désactivée",
-          "invalid": "Non valide",
-          "read": "Lire",
           "readAriaLabel": "Lire la compétence {name}",
           "readFailed": "Impossible de lire cette compétence.",
-          "noInstructions": "Cette compétence n’a pas d’instructions."
+          "noInstructions": "Cette compétence n’a pas d’instructions.",
+          "kind": "Compétence",
+          "sourceUploaded": "Fait partie de {plugin} · Plugin importé",
+          "sourceSynced": "Fait partie de {plugin} · Synchronisé depuis GitHub",
+          "editUploaded": "Fait partie de {plugin}. Pour le modifier, importez une nouvelle version de {plugin}.",
+          "editSynced": "Synchronisé depuis {repository} sur GitHub. Modifiez-le là-bas."
         },
         "switch": {
           "title": "Utiliser ce plugin",
-          "label": "Utiliser {name}",
           "required": "Votre administrateur a rendu ce plugin obligatoire. Vous ne pouvez pas le désactiver.",
           "unavailable": "Vous ne pouvez pas activer ou désactiver ce plugin."
         },
@@ -17787,11 +16518,6 @@
           "pending": "Suppression…",
           "done": "{name} a été supprimé.",
           "failed": "Impossible de supprimer le plugin."
-        },
-        "managed": {
-          "title": "Géré par la marketplace {name}",
-          "description": "Onyx synchronise ce plugin depuis {repository}. Modifiez-le dans GitHub, puis synchronisez la marketplace.",
-          "open": "Ouvrir les marketplaces"
         }
       },
       "connection": {
@@ -17827,18 +16553,22 @@
         }
       },
       "alwaysAllow": {
-        "description": "Votre administrateur définit comment chaque action s’exécute. Activez « Ne pas me demander » pour exécuter sans invite une action qui demande une approbation.",
         "loadFailed": "Impossible de charger les actions.",
         "saveFailed": "Enregistrement impossible. Réessayez.",
         "alwaysAsks": "Onyx demande une approbation pour chacune de ces requêtes.",
-        "switch": {
-          "label": "Ne pas me demander pour {name}",
-          "visibleLabel": "Ne pas me demander"
-        },
         "retry": {
           "label": "Réessayer"
         },
-        "readOnlyDescription": "Votre administrateur définit comment chaque action s’exécute."
+        "title": "Actions",
+        "groups": {
+          "read": "Lecture",
+          "write": "Écriture"
+        },
+        "setAll": {
+          "label": "Tout définir"
+        },
+        "choice": "Comment {name} s’exécute",
+        "blocked": "{count, plural, one {# action est bloquée par votre administrateur.} other {# actions sont bloquées par votre administrateur.}}"
       },
       "oauthCallback": {
         "processing": "Connexion de votre compte…",
@@ -17897,7 +16627,6 @@
         "no_access": "Pas d'accès",
         "turned_off": "Désactivé par l'admin",
         "not_added": "Non ajouté",
-        "more_than_one": "Plusieurs correspondances",
         "not_supported": "Non pris en charge"
       },
       "note": {
@@ -17918,6 +16647,11 @@
         "variable": "L'URL utilise une variable. Onyx ne remplit pas les variables.",
         "credential": "L'URL contient un identifiant. Onyx ne le conserve pas.",
         "invalid": "L'URL n'est pas une URL http ou https valide."
+      },
+      "label": "Intégrations",
+      "columns": {
+        "name": "Nom",
+        "status": "Statut"
       }
     },
     "upload": {
@@ -17933,15 +16667,15 @@
       "skillOnly": {
         "title": "Cet import est un skill",
         "description": "Il n'a pas de plugin.json. Continuez pour l'ajouter comme skill.",
-        "continue": "Continuer"
+        "continue": "Continuer",
+        "notAVersion": "Ce fichier est une compétence et n'a pas de plugin.json. Importez un .zip de plugin pour ajouter une nouvelle version."
       },
       "version": "plugin.json {version}",
       "target": {
         "newVersion": "Met à jour {name} vers la version Onyx {version}",
-        "newPlugin": "Nouveau plugin : {name}"
+        "newPlugin": "Nouveau plugin : {name}",
+        "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}."
       },
-      "willBeOff": "Le plugin est enregistré désactivé. {names} a déjà une compétence du même nom.",
-      "willClash": "{names} a déjà une compétence du même nom. Une seule d'entre elles peut être activée.",
       "saveAsNew": {
         "label": "Enregistrer comme Nouveau Plugin",
         "description": "Le plugin qui porte ce nom reste inchangé."
@@ -17972,9 +16706,7 @@
       "saved": {
         "newPlugin": "{name} ajouté.",
         "newVersion": "{name} mis à jour vers la version Onyx {version}.",
-        "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}.",
-        "off": "{name} ajouté. Il est désactivé car {names} a déjà une compétence du même nom.",
-        "clash": "{name} a été mis à jour vers la version Onyx {version}. {names} a déjà une compétence du même nom, une seule d'entre elles est donc activée."
+        "unchanged": "Aucun changement. {name} est déjà à la version Onyx {version}."
       }
     },
     "turnOn": {
@@ -17987,7 +16719,7 @@
       "status": {
         "ok": "Prêt",
         "blocked": "Impossible d'installer",
-        "not_supported": "Non pris en charge"
+        "not_supported": "Pas encore pris en charge"
       },
       "scope": {
         "personal": "Personnel",
@@ -18010,7 +16742,7 @@
         "skills": "{count, plural, one {Compétence} other {Compétences}} : {names}",
         "showUnusable": "{count, plural, one {Afficher # entrée qu'Onyx ne peut pas utiliser} other {Afficher # entrées qu'Onyx ne peut pas utiliser}}",
         "hideUnusable": "Masquer les entrées qu'Onyx ne peut pas utiliser",
-        "summary": "{ready} Prêts · {blocked} Impossible à installer · {unsupported} Non pris en charge"
+        "remoteSource": "Depuis {repository}"
       },
       "add": {
         "menuItem": "Ajouter un marketplace",
@@ -18104,17 +16836,17 @@
         "failed": "Impossible de remplacer la connexion."
       },
       "remove": {
-        "label": "Supprimer",
-        "title": "Supprimer {name} ?",
-        "description": "Cela supprime la marketplace et {count, plural, one {son plugin} other {ses # plugins}}. Les membres perdent ces plugins.",
-        "listLabel": "Plugins à supprimer",
+        "label": "Désinstaller",
+        "title": "Désinstaller {name} ?",
+        "description": "Cela désinstalle la marketplace et {count, plural, =0 {ses # plugins} one {son plugin} other {ses # plugins}}. Les membres perdent ces plugins.",
+        "listLabel": "Plugins à désinstaller",
         "noPlugins": "Ce marketplace n’a aucun plugin.",
-        "confirm": "Supprimer",
-        "done": "{name} supprimé.",
-        "failed": "Impossible de supprimer le marketplace.",
+        "confirm": "Désinstaller",
+        "done": "{name} désinstallé.",
+        "failed": "Impossible de désinstaller le marketplace.",
         "loadFailed": "Impossible de charger les plugins de ce marketplace.",
         "retry": "Réessayer",
-        "personalDescription": "Cela supprime la marketplace et {count, plural, one {son plugin} other {ses # plugins}}. Vous perdez ces plugins."
+        "personalDescription": "Cela désinstalle la marketplace et {count, plural, =0 {ses # plugins} one {son plugin} other {ses # plugins}}. Vous perdez ces plugins."
       },
       "detail": {
         "title": "Marketplace",
@@ -18131,32 +16863,43 @@
       "readOnly": "Votre administrateur gère cette marketplace.",
       "reason": {
         "skills_and_mcp_only": "Onyx n'exécute que des skills et des serveurs MCP.",
-        "pastLimit": "Onyx n'a pas lu ce dépôt.",
-        "external_repository_limit": "Onyx synchronise au plus {limit} dépôts externes par marketplace.",
-        "external_repository_limit_without_login": "Connectez GitHub pour synchroniser plus de {limit} dépôts externes.",
-        "limitTitle": "Certains plugins viennent de dépôts qu'Onyx n'a pas lus"
+        "sync_limit": "Cette synchronisation a atteint sa limite de taille ou de durée avant ce plugin. Synchronisez à nouveau pour l'ajouter ou le mettre à jour.",
+        "unusedParts": "Contient {parts}, qu'Onyx n'exécute pas encore."
       },
       "errors": {
         "rateLimited": "La limite de l'API GitHub est atteinte. Réessayez dans quelques minutes. Connectez GitHub pour augmenter la limite.",
         "rateLimitedUntil": "La limite de l'API GitHub est atteinte. Elle se réinitialise à {time}. Connectez GitHub pour augmenter la limite."
-      }
+      },
+      "entries": {
+        "column": "Entrée",
+        "statusColumn": "Statut",
+        "search": "Rechercher des entrées",
+        "all": "Toutes",
+        "filter": "{label} ({count})",
+        "tableLabel": "Entrées",
+        "noMatches": "Aucune entrée ne correspond à votre recherche.",
+        "filterLabel": "Filtrer par statut"
+      },
+      "search": "Rechercher des marketplaces",
+      "copyLink": "Copier le lien GitHub"
     },
     "bulk": {
       "updated": "{count, plural, one {# plugin mis à jour} other {# plugins mis à jour}}",
       "failed": "Impossible de mettre à jour les plugins. Réessayez.",
       "partialFailure": "{count, plural, one {# plugin n’a pas pu être mis à jour} other {# plugins n’ont pas pu être mis à jour}}",
-      "deleted": "{count, plural, one {# plugin supprimé} other {# plugins supprimés}}",
-      "deleteFailure": "{count, plural, one {# plugin n’a pas pu être supprimé} other {# plugins n’ont pas pu être supprimés}}",
-      "deleteTitle": "{count, plural, one {Supprimer # plugin ?} other {Supprimer # plugins ?}}",
-      "deleteDescription": "{count, plural, one {Le plugin sélectionné sera supprimé pour toutes les personnes qui y ont accès. Cette action est irréversible.} other {Les # plugins sélectionnés seront supprimés pour toutes les personnes qui y ont accès. Cette action est irréversible.}}",
+      "deleted": "{count, plural, one {# plugin désinstallé} other {# plugins désinstallés}}",
+      "deleteFailure": "{count, plural, one {# plugin n'a pas pu être désinstallé} other {# plugins n'ont pas pu être désinstallés}}",
+      "deleteTitle": "{count, plural, one {Désinstaller # plugin ?} other {Désinstaller # plugins ?}}",
+      "deleteDescription": "{count, plural, one {Cela retire le plugin sélectionné pour toutes les personnes qui y ont accès. Cette action est irréversible.} other {Cela retire les # plugins sélectionnés pour toutes les personnes qui y ont accès. Cette action est irréversible.}}",
+      "deleteOneTitle": "Désinstaller {name} ?",
+      "deleteOneDescription": "Cela retire le plugin pour toutes les personnes qui y ont accès. Cette action est irréversible.",
       "shareTitle": "{count, plural, one {Mettre à jour l’accès à # plugin} other {Mettre à jour l’accès à # plugins}}",
       "shareDescription": "Appliquez ces modifications à chaque plugin sélectionné. Les paramètres non modifiés conservent leurs valeurs actuelles.",
       "addAccessDescription": "Ajoutez ces personnes et groupes à chaque plugin sélectionné. Les personnes et groupes indiqués reçoivent la permission choisie. Les autres conservent leur accès actuel.",
       "apply": "{count, plural, one {Appliquer à # plugin} other {Appliquer à # plugins}}",
       "publishWarning": {
-        "description": "Après l'application, tout le monde dans l'organisation peut utiliser les plugins sélectionnés. Les plugins publiés ne peuvent plus redevenir privés. Seul un administrateur peut les supprimer."
-      },
-      "skipped": "{count, plural, one {# plugin ne peut pas être activé ou désactivé par vous et a été ignoré} other {# plugins ne peuvent pas être activés ou désactivés par vous et ont été ignorés}}"
+        "description": "Après l'application, tout le monde dans l'organisation peut utiliser les plugins sélectionnés. Les plugins publiés ne peuvent plus redevenir privés. Seul un gestionnaire de skills de toute l'organisation peut les supprimer."
+      }
     }
   },
   "integrations": {
@@ -18200,9 +16943,7 @@
         "reason": "Désactivée par un administrateur."
       },
       "switch": {
-        "label": "Utiliser {name}",
-        "required": "Votre administrateur a rendu cette intégration obligatoire. Vous ne pouvez pas la désactiver.",
-        "failed": "Impossible de modifier l'intégration."
+        "required": "Votre administrateur a rendu cette intégration obligatoire. Vous ne pouvez pas la désactiver."
       }
     },
     "menu": {
@@ -18215,7 +16956,15 @@
         "confirmMessage": "Chaque utilisateur de l'organisation peut ensuite l'activer. Les administrateurs définissent son paramètre d'installation. Les personnes avec qui vous l'avez partagée gardent l'accès.",
         "done": "{name} est maintenant disponible pour l'organisation.",
         "failed": "Impossible de publier l'intégration."
-      }
+      },
+      "toggle": {
+        "on": "Installer",
+        "off": "Désinstaller",
+        "failed": "Impossible de modifier l’intégration.",
+        "onLabel": "Installer {name}",
+        "offLabel": "Désinstaller {name}"
+      },
+      "disconnect": "Déconnecter"
     },
     "requiredGate": {
       "title": "Connectez vos outils de travail",
@@ -18228,12 +16977,22 @@
       "continue": "Continuer",
       "signOut": "Se déconnecter",
       "signOutFailed": "Impossible de se déconnecter. Réessayez."
+    },
+    "accessMode": {
+      "shared": {
+        "label": "Accès partagé",
+        "tooltip": "Tous les membres partagent une seule connexion"
+      },
+      "individual": {
+        "label": "Accès personnel",
+        "tooltip": "Chaque membre connecte son propre compte"
+      },
+      "none": "Aucune connexion requise"
     }
   },
   "customize": {
     "title": "Personnaliser",
     "tabs": {
-      "label": "Sections de personnalisation",
       "skills": "Compétences",
       "integrations": "Intégrations",
       "plugins": "Plugins"
@@ -18243,8 +17002,8 @@
       "filter": {
         "label": "Filtrer",
         "all": "Toutes les compétences",
-        "on": "Activées",
-        "off": "Désactivées"
+        "on": "Installées",
+        "off": "Non installées"
       },
       "add": {
         "label": "Ajouter",
@@ -18259,20 +17018,19 @@
         "shared": "Partagées avec vous",
         "builtin": "Intégrées",
         "marketplace": "Des marketplaces",
-        "private": "Privés à d'autres utilisateurs"
+        "private": "Privés à d'autres utilisateurs",
+        "plugins": "Des plugins"
       },
       "source": {
         "mine": "par vous",
         "organization": "de votre organisation",
-        "sharedBy": "partagée par {email}",
         "shared": "partagée avec vous",
         "builtin": "intégrée",
         "marketplace": "de {name} ({scope, select, personal {personnel} other {entreprise}})",
-        "privateTo": "privé à {email}"
+        "plugin": "de {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "off": "Désactivé",
         "required": "Obligatoire",
         "pending": "En attente de révision",
         "invalid": "Non valide"
@@ -18280,10 +17038,9 @@
       "open": "Ouvrir {name}",
       "menu": {
         "label": "Plus d’options pour {name}",
-        "turnOn": "Activer",
-        "turnOff": "Désactiver",
-        "share": "Partager",
-        "remove": "Supprimer"
+        "install": "Installer",
+        "uninstall": "Désinstaller",
+        "share": "Partager"
       },
       "empty": {
         "title": "Aucune compétence pour le moment",
@@ -18293,20 +17050,15 @@
         "title": "Aucune compétence correspondante",
         "description": "Essayez une autre recherche ou un autre filtre.",
         "clear": "Afficher toutes les compétences"
-      }
+      },
+      "available": {
+        "none": "Vous avez installé toutes les compétences que vous pouvez utiliser."
+      },
+      "adminSettings": "Gérer les compétences de votre organisation"
     },
     "integrations": {
       "title": "Intégrations",
       "loadFailed": "Impossible de charger vos intégrations.",
-      "columns": {
-        "name": "Intégration",
-        "type": "Type",
-        "authorization": "Autorisation",
-        "status": "Statut"
-      },
-      "status": {
-        "connected": "Connectée"
-      },
       "open": "Ouvrir {name}",
       "empty": {
         "title": "Aucune intégration pour le moment",
@@ -18315,7 +17067,46 @@
       },
       "noMatches": {
         "title": "Aucune intégration correspondante",
-        "description": "Essayez une autre recherche."
+        "description": "Essayez une autre recherche.",
+        "clear": "Afficher toutes les intégrations"
+      },
+      "row": {
+        "required": "Obligatoire",
+        "status": {
+          "notSetUp": "En attente d’un administrateur",
+          "off": "Non installée",
+          "forYou": "Installée pour vous",
+          "forOrganization": "Installée pour votre organisation"
+        },
+        "using": {
+          "shared": {
+            "label": " · avec <access>Accès partagé</access>",
+            "tooltip": "Tous les membres partagent une seule connexion"
+          },
+          "individual": {
+            "label": " · avec <access>Accès personnel</access>",
+            "tooltip": "Chaque membre connecte son propre compte"
+          }
+        }
+      },
+      "catalog": {
+        "add": "Ajouter {name}",
+        "source": {
+          "shared": "Partagée par {owner}"
+        },
+        "groups": {
+          "onyx": "Onyx"
+        }
+      },
+      "adminSettings": "Gérer les intégrations de votre organisation",
+      "showAll": "Tout afficher ({count})",
+      "showLess": "Afficher moins",
+      "kind": {
+        "mcp_server": "MCP",
+        "openapi": "API",
+        "graphql": "GraphQL",
+        "preset": "Appli",
+        "custom": "Appli"
       }
     },
     "plugins": {
@@ -18333,23 +17124,22 @@
         "clear": "Afficher tous les plugins"
       },
       "integrations": "{available} intégrations disponibles sur {needed}",
-      "nameHeld": "Désactivé : {names} utilise le même nom de compétence"
+      "available": {
+        "none": "Vous avez installé tous les plugins que vous pouvez utiliser."
+      },
+      "manageMarketplaces": "Gérer les marketplaces",
+      "adminSettings": "Gérer les plugins de votre organisation",
+      "nameInUse": "Non chargé : {name} est déjà utilisé par {plugin} ({source})"
     },
     "skillPage": {
       "title": "Compétence",
-      "back": "Compétences",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} est en ligne pour votre organisation}} · mise à jour le {updated}",
       "ownerYou": "par vous",
       "ownerEmail": "par {email}",
       "ownerYouTitle": "Vous",
-      "fromOrganization": "De la bibliothèque de l’organisation",
-      "copyLink": "Copier le lien",
       "share": "Partager",
       "menu": "Plus",
       "edit": "Modifier",
-      "remove": "Supprimer",
-      "add": "Ajouter",
-      "switch": "Utiliser {name}",
       "loadFailed": "Cette compétence ne vous est pas disponible.",
       "tabs": {
         "overview": "Aperçu",
@@ -18366,7 +17156,6 @@
         "tools": "Intégrations et actions",
         "instructionsOnly": "Ajoute seulement des instructions pour l’agent"
       },
-      "backAdmin": "Inventaire des compétences",
       "contents": {
         "version": "{name} v{version} · actuelle",
         "edit": "Modifier",
@@ -18387,31 +17176,26 @@
         "loadFailed": "Impossible de charger le contenu de cette compétence.",
         "retry": "Réessayer",
         "reloadFailed": "Impossible de charger la version la plus récente. Vos modifications sont conservées. Réessayez Recharger."
-      },
-      "required": {
-        "label": "Obligatoire",
-        "tooltip": "Votre administrateur exige cette compétence, vous ne pouvez donc pas la désactiver."
       }
     },
     "integrationPage": {
       "title": "Intégration",
-      "back": "Intégrations",
       "loadFailed": "Cette intégration ne vous est pas disponible.",
-      "tabs": {
-        "overview": "Aperçu",
-        "actions": "Actions"
-      },
       "overview": {
         "type": "Type",
         "signIn": "Connexion",
         "url": "URL du serveur",
         "owner": "Propriétaire",
-        "organization": "Organisation",
-        "switch": {
-          "title": "Utiliser Cette Intégration",
-          "description": "Lorsque cette option est activée, vous pouvez l'utiliser dans les chats et dans Craft.",
-          "required": "Votre administrateur a rendu cette intégration obligatoire. Vous ne pouvez pas la désactiver."
-        }
+        "organization": "Organisation"
+      },
+      "connection": "Connexion",
+      "access": {
+        "required": "Imposée par votre administrateur"
+      },
+      "advanced": "Avancé",
+      "usedBy": {
+        "title": "Utilisé par {count, plural, one {# plugin} other {# plugins}}",
+        "open": "Ouvrir {name}"
       }
     },
     "pluginPage": {
@@ -18420,14 +17204,28 @@
         "integrations": "Intégrations · {count}"
       }
     },
-    "search": "Rechercher"
+    "search": "Rechercher",
+    "drawer": {
+      "create": "Créer",
+      "backTo": "Retour à {name}"
+    },
+    "installed": {
+      "link": "Installés ({count})",
+      "empty": "Rien n'est encore installé.",
+      "title": "Installés",
+      "viewAll": "Tout afficher ({count})"
+    },
+    "catalog": {
+      "all": "Tout",
+      "install": "Installer {name}"
+    }
   },
   "scheduledTasks": {
     "unviewedResults": "Nouveaux résultats",
     "runStatus": "{status, select, QUEUED {En file d'attente} RUNNING {En cours} AWAITING_APPROVAL {En attente d'approbation} SUCCEEDED {Réussie} FAILED {Échouée} CANCELLED {Annulée} SKIPPED {Ignorée} other {Inconnu}}",
-    "taskStatus": "{status, select, ACTIVE {Active} other {En pause}}",
+    "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Terminée} other {En pause}}",
     "schedule": {
-      "cron": "Cron (UTC) : {cron}",
+      "cron": "Cron : {cron}",
       "everyMinutes": "{count, plural, one {Toutes les minutes} other {Toutes les # minutes}}",
       "everyHours": "{count, plural, one {Toutes les heures} other {Toutes les # heures}}",
       "everyDays": "{count, plural, one {Tous les jours à {time}} other {Tous les # jours à {time}}}",
@@ -18435,34 +17233,7 @@
       "weekly": "{days} à {time}"
     },
     "list": {
-      "title": "Tâches planifiées",
-      "description": "Exécutez un prompt selon une planification. Chaque exécution s'ouvre comme un chat que vous pouvez lire et poursuivre.",
-      "search": "Rechercher des tâches",
-      "new": "Nouvelle tâche",
-      "never": "Jamais",
-      "notScheduled": "Non planifiée",
-      "loadFailed": "Impossible de charger vos tâches planifiées.",
-      "open": "Ouvrir {name}",
-      "columns": {
-        "name": "Nom",
-        "schedule": "Planification",
-        "lastRun": "Dernière exécution",
-        "nextRun": "Prochaine exécution",
-        "status": "Statut"
-      },
-      "empty": {
-        "title": "Aucune tâche planifiée pour le moment",
-        "description": "Créez une tâche pour exécuter un prompt selon une planification."
-      },
-      "noMatches": {
-        "title": "Aucune tâche correspondante",
-        "description": "Essayez une autre recherche ou un autre filtre."
-      },
-      "filter": {
-        "label": "Filtrer les tâches",
-        "all": "Toutes les tâches",
-        "unviewed": "Nouveaux résultats"
-      }
+      "new": "Nouvelle tâche"
     },
     "actions": {
       "runNow": "Exécuter une fois",
@@ -18476,6 +17247,7 @@
         "runFailed": "Impossible de démarrer l'exécution.",
         "resumed": "Tâche reprise.",
         "paused": "Tâche mise en pause.",
+        "completed": "Cette tâche n'a plus d'exécution prévue, elle est donc terminée.",
         "statusFailed": "Impossible de modifier le statut de la tâche.",
         "deleted": "« {name} » supprimée.",
         "deleteFailed": "Impossible de supprimer la tâche."
@@ -18496,6 +17268,7 @@
       "markAllViewedFailed": "Impossible de marquer les exécutions comme vues. Réessayez.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Exécuter une fois} other {Planification}}",
       "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution suivante a démarré avant que quiconque réponde à l'approbation.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Échec : l’exécution n’a pas démarré à temps.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, la tâche est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} other {Échouée : {errorClass}}}",
+      "retiredDetail": "N’est plus disponible",
       "errorDetail": "Échec : {detail}",
       "columns": {
         "started": "Début",
@@ -18507,7 +17280,9 @@
       "closed": {
         "queued": "Cette exécution n'a pas encore démarré, il n'y a donc aucun chat à ouvrir.",
         "skipped": "Cette exécution a été ignorée, il n'y a donc aucun chat à ouvrir.",
-        "noChat": "Cette exécution n’a pas de chat à ouvrir."
+        "noChat": "Cette exécution n’a pas de chat à ouvrir. Elle s’est terminée avant le début de son chat, ou elle date d’avant le passage des tâches planifiées dans le chat.",
+        "deleted": "Le chat de cette exécution a été supprimé, il n’y a donc pas de chat à ouvrir.",
+        "retired": "Cette exécution n’est plus disponible. Les exécutions antérieures au passage des tâches planifiées dans le chat ne peuvent pas être ouvertes."
       },
       "empty": {
         "title": "Aucune exécution pour le moment",
@@ -18525,7 +17300,9 @@
       "overview": {
         "prompt": "Prompt",
         "schedule": "Planification",
+        "timeZone": "Fuseau horaire",
         "nextRun": "Prochaine exécution",
+        "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Non planifiée",
         "lastRun": "Dernière exécution",
         "never": "Jamais"
@@ -18567,7 +17344,12 @@
           "placeholder": "Décrivez ce qu'il faut faire à chaque exécution"
         },
         "schedule": {
-          "label": "Planification"
+          "label": "Planification",
+          "timeZone": "Fuseau horaire : {timeZone}",
+          "timeZoneChange": "Cette tâche s'exécute dans le fuseau {taskTimeZone}. L'enregistrement la passe à votre fuseau horaire, {timeZone}.",
+          "readOnly": "L'éditeur ne peut pas afficher cette planification. L'enregistrement la conserve.",
+          "completed": "Cette tâche est terminée. Sa planification ne prévoit plus d'exécution.",
+          "nextRuns": "Prochaines exécutions ({timeZone}) : {runs}"
         }
       }
     },
@@ -18576,6 +17358,118 @@
       "inFlight": "{status, select, AWAITING_APPROVAL {Cette exécution attend votre approbation ci-dessous.} other {Cette exécution est en cours.}}",
       "startedAt": "Démarrée {time}",
       "viewTask": "Voir la tâche"
+    },
+    "home": {
+      "title": "Planifier une tâche",
+      "description": "Exécutez un prompt selon un calendrier. Une exécution qui démarre s’ouvre dans un chat que vous pouvez lire et poursuivre.",
+      "sidebarTitle": "Tâches",
+      "noTasks": "Aucune tâche planifiée",
+      "loadFailed": "Impossible de charger vos tâches.",
+      "retry": "Réessayer"
+    },
+    "templates": {
+      "industryNews": {
+        "title": "Actualités du secteur",
+        "description": "Un récapitulatif hebdomadaire de ce qui a changé dans votre secteur.",
+        "prompt": "Recherchez sur le web les actualités les plus importantes de [votre secteur] de la semaine passée. Résumez les cinq principales en quelques phrases chacune, expliquez pourquoi chacune compte et donnez les liens vers les sources."
+      },
+      "competitorWatch": {
+        "title": "Veille concurrentielle",
+        "description": "Suivez les lancements, les prix et l’actualité de vos concurrents.",
+        "prompt": "Recherchez sur le web les actualités de la semaine passée concernant [noms des concurrents] : lancements de produits, changements de prix, partenariats, recrutements et financements. Indiquez ce qui a changé pour chaque concurrent, avec des liens vers les sources."
+      },
+      "morningBriefing": {
+        "title": "Point du matin",
+        "description": "Commencez chaque journée par ce qui demande votre attention.",
+        "prompt": "Fais-moi un point rapide pour aujourd’hui. Recherche dans les documents de l’entreprise les mises à jour de la veille liées à mon travail, et liste ce qui demande mon attention en premier."
+      },
+      "teamUpdate": {
+        "title": "Point hebdomadaire de l’équipe",
+        "description": "Rédigez un résumé de ce que votre équipe a fait cette semaine.",
+        "prompt": "Recherche dans les documents de l’entreprise ce sur quoi [nom de l’équipe] a travaillé cette semaine. Rédige un court point avec des sections pour ce qui est livré, en cours et bloqué."
+      },
+      "researchDigest": {
+        "title": "Veille de recherche",
+        "description": "De nouveaux articles et publications sur un sujet que vous suivez.",
+        "prompt": "Recherchez sur le web les nouveaux articles de recherche et publications de la semaine passée sur [sujet]. Résumez les trois plus utiles, expliquez le principal résultat de chacun et donnez les liens vers les sources."
+      },
+      "customerFeedback": {
+        "title": "Retours clients",
+        "description": "Repérez les thèmes de ce que les clients ont dit cette semaine.",
+        "prompt": "Recherche dans les documents de l’entreprise les retours clients de la semaine passée, comme les tickets de support, les notes d’appel et les réponses aux enquêtes. Regroupe-les par thème, compte la fréquence de chacun et cite un exemple pour chaque thème."
+      }
+    },
+    "scheduleEditor": {
+      "timeZoneHint": "Les heures utilisent le fuseau horaire {timeZone}.",
+      "dailyWeekly": {
+        "atLabel": "Heure",
+        "daysLabel": "Jours",
+        "runsEveryDay": "S'exécute tous les jours",
+        "runsOn": "S'exécute le {days}"
+      },
+      "interval": {
+        "everyLabel": "Répéter toutes les"
+      },
+      "intervalUnits": {
+        "days": "jours",
+        "hours": "heures",
+        "minutes": "minutes"
+      },
+      "tabs": {
+        "dailyWeekly": "Quotidien / Hebdomadaire",
+        "interval": "Intervalle",
+        "advanced": "Avancé"
+      },
+      "weekdays": {
+        "fri": "Ven",
+        "mon": "Lun",
+        "sat": "Sam",
+        "sun": "Dim",
+        "thu": "Jeu",
+        "tue": "Mar",
+        "wed": "Mer"
+      },
+      "advanced": {
+        "cronLabel": "Expression cron",
+        "hint": "Cinq champs : minute, heure, jour, mois, jour de la semaine. L'expression s'exécute dans le fuseau horaire {timeZone}.",
+        "placeholder": "Par exemple, 0 9 * * 1-5"
+      },
+      "errors": {
+        "intervalNotPositiveInteger": "L'intervalle doit être un nombre entier d'au moins 1.",
+        "dayIntervalTimeRequired": "Choisissez une heure pour les intervalles en jours.",
+        "timeRequired": "Choisissez une heure.",
+        "weekdayOutOfRange": "Les jours de la semaine doivent être compris entre 0 et 6 (dim..sam).",
+        "cronRequired": "Saisissez une expression cron.",
+        "cronFieldCount": "Cron doit comporter exactement 5 champs (minute heure jour mois jour de la semaine)."
+      }
+    },
+    "approval": {
+      "headline": {
+        "create": "Créer une tâche planifiée",
+        "resume": "Reprendre une tâche planifiée"
+      },
+      "scheduleLine": "{schedule} · {timeZone}",
+      "resumeLine": "{name} · {schedule} · {timeZone}",
+      "integrations": {
+        "count": "{count, plural, one {# intégration} other {# intégrations}}",
+        "countNeedsSignIn": "{count, plural, one {# intégration, connexion requise} other {# intégrations, connexion requise pour certaines}}",
+        "loadFailed": "Impossible de charger les intégrations"
+      },
+      "skills": {
+        "count": "{count, plural, one {# compétence} other {# compétences}}",
+        "loadFailed": "Impossible de charger les compétences"
+      },
+      "approve": {
+        "create": {
+          "button": "Créer",
+          "ariaLabel": "Créer cette tâche planifiée"
+        },
+        "resume": {
+          "button": "Reprendre",
+          "ariaLabel": "Reprendre cette tâche planifiée"
+        }
+      },
+      "openTask": "Ouvrir la tâche"
     }
   },
   "profile": {
@@ -18620,5 +17514,49 @@
         "label": "Direction"
       }
     }
+  },
+  "actionPolicies": {
+    "appTitle": "Paramètres d’approbation de {name}",
+    "title": "Paramètres d’approbation",
+    "taskDescription": "Choisissez les intégrations que cette tâche peut utiliser, puis gérez les actions exécutées automatiquement. Les modifications s'appliquent uniquement à cette tâche.",
+    "userManagement": "Autoriser les utilisateurs à gérer les paramètres d’approbation",
+    "userManagementDescription": "Les utilisateurs peuvent modifier les approbations des actions disponibles.",
+    "loading": "Chargement des paramètres d’approbation…",
+    "loadError": "Impossible de charger les paramètres d’approbation.",
+    "retry": "Réessayer",
+    "saving": "Enregistrement…",
+    "cancel": "Annuler",
+    "emptyActions": "Aucune action connue. Les actions inconnues nécessitent une approbation.",
+    "agentPermissionRequired": "Cette exécution s’est arrêtée car une action nécessitait une approbation. Vérifiez les autorisations, puis relancez la tâche.",
+    "enableForTask": "Activer pour cette tâche",
+    "enableAppForTask": "Activer {app} pour cette tâche",
+    "enabledForTask": "Activée pour cette tâche",
+    "disabledForTask": "Désactivée pour cette tâche",
+    "taskAppsTitle": "Intégrations",
+    "taskAccessTitle": "Accès aux Intégrations",
+    "noEnabledApps": "Aucune intégration n'est activée pour cette tâche.",
+    "actionPolicies": "Paramètres d’approbation",
+    "manageActions": "Gérer les actions",
+    "taskModalDescription": "Les modifications s’appliquent lorsque vous enregistrez la tâche. Les restrictions de l’espace de travail s’appliquent toujours.",
+    "searchActions": "Rechercher des actions",
+    "setPermissions": "Définir les autorisations",
+    "applyMatching": "{count} actions modifiables correspondantes",
+    "close": "Fermer",
+    "saveChanges": "Enregistrer",
+    "resetDefaults": "Tout rétablir par défaut",
+    "resetAll": "Tout réinitialiser aux valeurs de l’espace de travail",
+    "needsSignIn": "{name} nécessite une connexion.",
+    "taskPolicyCounts": "{allow} autoriser · {ask} demander · {blocked} bloquées",
+    "actionSetting": "Paramètre pour {action}",
+    "lockedAllow": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Autoriser n'a aucun effet.",
+    "value": {
+      "inherit": "Utiliser le paramètre de l'intégration ({policy})",
+      "allow": "Autoriser",
+      "ask": "Demander",
+      "blocked": "Bloquée"
+    },
+    "newTaskIntegrationsDescription": "Activez les intégrations que cette tâche peut utiliser. Chaque action utilise le paramètre de son intégration jusqu'à ce que vous le modifiiez.",
+    "emptyIntegrations": "Aucune intégration disponible.",
+    "notRunnable": "La tâche ignore {name}, car il ne peut pas s’exécuter pour le moment."
   }
 }

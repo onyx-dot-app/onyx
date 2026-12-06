@@ -25,11 +25,26 @@ _FIXES = {
         "Use postgresql_not_valid=True. For a foreign key in add_column, add the "
         "column without the foreign key, then use "
         "op.create_foreign_key(..., postgresql_not_valid=True). "
-        "Commit, then validate. See 9d8f310ac672."
+        "Commit, then validate. See 9d8f310ac672. Only on a small table, add it "
+        "valid in the migration transaction, in with_bounded_lock_wait from "
+        "onyx.db.engine.migration_lock_wait. Answer the questions in backend/AGENTS.md in the "
+        "migration docstring, and add "
+        "'# migration-design: allow not-valid - <expected table size and its writers>'."
     ),
     "deferrable": "Remove deferrable=True and initially=DEFERRED. Check the constraint immediately.",
     "not-null": "Set a server_default or add a nullable column, backfill it, then set NOT NULL.",
-    "blocking-index": "Commit and build the index concurrently on an AUTOCOMMIT connection. See 9d8f310ac672.",
+    "blocking-index": (
+        "Decide whether to build this index concurrently, and answer the questions in "
+        "backend/AGENTS.md in the migration docstring. Only for a large table whose "
+        "blocked writes users notice, commit and build the index CONCURRENTLY on an "
+        "AUTOCOMMIT connection, as in 9d8f310ac672. For a unique or primary key constraint, "
+        "add the constraint after the build with ADD CONSTRAINT ... USING INDEX in "
+        "with_bounded_lock_wait. For a primary key, first set its columns NOT NULL through a "
+        "validated CHECK (col IS NOT NULL). Otherwise, or for an exclusion constraint, "
+        "keep the plain build, "
+        "run it in with_bounded_lock_wait from onyx.db.engine.migration_lock_wait, and add "
+        "'# migration-design: allow blocking-index - <expected table size and its writers>'."
+    ),
 }
 _ALLOW = re.compile(r"# migration-design: allow ([a-z-]+) - (\S.*)")
 _CONSTRAINTS = {
@@ -134,7 +149,25 @@ def _operation_rules(
                 or (isinstance(default, ast.Constant) and default.value is None)
             ):
                 yield "not-null"
-    if name == "create_index" and _table(call, "table_name", 1) not in created:
+            # Alembic adds a primary key column's constraint only inline.
+            if any(
+                _literal(_argument(column, option)) is True
+                for option in ("index", "unique")
+            ) or (
+                _literal(_argument(column, "primary_key")) is True
+                and _literal(_argument(call, "inline_primary_key")) is True
+            ):
+                yield "blocking-index"
+    if (
+        name
+        in (
+            "create_index",
+            "create_unique_constraint",
+            "create_primary_key",
+            "create_exclude_constraint",
+        )
+        and _table(call, "table_name", 1) not in created
+    ):
         yield "blocking-index"
 
 

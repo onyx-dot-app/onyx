@@ -37,11 +37,9 @@ import {
 import { toast } from "@opal/layouts";
 import {
   bulkUpdateSkills,
-  deleteUserSkill,
-  isSkillNameConflict,
+  deletePlugin,
   setSkillEnabled,
-  skillNameConflictNames,
-  type SkillShareUpdatePayload,
+  type PluginShareUpdatePayload,
 } from "@/lib/skills/api";
 import {
   refreshSkillLists,
@@ -64,6 +62,7 @@ import type {
   CustomSkill,
   Skill,
   SkillInstallationPolicy,
+  SkillNameInUse,
   SkillsList,
 } from "@/lib/skills/types";
 
@@ -92,7 +91,7 @@ export interface ChatSkillEntries {
   onInputFocus: () => void;
 }
 
-/** The skills that the user's chat agents get (`GET /api/skills/chat`).
+/** The skills that the user's chat agents get (`GET /api/plugins/chat-skills`).
  * Skill changes made in this app fetch them again (`lib/skills/cache.ts`).
  * Changes from elsewhere show after the chat input or the window gains focus,
  * at most once a minute. */
@@ -127,8 +126,8 @@ export function useChatSkills({
         .map(
           (skill): PickerSkill => ({
             kind: "skill",
-            slug: skill.name,
             name: skill.name,
+            source: skill.source,
             description: skill.short_description ?? skill.description,
             pluginId: skill.plugin_id,
           })
@@ -465,117 +464,61 @@ export function useSkillLimitCopy(): SkillLimitCopy {
   return { describeError };
 }
 
+/** Why a skill that is on does not load: another skill keeps its name. */
+export function useNameInUseCopy(): (nameInUse: SkillNameInUse) => string {
+  const t = useTranslations("customize.plugins");
+  return useCallback(
+    (nameInUse: SkillNameInUse) =>
+      t("nameInUse", {
+        name: nameInUse.name,
+        plugin: nameInUse.used_by_plugin,
+        source: nameInUse.used_by_source,
+      }),
+    [t]
+  );
+}
+
 export interface PluginToggleTarget {
   id: string;
   name: string;
   enabled: boolean;
-  /** False for a skill the user cannot turn off, such as a required one. */
-  can_toggle?: boolean;
-  /** A plugin's name is its label, not the names of the skills inside it. */
-  kind?: "skill" | "plugin";
 }
 
 export interface PluginEnablement {
-  setEnabled: (
-    item: PluginToggleTarget,
-    enabled: boolean,
-    replaceConflict?: boolean
-  ) => Promise<void>;
+  setEnabled: (item: PluginToggleTarget, enabled: boolean) => Promise<void>;
   isPending: (id: string) => boolean;
   /** The state to show: an in-flight change wins over the loaded one. */
   enabledOf: (item: PluginToggleTarget) => boolean;
-  /** A skill whose name another enabled skill holds, waiting for a confirm. */
-  switchTarget: PluginToggleTarget | null;
-  /** The skills that the switch turns off. */
-  switchConflicts: string[];
-  switchModal: ModalCreationInterface;
 }
 
-/** Turns skills on and off. Only one enabled skill holds a name, so turning
- * on a skill whose name is taken asks first, then replaces the other one.
- * `onEnabled` gets the skill as the server returns it after a turn on. */
+/** Turns skills on and off. `onEnabled` gets the skill as the server returns
+ * it after a turn on. */
 export function usePluginEnablement(
-  items: readonly PluginToggleTarget[],
   refresh: KeyedMutator<SkillsList>,
   onEnabled?: (skill: Skill) => void
 ): PluginEnablement {
   const t = useTranslations("skills");
   const { describeError } = useSkillLimitCopy();
   const { mutate, cache } = useSWRConfig();
-  const switchModal = useCreateModal();
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [optimistic, setOptimistic] = useState<ReadonlyMap<string, boolean>>(
     new Map()
   );
-  const [switchTarget, setSwitchTarget] = useState<PluginToggleTarget | null>(
-    null
-  );
-  const [switchConflicts, setSwitchConflicts] = useState<string[]>([]);
-
-  function askToSwitch(item: PluginToggleTarget, conflicts: string[]) {
-    setSwitchTarget(item);
-    setSwitchConflicts(conflicts);
-    switchModal.toggle(true);
-  }
 
   async function setEnabled(
     item: PluginToggleTarget,
-    enabled: boolean,
-    replaceConflict = false
+    enabled: boolean
   ): Promise<void> {
-    // A plugin's label is not a skill name, so the server finds its clashes.
-    const holders =
-      item.kind === "plugin"
-        ? []
-        : items.filter(
-            (candidate) =>
-              candidate.id !== item.id &&
-              candidate.kind !== "plugin" &&
-              candidate.name === item.name &&
-              candidate.enabled
-          );
-    if (enabled && holders.some((holder) => holder.can_toggle === false)) {
-      switchModal.toggle(false);
-      toast.error(t("page.toasts.requiredHolder", { name: item.name }));
-      return;
-    }
-    if (enabled && !replaceConflict && holders.length > 0) {
-      // A holder found here has the same name, so the dialog names nothing.
-      askToSwitch(item, []);
-      return;
-    }
-    const affected =
-      enabled && replaceConflict
-        ? items.filter(
-            (candidate) =>
-              candidate.id === item.id ||
-              (candidate.name === item.name && candidate.enabled)
-          )
-        : [item];
-    const affectedIds = new Set(affected.map(({ id }) => id));
-    setPending((current) => new Set([...current, ...affectedIds]));
-    setOptimistic((current) => {
-      const next = new Map(current);
-      if (enabled)
-        affected.forEach((candidate) =>
-          next.set(candidate.id, candidate.id === item.id)
-        );
-      else next.set(item.id, false);
-      return next;
-    });
+    setPending((current) => new Set([...current, item.id]));
+    setOptimistic((current) => new Map(current).set(item.id, enabled));
     try {
-      const updated = await setSkillEnabled(item.id, enabled, replaceConflict);
-      if (replaceConflict) switchModal.toggle(false);
+      const updated = await setSkillEnabled(item.id, enabled);
       if (enabled) onEnabled?.(updated);
       await refresh(
         (current) => {
           if (!current) return current;
           const apply = (skill: Skill): Skill =>
-            skill.id === updated.id
-              ? updated
-              : enabled && skill.name === updated.name
-                ? { ...skill, enabled: false }
-                : skill;
+            skill.id === updated.id ? updated : skill;
           return {
             builtins: current.builtins.map(apply),
             customs: current.customs.map(apply),
@@ -588,10 +531,6 @@ export function usePluginEnablement(
           toast.error(t("page.toasts.refreshFailed", { name: item.name }));
       });
     } catch (error) {
-      if (enabled && !replaceConflict && isSkillNameConflict(error)) {
-        askToSwitch(item, skillNameConflictNames(error));
-        return;
-      }
       // Deleted elsewhere: the refreshed list drops it.
       if (isNotFoundError(error)) void refreshSkillLists(mutate);
       toast.error(
@@ -606,12 +545,12 @@ export function usePluginEnablement(
     } finally {
       setOptimistic((current) => {
         const next = new Map(current);
-        affectedIds.forEach((id) => next.delete(id));
+        next.delete(item.id);
         return next;
       });
       setPending((current) => {
         const next = new Set(current);
-        affectedIds.forEach((id) => next.delete(id));
+        next.delete(item.id);
         return next;
       });
     }
@@ -621,16 +560,7 @@ export function usePluginEnablement(
     setEnabled,
     isPending: (id) => pending.has(id),
     enabledOf: (item) => optimistic.get(item.id) ?? item.enabled,
-    switchTarget,
-    switchConflicts,
-    switchModal,
   };
-}
-
-/** A row a bulk disable turns off. A row the user turned on that a same-name
- * skill holds shows off, but would run once the holder turns off. */
-export function isDisableTarget(item: CustomSkill): boolean {
-  return item.enabled || item.name_held_by.length > 0;
 }
 
 /** Refreshes the skill lists after a change, and reports a failed refresh. */
@@ -674,7 +604,7 @@ export function usePluginDelete({
     if (deleting) return false;
     setDeleting(true);
     try {
-      await deleteUserSkill(skill.id);
+      await deletePlugin(skill.id);
       await onDeleted?.(skill);
       refreshLists();
       toast.success(
@@ -684,12 +614,14 @@ export function usePluginDelete({
       );
       return true;
     } catch (failure) {
+      const fallback =
+        noun === "plugin" ? pluginCopy("failed") : skillCopy("deleteFailed");
       toast.error(
-        failure instanceof Error && failure.message
-          ? failure.message
-          : noun === "plugin"
-            ? pluginCopy("failed")
-            : skillCopy("deleteFailed")
+        failure instanceof FetchError
+          ? (fetchErrorDetail(failure) ?? fallback)
+          : failure instanceof Error && failure.message
+            ? failure.message
+            : fallback
       );
       return false;
     } finally {
@@ -700,7 +632,7 @@ export function usePluginDelete({
   return { deleting, remove };
 }
 
-export type BulkPluginAction = "share" | "enable" | "disable" | "delete";
+export type BulkPluginAction = "share" | "delete";
 
 export interface PluginBulkFailure {
   name: string;
@@ -720,7 +652,6 @@ export interface PluginBulkSelection {
   selectedItems: CustomSkill[];
   /** The skills the delete confirm lists. */
   deleteTargets: CustomSkill[];
-  toggleableItems: CustomSkill[];
   canShareSelected: boolean;
   busy: boolean;
   /** A bulk action or a row toggle of the selection is in flight. */
@@ -736,13 +667,13 @@ export interface PluginBulkSelection {
   confirmDelete: (items: CustomSkill[]) => void;
   run: (
     action: BulkPluginAction,
-    sharing?: SkillShareUpdatePayload
+    sharing?: PluginShareUpdatePayload
   ) => Promise<void>;
   /** Clears the selection and the failure report, as a filter change must. */
   reset: () => void;
 }
 
-/** Selection plus bulk share, enable, disable and delete requests for an
+/** Selection plus bulk share and delete requests for an
  * admin table of skills or plugins. */
 export function usePluginBulkSelection({
   items,
@@ -780,7 +711,6 @@ export function usePluginBulkSelection({
   const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);
   const canShareSelected =
     selectedItems.length > 0 && selectedItems.every(canShareSkill);
-  const toggleableItems = selectedItems.filter((item) => item.can_toggle);
   // A row toggle still in flight must settle before a bulk action may race it.
   const locked =
     busy || selectedItems.some((item) => enablement.isPending(item.id));
@@ -790,28 +720,12 @@ export function usePluginBulkSelection({
 
   async function run(
     action: BulkPluginAction,
-    sharing?: SkillShareUpdatePayload
+    sharing?: PluginShareUpdatePayload
   ) {
     // Delete acts on exactly the skills its confirm listed.
-    const targets =
-      action === "delete"
-        ? deleteTargets
-        : action === "share"
-          ? selectedItems
-          : action === "enable"
-            ? toggleableItems.filter((item) => !item.enabled)
-            : toggleableItems.filter(isDisableTarget);
-    const skipped =
-      action === "enable" || action === "disable"
-        ? selectedItems.filter(
-            (item) => !item.can_toggle && item.enabled !== (action === "enable")
-          ).length
-        : 0;
+    const targets = action === "delete" ? deleteTargets : selectedItems;
     if (action === "delete" ? deleteLocked : locked) return;
-    if (targets.length === 0) {
-      if (skipped) toast.info(nounCopy("skipped", { count: skipped }));
-      return;
-    }
+    if (targets.length === 0) return;
     setBusy(true);
     setFailures([]);
     try {
@@ -861,7 +775,6 @@ export function usePluginBulkSelection({
             count: result.succeeded.length,
           })
         );
-      if (skipped) toast.info(nounCopy("skipped", { count: skipped }));
       // The report sits at the top of the list, out of view of a row menu.
       if (result.failed.length)
         toast.error(
@@ -891,7 +804,6 @@ export function usePluginBulkSelection({
     select: setSelectedIds,
     selectedItems,
     deleteTargets,
-    toggleableItems,
     canShareSelected,
     busy,
     locked,

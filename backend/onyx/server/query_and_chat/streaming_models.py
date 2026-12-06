@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, JsonValue, PrivateAttr
 
 from onyx.chat.mention_models import RecordedMention
 from onyx.context.search.models import SearchDoc
-from onyx.server.features.build.sandbox.models import ExecCompletionName
+from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.models import CustomToolErrorInfo, GeneratedImage
 from onyx.tools.tool_implementations.code_mode.models import CodeModeStatus
@@ -316,6 +316,8 @@ class PythonToolDelta(BaseObj):
     stdout: str = ""
     stderr: str = ""
     file_ids: list[str] = []
+    # None when the result holds no exit code.
+    exit_code: int | None = None
 
 
 # Custom tool being called, first allocate a placeholder block for it on the UI
@@ -428,6 +430,9 @@ class PostgresToolDocuments(BaseObj):
         StreamingType.POSTGRES_TOOL_DOCUMENTS.value
     )
     documents: list[SearchDoc]
+    # Set for a failed query, which has no documents: the tool's rejection
+    # text, or empty for a failure whose text is a raw exception.
+    error: str | None = None
 
 
 ################################################

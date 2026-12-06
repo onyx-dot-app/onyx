@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import type { ExtraProps } from "react-markdown";
 import { SourceIcon } from "@/components/SourceIcon";
-import { WebResultIcon } from "@/components/WebResultIcon";
+import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
 import { SubQuestionDetail, CitationMap } from "@/app/app/types";
 import { ValidSources } from "@/lib/connectors/types/source";
@@ -85,8 +85,8 @@ export const MemoizedAnchor = memo(
     children: React.ReactNode;
   }): JSX.Element => {
     const value = children?.toString();
-    if (value?.startsWith("[") && value?.endsWith("]")) {
-      const match = value.match(/\[(D|Q)?(\d+)\]/);
+    if (value) {
+      const match = value.match(/^\[(D|Q)?(\d+)\]$/);
 
       if (match) {
         const match_item = match[2];

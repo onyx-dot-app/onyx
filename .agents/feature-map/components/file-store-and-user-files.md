@@ -24,9 +24,9 @@
   PPTX are described by a vision model at indexing time, when an admin turns
   image analysis on. No step does OCR. A PDF image extraction failure is logged;
   extracted text remains available.
-- **Generated files**, such as images from the image tool or files from the
-  Python tool, show inline and can be downloaded by users who can read the
-  chat session.
+- **Generated files**, such as images from the image tool (and the files of
+  the removed Python tool in older chats), show inline and can be downloaded
+  by users who can read the chat session.
 - **Deleting a file** that is still in a project or on an agent does not
   delete it. The response lists the projects and agents to remove it from
   first.
@@ -120,16 +120,27 @@ indexing adapter counts the extracted text, and the no-index path counts it
 with the default LLM tokenizer. [[projects]] reads the count for its fit check.
 
 **The indexing adapter.** `indexing/adapters/user_file_indexing_adapter.py`
-locks `UserFile` rows with `NOWAIT` and retries
-(`_acquire_user_file_locks`). It raises `UserFileDeletingSkip`, a
-`ConnectorStopSignal`, for a file that is being deleted, so a write cannot
-bring back a document that the delete path removes. On a secondary-index write
-its `post_index` changes no status and sends no notification; the primary pass
-does them ([[indexing-pipeline]]).
+holds the file's document write lock
+([[indexing-pipeline#no-transaction-across-index-write]]) for the whole
+batch. The delete task and the project sync take the same lock, so while it
+holds, they run before or after an indexing write, not during it. The adapter also locks
+`UserFile` rows with `NOWAIT` and retries (`_acquire_user_file_locks`), each
+time in a new short session. Its `lock_context` yields an opener that takes
+the row lock in a fresh transaction for each step: the pipeline takes it for
+the enrichment reads, releases it for the index write, the token count and the
+plaintext store (`after_index_write`), and takes it again for `post_index`.
+The pipeline and the task hold no session during the LLM, embedding, index or
+file-store calls. The row lock raises `UserFileDeletingSkip`, a
+`ConnectorStopSignal`, for a file that is gone or being deleted. A status
+change to `DELETING` does not wait for the write lock, so after the pipeline
+the task re-reads the file and, if it is gone or `DELETING`, deletes its
+chunks (and, on the primary pass, its plaintext) again. This re-read also
+recovers most writes that landed after a lost lock. On a secondary-index write `post_index` changes no status and sends
+no notification; the primary pass does them ([[indexing-pipeline]]).
 
 **Generated files.** The image tool (through
-`file_store/utils.py:save_files`) and the Python tool save blobs with
-`FileOrigin.CHAT_IMAGE_GEN` and the session stamp, through
+`file_store/utils.py:save_files`) saves blobs with
+`FileOrigin.CHAT_IMAGE_GEN` and the session stamp (as the removed Python tool did), through
 `file_store/utils.py:save_chat_output_file`. The sandbox tool
 `library_create_library_file` saves files from the user's VM with `FileOrigin.CHAT_ARTIFACT`
 (`tools/tool_implementations/sandbox/sandbox_tools.py:LibraryCreateLibraryFileTool`)
@@ -275,7 +286,7 @@ converts in the publisher's sandbox, who is the owner. It runs
 (`link_chat_file_preview`, only when the row has none, so a concurrent
 conversion returns and then deletes its own copy; a link that raises deletes
 it too). Both requests return 422 `PREVIEW_UNAVAILABLE` for another type or
-a file that no row owns (a Python tool output) or a user file that is being
+a file that no row owns (an output of the removed Python tool) or a user file that is being
 deleted. The POST also returns 422 for a larger file, a file that the
 converter rejects or does not convert within the budget, a PDF over
 `RENDER_PREVIEW_MAX_PDF_BYTES` or a deployment with no harness sandbox, and
@@ -356,7 +367,11 @@ own id, so `/chat/file/{preview id}` is a 404.
    `project_ids`, `persona_ids` and the ACL in place, with no new embedding.
    The beat task picks up only `COMPLETED` files. A file linked during
    processing gets its ids from the indexing adapter
-   (`db/user_file.py:fetch_user_project_ids_for_user_files`).
+   (`db/user_file.py:fetch_user_project_ids_for_user_files`). With a vector
+   DB, the sync clears the flags under the row lock only when the file's
+   projects, personas and access still match what it wrote. A change during
+   its index update keeps the flags up for the next run. With
+   `DISABLE_VECTOR_DB`, it clears them at once.
 9. `no-session-across-file-reads` **Do not hold an ORM session across file
    reads.** `db/user_file.py:capture_user_file_metadata` copies context file
    fields into `UserFileMetadata`, and `db/user_file.py:prepare_chat_file_inputs`

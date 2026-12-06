@@ -312,7 +312,7 @@ def categorize_uploaded_files(
                     results.accept(upload, token_count)
                 continue
 
-            # Code and script files: kept for the Python tool, never indexed.
+            # Code and script files: kept for sandboxes, never indexed.
             elif extension in OnyxFileExtensions.SANDBOX_ONLY_EXTENSIONS:
                 _categorize_sandbox_only_file(
                     upload, filename, tokenizer, token_threshold_k, results

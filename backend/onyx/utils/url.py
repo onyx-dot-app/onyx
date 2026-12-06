@@ -1,10 +1,13 @@
+import functools
 import ipaddress
 import socket
+import ssl
+import sys
 import threading
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from enum import Enum
-from typing import Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 from urllib.parse import (
     parse_qs,
     parse_qsl,
@@ -15,11 +18,30 @@ from urllib.parse import (
     urlunsplit,
 )
 
+import anyio
+import httpcore
+import httpx
 import requests
 import urllib3
+from anyio import to_thread
+from httpcore._backends.anyio import AnyIOBackend
+from httpx._config import DEFAULT_LIMITS
+from httpx._types import CertTypes
 from requests.adapters import HTTPAdapter
+from requests.utils import select_proxy
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+from urllib3.exceptions import (
+    ConnectTimeoutError,
+    NameResolutionError,
+    NewConnectionError,
+)
+from urllib3.util.connection import allowed_gai_family, create_connection
 
 from onyx.utils.logger import setup_logger
+
+if TYPE_CHECKING:
+    from requests.adapters import _HostParams, _PoolKwargs
 
 logger = setup_logger()
 
@@ -50,6 +72,19 @@ _CLOUD_METADATA_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, .
 
 class SSRFException(Exception):
     """Exception raised when an SSRF attempt is detected."""
+
+
+class HostnameResolutionError(SSRFException):
+    """A host name did not resolve, so no address of it could be checked."""
+
+
+class OutboundSSRFParams(NamedTuple):
+    """The kwargs of ``validate_outbound_http_url`` and the guarded requests that
+    say which destinations an outbound request may reach."""
+
+    allow_private_network: bool
+    block_loopback_and_link_local: bool
+    block_link_local_only: bool
 
 
 def _is_ip_private_or_reserved(ip_str: str) -> bool:
@@ -125,6 +160,48 @@ def _hostname_resolves_to_targeted_blocked_ip(
     return None
 
 
+def _allowed_ips(
+    hostname: str,
+    addresses: list[str],
+    *,
+    allow_private_network: bool,
+    block_loopback: bool,
+    block_link_local: bool,
+) -> list[str]:
+    """The resolved ``addresses`` of ``hostname`` a request may connect to, in
+    resolver order. Without ``allow_private_network`` one private or reserved
+    address refuses the whole host. With it, only the targeted-blocked classes
+    (see ``_is_targeted_blocked_ip``) are dropped."""
+    unique = list(dict.fromkeys(addresses))
+    if not unique:
+        raise HostnameResolutionError(f"Could not resolve hostname '{hostname}'")
+
+    if not allow_private_network:
+        for ip_str in unique:
+            if _is_ip_private_or_reserved(ip_str):
+                raise SSRFException(
+                    f"Hostname '{hostname}' resolves to internal/private IP address "
+                    f"'{ip_str}'. Access to internal networks is not allowed."
+                )
+        return unique
+
+    def is_blocked(ip_str: str) -> bool:
+        try:
+            ip_obj = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return True
+        return _is_targeted_blocked_ip(
+            ip_obj, block_loopback=block_loopback, block_link_local=block_link_local
+        )
+
+    allowed = [ip_str for ip_str in unique if not is_blocked(ip_str)]
+    if not allowed:
+        raise SSRFException(
+            f"Hostname '{hostname}' resolves only to blocked address classes."
+        )
+    return allowed
+
+
 def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
     """
     Validate a URL for SSRF and resolve it to a safe IP address.
@@ -185,27 +262,18 @@ def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
         addr_info = socket.getaddrinfo(hostname, port)
     except socket.gaierror as e:
         logger.warning("DNS resolution failed for hostname '%s': %s", hostname, e)
-        raise SSRFException(f"Could not resolve hostname '{hostname}': {e}")
+        raise HostnameResolutionError(
+            f"Could not resolve hostname '{hostname}': {e}"
+        ) from e
 
-    if not addr_info:
-        raise SSRFException(f"Could not resolve hostname '{hostname}'")
-
-    # Find the first valid (non-private) IP address
-    validated_ip = None
-    for info in addr_info:
-        ip_str = info[4][0]
-        if _is_ip_private_or_reserved(str(ip_str)):
-            raise SSRFException(
-                f"Hostname '{hostname}' resolves to internal/private IP address "
-                f"'{ip_str}'. Access to internal networks is not allowed."
-            )
-        if validated_ip is None:
-            validated_ip = ip_str
-
-    if validated_ip is None:
-        raise SSRFException(f"Could not resolve hostname '{hostname}'")
-
-    return validated_ip, hostname, port  # ty: ignore[invalid-return-type]
+    allowed = _allowed_ips(
+        hostname,
+        [str(info[4][0]) for info in addr_info],
+        allow_private_network=False,
+        block_loopback=True,
+        block_link_local=True,
+    )
+    return allowed[0], hostname, port
 
 
 def _enforce_targeted_block(
@@ -293,11 +361,16 @@ def validate_outbound_http_url(
         raise SSRFException("URLs with embedded credentials are not allowed.")
 
     hostname = parsed.hostname.lower()
-    if hostname in BLOCKED_HOSTNAMES:
-        raise SSRFException(f"Access to hostname '{parsed.hostname}' is not allowed.")
-
     block_loopback = block_loopback_and_link_local
     block_link_local = block_loopback_and_link_local or block_link_local_only
+
+    # localhost names the loopback interface, so it is reachable wherever
+    # loopback addresses are; the other blocked names never are.
+    loopback_allowed = allow_private_network and not block_loopback
+    if hostname in BLOCKED_HOSTNAMES and not (
+        hostname == "localhost" and loopback_allowed
+    ):
+        raise SSRFException(f"Access to hostname '{parsed.hostname}' is not allowed.")
 
     if allow_private_network:
         if block_loopback or block_link_local:
@@ -358,6 +431,23 @@ class _NoRedirectSession(requests.Session):
         return iter(())
 
 
+def _address_url(url: str, ip: str, hostname: str, port: int) -> tuple[str, str]:
+    """``url`` with ``ip`` in place of its host and without its fragment, and
+    the Host header that names ``hostname``."""
+    parsed = urlparse(url)
+    ip_literal = f"[{ip}]" if ":" in ip else ip
+    default_port = 443 if parsed.scheme == "https" else 80
+    netloc = f"{ip_literal}:{port}" if port != default_port else ip_literal
+    host = f"[{hostname}]" if ":" in hostname else hostname
+    host_header = f"{host}:{port}" if port != default_port else host
+    return (
+        urlunparse(
+            (parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, "")
+        ),
+        host_header,
+    )
+
+
 def _pinned_request(
     method: str,
     url: str,
@@ -372,14 +462,9 @@ def _pinned_request(
     """Send to the already-validated IP directly, presenting ``hostname`` for the
     Host header and (on https) SNI + certificate verification."""
     parsed = urlparse(url)
-    ip_literal = f"[{validated_ip}]" if ":" in validated_ip else validated_ip
-    default_port = 443 if parsed.scheme == "https" else 80
-    netloc = f"{ip_literal}:{port}" if port != default_port else ip_literal
-    request_url = urlunparse(
-        (parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, "")
-    )
+    request_url, host_header = _address_url(url, validated_ip, hostname, port)
     request_headers = headers.copy() if headers else {}
-    request_headers["Host"] = f"{hostname}:{port}" if port != default_port else hostname
+    request_headers["Host"] = host_header
 
     with _NoRedirectSession() as session:
         session.trust_env = trust_env
@@ -411,18 +496,16 @@ def _resolve_permissive_ip(
     try:
         addr_info = socket.getaddrinfo(hostname, port)
     except socket.gaierror as e:
-        raise SSRFException(f"Could not resolve hostname '{hostname}': {e}")
-    for info in addr_info:
-        ip_str = str(info[4][0])
-        if not _is_targeted_blocked_ip(
-            ipaddress.ip_address(ip_str),
-            block_loopback=block_loopback,
-            block_link_local=block_link_local,
-        ):
-            return ip_str
-    raise SSRFException(
-        f"Hostname '{hostname}' resolves only to blocked address classes."
-    )
+        raise HostnameResolutionError(
+            f"Could not resolve hostname '{hostname}': {e}"
+        ) from e
+    return _allowed_ips(
+        hostname,
+        [str(info[4][0]) for info in addr_info],
+        allow_private_network=True,
+        block_loopback=block_loopback,
+        block_link_local=block_link_local,
+    )[0]
 
 
 def ssrf_safe_request(
@@ -596,6 +679,517 @@ def ssrf_safe_get(
     return response
 
 
+def _resolve_allowed(host: str, port: int, policy: OutboundSSRFParams) -> list[str]:
+    """The addresses of ``host`` that ``policy`` allows, in resolver order.
+    Raises ``socket.gaierror`` when ``host`` does not resolve and
+    ``SSRFException`` when ``policy`` refuses it."""
+    addr_info = socket.getaddrinfo(host, port, allowed_gai_family(), socket.SOCK_STREAM)
+    if not addr_info:
+        raise socket.gaierror(socket.EAI_NONAME, f"No address for '{host}'")
+    return _allowed_ips(
+        host,
+        [str(info[4][0]) for info in addr_info],
+        allow_private_network=policy.allow_private_network,
+        block_loopback=policy.block_loopback_and_link_local,
+        block_link_local=policy.block_loopback_and_link_local
+        or policy.block_link_local_only,
+    )
+
+
+def _connect_allowed(conn: HTTPConnection, policy: OutboundSSRFParams) -> socket.socket:
+    """Open the socket of ``conn`` to an address ``policy`` allows. The
+    addresses checked are the addresses connected to, so a DNS answer that
+    changes after a check cannot move the request. Errors match urllib3's
+    own ``_new_conn``, so callers see the same exceptions for an unknown or
+    unreachable host."""
+    try:
+        addresses = _resolve_allowed(conn._dns_host, conn.port, policy)
+    except socket.gaierror as e:
+        raise NameResolutionError(conn.host, conn, e) from e
+    last_error: OSError | None = None
+    for ip_str in addresses:
+        try:
+            sock = create_connection(
+                (ip_str, conn.port),
+                conn.timeout,
+                source_address=conn.source_address,
+                socket_options=conn.socket_options,
+            )
+        except OSError as e:
+            last_error = e
+            continue
+        sys.audit("http.client.connect", conn, conn.host, conn.port)
+        return sock
+    if isinstance(last_error, TimeoutError):
+        raise ConnectTimeoutError(
+            conn,
+            f"Connection to {conn.host} timed out. (connect timeout={conn.timeout})",
+        ) from last_error
+    raise NewConnectionError(
+        conn, f"Failed to establish a new connection: {last_error}"
+    ) from last_error
+
+
+@functools.cache
+def _guarded_pool_classes(
+    policy: OutboundSSRFParams,
+) -> dict[str, type[HTTPConnectionPool]]:
+    class _GuardedHTTPConnection(HTTPConnection):
+        def _new_conn(self) -> socket.socket:
+            return _connect_allowed(self, policy)
+
+    class _GuardedHTTPSConnection(HTTPSConnection):
+        def _new_conn(self) -> socket.socket:
+            return _connect_allowed(self, policy)
+
+    class _GuardedHTTPConnectionPool(HTTPConnectionPool):
+        ConnectionCls = _GuardedHTTPConnection
+
+    class _GuardedHTTPSConnectionPool(HTTPSConnectionPool):
+        ConnectionCls = _GuardedHTTPSConnection
+
+    return {"http": _GuardedHTTPConnectionPool, "https": _GuardedHTTPSConnectionPool}
+
+
+class _ProxiedRequest(requests.PreparedRequest):
+    """A copy of a request with a checked address in place of its host, for a
+    proxy, which would otherwise resolve the host again.
+    ``server_hostname`` is the original host, for TLS SNI and certificate
+    verification."""
+
+    server_hostname: str
+
+
+class _SSRFGuardAdapter(HTTPAdapter):
+    """Checks each request URL, and opens direct connections only to addresses
+    the policy allows. Behind a proxy it resolves the host once and sends the
+    request to an allowed address, so the proxy connects to that address.
+    When the proxy cannot open a tunnel to one address, it tries the next, as
+    a direct connection does."""
+
+    __attrs__ = [*HTTPAdapter.__attrs__, "_policy"]
+
+    def __init__(self, policy: OutboundSSRFParams, **kwargs: Any) -> None:
+        # HTTPAdapter.__init__ calls init_poolmanager, which reads the policy.
+        self._policy = policy
+        super().__init__(**kwargs)
+
+    def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:
+        super().init_poolmanager(*args, **kwargs)
+        self.poolmanager.pool_classes_by_scheme = dict(
+            _guarded_pool_classes(self._policy)
+        )
+
+    def send(
+        self,
+        request: requests.PreparedRequest,
+        stream: bool = False,
+        timeout: Any = None,
+        verify: bool | str = True,
+        cert: Any = None,
+        proxies: Mapping[str, str] | None = None,
+    ) -> requests.Response:
+        if request.url is None:
+            raise ValueError("Request has no URL")
+        validate_outbound_http_url(
+            request.url, **self._policy._asdict(), resolve_dns=False
+        )
+        proxy = select_proxy(request.url, proxies)
+        if proxy is None:
+            return super().send(
+                request,
+                stream=stream,
+                timeout=timeout,
+                verify=verify,
+                cert=cert,
+                proxies=proxies,
+            )
+
+        parsed = urlparse(request.url)
+        hostname = parsed.hostname or ""
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        try:
+            addresses = _resolve_allowed(hostname, port, self._policy)
+        except socket.gaierror as e:
+            raise requests.ConnectionError(
+                f"Failed to resolve '{hostname}' ({e})", request=request
+            ) from e
+
+        def send_to(address: str) -> requests.Response:
+            proxied = _ProxiedRequest()
+            proxied.__dict__.update(request.copy().__dict__)
+            proxied.url, proxied.headers["Host"] = _address_url(
+                str(request.url), address, hostname, port
+            )
+            proxied.server_hostname = hostname
+            return HTTPAdapter.send(
+                self,
+                proxied,
+                stream=stream,
+                timeout=timeout,
+                verify=verify,
+                cert=cert,
+                proxies={parsed.scheme: proxy},
+            )
+
+        for address in addresses[:-1]:
+            try:
+                response = send_to(address)
+                break
+            except requests.exceptions.ProxyError:
+                # A failed tunnel or proxy connection sends no part of the
+                # request, so the next address can take it.
+                continue
+        else:
+            response = send_to(addresses[-1])
+        # Redirects, cookies and callers read the request as it was sent.
+        response.url = request.url
+        response.request = request
+        return response
+
+    def build_connection_pool_key_attributes(
+        self,
+        request: requests.PreparedRequest,
+        verify: bool | str,
+        cert: str | tuple[str, str] | None = None,
+    ) -> "tuple[_HostParams, _PoolKwargs]":
+        host_params, pool_kwargs = super().build_connection_pool_key_attributes(
+            request, verify, cert
+        )
+        if isinstance(request, _ProxiedRequest) and host_params["scheme"] == "https":
+            # urllib3 pool keys the requests stubs do not list.
+            pool_kwargs = cast(
+                "_PoolKwargs",
+                {
+                    **pool_kwargs,
+                    "server_hostname": request.server_hostname,
+                    "assert_hostname": request.server_hostname,
+                },
+            )
+        return host_params, pool_kwargs
+
+
+def mount_ssrf_guard(
+    session: requests.Session, policy: OutboundSSRFParams
+) -> requests.Session:
+    """Make every request of ``session``, redirects included, reach only the
+    destinations ``policy`` allows. Replaces each adapter the session has,
+    including ones a client library mounted for its own URL prefix, and keeps
+    their retry and pool settings. An adapter mounted later is not guarded, so
+    call this after the library has built the session. Returns ``session``."""
+    for prefix, adapter in list(session.adapters.items()):
+        if isinstance(adapter, _SSRFGuardAdapter) and adapter._policy == policy:
+            continue
+        if not isinstance(adapter, HTTPAdapter):
+            raise TypeError(f"Cannot guard the adapter {type(adapter).__name__}")
+        session.mount(
+            prefix,
+            _SSRFGuardAdapter(
+                policy,
+                max_retries=adapter.max_retries,
+                pool_connections=adapter._pool_connections,
+                pool_maxsize=adapter._pool_maxsize,
+                pool_block=adapter._pool_block,
+            ),
+        )
+    return session
+
+
+def _httpx_allowed_addresses(
+    host: str, port: int, policy: OutboundSSRFParams
+) -> list[str]:
+    """``_resolve_allowed`` for httpx: a failed lookup raises httpcore's
+    ``ConnectError``, which httpx reports as ``httpx.ConnectError`` like any
+    unknown host."""
+    try:
+        return _resolve_allowed(host, port, policy)
+    except socket.gaierror as e:
+        raise httpcore.ConnectError(f"Failed to resolve '{host}' ({e})") from e
+
+
+class _SSRFGuardBackend(httpcore.NetworkBackend):
+    """Connects only to addresses ``policy`` allows, from the one resolution
+    it checked. httpcore runs TLS against the request hostname separately, so
+    SNI and certificate checks are unchanged."""
+
+    def __init__(self, policy: OutboundSSRFParams) -> None:
+        self._policy = policy
+        self._backend = httpcore.SyncBackend()
+
+    def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
+    ) -> httpcore.NetworkStream:
+        addresses = _httpx_allowed_addresses(host, port, self._policy)
+        for address in addresses[:-1]:
+            try:
+                return self._backend.connect_tcp(
+                    address, port, timeout, local_address, socket_options
+                )
+            except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                continue
+        return self._backend.connect_tcp(
+            addresses[-1], port, timeout, local_address, socket_options
+        )
+
+    def sleep(self, seconds: float) -> None:
+        self._backend.sleep(seconds)
+
+
+class _SSRFGuardAsyncBackend(httpcore.AsyncNetworkBackend):
+    """The async ``_SSRFGuardBackend``; DNS runs in a worker thread."""
+
+    def __init__(self, policy: OutboundSSRFParams) -> None:
+        self._policy = policy
+        self._backend = AnyIOBackend()
+
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
+    ) -> httpcore.AsyncNetworkStream:
+        # The lookup and every address share the connect timeout, as in
+        # AnyIO's own connect_tcp. Each address gets an equal share of what
+        # is left, so one that drops packets cannot spend the whole budget.
+        deadline = None if timeout is None else anyio.current_time() + timeout
+        try:
+            with anyio.fail_after(timeout):
+                addresses = await to_thread.run_sync(
+                    _httpx_allowed_addresses,
+                    host,
+                    port,
+                    self._policy,
+                    abandon_on_cancel=True,
+                )
+                for index, address in enumerate(addresses):
+                    share = (
+                        None
+                        if deadline is None
+                        else (deadline - anyio.current_time())
+                        / (len(addresses) - index)
+                    )
+                    try:
+                        return await self._backend.connect_tcp(
+                            address, port, share, local_address, socket_options
+                        )
+                    except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                        if index == len(addresses) - 1:
+                            raise
+                raise AssertionError("_httpx_allowed_addresses returns an address")
+        except TimeoutError as e:
+            raise httpcore.ConnectTimeout(f"Connecting to '{host}' timed out") from e
+
+    async def sleep(self, seconds: float) -> None:
+        await self._backend.sleep(seconds)
+
+
+def _proxied_request(
+    request: httpx.Request, policy: OutboundSSRFParams
+) -> httpx.Request:
+    """The request to send through a proxy. An http request goes to a checked
+    IPv4 address in place of its host, with the original Host header, so the
+    proxy cannot resolve the host to another address. httpcore writes an IPv6
+    proxy target without brackets, so a host with only IPv6 addresses keeps
+    its name, as does an https tunnel, whose host TLS verifies. Either way the
+    host's addresses are checked first."""
+    host = request.url.host
+    port = request.url.port or (443 if request.url.scheme == "https" else 80)
+    try:
+        addresses = _httpx_allowed_addresses(host, port, policy)
+    except httpcore.ConnectError as e:
+        raise httpx.ConnectError(str(e), request=request) from e
+    ipv4 = [address for address in addresses if ":" not in address]
+    if request.url.scheme == "https" or not ipv4:
+        return request
+    return httpx.Request(
+        request.method,
+        request.url.copy_with(host=ipv4[0]),
+        headers=request.headers,
+        stream=request.stream,
+        extensions=request.extensions,
+    )
+
+
+class SSRFGuardTransport(httpx.HTTPTransport):
+    """An httpx transport that reaches only the destinations ``policy`` allows.
+    A direct connection goes to an address checked at connect time. Through a
+    proxy it resolves the host once; see ``_proxied_request``. httpx sends
+    each redirect hop through the transport, so hops are checked."""
+
+    def __init__(
+        self,
+        policy: OutboundSSRFParams,
+        *,
+        proxy: httpx.Proxy | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(proxy=proxy, **kwargs)
+        self._policy = policy
+        self._proxied = proxy is not None
+        if proxy is None:
+            if not isinstance(self._pool, httpcore.ConnectionPool):
+                raise TypeError("Expected a direct connection pool")
+            self._pool._network_backend = _SSRFGuardBackend(policy)
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        validate_outbound_http_url(
+            str(request.url), **self._policy._asdict(), resolve_dns=False
+        )
+        if self._proxied:
+            request = _proxied_request(request, self._policy)
+        return super().handle_request(request)
+
+
+class SSRFGuardAsyncTransport(httpx.AsyncHTTPTransport):
+    """The async ``SSRFGuardTransport``."""
+
+    def __init__(
+        self,
+        policy: OutboundSSRFParams,
+        *,
+        proxy: httpx.Proxy | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(proxy=proxy, **kwargs)
+        self._policy = policy
+        self._proxied = proxy is not None
+        if proxy is None:
+            if not isinstance(self._pool, httpcore.AsyncConnectionPool):
+                raise TypeError("Expected a direct connection pool")
+            self._pool._network_backend = _SSRFGuardAsyncBackend(policy)
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        validate_outbound_http_url(
+            str(request.url), **self._policy._asdict(), resolve_dns=False
+        )
+        if self._proxied:
+            # The lookup blocks, and counts against the connect timeout.
+            connect_timeout = request.extensions.get("timeout", {}).get("connect")
+            try:
+                with anyio.fail_after(connect_timeout):
+                    request = await to_thread.run_sync(
+                        _proxied_request,
+                        request,
+                        self._policy,
+                        abandon_on_cancel=True,
+                    )
+            except TimeoutError as e:
+                raise httpx.ConnectTimeout(
+                    f"Resolving '{request.url.host}' timed out", request=request
+                ) from e
+        return await super().handle_async_request(request)
+
+
+class SSRFGuardClient(httpx.Client):
+    """An httpx client whose requests, redirects and environment proxies
+    included, reach only the destinations ``policy`` allows."""
+
+    def __init__(self, policy: OutboundSSRFParams, **kwargs: Any) -> None:
+        if "transport" in kwargs or "mounts" in kwargs:
+            raise TypeError("An SSRF-guarded client builds its own transports")
+        self._ssrf_policy = policy
+        super().__init__(**kwargs)
+
+    def _init_transport(
+        self,
+        verify: ssl.SSLContext | str | bool = True,
+        cert: CertTypes | None = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits = DEFAULT_LIMITS,
+        transport: httpx.BaseTransport | None = None,  # noqa: ARG002
+    ) -> httpx.BaseTransport:
+        return SSRFGuardTransport(
+            self._ssrf_policy,
+            verify=verify,
+            cert=cert,
+            trust_env=trust_env,
+            http1=http1,
+            http2=http2,
+            limits=limits,
+        )
+
+    def _init_proxy_transport(
+        self,
+        proxy: httpx.Proxy,
+        verify: ssl.SSLContext | str | bool = True,
+        cert: CertTypes | None = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits = DEFAULT_LIMITS,
+    ) -> httpx.BaseTransport:
+        return SSRFGuardTransport(
+            self._ssrf_policy,
+            proxy=proxy,
+            verify=verify,
+            cert=cert,
+            trust_env=trust_env,
+            http1=http1,
+            http2=http2,
+            limits=limits,
+        )
+
+
+class SSRFGuardAsyncClient(httpx.AsyncClient):
+    """The async ``SSRFGuardClient``."""
+
+    def __init__(self, policy: OutboundSSRFParams, **kwargs: Any) -> None:
+        if "transport" in kwargs or "mounts" in kwargs:
+            raise TypeError("An SSRF-guarded client builds its own transports")
+        self._ssrf_policy = policy
+        super().__init__(**kwargs)
+
+    def _init_transport(
+        self,
+        verify: ssl.SSLContext | str | bool = True,
+        cert: CertTypes | None = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits = DEFAULT_LIMITS,
+        transport: httpx.AsyncBaseTransport | None = None,  # noqa: ARG002
+    ) -> httpx.AsyncBaseTransport:
+        return SSRFGuardAsyncTransport(
+            self._ssrf_policy,
+            verify=verify,
+            cert=cert,
+            trust_env=trust_env,
+            http1=http1,
+            http2=http2,
+            limits=limits,
+        )
+
+    def _init_proxy_transport(
+        self,
+        proxy: httpx.Proxy,
+        verify: ssl.SSLContext | str | bool = True,
+        cert: CertTypes | None = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits = DEFAULT_LIMITS,
+    ) -> httpx.AsyncBaseTransport:
+        return SSRFGuardAsyncTransport(
+            self._ssrf_policy,
+            proxy=proxy,
+            verify=verify,
+            cert=cert,
+            trust_env=trust_env,
+            http1=http1,
+            http2=http2,
+            limits=limits,
+        )
+
+
 _BODY_CHUNK_BYTES = 64 * 1024
 
 
@@ -706,6 +1300,7 @@ def normalize_url(url: str) -> str:
 
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+_URL_DROPPED_CHARS = str.maketrans("", "", "\t\r\n")
 
 
 McpUrlProblem = Literal["variable", "credential", "invalid"]
@@ -725,7 +1320,8 @@ def mcp_server_url_problem(url: str) -> McpUrlProblem | None:
     """Why an MCP server URL cannot be a match key. Each viewer of a plugin
     sees the key, so a URL with a credential (user info, or a query or
     fragment value such as ``api_key``) is refused."""
-    if "${" in url:
+    # urlsplit drops tabs and line breaks, which can split a "${".
+    if "${" in url.translate(_URL_DROPPED_CHARS):
         return "variable"
     try:
         parts = urlsplit(url.strip())
@@ -759,8 +1355,32 @@ def normalize_mcp_server_url(url: str) -> str | None:
     if port is not None and port != _DEFAULT_PORTS[scheme]:
         host = f"{host}:{port}"
     return urlunsplit(
-        (scheme, host, parts.path.removesuffix("/"), parts.query, parts.fragment)
+        # All trailing slashes go, so normalizing a normalized URL changes
+        # nothing.
+        (scheme, host, parts.path.rstrip("/"), parts.query, parts.fragment)
     )
+
+
+# Query parameters that tag the client and do not select a server, such as
+# Context7's `client=claude-code-plugin`. Others, such as a workspace, do.
+_MCP_CLIENT_TAG_PARAMS = frozenset({"client"})
+
+
+def mcp_server_match_key(url: str) -> str | None:
+    """The normalized URL without its fragment and client tags, with the other
+    query parameters sorted, so two URLs of one server match."""
+    normalized = normalize_mcp_server_url(url)
+    if normalized is None:
+        return None
+    parts = urlsplit(normalized)
+    query = urlencode(
+        sorted(
+            (key, value)
+            for key, value in parse_qsl(parts.query, keep_blank_values=True)
+            if key not in _MCP_CLIENT_TAG_PARAMS
+        )
+    )
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
 def add_url_params(url: str, params: dict) -> str:

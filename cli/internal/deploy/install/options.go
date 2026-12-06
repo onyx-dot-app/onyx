@@ -25,17 +25,24 @@ type Options struct {
 	// recorded in the manifest, else "onyx").
 	Project string
 
-	Lite         bool
-	IncludeCraft bool
-	Prod         bool
-	Dev          bool
-	Local        bool
-	Offline      bool
-	NoPrompt     bool
-	DryRun       bool
-	Verbose      bool
-	NoWait       bool
-	Force        bool
+	Lite bool
+	// Standard selects standard mode. On a lite deployment it switches to
+	// standard.
+	Standard bool
+	// IncludeSandbox stacks docker-compose.sandbox.yml: chat sandboxes run
+	// as Docker containers.
+	IncludeSandbox bool
+	// SandboxDockerRuntime sets SANDBOX_DOCKER_RUNTIME (for example runsc).
+	SandboxDockerRuntime string
+	Prod                 bool
+	Dev                  bool
+	Local                bool
+	Offline              bool
+	NoPrompt             bool
+	DryRun               bool
+	Verbose              bool
+	NoWait               bool
+	Force                bool
 	// AllowDowngrade proceeds when the target version is older than the
 	// installed one. Deliberately separate from Force: a scripted rollback
 	// must not also have to opt into overwriting hand-edited files.
@@ -87,7 +94,7 @@ type installer struct {
 
 	paint    ui.Painter
 	lite     bool
-	craft    bool
+	sandbox  bool
 	prod     bool
 	dev      bool
 	rootless bool // daemon runs rootless (limits what compose can grant)
@@ -98,6 +105,10 @@ type installer struct {
 	// started, and that this run may replace them; `up` gets --force-recreate
 	// so every service ends up on the new configuration.
 	forceRecreate bool
+	// removeOrphans records that this run removed the Craft overlay; `up`
+	// gets --remove-orphans so the sandbox-proxy only that overlay defined
+	// stops too.
+	removeOrphans bool
 }
 
 func newInstaller(deps Deps, opts Options) *installer {

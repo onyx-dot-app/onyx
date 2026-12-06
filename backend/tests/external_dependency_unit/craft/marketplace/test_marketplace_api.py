@@ -12,7 +12,12 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import has_global_permission
 from onyx.db.enums import Permission, PluginInstallationPolicy
 from onyx.db.models import Marketplace, User
-from onyx.db.skill import SkillUserState, set_skill_enabled_for_user, skill_user_states
+from onyx.db.skill import (
+    SkillUserState,
+    list_chat_skills,
+    set_skill_enabled_for_user,
+    skill_user_states,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.skill import marketplace_api as api
@@ -22,14 +27,16 @@ from onyx.server.features.skill.marketplace_models import (
     MarketplaceScope,
     MarketplaceSourceRequest,
 )
-from onyx.skills.marketplace import sync
+from onyx.skills.marketplace import reader, sync
 from onyx.skills.marketplace.models import MarketplaceEntryStatus
+from onyx.skills.models import PluginUnusedPart, SkillNameInUse
 from tests.external_dependency_unit.craft.db_helpers import make_skill, make_user
 from tests.external_dependency_unit.craft.fake_github import FakeGitHub
 from tests.external_dependency_unit.craft.marketplace.helpers import (
     OWNER,
     REPO,
     Connections,
+    catalog_with,
     existing_files,
     http_request,
     make_marketplace,
@@ -47,7 +54,7 @@ def enqueued(marketplace_ids: list[UUID]) -> Iterator[list[UUID]]:
         ids.append(marketplace_id)
         if marketplace_id not in marketplace_ids:
             marketplace_ids.append(marketplace_id)
-        sync.run_marketplace_sync(marketplace_id)
+        sync.run_marketplace_sync(marketplace_id, full=True)
 
     with patch.object(sync, "enqueue_marketplace_sync", run_now):
         yield ids
@@ -131,6 +138,253 @@ def test_preview_reads_without_writing(
     )
     assert failed.status == "failed"
     assert failed.reason is not None
+
+
+def test_preview_reads_the_skill_folders_that_plugin_json_names(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+) -> None:
+    """The 'skills' field of plugin.json adds folders to skills/, and an
+    entry's 'skills' adds to the folders of plugin.json."""
+    fake_github.push(
+        OWNER,
+        REPO,
+        {
+            CLAUDE: catalog_with(
+                [
+                    {"name": "engineering", "source": "./engineering"},
+                    {"name": "kit", "source": "./kit", "skills": ["./extra"]},
+                ]
+            ),
+            "engineering/.claude-plugin/plugin.json": json.dumps(
+                {
+                    "name": "engineering",
+                    "skills": ["./skills/engineering/", "./evaluate"],
+                }
+            ).encode(),
+            "engineering/skills/review/SKILL.md": skill_md("review"),
+            "engineering/skills/engineering/tdd/SKILL.md": skill_md("tdd"),
+            "engineering/skills/engineering/triage/SKILL.md": skill_md("triage"),
+            "engineering/evaluate/SKILL.md": skill_md("evaluate"),
+            "engineering/drafts/old/SKILL.md": skill_md("old"),
+            "kit/.claude-plugin/plugin.json": json.dumps(
+                {"name": "kit", "skills": "./base"}
+            ).encode(),
+            "kit/base/SKILL.md": skill_md("base"),
+            "kit/extra/SKILL.md": skill_md("extra"),
+        },
+    )
+
+    preview = api.preview_marketplace(
+        MarketplaceSourceRequest(repository=f"{OWNER}/{REPO}"),
+        _fresh(db_session, users[0]),
+        db_session,
+    )
+
+    entries = {entry.key: entry for entry in preview.entries}
+    engineering = entries["engineering"]
+    assert engineering.status == MarketplaceEntryStatus.OK
+    assert sorted(skill.name for skill in engineering.skills) == [
+        "evaluate",
+        "review",
+        "tdd",
+        "triage",
+    ]
+    assert engineering.warnings == []
+    kit = entries["kit"]
+    assert kit.status == MarketplaceEntryStatus.OK
+    assert sorted(skill.name for skill in kit.skills) == ["base", "extra"]
+
+
+def test_preview_reads_only_the_marketplace_and_agrees_with_the_sync(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[UUID],
+) -> None:
+    owner = users[0]
+    fake_github.push(
+        "upstream", "remote", {"skills/remote/SKILL.md": skill_md("remote")}
+    )
+    files = plugin_files("alpha")
+    files[CLAUDE] = catalog_with(
+        [
+            {"name": "alpha", "source": "./plugins/alpha"},
+            {
+                "name": "remote",
+                "source": {"source": "github", "repo": "upstream/remote"},
+            },
+            {"name": "gone", "source": {"source": "github", "repo": "upstream/gone"}},
+            {"name": "missing", "source": "./plugins/missing"},
+            {"name": "npm", "source": {"source": "npm", "package": "x"}},
+        ]
+    )
+    fake_github.push(OWNER, REPO, files)
+
+    preview = api.preview_marketplace(
+        MarketplaceSourceRequest(repository=f"{OWNER}/{REPO}"),
+        _fresh(db_session, owner),
+        db_session,
+    )
+    preview_urls = list(fake_github.urls)
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    sync.sync_marketplace(marketplace.id, full=True)
+    detail = api.get_marketplace(
+        http_request(), marketplace.id, _fresh(db_session, owner), db_session
+    )
+
+    # The preview read only the marketplace repository.
+    assert preview_urls
+    assert all(f"/{OWNER}/{REPO}" in url for url in preview_urls), preview_urls
+    # It shows the remote entries as checked during sync, and every other entry
+    # as the sync stores it.
+    previewed = {entry.key: entry for entry in preview.entries}
+    assert {previewed[key].status for key in ("remote", "gone")} == {
+        MarketplaceEntryStatus.CHECKED_DURING_SYNC
+    }
+    assert previewed["remote"].source == "upstream/remote"
+    local = [
+        (entry.key, entry.status, entry.reason)
+        for entry in detail.entries
+        if entry.key not in {"remote", "gone"}
+    ]
+    assert local == [
+        (key, previewed[key].status, previewed[key].reason) for key, _, _ in local
+    ]
+    assert [status for _, status, _ in local] == [
+        MarketplaceEntryStatus.OK,
+        MarketplaceEntryStatus.BLOCKED,
+        MarketplaceEntryStatus.NOT_SUPPORTED,
+    ]
+
+
+def test_preview_shows_entries_past_its_budget_as_checked_during_sync(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_github.push(
+        "upstream", "remote", {"skills/remote/SKILL.md": skill_md("remote")}
+    )
+    files = plugin_files("alpha", "beta")
+    files[CLAUDE] = catalog_with(
+        [
+            {"name": "alpha", "source": "./plugins/alpha"},
+            {"name": "beta", "source": "./plugins/beta"},
+            {
+                "name": "remote",
+                "description": "From another repository.",
+                "version": "2.0.0",
+                "source": {"source": "github", "repo": "upstream/remote"},
+            },
+        ]
+    )
+    fake_github.push(OWNER, REPO, files)
+    monkeypatch.setattr(
+        api, "PREVIEW_BUDGET", api.PREVIEW_BUDGET.model_copy(update={"max_bytes": 1})
+    )
+
+    preview = api.preview_marketplace(
+        MarketplaceSourceRequest(repository=f"{OWNER}/{REPO}"),
+        _fresh(db_session, users[0]),
+        db_session,
+    )
+
+    assert [(entry.key, entry.status) for entry in preview.entries] == [
+        ("alpha", MarketplaceEntryStatus.CHECKED_DURING_SYNC),
+        ("beta", MarketplaceEntryStatus.CHECKED_DURING_SYNC),
+        ("remote", MarketplaceEntryStatus.CHECKED_DURING_SYNC),
+    ]
+    remote = preview.entries[2]
+    assert (remote.description, remote.version, remote.source) == (
+        "From another repository.",
+        "2.0.0",
+        "upstream/remote",
+    )
+    assert preview.entries[0].source is None
+    assert [url for url in fake_github.urls if "upstream/remote" in url] == []
+
+
+def test_not_supported_entries_name_the_parts_onyx_does_not_run(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[UUID],
+) -> None:
+    owner = users[0]
+    fake_github.push(
+        OWNER,
+        REPO,
+        {
+            CLAUDE: catalog_with(
+                [
+                    {"name": "ruby-lsp", "source": "./ruby-lsp"},
+                    {"name": "kit", "source": "./kit"},
+                ]
+            ),
+            "ruby-lsp/.claude-plugin/plugin.json": json.dumps(
+                {"name": "ruby-lsp", "lspServers": {"ruby": {"command": "ruby-lsp"}}}
+            ).encode(),
+            "kit/commands/review.md": b"Review the diff.\n",
+            "kit/agents/team.md": b"A team.\n",
+        },
+    )
+    preview = api.preview_marketplace(
+        MarketplaceSourceRequest(repository=f"{OWNER}/{REPO}"),
+        _fresh(db_session, owner),
+        db_session,
+    )
+    expected = {
+        "ruby-lsp": [PluginUnusedPart.LSP_SERVERS],
+        "kit": [PluginUnusedPart.COMMANDS, PluginUnusedPart.AGENTS],
+    }
+    assert {entry.key: entry.unused_parts for entry in preview.entries} == expected
+
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    sync.sync_marketplace(marketplace.id, full=True)
+    detail = api.get_marketplace(
+        http_request(), marketplace.id, _fresh(db_session, owner), db_session
+    )
+    assert {entry.key: entry.unused_parts for entry in detail.entries} == expected
+
+
+def test_preview_builds_with_no_open_transaction(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_github.push(OWNER, REPO, plugin_files("alpha", "beta"))
+    in_transaction: list[bool] = []
+    real_build = reader.build_entry_bundle
+
+    def recording_build(*args: Any, **kwargs: Any) -> Any:
+        in_transaction.append(db_session.in_transaction())
+        return real_build(*args, **kwargs)
+
+    monkeypatch.setattr(reader, "build_entry_bundle", recording_build)
+
+    preview = api.preview_marketplace(
+        MarketplaceSourceRequest(repository=f"{OWNER}/{REPO}"),
+        _fresh(db_session, users[0]),
+        db_session,
+    )
+
+    assert [entry.status for entry in preview.entries] == [
+        MarketplaceEntryStatus.OK
+    ] * 2
+    assert in_transaction == [False, False]
 
 
 def test_preview_reads_a_folder_url_and_a_schemeless_url(
@@ -420,6 +674,40 @@ def test_a_tree_url_is_refused_when_github_gives_no_default_branch(
     )
 
 
+def test_detail_and_full_sync_read_an_unknown_stored_reason_code(
+    db_session: Session,
+    manager: User,
+    fake_github: FakeGitHub,
+    marketplace_ids: list[UUID],
+) -> None:
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=manager, owner=manager
+    )
+    marketplace.last_sync_result = [
+        {
+            "key": "alpha",
+            "path": None,
+            "status": "blocked",
+            "reason": "Previously blocked",
+            "reason_code": "retired_code",
+        }
+    ]
+    db_session.commit()
+    detail = api.get_marketplace(http_request(), marketplace.id, manager, db_session)
+    (entry,) = detail.entries
+    assert entry.status == MarketplaceEntryStatus.BLOCKED
+    assert entry.reason_code is None
+    assert entry.reason == "Previously blocked"
+
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    sync.run_marketplace_sync(marketplace.id, full=True)
+    db_session.expire_all()
+    detail = api.get_marketplace(http_request(), marketplace.id, manager, db_session)
+    assert [(entry.key, entry.status) for entry in detail.entries] == [
+        ("alpha", MarketplaceEntryStatus.OK)
+    ]
+
+
 def test_sync_replace_login_and_delete(
     db_session: Session,
     manager: User,
@@ -537,7 +825,7 @@ def test_replace_login_without_github_clears_a_gone_login(
     assert set(synced_plugins(db_session, marketplace_id)) == {"alpha"}
 
 
-def test_required_default_wins_a_member_skill_name(
+def test_a_required_plugin_and_a_member_skill_with_its_name_both_load(
     db_session: Session,
     users: tuple[User, User, User],
     manager: User,
@@ -575,9 +863,110 @@ def test_required_default_wins_a_member_skill_name(
     assert states[synced.id] == SkillUserState(
         enabled=True, can_toggle=False, required=True
     )
-    assert states[own.id] == SkillUserState(
-        enabled=False, can_toggle=True, name_held_by=("alpha",)
+    assert states[own.id] == SkillUserState(enabled=True, can_toggle=True)
+    assert {
+        skill.name: skill.plugin_id
+        for skill in list_chat_skills(
+            db_session, _fresh(db_session, member), with_sandbox=False
+        )
+        if skill.plugin_id in (synced.id, own.id)
+    } == {"alpha:alpha": synced.id, "alpha": own.id}
+
+
+def _chat_skill_names(db_session: Session, user: User) -> dict[str, UUID | None]:
+    return {
+        skill.name: skill.plugin_id
+        for skill in list_chat_skills(
+            db_session, _fresh(db_session, user), with_sandbox=False
+        )
+    }
+
+
+def test_two_marketplaces_with_one_plugin_name_load_under_their_names(
+    db_session: Session,
+    manager: User,
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    enqueued: list[UUID],  # noqa: ARG001
+) -> None:
+    """A marketplace named Onyx loads, and its prefix is not the built-ins'
+    ``onyx`` namespace."""
+    other_repo = f"{REPO}-other"
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    other_files = plugin_files("alpha")
+    other_files[CLAUDE] = catalog_with(
+        [{"name": "alpha", "source": "./plugins/alpha"}], name="Onyx"
     )
+    fake_github.push(OWNER, other_repo, other_files)
+    first_id = _create(
+        db_session,
+        manager,
+        MarketplaceScope.COMPANY,
+        default_installation_policy=PluginInstallationPolicy.DEFAULT,
+    )
+    second_id = api.create_marketplace(
+        http_request(),
+        MarketplaceCreateRequest(
+            repository=f"{OWNER}/{other_repo}",
+            scope=MarketplaceScope.COMPANY,
+            default_installation_policy=PluginInstallationPolicy.DEFAULT,
+        ),
+        BackgroundTasks(),
+        _fresh(db_session, manager),
+        db_session,
+    ).id
+    first = synced_plugins(db_session, first_id)["alpha"]
+    second = synced_plugins(db_session, second_id)["alpha"]
+
+    names = _chat_skill_names(db_session, manager)
+    assert names["acme-tools:alpha:alpha"] == first.id
+    assert names["onyx-marketplace:alpha:alpha"] == second.id
+    assert "alpha:alpha" not in names
+
+
+def test_a_company_copy_of_a_personal_marketplace_takes_its_skill_names(
+    db_session: Session,
+    manager: User,
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    enqueued: list[UUID],  # noqa: ARG001
+) -> None:
+    """The same repository as a personal and a company marketplace gives
+    one name to both copies of a skill, even with the source in front. The
+    company copy loads; the personal copy stays on and shows Not loaded."""
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    personal_id = _create(db_session, manager, MarketplaceScope.PERSONAL)
+    personal = synced_plugins(db_session, personal_id)["alpha"]
+    set_skill_enabled_for_user(
+        skill_id=personal.id,
+        enabled=True,
+        user=_fresh(db_session, manager),
+        db_session=db_session,
+    )
+    db_session.commit()
+    assert _chat_skill_names(db_session, manager)["alpha:alpha"] == personal.id
+
+    company_id = _create(
+        db_session,
+        manager,
+        MarketplaceScope.COMPANY,
+        default_installation_policy=PluginInstallationPolicy.DEFAULT,
+    )
+    company = synced_plugins(db_session, company_id)["alpha"]
+
+    names = _chat_skill_names(db_session, manager)
+    assert names["acme-tools:alpha:alpha"] == company.id
+    assert personal.id not in names.values()
+    states = skill_user_states(
+        _fresh(db_session, manager), [personal.id, company.id], db_session
+    )
+    assert states[personal.id].enabled
+    assert states[personal.id].name_in_use == SkillNameInUse(
+        name="acme-tools:alpha:alpha",
+        used_by_plugin="alpha",
+        used_by_source="acme-tools",
+    )
+    assert states[company.id].name_in_use is None
 
 
 def test_a_basic_token_cannot_manage_company_marketplaces(

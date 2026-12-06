@@ -93,9 +93,9 @@ export enum PacketType {
   TOOL_QUESTION_RESOLVED = "tool_question_resolved",
 }
 
+// Tool types of the removed Python tool, which saved chats still hold.
 export const CODE_INTERPRETER_TOOL_TYPES = {
-  // Legacy LLM-facing name; still present in sessions persisted before the
-  // rename (OpenAI reserves the function name "python" and rejects it).
+  // The name before the rename (OpenAI reserves the function name "python").
   PYTHON: "python",
   RUN_PYTHON: "run_python",
 } as const;
@@ -157,6 +157,9 @@ export interface Stop extends BaseObj {
 
 export interface SectionEnd extends BaseObj {
   type: "section_end";
+  /** Set by the client on an end that it adds itself, for a call that a stop
+   * or a later step cut off. The server never sends it. */
+  synthetic?: boolean;
 }
 
 export interface PacketError extends BaseObj {
@@ -217,6 +220,7 @@ export interface PythonToolDelta extends BaseObj {
   stdout: string;
   stderr: string;
   file_ids: string[];
+  exit_code?: number | null;
 }
 
 export interface ToolCallArgumentDelta extends BaseObj {
@@ -399,6 +403,9 @@ export interface PostgresToolStart extends BaseObj {
 export interface PostgresToolDocuments extends BaseObj {
   type: "postgres_tool_documents";
   documents: OnyxDocument[];
+  // Set for a failed query, which has no documents. Empty when the
+  // backend withholds the text.
+  error?: string | null;
 }
 
 // Reasoning Packets
@@ -738,14 +745,16 @@ export type CitationObj =
 export type DeepResearchPlanObj =
   | DeepResearchPlanStart
   | DeepResearchPlanDelta
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 export type ResearchAgentObj =
   | ResearchAgentStart
   | IntermediateReportStart
   | IntermediateReportDelta
   | IntermediateReportCitedDocs
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 // Nested tool packets of a code mode group are in NewToolObj
 export type CodeModeObj =
@@ -809,6 +818,12 @@ export interface ToolQuestionOption {
   description: string;
 }
 
+/** The integration that a connect request asks the user to connect. */
+export interface ConnectTarget {
+  integration_id: number;
+  name: string;
+}
+
 export interface ToolQuestion {
   id: string;
   /** A short label, at most 12 characters. */
@@ -818,6 +833,9 @@ export interface ToolQuestion {
   options: ToolQuestionOption[];
   /** The user can choose several options; otherwise at most one. */
   multi_select: boolean;
+  /** Set on the one question of a connect request: its card connects this
+   * integration, and its two options are the outcomes. */
+  connect?: ConnectTarget | null;
 }
 
 /**

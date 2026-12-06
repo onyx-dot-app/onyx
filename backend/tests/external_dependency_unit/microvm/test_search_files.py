@@ -12,7 +12,6 @@ from collections.abc import Callable, Generator, Iterator
 from copy import copy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -52,23 +51,22 @@ from onyx.llm.models import (
 from onyx.microvm.daemon_client import SandboxDaemonErrorReason
 from onyx.microvm.models import FileListing
 from onyx.prompts.sandbox_tools import SEARCH_FILE_GUIDANCE
-from onyx.server.features.build.sandbox import harness_factory
-from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
-from onyx.server.features.build.sandbox.firecracker import harness_state, purge
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox import harness_factory
+from onyx.server.features.sandbox.file_copy_state import copy_generation_key
+from onyx.server.features.sandbox.firecracker import harness_state, purge
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     SessionFiles,
     search_file_name,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.server.query_and_chat.chat_backend import delete_chat_session_by_id
 from onyx.server.query_and_chat.models import SendMessageRequest
-from onyx.tools.constants import PYTHON_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
+from onyx.tools.constants import SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import CapabilityEntry, SearchResult, SearchResults, ToolOptions
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.sandbox import file_copies
 from onyx.tools.tool_implementations.sandbox.models import (
     SearchResultFile,
@@ -138,7 +136,8 @@ def sandbox(
     )
     monkeypatch.setattr(harness_factory, "HARNESS_SANDBOX_ENABLED", True)
     monkeypatch.setattr(harness_factory, "_instance", instance)
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", True)
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: True)
+    monkeypatch.setattr(process_message, "sandbox_tools_configured", lambda: True)
     monkeypatch.setattr(file_copies, "RETRY_PAUSE_SECONDS", 0.0)
     # The fake VM and the database share the host's clock.
     monkeypatch.setattr(file_copies, "SEARCH_COPY_CLOCK_SKEW", timedelta(0))
@@ -568,41 +567,6 @@ def test_files_over_a_limit_get_no_path(
     assert _search_files(node, ref) == {within.file_name: small.data}
 
 
-def test_a_sandbox_chat_stages_no_search_files_for_python(
-    monkeypatch: pytest.MonkeyPatch,
-    db_session: Session,
-    chat: SandboxChat,
-    make_file: MakeFile,
-    internal: SearchPipelineController,
-    idle: Idle,
-) -> None:
-    file = make_file(b"a\n")
-    internal.add_search_results(QUERY, [file.result()])
-    monkeypatch.setattr(PythonTool, "is_available", classmethod(lambda _cls, _db: True))
-    staged: list[Any] = []
-    monkeypatch.setattr(
-        "onyx.chat.agent.build_python_chat_files_from_search_docs",
-        lambda docs: staged.append(docs) or [],
-    )
-    llm = ChatLLM([_search("found"), Delta(content="Done.")])
-    chat.send(
-        llm,
-        tool_ids=[
-            _search_tool_id(db_session),
-            get_builtin_tool(db_session, PythonTool).id,
-        ],
-    )
-
-    assert PYTHON_TOOL_NAME in {
-        tool["function"]["name"] for tool in llm.requests[0]["tools"]
-    }
-    [result] = _results(llm, "found")
-    assert result.file_name is not None
-    assert result.file_name == _path(file)
-    assert staged == []
-    _wait_until(idle)
-
-
 def test_the_cap_evicts_the_oldest_search_files_but_not_this_turns(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
@@ -763,7 +727,7 @@ def test_a_chat_delete_purges_its_search_files(
     internal: SearchPipelineController,
     idle: Idle,
 ) -> None:
-    monkeypatch.setattr(purge, "HARNESS_SANDBOX_ENABLED", True)
+    monkeypatch.setattr(purge, "HARNESS_SANDBOX_CONFIGURED", True)
     file = make_file(b"gone soon")
     internal.add_search_results(QUERY, [file.result()])
     chat.send(
@@ -774,9 +738,7 @@ def test_a_chat_delete_purges_its_search_files(
     _wait_until(lambda: len(_search_files(node, ref)) == 1)
     _wait_until(idle)
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=user)
     _wait_until(lambda: not _session_files(node, ref))
 
 

@@ -31,7 +31,11 @@ function stubRestrictions(
 
 function wrapper({ children }: { children: React.ReactNode }) {
   return (
-    <NextIntlClientProvider locale="en" messages={englishMessages}>
+    <NextIntlClientProvider
+      timeZone="UTC"
+      locale="en"
+      messages={englishMessages}
+    >
       {children}
     </NextIntlClientProvider>
   );

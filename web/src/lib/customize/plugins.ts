@@ -9,11 +9,11 @@ export const PLUGIN_GROUPS = [
   "private",
 ] as const;
 
-export type PluginGroup = (typeof PLUGIN_GROUPS)[number];
+type PluginGroup = (typeof PLUGIN_GROUPS)[number];
 
-export type GroupedPlugins = Record<PluginGroup, MemberPluginEntry[]>;
+type GroupedPlugins = Record<PluginGroup, MemberPluginEntry[]>;
 
-export interface PluginListOptions {
+interface PluginListOptions {
   userEmail: string | null;
   query: string;
   status: SkillStatusFilter;
@@ -22,7 +22,7 @@ export interface PluginListOptions {
 
 /** The user's own plugins come first, as their skills do, published or not.
  * A plugin from a marketplace always shows its marketplace. */
-export function pluginGroup(
+function pluginGroup(
   entry: MemberPluginEntry,
   userEmail: string | null
 ): PluginGroup {
@@ -43,12 +43,10 @@ function matches(
       [
         entry.name,
         entry.description ?? "",
-        ...entry.skills.map((skill) => skill.name),
+        ...(entry.skill.plugin?.skills ?? []).map((skill) => skill.name),
         entry.ownerEmail ?? "",
         entry.marketplace?.name ?? "",
-        ...entry.skills.flatMap((skill) =>
-          skill.group_summaries.map((summary) => summary.group_name)
-        ),
+        ...entry.skill.group_summaries.map((summary) => summary.group_name),
       ]
         .join(" ")
         .toLocaleLowerCase(options.locale)

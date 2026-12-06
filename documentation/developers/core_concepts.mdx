@@ -27,7 +27,7 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     Integrations are everything an admin connects to Onyx under **Admin Panel** > **Integrations**:
     - **MCP servers**: Each tool the server exposes becomes an Action.
     - **OpenAPI Actions**: Each operation in the schema becomes an Action.
-    - **Apps**: External apps that [Craft](/admins/plugins/craft_apps) sessions can use.
+    - **Apps**: External apps that agents can act in as each user. See [Apps](/admins/plugins/apps).
 
     See the [Plugins overview](/admins/plugins/overview) for setup and permissions.
   </Accordion>
@@ -130,7 +130,14 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     - `image_generation_start`, `image_generation_heartbeat`, and `image_generation_final`
 
     **Code Execution**
-    - `python_tool_start` and `python_tool_delta`
+    - `python_tool_start` and `python_tool_delta` show a Python step of an older chat. Onyx no longer has a Python tool,
+    so only a replayed call sends them. `python_tool_delta` has `exit_code` when the saved result holds one.
+    Sandbox chats run Python through the shell (see **Sandbox**)
+
+    **Knowledge Base Query**
+    - `postgres_tool_start` and `postgres_tool_documents` show a query over the knowledge base's records and the
+    documents it returned. A failed query sends `postgres_tool_documents` with no documents and `error` set:
+    the reason when the tool rejected the query, or an empty string for any other failure
 
     **Sandbox**
     - `exec_command_start` (with `cmd` and `workdir`) or `write_stdin_start` (with `session_id` and `chars`) starts a

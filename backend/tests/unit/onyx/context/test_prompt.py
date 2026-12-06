@@ -348,24 +348,23 @@ def test_prompt_output_shares_history_without_changing_it(
 
 
 @pytest.mark.parametrize(
-    "tools, staged, expected",
+    "tools, expected",
     [
-        ({"read_file", "internal_search"}, True, "read_file"),
-        ({"internal_search", "run_python"}, True, "internal search"),
-        ({"run_python"}, True, "python tool"),
-        ({"run_python"}, False, "no tool here can read them"),
-        ({"web_search"}, True, "no tool here can read them"),
-        (set(), True, "no tool here can read them"),
+        ({"read_file", "internal_search"}, "read_file"),
+        ({"internal_search"}, "internal search"),
+        ({"exec_command"}, "read them with shell commands"),
+        ({"bash"}, "read them with shell commands"),
+        ({"web_search"}, "no tool here can read them"),
+        (set(), "no tool here can read them"),
     ],
 )
 def test_omitted_file_notice_uses_only_available_readers(
-    tools: set[str], staged: bool, expected: str
+    tools: set[str], expected: str
 ) -> None:
     metadata = FileToolMetadata(
         file_id="file-id",
         filename="report.pdf",
         approx_char_count=2000,
-        staged_for_tools=staged,
     )
     messages = prepare_prompt(
         [UserMessage(content="Summarize the report")],
@@ -382,43 +381,13 @@ def test_omitted_file_notice_uses_only_available_readers(
     assert expected in notice
     if "read_file" not in tools:
         assert "read_file" not in notice
+        assert ("attachments/" in notice) == bool(tools & {"exec_command", "bash"})
         assert metadata.file_id not in notice
         assert "Do not guess" in notice
         assert "search the web" in notice
 
 
-def test_omitted_file_notice_splits_python_staged_and_unstaged_files() -> None:
-    staged = FileToolMetadata(
-        file_id="docx-id", filename="template.docx", approx_char_count=2000
-    )
-    unstaged = FileToolMetadata(
-        file_id="pdf-id",
-        filename="report.pdf",
-        approx_char_count=2000,
-        staged_for_tools=False,
-    )
-    messages = prepare_prompt(
-        [UserMessage(content="Fill in the template")],
-        system_prompt=None,
-        custom_agent_prompt=None,
-        reminder_message=None,
-        context_files=None,
-        token_counter=len,
-        all_injected_file_metadata={
-            staged.file_id: staged,
-            unstaged.file_id: unstaged,
-        },
-        available_tool_names={"run_python"},
-        search_passage_cache={},
-    )
-    notice = next(m.text for m in messages if "template.docx" in m.text)
-    python_part, unreadable_part = notice.split("no tool here can read them")
-    assert "python tool" in python_part and "template.docx" in python_part
-    assert "report.pdf" not in python_part
-    assert "report.pdf" in unreadable_part
-
-
-def test_omitted_file_notice_sends_unindexed_files_to_python_not_search() -> None:
+def test_omitted_file_notice_lists_unindexed_files_as_unreadable() -> None:
     indexed = FileToolMetadata(
         file_id="pdf-id", filename="report.pdf", approx_char_count=2000
     )
@@ -439,10 +408,10 @@ def test_omitted_file_notice_sends_unindexed_files_to_python_not_search() -> Non
             indexed.file_id: indexed,
             code.file_id: code,
         },
-        available_tool_names={"internal_search", "run_python"},
+        available_tool_names={"internal_search"},
         search_passage_cache={},
     )
     notice = next(m.text for m in messages if "analyze.py" in m.text)
-    search_part, python_part = notice.split("The python tool receives them")
+    search_part, unreadable_part = notice.split("no tool here can read them")
     assert "report.pdf" in search_part and "analyze.py" not in search_part
-    assert "analyze.py" in python_part
+    assert "analyze.py" in unreadable_part

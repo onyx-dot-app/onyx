@@ -24,6 +24,8 @@ export interface SendMessageBody {
   file_descriptors: FileDescriptor[];
   deep_research: boolean;
   origin: string;
+  // The device's IANA time zone. Scheduled tasks that the chat creates run in it.
+  timezone: string;
   // Omitted/null = backend defaults: allow all tools and plugins, prefer none, no source filter.
   tool_options?: {
     allowed: ToolOptionsEntry[] | null;

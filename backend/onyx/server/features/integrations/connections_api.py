@@ -14,9 +14,8 @@ from onyx.integrations.oauth import (
     start_integration_oauth,
 )
 from onyx.integrations.service import (
-    craft_users_of_integration,
     get_viewable_integration,
-    reload_craft_sessions,
+    load_unloaded_mcp_actions,
 )
 from onyx.server.features.integrations.models import (
     IntegrationOAuthCallbackRequest,
@@ -62,12 +61,5 @@ def oauth_callback(
         db_session,
         token_may_manage=token_allows(http_request, Permission.MANAGE_ACTIONS),
     )
-    reload_craft_sessions(
-        (
-            craft_users_of_integration(result.integration_id, db_session)
-            if result.for_organization
-            else {user.id}
-        ),
-        db_session,
-    )
+    load_unloaded_mcp_actions(result.integration_id, user, db_session)
     return result

@@ -252,6 +252,24 @@ export class ChatPage {
       .toBe("separator");
   }
 
+  /** The Sources tab's list in the right panel. */
+  sourcesPanel(): Locator {
+    return this.page.getByRole("tabpanel", { name: "Sources" });
+  }
+
+  /** Opens an answer's sources in the right panel from its toolbar. */
+  async openSources(index = 0): Promise<void> {
+    await this.aiMessage(index)
+      .getByTestId("AgentMessage/toolbar")
+      .getByRole("button", { name: "Sources" })
+      .click();
+  }
+
+  /** Opens a row of the Sources list, by its title. */
+  async openSource(title: string): Promise<void> {
+    await this.sourcesPanel().getByRole("button", { name: title }).click();
+  }
+
   /** A tab of the right panel's tab strip, by its label. */
   rightPanelTab(label: string): Locator {
     return this.page.getByRole("tab", { name: label, exact: true });
@@ -998,9 +1016,11 @@ export class ChatPage {
     ) {
       await fold.click();
     }
-    const status = this.scrollContainer.getByText(`Executed ${name}`, {
-      exact: true,
-    });
+    // A step of an integration names it after the tool: "Executed x in Y".
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const status = this.scrollContainer
+      .getByText(new RegExp(`^Executed ${escaped}( in .+)?$`))
+      .first();
     await expect(status).toBeVisible();
     await status.click();
     if (typeof output === "string") {

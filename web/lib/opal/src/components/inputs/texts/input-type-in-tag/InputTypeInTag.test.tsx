@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@tests/setup/test-utils";
+import { act, render, screen } from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputTypeInTag } from "./components";
@@ -46,7 +46,7 @@ describe("InputTypeInTag", () => {
 
     const input = screen.getByPlaceholderText("Tag");
     const clear = screen.getByRole("button", { name: "Clear" });
-    clear.focus();
+    act(() => clear.focus());
     await user.keyboard("{Escape}");
     expect(input).toHaveFocus();
   });

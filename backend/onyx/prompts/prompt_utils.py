@@ -1,6 +1,7 @@
 import re
 from datetime import UTC, datetime
 from typing import cast
+from zoneinfo import ZoneInfo
 
 from langchain_core.messages import BaseMessage
 
@@ -29,8 +30,11 @@ def get_current_llm_day_time(
     include_day_of_week: bool = True,
     full_sentence: bool = True,
     include_hour_min: bool = False,
+    timezone: str = "UTC",
 ) -> str:
-    current_datetime = datetime.now(UTC).astimezone()
+    """The current date on the clock of `timezone`, which follows it. A
+    prompt with no user time zone uses UTC, as the chat's new tasks do."""
+    current_datetime = datetime.now(UTC).astimezone(ZoneInfo(timezone))
     # Format looks like: "October 16, 2023 14:30" if include_hour_min, otherwise "October 16, 2023"
     formatted_datetime = (
         current_datetime.strftime("%B %d, %Y %H:%M")
@@ -39,10 +43,13 @@ def get_current_llm_day_time(
     )
     day_of_week = current_datetime.strftime("%A")
     if full_sentence:
-        return f"The current day and time is {day_of_week} {formatted_datetime}"
+        return (
+            f"The current day and time is {day_of_week} {formatted_datetime} "
+            f"({timezone})"
+        )
     if include_day_of_week:
-        return f"{day_of_week} {formatted_datetime}"
-    return f"{formatted_datetime}"
+        return f"{day_of_week} {formatted_datetime} ({timezone})"
+    return f"{formatted_datetime} ({timezone})"
 
 
 def replace_current_datetime_tag(
@@ -50,10 +57,12 @@ def replace_current_datetime_tag(
     *,
     full_sentence: bool = False,
     include_day_of_week: bool = True,
+    timezone: str = "UTC",
 ) -> str:
     datetime_str = get_current_llm_day_time(
         full_sentence=full_sentence,
         include_day_of_week=include_day_of_week,
+        timezone=timezone,
     )
 
     if DATETIME_REPLACEMENT_PAT in prompt_str:
@@ -121,8 +130,10 @@ def apply_prompt_placeholders(
     should_cite_documents: bool = False,
     include_all_guidance: bool = False,
     append_citation_if_missing: bool = False,
+    timezone: str = "UTC",
 ) -> tuple[str, bool]:
-    """Apply standard Onyx prompt placeholders to any prompt string.
+    """Apply standard Onyx prompt placeholders to any prompt string. The date
+    is on the clock of `timezone`.
 
     Supported placeholders:
     - {{CURRENT_DATETIME}}
@@ -139,12 +150,13 @@ def apply_prompt_placeholders(
         prompt_str,
         full_sentence=False,
         include_day_of_week=True,
+        timezone=timezone,
     )
     # If no datetime tag was present (string unchanged), optionally append the date.
     if prompt_str == original_prompt and append_datetime_if_aware and datetime_aware:
         prompt_str = prompt_str + ADDITIONAL_INFO.format(
             datetime_info=_BASIC_TIME_STR.format(
-                datetime_info=get_current_llm_day_time()
+                datetime_info=get_current_llm_day_time(timezone=timezone)
             )
         )
 

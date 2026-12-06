@@ -1,53 +1,22 @@
-"""Guards the transport seam of suggested-question runs: the request side sends
-to the suggested_questions queue, and nothing else proves a worker consumes it.
-Dropping the queue from a worker's queue list would strand every run with all
-other tests still green."""
-
-import re
-from pathlib import Path
+"""Guards the transport seam of suggested-question runs: the light worker
+consumes the suggested_questions queue and registers both tasks."""
 
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.constants import OnyxCeleryQueues, OnyxCeleryTask
-
-
-def _find_above(name: str) -> Path:
-    for parent in Path(__file__).resolve().parents:
-        candidate = parent / name
-        if candidate.exists():
-            return candidate
-    raise AssertionError(f"{name} not found above this test")
-
-
-def _supervisord_queues(program: str) -> set[str]:
-    conf = _find_above("supervisord.conf").read_text()
-    block = re.search(
-        rf"^\[program:{re.escape(program)}\]\n(.*?)(?=^\[|\Z)",
-        conf,
-        re.DOTALL | re.MULTILINE,
-    )
-    if block is None:
-        raise AssertionError(f"no [program:{program}] block found")
-    queues = re.search(r"-Q\s+(\S+)", block.group(1))
-    if queues is None:
-        raise AssertionError(f"no -Q queues found in [program:{program}]")
-    return set(queues.group(1).split(","))
+from onyx.configs.constants import (
+    CELERY_WORKER_QUEUES,
+    OnyxCeleryQueues,
+    OnyxCeleryTask,
+    OnyxCeleryWorker,
+)
 
 
 def test_the_light_worker_consumes_the_queue() -> None:
-    assert OnyxCeleryQueues.SUGGESTED_QUESTIONS in _supervisord_queues(
-        "celery_worker_light"
+    # If another worker consumed that queue, it would reject the tasks as
+    # unknown, because only light registers them.
+    assert (
+        OnyxCeleryQueues.SUGGESTED_QUESTIONS
+        in CELERY_WORKER_QUEUES[OnyxCeleryWorker.LIGHT]
     )
-
-
-def test_the_helm_light_worker_consumes_the_queue() -> None:
-    template = (
-        _find_above("deployment")
-        / "helm/charts/onyx/templates/celery-worker-light.yaml"
-    ).read_text()
-    queues = re.search(r'"(vespa_metadata_sync,[^"]+)"', template)
-
-    assert queues is not None
-    assert OnyxCeleryQueues.SUGGESTED_QUESTIONS in queues.group(1).split(",")
 
 
 def test_the_light_worker_registers_both_tasks() -> None:

@@ -464,6 +464,39 @@ describe("packetProcessor", () => {
       ]);
     });
 
+    test("MESSAGE_START adds the answer's documents that no step found", () => {
+      const state = createInitialState(1);
+      const found = { document_id: "doc-1", semantic_identifier: "Found" };
+      const result = processPackets(state, [
+        createSearchToolStartPacket({ turn_index: 0 }),
+        createSearchToolDocumentsPacket([found], { turn_index: 0 }),
+        createPacket(
+          PacketType.MESSAGE_START,
+          { turn_index: 1 },
+          {
+            id: "msg-1",
+            content: "",
+            final_documents: [
+              { document_id: "doc-1", semantic_identifier: "Final copy" },
+              { document_id: "doc-agent", semantic_identifier: "From agent" },
+            ],
+          }
+        ),
+        createCitationPacket(1, "doc-agent", { turn_index: 1 }),
+      ]);
+
+      expect(result.documentMap.get("doc-1")).toEqual(found);
+      expect(result.documentMap.get("doc-agent")?.semantic_identifier).toBe(
+        "From agent"
+      );
+      expect(
+        result.citations.map(
+          (citation) =>
+            result.documentMap.get(citation.document_id)?.document_id
+        )
+      ).toEqual(["doc-agent"]);
+    });
+
     test("SEARCH_TOOL_DOCUMENTS_DELTA extracts documents to documentMap", () => {
       const state = createInitialState(1);
       const docs = [

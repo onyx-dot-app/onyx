@@ -97,16 +97,16 @@ test("each need shows its state and the one action the member can take", async (
       ]}
     />
   );
-  const github = await screen.findByLabelText("github");
+  const github = await screen.findByRole("row", { name: /^github / });
   expect(within(github).getByText("No access")).toBeInTheDocument();
   expect(within(github).getByText("Ask an admin")).toBeInTheDocument();
-  const linear = screen.getByLabelText("linear");
+  const linear = screen.getByRole("row", { name: /^linear / });
   expect(within(linear).getByText("Not added")).toBeInTheDocument();
   expect(within(linear).getByText("Ask an admin")).toBeInTheDocument();
-  const local = screen.getByLabelText("local");
+  const local = screen.getByRole("row", { name: /^local / });
   expect(within(local).getByText("Not supported")).toBeInTheDocument();
   expect(within(local).queryByText("Ask an admin")).not.toBeInTheDocument();
-  const docs = screen.getByLabelText("docs");
+  const docs = screen.getByRole("row", { name: /^docs / });
   expect(within(docs).getByText("Turned off")).toBeInTheDocument();
   expect(within(docs).queryByText("Ask an admin")).not.toBeInTheDocument();
 });
@@ -192,7 +192,7 @@ test("Turn on switches the matching integration on and the row reads On", async 
   await user.click(
     await screen.findByRole("button", { name: "Turn on search" })
   );
-  const row = screen.getByLabelText("search");
+  const row = screen.getByRole("row", { name: /^search / });
   await waitFor(() => expect(within(row).getByText("On")).toBeInTheDocument());
   expect(requestBody(fetchMock, "PUT", "/api/integrations/3/enabled")).toEqual({
     enabled: true,

@@ -21,7 +21,14 @@ from bs4 import BeautifulSoup, Tag
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.interfaces import GenerateDocumentsOutput, LoadConnector
-from onyx.connectors.models import BasicExpertInfo, Document, HierarchyNode, TextSection
+from onyx.connectors.models import (
+    BasicExpertInfo,
+    ConnectorMissingCredentialError,
+    Document,
+    HierarchyNode,
+    TextSection,
+)
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
 
@@ -123,6 +130,7 @@ class XenforoConnector(LoadConnector):
         self.initial_run = not XenforoConnector.has_been_run_before
         self.start = datetime.now(tz=timezone.utc) - timedelta(days=1)
         self.cookies: dict[str, str] = {}
+        self.session: requests.Session | None = None
         # mimic user browser to avoid being blocked by the website (see: https://www.useragents.me/)
         self.headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -133,6 +141,7 @@ class XenforoConnector(LoadConnector):
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         if credentials:
             logger.warning("Unexpected credentials provided for Xenforo Connector")
+        self.session = connector_http_session()
         return None
 
     def load_from_state(self) -> GenerateDocumentsOutput:
@@ -217,8 +226,10 @@ class XenforoConnector(LoadConnector):
         return threads
 
     def requestsite(self, url: str) -> BeautifulSoup:
+        if self.session is None:
+            raise ConnectorMissingCredentialError("Xenforo")
         try:
-            response = requests.get(
+            response = self.session.get(
                 url, cookies=self.cookies, headers=self.headers, timeout=10
             )
             if response.status_code != 200:
@@ -229,9 +240,7 @@ class XenforoConnector(LoadConnector):
                     response.reason,
                 )
             return BeautifulSoup(response.text, "html.parser")
-        except TimeoutError:
-            logger.error("Timed out Error.")
-        except Exception as e:
+        except requests.RequestException as e:
             logger.error("Error on %s", url)
             logger.exception(e)
         return BeautifulSoup("", "html.parser")
@@ -242,5 +251,6 @@ if __name__ == "__main__":
         # base_url="https://cassiopaea.org/forum/threads/how-to-change-your-emotional-state.41381/"
         base_url="https://xenforo.com/community/threads/whats-new-with-enhanced-search-resource-manager-and-media-gallery-in-xenforo-2-3.220935/"
     )
+    connector.load_credentials({})
     document_batches = connector.load_from_state()
     print(next(document_batches))

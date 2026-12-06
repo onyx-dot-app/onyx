@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from onyx.agents.tools import PendingToolInput
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
@@ -420,8 +421,8 @@ class ChatFile(BaseModel):
         """Construct a ChatFile whose ``content`` is loaded on first access.
 
         Existing eager construction (``ChatFile(filename=..., content=...)``)
-        is unchanged. PythonTool's ``.content`` access transparently triggers
-        the loader and memoizes the result.
+        is unchanged. The first ``.content`` access triggers the loader and
+        memoizes the result.
         """
         inst = cls(filename=filename, content=b"", file_id=file_id)
         install_lazy_content_loader(inst, loader)
@@ -454,9 +455,6 @@ class ToolContext(BaseModel):
     # A code mode program made the call: its full value stays in the program's
     # memory, so a tool with a large full value keeps less.
     program_call: bool = False
-    # The chat stages the files of search results for the Python tool, so a
-    # search result names them by their staged file names.
-    python_stages_search_files: bool = False
     # In a sandbox chat: copies the files of a search's shown results into
     # the VM, and the result names them by their paths.
     sandbox_search_files: SearchFileOffer | None = None
@@ -467,6 +465,12 @@ class ToolContext(BaseModel):
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).
     shows_command_approvals: bool = False
+    # Asks the user to connect an integration and makes the call wait
+    # (chat/tool_questions.py:open_connect_request), given the call's ID and
+    # the integration's ID and name. None where no user can answer.
+    ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = Field(
+        default=None, exclude=True
+    )
 
 
 class ToolCallInfo(BaseModel):
@@ -556,15 +560,8 @@ class PythonExecutionFile(BaseModel):
     file_link: str
 
 
-class PythonExecutionDelta(BaseModel):
-    """New process output from Python execution."""
-
-    stdout: str = ""
-    stderr: str = ""
-
-
 class LlmPythonExecutionResult(BaseModel):
-    """Result from Python code execution"""
+    """A saved result of the removed Python tool."""
 
     type: Literal["python_execution"] = "python_execution"
 

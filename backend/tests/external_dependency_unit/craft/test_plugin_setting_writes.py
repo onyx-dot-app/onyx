@@ -32,7 +32,7 @@ from onyx.db.plugin import (
     lock_plugin,
     set_plugin_preferences__no_commit,
 )
-from onyx.db.plugin_access import load_user_plugin_states, order_skill_names
+from onyx.db.plugin_access import load_user_plugin_states
 from onyx.db.skill import (
     delete_skill_for_user__no_commit,
     set_skill_enabled_for_user,
@@ -41,6 +41,7 @@ from onyx.db.skill import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.models import PluginSkillContent, PluginVersionContent
+from onyx.skills.naming import name_custom_skills
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_external_app,
@@ -167,8 +168,8 @@ def test_a_version_with_a_new_skill_name(
     test_user: User,  # noqa: ARG001
 ) -> None:
     """A plugin version can add a skill whose name another plugin uses. The
-    write never compares a skill name with plugin.name; the name order keeps
-    one of the two for the user."""
+    write never compares a skill name with plugin.name, and both skills load
+    under their own names."""
     user = make_user(db_session, standard_account=True)
     uploads_id = get_or_create_user_uploads__no_commit(user.id, db_session)
     taken = f"deploy-{uuid4().hex[:8]}"
@@ -195,8 +196,15 @@ def test_a_version_with_a_new_skill_name(
     assert locked.name == plugin_name
     set_plugin_preferences__no_commit(user.id, [holder.id, plugin.id], True, db_session)
 
-    hidden = order_skill_names(load_user_plugin_states([user.id], db_session))
-    assert len(hidden & {holder.id, plugin.id}) == 1
+    names = name_custom_skills(load_user_plugin_states([user.id], db_session))
+    assert {
+        address.name
+        for (plugin_id, _), address in names.addresses.items()
+        if plugin_id in (holder.id, plugin.id)
+    } >= {taken, f"{plugin_name}:{taken}"}
+    assert not any(
+        plugin_id in (holder.id, plugin.id) for plugin_id, _ in names.skipped
+    )
 
 
 def test_toggle_and_auto_enable_read_the_group_setting(
@@ -204,8 +212,8 @@ def test_toggle_and_auto_enable_read_the_group_setting(
     test_user: User,  # noqa: ARG001
 ) -> None:
     """A group REQUIRED setting makes a skill required for its members, and a
-    new same-name upload is not turned on over it. The toggle refusal is
-    tested through the route (test_skill_setting_writes.py)."""
+    member's own skill with the same name still turns on. The toggle refusal
+    is tested through the route (test_skill_setting_writes.py)."""
     member = make_user(db_session, standard_account=True)
     group = make_group(db_session)
     add_user_to_group(db_session, member, group)
@@ -226,11 +234,11 @@ def test_toggle_and_auto_enable_read_the_group_setting(
         required.id
     ].required
     upload = make_skill(db_session, name=name, author_user_id=member.id)
-    with pytest.raises(OnyxError) as exc_info:
-        set_skill_enabled_for_user(
-            skill_id=upload.id, enabled=True, user=member, db_session=db_session
-        )
-    assert exc_info.value.error_code == OnyxErrorCode.SKILL_NAME_CONFLICT
+    set_skill_enabled_for_user(
+        skill_id=upload.id, enabled=True, user=member, db_session=db_session
+    )
+    states = skill_user_states(member, [required.id, upload.id], db_session)
+    assert states[required.id].enabled and states[upload.id].enabled
 
 
 def test_only_a_global_manager_deletes_a_group_required_skill(

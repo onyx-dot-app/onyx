@@ -9,7 +9,10 @@ import sentry_sdk
 from celery import Celery
 from sqlalchemy.orm import Session
 
-from onyx.access.access import source_should_fetch_permissions_during_indexing
+from onyx.access.access import (
+    source_fetches_permissions_on_every_index,
+    source_should_fetch_permissions_during_indexing,
+)
 from onyx.background.indexing.checkpointing_utils import (
     attempt_config_differs,
     check_checkpoint_size,
@@ -19,7 +22,6 @@ from onyx.background.indexing.checkpointing_utils import (
 from onyx.background.indexing.listing_backpressure import ListingBackpressure
 from onyx.background.indexing.memory_tracer import MemoryTracer
 from onyx.configs.app_configs import (
-    ENABLE_CONVERSION_STAGE,
     INDEX_BATCH_SIZE,
     INDEXING_SIZE_WARNING_THRESHOLD,
     INDEXING_TRACER_INTERVAL,
@@ -80,6 +82,7 @@ from onyx.db.enums import (
     IndexingStatus,
     IndexModelStatus,
 )
+from onyx.db.file_record import retag_staged_files_to_attempt__no_commit
 from onyx.db.hierarchy import persist_hierarchy_nodes_for_cc_pair
 from onyx.db.index_attempt import (
     create_index_attempt_error,
@@ -421,8 +424,7 @@ def connector_uses_conversion_stage(connector: BaseConnector) -> bool:
     conversion stage fetches them. The connector must list with a checkpoint
     and convert from its own listing payload."""
     return (
-        ENABLE_CONVERSION_STAGE
-        and isinstance(connector, CheckpointedSlimConnector)
+        isinstance(connector, CheckpointedSlimConnector)
         and isinstance(connector, Resolver)
         and connector.listing_payload_type is not None
     )
@@ -662,18 +664,6 @@ def run_docfetching_entrypoint(
         tenant_id=tenant_id,
     )
 
-    # Reap STAGING orphans from prior attempts on this cc_pair BEFORE we
-    # start fetching. Catches the crashed-worker case where the previous
-    # attempt couldn't run its own `finally` cleanup (OOM kill, pod
-    # eviction). Scoped by cc_pair + tenant so the sweep stays bounded.
-    with get_session_with_current_tenant() as reap_session:
-        reap_prior_attempt_staged_files(
-            current_attempt_id=index_attempt_id,
-            cc_pair_id=connector_credential_pair_id,
-            tenant_id=tenant_id,
-            db_session=reap_session,
-        )
-
     connector_document_extraction(
         app,
         index_attempt_id,
@@ -809,6 +799,7 @@ def connector_document_extraction(
             # secondary crawl creates before the primary sees it -- is missed for good.
             and (
                 db_connector.source == DocumentSource.ZOOM
+                or source_fetches_permissions_on_every_index(db_connector.source)
                 or (is_primary and (from_beginning or not has_successful_attempt))
             )
         )
@@ -992,6 +983,22 @@ def connector_document_extraction(
                     # for non-checkpointed connectors, throw out batches from previous unsuccessful attempts
                     # because we'll be getting those documents again anyways.
                     batch_storage.cleanup_all_batches()
+
+        # Reap STAGING orphans from prior attempts on this cc_pair before
+        # fetching. Catches the crashed-worker case where the previous attempt
+        # could not run its own cleanup (OOM kill, pod eviction). It runs after
+        # the batches of earlier attempts were taken over, which retags the
+        # files they reference to this attempt, so the sweep keeps those. A
+        # backfill skips it: its batch storage is separate, so the batches
+        # that normal attempts left stay for a later resume, and so must the
+        # files they reference. The next normal attempt sweeps for it.
+        if not is_backfill:
+            reap_prior_attempt_staged_files(
+                current_attempt_id=index_attempt_id,
+                cc_pair_id=cc_pair_id,
+                tenant_id=tenant_id,
+                db_session=db_session,
+            )
 
         # Save initial checkpoint
         save_checkpoint(
@@ -1662,8 +1669,22 @@ def reissue_old_batches(
     (one that failed before it fetched anything), so the next number is also
     kept above every moved batch.
     """
-    moved_batches = batch_storage.update_old_batches_to_new_index_attempt(
-        batch_storage.get_all_batches_for_cc_pair()
+    old_batches = batch_storage.get_all_batches_for_cc_pair()
+    source_attempt_ids = {
+        path_info.index_attempt_id
+        for batch_name in old_batches
+        if (path_info := batch_storage.extract_path_info(batch_name)) is not None
+    } - {index_attempt.id}
+    moved_batches = batch_storage.update_old_batches_to_new_index_attempt(old_batches)
+    # The moved batches reference the files (raw files, sheet CSVs) their
+    # attempts staged. Retag those files to this attempt, so the start-of-run
+    # sweep keeps them and this attempt's end cleanup reaps them.
+    retag_staged_files_to_attempt__no_commit(
+        db_session,
+        cc_pair_id=cc_pair_id,
+        tenant_id=tenant_id,
+        from_attempt_ids=source_attempt_ids,
+        to_attempt_id=index_attempt.id,
     )
     moved_batch_nums: list[int] = []
     for batch_id in moved_batches:

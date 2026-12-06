@@ -56,6 +56,7 @@ from onyx.configs.app_configs import (
 )
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import POSTGRES_WEB_APP_NAME, AuthBackend, CacheBackendType
+from onyx.configs.sandbox_configs import SANDBOX_FIRECRACKER_ENABLED
 from onyx.db.engine.async_sql_engine import (
     get_sqlalchemy_async_engine,
     reset_sqlalchemy_async_engine,
@@ -87,16 +88,6 @@ from onyx.server.documents.index_monitoring import router as index_monitoring_ro
 from onyx.server.documents.standard_oauth import router as standard_oauth_router
 from onyx.server.documents.targeted_reindex import router as targeted_reindex_router
 from onyx.server.features.admin_banner.api import admin_router as admin_banner_router
-from onyx.server.features.build.api import admin_router as build_admin_router
-from onyx.server.features.build.api import router as build_router
-from onyx.server.features.build.configs import SANDBOX_RUNTIME, SandboxRuntime
-from onyx.server.features.build.scheduled_tasks.api import (
-    router as scheduled_tasks_router,
-)
-from onyx.server.features.build.static_preview import (
-    public_router as static_preview_router,
-)
-from onyx.server.features.build.webapp_proxy import public_build_router
 from onyx.server.features.default_assistant.api import (
     router as default_assistant_router,
 )
@@ -120,6 +111,9 @@ from onyx.server.features.integrations.connections_api import (
 )
 from onyx.server.features.mcp.api import admin_router as mcp_admin_router
 from onyx.server.features.mcp.api import router as mcp_router
+from onyx.server.features.microvm.admin_api import (
+    admin_router as sandbox_admin_router,
+)
 from onyx.server.features.microvm.api import router as microvm_router
 from onyx.server.features.notifications.api import router as notification_router
 from onyx.server.features.password.api import router as password_router
@@ -127,8 +121,11 @@ from onyx.server.features.persona.api import admin_agents_router, agents_router
 from onyx.server.features.persona.api import admin_router as admin_persona_router
 from onyx.server.features.persona.api import basic_router as persona_router
 from onyx.server.features.projects.api import router as projects_router
+from onyx.server.features.scheduled_tasks.api import (
+    router as scheduled_tasks_router,
+)
 from onyx.server.features.search.api import router as search_api_router
-from onyx.server.features.skill.api import user_router as skill_router
+from onyx.server.features.skill.api import plugin_router as skill_plugin_router
 from onyx.server.features.skill.marketplace_api import (
     router as marketplace_router,
 )
@@ -143,9 +140,6 @@ from onyx.server.features.web_search.api import router as web_search_router
 from onyx.server.federated.api import router as federated_router
 from onyx.server.kg.api import admin_router as kg_admin_router
 from onyx.server.manage.administrative import router as admin_router
-from onyx.server.manage.code_interpreter.api import (
-    admin_router as code_interpreter_admin_router,
-)
 from onyx.server.manage.discord_bot.api import router as discord_bot_router
 from onyx.server.manage.embedding.api import admin_router as embedding_admin_router
 from onyx.server.manage.embedding.api import basic_router as embedding_router
@@ -180,6 +174,7 @@ from onyx.server.middleware.rate_limiting import (
 from onyx.server.oidc_multi import router as oidc_multi_router
 from onyx.server.onyx_api.ingestion import router as onyx_api_router
 from onyx.server.pat.api import router as pat_router
+from onyx.server.playground_caps import router as playground_caps_router
 from onyx.server.query_and_chat.chat_backend import router as chat_router
 from onyx.server.query_and_chat.chat_browser import router as chat_browser_router
 from onyx.server.query_and_chat.query_backend import admin_router as admin_query_router
@@ -343,7 +338,7 @@ def validate_cache_backend_settings() -> None:
 def validate_no_vector_db_settings() -> None:
     """Validate that DISABLE_VECTOR_DB is not combined with incompatible settings.
 
-    Raises RuntimeError if DISABLE_VECTOR_DB is set alongside MULTI_TENANT or ENABLE_CRAFT,
+    Raises RuntimeError if DISABLE_VECTOR_DB is set alongside MULTI_TENANT,
     since these modes require infrastructure that is removed in no-vector-DB deployments.
     """
     if not DISABLE_VECTOR_DB:
@@ -355,16 +350,6 @@ def validate_no_vector_db_settings() -> None:
             "Multi-tenant deployments require the vector database for "
             "per-tenant document indexing and search. Run in single-tenant "
             "mode when disabling the vector database."
-        )
-
-    from onyx.server.features.build.configs import ENABLE_CRAFT
-
-    if ENABLE_CRAFT:
-        raise RuntimeError(
-            "DISABLE_VECTOR_DB cannot be used with ENABLE_CRAFT. "
-            "Onyx Craft requires background workers for sandbox lifecycle "
-            "management, which are removed in no-vector-DB deployments. "
-            "Disable Craft (ENABLE_CRAFT=false) when disabling the vector database."
         )
 
 
@@ -622,6 +607,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, admin_query_router)
     include_router_with_global_prefix_prepended(application, admin_router)
     include_router_with_global_prefix_prepended(application, connector_router)
+    include_router_with_global_prefix_prepended(application, playground_caps_router)
     include_router_with_global_prefix_prepended(application, credential_router)
     include_router_with_global_prefix_prepended(
         application, credential_capabilities_router
@@ -638,12 +624,9 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
         include_router_with_global_prefix_prepended(
             application, suggested_questions_router
         )
-    include_router_with_global_prefix_prepended(application, public_build_router)
-    if SANDBOX_RUNTIME is SandboxRuntime.FIRECRACKER:
+    if SANDBOX_FIRECRACKER_ENABLED:
         include_router_with_global_prefix_prepended(application, microvm_router)
-    include_router_with_global_prefix_prepended(application, static_preview_router)
-    include_router_with_global_prefix_prepended(application, build_router)
-    include_router_with_global_prefix_prepended(application, build_admin_router)
+    include_router_with_global_prefix_prepended(application, sandbox_admin_router)
     include_router_with_global_prefix_prepended(application, image_generation_router)
     include_router_with_global_prefix_prepended(application, document_set_router)
     include_router_with_global_prefix_prepended(application, hierarchy_router)
@@ -672,9 +655,6 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, kg_admin_router)
     include_router_with_global_prefix_prepended(application, llm_router)
     include_router_with_global_prefix_prepended(
-        application, code_interpreter_admin_router
-    )
-    include_router_with_global_prefix_prepended(
         application, image_generation_admin_router
     )
     include_router_with_global_prefix_prepended(application, embedding_admin_router)
@@ -700,7 +680,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     )
     include_router_with_global_prefix_prepended(application, action_policies_router)
     include_router_with_global_prefix_prepended(application, mobile_plugins_router)
-    include_router_with_global_prefix_prepended(application, skill_router)
+    include_router_with_global_prefix_prepended(application, skill_plugin_router)
     include_router_with_global_prefix_prepended(application, marketplace_router)
 
     include_router_with_global_prefix_prepended(application, pat_router)

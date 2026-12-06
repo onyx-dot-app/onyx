@@ -752,7 +752,6 @@ class LLMProviderResponse(BaseModel, Generic[T]):
     default_vision: DefaultModel | None = None
     default_chat_naming: DefaultModel | None = None
     default_search_selection: DefaultModel | None = None
-    default_craft: DefaultModel | None = None
 
     @classmethod
     def from_models(
@@ -761,7 +760,6 @@ class LLMProviderResponse(BaseModel, Generic[T]):
         default_text: DefaultModel | None = None,
         default_vision: DefaultModel | None = None,
         default_chat_naming: DefaultModel | None = None,
-        default_craft: DefaultModel | None = None,
         default_search_selection: DefaultModel | None = None,
     ) -> LLMProviderResponse[T]:
         return cls(
@@ -770,7 +768,6 @@ class LLMProviderResponse(BaseModel, Generic[T]):
             default_vision=default_vision,
             default_chat_naming=default_chat_naming,
             default_search_selection=default_search_selection,
-            default_craft=default_craft,
         )
 
 

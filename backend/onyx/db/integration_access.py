@@ -37,14 +37,12 @@ from sqlalchemy.sql.selectable import Select, Subquery
 from onyx.db.enums import (
     Permission,
     PluginInstallationPolicy,
-    SandboxStatus,
     SkillSharePermission,
 )
 from onyx.db.models import (
     Integration,
     Integration__User,
     Integration__UserGroup,
-    Sandbox,
     User,
     UserGroup,
     UserIntegrationPreference,
@@ -234,20 +232,6 @@ def user_can_use_integration(
     or an admin turned it off."""
     pairs = _user_integration_pairs(User.__table__.c.id == user_id, [integration_id])
     return db_session.scalar(select(pairs.c.integration_id).limit(1)) is not None
-
-
-def affected_user_ids_for_integrations(
-    integration_ids: Iterable[int], db_session: Session
-) -> set[UUID]:
-    """Users with a running sandbox who have access to at least one of the
-    integrations. Ignores user choices, so a change that removes access still
-    reaches the users who had it (read it before and after the change)."""
-    ids = sorted(set(integration_ids))
-    if not ids:
-        return set()
-    running = select(Sandbox.user_id).where(Sandbox.status == SandboxStatus.RUNNING)
-    pairs = _user_integration_pairs(User.__table__.c.id.in_(running), ids)
-    return set(db_session.scalars(select(pairs.c.user_id).distinct()))
 
 
 def set_integration_preferences__no_commit(

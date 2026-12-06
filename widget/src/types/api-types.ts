@@ -341,6 +341,8 @@ export interface SendMessageRequest {
   parent_message_id?: number | null;
   origin?: string;
   include_citations?: boolean;
+  /** The IANA time zone of the browser. Scheduled tasks that the chat creates run in it. */
+  timezone?: string;
 }
 
 export interface CreateSessionRequest {

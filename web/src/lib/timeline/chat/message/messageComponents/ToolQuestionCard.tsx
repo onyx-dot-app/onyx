@@ -15,20 +15,14 @@ import type {
   ToolQuestion,
   ToolQuestionAnswer,
 } from "@/app/app/services/streamingModels";
-import type { ChatStream } from "@/app/app/types";
-import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { postQuestionAnswers } from "@/lib/chat/svc";
 import { fetchErrorDetail } from "@/lib/fetcher";
+import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
 import {
-  isClosedRequestError,
-  useFollowUserInput,
-  useNudgedCard,
-} from "@/lib/chat/hooks";
-import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import {
+  connectTarget,
   type ToolQuestionCall,
   type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
+import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 
 interface ToolQuestionCardProps {
   question: ToolQuestionCall;
@@ -70,8 +64,12 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   const t = useTranslations("chat.messages.toolQuestion");
   const tCommon = useTranslations("common");
   const format = useFormatter();
-  const card = useNudgedCard(request.question_request_id);
-  const follow = useFollowUserInput();
+  const {
+    ref: cardRef,
+    shaking,
+    onAnimationEnd,
+  } = useNudgedCard(request.question_request_id);
+  const sendAnswers = useToolQuestionAnswers(request.question_request_id);
   const [choices, setChoices] = useState<ReadonlyMap<string, Choice>>(
     () => new Map()
   );
@@ -95,39 +93,19 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   });
   const complete = unanswered.length === 0;
 
-  // The answered status shows until the resolution packet confirms it.
   async function submit() {
-    const { recordAnswer } = useToolRequestUi.getState();
-    const sessionId = useChatSessionStore.getState().currentSessionId;
-    const answers = request.questions.map((item) =>
-      answerOf(item, choiceOf(item))
-    );
     setSubmitting(true);
     setError(null);
-    let continuation: ChatStream | null;
     try {
-      const response = await postQuestionAnswers(request.question_request_id, {
-        answers,
-      });
-      continuation = response.continuation;
-      recordAnswer(request.question_request_id, {
-        kind: "answered",
-        answers,
-        message: null,
-      });
+      await sendAnswers(
+        request.questions.map((item) => answerOf(item, choiceOf(item)))
+      );
     } catch (cause) {
-      if (isClosedRequestError(cause)) {
-        recordAnswer(request.question_request_id, { kind: "closed" });
-        if (sessionId !== null) await follow.refused(sessionId);
-      } else {
-        console.error("Failed to submit answers:", cause);
-        setError(fetchErrorDetail(cause) ?? t("submitError"));
-      }
-      return;
+      console.error("Failed to submit answers:", cause);
+      setError(fetchErrorDetail(cause) ?? t("submitError"));
     } finally {
       setSubmitting(false);
     }
-    if (sessionId !== null) await follow.continued(sessionId, continuation);
   }
 
   const headline = t("header", { count: total });
@@ -154,10 +132,10 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
 
   return (
     <div
-      ref={card.ref}
+      ref={cardRef}
       data-testid="tool-question-card"
-      className={cn(card.shaking && "motion-safe:animate-shake")}
-      onAnimationEnd={card.onAnimationEnd}
+      className={cn(shaking && "motion-safe:animate-shake")}
+      onAnimationEnd={onAnimationEnd}
     >
       {status.kind !== "pending" ? (
         <QuestionRecord questions={request.questions} status={status} />
@@ -449,7 +427,7 @@ interface QuestionRecordProps {
 /**
  * How the questions ended, as a timeline step: its title counts the answered
  * questions, or else names the outcome, and its body pairs each question with
- * its answer.
+ * its answer. Questions that nobody answered show as a stopped step.
  */
 function QuestionRecord({ questions, status }: QuestionRecordProps) {
   const t = useTranslations("chat.messages.toolQuestion");
@@ -486,7 +464,7 @@ function QuestionRecord({ questions, status }: QuestionRecordProps) {
         </Text>
       </div>
       <RunStep
-        status="done"
+        status={status.kind === "answered" ? "done" : "stopped"}
         icon={STEP_ICONS.request}
         title={title}
         body={
@@ -525,10 +503,21 @@ function QuestionRecord({ questions, status }: QuestionRecordProps) {
   );
 }
 
+/** A question call's card: the connect card for a connect request, else the
+ * agent's questions. */
+function ToolRequestCard({ question }: ToolQuestionCardProps) {
+  const target = connectTarget(question.request);
+  return target ? (
+    <ToolConnectCard question={question} target={target} />
+  ) : (
+    <ToolQuestionCard question={question} />
+  );
+}
+
 // Callers rebuild question calls on every streamed packet; the request object
 // and status stay the same until something changes.
 export default memo(
-  ToolQuestionCard,
+  ToolRequestCard,
   (prev, next) =>
     prev.question.request === next.question.request &&
     prev.question.status === next.question.status

@@ -55,7 +55,6 @@ from onyx.prompts.tool_prompts import (
     OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE,
     OPEN_URLS_GUIDANCE,
     POSTGRES_QUERY_DESCRIPTION,
-    PYTHON_TOOL_DESCRIPTION,
     TOOL_DESCRIPTION_SEARCH_GUIDANCE,
     TOOL_SECTION_HEADER,
     WEB_SEARCH_DESCRIPTION,
@@ -103,7 +102,6 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OpenURLTool,
 )
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
 from onyx.tools.tool_implementations.sandbox.models import VmChatFile
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
@@ -490,7 +488,6 @@ def _guided_tools(family: ToolFamily) -> list[tuple[Tool, list[str]]]:
             ),
             [POSTGRES_QUERY_DESCRIPTION],
         ),
-        (PythonTool(tool_id=6, chat_session_id=uuid4()), [PYTHON_TOOL_DESCRIPTION]),
         (FakeImageGenerationTool(), [GENERATE_IMAGE_DESCRIPTION]),
         (MemoryTool(tool_id=8, llm=MagicMock()), [MEMORY_DESCRIPTION]),
     ]
@@ -776,7 +773,6 @@ def test_tool_guidance_follows_the_tool_order_in_both_prompt_variants() -> None:
     offered: list[Tool] = [
         _guided(PostgresTool, PostgresTool.NAME),
         _guided(ImageGenerationTool, ImageGenerationTool.NAME),
-        _guided(PythonTool, PythonTool.NAME),
         _guided(OpenURLTool, OPEN_URL_TOOL_NAME),
         _guided(WebSearchTool, WebSearchTool.NAME),
         WriteStdinTool(turn),

@@ -25,6 +25,7 @@ from onyx.db.enums import (
     PermissionAuthority,
     ProcessingMode,
     SwitchoverType,
+    UsageType,
 )
 from onyx.db.models import (
     Connector,
@@ -42,6 +43,11 @@ from onyx.db.models import (
     UserGroup__ConnectorCredentialPair,
 )
 from onyx.db.scoped_permissions import scoped_group_ids_subquery
+from onyx.db.usage import (
+    UsageLimitExceededError,
+    count_connectors,
+    counts_as_connector,
+)
 from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -51,6 +57,7 @@ from onyx.utils.variable_functionality import (
     fetch_ee_implementation_or_noop,
     fetch_versioned_implementation,
 )
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -1176,6 +1183,26 @@ def fetch_cc_pair_creator_id(db_session: Session, cc_pair_id: int) -> UUID | Non
     )
 
 
+def reserve_connector_slot__no_commit(db_session: Session, connector_cap: int) -> None:
+    """Take the tenant's connector-cap lock until the transaction ends, then
+    raise ``UsageLimitExceededError`` when one more connector would pass
+    ``connector_cap``. Adding a pair and resuming a deleting one both take a
+    slot, one at a time per tenant, so the count read here already holds a
+    competing change that committed first."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtext(f"connector_cap:{get_current_tenant_id()}")
+            )
+        )
+    )
+    used = count_connectors(db_session)
+    if used + 1 > connector_cap:
+        raise UsageLimitExceededError(
+            UsageType.CONNECTORS, current=used + 1, limit=float(connector_cap)
+        )
+
+
 def add_credential_to_connector(
     db_session: Session,
     user: User,
@@ -1190,9 +1217,12 @@ def add_credential_to_connector(
     last_successful_index_time: datetime | None = None,
     seeding_flow: bool = False,
     processing_mode: ProcessingMode = ProcessingMode.REGULAR,
+    connector_cap: int | None = None,
 ) -> StatusResponse:
     """Callers check the access type and data-access groups first with
-    ``validate_pairing_access``."""
+    ``validate_pairing_access``. With ``connector_cap``, the tenant's cap on
+    connectors is enforced inside this transaction: raises
+    ``UsageLimitExceededError`` when the pair would be one too many."""
     connector = fetch_connector_by_id(connector_id, db_session)
 
     # If we are in the seeding flow, we shouldn't need to check if the credential belongs to the user
@@ -1234,6 +1264,12 @@ def add_credential_to_connector(
             message=f"Connector {connector_id} already has Credential {credential_id}",
             data=connector_id,
         )
+
+    if connector_cap is not None and counts_as_connector(
+        connector.source, processing_mode
+    ):
+        # The lock ends with the transaction, at the commit below.
+        reserve_connector_slot__no_commit(db_session, connector_cap)
 
     # The ingestion API never gets an index attempt, so nothing would ever
     # move its pair out of SCHEDULED. It starts ACTIVE, like DefaultCCPair.

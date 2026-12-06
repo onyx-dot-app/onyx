@@ -177,7 +177,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
           );
           footer = (
             <FloatingFooter
-              codeBackground
+              codeBackground={data.language !== "plaintext"}
               left={
                 <Text as="p" font="main-ui-body" color="text-03">
                   {t("lineCount.label", { count: data.lineCount })}
@@ -198,12 +198,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         ) : (
           <MarkdownFilePreview text={data.text} />
         );
-        footer = (
-          <FloatingFooter
-            codeBackground={source}
-            right={textActions(data.text, !tooLong)}
-          />
-        );
+        footer = <FloatingFooter right={textActions(data.text, !tooLong)} />;
         break;
       }
       case "csv": {
@@ -213,12 +208,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         ) : (
           <SpreadsheetPreview sheets={data.sheets} />
         );
-        footer = (
-          <FloatingFooter
-            codeBackground={showSource}
-            right={textActions(csv, true)}
-          />
-        );
+        footer = <FloatingFooter right={textActions(csv, true)} />;
         break;
       }
       case "spreadsheet":

@@ -2805,6 +2805,122 @@ def test_stop_subagents_interrupts_unfinished_agents_without_waking_the_root(
     assert any("The user stopped this agent." in text for text in seen)
 
 
+@pytest.mark.parametrize("deadline_first", [False, True])
+def test_stop_subagents_wins_over_a_finish_before_control_reads_it(
+    client: TestClient,
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    deadline_first: bool,
+) -> None:
+    """An agent that finishes, or reaches its deadline, after Stop returns and
+    before the turn's control poll reads the Stop, still records the Stop and
+    wakes no agent."""
+    started, release, released = Event(), Event(), Event()
+    control_free, control_held = Event(), Event()
+    control_free.set()
+    bind = execution.bind_run_store
+
+    def bind_held_store(*args: Any, **kwargs: Any) -> Any:
+        on_released = kwargs["on_child_released"]
+
+        def child_released() -> None:
+            released.set()
+            on_released()
+
+        kwargs["on_child_released"] = child_released
+        store, view = bind(*args, **kwargs)
+        poll_control = store.poll_control
+
+        def held_poll_control() -> None:
+            # Control reads Stop here; holding it lets the agent finish first.
+            if not control_free.is_set():
+                control_held.set()
+                assert control_free.wait(30)
+            poll_control()
+
+        monkeypatch.setattr(store, "poll_control", held_poll_control)
+        return store, view
+
+    def generate(
+        request: GenerationRequest, signal: CancellationSignal
+    ) -> AssistantMessage:
+        texts = [message.text for message in request.messages]
+        if "Long task" in texts:
+            started.set()
+            assert release.wait(30)
+            if deadline_first:
+                signal.cancel("deadline")
+                signal.check()
+            return AssistantMessage(content=[TextContent(text="Finished anyway")])
+        if any(isinstance(message, ToolResultMessage) for message in request.messages):
+            return AssistantMessage(content=[TextContent(text="Started")])
+        return AssistantMessage(
+            content=[
+                ModelToolCall(
+                    id="spawn",
+                    name=SPAWN_AGENT_TOOL_NAME,
+                    arguments={"task_name": "worker", "message": "Long task"},
+                )
+            ]
+        )
+
+    monkeypatch.setattr(execution, "bind_run_store", bind_held_store)
+    monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [])
+    model = QueueTestLLM(generate)
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
+    )
+    try:
+        for _packet in handle_stream_message_objects(
+            new_msg_req=SendMessageRequest(
+                message="Start a worker",
+                chat_session_id=chat.id,
+                accepts_follow_ups=True,
+            ),
+            user=owner,
+        ):
+            pass
+        assert started.wait(15)
+        control_free.clear()
+        assert control_held.wait(15)
+        stopped = client.post(f"/chat/chat-session/{chat.id}/stop-subagents")
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json() == {"stopped_count": 1}
+        release.set()
+        assert released.wait(30)
+    finally:
+        release.set()
+        control_free.set()
+    assert chat_turn_work.wait_idle(timeout=30)
+    db_session.expire_all()
+    worker = db_session.scalar(
+        select(ChatMessage)
+        .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+        .where(
+            ChatSession.spawned_by_message_id.in_(
+                select(ChatMessage.id).where(ChatMessage.chat_session_id == chat.id)
+            ),
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+    )
+    assert worker is not None
+    assert worker.response_status == RunStatus.CANCELLED
+    assert worker.response_failure is not None
+    assert worker.response_failure.kind == RunFailureKind.STOPPED_BY_USER
+    assert (
+        db_session.scalar(
+            select(ChatMessage.id).where(
+                ChatMessage.chat_session_id == chat.id,
+                ChatMessage.message_type == MessageType.AGENT_RESULTS,
+            )
+        )
+        is None
+    )
+    assert read_chat_inbox(db_session, chat.id).next_turn is None
+
+
 def test_a_background_agent_streams_live_and_its_history_and_activity_show(
     client: TestClient,
     chat: ChatSession,

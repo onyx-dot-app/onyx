@@ -1065,6 +1065,27 @@ class DocumentQuery:
         return final_semantic_search_query
 
     @staticmethod
+    def get_pre_swap_warmup_query(
+        query_embedding: list[float],
+        num_hits: int,
+        vector_quantization: VectorQuantization,
+    ) -> dict[str, Any]:
+        """Returns an unfiltered vector query that returns only chunk keys.
+
+        It reads the same vector and graph files as a semantic search, so it
+        loads them into memory, but it reads no chunk source.
+        """
+        return {
+            "query": DocumentQuery._get_content_vector_similarity_search_query(
+                query_embedding, vector_quantization, vector_candidates=num_hits
+            ),
+            "size": num_hits,
+            "timeout": f"{DEFAULT_OPENSEARCH_QUERY_TIMEOUT_S}s",
+            "stored_fields": "_none_",
+            "docvalue_fields": list(CHUNK_KEY_FIELD_NAMES),
+        }
+
+    @staticmethod
     def get_random_search_query(
         tenant_state: TenantState,
         index_filters: IndexFilters,

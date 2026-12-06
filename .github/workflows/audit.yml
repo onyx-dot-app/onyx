@@ -21,14 +21,15 @@ on:
       - "tools/ods/**"
       - "tools/ods-audit/**"
       - ".github/scripts/*browser*"
+      - ".github/scripts/*playwright*"
       - ".github/scripts/base-image-ref.sh"
       - ".github/scripts/chrome-stable-version.sh"
       - ".github/scripts/test_base_image_ref.py"
       - ".github/scripts/*supported*release*"
       - ".github/scripts/update-sandbox-browser.sh"
-      - "backend/onyx/server/features/build/sandbox/image/Dockerfile"
-      - "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
-      - "backend/onyx/server/features/build/sandbox/image/browser-cli.sh"
+      - "backend/onyx/server/features/sandbox/image/Dockerfile"
+      - "backend/onyx/server/features/sandbox/image/install-browser.sh"
+      - "backend/onyx/server/features/sandbox/image/browser-cli.sh"
   schedule:
     # Nightly at 09:00 UTC.
     - cron: "0 9 * * *"
@@ -163,6 +164,7 @@ jobs:
         run: |
           python3 -m unittest discover -s .github/scripts -p test_base_image_ref.py -v
           python3 -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
+          python3 -m unittest discover -s .github/scripts -p test_backend_playwright_update.py -v
           python3 -m unittest discover -s .github/scripts -p test_supported_release_branches.py -v
 
       - name: Build browser OS stage
@@ -170,7 +172,7 @@ jobs:
           docker build --target os --build-arg ENABLE_SKILLS=false
           --build-arg "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}"
           --tag onyx-sandbox-browser:audit
-          backend/onyx/server/features/build/sandbox/image
+          backend/onyx/server/features/sandbox/image
 
       - name: Verify browser rendering and screenshots
         run: |

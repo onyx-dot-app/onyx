@@ -59,20 +59,22 @@ from onyx.microvm.configs import FIRECRACKER_ENABLED, SANDBOX_FC_TEMPLATE
 from onyx.microvm.lifecycle import VmStopOutcome, stop_sandbox_vm
 from onyx.microvm.placement import PLACEMENT_LOCK_WAIT_SECONDS
 from onyx.microvm.registry import get_sandbox_placement
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_state import (
+from onyx.server.features.sandbox.firecracker.harness_state import (
     get_session_save,
 )
-from onyx.server.features.build.sandbox.harness_base import collect_exec_result
-from onyx.server.features.build.sandbox.harness_factory import (
+from onyx.server.features.sandbox.harness_base import collect_exec_result
+from onyx.server.features.sandbox.harness_factory import (
     get_firecracker_sandbox,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     ExecCommandResult,
     HarnessSandboxRef,
 )
+from onyx.utils.encryption import validate_encryption_configuration
+from onyx.utils.variable_functionality import set_is_ee_if_available
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -408,7 +410,7 @@ def delete_smoke_user(tenant_id: str, user_id: UUID) -> None:
         if user is not None:
             cleanup = delete_user_from_db__no_commit(user, db)
             db.commit()
-            finish_user_delete(cleanup, db)
+            finish_user_delete(cleanup)
 
 
 def cleanup_leaked(tenant_id: str) -> str:
@@ -475,6 +477,10 @@ def main(argv: list[str]) -> int:
     args = parse_args(argv)
     if not args.verbose:
         logging.disable(logging.INFO)
+    # Before any secret is read or written: the sandbox daemon key is sealed
+    # with the edition's encryption, as in the api-server.
+    set_is_ee_if_available()
+    validate_encryption_configuration()
     tenant_id = resolve_tenant(args.tenant_id)
     CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     SqlEngine.init_engine(pool_size=2, max_overflow=2)

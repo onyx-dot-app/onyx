@@ -12,7 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMode
+from onyx.db.enums import IntegrationAuthMode, IntegrationKind
 from onyx.db.integration import (
     list_api_apps_by_integration,
     list_external_apps_by_integration,
@@ -35,6 +35,7 @@ from onyx.integrations.models import (
     PolicyRows,
 )
 from onyx.integrations.policy import (
+    DEFAULT_ACTION_KEY,
     apply_tool_options,
     chat_integrations,
     resolve_action_policies,
@@ -68,7 +69,9 @@ def _integration_tools(
         db_session,
         integration=integration,
         actions=actions,
-        action_keys=[action.key for action in actions],
+        # An MCP server has no actions until someone signs in. Its default
+        # policy then decides whether the user is asked to connect.
+        action_keys=[action.key for action in actions] or [DEFAULT_ACTION_KEY],
         user_id=acting_user.id if acting_user else None,
         link_settings=link_settings,
         approval_mode=request.approval_mode,
@@ -90,20 +93,27 @@ def _integration_tools(
             integration.id,
             credentials.code.value,
         )
+        actions_not_loaded = (
+            integration.kind is IntegrationKind.MCP
+            and not actions
+            and policies[DEFAULT_ACTION_KEY] is not EffectivePolicy.BLOCKED
+        )
         if (
             acting_user is None
-            or not isinstance(config, ApiConfig)
-            or not config.shape.has_chat_tools
-            or not offered
+            or not (offered or actions_not_loaded)
+            or config is None
+            or (isinstance(config, ApiConfig) and not config.shape.has_chat_tools)
         ):
             return []
-        # A preset, OpenAPI or GraphQL app: one tool that asks the user to connect.
+        # An MCP server or a preset, OpenAPI or GraphQL app: one tool that
+        # asks the user to connect.
         return [
             AppConnectTool(
                 integration_id=integration.id,
                 integration_name=integration.name,
                 problem=credentials,
                 shared=integration.auth_mode is IntegrationAuthMode.SHARED,
+                auth_method=integration.auth_method,
             )
         ]
 
@@ -135,9 +145,8 @@ def build_integration_chat_tools(
     db_session: Session, user: User, request: IntegrationChatRequest
 ) -> list[Tool]:
     """The tools of each enabled integration that the turn can use. An
-    integration whose credential does not resolve gives no tool, except that
-    a preset, OpenAPI or GraphQL app gives one tool that asks the user to
-    connect. An API integration with neither an ``api_app`` nor a preset
+    integration whose credential does not resolve gives one tool that asks
+    the user to connect, except a URL-pattern app, which has no chat tools. An API integration with neither an ``api_app`` nor a preset
     gives none. A Blocked action gives no tool; an Ask action carries its
     approval scope."""
     # The tool options pick the integrations and actions. The settings of

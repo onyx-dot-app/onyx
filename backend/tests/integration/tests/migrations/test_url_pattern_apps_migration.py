@@ -238,6 +238,8 @@ def test_a_prefix_pattern_app_becomes_a_rest_app_in_place(
         assert row.tool_id is None
         assert (row.links, row.policies, row.actions) == (1, 1, 1)
 
+    # The ORM models match head, so later columns must exist.
+    upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
     with Session(engine) as db_session:
         user = db_session.get(User, user_id)
         assert user is not None

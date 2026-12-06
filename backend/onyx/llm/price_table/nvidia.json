@@ -484,6 +484,35 @@
       "temperature": true,
       "tool_call": true
     },
+    "mistralai/mistral-large-4-1t-a52b": {
+      "attachment": true,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "mistral-large",
+      "limit": {
+        "context": 262144,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Mistral Large 4",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-05",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "mistralai/mistral-medium-3-instruct": {
       "attachment": true,
       "cost": {
@@ -570,6 +599,36 @@
       "reasoning": true,
       "release_date": "2026-07-16",
       "status": "deprecated",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "moonshotai/kimi-k3.1-pro": {
+      "attachment": true,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "kimi-pro",
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Kimi K3.1 Pro",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -677,6 +736,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2026-02-26",
+      "status": "deprecated",
       "temperature": false,
       "tool_call": false
     },

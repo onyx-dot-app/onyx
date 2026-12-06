@@ -24,6 +24,7 @@ from onyx.configs.model_configs import (
 )
 from onyx.llm.api_surfaces import (
     OPENAI_COMPATIBLE_SURFACES,
+    UNVERSIONED_BASE_PROVIDERS,
     LlmApiSurface,
     resolve_api_surface,
 )
@@ -803,6 +804,28 @@ def _warn_dropped_env_only_keys(
     )
 
 
+def prepare_request_messages(
+    request: GenerationRequest, config: LLMConfig
+) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
+    messages, request_prefix = serialize_request(request, config)
+    # request_prefix counts the request's messages, which cache_split_stats
+    # walks. cacheable_prefix counts the provider messages; it is smaller
+    # when the leading system messages are merged into one.
+    cacheable_prefix = request_prefix
+    if not get_provider_adapter(config).caches_leading_system_messages_separately():
+        messages, cacheable_prefix = merge_leading_system_messages(
+            messages, cacheable_prefix
+        )
+    if cacheable_prefix:
+        messages = process_with_prompt_cache(
+            llm_config=config,
+            cacheable_prefix=messages[:cacheable_prefix],
+            suffix=messages[cacheable_prefix:],
+            continuation=False,
+        )
+    return messages, cache_split_stats(request, request_prefix)
+
+
 class LitellmLLM(LLM):
     """Generate assistant messages and expose provider responses for gateways."""
 
@@ -904,7 +927,12 @@ class LitellmLLM(LLM):
                 model_kwargs.setdefault("api_key", "not-needed")
             if self._api_base is not None:
                 base = self._api_base.rstrip("/")
-                self._api_base = base if base.endswith("/v1") else f"{base}/v1"
+                if (
+                    not base.endswith("/v1")
+                    and model_provider not in UNVERSIONED_BASE_PROVIDERS
+                ):
+                    base = f"{base}/v1"
+                self._api_base = base
                 model_kwargs["api_base"] = self._api_base
         elif self._api_surface is LlmApiSurface.ANTHROPIC_MESSAGES:
             # Base stays bare; LiteLLM appends /v1/messages itself.
@@ -973,13 +1001,17 @@ class LitellmLLM(LLM):
         if not is_usage_limits_enabled():
             return
 
-        from onyx.server.usage_limits import is_onyx_managed_api_key
+        from onyx.server.usage_limits import is_onyx_managed_provider
 
-        if not is_onyx_managed_api_key(self._api_key):
+        if not is_onyx_managed_provider(
+            self._model_provider, self._api_key, self._custom_config
+        ):
             return
         # Import here to avoid circular imports
         from onyx.db.engine.sql_engine import get_session_with_current_tenant
-        from onyx.db.usage import UsageType, increment_usage
+        from onyx.db.usage import UsageType
+        from onyx.server.usage_limits import record_usage
+        from shared_configs.contextvars import get_current_tenant_id
 
         provider = self._custom_llm_provider or self._model_provider
 
@@ -999,7 +1031,9 @@ class LitellmLLM(LLM):
                 cost_cents = input_cents + output_cents
                 if cost_cents <= 0:
                     return
-                increment_usage(db_session, UsageType.LLM_COST, cost_cents)
+                record_usage(
+                    db_session, UsageType.LLM_COST, cost_cents, get_current_tenant_id()
+                )
                 db_session.commit()
         except Exception as e:
             # Log but don't fail the LLM call if tracking fails
@@ -2158,34 +2192,11 @@ class LitellmLLM(LLM):
             choice = ToolChoiceOptions.AUTO
         return tools, choice
 
-    def _prepare_request(
-        self, request: GenerationRequest
-    ) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
-        config = self.config
-        messages, request_prefix = serialize_request(request, config)
-        # request_prefix counts the request's messages, which cache_split_stats
-        # walks. cacheable_prefix counts the provider messages; it is smaller
-        # when the leading system messages are merged into one.
-        cacheable_prefix = request_prefix
-        if not get_provider_adapter(config).caches_leading_system_messages_separately():
-            messages, cacheable_prefix = merge_leading_system_messages(
-                messages, cacheable_prefix
-            )
-        if cacheable_prefix:
-            messages, _ = process_with_prompt_cache(
-                llm_config=config,
-                cacheable_prefix=messages[:cacheable_prefix],
-                suffix=messages[cacheable_prefix:],
-                continuation=False,
-                with_metadata=False,
-            )
-        return messages, cache_split_stats(request, request_prefix)
-
     def invoke(
         self, request: GenerationRequest, context: GenerationContext | None = None
     ) -> AssistantMessage:
         context = context or GenerationContext()
-        messages, cache_stats = self._prepare_request(request)
+        messages, cache_stats = prepare_request_messages(request, self.config)
         definitions, tool_choice = self._prepare_tools(request)
         tools = serialize_tools(definitions) or None
         with (
@@ -2238,7 +2249,7 @@ class LitellmLLM(LLM):
         context = context or GenerationContext()
         operation = ProviderOperation()
         accumulator = MessageAccumulator(request.tools)
-        messages, cache_stats = self._prepare_request(request)
+        messages, cache_stats = prepare_request_messages(request, self.config)
         definitions, tool_choice = self._prepare_tools(request)
         tools = serialize_tools(definitions) or None
         with (

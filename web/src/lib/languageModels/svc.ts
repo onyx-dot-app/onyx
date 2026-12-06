@@ -6,7 +6,6 @@
  * Endpoints:
  * - /api/admin/llm/test/default - Test the default LLM provider connection
  * - /api/admin/llm/default - Set the default LLM model
- * - /api/admin/llm/default-craft - Set or clear Craft's default model
  * - /api/admin/llm/provider/{id} - Delete an LLM provider
  * - /api/admin/llm/{provider}/available-models - Fetch available models for a provider
  */
@@ -71,45 +70,6 @@ export async function setDefaultLlmModel(
       provider_id: providerId,
       model_name: modelName,
     }),
-  });
-
-  if (!response.ok) {
-    const errorMsg = (await response.json()).detail;
-    throw new Error(errorMsg);
-  }
-}
-
-/**
- * Set Craft's default model, distinct from the workspace's default chat model.
- * @throws Error with the detail message from the API on failure
- */
-export async function setDefaultCraftModel(
-  providerId: number,
-  modelName: string
-): Promise<void> {
-  const response = await fetch("/api/admin/llm/default-craft", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      provider_id: providerId,
-      model_name: modelName,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorMsg = (await response.json()).detail;
-    throw new Error(errorMsg);
-  }
-}
-
-/**
- * Clear Craft's default model. Craft then falls back to the workspace's
- * default chat model.
- * @throws Error with the detail message from the API on failure
- */
-export async function deleteDefaultCraftModel(): Promise<void> {
-  const response = await fetch("/api/admin/llm/default-craft", {
-    method: "DELETE",
   });
 
   if (!response.ok) {
@@ -230,6 +190,7 @@ export const AGGREGATOR_PROVIDERS = new Set([
   "bifrost",
   "openai_compatible",
   "vercel_ai_gateway",
+  "truefoundry",
   "vertex_ai",
 ]);
 
@@ -565,11 +526,30 @@ export const fetchBifrostModels = async (
   }
 };
 
-/**
- * Fetches models from a generic OpenAI-compatible server.
- * Uses snake_case params to match API structure.
- */
-export const fetchOpenAICompatibleModels = async (
+/** Fetches models from a generic OpenAI-compatible server. */
+export const fetchOpenAICompatibleModels = (
+  params: OpenAICompatibleFetchParams
+): Promise<{ models: ModelConfiguration[]; error?: string }> =>
+  fetchOpenAIShapedModels(
+    "/api/admin/llm/openai-compatible/available-models",
+    "OpenAI-compatible",
+    params
+  );
+
+/** Fetches the models a TrueFoundry token can reach from the gateway's
+ * OpenAI-shaped /models listing. */
+export const fetchTrueFoundryModels = (
+  params: OpenAICompatibleFetchParams
+): Promise<{ models: ModelConfiguration[]; error?: string }> =>
+  fetchOpenAIShapedModels(
+    "/api/admin/llm/truefoundry/available-models",
+    "TrueFoundry",
+    params
+  );
+
+const fetchOpenAIShapedModels = async (
+  endpoint: string,
+  sourceName: string,
   params: OpenAICompatibleFetchParams
 ): Promise<{ models: ModelConfiguration[]; error?: string }> => {
   const apiBase = params.api_base;
@@ -578,29 +558,29 @@ export const fetchOpenAICompatibleModels = async (
   }
 
   try {
-    const response = await fetch(
-      "/api/admin/llm/openai-compatible/available-models",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          api_base: apiBase,
-          api_key: params.api_key,
-          provider_id: params.provider_id,
-        }),
-        signal: params.signal,
-      }
-    );
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        api_base: apiBase,
+        api_key: params.api_key,
+        provider_id: params.provider_id,
+      }),
+      signal: params.signal,
+    });
 
     if (!response.ok) {
       let errorMessage = "Failed to fetch models";
       try {
         const errorData: ErrorResponseBody = await response.json();
         errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        // ignore JSON parsing errors
+      } catch (jsonError) {
+        console.warn(
+          `Failed to parse ${sourceName} model fetch error response`,
+          jsonError
+        );
       }
       return { models: [], error: errorMessage };
     }
@@ -770,6 +750,13 @@ export const fetchModels = async (
       });
     case LLMProviderName.VERCEL_AI_GATEWAY:
       return fetchVercelAIGatewayModels({
+        api_base: formValues.api_base,
+        api_key: formValues.api_key,
+        provider_id: formValues.id,
+        signal,
+      });
+    case LLMProviderName.TRUEFOUNDRY:
+      return fetchTrueFoundryModels({
         api_base: formValues.api_base,
         api_key: formValues.api_key,
         provider_id: formValues.id,

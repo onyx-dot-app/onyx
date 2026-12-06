@@ -6,10 +6,11 @@ import {
   RowAction,
   SelectButton,
   type DropdownItem,
+  type DropdownRow,
   type DropdownWidth,
 } from "@opal/components";
 import { SvgMinusCircle } from "@opal/icons";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 
 export interface SharePermissionMenuOption<T extends string> {
   value: T;
@@ -35,7 +36,25 @@ export interface SharePermissionMenuProps<T extends string> {
   /** `"row"` renders a full-width `RowAction` for a table cell: a
       chevron trigger when it can change, static text when it cannot. */
   layout?: "inline" | "row";
+  /** A second titled choice in the same menu, such as a group's install
+      setting, with its own selected value. */
+  section?: SharePermissionMenuSection;
 }
+
+export interface SharePermissionMenuSection {
+  title: string;
+  value: string;
+  options: {
+    value: string;
+    label: string;
+    /** A shorter label for the trigger. */
+    shortLabel?: string;
+    description?: string | RichStr;
+  }[];
+  onChange: (value: string) => void;
+}
+
+const SECTION_PREFIX = "section:";
 
 export default function SharePermissionMenu<T extends string>({
   value,
@@ -48,22 +67,29 @@ export default function SharePermissionMenu<T extends string>({
   showTriggerIcon = true,
   ariaLabel,
   layout = "inline",
+  section,
 }: SharePermissionMenuProps<T>) {
   const t = useTranslations("chat.modals.share");
   const selectedOption =
     options.find((option) => option.value === value) ?? options[0];
+  // With no options of its own, the menu shows its section's choice.
+  const label =
+    selectedOption?.label ??
+    ((option) => option?.shortLabel ?? option?.label)(
+      section?.options.find((option) => option.value === section.value)
+    );
 
-  if (!selectedOption) {
+  if (label === undefined) {
     return null;
   }
 
-  const triggerIcon = showTriggerIcon ? selectedOption.icon : undefined;
+  const triggerIcon = showTriggerIcon ? selectedOption?.icon : undefined;
 
-  if (disabled || (!onChange && !onRemove)) {
+  if (disabled || (!onChange && !onRemove && !section)) {
     if (layout === "row") {
       return (
         <RowAction aria-label={ariaLabel} icon={triggerIcon}>
-          {selectedOption.label}
+          {label}
         </RowAction>
       );
     }
@@ -73,13 +99,13 @@ export default function SharePermissionMenu<T extends string>({
         aria-label={ariaLabel}
         disabled
         foldable={false}
-        icon={showTriggerIcon ? selectedOption.icon : undefined}
+        icon={triggerIcon}
         labelColor="text-04"
         labelFont="main-ui-action"
         size="sm"
         variant="select-light"
       >
-        {selectedOption.label}
+        {label}
       </SelectButton>
     );
   }
@@ -87,7 +113,8 @@ export default function SharePermissionMenu<T extends string>({
   // A picker with one command at its end: the options pick a scope, and
   // the danger row, set apart below a divider, removes access.
   const items: DropdownItem[] = [
-    ...options.map(
+    // Options that cannot change stay out; the trigger still shows the value.
+    ...(onChange ? options : []).map(
       (option): DropdownItem => ({
         kind: "option",
         value: option.value,
@@ -96,6 +123,22 @@ export default function SharePermissionMenu<T extends string>({
         description: option.description,
       })
     ),
+    ...(section
+      ? [
+          {
+            kind: "group" as const,
+            title: section.title,
+            items: section.options.map(
+              (option): DropdownRow => ({
+                kind: "option",
+                value: SECTION_PREFIX + option.value,
+                title: option.label,
+                description: option.description,
+              })
+            ),
+          },
+        ]
+      : []),
     // An untitled group draws a divider above the danger row.
     ...(onRemove
       ? [
@@ -121,27 +164,34 @@ export default function SharePermissionMenu<T extends string>({
       <Dropdown.Trigger asChild>
         {layout === "row" ? (
           <RowAction chevron aria-label={ariaLabel} icon={triggerIcon}>
-            {selectedOption.label}
+            {label}
           </RowAction>
         ) : (
           <SelectButton
             chevron
             aria-label={ariaLabel}
             foldable={false}
-            icon={showTriggerIcon ? selectedOption.icon : undefined}
+            icon={triggerIcon}
             labelColor="text-04"
             labelFont="main-ui-action"
             size="sm"
             variant="select-light"
           >
-            {selectedOption.label}
+            {label}
           </SelectButton>
         )}
       </Dropdown.Trigger>
       <Dropdown.Data
         label={ariaLabel}
-        value={value}
+        values={
+          new Set(section ? [value, SECTION_PREFIX + section.value] : [value])
+        }
+        closeOnSelect
         onSelect={(option) => {
+          if (section && option.value.startsWith(SECTION_PREFIX)) {
+            section.onChange(option.value.slice(SECTION_PREFIX.length));
+            return;
+          }
           const next = options.find((o) => o.value === option.value);
           if (next) onChange?.(next.value);
         }}

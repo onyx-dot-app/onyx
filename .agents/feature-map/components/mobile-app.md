@@ -208,7 +208,23 @@ recovery reader drops a continuation's `replay_end` packet. A repeated
 starts `recoverChatSession` with no stream when no reader runs. Another turn
 can hold the chat until this response resumes, such as a multi-model sibling's
 resume. The recovery reads status while the server processes, follows each new
-`current_stream`, and reloads the saved session once the server is idle. A subagent's request (`agent_name`) shows the label "{agent}
+`current_stream`, and reloads the saved session once the server is idle. A request from a scheduled task tool (`CronCreate` or
+`automations_create` with `kind: "scheduled_task_create"`, or
+`automations_update` with `kind: "scheduled_task_resume"`, an agent that
+turns a paused task on) shows a compact scheduled-task card
+(`components/chat/ScheduledTaskApproval.tsx:scheduledTaskApproval`). The
+card does not collapse. Its title is "Create scheduled task" or "Resume
+scheduled task"; the subtitle gives the server's schedule description and the
+timezone, after the task name for a resume. A two-line prompt preview
+expands only itself. The footer row has one meta line on the left and the
+buttons on the right; on a narrow card the meta line wraps above them. The
+meta line counts the integrations (with a logo stack and a sign-in warning
+glyph) and the skills; each count opens a bottom sheet that lists the items.
+A resume adds a link to the task page in the browser. The buttons are Create
+or Resume (one approval) and Reject. A decided card's record ("Approved:
+Create scheduled task") opens the schedule, prompt and meta line. Other tools, other arguments, or
+a payload that does not match show the generic `ApprovalPayload`. Approval
+text shows without bidi controls (`@onyx-ai/shared/utils:stripBidiControls`). A subagent's request (`agent_name`) shows the label "{agent}
 wants to run {tool}". It and its outcome arrive only in the session replay,
 never live in the answer's stream, and it never blocks a send. A decided agent
 that waits to resume counts in `has_active_subagents`, so a decision on an

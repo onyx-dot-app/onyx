@@ -8,6 +8,8 @@ export {
   useRenderedPathname,
   useRouteRendering,
   loadPage,
+  isPlainClick,
+  isAppRoute,
   Navigation,
   type NavigationOptions,
   type LinkProps,

@@ -156,9 +156,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
     footer,
     size = 2.75,
     prominence = "primary",
+    appearance = "cards",
     selectionBehavior = "no-select",
     onSelectionChange,
     onRowClick,
+    canClickRow,
     getRowLabel,
     query,
     height,
@@ -304,7 +306,8 @@ export function Table<TData>(props: DataTableProps<TData>) {
   function renderFooter(config: DataTableFooterConfig) {
     // Mode derived from selectionBehavior — single/multi-select use selection
     // footer, no-select uses summary footer.
-    if (isSelectable) {
+    // A page that shows the selected count itself gets the summary footer.
+    if (isSelectable && config.selectionSummary !== false) {
       return (
         <Footer
           mode="selection"
@@ -383,6 +386,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
         >
           <TableElement
             aria-label={label}
+            data-appearance={appearance}
             selectionBehavior={selectionBehavior}
             width={
               Object.keys(columnWidths).length > 0
@@ -543,6 +547,10 @@ export function Table<TData>(props: DataTableProps<TData>) {
               )}
               {table.getRowModel().rows.map((row) => {
                 const rowId = hasDraggable ? getRowId(row.original) : undefined;
+                const rowClick =
+                  onRowClick && (canClickRow?.(row.original) ?? true)
+                    ? onRowClick
+                    : undefined;
 
                 return (
                   <TableRow
@@ -550,19 +558,22 @@ export function Table<TData>(props: DataTableProps<TData>) {
                     sortableId={rowId}
                     prominence={prominence}
                     selected={row.getIsSelected()}
-                    data-clickable={onRowClick ? true : undefined}
-                    tabIndex={onRowClick ? 0 : undefined}
+                    passive={
+                      onRowClick !== undefined && !rowClick && !isSelectable
+                    }
+                    data-clickable={rowClick ? true : undefined}
+                    tabIndex={rowClick ? 0 : undefined}
                     aria-label={
-                      onRowClick ? getRowLabel?.(row.original) : undefined
+                      rowClick ? getRowLabel?.(row.original) : undefined
                     }
                     onKeyDown={(event) => {
                       if (
-                        onRowClick &&
+                        rowClick &&
                         event.currentTarget === event.target &&
                         (event.key === "Enter" || event.key === " ")
                       ) {
                         event.preventDefault();
-                        onRowClick(row.original);
+                        rowClick(row.original);
                       }
                     }}
                     onClick={() => {
@@ -572,8 +583,10 @@ export function Table<TData>(props: DataTableProps<TData>) {
                       ) {
                         return;
                       }
-                      if (onRowClick) {
-                        onRowClick(row.original);
+                      // A row that opts out of `onRowClick` still selects
+                      // in a selectable table.
+                      if (rowClick) {
+                        rowClick(row.original);
                       } else if (isSelectable && row.getCanSelect()) {
                         if (!isMultiSelect) {
                           // single-select: clear all, then select this row

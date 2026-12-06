@@ -5,7 +5,6 @@ import threading
 import zipfile
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
 from unittest.mock import patch
 from uuid import UUID
 
@@ -14,24 +13,38 @@ from fastapi import UploadFile
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from onyx.auth.permissions import has_global_permission
 from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.enums import PluginInstallationPolicy, SkillSharePermission
+from onyx.db.enums import (
+    GrantSource,
+    Permission,
+    PluginInstallationPolicy,
+    SkillSharePermission,
+)
 from onyx.db.models import (
     Integration__User,
     Integration__UserGroup,
+    PermissionGrant,
     Plugin,
+    Plugin__UserGroup,
+    PluginSkill,
     PluginVersion,
     User,
+    User__UserGroup,
     UserGroup,
     UserIntegrationPreference,
 )
+from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.plugin import (
     PluginAccessChange,
     PluginUserGrant,
     apply_plugin_access_change__no_commit,
-    set_plugin_preferences__no_commit,
 )
-from onyx.db.skill import list_chat_skills, list_runtime_skills_for_user
+from onyx.db.skill import (
+    list_chat_skills,
+    list_runtime_skills_for_user,
+    publish_skill__no_commit,
+)
 from onyx.db.users import delete_user_from_db__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -49,17 +62,19 @@ from onyx.server.features.skill.models import (
 )
 from onyx.server.features.skill.response_helpers import skill_response_for_user
 from onyx.skills.ingest import delete_bundle_blob
-from onyx.skills.push import (
-    build_chat_skill_files,
-    build_user_skills_payload,
-)
+from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER
+from onyx.skills.skill_files import build_chat_skill_files
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
     skills_catalog_message,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-from tests.external_dependency_unit.craft.db_helpers import make_group, make_user
+from tests.external_dependency_unit.craft.db_helpers import (
+    add_user_to_group,
+    make_group,
+    make_user,
+)
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
@@ -134,24 +149,20 @@ def integration_ids(db_session: Session) -> Iterator[list[int]]:
 
 @pytest.fixture(autouse=True)
 def bundle_cleanup(
-    db_session: Session, users: tuple[User, User, User]
+    db_session: Session,
+    users: tuple[User, User, User],  # noqa: ARG001
+    created_user_ids: list[UUID],
 ) -> Iterator[None]:
     yield
     db_session.rollback()
     file_store = get_default_file_store()
     for file_id in db_session.scalars(
         select(PluginVersion.bundle_file_id).where(
-            PluginVersion.created_by_user_id.in_([user.id for user in users])
+            PluginVersion.created_by_user_id.in_(created_user_ids)
         )
     ):
         if file_id is not None:
             delete_bundle_blob(file_store, file_id)
-
-
-@pytest.fixture(autouse=True)
-def no_craft_reload() -> Iterator[None]:
-    with patch("onyx.server.features.skill.api.reload_craft_sessions"):
-        yield
 
 
 def _save(
@@ -160,12 +171,14 @@ def _save(
     db_session: Session,
     *,
     save_as_new: bool = False,
+    plugin_id: UUID | None = None,
     name: str | None = None,
 ) -> api.PluginUploadResponse:
     return api.save_plugin_upload(
         bundle=upload,
         save_as_new=save_as_new,
         auto_enable=True,
+        plugin_id=plugin_id,
         name=name,
         user=user,
         db_session=db_session,
@@ -209,46 +222,37 @@ def test_three_skills_load_as_three_run_time_and_chat_skills(
         if skill.id == saved.plugin.id
     ]
     assert [
-        (folder.path, folder.name)
-        for skill in runtime
-        for folder in skill.plugin_skills
+        (folder.path, folder.name) for skill in runtime for folder in skill.folders
     ] == [
-        ("skills/alpha", "alpha"),
-        ("skills/beta", "beta"),
-        ("skills/gamma", "gamma"),
+        ("skills/alpha", "trio-kit:alpha"),
+        ("skills/beta", "trio-kit:beta"),
+        ("skills/gamma", "trio-kit:gamma"),
     ]
     chat = [
         (skill.name, skill.path)
         for skill in list_chat_skills(db_session, author, with_sandbox=False)
-        if skill.name in {"alpha", "beta", "gamma"}
+        if skill.plugin_id == saved.plugin.id
     ]
     assert chat == [
-        ("alpha", "skills/alpha"),
-        ("beta", "skills/beta"),
-        ("gamma", "skills/gamma"),
+        ("trio-kit:alpha", "skills/alpha"),
+        ("trio-kit:beta", "skills/beta"),
+        ("trio-kit:gamma", "skills/gamma"),
     ]
-    files = build_user_skills_payload(author, db_session).files
-    assert sorted(
-        path for path in files if path.split("/")[0] in {"alpha", "beta", "gamma"}
-    ) == [
-        "alpha/SKILL.md",
-        "alpha/notes.md",
-        "beta/SKILL.md",
-        "beta/notes.md",
-        "gamma/SKILL.md",
-        "gamma/notes.md",
-    ]
-    assert files["beta/notes.md"] == b"beta notes"
-    assert not any(path.startswith((".claude-plugin", "skills/")) for path in files)
-
     beta = next(
         skill
         for skill in list_chat_skills(db_session, author, with_sandbox=True)
-        if skill.name == "beta"
+        if skill.name == "trio-kit:beta"
     )
     copied = build_chat_skill_files(beta, author, db_session)
     assert copied is not None
-    assert sorted(copied.files) == ["beta/SKILL.md", "beta/notes.md"]
+    assert (copied.folder, sorted(copied.files)) == (
+        "trio-kit--beta",
+        ["trio-kit--beta/SKILL.md", "trio-kit--beta/notes.md"],
+    )
+    assert copied.files["trio-kit--beta/notes.md"] == b"beta notes"
+    assert copied.files["trio-kit--beta/SKILL.md"].startswith(
+        b"---\nname: trio-kit:beta\n"
+    )
 
 
 def test_same_name_adds_a_version_and_a_non_editor_gets_a_new_plugin(
@@ -323,7 +327,7 @@ def test_same_name_adds_a_version_and_a_non_editor_gets_a_new_plugin(
             _plugin_zip("same-kit", ["one"]),
             db_session,
             save_as_new=True,
-            name="pptx",
+            name="onyx",
         )
     assert reserved.value.error_code is OnyxErrorCode.INVALID_INPUT
     db_session.rollback()
@@ -341,7 +345,12 @@ def test_same_name_adds_a_version_and_a_non_editor_gets_a_new_plugin(
     ).raise_first_failure()
     db_session.commit()
     published_version_id = db_session.get_one(Plugin, plugin_id).published_version_id
-    editor_save = _save(editor, _plugin_zip("same-kit", ["one", "three"]), db_session)
+    editor_save = _save(
+        editor,
+        _plugin_zip("same-kit", ["one", "three"]),
+        db_session,
+        plugin_id=plugin_id,
+    )
     assert (editor_save.target.kind, editor_save.target.version_number) == (
         "new_version",
         3,
@@ -379,16 +388,46 @@ def test_an_invalid_zip_gives_the_reason_and_saves_nothing(
     with pytest.raises(OnyxError) as error:
         _save(author, upload, db_session)
 
-    assert error.value.detail == (
-        "This plugin has no skill and no MCP server. Onyx uses only skills in "
-        "skills/<name>/SKILL.md and MCP servers in .mcp.json or plugin.json."
-    )
+    assert error.value.detail == NO_SKILL_OR_MCP_SERVER
     db_session.rollback()
     assert (
         db_session.scalar(
             select(func.count()).where(Plugin.author_user_id == author.id)
         )
         == 0
+    )
+
+
+def test_a_plugin_with_more_than_500_files_uploads(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    author, _, _ = users
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as bundle_zip:
+        bundle_zip.writestr(
+            "many-kit/.claude-plugin/plugin.json",
+            json.dumps({"name": "many-kit", "version": "1.0.0"}),
+        )
+        bundle_zip.writestr("many-kit/skills/many/SKILL.md", _skill_md("many"))
+        for index in range(600):
+            bundle_zip.writestr(f"many-kit/skills/many/refs/{index}.md", "x")
+
+    saved = _save(
+        author,
+        UploadFile(file=io.BytesIO(output.getvalue()), filename="many-kit.zip"),
+        db_session,
+    )
+
+    assert saved.target.kind == "new_plugin"
+    assert (
+        db_session.scalar(
+            select(PluginVersion.file_count).where(
+                PluginVersion.plugin_id == saved.plugin.id
+            )
+        )
+        == 602
     )
 
 
@@ -429,14 +468,18 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
         db_session,
     )
     plugin_id = saved.plugin.id
-    assert _need_states(author, plugin_id, db_session) == [
+    states = _need_states(author, plugin_id, db_session)
+    # Two integrations share the twins URL: the need uses one that is on.
+    twins = states.pop()
+    assert twins[:2] == ("twins", PluginNeedState.ON)
+    assert twins[2] in (twin_a.id, twin_b.id)
+    assert states == [
         ("gone", PluginNeedState.ON, gone_id),
         ("local", PluginNeedState.NOT_SUPPORTED, None),
         ("main", PluginNeedState.ON, available_id),
         ("private", PluginNeedState.NOT_ADDED, None),
-        ("twins", PluginNeedState.MORE_THAN_ONE, None),
     ]
-    assert (saved.plugin.available_count, saved.plugin.needed_count) == (2, 4)
+    assert (saved.plugin.available_count, saved.plugin.needed_count) == (3, 4)
     assert not db_session.scalars(
         select(Integration__User).where(Integration__User.user_id == author.id)
     ).all()
@@ -492,12 +535,14 @@ def test_turning_a_plugin_on_turns_on_its_integrations(
         skill.id: skill
         for skill in api.list_skills_for_current_user(author, db_session).customs
     }
+    listed_detail = listed[plugin_id].plugin
+    assert listed_detail is not None
     assert (
         listed[plugin_id].kind,
         listed[plugin_id].available_count,
         listed[plugin_id].needed_count,
-        listed[plugin_id].plugin,
-    ) == ("plugin", 1, 1, None)
+        [(need.name, need.state) for need in listed_detail.needs],
+    ) == ("plugin", 1, 1, [("main", PluginNeedState.ON)])
     assert db_session.scalar(
         select(UserIntegrationPreference.enabled).where(
             UserIntegrationPreference.user_id == author.id,
@@ -672,39 +717,6 @@ def test_a_shown_version_gives_the_detail_and_counts_of_that_version(
     assert current.needed_count == 0
 
 
-def test_a_failed_push_state_commit_keeps_the_saved_version(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-    users: tuple[User, User, User],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    author, _, _ = users
-    real_commit = db_session.commit
-
-    def fail_the_next_commit(*_args: object) -> None:
-        def failing_commit() -> None:
-            monkeypatch.setattr(db_session, "commit", real_commit)
-            raise RuntimeError("connection lost")
-
-        monkeypatch.setattr(db_session, "commit", failing_commit)
-
-    monkeypatch.setattr(api, "push_skill_to_affected_sandboxes", fail_the_next_commit)
-
-    first = _save(author, _plugin_zip("commit-kit", ["one"]), db_session)
-    second = _save(author, _plugin_zip("commit-kit", ["one", "two"]), db_session)
-    versions = api.list_custom_skill_versions(first.plugin.id, author, db_session)
-    restored = api.restore_custom_skill_version(
-        first.plugin.id,
-        versions[1].id,
-        SkillVersionRestoreRequest(base_version_id=versions[0].id),
-        author,
-        db_session,
-    )
-
-    assert second.target.version_number == 2
-    assert restored.current_version_number == 3
-
-
 def test_bulk_enable_turns_on_the_integrations_of_a_plugin(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -732,17 +744,15 @@ def test_bulk_enable_turns_on_the_integrations_of_a_plugin(
     )
     db_session.commit()
 
-    with patch("onyx.server.features.skill.api.reload_craft_sessions") as reload:
-        result = api.bulk_update_skills(
-            SkillBulkActionRequest(skill_ids=[plugin_id], action="enable"),
-            author,
-            db_session,
-        )
+    result = api.bulk_update_skills(
+        SkillBulkActionRequest(skill_ids=[plugin_id], action="enable"),
+        author,
+        db_session,
+    )
 
     assert (result.succeeded, result.failed) == ([plugin_id], [])
     on = api.fetch_skill_for_current_user(plugin_id, author, db_session)
     assert (on.enabled, on.available_count, on.needed_count) == (True, 1, 1)
-    reload.assert_called_once_with({author.id}, db_session)
 
 
 def test_bulk_enable_turns_on_the_needs_of_all_plugins_in_one_pass(
@@ -782,7 +792,6 @@ def test_bulk_enable_turns_on_the_needs_of_all_plugins_in_one_pass(
     db_session.commit()
 
     with (
-        patch("onyx.server.features.skill.api.reload_craft_sessions") as reload,
         patch(
             "onyx.integrations.plugin_needs.integrations_for_needs",
             wraps=plugin_needs.integrations_for_needs,
@@ -801,7 +810,6 @@ def test_bulk_enable_turns_on_the_needs_of_all_plugins_in_one_pass(
     assert (sorted(result.succeeded), result.failed) == (sorted(plugin_ids), [])
     assert load_needs.call_count == 1
     assert load_integrations.call_count == 1
-    reload.assert_called_once_with({author.id}, db_session)
     assert (
         set(
             db_session.scalars(
@@ -861,7 +869,6 @@ def test_bulk_enable_skips_an_integration_the_user_lost_mid_request(
         return loaded
 
     with (
-        patch("onyx.server.features.skill.api.reload_craft_sessions"),
         patch(
             "onyx.integrations.plugin_needs.integrations_for_needs",
             side_effect=load_then_revoke,
@@ -952,12 +959,230 @@ def test_an_editor_share_uploads_a_new_version_of_the_shared_plugin(
     ).raise_first_failure()
     db_session.commit()
 
-    saved = _save(editor, _plugin_zip("shared-kit", ["one", "two"]), db_session)
+    saved = _save(
+        editor,
+        _plugin_zip("shared-kit", ["one", "two"]),
+        db_session,
+        plugin_id=plugin_id,
+    )
 
     assert (saved.plugin.id, saved.target.kind, saved.target.version_number) == (
         plugin_id,
         "new_version",
         2,
+    )
+
+
+def test_a_plugin_manager_uploads_a_new_version_of_another_users_plugin(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    """An organization-wide MANAGE_PLUGINS holder who is not an admin edits
+    every plugin, so Upload New Version adds a version to it."""
+    author, manager, _ = users
+    group = make_group(db_session)
+    group_id = group.id
+    add_user_to_group(db_session, manager, group)
+    db_session.add(
+        PermissionGrant(
+            group_id=group_id,
+            permission=Permission.MANAGE_PLUGINS,
+            grant_source=GrantSource.USER,
+        )
+    )
+    recompute_user_permissions__no_commit(manager.id, db_session)
+    db_session.commit()
+    db_session.refresh(manager)
+    try:
+        assert has_global_permission(manager, Permission.MANAGE_PLUGINS)
+        assert not has_global_permission(manager, Permission.FULL_ADMIN_PANEL_ACCESS)
+        plugin_id = _save(
+            author, _plugin_zip("managed-kit", ["one"]), db_session
+        ).plugin.id
+
+        saved = _save(
+            manager,
+            _plugin_zip("managed-kit", ["one", "two"]),
+            db_session,
+            plugin_id=plugin_id,
+        )
+
+        assert (saved.plugin.id, saved.target.kind, saved.target.version_number) == (
+            plugin_id,
+            "new_version",
+            2,
+        )
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(PermissionGrant).where(PermissionGrant.group_id == group_id)
+        )
+        db_session.execute(
+            delete(User__UserGroup).where(User__UserGroup.user_group_id == group_id)
+        )
+        db_session.execute(delete(UserGroup).where(UserGroup.id == group_id))
+        db_session.commit()
+
+
+def test_a_group_manager_uploads_a_new_version_of_a_plugin_in_scope(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    """The scope is checked on the plugin the upload names, so a share of
+    another plugin with another group does not take the plugin out of scope."""
+    author, manager, _ = users
+    managed = make_group(db_session)
+    other = make_group(db_session)
+    group_ids = [managed.id, other.id]
+    db_session.add(
+        User__UserGroup(user_id=manager.id, user_group_id=managed.id, is_manager=True)
+    )
+    recompute_user_permissions__no_commit(manager.id, db_session)
+    db_session.commit()
+    db_session.refresh(manager)
+    try:
+        in_scope_id = _save(
+            author, _plugin_zip("scoped-kit", ["one"]), db_session
+        ).plugin.id
+        outside_id = _save(
+            author, _plugin_zip("outside-kit", ["one"]), db_session
+        ).plugin.id
+        _save(author, _plugin_zip("private-kit", ["one"]), db_session)
+        for plugin_id, group_id in ((in_scope_id, managed.id), (outside_id, other.id)):
+            db_session.add(
+                Plugin__UserGroup(
+                    plugin_id=plugin_id,
+                    user_group_id=group_id,
+                    permission=SkillSharePermission.VIEWER,
+                )
+            )
+        db_session.commit()
+
+        in_scope = _save(
+            manager,
+            _plugin_zip("scoped-kit", ["one", "two"]),
+            db_session,
+            plugin_id=in_scope_id,
+        )
+        private = _save(manager, _plugin_zip("private-kit", ["one", "two"]), db_session)
+
+        assert (in_scope.plugin.id, in_scope.target.kind) == (
+            in_scope_id,
+            "new_version",
+        )
+        assert (private.target.kind, private.plugin.author_user_id) == (
+            "new_plugin",
+            manager.id,
+        )
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(Plugin__UserGroup).where(
+                Plugin__UserGroup.user_group_id.in_(group_ids)
+            )
+        )
+        db_session.execute(
+            delete(User__UserGroup).where(User__UserGroup.user_group_id.in_(group_ids))
+        )
+        db_session.execute(delete(UserGroup).where(UserGroup.id.in_(group_ids)))
+        db_session.commit()
+
+
+def test_an_upload_for_a_plugin_adds_a_version_to_that_plugin(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+    created_user_ids: list[UUID],
+) -> None:
+    """An admin who opens another user's published plugin and uploads a new
+    version adds it to that plugin, not to a new plugin of their own."""
+    author, _, _ = users
+    admin = make_user(db_session, is_admin=True)
+    db_session.commit()
+    created_user_ids.append(admin.id)
+    plugin_id = _save(author, _plugin_zip("org-kit", ["one"]), db_session).plugin.id
+    plugin = db_session.get(Plugin, plugin_id)
+    assert plugin is not None
+    publish_skill__no_commit(plugin, None, admin, db_session)
+    db_session.commit()
+
+    saved = _save(
+        admin, _plugin_zip("org-kit", ["one", "two"]), db_session, plugin_id=plugin_id
+    )
+
+    assert (saved.plugin.id, saved.target.kind, saved.target.version_number) == (
+        plugin_id,
+        "new_version",
+        2,
+    )
+    with pytest.raises(OnyxError, match="holds the plugin other-kit"):
+        _save(admin, _plugin_zip("other-kit", ["one"]), db_session, plugin_id=plugin_id)
+    skill_zip = io.BytesIO()
+    with zipfile.ZipFile(skill_zip, "w") as bundle_zip:
+        bundle_zip.writestr("one/SKILL.md", _skill_md("one"))
+    for skill_upload in (
+        UploadFile(file=io.BytesIO(skill_zip.getvalue()), filename="one.zip"),
+        UploadFile(file=io.BytesIO(_skill_md("one").encode()), filename="SKILL.md"),
+    ):
+        with pytest.raises(OnyxError, match=r"plugin\.json|as a \.zip"):
+            _save(admin, skill_upload, db_session, plugin_id=plugin_id)
+    assert (
+        db_session.scalar(
+            select(func.count()).where(PluginVersion.plugin_id == plugin_id)
+        )
+        == 2
+    )
+
+    _save(author, _plugin_zip("copy-kit", ["one"]), db_session)
+    copy = _save(
+        author,
+        _plugin_zip("copy-kit", ["one"]),
+        db_session,
+        save_as_new=True,
+        name="copy-kit-copy",
+    )
+    assert copy.plugin.name == "copy-kit-copy"
+    saved_copy = _save(
+        author,
+        _plugin_zip("copy-kit", ["one", "two"]),
+        db_session,
+        plugin_id=copy.plugin.id,
+    )
+    assert (saved_copy.plugin.id, saved_copy.target.version_number) == (
+        copy.plugin.id,
+        2,
+    )
+
+
+def test_a_general_upload_adds_no_version_to_another_users_plugin(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+    created_user_ids: list[UUID],
+) -> None:
+    """An admin's general upload of a name another user's plugin has makes the
+    admin's own plugin. Upload New Version is the way to change the other."""
+    author, _, _ = users
+    admin = make_user(db_session, is_admin=True)
+    db_session.commit()
+    created_user_ids.append(admin.id)
+    theirs = _save(author, _plugin_zip("same-name-kit", ["one"]), db_session).plugin
+    plugin = db_session.get(Plugin, theirs.id)
+    assert plugin is not None
+    publish_skill__no_commit(plugin, None, admin, db_session)
+    db_session.commit()
+
+    mine = _save(admin, _plugin_zip("same-name-kit", ["one", "two"]), db_session)
+
+    assert mine.plugin.id != theirs.id
+    assert mine.target.kind == "new_plugin"
+    assert (
+        db_session.scalar(
+            select(func.count()).where(PluginVersion.plugin_id == theirs.id)
+        )
+        == 1
     )
 
 
@@ -968,8 +1193,15 @@ def test_an_unchanged_upload_adds_no_version(
 ) -> None:
     author, _, _ = users
     first = _save(author, _plugin_zip("same-files", ["one"]), db_session)
+    preview = api.inspect_plugin_upload(
+        bundle=_plugin_zip("same-files", ["one"]),
+        save_as_new=False,
+        user=author,
+        db_session=db_session,
+    )
     again = _save(author, _plugin_zip("same-files", ["one"]), db_session)
 
+    assert (preview.unchanged, preview.target.version_number) == (True, 1)
     assert first.unchanged is False
     assert (again.unchanged, again.target.kind, again.target.version_number) == (
         True,
@@ -983,6 +1215,49 @@ def test_an_unchanged_upload_adds_no_version(
         )
         == 1
     )
+
+
+def test_an_upload_of_equal_files_with_other_skills_adds_a_version(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    """A plugin whose current version has other skills than its files hold
+    gets a new version from an upload of the same files."""
+    author, _, _ = users
+    first = _save(author, _plugin_zip("same-files-skills", ["one", "two"]), db_session)
+    version_id = db_session.scalar(
+        select(Plugin.current_version_id).where(Plugin.id == first.plugin.id)
+    )
+    deleted = db_session.scalars(
+        delete(PluginSkill)
+        .where(
+            PluginSkill.plugin_version_id == version_id,
+            PluginSkill.path == "skills/two",
+        )
+        .returning(PluginSkill.path)
+    ).all()
+    assert deleted == ["skills/two"]
+    db_session.commit()
+
+    preview = api.inspect_plugin_upload(
+        bundle=_plugin_zip("same-files-skills", ["one", "two"]),
+        save_as_new=False,
+        user=author,
+        db_session=db_session,
+    )
+    again = _save(author, _plugin_zip("same-files-skills", ["one", "two"]), db_session)
+
+    assert (preview.unchanged, preview.target.version_number) == (False, 2)
+    assert (again.unchanged, again.target.version_number) == (False, 2)
+    current = db_session.scalar(
+        select(Plugin.current_version_id).where(Plugin.id == first.plugin.id)
+    )
+    assert sorted(
+        db_session.scalars(
+            select(PluginSkill.path).where(PluginSkill.plugin_version_id == current)
+        )
+    ) == ["skills/one", "skills/two"]
 
 
 def test_uploads_of_one_new_name_at_the_same_time_make_one_plugin(
@@ -1045,6 +1320,26 @@ def test_an_admin_list_marks_a_members_private_plugin_not_member_visible(
     assert (listed[private.plugin.id], listed[own.plugin.id]) == (False, True)
 
 
+def test_the_list_gives_the_skills_of_each_plugin(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+) -> None:
+    author, _, _ = users
+    kit = _save(author, _plugin_zip("listed-kit", ["draft", "review"]), db_session)
+
+    listed = next(
+        skill
+        for skill in api.list_skills_for_current_user(author, db_session).customs
+        if skill.id == kit.plugin.id
+    )
+
+    assert listed.plugin is not None
+    assert [skill.name for skill in listed.plugin.skills] == ["draft", "review"]
+    assert listed.plugin.manifest is not None
+    assert listed.plugin.manifest.name == "listed-kit"
+
+
 def test_a_viewer_reads_the_instructions_of_one_skill_in_a_plugin(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -1077,7 +1372,7 @@ def test_a_viewer_reads_the_instructions_of_one_skill_in_a_plugin(
         )
 
 
-def test_a_skill_name_clash_is_shown_before_and_after_the_save(
+def test_a_plugin_whose_skill_name_another_plugin_uses_is_saved_on(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
     users: tuple[User, User, User],
@@ -1093,97 +1388,50 @@ def test_a_skill_name_clash_is_shown_before_and_after_the_save(
     )
     saved = _save(author, _plugin_zip("second-kit", ["clash", "other"]), db_session)
 
-    assert (preview.will_enable, preview.name_conflicts) == (False, ["first-kit"])
-    assert (saved.enabled, saved.name_conflicts) == (False, ["first-kit"])
+    assert (preview.will_enable, saved.enabled) == (True, True)
+    assert saved.plugin.name_in_use is None
+    assert {
+        skill.name for skill in list_chat_skills(db_session, author, with_sandbox=False)
+    } >= {"first-kit:clash", "second-kit:clash", "second-kit:other"}
 
 
-def test_a_new_version_that_adds_a_clashing_name_reports_the_clash(
+def test_a_plugin_skill_with_a_built_in_name_keeps_it_and_onyx_is_reserved(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
     users: tuple[User, User, User],
 ) -> None:
+    """Built-ins are in the ``onyx`` namespace, so a plugin's skill can have a
+    built-in's name and both load. Only a plugin named ``onyx`` is refused."""
     author, _, _ = users
-    _save(author, _plugin_zip("first-kit", ["clash"]), db_session)
-    _save(author, _plugin_zip("second-kit", ["other"]), db_session)
+    saved = _save(author, _plugin_zip("kit", ["pptx", "onyx"]), db_session)
 
-    preview = api.inspect_plugin_upload(
-        bundle=_plugin_zip("second-kit", ["clash", "other"]),
-        save_as_new=False,
-        user=author,
-        db_session=db_session,
+    assert saved.enabled is True
+    chat = {
+        skill.name: skill
+        for skill in list_chat_skills(db_session, author, with_sandbox=True)
+        if skill.plugin_id == saved.plugin.id or skill.built_in_skill_id == "pptx"
+    }
+    assert sorted(chat) == ["kit:onyx", "kit:pptx", "onyx:pptx"]
+    assert (chat["onyx:pptx"].folder, chat["kit:pptx"].folder) == (
+        "onyx--pptx",
+        "kit--pptx",
     )
-    saved = _save(author, _plugin_zip("second-kit", ["clash", "other"]), db_session)
+    plugin_files = build_chat_skill_files(chat["kit:pptx"], author, db_session)
+    built_in_files = build_chat_skill_files(chat["onyx:pptx"], author, db_session)
+    assert plugin_files is not None and built_in_files is not None
+    assert plugin_files.files["kit--pptx/SKILL.md"].startswith(b"---\nname: kit:pptx\n")
+    assert "onyx--pptx/editing.md" in built_in_files.files
+    assert not any(path.startswith("onyx--") for path in plugin_files.files)
 
-    assert preview.target.kind == "new_version"
-    assert preview.name_conflicts == ["first-kit"]
-    assert saved.name_conflicts == ["first-kit"]
-
-
-def test_a_plugin_that_loses_its_skill_name_says_which_plugin_holds_it(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-    users: tuple[User, User, User],
-) -> None:
-    member, publisher, _ = users
-    own = _save(member, _plugin_zip("own-kit", ["shared-name"]), db_session)
-    company = _save(publisher, _plugin_zip("company-kit", ["shared-name"]), db_session)
-    apply_plugin_access_change__no_commit(
-        [company.plugin.id],
-        PluginAccessChange(
-            publish=True,
-            company_installation_policy=PluginInstallationPolicy.DEFAULT,
-        ),
-        None,
-        db_session,
-    ).raise_first_failure()
-    db_session.commit()
-
-    listed = {
-        skill.id: (skill.enabled, skill.name_held_by)
-        for skill in api.list_skills_for_current_user(member, db_session).customs
-    }
-
-    assert own.enabled is True
-    assert listed[own.plugin.id] == (False, ["company-kit"])
-    assert listed[company.plugin.id] == (True, [])
-
-
-def test_a_holder_that_loses_another_name_still_holds_its_name(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-    users: tuple[User, User, User],
-) -> None:
-    """first-kit takes "x" from second-kit, which still takes "y" from
-    third-kit, so third-kit names second-kit as its holder."""
-    member, _, _ = users
-    saved = [
-        _save(member, _plugin_zip(name, skills), db_session).plugin.id
-        for name, skills in (
-            ("first-kit", ["x"]),
-            ("second-kit", ["x", "y"]),
-            ("third-kit", ["y"]),
+    with pytest.raises(OnyxError) as reserved:
+        api.inspect_plugin_upload(
+            bundle=_plugin_zip("onyx", ["notes"]),
+            save_as_new=False,
+            user=author,
+            db_session=db_session,
         )
-    ]
-    plugins = {
-        plugin.id: plugin
-        for plugin in db_session.scalars(select(Plugin).where(Plugin.id.in_(saved)))
-    }
-    for offset, plugin_id in enumerate(saved):
-        plugins[plugin_id].created_at = plugins[saved[0]].created_at + timedelta(
-            seconds=offset
-        )
-    set_plugin_preferences__no_commit(member.id, saved, True, db_session)
-    db_session.commit()
-
-    listed = {
-        skill.id: (skill.enabled, skill.name_held_by)
-        for skill in api.list_skills_for_current_user(member, db_session).customs
-    }
-
-    first, second, third = saved
-    assert listed[first] == (True, [])
-    assert listed[second] == (False, ["first-kit"])
-    assert listed[third] == (False, ["second-kit"])
+    assert reserved.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert "'onyx' is reserved" in reserved.value.detail
 
 
 def test_a_new_version_of_an_enabled_plugin_turns_on_its_new_integrations(
@@ -1214,3 +1462,59 @@ def test_a_new_version_of_an_enabled_plugin_turns_on_its_new_integrations(
     assert _need_states(author, plugin_id, db_session) == [
         ("main", PluginNeedState.ON, integration_id)
     ]
+
+
+def test_requested_servers_list_organization_plugins_missing_servers(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    users: tuple[User, User, User],
+    integration_ids: list[int],
+    created_user_ids: list[UUID],
+) -> None:
+    """A published plugin's server with no integration is requested; a
+    matched server and a server of a private plugin are not. The viewer's own
+    private integration of the server does not meet the request."""
+    author, _, _ = users
+    admin = make_user(db_session, is_admin=True)
+    db_session.commit()
+    created_user_ids.append(admin.id)
+    added, _ = make_mcp_integration(db_session, server_url=MCP_URL)
+    give_access(db_session, [added])
+    integration_ids.append(added.id)
+    missing = "https://missing.plugin-upload.test/mcp"
+    own, _ = make_mcp_integration(db_session, server_url=missing)
+    give_access(db_session, [own], published=False, owner_user_id=admin.id)
+    integration_ids.append(own.id)
+    published_id = _save(
+        author,
+        _plugin_zip(
+            "requests-kit",
+            ["one"],
+            servers={
+                "missing": _http(f"{missing}?client=claude-code-plugin"),
+                "added": _http(),
+            },
+        ),
+        db_session,
+    ).plugin.id
+    plugin = db_session.get(Plugin, published_id)
+    assert plugin is not None
+    publish_skill__no_commit(plugin, None, admin, db_session)
+    db_session.commit()
+    _save(
+        author,
+        _plugin_zip(
+            "private-kit",
+            ["one"],
+            servers={"private": _http("https://private.plugin-upload.test/mcp")},
+        ),
+        db_session,
+    )
+
+    requested = {
+        server.url: [plugin.name for plugin in server.plugins]
+        for server in plugin_needs.requested_servers(admin, db_session)
+        if "plugin-upload.test" in server.url
+    }
+
+    assert requested == {f"{missing}?client=claude-code-plugin": ["requests-kit"]}

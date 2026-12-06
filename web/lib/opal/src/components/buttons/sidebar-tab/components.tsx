@@ -1,11 +1,14 @@
 "use client";
 
 import "@opal/components/buttons/sidebar-tab/styles.css";
-import React from "react";
+import React, { useContext } from "react";
 import type { ButtonType, IconFunctionComponent, RichStr } from "@opal/types";
 import type { Route } from "next";
 import { Interactive, type InteractiveStatefulVariant } from "@opal/core";
-import { useSidebarFolded } from "@opal/layouts/sidebar/context";
+import {
+  SidebarLabelTooltipOffContext,
+  useSidebarFolded,
+} from "@opal/layouts/sidebar/context";
 import { Text, Tooltip } from "@opal/components";
 import { TextLoader } from "@opal/loaders/text-loader/components";
 import useOverflow from "@opal/hooks/useOverflow";
@@ -111,6 +114,7 @@ function LabelTooltip({
   children,
 }: LabelTooltipProps) {
   const foldedFromSidebar = useSidebarFolded();
+  const tooltipOff = useContext(SidebarLabelTooltipOffContext);
   const overflowing = useOverflow(titleElement);
 
   const effectiveFolded = folded ?? foldedFromSidebar;
@@ -121,7 +125,7 @@ function LabelTooltip({
     <Tooltip
       tooltip={label}
       side="end"
-      suppressed={!effectiveFolded && !overflowing}
+      suppressed={tooltipOff || (!effectiveFolded && !overflowing)}
     >
       {children}
     </Tooltip>
@@ -227,6 +231,7 @@ function SidebarTab({
         href={href as Route}
         scroll={false}
         onClick={onClick}
+        aria-current={selected ? "true" : undefined}
         {...labelProps}
         className={controlClassName}
       />

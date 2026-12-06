@@ -14,16 +14,13 @@ import { SvgBlocks, SvgOrganization, SvgUsers } from "@opal/icons";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import useShareableUsers from "@/hooks/useShareableUsers";
-import useShareableGroups, {
-  type MinimalUserGroupSnapshot,
-} from "@/hooks/useShareableGroups";
-import type { MinimalUserSnapshot } from "@/lib/types";
+import useShareableGroups from "@/hooks/useShareableGroups";
 import type {
   CustomSkill,
   SkillInstallationPolicy,
   SkillSharePermission,
 } from "@/lib/skills/types";
-import type { SkillShareUpdatePayload } from "@/lib/skills/api";
+import type { PluginShareUpdatePayload } from "@/lib/skills/api";
 import {
   fromPolicyChoice,
   isPolicyChoice,
@@ -31,7 +28,10 @@ import {
 } from "@/lib/skills/installationPolicy";
 import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
 import SharingOffNotice from "@/sections/modals/skills/SharingOffNotice";
-import { AddPeoplePicker } from "@/sections/modals/AddPeoplePicker";
+import {
+  AddPeoplePicker,
+  useStagedPeople,
+} from "@/sections/modals/AddPeoplePicker";
 import { SharePermissionMenu } from "@/lib/permissions/components";
 import { canChangeOrganizationAccess } from "@/lib/skills/sharing";
 
@@ -49,7 +49,7 @@ interface BulkSkillSharingModalProps {
   open: boolean;
   saving: boolean;
   onClose: () => void;
-  onSave: (sharing: SkillShareUpdatePayload) => Promise<void>;
+  onSave: (sharing: PluginShareUpdatePayload) => Promise<void>;
 }
 
 export default function BulkSkillSharingModal({
@@ -87,10 +87,13 @@ export default function BulkSkillSharingModal({
   const scope = canChangeOrgAccess ? stagedScope : "KEEP";
   const [policy, setPolicy] = useState<typeof KEEP | PolicyChoice>(KEEP);
   const [permission, setPermission] = useState<SkillSharePermission>("VIEWER");
-  const [stagedUsers, setStagedUsers] = useState<MinimalUserSnapshot[]>([]);
-  const [stagedGroups, setStagedGroups] = useState<MinimalUserGroupSnapshot[]>(
-    []
-  );
+  const {
+    stagedUsers,
+    stagedGroups,
+    setStagedUsers,
+    setStagedGroups,
+    pickerProps,
+  } = useStagedPeople();
   const changed =
     scope !== "KEEP" ||
     policy !== KEEP ||
@@ -108,7 +111,7 @@ export default function BulkSkillSharingModal({
   }
 
   async function save() {
-    const sharing: SkillShareUpdatePayload = {};
+    const sharing: PluginShareUpdatePayload = {};
     if (scope === "PUBLIC") sharing.public_permission = "VIEWER";
     if (policy !== KEEP) sharing.installation_policy = fromPolicyChoice(policy);
     if (stagedUsers.length)
@@ -209,26 +212,9 @@ export default function BulkSkillSharingModal({
                 existingGroupIds={new Set()}
                 users={users ?? []}
                 groups={groups ?? []}
-                stagedUsers={stagedUsers}
-                stagedGroups={stagedGroups}
                 stagedPermission={permission}
                 onStagedPermissionChange={setPermission}
-                onAddUser={(user) =>
-                  setStagedUsers((current) => [...current, user])
-                }
-                onAddGroup={(group) =>
-                  setStagedGroups((current) => [...current, group])
-                }
-                onRemoveUser={(id) =>
-                  setStagedUsers((current) =>
-                    current.filter((user) => user.id !== id)
-                  )
-                }
-                onRemoveGroup={(id) =>
-                  setStagedGroups((current) =>
-                    current.filter((group) => group.id !== id)
-                  )
-                }
+                {...pickerProps}
               />
             </Section>
           </Section>

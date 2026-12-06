@@ -50,8 +50,8 @@ test.describe("skill publishing", () => {
 
       const skills = new SkillsLibraryPage(author);
       await skills.goto();
-      await skills.expectCardUnpublishedChanges(name, true);
       await skills.openSkill(name);
+      await skills.expectLiveVersion(created.current_version_number);
       await skills.openVersionsTab();
       await skills.publishUpdate();
 
@@ -62,8 +62,7 @@ test.describe("skill publishing", () => {
         saved.current_version_number,
         "Published"
       );
-      await skills.backToList();
-      await skills.expectCardUnpublishedChanges(name, false);
+      await skills.expectLiveVersion(null);
     } finally {
       await author.context().close();
     }

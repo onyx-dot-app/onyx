@@ -11,7 +11,7 @@ from onyx.skills.models import (
     PluginManifest,
     PluginUnusedPart,
 )
-from onyx.skills.plugin_bundle import read_plugin_bundle
+from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER, read_plugin_bundle
 
 
 def _zip(files: dict[str, str]) -> bytes:
@@ -173,7 +173,8 @@ def test_reads_a_codex_plugin_with_inline_servers() -> None:
         },
     ]
     assert bundle.warnings == [
-        "Onyx skips SKILL.md. A skill must be in skills/<name>/SKILL.md."
+        "Onyx skips SKILL.md. A skill must be in skills/<name>/SKILL.md or in "
+        "a folder that 'skills' in plugin.json names."
     ]
 
 
@@ -229,13 +230,153 @@ def test_reads_servers_from_an_array_of_files_and_objects() -> None:
     ]
 
 
+def test_reads_the_skill_folders_that_plugin_json_names() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                "plugin.json": json.dumps(
+                    {
+                        "name": "kit",
+                        "skills": [
+                            "./skills/",
+                            "./teams/eng",
+                            "./review",
+                            ".",
+                            "./missing",
+                            "../outside",
+                            3,
+                            " ",
+                        ],
+                    }
+                ),
+                "SKILL.md": _skill_md("root"),
+                "skills/plan/SKILL.md": _skill_md("plan"),
+                "skills/plan/evals/case/SKILL.md": _skill_md("fixture"),
+                "teams/eng/tdd/SKILL.md": _skill_md("tdd"),
+                "teams/eng/triage/SKILL.md": _skill_md("triage"),
+                "review/SKILL.md": _skill_md("review"),
+                "drafts/old/SKILL.md": _skill_md("old"),
+            }
+        )
+    )
+
+    assert [(skill.content.path, skill.content.name) for skill in bundle.skills] == [
+        ("skills/plan", "plan"),
+        ("teams/eng/tdd", "tdd"),
+        ("teams/eng/triage", "triage"),
+        ("review", "review"),
+    ]
+    assert bundle.warnings == [
+        "Onyx skips SKILL.md at the plugin root. Move it into a folder of its own.",
+        "Onyx skips the skill folder './missing'. It has no SKILL.md.",
+        "Onyx skips the skill folder '../outside'. The path '../outside' must "
+        "stay in the repository.",
+        "Onyx skips a 'skills' value that is not a folder path.",
+        "Onyx skips a 'skills' value that is not a folder path.",
+    ]
+
+
+@pytest.mark.parametrize("skills", [{"a": "./a"}, None])
+def test_a_skills_value_that_is_not_a_path_skips_only_itself(
+    skills: object,
+) -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                "plugin.json": json.dumps({"name": "kit", "skills": skills}),
+                "skills/a/SKILL.md": _skill_md("a"),
+            }
+        )
+    )
+
+    assert [skill.content.name for skill in bundle.skills] == ["a"]
+    assert bundle.warnings == ["Onyx skips a 'skills' value that is not a folder path."]
+
+
+def test_the_plugin_root_is_a_folder_of_skill_folders() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                "plugin.json": json.dumps({"name": "kit", "skills": [".", "./", "."]}),
+                "a/SKILL.md": _skill_md("a"),
+                "b/SKILL.md": _skill_md("b"),
+            }
+        )
+    )
+
+    assert [skill.content.path for skill in bundle.skills] == ["a", "b"]
+    assert bundle.warnings == []
+
+
+def test_a_declared_folder_inside_a_skill_folder_is_skipped() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                "plugin.json": json.dumps(
+                    {"name": "kit", "skills": ["./skills/p/sub"]}
+                ),
+                "skills/p/SKILL.md": _skill_md("p"),
+                "skills/p/sub/q/SKILL.md": _skill_md("q"),
+            }
+        )
+    )
+
+    assert [skill.content.path for skill in bundle.skills] == ["skills/p"]
+    assert bundle.warnings == [
+        "Onyx skips the skill folder skills/p/sub/q. It is inside the skill "
+        "folder skills/p."
+    ]
+
+
+def test_a_plugin_whose_declared_folders_all_fail_gives_their_reasons() -> None:
+    with pytest.raises(OnyxError) as error:
+        read_plugin_bundle(
+            _zip(
+                {
+                    "plugin.json": json.dumps({"name": "kit", "skills": "./typo"}),
+                    "skills.md": "Not a skill.",
+                }
+            )
+        )
+
+    assert error.value.detail == (
+        f"{NO_SKILL_OR_MCP_SERVER} Onyx skips the skill folder './typo'. It has "
+        "no SKILL.md."
+    )
+
+
+def test_skill_md_inside_a_skill_folder_is_a_file_of_that_skill() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                "plugin.json": json.dumps({"name": "kit"}),
+                "skills/a/SKILL.md": _skill_md("a"),
+                "skills/a/evals/case/SKILL.md": _skill_md("fixture"),
+                "other/SKILL.md": _skill_md("other"),
+            }
+        )
+    )
+
+    assert [skill.content.name for skill in bundle.skills] == ["a"]
+    assert "skills/a/evals/case/SKILL.md" in _paths(bundle.content)
+    assert bundle.warnings == [
+        "Onyx skips other/SKILL.md. A skill must be in skills/<name>/SKILL.md or "
+        "in a folder that 'skills' in plugin.json names."
+    ]
+
+
 @pytest.mark.parametrize(
     ("files", "detail"),
     [
         (
             {"plugin.json": json.dumps({"name": "empty"}), "README.md": "Hi."},
-            "This plugin has no skill and no MCP server. Onyx uses only skills in "
-            "skills/<name>/SKILL.md and MCP servers in .mcp.json or plugin.json.",
+            NO_SKILL_OR_MCP_SERVER,
+        ),
+        (
+            {"plugin.json": json.dumps({"name": "kit"}), "other/SKILL.md": "x"},
+            f"{NO_SKILL_OR_MCP_SERVER} Onyx skips other/SKILL.md. A skill must be "
+            "in skills/<name>/SKILL.md or in a folder that 'skills' in plugin.json "
+            "names.",
         ),
         (
             {"SKILL.md": _skill_md("just-a-skill")},

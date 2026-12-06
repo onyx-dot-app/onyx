@@ -13,7 +13,7 @@ import {
   SvgXCircle,
 } from "@opal/icons";
 import type { IconFunctionComponent, StatusColor } from "@opal/types";
-import type { ScheduledTaskStatus } from "@/app/craft/v1/tasks/types";
+import type { ScheduledTaskStatus } from "@/lib/scheduledTasks/taskTypes";
 import type { ScheduledRunStatus } from "@/lib/scheduledTasks/types";
 
 const RUN_STATUS_DISPLAY = {
@@ -45,16 +45,26 @@ export function RunStatusBadge({ status }: RunStatusBadgeProps) {
   );
 }
 
+const TASK_STATUS_DISPLAY = {
+  ACTIVE: { icon: SvgPlayCircle, color: "success" },
+  PAUSED: { icon: SvgPauseCircle, color: "default" },
+  COMPLETED: { icon: SvgCheckCircle, color: "default" },
+} satisfies Record<
+  ScheduledTaskStatus,
+  { icon: IconFunctionComponent; color: StatusColor }
+>;
+
 interface TaskStatusBadgeProps {
   status: ScheduledTaskStatus;
 }
 
 export function TaskStatusBadge({ status }: TaskStatusBadgeProps) {
   const t = useTranslations("scheduledTasks");
+  const display = TASK_STATUS_DISPLAY[status];
   return (
     <Badge
-      icon={status === "ACTIVE" ? SvgPlayCircle : SvgPauseCircle}
-      color={status === "ACTIVE" ? "success" : "default"}
+      icon={display.icon}
+      color={display.color}
       title={t("taskStatus", { status })}
     />
   );

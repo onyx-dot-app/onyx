@@ -269,7 +269,6 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2026-11-18",
-      "temperature": true,
       "tool_call": false
     },
     "qwen2.5-vl-72b-instruct": {

@@ -5,7 +5,7 @@ import pytest
 from onyx.db.skill import _built_in_skill_folders
 from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.content import read_builtin_skill_instructions
-from onyx.skills.push import _add_static_builtin
+from onyx.skills.skill_files import _add_static_builtin
 
 
 def test_a_built_in_plugin_gives_each_skill_its_own_folder(
@@ -30,10 +30,10 @@ def test_a_built_in_plugin_gives_each_skill_its_own_folder(
     files: dict[str, bytes] = {}
     _add_static_builtin(files, _built_in_skill_folders(definition), definition)
     assert sorted(files) == [
-        "plan/SKILL.md",
-        "plan/scripts/run.py",
-        "report/SKILL.md",
-        "report/scripts/run.py",
+        "onyx--research--plan/SKILL.md",
+        "onyx--research--plan/scripts/run.py",
+        "onyx--research--report/SKILL.md",
+        "onyx--research--report/scripts/run.py",
     ]
     assert (
         read_builtin_skill_instructions(definition, "skills/report").strip()

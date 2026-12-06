@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from onyx.server.features.build.sandbox.image.sandbox_daemon import extract
+from onyx.server.features.sandbox.image.sandbox_daemon import extract
 
 
 def safe_extract_then_atomic_swap(tar_gz: bytes, mount_path: str) -> None:
@@ -24,7 +24,7 @@ def _patch_allowed_prefix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     """Redirect ALLOWED_PREFIX to tmp_path so tests can write to it."""
     prefix = str(tmp_path) + "/"
     monkeypatch.setattr(
-        "onyx.server.features.build.sandbox.image.sandbox_daemon.extract.ALLOWED_PREFIX",
+        "onyx.server.features.sandbox.image.sandbox_daemon.extract.ALLOWED_PREFIX",
         prefix,
     )
 
@@ -143,7 +143,7 @@ def test_oversized_file_rejected(
 
     # Lower MAX_FILE_BYTES so we don't need to create a 25 MiB payload
     monkeypatch.setattr(
-        "onyx.server.features.build.sandbox.image.sandbox_daemon.extract.MAX_FILE_BYTES",
+        "onyx.server.features.sandbox.image.sandbox_daemon.extract.MAX_FILE_BYTES",
         50,
     )
 
@@ -161,7 +161,7 @@ def test_oversized_bundle_rejected(
 
     # Lower the bundle limit for a fast test
     monkeypatch.setattr(
-        "onyx.server.features.build.sandbox.image.sandbox_daemon.extract.MAX_BUNDLE_BYTES",
+        "onyx.server.features.sandbox.image.sandbox_daemon.extract.MAX_BUNDLE_BYTES",
         100,
     )
 

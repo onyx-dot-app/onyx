@@ -16,11 +16,8 @@ import type {
   MarketplaceReasonCode,
   MarketplaceSummary,
 } from "@/lib/marketplaces/types";
-import {
-  EXTERNAL_REPOSITORY_LIMIT,
-  isExternalRepositoryLimit,
-  marketplaceSyncState,
-} from "@/lib/marketplaces/utils";
+import { marketplaceSyncState } from "@/lib/marketplaces/utils";
+import type { PluginUnusedPart } from "@/lib/plugins/types";
 import { useRefreshPluginLists } from "@/lib/skills/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
@@ -108,11 +105,8 @@ export interface MarketplaceCopy {
   entryReason: (entry: {
     reason: string | null;
     reason_code: MarketplaceReasonCode | null;
+    unused_parts: PluginUnusedPart[];
   }) => string | null;
-  /** The once-per-marketplace note for entries past the external limit. */
-  limitNote: (
-    entries: readonly { reason_code: MarketplaceReasonCode | null }[]
-  ) => string | null;
   /** A preview, add or sync error: GitHub's limit with its reset time is
    * translated, other errors keep the server's detail. */
   describeError: (error: unknown, fallback: string) => string;
@@ -120,20 +114,19 @@ export interface MarketplaceCopy {
 
 export function useMarketplaceCopy(): MarketplaceCopy {
   const t = useTranslations("plugins.marketplaces");
+  const partNames = useTranslations("plugins.upload.unusedParts");
   const format = useFormatter();
   return {
     entryReason: (entry) => {
       if (entry.reason_code === null) return entry.reason;
-      if (isExternalRepositoryLimit(entry.reason_code))
-        return t("reason.pastLimit");
+      if (
+        entry.reason_code === "skills_and_mcp_only" &&
+        entry.unused_parts.length > 0
+      )
+        return t("reason.unusedParts", {
+          parts: format.list(entry.unused_parts.map((part) => partNames(part))),
+        });
       return t(`reason.${entry.reason_code}`);
-    },
-    limitNote: (entries) => {
-      const code = entries
-        .map((entry) => entry.reason_code)
-        .find(isExternalRepositoryLimit);
-      if (code === undefined) return null;
-      return t(`reason.${code}`, { limit: EXTERNAL_REPOSITORY_LIMIT[code] });
     },
     describeError: (error, fallback) => {
       const info = error instanceof FetchError ? error.info : null;

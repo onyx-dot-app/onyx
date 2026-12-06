@@ -46,7 +46,6 @@ from onyx.prompts.chat_prompts import (
     ANSWER_COMPLETENESS_REMINDER,
     ANSWER_COVERAGE_GUIDANCE,
     DEFAULT_SYSTEM_PROMPT,
-    FILE_REMINDER,
     IMAGE_GEN_REMINDER,
     LAST_CYCLE_CITATION_REMINDER,
     OPEN_URL_REMINDER,
@@ -85,12 +84,13 @@ from onyx.prompts.user_info import (
     USER_PREFERENCES_PROMPT,
     USER_ROLE_PROMPT,
 )
-from onyx.server.features.build.sandbox.models import session_workspace
+from onyx.server.features.sandbox.harness_base import CHAT_FILES_DIR
+from onyx.server.features.sandbox.models import session_workspace
 from onyx.tools.constants import (
     FILE_READER_TOOL_NAME,
 )
 from onyx.tools.interface import Tool
-from onyx.tools.models import LlmPythonExecutionResult, ToolPreference
+from onyx.tools.models import ToolPreference
 from onyx.tools.ordering import ToolRank, tool_order
 from onyx.tools.tool_implementations.code_mode.sandbox import TOOLS_NAMESPACE
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
@@ -104,13 +104,13 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OpenURLTool,
 )
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SANDBOX_TOOLS,
     ExecCommandTool,
     SandboxTool,
 )
+from onyx.tools.tool_implementations.sandbox.shapes import SHELL_TOOL_NAMES
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.logger import setup_logger
@@ -158,12 +158,6 @@ def build_chat_reminder(
         )
         or context.has_context_documents
         or has_history_citations,
-        include_file_reminder=any(
-            part.tool_name == PythonTool.NAME
-            and isinstance(part.details, LlmPythonExecutionResult)
-            and part.details.generated_files
-            for part in parts
-        ),
         include_image_reminder=any(
             isinstance(part.details, FinalImageGenerationResponse)
             and part.details.generated_images
@@ -171,6 +165,23 @@ def build_chat_reminder(
         ),
         is_last_cycle=context.out_of_cycles,
     )
+
+
+def combine_chat_instructions(
+    project_instructions: str | None,
+    agent_instructions: str | None,
+    replace_base_system_prompt: bool,
+) -> str | None:
+    if replace_base_system_prompt:
+        # The agent instructions already appear in the system message.
+        return project_instructions or None
+    if project_instructions and agent_instructions:
+        return (
+            f"Project instructions:\n{project_instructions}\n\n"
+            f"Agent instructions:\n{agent_instructions}\n\n"
+            "If these instructions conflict, follow the agent instructions."
+        )
+    return agent_instructions or project_instructions or None
 
 
 def build_chat_prompt(
@@ -190,11 +201,13 @@ def build_chat_prompt(
     preferred_tool: ToolPreference | None = None,
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
+    timezone: str = "UTC",
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
-    mode run tool when code mode applies."""
+    mode run tool when code mode applies. The date is on the clock of
+    `timezone`, the user's."""
     values = memory.user_info.placeholder_values if memory else {}
 
     def substitute(text: str | None) -> str | None:
@@ -224,6 +237,7 @@ def build_chat_prompt(
             append_datetime_if_aware=append_datetime,
             should_cite_documents=citations,
             append_citation_if_missing=False,
+            timezone=timezone,
         )
         return rendered
 
@@ -242,6 +256,7 @@ def build_chat_prompt(
             include_user_info=False,
             called_name=called_name,
             code_mode_run_name=code_mode_run_name,
+            timezone=timezone,
         )
         user_info = build_user_information_prompt(memory).strip()
     else:
@@ -358,7 +373,6 @@ def calculate_reserved_tokens(
         WebSearchTool.DESCRIPTION_NO_SITE_FILTER,
         OpenURLTool.DESCRIPTION_NO_WEB_FETCH,
         PostgresTool.DESCRIPTION,
-        PythonTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
         MemoryTool.DESCRIPTION,
         *(
@@ -398,7 +412,6 @@ def calculate_reserved_tokens(
 def build_reminder_message(
     reminder_text: str | None,
     include_citation_reminder: bool,
-    include_file_reminder: bool,
     include_image_reminder: bool,
     is_last_cycle: bool,
 ) -> str | None:
@@ -415,8 +428,6 @@ def build_reminder_message(
             reminder += "\n\n" + REQUIRE_CITATION_GUIDANCE
         reminder += "\n\n" + ANSWER_COVERAGE_GUIDANCE
         reminder += "\n\n" + ANSWER_COMPLETENESS_REMINDER
-    if include_file_reminder:
-        reminder += "\n\n" + FILE_REMINDER
     if include_image_reminder:
         reminder += "\n\n" + IMAGE_GEN_REMINDER
     reminder = reminder.strip()
@@ -530,6 +541,7 @@ def build_system_prompt(
     all_guidance_sandbox: bool = False,
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
+    timezone: str = "UTC",
 ) -> str:
     """Should only be called with the default behavior system prompt.
     If the user has replaced the default behavior prompt with their custom agent prompt, do not call this function.
@@ -545,7 +557,8 @@ def build_system_prompt(
     environment section and sandbox tools' lines.
 
     With include_user_info=False the per-user block is left out so the result is
-    byte-identical across users; emit it separately via build_user_information_prompt.
+    byte-identical across users of one time zone (the date is on the clock of
+    `timezone`); emit it separately via build_user_information_prompt.
     The org-wide framing (and company context) for that block stays here.
     """
     system_prompt, should_append_citation_guidance = apply_prompt_placeholders(
@@ -555,6 +568,7 @@ def build_system_prompt(
         should_cite_documents=should_cite_documents,
         include_all_guidance=all_guidance_family is not None,
         append_citation_if_missing=True,
+        timezone=timezone,
     )
 
     system_prompt += _build_shared_user_information_section(get_company_context())
@@ -829,19 +843,10 @@ def _create_file_tool_metadata_message(
     usage setting). Naming a tool the model was never given makes it invent
     workarounds — it searches the web for the document or guesses the contents.
 
-    Preference order is read_file, then internal search, then the python tool.
-    read_file pages through a file directly; search retrieves from the indexed
-    copy; the python tool is handed the files themselves, so prompt truncation
-    does not take them away from it.
-
-    The python tier lists only files that actually reached
-    ``chat_files_for_tools`` (see ``FileToolMetadata.staged_for_tools``) —
-    summary-truncated files are listed for the LLM but never staged, so naming
-    python for them would send the model after bytes it does not have. Other
-    files in the same notice go under the no-reader header. The
-    notice also stops short of promising a path, because PythonTool normalizes
-    and de-duplicates filenames at staging time and applies its own count and
-    byte caps.
+    Preference order is read_file, then internal search, then the sandbox
+    shell. read_file pages through a file directly; search retrieves from the
+    indexed copy; a sandbox chat has the files in its VM. Other files go
+    under the no-reader header.
 
     An unreported tool set names no tool. Steps that offer none are common (a
     deep-research final report runs with no tools), and under-promising is the
@@ -881,19 +886,17 @@ def _create_file_tool_metadata_message(
             )
             lines.extend(_entries(searchable))
 
-    python_offered = PythonTool.NAME in offered
-    staged = [meta for meta in remaining if python_offered and meta.staged_for_tools]
-    unreadable = [
-        meta for meta in remaining if not (python_offered and meta.staged_for_tools)
-    ]
-    if staged:
+    if remaining and offered & SHELL_TOOL_NAMES:
+        # A sandbox chat copies its uploads, project and agent files into the VM.
         lines.append(
-            "These files are attached but too large to include in full. The "
-            "python tool receives them — read them there, listing the working "
-            "directory if a name does not resolve. Do not guess their contents "
-            "or search the web for them:"
+            "These files are attached but too large to include in full. They "
+            f"are in the sandbox under {CHAT_FILES_DIR}/ (the file name has a "
+            "short prefix); find them there and read them with shell commands. "
+            "Do not guess their contents or search the web for them:"
         )
-        lines.extend(_entries(staged))
+        lines.extend(_entries(remaining))
+        remaining = []
+    unreadable = remaining
     if unreadable:
         lines.append(
             "These files are attached but too large to include in full, and no "

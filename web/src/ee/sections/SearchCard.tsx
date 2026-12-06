@@ -4,7 +4,7 @@ import { Section } from "@opal/layouts";
 import { Badge, Text } from "@opal/components";
 import { SearchDocWithContent } from "@/lib/search/types";
 import { SourceIcon } from "@/components/SourceIcon";
-import { WebResultIcon } from "@/components/WebResultIcon";
+import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { buildDocumentSummaryDisplay } from "@/components/search/DocumentDisplay";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { MinimalOnyxDocument } from "@/lib/search/types";
@@ -45,6 +45,7 @@ export default function SearchCard({
     onDocumentClick({
       document_id: document.document_id,
       semantic_identifier: document.semantic_identifier,
+      file_id: document.file_id,
     });
   }
 

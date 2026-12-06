@@ -188,10 +188,15 @@ LLM cost of every multi-search chat turn.
 
 **Other entry points.** `server/features/search/api.py` builds a `SearchTool`
 for `/search` and `/search/raw` and calls `SearchTool.search` outside the chat
-runtime, with its own trace and tool span. `ee/onyx/search/process_search_query.py`
+runtime, with its own trace and tool span. It builds the tool in a short session
+and closes it before the search starts, so no request transaction stays open
+during the LLM, embedding and index calls. `ee/onyx/search/process_search_query.py`
 calls `search_pipeline` directly, with its own expansion and section target,
 and is the only caller of `FORCED_DOCUMENT_SET_NAMES` scope
-(`context/search/forced_document_set.py`). `backend/onyx/server/query_and_chat/query_backend.py:admin_search`
+(`context/search/forced_document_set.py`). It reads the search settings, access
+filters, federated sources and forced scope in one short session and passes them
+to `search_pipeline` as prefetched data, so expansion, retrieval and LLM
+selection hold no database connection. `backend/onyx/server/query_and_chat/query_backend.py:admin_search`
 calls the index directly for admin document inspection.
 
 ---
@@ -212,12 +217,12 @@ calls the index directly for admin document inspection.
    a chat turn before it starts. `SearchTool.search` makes the same check for
    every caller of the tool; in chat, its error becomes a tool result, not a
    user error ([[tools-framework#run-errors-become-results]]).
-   `SearchTool` calls `search_pipeline` with prefetched ACL filters and no
-   `db_session`, so the check in `context/search/pipeline.py:_build_index_filters`
-   does not run on that
-   path. It covers callers that pass a session, such as the EE Search page. Keep
-   the last two. Removing either lets a user replace the agent's document sets
-   with any name.
+   `ee/onyx/search/process_search_query.py:stream_search_query` makes it in its
+   prefetch session for the EE Search page. Both call `search_pipeline` with
+   prefetched ACL filters and no `db_session`, so the check in
+   `context/search/pipeline.py:_build_index_filters` runs only for a caller
+   that passes a session. Keep the last two. Removing either lets a user
+   replace the agent's document sets with any name.
 3. `slack-lane-unfiltered` **The Slack lane gets none of the index filters.**
    `tools/tool_implementations/search/search_tool.py:SearchTool._run_slack_search` gets no `effective_filters`, so time,
    document-set and agent filters do not limit Slack results. The token decides
@@ -230,19 +235,13 @@ calls the index directly for admin document inspection.
    `SearchDocsResponse.search_docs` holds every top section before selection,
    plus any decision-model pick from beyond the top hits.
    `displayed_docs` holds only the selected ones; `None` means all, and an empty
-   list means none. Do not feed `details` fields back into the prompt. In chat,
-   `ChatFeature._finalize_tool` stages, for the Python tool when the chat offers
-   it and has no sandbox, the files that `SearchDocsResponse.openable_file_names`
-   maps to their names ([[code-execution]]); a file that fails to read is
-   logged and skipped, though the result still names it.
-   `SearchTool._build_search_result`
-   fills that map with one file record query over the documents'
-   `SearchDoc.file_id` (which `populate_file_ids_on_sections` fills):
-   connector files that the file store still has. The field is live only;
-   saved and streamed results lack it, and `SearchDoc.file_id` stays on every
-   document. The model's string names a shown result's file, with its
-   excerpt, only when a tool can open it: it passes `file_names` to
-   `convert_inference_sections_to_llm_string`. In a sandbox chat,
+   list means none. Do not feed `details` fields back into the prompt.
+   `SearchTool._build_search_result` reads, with one file record query, the
+   records of the shown results' `SearchDoc.file_id` (which
+   `populate_file_ids_on_sections` fills): connector files that the file store
+   still has. `SearchDoc.file_id` stays on every document. The model's string
+   names a shown result's file, with its excerpt, only in a sandbox chat: it
+   passes `file_names` to `convert_inference_sections_to_llm_string`. In a sandbox chat,
    `ToolContext.sandbox_search_files` offers the shown results' files (at most
    `SEARCH_FILE_MAX_BYTES`) to the turn's copy into the VM, and the result
    gives the path in attachments/search/ that the copy returns
@@ -250,13 +249,8 @@ calls the index directly for admin document inspection.
    when the model reads it, because the copy can still run or can skip it
    (no access, over a limit or the cap, a failed write, or no response from
    the VM), so the guidance tells the model to try again or search again.
-   In a chat without a sandbox that stages files (`ToolContext.python_stages_search_files`), it gives the
-   staged name (`FILE_ASSOCIATED_GUIDANCE`) from the same map that the
-   staging reads. A file that `ToolContext.chat_files` already has keeps its
-   staged name. Other names come from `harness_base.search_file_name`
-   (`chat_file_name` with a hash prefix of the file ID) and the raw title of
-   the first shown chunk with the file; a staged file that no shown chunk has
-   takes the first document's title. Other results, deep research and the search API show
+   A chat without a sandbox names no files.
+   Other results, deep research and the search API show
    `combined_content`. The saved result
    (`chat/response.py:_saved_message`) drops `search_docs` and the planning
    metadata. The `ToolCall` row keeps the selected documents, so replay and

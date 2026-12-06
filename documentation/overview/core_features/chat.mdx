@@ -6,6 +6,12 @@ icon: "comment"
 
 <img className="rounded-image" src="/assets/overview/core_features/chat_ui.webp" alt="Onyx Chat Interface"/>
 
+<Note>
+  Looking for Onyx Craft? Its features are now in Chat: [Skills](/overview/core_features/skills),
+  [Apps and integrations](/overview/core_features/plugins), [Scheduled Tasks](/overview/core_features/scheduled_tasks),
+  and a sandbox in which the agent runs code and makes files.
+</Note>
+
 ## Input Bar
 
 ### Attach Files
@@ -14,7 +20,7 @@ icon: "comment"
 
 Click **Attach Files** to add files to the chat. You can also drag files into the chat or paste an image.
 Onyx processes each file before you can send the message.
-Attached files appear under **User Files** in the sources sidebar.
+Attached files appear under **Attached files** in the sources panel.
 
 <Note>
   To use a web page, paste its link in your message. The **Open URL** action reads it. Pages behind logins, captchas,
@@ -31,20 +37,26 @@ The actions button opens a menu where you force or block actions for the current
   Expand it to limit the search to selected sources.
 - **[Web Search](/overview/core_features/web_search)**: Searches the internet.
   Appears after an admin connects a search engine.
-- **[Code Interpreter](/overview/core_features/code_interpreter)**:
-  Runs Python in a sandbox for calculations and data analysis.
 - **[Image Generation](/overview/core_features/image_generation)**: Creates images.
   Appears after an admin connects an image provider.
+
+When the deployment runs chat sandboxes, the LLM can also run commands in your sandbox.
+It uses them to run Python for calculations, data analysis, charts, and file conversions.
+The sandbox has common data libraries, for example pandas, NumPy, Matplotlib, and openpyxl.
+These sandbox tools are not in the actions menu. Chats without a sandbox cannot run code.
 
 Select **Integrations** in the same menu to turn MCP servers and OpenAPI apps on or off for the chat.
 See [Plugins](/overview/core_features/plugins).
 
 ### Skills
 
-Onyx can use your custom [Skills](/overview/core_features/craft_skills) in chat. When your request matches a skill,
-Onyx follows its instructions. To use a specific skill, type **@** in the input and pick the skill. To create, edit,
-or turn off your skills, select **Manage skills** in the **@** menu, or open **Customize → Skills** in the sidebar.
-These pages do not need Craft.
+Onyx can use your custom [Skills](/overview/core_features/skills) in chat. When your request matches a skill,
+Onyx follows its instructions. To use a specific skill, type **@** in the input and pick the skill.
+A skill of a plugin shows as `plugin:skill`, for example `review-kit:review`, and a built-in skill as `onyx:pptx`.
+When two plugins that you have on have the same name, their skills also start with the source,
+for example `acme-tools:review-kit:review`. You can type the start of the full name or of the skill name. To create,
+edit, or turn off your skills, select **Manage skills** in the **@** menu,
+or open **Customize → Skills** in the sidebar.
 
 ### Deep Research
 
@@ -101,16 +113,33 @@ find searches only the most recent messages and shows how many it searched.
 
 ## Sources Panel
 
-<img className="rounded-image" src="/assets/overview/core_features/sources_sidebar.webp" alt="Sources panel with Cited Sources and More"/>
+<img className="rounded-image" src="/assets/overview/core_features/sources_sidebar.webp" alt="Sources panel with the search bar, the source and time filters, and the cited documents"/>
 
 When an answer used **Internal Search** or **Web Search**, a **Sources** button appears under it.
-Select it to open the sources panel on the right. Answers that ran no search have no **Sources** button.
+Select it to open the sources panel on the right. Select it again to close the panel.
+Answers that ran no search have no **Sources** button.
 
 The panel lists the documents from that search:
-- **Cited Sources**: documents the answer cites, in citation order.
-- **Found Sources** (or **More** when there are also cited documents): the other documents the search returned.
+- **Cited**: documents the answer cites, in citation order.
+- **Found** (or **Also found** when there are also cited documents): the other documents the search returned.
+- **Attached files**: files attached to the question.
 
-Select a document in the panel to include its full content in your next message.
+Each document from a search shows its title, its connector or website, the time since its last update,
+and up to three details from the connector, for example the Slack channel. An attached file shows its name.
+
+To find a document in the list:
+- Type in **Search sources** to show only the documents whose title, source, or details contain the text you type.
+- Select **All sources** to show only the documents from the connectors that you select.
+- Select **Any time** to show only the documents updated in the past 24 hours, week, month, or year.
+- Select the clear button on a filter to remove it.
+
+A source or time filter hides the attached files. They come back when you clear both filters.
+The search also applies to their names.
+
+Select a document to open its link in a new browser tab. An uploaded file has no link,
+so it opens as a preview in a new tab of the panel. Inline citations of uploaded files,
+text and document files attached to a question, and file links in an answer also open in the panel.
+Shared chats open them in the same way.
 
 ## Files Panel
 
@@ -139,7 +168,7 @@ The **Activity** button in the chat header shows what the chat is doing. Select 
 - **Agents**: the background agents that the chat started. A running agent shows how long it has worked.
   Point to a running agent and select **Stop** to stop it and the agents that it started. The other agents keep working.
   Finished agents are under **Previous agents**. Select an agent to open its conversation.
-- **Files**: select **View all files** to open the Files panel.
+- **Files**: the files that the chat made. Select a file to open it in the Files panel.
 
 The card opens when a chat starts background agents. It stays open until you select **Activity** again.
 
@@ -147,7 +176,7 @@ An agent's conversation opens in place of the chat. It shows the instructions th
 While the agent works, its output appears as it is written.
 The bar in place of the message box shows the agent's model and its state,
 such as **Running 12s** or **Completed in 1m 53s**. While the agent works, select **Stop** in the bar to stop it.
-Select **Open parent**, or the **Subagent of** label at the top, to go back to the chat. In the chat,
+To return to the chat, select its title in the header, **Subagent of**, or **Open parent**. In the chat,
 each agent shows as a card with its state and what it does now.
 Agents that one step starts together show under one header that counts them by state. Select a card to open that agent.
 

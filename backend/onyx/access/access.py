@@ -191,6 +191,18 @@ def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> b
     return _source_should_fetch_permissions_during_indexing_func(source)
 
 
+def source_fetches_permissions_on_every_index(source: DocumentSource) -> bool:
+    fetches_on_every_index = cast(
+        Callable[[DocumentSource], bool],
+        fetch_ee_implementation_or_noop(
+            "onyx.external_permissions.sync_params",
+            "source_fetches_permissions_on_every_index",
+            False,
+        ),
+    )
+    return fetches_on_every_index(source)
+
+
 def get_access_for_user_files(
     user_file_ids: list[str],
     db_session: Session,
@@ -285,7 +297,7 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     if user_can_access_chat_message_file(db_session, file_id, user.id):
         return True
 
-    # Generated images never reach ChatMessage.files, a code-interpreter file
+    # Generated images never reach ChatMessage.files, a saved Python tool file
     # reaches it only when the reply cites the id, and a published file only
     # when its response is saved, so the stamp and the artifact are the real
     # access paths for them. Kept above the connector branch so
@@ -322,10 +334,10 @@ def _user_can_access_connector_file(
 
     Two lookup paths:
     1. `Document.file_id == file_id` — fast path; set by most connectors
-       and by tabular File-connector uploads.
+       and by File-connector uploads.
     2. `Connector.connector_specific_config['file_locations']` — fallback
-       for non-tabular File-connector uploads (which leave
-       `Document.file_id=NULL`). Documents under one cc_pair share its
+       for File-connector uploads indexed before the connector stamped
+       `Document.file_id` (which keep `Document.file_id=NULL`). Documents under one cc_pair share its
        ACL, so any one representative document answers the question.
 
     `FileRecord.file_origin` is deliberately not consulted: the stamp has

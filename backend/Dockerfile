@@ -9,7 +9,7 @@
 # pull-through cache (<account>.dkr.ecr.us-east-2.amazonaws.com/docker-hub) to avoid Docker
 # Hub rate limits. Declared before the first FROM so it applies to every base image below.
 ARG BASE_IMAGE_REGISTRY=docker.io
-FROM ${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50 AS builder
+FROM ${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85 /uv /uvx /bin/
 
@@ -58,13 +58,14 @@ RUN --mount=type=secret,id=build_ca_bundle \
 # The actual shipped image. Installs only runtime system libraries and copies the already-built
 # Python packages from the builder stage.
 ####################################################################################################
-FROM ${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50 AS os
+FROM ${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS os
 
 # Install runtime system dependencies only (no build toolchain). This stage is
 # everything the shipped image holds outside the lockfiles, so the audit gate
 # builds and scans it on its own before the full build.
 # ca-certificates for HTTPS
 # libxmlsec1-openssl is the runtime counterpart to the build-time libxmlsec1-dev
+# libatomic1 is needed by the Node.js binary that the playwright driver runs
 # Interactive debugging tools (curl, vim, nano, psql, ps) are deliberately absent to keep the
 # shipped image minimal; they live in the dev stage below, published with a -dev tag suffix.
 RUN apt-get update && \
@@ -77,6 +78,7 @@ RUN apt-get update && \
         libuuid1 \
         libjemalloc2 \
         libxmlsec1-openssl \
+        libatomic1 \
         && \
     rm -rf /var/lib/apt/lists/* && \
     apt-get clean
@@ -104,6 +106,23 @@ RUN --mount=type=bind,source=requirements/default.txt,target=/requirements.txt \
     rm -rf /var/lib/apt/lists/* && \
     apt-get clean
 
+# The Chromium build used by Playwright ships outside the lockfiles and apt, so
+# it lives in this audited stage with a CycloneDX inventory next to it, in the
+# sandbox browser's format, for `ods audit image --sbom`.
+#
+# `--only-shell` installs the headless shell and skips the full headed Chromium build (~364 MB). Every
+# launch site in the backend passes headless=True with no channel, so Playwright picks the shell.
+# Remove the flag if a call site ever needs a headed browser or a branded channel.
+ENV PLAYWRIGHT_BROWSERS_PATH="/app/.cache/ms-playwright"
+RUN --mount=type=secret,id=build_ca_bundle \
+    if [ -f /run/secrets/build_ca_bundle ]; then \
+        export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle; \
+    fi && \
+    playwright install --only-shell chromium && \
+    version="$("${PLAYWRIGHT_BROWSERS_PATH}"/chromium_headless_shell-*/chrome-*/chrome-headless-shell --version | grep -oE '[0-9]+(\.[0-9]+){3}')" && \
+    printf '{\n  "bomFormat": "CycloneDX",\n  "specVersion": "1.5",\n  "version": 1,\n  "components": [{\n    "type": "application",\n    "name": "chrome",\n    "version": "%s",\n    "cpe": "cpe:2.3:a:google:chrome:%s:*:*:*:*:*:*:*"\n  }]\n}\n' \
+        "${version}" "${version}" > "${PLAYWRIGHT_BROWSERS_PATH}/browser.cdx.json"
+
 FROM os AS runtime
 
 LABEL com.danswer.maintainer="founders@onyx.app"
@@ -115,8 +134,7 @@ founders@onyx.app for more information. Please visit https://github.com/onyx-dot
 
 # DO_NOT_TRACK is used to disable telemetry for Unstructured
 ENV ONYX_RUNNING_IN_DOCKER="true" \
-    DO_NOT_TRACK="true" \
-    PLAYWRIGHT_BROWSERS_PATH="/app/.cache/ms-playwright"
+    DO_NOT_TRACK="true"
 
 # Create non-root user for security best practices
 RUN groupadd -g 1001 onyx && \
@@ -140,18 +158,7 @@ COPY --from=builder \
     /usr/local/bin/monty \
     /usr/local/bin/
 
-# Install the Chromium build used by Playwright; its OS-level runtime libraries came with the os
-# stage. Must run after the site-packages copy above so the playwright CLI is available.
-#
-# `--only-shell` installs the headless shell and skips the full headed Chromium build (~364 MB). Every
-# launch site in the backend passes headless=True with no channel, so Playwright picks the shell.
-# Remove the flag if a call site ever needs a headed browser or a branded channel.
-RUN --mount=type=secret,id=build_ca_bundle \
-    if [ -f /run/secrets/build_ca_bundle ]; then \
-        export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle; \
-    fi && \
-    ln -s /usr/local/bin/supervisord /usr/bin/supervisord && \
-    playwright install --only-shell chromium
+RUN ln -s /usr/local/bin/supervisord /usr/bin/supervisord
 
 # Pre-downloading models for setups with limited egress
 RUN --mount=type=secret,id=build_ca_bundle \

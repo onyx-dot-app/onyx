@@ -36,7 +36,7 @@ SCAN_ROOTS = ("backend/onyx", "backend/ee")
 # The FOSS mirror removes the enterprise code, so its baseline rows do not apply there.
 ENTERPRISE_ROOT = "backend/ee/"
 ENTERPRISE_PACKAGE = "backend/ee/onyx"
-SKIP_PREFIXES = ("backend/onyx/server/features/build/sandbox/image/sandbox_daemon/",)
+SKIP_PREFIXES = ("backend/onyx/server/features/sandbox/image/sandbox_daemon/",)
 # A deliberate exception goes on or directly above the violation and must give a reason.
 ALLOW_MARKER = "http-exception: allow"
 _ALLOW_WITH_REASON = re.compile(rf"{re.escape(ALLOW_MARKER)}\b[\s:(—-]*\w")

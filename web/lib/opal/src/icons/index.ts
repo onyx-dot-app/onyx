@@ -17,6 +17,7 @@ export { default as SvgZipFile } from "@opal/icons/zip-file";
 export { default as SvgActivity } from "@opal/icons/activity";
 export { default as SvgActivitySmall } from "@opal/icons/activity-small";
 export { default as SvgAddLines } from "@opal/icons/add-lines";
+export { default as SvgAgent } from "@opal/icons/agent";
 export { default as SvgAlertCircle } from "@opal/icons/alert-circle";
 export { default as SvgAlertTriangle } from "@opal/icons/alert-triangle";
 export { default as SvgArrowDownCircle } from "@opal/icons/arrow-down-circle";
@@ -145,6 +146,7 @@ export { default as SvgNotificationBubble } from "@opal/icons/notification-bubbl
 export { default as SvgOnyxLogo } from "@opal/icons/onyx-logo";
 export { default as SvgOnyxOctagon } from "@opal/icons/onyx-octagon";
 export { default as SvgOrganization } from "@opal/icons/organization";
+export { default as SvgPackage } from "@opal/icons/package";
 export { default as SvgPaintBrush } from "@opal/icons/paint-brush";
 export { default as SvgPanelRight } from "@opal/icons/panel-right";
 export { default as SvgPaperclip } from "@opal/icons/paperclip";

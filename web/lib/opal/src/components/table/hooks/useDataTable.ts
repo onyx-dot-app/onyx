@@ -416,6 +416,13 @@ export default function useDataTable<TData extends RowData>(
   const selectedCount = selectedRowIds.length;
   const totalPages = Math.max(1, table.getPageCount());
   const currentPage = pagination.pageIndex + 1;
+
+  // Rows can shrink under the current page, for example when a caller
+  // filters `data` by its own search: go back to the last page there is.
+  useEffect(() => {
+    if (!isServerSide && pagination.pageIndex >= totalPages)
+      setPagination((p) => ({ ...p, pageIndex: totalPages - 1 }));
+  }, [isServerSide, pagination.pageIndex, totalPages]);
   const hasActiveFilter =
     !isServerSide &&
     (globalFilter.selectedIds != null || !!globalFilter.searchTerm);

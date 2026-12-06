@@ -18,6 +18,7 @@ import {
   resumeChatMessage,
   streamChatMessage,
   StreamHttpError,
+  type SendMessageBody,
   type StreamEvent,
 } from "@/api/chat/stream";
 import { ChatFileType, type FileDescriptor } from "@/chat/interfaces";
@@ -84,7 +85,7 @@ jest.mock("@/hooks/useToast", () => ({
 }));
 
 const streamMock = streamChatMessage as unknown as Mock<
-  (body: { origin: string }, signal: AbortSignal) => AsyncGenerator<StreamEvent>
+  (body: SendMessageBody, signal: AbortSignal) => AsyncGenerator<StreamEvent>
 >;
 const resumeMock = resumeChatMessage as unknown as Mock<
   (
@@ -643,10 +644,10 @@ describe("useChatController", () => {
 
     const body = streamMock.mock.calls[0]![0];
     expect(body.origin).toBe("mobile");
-    expect(
-      (body as unknown as { parent_message_id: number | null })
-        .parent_message_id,
-    ).toBeNull();
+    expect(body.timezone).toBe(
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+    expect(body.parent_message_id).toBeNull();
   });
 
   it("stamps streamingStartedAt on the assistant node so the timeline timer has an anchor", async () => {

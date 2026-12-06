@@ -2,7 +2,9 @@
 // component, on the default monochrome palette. Doubles as a lint fixture: the
 // output must pass `python scripts/lint.py` with zero ERRORs.
 //
-//   node /var/lib/onyx/skills/pptx/scripts/components_demo.js [components-demo.pptx]
+//   node <skill folder>/scripts/components_demo.js [components-demo.pptx]
+//
+// <skill folder> is the folder that SKILL.md names.
 //
 // Uses tiny embedded placeholder PNGs so it runs with no asset setup; real
 // decks pass icon.js / chart.py / image-generation outputs as file paths.

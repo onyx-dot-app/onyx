@@ -36,10 +36,10 @@ from onyx.server.manage.voice.models import (
     VoiceProviderUpsertRequest,
     VoiceProviderView,
 )
+from onyx.server.security.models import validate_provider_base_url
 from onyx.tracing.flows import LLMFlow
 from onyx.utils.encryption import mask_string
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
 from onyx.voice.factory import get_voice_provider
 from onyx.voice.interface import VoiceProviderInterface, normalize_provider_type
 from onyx.voice.providers.zoom import build_zoom_scribe_jwt
@@ -172,23 +172,6 @@ def _validate_target_uri_supported(
         )
 
 
-def _validate_voice_api_base(provider_type: str, api_base: str | None) -> str | None:
-    """Validate and normalize provider api_base / target URI."""
-    if api_base is None:
-        return None
-
-    allow_private_network = provider_type.lower() == "azure"
-    try:
-        return validate_outbound_http_url(
-            api_base, allow_private_network=allow_private_network
-        )
-    except (ValueError, SSRFException) as e:
-        raise OnyxError(
-            OnyxErrorCode.VALIDATION_ERROR,
-            f"Invalid target URI: {str(e)}",
-        ) from e
-
-
 def _fetch_provider_for_stored_secret(
     db_session: Session,
     provider_id: int | None,
@@ -282,8 +265,8 @@ async def upsert_voice_provider_endpoint(
         api_key_changed = True
 
     # Use target_uri if provided, otherwise fall back to api_base
-    api_base = _validate_voice_api_base(
-        request.provider_type, request.target_uri or request.api_base
+    api_base = validate_provider_base_url(
+        request.target_uri or request.api_base, field="target URI"
     )
     custom_config = _reject_custom_config_credentials(request.custom_config)
 
@@ -464,8 +447,8 @@ async def test_voice_provider(
         )
 
     # Use target_uri if provided, otherwise fall back to api_base
-    api_base = _validate_voice_api_base(
-        request.provider_type, request.target_uri or request.api_base
+    api_base = validate_provider_base_url(
+        request.target_uri or request.api_base, field="target URI"
     )
 
     # Create a temporary VoiceProvider for testing (not saved to DB)

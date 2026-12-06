@@ -14,9 +14,11 @@
 
 When the assistant answers from search results, numbered markers such as `[1]`
 appear in the text as it streams. Hovering a marker shows a source card with
-the title, source and a snippet. Clicking it opens the document in a preview or
-in the documents sidebar. The "Sources" tag under the message lists every
-document the message cites. A reloaded chat shows the same numbers pointing to
+the title, source and a snippet. Clicking it opens the document's link, or,
+for an uploaded file without a link, a preview in its own tab of the chat's
+right panel ([[chat-frontend]]), or a modal where the page has no right panel. The "Sources" button under the message opens and closes the
+sources panel, which lists the documents the message cites, then the other
+documents it found, with a search and source and time filters. A reloaded chat shows the same numbers pointing to
 the same documents. A temporary (incognito) chat saves citations like an
 ordinary chat unless it records usage only (`db/enums.py:IncognitoRecordMode`);
 a usage-only chat saves none.
@@ -104,7 +106,13 @@ which builds `citationMap`.
 `web/src/lib/timeline/chat/message/messageComponents/AgentMessage.tsx` merges it with
 `chatState.citations` as `mergedCitations` and passes the map to
 `MemoizedAnchor`. `app/app/services/packetUtils.ts:getCitations` feeds only the
-documents sidebar.
+sources panel (`web/src/sections/chat/SourcesPanel.tsx`). The Sources button
+under an answer
+(`web/src/lib/timeline/chat/message/messageComponents/MessageToolbar.tsx`)
+lists the cited documents it finds in the processor's `documentMap`, which
+`handleDocumentPacket` fills from the steps' document packets and from the
+answer's `final_documents`, so a document cited from an agent's result is
+listed too.
 
 **Two processors, two mappings.** The `ChatFeature` processor holds every number
 the model could cite and puts the numbers that are new to the run into the
@@ -213,7 +221,7 @@ of only markers stays empty.
    checking the call sites.
 8. `not-every-bracket-is-a-citation` **Not every bracketed number is a document
    citation.** `lib/timeline/chat/message/MemoizedTextComponents.tsx:MemoizedAnchor`
-   matches `[n]`, `[Dn]` and `[Qn]`. `[Qn]` is a
+   matches a label that is exactly `[n]`, `[Dn]` or `[Qn]`. `[Qn]` is a
    deep-research sub-question link indexed by list position, not by the
    citation map.
 9. `parser-regex-linear` **The parser regex must stay linear.**
@@ -328,7 +336,7 @@ of only markers stays empty.
   `chat/tool_results.py` owns the contract of every details type that carries
   documents: `tool_result_sources` reads documents and numbers,
   `saved_result_details` and `restored_result_details` drop and refill
-  documents on save and reload, and `staged_result_details` stages their files.
+  documents on save and reload.
   The agent, the saved tool history and history restoration call these
   functions. The reminder reads them through
   `chat/citation_utils.py:result_cites_documents`. `tool_result_sources` drops
@@ -374,5 +382,6 @@ of only markers stays empty.
   `web/src/lib/timeline/chat/message/MemoizedTextComponents.tsx`. Prompt or format
   changes also need a citation eval.
 - By hand, ask a question that forces a search. Each marker must open a source
-  card, and the toolbar "Sources" tag must list the same documents. Reload the
+  card, and the toolbar "Sources" button's panel must list the same documents
+  under "Cited". Reload the
   session: the same numbers must resolve to the same documents.

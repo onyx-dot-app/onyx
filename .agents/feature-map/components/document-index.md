@@ -156,6 +156,11 @@ changes into both generations. Once every connector port succeeds, the reindex
 is finalizing. The swap then waits for every required port to succeed, for
 pending user-file reconciles, and for any running FUTURE index attempt of a
 required pair (`db/swap_index.py:_port_swap_ready`, `_no_writer_left_in_flight`).
+On single-tenant deployments it also waits for one bounded run of vector
+queries that loads the new index into memory, because preload runs only when
+shards open and AWS managed domains drop it
+(`document_index/opensearch/pre_swap_warmup.py`, task `WARM_INDEX_BEFORE_SWAP`
+on the port queue). A failed run releases the swap too.
 It does not wait for FUTURE to catch up with what PRESENT wrote during the
 port: it clears the content hash of those documents instead, so the next poll
 on the new PRESENT re-indexes them ([[#swap-clears-what-future-missed]]).

@@ -10,8 +10,14 @@ import type {
   NumberOption,
 } from "@/lib/connectors/types";
 import { OneDriveScope } from "@/lib/connectors/types";
+import {
+  splitAtCommas,
+  splitAtCommasBeforeUrls,
+} from "@/lib/connectors/commaSeparatedEntries";
 import { googleCredentialKind } from "@/lib/credentials/utils";
 import type { CredentialValues } from "@/lib/credentials/types";
+import { usePlaygroundRestrictions } from "@/lib/playground/hooks";
+import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 
 const DEFAULT_MICROSOFT_AUTHORITY_HOST = "https://login.microsoftonline.com";
 const DEFAULT_MICROSOFT_GRAPH_API_HOST = "https://graph.microsoft.com";
@@ -99,6 +105,7 @@ function buildOneDriveConfiguration(
                 type: "list",
                 label: text.usersLabel,
                 name: "users",
+                transform: splitAtCommas,
                 optional: true,
                 default: [],
                 description: text.usersDescription,
@@ -203,19 +210,58 @@ export function useConnectorConfiguration(
   connector: ConfigurableSources
 ): ConnectionConfiguration {
   const t = useTranslations("admin.connectorsList");
+  const playgroundT = useTranslations("common.playground");
+  const restrictions = usePlaygroundRestrictions();
   return useMemo(
     () =>
-      translateConfiguration(connectorConfigs[connector], (key) =>
-        // SAFETY: every copy string in `connectorConfigs` is a key of
-        // `admin.connectorsList`; `connectorCopy.test.ts` checks each one
-        // against en.json.
-        t(key as Parameters<typeof t>[0], {
-          docsAdminsPath: DOCS_ADMINS_PATH,
-          indexSettingsPath: ADMIN_ROUTES.INDEX_SETTINGS.path,
-        })
+      disableRestrictedOptions(
+        translateConfiguration(connectorConfigs[connector], (key) =>
+          // SAFETY: every copy string in `connectorConfigs` is a key of
+          // `admin.connectorsList`; `connectorCopy.test.ts` checks each one
+          // against en.json.
+          t(key as Parameters<typeof t>[0], {
+            docsAdminsPath: DOCS_ADMINS_PATH,
+            indexSettingsPath: ADMIN_ROUTES.INDEX_SETTINGS.path,
+          })
+        ),
+        restrictions,
+        playgroundT("restricted.tooltip")
       ),
-    [connector, t]
+    [connector, t, playgroundT, restrictions]
   );
+}
+
+/** Disables the select options whose playground feature is restricted here,
+ * with `tooltip` as the reason. Returns `config` as is when nothing is. */
+export function disableRestrictedOptions(
+  config: ConnectionConfiguration,
+  restrictions: ReadonlySet<PlaygroundRestrictedFeature>,
+  tooltip: string
+): ConnectionConfiguration {
+  if (restrictions.size === 0) return config;
+  const field = <T extends ConnectorField>(f: T): T => {
+    const out: ConnectorField = { ...f };
+    if (out.type === "tab") {
+      out.tabs = out.tabs.map((tab) => ({
+        ...tab,
+        fields: tab.fields.map(field),
+      }));
+    }
+    if (out.type === "select" && out.options) {
+      out.options = out.options.map((option) =>
+        option.featureKey !== undefined && restrictions.has(option.featureKey)
+          ? { ...option, disabled: true, tooltip }
+          : option
+      );
+    }
+    // SAFETY: `out` is a copy of `f` with only its options replaced.
+    return out as T;
+  };
+  return {
+    ...config,
+    values: config.values.map(field),
+    advanced_values: config.advanced_values.map(field),
+  };
 }
 
 export function translateConfiguration(
@@ -309,6 +355,7 @@ const zoomMeetingIdsOption: ListOption = {
   type: "list",
   label: "connectors.zoom.fields.meeting_ids.label",
   name: "meeting_ids",
+  transform: splitAtCommas,
   optional: true,
   description: "connectors.zoom.fields.meeting_ids.description",
 };
@@ -317,6 +364,7 @@ const zoomWebinarIdsOption: ListOption = {
   type: "list",
   label: "connectors.zoom.fields.webinar_ids.label",
   name: "webinar_ids",
+  transform: splitAtCommas,
   optional: true,
   description: "connectors.zoom.fields.webinar_ids.description",
 };
@@ -383,6 +431,7 @@ export const connectorConfigs: Record<
           {
             name: "connectors.web.fields.web_connector_type.options.recursive",
             value: "recursive",
+            featureKey: PlaygroundRestrictedFeature.RECURSIVE_CRAWL,
           },
           {
             name: "connectors.web.fields.web_connector_type.options.single",
@@ -443,6 +492,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.lumapps.fields.instance_ids.label",
         name: "instance_ids",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.lumapps.fields.instance_ids.description",
       },
@@ -872,7 +922,16 @@ export const connectorConfigs: Record<
   onedrive: buildOneDriveConfiguration(ONE_DRIVE_TRANSLATION_KEYS),
   gmail: {
     description: "connectors.gmail.description",
-    values: [],
+    values: [
+      {
+        type: "list",
+        label: "connectors.gmail.fields.collaborative_inbox_groups.label",
+        name: "collaborative_inbox_groups",
+        description:
+          "connectors.gmail.fields.collaborative_inbox_groups.description",
+        optional: true,
+      },
+    ],
     advanced_values: [],
   },
   bookstack: {
@@ -1175,6 +1234,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.sharepoint.fields.sites.label",
         name: "sites",
+        transform: splitAtCommasBeforeUrls,
         optional: true,
         description: "connectors.sharepoint.fields.sites.description",
       },
@@ -1212,6 +1272,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.sharepoint.fields.excluded_sites.label",
         name: "excluded_sites",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.sharepoint.fields.excluded_sites.description",
       },
@@ -1292,6 +1353,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.teams.fields.meeting_organizers.label",
         name: "meeting_organizers",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.teams.fields.meeting_organizers.description",
       },
@@ -1323,6 +1385,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.outlook.fields.mailboxes.label",
         name: "mailboxes",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.outlook.fields.mailboxes.description",
       },
@@ -1736,6 +1799,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.clickup.fields.connector_ids.label",
         name: "connector_ids",
+        transform: splitAtCommas,
         description: "connectors.clickup.fields.connector_ids.description",
         optional: true,
       },
@@ -1811,6 +1875,15 @@ export const connectorConfigs: Record<
         optional: true,
         description: "connectors.zendesk.fields.calls_per_minute.description",
       },
+      {
+        type: "checkbox",
+        label: "connectors.zendesk.fields.grant_end_users.label",
+        name: "grant_end_users",
+        optional: true,
+        description: "connectors.zendesk.fields.grant_end_users.description",
+        default: false,
+        visibleCondition: (values) => values.content_type === "tickets",
+      },
     ],
   },
   linear: buildLinearConfiguration(LINEAR_TRANSLATION_KEYS),
@@ -1821,6 +1894,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.box.fields.folder_ids.label",
         name: "folder_ids",
+        transform: splitAtCommas,
         description: "connectors.box.fields.folder_ids.description",
         optional: true,
       },
@@ -2116,6 +2190,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.discord.fields.server_ids.label",
         name: "server_ids",
+        transform: splitAtCommas,
         description: "connectors.discord.fields.server_ids.description",
         optional: true,
       },
@@ -2166,6 +2241,7 @@ export const connectorConfigs: Record<
         type: "list",
         label: "connectors.zoom.fields.host_emails.label",
         name: "host_emails",
+        transform: splitAtCommas,
         optional: true,
         description: "connectors.zoom.fields.host_emails.description",
       },

@@ -13,6 +13,7 @@ from onyx.db.chat import (
     link_chat_file_preview,
     save_chat_file_preview,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ChatArtifactVersion, FileRecord, UserFile
 from onyx.db.sandbox import get_or_create_sandbox
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -26,21 +27,23 @@ from onyx.file_store.staging import delete_files_best_effort
 from onyx.microvm.agent_client import HostAgentError
 from onyx.microvm.daemon_client import SandboxDaemonError
 from onyx.microvm.lifecycle import SandboxVmUnusableError
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.fair_use import SandboxBusyError
+from onyx.server.features.sandbox.harness_base import (
     RENDER_PREVIEW_BUDGET_SECONDS,
     RENDER_PREVIEW_MAX_INPUT_BYTES,
     RENDER_PREVIEW_PDF_MIME_TYPES,
     RenderBudgetSpentError,
 )
-from onyx.server.features.build.sandbox.harness_factory import (
+from onyx.server.features.sandbox.harness_factory import (
     HarnessSandboxUnavailableError,
     get_harness_sandbox,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     HarnessSandboxKey,
     RenderFileBytes,
     SandboxProvisionContentionError,
 )
+from onyx.server.features.sandbox.tenant_mode import SandboxTurnedOffError
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
@@ -72,13 +75,13 @@ def resolve_chat_file_preview(
     return preview_row[0], preview_row[1], mime_type
 
 
-def read_stored_chat_file_preview(
-    db_session: Session, file_record: FileRecord
-) -> IO[bytes] | None:
+def read_stored_chat_file_preview(file_record: FileRecord) -> IO[bytes] | None:
     """The stored PDF preview of the chat file `file_record`, or None when
     none is made yet. Raises OnyxError PREVIEW_UNAVAILABLE when the file has
-    no PDF preview (resolve_chat_file_preview)."""
-    preview_row, _, _ = resolve_chat_file_preview(db_session, file_record)
+    no PDF preview (resolve_chat_file_preview). The file store read holds no
+    database connection."""
+    with get_session_with_current_tenant() as db_session:
+        preview_row, _, _ = resolve_chat_file_preview(db_session, file_record)
     if preview_row.preview_file_id is None:
         return None
     return get_default_file_store().read_file(
@@ -86,9 +89,7 @@ def read_stored_chat_file_preview(
     )
 
 
-def convert_chat_file_preview_pdf(
-    db_session: Session, file_record: FileRecord
-) -> IO[bytes]:
+def convert_chat_file_preview_pdf(file_record: FileRecord) -> IO[bytes]:
     """The PDF preview of the chat file `file_record`, which the caller
     checked that the requesting user can read: the stored PDF, else the PDF
     that the sandbox of the file's owner converts, whoever asks, which this
@@ -104,16 +105,18 @@ def convert_chat_file_preview_pdf(
     render budget, or the deployment has no sandbox. Nothing is saved then,
     so a later request tries again. Raises OnyxError SERVICE_UNAVAILABLE or
     SANDBOX_CAPACITY_UNAVAILABLE when the sandbox cannot start or be reached
-    now."""
-    stored = read_stored_chat_file_preview(db_session, file_record)
-    if stored is not None:
-        return stored
-    preview_row, owner_id, mime_type = resolve_chat_file_preview(
-        db_session, file_record
-    )
+    now. The file store reads and the render hold no database connection."""
+    with get_session_with_current_tenant() as db_session:
+        preview_row, owner_id, mime_type = resolve_chat_file_preview(
+            db_session, file_record
+        )
+    file_store = get_default_file_store()
+    if preview_row.preview_file_id is not None:
+        return file_store.read_file(
+            preview_row.preview_file_id, mode="b", use_tempfile=True
+        )
     file_id = file_record.file_id
     file_name = file_record.display_name or file_id
-    file_store = get_default_file_store()
     try:
         sandbox = get_harness_sandbox()
     except HarnessSandboxUnavailableError as e:
@@ -132,10 +135,12 @@ def convert_chat_file_preview_pdf(
             OnyxErrorCode.PREVIEW_UNAVAILABLE,
             "The file is empty or too large to convert",
         )
+    with get_session_with_current_tenant() as db_session:
+        sandbox_id = get_or_create_sandbox(db_session, owner_id).id
     render_source = RenderFileBytes(
         sandbox=HarnessSandboxKey(
             tenant_id=get_current_tenant_id(),
-            sandbox_id=get_or_create_sandbox(db_session, owner_id).id,
+            sandbox_id=sandbox_id,
         ),
         suffix=next(
             suffix
@@ -144,8 +149,6 @@ def convert_chat_file_preview_pdf(
         ),
         data=data,
     )
-    # The render holds no database transaction.
-    db_session.commit()
     try:
         rendered = sandbox.render_preview(
             render_source,
@@ -162,8 +165,10 @@ def convert_chat_file_preview_pdf(
         ) from e
     except (
         HostAgentError,
+        SandboxBusyError,
         SandboxDaemonError,
         SandboxProvisionContentionError,
+        SandboxTurnedOffError,
         SandboxVmUnusableError,
     ) as e:
         logger.warning(
@@ -180,7 +185,8 @@ def convert_chat_file_preview_pdf(
         )
     saved_file_id = save_chat_file_preview(BytesIO(rendered.pdf), file_name)
     try:
-        linked = link_chat_file_preview(db_session, preview_row, saved_file_id)
+        with get_session_with_current_tenant() as db_session:
+            linked = link_chat_file_preview(db_session, preview_row, saved_file_id)
     except BaseException:
         delete_files_best_effort([saved_file_id], "unlinked chat file preview")
         raise

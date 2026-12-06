@@ -6,7 +6,6 @@ from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 from urllib.parse import urlparse
-from uuid import UUID
 
 import requests
 import urllib3
@@ -26,6 +25,7 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PluginInstallationPolicy,
+    UsageType,
 )
 from onyx.db.external_app import associate_built_in_skill__no_commit
 from onyx.db.integration import (
@@ -55,7 +55,6 @@ from onyx.db.integration import (
 )
 from onyx.db.integration_access import (
     UserIntegrationState,
-    affected_user_ids_for_integrations,
     group_limited_integration_ids,
     load_integration_group_settings,
     load_integration_shares,
@@ -90,6 +89,7 @@ from onyx.integrations.actions import (
 from onyx.integrations.connection_models import (
     SIGN_IN_SETTINGS_CHANGED_REASON,
     ConnectionState,
+    SignInSettings,
     read_connection_secret,
     read_oauth_client,
 )
@@ -97,6 +97,7 @@ from onyx.integrations.connections import (
     IntegrationStatus,
     MissingHeaderValueError,
     checked_credential_fields,
+    connect_client_credentials__no_commit,
     connect_with_fields__no_commit,
     credential_field_keys,
     credential_fields_json,
@@ -180,6 +181,7 @@ from onyx.server.features.mcp.client import discover_mcp_tools
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
+from onyx.server.usage_limits import check_integration_cap
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
@@ -199,10 +201,14 @@ from onyx.utils.url import (
     BodyReadError,
     BodyReadFailure,
     SSRFException,
+    mcp_server_match_key,
+    mcp_server_url_problem,
+    normalize_mcp_server_url,
     read_bounded_body,
     ssrf_safe_get,
 )
 from shared_configs.configs import MULTI_TENANT
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -227,7 +233,12 @@ _TOKEN_METHODS = frozenset(
         IntegrationAuthMethod.OAUTH2,
         IntegrationAuthMethod.API_KEY,
         IntegrationAuthMethod.ONYX_LOGIN,
+        IntegrationAuthMethod.CLIENT_CREDENTIALS,
     }
+)
+# Sign-in methods that keep their settings in an OAuth client row.
+_OAUTH_CLIENT_METHODS = frozenset(
+    {IntegrationAuthMethod.OAUTH2, IntegrationAuthMethod.CLIENT_CREDENTIALS}
 )
 
 
@@ -782,6 +793,14 @@ def _validate_sign_in(
             OnyxErrorCode.INVALID_INPUT,
             "An API key sign-in needs a header with a {placeholder}.",
         )
+    if auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
+        _validate_client_credentials(
+            shape=shape,
+            auth_mode=auth_mode,
+            oauth_client=oauth_client,
+            has_stored_client=has_stored_client,
+        )
+        return
     if auth_method is not IntegrationAuthMethod.OAUTH2:
         return
     if oauth_client is None:
@@ -814,6 +833,47 @@ def _validate_sign_in(
             oauth_client.authorization_url, "authorization_url", require_https=True
         )
         validate_mcp_url(oauth_client.token_url, "token_url", require_https=True)
+
+
+def _validate_client_credentials(
+    *,
+    shape: IntegrationShape,
+    auth_mode: IntegrationAuthMode,
+    oauth_client: OAuthClientInput | None,
+    has_stored_client: bool,
+) -> None:
+    if shape is not IntegrationShape.MCP_SERVER:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Only an MCP server can sign in with client credentials.",
+        )
+    if auth_mode is not IntegrationAuthMode.SHARED:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "A client credentials sign-in is one connection for the organization.",
+        )
+    if oauth_client is None:
+        if has_stored_client:
+            return
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Add the token URL, the client ID and the client secret.",
+        )
+    if oauth_client.provider_mode is not IntegrationOAuthProviderMode.MANUAL:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "A client credentials sign-in uses the manual OAuth settings.",
+        )
+    if (
+        not oauth_client.token_url
+        or not oauth_client.client_id
+        or not (oauth_client.client_secret or has_stored_client)
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Add the token URL, the client ID and the client secret.",
+        )
+    validate_mcp_url(oauth_client.token_url, "token_url", require_https=True)
 
 
 def _write_oauth_client(
@@ -943,6 +1003,14 @@ def _discover_and_sync(
         )
         return
     sync_integration_actions__no_commit(integration, db_session)
+
+
+# The shapes the playground caps per tenant, and the cap each counts against.
+_CAPPED_SHAPES: dict[IntegrationShape, UsageType] = {
+    IntegrationShape.MCP_SERVER: UsageType.MCP_SERVERS,
+    IntegrationShape.OPENAPI: UsageType.CUSTOM_APIS,
+    IntegrationShape.GRAPHQL: UsageType.CUSTOM_APIS,
+}
 
 
 def create_integration__no_commit(
@@ -1076,7 +1144,7 @@ def create_integration__no_commit(
         description=request.description,
         owner_user_id=user.id,
         installation_policy=(
-            PluginInstallationPolicy.AVAILABLE
+            (request.installation_policy or PluginInstallationPolicy.AVAILABLE)
             if request.for_organization
             else PluginInstallationPolicy.NOT_AVAILABLE
         ),
@@ -1097,7 +1165,7 @@ def create_integration__no_commit(
     if openapi is not None:
         write_openapi_document__no_commit(integration, *openapi, db_session)
 
-    if auth_method is IntegrationAuthMethod.OAUTH2 and request.oauth_client:
+    if auth_method in _OAUTH_CLIENT_METHODS and request.oauth_client:
         _write_oauth_client(
             integration,
             request.oauth_client,
@@ -1106,6 +1174,12 @@ def create_integration__no_commit(
             keep_secret=False,
             db_session=db_session,
         )
+    if auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
+        # Onyx can sign in by itself, so the actions load right away.
+        db_session.flush()
+        connect_client_credentials__no_commit(integration, db_session)
+        with _reaching(name):
+            mcp_actions = fetch_mcp_actions(integration, user, db_session)
 
     if not request.for_organization:
         set_integration_preferences__no_commit(
@@ -1118,6 +1192,13 @@ def create_integration__no_commit(
         )
     elif shape is not IntegrationShape.MCP_SERVER:
         sync_integration_actions__no_commit(integration, db_session)
+
+    capped = _CAPPED_SHAPES.get(shape)
+    if capped is not None:
+        # Last, after every remote call above, so the lock covers only the
+        # count and the caller's commit. The count includes this integration.
+        db_session.flush()
+        check_integration_cap(db_session, get_current_tenant_id(), capped)
     return integration
 
 
@@ -1308,7 +1389,7 @@ def update_integration__no_commit(
             None if "credential_fields" in fields else integration.credential_fields,
         )
 
-    if auth_method is not IntegrationAuthMethod.OAUTH2:
+    if auth_method not in _OAUTH_CLIENT_METHODS:
         if stored_client is not None:
             delete_oauth_client__no_commit(integration.id, db_session)
     elif "oauth_client" in fields and request.oauth_client is not None:
@@ -1328,6 +1409,33 @@ def update_integration__no_commit(
         )
     db_session.flush()
 
+    new_token = _apply_sign_in_change(
+        integration,
+        before,
+        fields_before,
+        new_client="oauth_client" in fields,
+        reload_actions=needs_sync,
+        db_session=db_session,
+    )
+    # New client settings can reach other tools.
+    if needs_sync or new_token:
+        if integration.kind is IntegrationKind.MCP:
+            _reload_mcp_actions(integration, user, db_session)
+        else:
+            sync_integration_actions__no_commit(integration, db_session)
+    return integration
+
+
+def _apply_sign_in_change(
+    integration: Integration,
+    before: SignInSettings,
+    fields_before: set[str],
+    *,
+    new_client: bool,
+    reload_actions: bool,
+    db_session: Session,
+) -> bool:
+    """Returns whether a client credentials sign-in got a new token."""
     after = sign_in_settings_for(
         integration,
         get_oauth_client(db_session, integration.id),
@@ -1336,12 +1444,16 @@ def update_integration__no_commit(
     # A new field leaves each saved connection without a value for it.
     if before != after or not set(credential_field_keys(integration)) <= fields_before:
         mark_sign_in_settings_changed(integration.id, db_session)
-    if needs_sync:
-        if integration.kind is IntegrationKind.MCP:
-            _reload_mcp_actions(integration, user, db_session)
-        else:
-            sync_integration_actions__no_commit(integration, db_session)
-    return integration
+    if integration.auth_method is not IntegrationAuthMethod.CLIENT_CREDENTIALS or not (
+        before != after or new_client or reload_actions
+    ):
+        return False
+    # A new token from the new settings, and a refused client fails the save.
+    # A new secret alone also gets a new token. The token is written in this
+    # transaction before the tools load, so loading them never waits on a
+    # token request in another session that this transaction blocks.
+    connect_client_credentials__no_commit(integration, db_session)
+    return True
 
 
 def _reload_mcp_actions(
@@ -1602,6 +1714,7 @@ def _admin_views(
         org_status = statuses[integration.id]
         needs_setup = org_status.state is ConnectionState.NOT_SET_UP
         shape, preset_id = shapes[integration.id]
+        can_manage = manages_integration(user, integration)
         views.append(
             AdminIntegration(
                 id=integration.id,
@@ -1624,7 +1737,12 @@ def _admin_views(
                     if integration.auth_mode is IntegrationAuthMode.SHARED
                     else None
                 ),
-                can_manage=manages_integration(user, integration),
+                can_manage=can_manage,
+                can_delete=can_manage
+                and not (
+                    preset_id is not None
+                    and _is_onyx_managed(_preset_or_400(preset_id))
+                ),
             )
         )
     return views
@@ -1752,7 +1870,6 @@ def admin_detail(
             if managed
             else _oauth_client_view(get_oauth_client(db_session, integration.id))
         ),
-        can_delete=view.can_manage and not managed,
         group_settings=[
             IntegrationGroupSettingView(**setting.model_dump())
             for setting in load_integration_group_settings(integration.id, db_session)
@@ -1763,6 +1880,7 @@ def admin_detail(
                 integration.id, db_session
             ).group_shares
         ],
+        extra_server_urls=list(integration.extra_server_urls),
     )
 
 
@@ -1808,7 +1926,17 @@ def save_connection_fields__no_commit(
 ) -> None:
     """Check the key with the server of an MCP integration, then save the
     connection of ``user``, or of the organization when ``user`` is None.
-    The check runs before the save locks the integration row."""
+    The check runs before the save locks the integration row. A client
+    credentials sign-in takes no fields: Onyx gets a new token."""
+    if integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
+        if user is not None or fields:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "A client credentials sign-in has only the organization "
+                "connection, and it takes no fields.",
+            )
+        connect_client_credentials__no_commit(integration, db_session)
+        return
     fields = checked_credential_fields(integration, fields)
     check_mcp_credential_fields(
         integration, fields, user.email if user is not None else None, db_session
@@ -1846,6 +1974,49 @@ def refresh_actions__no_commit(
 ) -> None:
     with _reaching(integration.name):
         _discover_and_sync(integration, user, db_session)
+
+
+def load_unloaded_mcp_actions(
+    integration_id: int, user: User, db_session: Session
+) -> None:
+    """Load the actions of an MCP server that has none, with the sign-in that
+    `user` just saved, so the chat that asked to connect gets its tools. A
+    server that does not answer keeps none until a refresh."""
+    integration = get_integration_by_id(integration_id, db_session)
+    if (
+        integration is None
+        or integration.kind is not IntegrationKind.MCP
+        or list_integration_actions(integration_id, db_session)
+    ):
+        return
+    target = _mcp_target(integration_id, db_session)
+    try:
+        with _reaching(integration.name):
+            actions = fetch_mcp_actions(integration, user, db_session)
+    except OnyxError as error:
+        db_session.rollback()
+        logger.info(
+            "Integration %s: no actions after the sign-in: %s",
+            integration_id,
+            error.detail,
+        )
+        return
+    # Discovery ran before the lock. Under it, another sign-in that loaded
+    # the actions meanwhile, or a changed server, keeps what is stored.
+    lock_integration__no_commit(integration_id, db_session)
+    if _mcp_target(
+        integration_id, db_session
+    ) == target and not list_integration_actions(integration_id, db_session):
+        # A member's server can list fewer tools than the admin's, so the
+        # admin policies of the missing ones stay.
+        replace_integration_actions__no_commit(
+            integration_id,
+            IntegrationActionSource.MCP,
+            actions,
+            db_session,
+            keep_policies=True,
+        )
+    db_session.commit()
 
 
 def _integration_states(
@@ -1929,6 +2100,7 @@ def _member_views(
                 service_urls=craft_service_urls(app) if app is not None else [],
                 mcp_server_id=server.id if server is not None else None,
                 server_url=server.server_url if server is not None else None,
+                extra_server_urls=list(integration.extra_server_urls),
             )
         )
     return views
@@ -2025,8 +2197,8 @@ def member_actions(
         MemberAction(
             **view.model_dump(),
             user_policy=(
-                "allow"
-                if rows.user.get(view.key) is IntegrationActionPolicyValue.ALLOW
+                STORED_TO_EFFECTIVE[rows.user[view.key]]
+                if view.key in rows.user
                 else None
             ),
         )
@@ -2059,28 +2231,40 @@ def action_grants(
 def set_action_grants__no_commit(
     user: User,
     integration: Integration,
-    grants: Mapping[str, str | None],
+    grants: Mapping[str, EffectivePolicy | None],
     db_session: Session,
 ) -> None:
     lock_integration__no_commit(integration.id, db_session)
-    saves_allow = any(value == "allow" for value in grants.values())
-    if saves_allow and not integration.users_can_save_always_allow:
-        raise OnyxError(
-            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            f"Your admin does not let users save Always allow for {integration.name}.",
-        )
     _check_action_keys(integration, grants, db_session)
     admin_policies = {
         view.key: view.effective_admin_policy
         for view in action_views(integration, db_session)
     }
-    for key, value in sorted(grants.items()):
-        if value != "allow":
+    # A value equal to the admin value is not saved, so it follows the admin.
+    # Ask is always saved: it is the user's only way to make an agent's Allow
+    # ask again. None clears the choice.
+    values = {
+        key: (
+            None
+            if value == admin_policies[key] and value is not EffectivePolicy.ASK
+            else value
+        )
+        for key, value in grants.items()
+    }
+    for key, value in sorted(values.items()):
+        if value is None or value is EffectivePolicy.BLOCKED:
             continue
         if admin_policies[key] is EffectivePolicy.BLOCKED:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
-                f"Your admin blocks {key}. You cannot save Always allow for it.",
+                f"Your admin blocks {key}. You cannot change it.",
+            )
+        if value is not EffectivePolicy.ALLOW:
+            continue
+        if not integration.users_can_save_always_allow:
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                f"Your admin does not let users save Always allow for {integration.name}.",
             )
         if always_asks(integration.kind, key):
             raise OnyxError(
@@ -2088,18 +2272,10 @@ def set_action_grants__no_commit(
                 f"Onyx asks for approval for each {key} request. "
                 "You cannot save Always allow for it.",
             )
-        if admin_policies[key] is EffectivePolicy.ALLOW:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                f"Your admin already allows {key}. Always allow is not necessary.",
-            )
     set_policy_rows__no_commit(
         integration_id=integration.id,
         user_id=user.id,
-        values={
-            key: IntegrationActionPolicyValue.ALLOW if value == "allow" else None
-            for key, value in grants.items()
-        },
+        values={key: _stored_value(value) for key, value in values.items()},
         db_session=db_session,
     )
 
@@ -2138,21 +2314,37 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
     ]
 
 
-def craft_users_of_integration(integration_id: int, db_session: Session) -> set[UUID]:
-    """The users with a running sandbox who have access to the integration.
-    Read it before a delete."""
-    return affected_user_ids_for_integrations([integration_id], db_session)
+# Each member list and plugin check scans these, so one integration holds few.
+MAX_LINKED_SERVER_URLS = 20
 
 
-def reload_craft_sessions(user_ids: set[UUID], db_session: Session) -> None:
-    """Call after the commit; best-effort."""
-    if not user_ids:
-        return
-    # Imported here: the build layer and the skill push import this package.
-    from onyx.server.features.build.session.sandbox_lifecycle import (
-        refresh_mcp_config_hashes_for_users,
-    )
-    from onyx.skills.push import push_skills_and_commit
+def link_server_url__no_commit(integration: Integration, url: str) -> list[str]:
+    problem = mcp_server_url_problem(url)
+    normalized = normalize_mcp_server_url(url)
+    if problem is not None or normalized is None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Enter the MCP server URL of the plugin."
+        )
+    key = mcp_server_match_key(normalized)
+    urls = list(integration.extra_server_urls)
+    if key not in {mcp_server_match_key(existing) for existing in urls}:
+        if len(urls) >= MAX_LINKED_SERVER_URLS:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"An integration can serve at most {MAX_LINKED_SERVER_URLS} "
+                "linked URLs. Remove one first.",
+            )
+        urls.append(normalized)
+    integration.extra_server_urls = urls
+    return urls
 
-    refresh_mcp_config_hashes_for_users(user_ids, db_session)
-    push_skills_and_commit(user_ids, db_session)
+
+def unlink_server_url__no_commit(integration: Integration, url: str) -> list[str]:
+    key = mcp_server_match_key(url)
+    urls = [
+        existing
+        for existing in integration.extra_server_urls
+        if mcp_server_match_key(existing) != key
+    ]
+    integration.extra_server_urls = urls
+    return urls

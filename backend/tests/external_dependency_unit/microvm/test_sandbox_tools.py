@@ -145,28 +145,27 @@ from onyx.microvm.daemon_client import SandboxDaemonErrorReason
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2
 from onyx.prompts.sandbox_tools import ATTACHMENTS_NOT_SAVED_NOTE, CHAT_FILES_LAYOUT
 from onyx.server.features.action_policies.models import ApprovalChoice
-from onyx.server.features.build.sandbox import harness_factory
-from onyx.server.features.build.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
-from onyx.server.features.build.sandbox.file_copy_state import copy_generation_key
-from onyx.server.features.build.sandbox.firecracker import (
-    harness_sandbox,
+from onyx.server.features.sandbox import daemon_harness, harness_factory
+from onyx.server.features.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
+from onyx.server.features.sandbox.file_copy_state import copy_generation_key
+from onyx.server.features.sandbox.firecracker import (
     harness_state,
     purge,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_state import (
+from onyx.server.features.sandbox.firecracker.harness_state import (
     EXEC_SESSIONS_PREFIX,
 )
-from onyx.server.features.build.sandbox.firecracker.models import ExecSessionTable
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.firecracker.models import ExecSessionTable
+from onyx.server.features.sandbox.harness_base import (
     ONYX_VM_FILES_ROOT,
     RENDER_PREVIEW_ROOT,
     TOOL_RESULTS_ROOT,
     ExecSessionNotFoundError,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
     ExecEvent,
     ExecOutputDelta,
@@ -359,7 +358,9 @@ def sandbox(
     )
     monkeypatch.setattr(harness_factory, "HARNESS_SANDBOX_ENABLED", True)
     monkeypatch.setattr(harness_factory, "_instance", instance)
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", True)
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: True)
+    monkeypatch.setattr(process_message, "sandbox_tools_configured", lambda: True)
+    monkeypatch.setattr(process_message, "browser_tools_available", lambda **_: True)
     return instance
 
 
@@ -757,6 +758,9 @@ def test_a_turn_that_parks_for_approval_and_its_resumed_root_each_end_the_turn(
     ref = chat.ref(db_session)
     assert _stops(parts) == [packets.AWAITING_USER]
     assert ended == [ref]
+    # With `auto`, the node can stop serving during the park; the resumed root
+    # keeps its sandbox tools.
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: False)
 
     # The approval resumes the root from its saved state with new agent and
     # tool objects, as another API pod does; its release ends the turn again.
@@ -1126,7 +1130,7 @@ def test_an_anonymous_turn_offers_no_sandbox(
 def test_a_running_command_takes_input_polls_and_stops_through_write_stdin(
     monkeypatch: pytest.MonkeyPatch, make_tools: MakeTools
 ) -> None:
-    monkeypatch.setattr(harness_sandbox, "POLL_MIN_YIELD_MS", 250)
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 250)
     tools = make_tools()
     started, _ = _run(tools.exec_command, {"cmd": "cat", "yield_time_ms": 250})
     running = started.details
@@ -1191,7 +1195,7 @@ def test_the_claude_shell_runs_commands_by_its_own_arguments(
     `run_in_background` returns at once with the session ID while the
     command runs. write_stdin takes its wait as `timeout` too, and
     `description` changes nothing."""
-    monkeypatch.setattr(harness_sandbox, "POLL_MIN_YIELD_MS", 250)
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 250)
     tools = make_tools()
     assert tools.bash.name == "bash"
     bash = tools.bash.tool_definition().parameters["properties"]
@@ -2169,7 +2173,7 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
     sandbox: FirecrackerHarnessSandbox,  # noqa: ARG001
     enabled: bool,
 ) -> None:
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", enabled)
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: enabled)
     built: list[tuple[Agent, ChatFeature | DeepResearchFeature]] = []
     create_chat_agent = execution.create_chat_agent
 
@@ -2325,7 +2329,7 @@ def test_a_chat_delete_purges_the_session_directory_hard_or_soft(
     node: RunningFakeAgent,
     make_tools: MakeTools,
 ) -> None:
-    monkeypatch.setattr(purge, "HARNESS_SANDBOX_ENABLED", True)
+    monkeypatch.setattr(purge, "HARNESS_SANDBOX_CONFIGURED", True)
     refs: dict[str, HarnessSandboxRef] = {}
     for name in ("hard", "soft", "bulk"):
         chat_session = create_chat_session(db_session, name, user.id, persona_id=0)
@@ -2338,19 +2342,13 @@ def test_a_chat_delete_purges_the_session_directory_hard_or_soft(
     # A session that never used the sandbox costs no archive call; while the
     # VM runs, its tool results directory, which no record shows, goes.
     list_calls = node.agent.list_calls
-    delete_chat_session_by_id(
-        unused.id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(unused.id, hard_delete=True, user=user)
     _wait_for_purges()
     assert node.agent.list_calls == list_calls + 1
 
-    delete_chat_session_by_id(
-        refs["hard"].session_id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(refs["hard"].session_id, hard_delete=True, user=user)
     # No one can restore a soft-deleted chat, so its files go too.
-    delete_chat_session_by_id(
-        refs["soft"].session_id, hard_delete=False, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(refs["soft"].session_id, hard_delete=False, user=user)
     _wait_for_purges()
     assert _files(node, refs["hard"]) == {}
     assert _files(node, refs["soft"]) == {}
@@ -2364,7 +2362,7 @@ def test_a_chat_delete_purges_the_session_directory_hard_or_soft(
         purge_session(session_id=session_id, **kwargs)
 
     monkeypatch.setattr(sandbox, "purge_session", recorded_purge_session)
-    delete_all_chat_sessions(user=user, db_session=db_session)
+    delete_all_chat_sessions(user=user)
     # Teardown deletes the records that the purge thread still writes.
     _wait_for_purges()
     assert _files(node, refs["bulk"]) == {}
@@ -2557,9 +2555,7 @@ def test_published_files_stream_replay_belong_to_the_message_and_go_with_the_cha
         file.file_id for file in published
     ]
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
     assert _remaining_file_ids(db_session, [file.file_id for file in published]) == []
 
 
@@ -2587,7 +2583,6 @@ def test_everyone_who_can_read_the_chat_can_download_a_published_file(
             Request({"type": "http", "headers": []}),
             parsed=False,
             user=reader,
-            db_session=db_session,
         ).status_code
 
     try:
@@ -2769,9 +2764,7 @@ def test_a_published_document_gets_a_thumbnail_with_the_chat_access_and_delete(
     db_session.commit()
     assert user_can_access_chat_file(thumbnail_ids[0], other, db_session)
 
-    delete_chat_session_by_id(
-        chat_session.id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat_session.id, hard_delete=True, user=user)
     assert _remaining_file_ids(db_session, [*thumbnail_ids, *preview_ids]) == []
 
 
@@ -2783,7 +2776,7 @@ def test_a_deck_whose_pdf_is_too_large_publishes_with_its_thumbnail(
     sandbox: FirecrackerHarnessSandbox,
     make_tools: MakeTools,
 ) -> None:
-    monkeypatch.setattr(harness_sandbox, "RENDER_PREVIEW_MAX_PDF_BYTES", 3)
+    monkeypatch.setattr(daemon_harness, "RENDER_PREVIEW_MAX_PDF_BYTES", 3)
     tools = make_tools(
         create_chat_session(
             db_session, "large deck", user.id, persona_id=DEFAULT_PERSONA_ID
@@ -2829,9 +2822,7 @@ def test_a_chat_delete_deletes_the_thumbnail_of_a_file_that_its_message_lists(
     assert _answer_file_ids(db_session, chat.chat_session_id) == [version.file_id]
     file_ids = [version.file_id, version.thumbnail_file_id]
 
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
     assert _remaining_file_ids(db_session, file_ids) == []
 
@@ -2880,7 +2871,6 @@ def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_chat_delete(
             chat.chat_session_id,
             hard_delete=True,
             user=chat.user,
-            db_session=db_session,
         )
     db_session.rollback()
 
@@ -2897,9 +2887,7 @@ def test_a_failed_thumbnail_delete_keeps_the_file_for_the_next_chat_delete(
     )
 
     store_down[0] = False
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
     assert _remaining_file_ids(db_session, [file_id, thumbnail_id]) == []
 
 
@@ -2946,9 +2934,7 @@ def test_a_failed_publish_keeps_a_file_whose_thumbnail_delete_fails(
     )
 
     store_down[0] = False
-    delete_chat_session_by_id(
-        chat_session.id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat_session.id, hard_delete=True, user=user)
     assert _remaining_file_ids(db_session, [version.file_id, thumbnail_id]) == []
 
 
@@ -3229,7 +3215,6 @@ def test_a_paged_chat_load_lists_the_latest_version_of_each_artifact(
             chat.chat_session_id,
             hard_delete=True,
             user=chat.user,
-            db_session=db_session,
         )
 
 
@@ -3257,9 +3242,7 @@ def test_a_program_publishes_files_that_belong_to_the_message(
     assert isinstance(call.details, PublishedFiles)
     [file] = call.details.files
     assert _answer_file_ids(db_session, chat.chat_session_id) == [file.file_id]
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -3310,9 +3293,7 @@ def test_the_non_streaming_response_lists_published_files(
             mime_type="text/markdown",
         )
     ]
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -3371,9 +3352,7 @@ def test_a_publish_in_the_step_of_a_patch_publishes_the_patched_file(
     [file] = ArtifactPublished.model_validate_json(last_tool_text(llm, "publish")).files
     assert file.file_id == record.file_id
     assert get_default_file_store().read_file(record.file_id).read() == b"x\n"
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -3413,9 +3392,7 @@ def test_a_later_turn_reads_no_text_of_published_files(
     assert (
         db_session.get(FileRecord, plaintext_file_name_for_id(record.file_id)) is None
     )
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
 
 
 @pytest.mark.usefixtures("node", "initialize_file_store")
@@ -3505,7 +3482,6 @@ def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_delet
             chat.chat_session_id,
             hard_delete=True,
             user=chat.user,
-            db_session=db_session,
         )
         assert _remaining_file_ids(db_session, [file_id]) == []
         return
@@ -3527,9 +3503,7 @@ def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_delet
     _wait_until(completed)
     assert chat_turn_work.wait_idle(timeout=30)
     assert _answer_file_ids(db_session, chat.chat_session_id) == [file_id]
-    delete_chat_session_by_id(
-        chat.chat_session_id, hard_delete=True, user=chat.user, db_session=db_session
-    )
+    delete_chat_session_by_id(chat.chat_session_id, hard_delete=True, user=chat.user)
     assert _remaining_file_ids(db_session, [file_id]) == []
 
 
@@ -4160,7 +4134,7 @@ def test_a_chat_without_a_sandbox_keeps_a_large_result_whole(
     node: RunningFakeAgent,
     chat: SandboxChat,
 ) -> None:
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", False)
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: False)
     _offer_mcp_tool(monkeypatch, "fetch_report", _big)
     llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
     chat.send(llm)
@@ -4243,7 +4217,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
     user: User,
     steps: list[Delta],
 ) -> None:
-    monkeypatch.setattr(purge, "HARNESS_SANDBOX_ENABLED", True)
+    monkeypatch.setattr(purge, "HARNESS_SANDBOX_CONFIGURED", True)
     _offer_mcp_tool(monkeypatch, "fetch_report", _big)
     chats = [
         SandboxChat(
@@ -4268,9 +4242,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
         return [path for path in _spills(node, ref) if path.startswith(prefix)]
 
     assert len(spilled(chats[0])) == len(spilled(chats[1])) == 1
-    delete_chat_session_by_id(
-        chats[0].chat_session_id, hard_delete=True, user=user, db_session=db_session
-    )
+    delete_chat_session_by_id(chats[0].chat_session_id, hard_delete=True, user=user)
     _wait_for_purges()
 
     assert spilled(chats[0]) == []
@@ -5647,7 +5619,7 @@ def test_open_url_without_a_sandbox_keeps_its_page_excerpts(
     db_session: Session,
     chat: SandboxChat,
 ) -> None:
-    monkeypatch.setattr(process_message, "HARNESS_SANDBOX_ENABLED", False)
+    monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: False)
     pages = [_web_page(index, 40_000) for index in range(1, 4)]
     llm = _search_and_open(pages, "Done.")
     _send_with_pages(chat, db_session, monkeypatch, pages, llm)
@@ -5673,10 +5645,10 @@ def test_only_load_skill_puts_the_skill_files_in_the_vm(
     )
     llm = ChatLLM(
         [
-            tool_step(SKILLS_READ_TOOL_NAME, "read", {"name": "pptx"}),
+            tool_step(SKILLS_READ_TOOL_NAME, "read", {"name": "onyx:pptx"}),
             tool_step(EXEC_COMMAND_TOOL_NAME, "exec", {"cmd": "echo hi"}),
-            tool_step(LOAD_SKILL_TOOL_NAME, "load", {"name": "pptx"}),
-            tool_step(LOAD_SKILL_TOOL_NAME, "again", {"name": "pptx"}),
+            tool_step(LOAD_SKILL_TOOL_NAME, "load", {"name": "onyx:pptx"}),
+            tool_step(LOAD_SKILL_TOOL_NAME, "again", {"name": "onyx:pptx"}),
             tool_step(LOAD_SKILL_TOOL_NAME, "custom", {"name": custom}),
             tool_step(LOAD_SKILL_TOOL_NAME, "missing", {"name": "nope"}),
             Delta(content="Done."),
@@ -5689,9 +5661,10 @@ def test_only_load_skill_puts_the_skill_files_in_the_vm(
         for bundle_id in delete_skill(plugin, db_session):
             delete_bundle_blob(get_default_file_store(), bundle_id)
         db_session.commit()
-    assert [name for _, name in node.agent.skill_installs] == ["pptx", custom]
+    # A skill goes in its folder: the name with ":" replaced by "--".
+    assert [name for _, name in node.agent.skill_installs] == ["onyx--pptx", custom]
     files = {path for _, _, path in node.agent.files}
-    assert f"{CHAT_SKILLS_PATH}/pptx/scripts/lint.py" in files
+    assert f"{CHAT_SKILLS_PATH}/onyx--pptx/scripts/lint.py" in files
     assert f"{CHAT_SKILLS_PATH}/{custom}/scripts/run.py" in files
-    assert f"{CHAT_SKILLS_PATH}/pptx/" in last_tool_text(llm, "again")
+    assert f"{CHAT_SKILLS_PATH}/onyx--pptx/" in last_tool_text(llm, "again")
     assert "No skill is named 'nope'" in last_tool_text(llm, "missing")

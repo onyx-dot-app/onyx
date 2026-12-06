@@ -168,13 +168,12 @@ def test_a_deleted_chat_takes_its_files_out_of_search(
         [chat] = db_session.query(ChatSession).filter_by(user_id=owner.id).all()
 
         if delete == "delete of all chats":
-            delete_all_chat_sessions(user=owner, db_session=db_session)
+            delete_all_chat_sessions(user=owner)
         else:
             delete_chat_session_by_id(
                 chat.id,
                 hard_delete=delete == "hard chat delete",
                 user=owner,
-                db_session=db_session,
             )
 
         assert not _found(db_session, owner, word, document_id)
@@ -217,7 +216,7 @@ async def test_a_deleted_user_leaves_no_files_for_the_next_holder_of_the_email(
             db_session.flush()
             cleanup = remove_all_api_keys__no_commit(db_session)
             db_session.commit()
-            finish_user_delete(cleanup, db_session)
+            finish_user_delete(cleanup)
         else:
             async with get_async_session_context_manager(
                 get_current_tenant_id()

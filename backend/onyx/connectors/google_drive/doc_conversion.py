@@ -39,6 +39,7 @@ from onyx.connectors.google_drive.source_operations import (
 )
 from onyx.connectors.google_utils.shared_constants import GoogleDriveFileType
 from onyx.connectors.models import (
+    BasicExpertInfo,
     ConnectorFailure,
     Document,
     DocumentFailure,
@@ -753,6 +754,7 @@ def convert_drive_item_to_document(
     first_error = None
     doc_or_failure = None
     retriever_emails = retriever_emails[:MAX_RETRIEVER_EMAILS]
+    reader_hints = list(dict.fromkeys(retriever_emails))
     # use seen instead of list(set()) to avoid re-ordering the retriever emails
     seen = set()
     for retriever_email in retriever_emails:
@@ -788,7 +790,7 @@ def convert_drive_item_to_document(
                 )
             )
         ):
-            return doc_or_failure
+            return _with_reader_hints(doc_or_failure, reader_hints)
 
         if first_error is None:
             first_error = doc_or_failure
@@ -810,7 +812,21 @@ def convert_drive_item_to_document(
             first_error.failure_message,
         )
         return None
-    return first_error
+    return _with_reader_hints(first_error, reader_hints)
+
+
+def _with_reader_hints(
+    result: Document | ConnectorFailure | None, reader_hints: list[str]
+) -> Document | ConnectorFailure | None:
+    """A document failure that names no readers gets ``reader_hints``: the
+    users that could list the file, which a later re-index tries."""
+    if (
+        isinstance(result, ConnectorFailure)
+        and result.failed_document is not None
+        and result.failed_document.reader_hints is None
+    ):
+        result.failed_document.reader_hints = reader_hints
+    return result
 
 
 def drive_file_size(file: GoogleDriveFileType) -> int | None:
@@ -1022,6 +1038,10 @@ def _convert_drive_item_to_document(
             }
         }
 
+        # Shared drive files have no owners: the drive owns them.
+        owners = _drive_file_owners(file)
+        owner_names = [o.display_name for o in owners if o.display_name]
+
         # Create the document
         return Document(
             id=doc_id,
@@ -1029,11 +1049,8 @@ def _convert_drive_item_to_document(
             source=DocumentSource.GOOGLE_DRIVE,
             semantic_identifier=file_name,
             doc_metadata=doc_metadata,
-            metadata={
-                "owner_names": ", ".join(
-                    owner.get("displayName", "") for owner in file.get("owners", [])
-                ),
-            },
+            metadata=({"owner_names": ", ".join(owner_names)} if owner_names else {}),
+            primary_owners=owners or None,
             doc_created_at=(
                 datetime.fromisoformat(created_time)
                 if (created_time := file.get("createdTime"))
@@ -1076,6 +1093,17 @@ def _convert_drive_item_to_document(
             failure_message=error_str,
             exception=e,
         )
+
+
+def _drive_file_owners(file: GoogleDriveFileType) -> list[BasicExpertInfo]:
+    return [
+        BasicExpertInfo(
+            display_name=owner.get("displayName") or None,
+            email=owner.get("emailAddress") or None,
+        )
+        for owner in file.get("owners") or []
+        if owner.get("displayName") or owner.get("emailAddress")
+    ]
 
 
 def build_slim_document(

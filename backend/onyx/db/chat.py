@@ -2333,10 +2333,12 @@ def reserve_chat_response_ids(
     chat_session_id: UUID,
     parent_message_id: int,
     model_display_names: list[str],
+    deep_research: bool = False,
 ) -> list[int]:
     """Reserve assistant responses and select the last response as the active branch.
 
     Pending sends without a target were submitted while this turn prepared.
+    ``deep_research`` marks the answers of a deep research turn.
     """
     if not model_display_names:
         raise ValueError("At least one response model is required")
@@ -2366,6 +2368,7 @@ def reserve_chat_response_ids(
             token_count=15,
             message_type=MessageType.ASSISTANT,
             model_display_name=display_name,
+            is_deep_research=deep_research,
         )
         db_session.add(msg)
         reserved.append(msg)
@@ -2696,6 +2699,7 @@ def create_db_search_doc(
             else None
         ),
         is_internet=server_search_doc.is_internet,
+        file_id=server_search_doc.file_id,
     )
 
     db_session.add(db_search_doc)
@@ -2751,6 +2755,7 @@ def translate_db_search_doc_to_saved_search_doc(
             db_search_doc.secondary_owners if not remove_doc_content else []
         ),
         is_internet=db_search_doc.is_internet,
+        file_id=db_search_doc.file_id,
     )
 
 
@@ -3231,6 +3236,29 @@ def find_summary_for_branch(
         chat_history[0].chat_session_id,
         [message.id for message in reversed(chat_history)],
     )
+
+
+def latest_chat_response(
+    db_session: Session, chat_session_id: UUID, response_id: int
+) -> ChatMessage | None:
+    """The response while it ends the selected branch of a live session that
+    has no newer message other than summaries; None otherwise."""
+    _, branch = get_selected_branch(db_session, chat_session_id)
+    if not branch.message_ids or branch.message_ids[0] != response_id:
+        return None
+    newer = db_session.scalar(
+        select(ChatMessage.id)
+        .where(
+            ChatMessage.chat_session_id == chat_session_id,
+            ChatMessage.id > response_id,
+            ChatMessage.message_type != MessageType.SUMMARY,
+        )
+        .limit(1)
+    )
+    response = db_session.get(ChatMessage, response_id)
+    if newer is not None or response is None or response.chat_session.deleted:
+        return None
+    return response
 
 
 def get_selected_branch(

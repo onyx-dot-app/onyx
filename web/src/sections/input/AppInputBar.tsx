@@ -344,7 +344,7 @@ const AppInputBar = React.memo(
       (entry: PickerEntry, token: CaretText) => {
         // Each mention kind maps its picker entry kind; chat mentions skills.
         if (entry.kind === "skill")
-          insertMentionTile({ type: "skill", name: entry.slug }, token);
+          insertMentionTile({ type: "skill", name: entry.name }, token);
       },
       [insertMentionTile]
     );
@@ -926,6 +926,7 @@ const AppInputBar = React.memo(
         const documentForViewer: MinimalOnyxDocument = {
           document_id: `project_file__${file.file_id}`,
           semantic_identifier: file.name,
+          file_id: file.file_id,
         };
 
         setPresentingDocument(documentForViewer);

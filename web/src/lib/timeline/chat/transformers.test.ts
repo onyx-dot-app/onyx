@@ -1,6 +1,8 @@
+import type { OnyxDocument } from "@/lib/search/types";
 import {
   expandCodeModeSteps,
   groupStepsByTurn,
+  runStatus,
   toChatTimelineEntry,
   transformPacketGroups,
 } from "@/lib/timeline/chat/transformers";
@@ -10,6 +12,7 @@ import {
 } from "@/lib/timeline/chat/hooks/packetProcessor";
 import {
   CODE_MODE_TOOL_TYPE,
+  type CodeModeStatus,
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   type CustomToolErrorInfo,
   type ExecEnd,
@@ -29,7 +32,7 @@ function observation(
   turn: number,
   cellId: number | null,
   body: Packet[],
-  status?: "running" | "completed"
+  status?: CodeModeStatus
 ): Packet[] {
   return [
     {
@@ -155,6 +158,45 @@ test("a program without calls has no step", () => {
   expect(expand(withCall).map((turn) => turn.steps.map((s) => s.key))).toEqual([
     ["0-0-0"],
   ]);
+});
+
+function stepKeys(packets: Packet[]) {
+  return expand(packets).map((turn) => turn.steps.map((step) => step.key));
+}
+
+test.each(["failed", "timed_out"] as const)(
+  "a program that ended as %s without a call is one failed step",
+  (status) => {
+    const { steps } = expandCodeModeSteps(
+      stepsOf(observation(0, 1, [], status))
+    );
+    expect(steps.map((step) => step.key)).toEqual(["0-0"]);
+    expect(toChatTimelineEntry(steps[0]!).status).toBe("error");
+  }
+);
+
+test("a failed program whose cell made a call has no step of its own", () => {
+  expect(stepKeys(observation(0, 1, search(0, 0, true), "failed"))).toEqual([
+    ["0-0-0"],
+  ]);
+  // The call came in an earlier observation of the cell.
+  expect(
+    stepKeys([
+      ...observation(0, 1, search(0, 0, true), "running"),
+      ...observation(1, 1, [], "failed"),
+    ])
+  ).toEqual([["0-0-0"]]);
+});
+
+test("a program that fails after it yielded shows where it failed", () => {
+  expect(
+    stepKeys([
+      ...observation(0, 1, [], "running"),
+      { placement: at(1), obj: { type: PacketType.SEARCH_TOOL_START } },
+      { placement: at(1), obj: { type: PacketType.SECTION_END } },
+      ...observation(2, 1, [], "failed"),
+    ])
+  ).toEqual([["1-0"], ["2-0"]]);
 });
 
 test("a program works between calls until it returns", () => {
@@ -397,5 +439,158 @@ describe("toChatTimelineEntry status", () => {
     expect(
       toChatTimelineEntry({ ...step, packets, streamPackets: packets }).status
     ).toBe("error");
+  });
+  function fetchStep(opened: boolean, ended: boolean): TransformedStep {
+    const packets: Packet[] = [
+      { placement: at(0), obj: { type: PacketType.FETCH_TOOL_START } },
+      {
+        placement: at(0),
+        obj: { type: PacketType.FETCH_TOOL_URLS, urls: ["https://a.test"] },
+      },
+    ];
+    if (opened)
+      packets.push({
+        placement: at(0),
+        obj: {
+          type: PacketType.FETCH_TOOL_DOCUMENTS,
+          documents: [{ document_id: "a" } as OnyxDocument],
+          urls: ["https://a.test"],
+        },
+      });
+    if (ended)
+      packets.push({ placement: at(0), obj: { type: PacketType.SECTION_END } });
+    return { ...execStep({}), packets, streamPackets: packets };
+  }
+
+  it("a page fetch that a stop cut off is not a failure", () => {
+    const state = processPackets(createInitialState(1), [
+      ...fetchStep(false, false).packets,
+      { placement: at(1), obj: { type: PacketType.STOP } },
+    ]);
+    const [step] = transformPacketGroups(state.toolGroups);
+    expect(step && toChatTimelineEntry(step).status).toBe("done");
+  });
+
+  it.each<[string, boolean, boolean, "streaming" | "done" | "error"]>([
+    ["opened its page", true, true, "done"],
+    ["opened no page", false, true, "error"],
+    ["still runs", false, false, "streaming"],
+  ])("a page fetch that %s is %s", (_, opened, ended, status) => {
+    expect(toChatTimelineEntry(fetchStep(opened, ended)).status).toBe(status);
+  });
+
+  it.each<[string, number | null | undefined, "done" | "error"]>([
+    ["exited non-zero", 3, "error"],
+    ["exited with zero", 0, "done"],
+    ["has no exit code", null, "done"],
+    ["comes from a server without exit codes", undefined, "done"],
+  ])("a Python run that %s is %s", (_, exitCode, status) => {
+    const packets: Packet[] = [
+      {
+        placement: at(0),
+        obj: { type: PacketType.PYTHON_TOOL_START, code: "" },
+      },
+      {
+        placement: at(0),
+        obj: {
+          type: PacketType.PYTHON_TOOL_DELTA,
+          stdout: "",
+          stderr: "",
+          file_ids: [],
+          exit_code: exitCode,
+        },
+      },
+      { placement: at(0), obj: { type: PacketType.SECTION_END } },
+    ];
+    const step = { ...execStep({}), packets, streamPackets: packets };
+    expect(toChatTimelineEntry(step).status).toBe(status);
+  });
+
+  it.each<[string, string | null, "done" | "error"]>([
+    ["failed", "'limit' must be an integer.", "error"],
+    ["failed with no text", "", "error"],
+    ["found no rows", null, "done"],
+  ])("a knowledge base query that %s is %s", (_, error, status) => {
+    const packets: Packet[] = [
+      { placement: at(0), obj: { type: PacketType.POSTGRES_TOOL_START } },
+      {
+        placement: at(0),
+        obj: { type: PacketType.POSTGRES_TOOL_DOCUMENTS, documents: [], error },
+      },
+      { placement: at(0), obj: { type: PacketType.SECTION_END } },
+    ];
+    const step = { ...execStep({}), packets, streamPackets: packets };
+    expect(toChatTimelineEntry(step).status).toBe(status);
+  });
+});
+
+describe("research agent step status", () => {
+  const start: Packet = {
+    placement: at(0),
+    obj: { type: PacketType.RESEARCH_AGENT_START, research_task: "Task" },
+  };
+  const failedSearch: Packet[] = [
+    { placement: at(0, 0, 0), obj: { type: PacketType.SEARCH_TOOL_START } },
+    { placement: at(0, 0, 0), obj: { type: PacketType.ERROR } },
+  ];
+  function statusOf(packets: Packet[]) {
+    const [step] = stepsOf(packets);
+    return step && toChatTimelineEntry(step).status;
+  }
+
+  it("a failed nested call does not fail or end the step", () => {
+    expect(statusOf([start, ...failedSearch])).toBe("streaming");
+    expect(
+      statusOf([
+        start,
+        ...failedSearch,
+        { placement: at(0), obj: { type: PacketType.SECTION_END } },
+      ])
+    ).toBe("done");
+  });
+
+  it("the step fails when its own call fails", () => {
+    expect(
+      statusOf([
+        start,
+        ...search(0, 0, true),
+        { placement: at(0), obj: { type: PacketType.ERROR } },
+      ])
+    ).toBe("error");
+  });
+
+  it.each<[string, boolean, boolean, "streaming" | "done" | "stopped"]>([
+    ["runs while the stream is open", false, false, "streaming"],
+    ["is done once the stream ends", true, false, "done"],
+    ["is stopped once the user stops it", true, true, "stopped"],
+  ])("an unclosed step %s", (_, stopPacketSeen, userStopped, status) => {
+    const [step] = stepsOf([start, ...search(0, 0, false)]);
+    expect(step && runStatus(step.packets, stopPacketSeen, userStopped)).toBe(
+      status
+    );
+  });
+
+  it.each<[string, boolean, "done" | "stopped"]>([
+    ["is done when the stream ended on its own", false, "done"],
+    ["is stopped when the user stopped it", true, "stopped"],
+  ])(
+    "a step that only the end of the stream closed %s",
+    (_, userStopped, status) => {
+      const closedByStop: Packet = {
+        placement: at(0),
+        obj: { type: PacketType.SECTION_END, synthetic: true },
+      };
+      const [step] = stepsOf([start, ...search(0, 0, false), closedByStop]);
+      expect(step && runStatus(step.packets, true, userStopped)).toBe(status);
+    }
+  );
+
+  it("a step that finished before the stop stays done", () => {
+    const [step] = stepsOf([
+      start,
+      ...search(0, 0, true),
+      { placement: at(0), obj: { type: PacketType.SECTION_END } },
+    ]);
+    expect(step && runStatus(step.packets, true, true)).toBe("done");
   });
 });

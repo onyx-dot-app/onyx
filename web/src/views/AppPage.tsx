@@ -19,8 +19,7 @@ import {
   useOpenArtifactFromUrl,
   useSendChatMessageFromURL,
 } from "@/lib/chat/hooks";
-import OnyxInitializingLoader from "@/components/OnyxInitializingLoader";
-import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
+import { MinimalOnyxDocument } from "@/lib/search/types";
 import { useToolConfiguration } from "@/lib/tools/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import Dropzone from "react-dropzone";
@@ -41,7 +40,7 @@ import { NoAgentModal } from "@/lib/agents/components";
 import PreviewModal from "@/sections/modals/PreviewModal";
 import { useSendMessageToParent } from "@/lib/extension/hooks";
 import { FederatedConnectorDetail } from "@/lib/types";
-import DocumentsSidebar from "@/sections/document-sidebar/DocumentsSidebar";
+import { SourcesPanel } from "@/sections/chat/SourcesPanel";
 import {
   CHAT_FILES_PANEL,
   CurrentChatRightPanel,
@@ -101,7 +100,8 @@ import { STEP_CONFIG } from "@/lib/onboarding/constants";
 import { useShowOnboarding } from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
 import { Button, Presence, ShadowDiv, Spacer } from "@opal/components";
-import { ChatMessageLoader } from "@opal/loaders";
+import { ChatInputLoader, PageLoader } from "@opal/loaders";
+import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import {
   IllustrationContent,
   RootLayout,
@@ -126,7 +126,10 @@ import EESearchUI from "@/ee/sections/SearchUI";
 const SearchUI = paidTierGated(EESearchUI);
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslations } from "next-intl";
-import { typeToFocusHandlers } from "@/lib/chat/typeToFocus";
+import {
+  typeToFocusHandlers,
+  type TypeToFocusHandlers,
+} from "@/lib/chat/typeToFocus";
 
 interface FadeProps {
   show: boolean;
@@ -312,7 +315,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   }, [lastFailedFiles, clearLastFailedFiles, t]);
 
   const chatInputBarRef = useRef<AppInputBarHandle>(null);
-  const typeToFocus = typeToFocusHandlers(chatInputBarRef);
+  // Build the handlers at event time, so render never reads the ref.
+  const typeToFocus: TypeToFocusHandlers = {
+    onKeyDown: (event) => typeToFocusHandlers(chatInputBarRef).onKeyDown(event),
+    onPaste: (event) => typeToFocusHandlers(chatInputBarRef).onPaste(event),
+  };
 
   // An unresolved agent reads as plain chat, so a named-agent layout never
   // flashes for an agent that is not there yet.
@@ -349,10 +356,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const chatSessionIdRef = useRef<string | null>(currentChatSessionId);
   const loadedIdSessionRef = useRef<string | null>(currentChatSessionId);
   const submitOnLoadPerformed = useRef<boolean>(false);
-
-  const [selectedDocuments, setSelectedDocuments] = useState<OnyxDocument[]>(
-    []
-  );
 
   // Access chat state directly from the store
   const currentChatState = useCurrentChatState();
@@ -533,7 +536,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       availableAgents: agents,
       activeAgent,
       existingChatSessionId: currentChatSessionId,
-      selectedDocuments,
       searchParams,
       resetInputBar,
       restoreInputBar,
@@ -544,7 +546,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       existingChatSessionId: currentChatSessionId,
       searchParams,
       firstMessage,
-      setSelectedDocuments,
       setCurrentMessageFiles,
       chatSessionIdRef,
       loadedIdSessionRef,
@@ -597,15 +598,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     // The agent can retrieve, so it can still cite sources.
     if (retrievalEnabled) return;
 
-    // The user picked documents by hand.
-    if (selectedDocuments.length > 0) return;
-
     updateCurrentRightPanel({ type: "hideSources" });
   }, [
     sourcesPanelVisible,
     appPosition,
     retrievalEnabled,
-    selectedDocuments,
     updateCurrentRightPanel,
   ]);
 
@@ -704,6 +701,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     if (incognitoEnabled) setAppMode("chat");
   }, [incognitoEnabled, setAppMode]);
 
+  // A document that the chat cites or holds opens in the right panel
+  const presentInPanel = useCallback(
+    (document: MinimalOnyxDocument) =>
+      updateCurrentRightPanel({ type: "openDocument", document }),
+    [updateCurrentRightPanel]
+  );
+
   const handleSearchDocumentClick = useCallback(
     (doc: MinimalOnyxDocument) => setPresentingDocument(doc),
     []
@@ -765,15 +769,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const sourcesView = useMemo(
     () =>
       retrievalEnabled ? (
-        /* IMPORTANT: this is a memoized component, and it's very important
-        for performance reasons that this stays true. MAKE SURE that all
-        function props are wrapped in useCallback. */
-        <DocumentsSidebar
-          setPresentingDocument={setPresentingDocument}
-          selectedDocuments={selectedDocuments}
-        />
+        <SourcesPanel setPresentingDocument={presentInPanel} />
       ) : null,
-    [retrievalEnabled, selectedDocuments]
+    [retrievalEnabled, presentInPanel]
   );
 
   const sourcesHaveContent =
@@ -879,11 +877,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     // otherwise blow the column past the viewport and clip the right edge.
     gridTemplateColumns: "minmax(0, 1fr)",
     // Onboarding: welcome floored at content height, form row compressible
-    // (scrolls). The bottom row is a fixed share of the page, so the input's
-    // place depends only on the page height: no onboarding step, earlier
-    // layout or load order can move it.
+    // (scrolls). The bottom row, below the input bar, is half the page less
+    // half the bar's resting height (5.5rem, or 2.75rem without the controls
+    // row in search mode, as `ChatInputLoader`), so the bar is centered as on
+    // the plain welcome screen: no onboarding step, earlier layout or load
+    // order can move it.
     gridTemplateRows: onboardingVisible
-      ? "minmax(min-content, 1fr) minmax(0, max-content) 30%"
+      ? `minmax(min-content, 1fr) minmax(0, max-content) calc(50% - ${isSearchMode ? "1.375rem" : "2.75rem"})`
       : isSearch
         ? "0fr auto 1fr"
         : appPosition.isChat()
@@ -895,12 +895,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   // The welcome screen waits for the onboarding decision, so it mounts once in
   // its final layout instead of showing the plain input and then sliding it
-  // into the onboarding layout.
+  // into the onboarding layout. Until then a placeholder holds the input's
+  // place.
   const onboardingPending =
     isWelcomeFocus &&
     (userResolution === "loading" || (!!user && !isOnboardingResolved));
 
-  if (!isReady || onboardingPending) return <OnyxInitializingLoader />;
+  if (!isReady) return <PageLoader />;
 
   return (
     <PublishedFilesPanelContext.Provider value={filesPanel}>
@@ -993,7 +994,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           sessionId={currentChatSessionId}
                           agentId={shownSubagentId}
                           parentTitle={currentChatSession?.name || null}
-                          setPresentingDocument={setPresentingDocument}
+                          setPresentingDocument={presentInPanel}
                         />
                       ) : (
                         // The store's session, not the URL's: the store takes
@@ -1022,7 +1023,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             deepResearchEnabled={
                               deepResearchEnabledForCurrentWorkflow
                             }
-                            setPresentingDocument={setPresentingDocument}
+                            setPresentingDocument={presentInPanel}
                             onSubmit={onSubmit}
                             onMessageSelection={onMessageSelection}
                             stopGenerating={stopGenerating}
@@ -1049,32 +1050,14 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     height="full"
                   >
                     <div className="h-full w-full px-2 sm:px-4 pt-6 pb-[calc(3rem+var(--app-composer-height,0px))]">
+                      {/* The bottom padding keeps clear of the input bar */}
                       <Section justifyContent="start" gap={0}>
-                        {/* A conversation's shape in the chat column, from the
-                        top down like a real chat. More turns than fit, so it
-                        fills any height; the ones that overflow are clipped
-                        (not scrollable) and fade out at the bottom. The bottom
-                        keeps clear of the input bar. */}
-                        <ShadowDiv
-                          role="status"
-                          aria-label={t("firstOpenLoader.ariaLabel")}
-                          variant="mask"
-                          shadowDirection="bottom-only"
-                          containerClassName={cn(
-                            "w-full flex-1 md:max-w-(--app-chat-column-width)",
+                        <ChatHistoryLoader
+                          className={cn(
+                            "md:max-w-(--app-chat-column-width)",
                             CHAT_WIDTH_TRANSITION
                           )}
-                          className="flex-1 min-h-0 overflow-y-hidden"
-                        >
-                          <Section gap={12} height="fit">
-                            {Array.from({ length: 8 }, (_, turn) => (
-                              <Section key={turn} gap={12} height="fit">
-                                <ChatMessageLoader orientation="end" />
-                                <ChatMessageLoader orientation="start" />
-                              </Section>
-                            ))}
-                          </Section>
-                        </ShadowDiv>
+                        />
                       </Section>
                     </div>
                   </Presence>
@@ -1141,7 +1124,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
                   {/* WelcomeMessageUI */}
                   <Fade
-                    show={isWelcomeFocus}
+                    show={isWelcomeFocus && !onboardingPending}
                     className="w-full flex-1 flex flex-col items-center justify-end px-2 sm:px-4"
                   >
                     <Section
@@ -1274,7 +1257,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           isSearch ? "h-[14px]" : "h-0"
                         )}
                       />
-                      {currentChatSessionId && shownSubagentId ? (
+                      {onboardingPending ? (
+                        <ChatInputLoader controls={!isSearchMode} />
+                      ) : currentChatSessionId && shownSubagentId ? (
                         <SubagentBar
                           sessionId={currentChatSessionId}
                           agentId={shownSubagentId}
@@ -1339,7 +1324,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 >
                   {/* Agent description below input */}
                   {(appPosition.isNewSession() || appPosition.isAgent()) &&
-                    !isPlainChat && (
+                    !isPlainChat &&
+                    !onboardingPending && (
                       <>
                         <Spacer rem={1} />
                         <AgentDescription agent={activeAgent} />
@@ -1357,6 +1343,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                   <Fade
                     show={
                       (appPosition.isNewSession() || appPosition.isAgent()) &&
+                      !onboardingPending &&
                       !isSearchMode &&
                       (hasAgentStarterMessages || hasSuggestedQuestions)
                     }

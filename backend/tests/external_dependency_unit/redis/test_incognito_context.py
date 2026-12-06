@@ -1429,7 +1429,6 @@ def test_temporary_filenames_survive_compaction_without_restoring_old_availabili
                     file_id=file_id,
                     filename=name,
                     approx_char_count=100,
-                    staged_for_tools=True,
                 ),
             },
         )
@@ -1437,7 +1436,6 @@ def test_temporary_filenames_survive_compaction_without_restoring_old_availabili
         file_id="1",
         filename="unknown",
         approx_char_count=0,
-        staged_for_tools=False,
     )
     store = RedisChatHistoryStore(
         message_id=1,
@@ -1454,7 +1452,6 @@ def test_temporary_filenames_survive_compaction_without_restoring_old_availabili
     metadata = restored.all_injected_file_metadata["1"]
     assert metadata.filename == "report.txt"
     assert metadata.approx_char_count == 100
-    assert metadata.staged_for_tools is False
     assert canonical.filename == "unknown"
     assert all(
         message.id not in {"chat:2:file", "chat:2"} for message in restored.messages
@@ -1480,7 +1477,7 @@ def test_temporary_filenames_survive_compaction_without_restoring_old_availabili
         context_files=None,
         token_counter=len,
         all_injected_file_metadata=restored.all_injected_file_metadata,
-        available_tool_names={"run_python"},
+        available_tool_names=set(),
         search_passage_cache={},
     )
     notice = prompt[-1].text

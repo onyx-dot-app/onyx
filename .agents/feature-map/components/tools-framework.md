@@ -73,7 +73,7 @@ chat/execution.py:construct_chat_tools       per model response
 agents/runtime.py                            a model step returns tool calls
   agents/tool_execution.py:ToolBatch         merge -> run in parallel -> finalize
     Tool.run -> _invoke_tool -> Tool._run    trace, convert errors, check cancel
-  ChatFeature._finalize_tool, ChatFeature._after_step
+  ChatFeature._after_step
 chat/presentation.py:ResponsePresenter       tool events -> chat/renderer.py:ToolRenderer
 ```
 
@@ -208,18 +208,26 @@ max_output_tokens)`, and `write_stdin` with `timeout` or `yield_time_ms` and
 `max_output_tokens`), `tools/tool_implementations/subagents/shapes.py:AGENT_SHAPES` (`agent(description,
 prompt)` or `spawn_agent(task_name, message)`; `send_message` with `to` or
 `target`; only the OpenAI shape has `wait_agent`. The web timeline keeps its
-own copy of the spawn, `send_message` and `interrupt_agent` names and
-arguments in `web/src/lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`,
-which titles those calls with the agent's name and shows the text sent),
+own copy of the spawn, `send_message`, `interrupt_agent` and `wait_agent` names and
+arguments in `web/src/lib/timeline/chat/renderers/agent/agentTools.ts`;
+`web/src/lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx` titles those calls with the agent's name and
+shows the text sent; `list_agents` keeps the generic tool step),
 `tools/tool_implementations/skills/skill_tools.py:SKILL_READ_SHAPES` (`skill(skill)` or
 `skills_read(name)`), and `tools/tool_implementations/open_url/open_url_tool.py:OPEN_URL_SHAPES`
 (`web_fetch` or `open_url`, same arguments), and
-`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`. Tool rows,
+`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`, and
+`tools/tool_implementations/scheduled_tasks/shapes.py:SCHEDULE_SHAPES`
+(`CronCreate`, `CronList` and `CronDelete`, or `automations_create`,
+`automations_update`, `automations_peek` and `automations_run_now`; a family
+leaves out the operations that it has no tool for, and the web and mobile
+clients read the names from `SCHEDULE_TOOLS` in
+`web/lib/shared/src/utils/scheduledTasks.ts`;
+[[craft-scheduled-tasks]]). Tool rows,
 `in_code_tool_id`, persona assignments and approval action ids do not change
 with the family. Each module also derives the names across families
 (`SHELL_TOOL_NAMES`, `SPAWN_TOOL_NAMES`, `AGENT_START_TOOL_NAMES`,
 `WAIT_AGENT_TOOL_NAMES`, `SKILLS_READ_TOOL_NAMES`, `OPEN_URL_TOOL_NAMES`,
-`QUESTION_TOOL_NAMES`), which the name-keyed sites
+`QUESTION_TOOL_NAMES`, `SCHEDULE_TOOL_NAMES`), which the name-keyed sites
 use, because a chat's history holds calls of both families. A shape also
 names the arguments that other code reads by name, as fields: the shell
 card's `command_argument` and `workdir_argument`, and the spawn errors'
@@ -253,10 +261,8 @@ tool catalog rows. A direct read (`skills_read` or `skill`) or `load_skill`
 call renders as a skill step with the skill icon, titled "Read skill {name}"
 or "Loaded skill {name}", with no body
 (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`). A direct
-`skills_list` call renders as a generic tool card
-(`web/src/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer.tsx`),
-not the SKILL.md text. The card shows the arguments as fields, and hides a
-response whose fields all repeat a request field (same key and value). In code mode they are `IMMEDIATE`
+`skills_list` call renders through the same renderer as a skill step titled
+"Listed skills", with a list icon and no body. In code mode they are `IMMEDIATE`
 functions that return text (`tools.skills_list`, `tools.skills_read` or
 `tools.skill`), and the
 chat agent's skills catalog names them so. SKILL.md text that the program
@@ -268,8 +274,12 @@ code mode and calls them directly.
 `exec_command`, `write_stdin` and the file tools (`apply_patch`, or `edit` and
 `write` when the turn's model is Claude) ([[code-execution]]) when
 `ChatTurnSetup.sandbox_tools` is set. `chat/process_message.py:prepare_chat_turn`
-sets it in one expression: harness sandboxes run
-(`microvm/configs.py:HARNESS_SANDBOX_ENABLED`), the user is not anonymous, the
+sets it in one expression: harness sandboxes serve
+(`microvm/availability.py:sandbox_tools_available`: always with the container
+backend on; for Firecracker with `SANDBOX_RUNTIME=auto` a live registered
+node must report the template, checked from the cache and reused per
+process for 15 s; a resumed parked run skips the node check,
+`sandbox_tools_configured`), the user is not anonymous, the
 chat is not incognito, the turn has one response and is not Deep Research,
 and no Slack or Discord bot sent it (`SendMessageRequest.origin`). The agent's tools and
 `allowed_tool_ids` do not remove them. They have no tool catalog rows, so no
@@ -406,9 +416,8 @@ are plain `AgentTool` objects with no `Tool` row, and
    `is_available`.
 3. `is-available-cheap-and-silent` **`is_available` runs on every turn and must
    be cheap.** It runs once per attached built-in tool per model response. Cache
-   remote checks, as
-   `tools/tool_implementations/python/code_interpreter_client.py:CodeInterpreterClient.health`
-   does with `use_cache=True`. An
+   remote checks, as `microvm/availability.py` does for the sandbox node
+   registry. An
    exception hides the tool and only logs, so a bug here looks like "the model
    never uses the tool".
 4. `two-response-channels` **Keep the two `ToolResult` channels apart.**
@@ -417,7 +426,7 @@ are plain `AgentTool` objects with no `Tool` row, and
    `chat/agent.py:ChatFeature._update_tool_context` gathers documents and files
    from it, `ToolRenderer` draws it, and chat saves it. Put what the model needs
    in `content`. Some saved model text is itself a contract, such as the
-   `run_python` result JSON ([[code-execution#run-python-result-json]]). A
+   saved `run_python` result JSON of older chats ([[code-execution#run-python-result-json]]). A
    tool whose `content` cuts its value sets `full_value` too: a code mode
    program receives it
    (`tools/tool_implementations/code_mode/stubs.py:program_value`), and chat's
@@ -461,7 +470,7 @@ are plain `AgentTool` objects with no `Tool` row, and
    stream sends the text twice, because both the result update and the
    completion emit it. Streamed arguments
    show live only for some tools (`chat/renderer.py:MessageRenderer.consume`):
-   `run_python`, the code mode run tool (`execute_code`) and `generate_image` stream argument deltas, the file tools
+   the code mode run tool (`execute_code`) and `generate_image` stream argument deltas, the file tools
    (`write`, `edit`, `apply_patch`) report `file_tool_progress`. Every stream
    is throttled
    ([[streaming-protocol]]). Code mode calls render with
@@ -488,9 +497,8 @@ are plain `AgentTool` objects with no `Tool` row, and
    details of any other type, so the nested call saves and replays without
    them. A subclass that keeps its parent's `type` literal saves as
    the parent and drops its own fields with no error.
-   `chat/agent.py:ChatFeature._finalize_tool` replaces each `SearchDocsResponse`
-   with `chat/models.py:ChatSearchResult` in this way, and its `staged_files`
-   are not saved. Only the unwired checkpoint handoff path reads the registry
+   Older results saved as `chat/models.py:ChatSearchResult` restore this way;
+   their `staged_files` are not saved. Only the unwired checkpoint handoff path reads the registry
    ([[agent-runtime]]), so a missing registration fails only that path and its
    tests. Saved rows and checkpoints keep the `type` value, so never rename it.
 9. `parallel-by-default` **Calls in one step run in parallel and share one
@@ -502,8 +510,8 @@ are plain `AgentTool` objects with no `Tool` row, and
    pass of `ToolBatch.execute` finalizes the calls that have completed, in call
    order, so end events follow completion order only across passes, and tab
    placement follows call order. Each finished
-   call is finalized at once: `after_tool_call` (`ChatFeature._finalize_tool`)
-   runs one call at a time on the run's thread. `Run.finish_tool` then writes
+   call is finalized at once: `after_tool_call`, when a run sets it,
+   runs one call at a time on the run's thread (chat sets none). `Run.finish_tool` then writes
    the finalized result into the run record that chat saves, and publishes
    `ToolEndEvent`. Before `Run.record_tool_results` records and streams a
    result, `RunHooks.prepare_tool_result` can replace it, one result at a time in
@@ -540,7 +548,8 @@ are plain `AgentTool` objects with no `Tool` row, and
    replay through
    `server/query_and_chat/session_loading.py:translate_assistant_message_to_packets`,
    which dispatches on `Tool.in_code_tool_id`, the class name. Legacy replay
-   skips calls whose tool row is missing ([[chat-persistence#tool-id-not-foreign-key]]).
+   skips calls whose tool row is missing, except saved calls of the removed
+   Python tool ([[chat-persistence#tool-id-not-foreign-key]]).
 12. `calls-are-merged` **Merged calls share one execution and one result.**
     `agents/tool_execution.py:ToolBatch._start_compatible_calls` merges later
     calls to the same tool when the tool sets `merge_list_argument` and all
@@ -558,6 +567,11 @@ are plain `AgentTool` objects with no `Tool` row, and
     separate leaves `merge_list_argument` unset.
 
 ---
+13. `playground-action-call-limit` **On the playground, action calls are counted.**
+   `Tool.run` calls `count_action_call` before `_run` for a tool class with
+   `counts_as_action_call`, the tools that call a service the tenant added.
+   A new tool of that kind sets the flag, or the playground's limit misses
+   it ([[rate-and-usage-limits]]).
 
 ## Decisions
 

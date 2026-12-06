@@ -17,6 +17,14 @@ from onyx.skills.models import PluginNeed
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
 BUILTIN_ACTION_PREFIX = "onyx:"
+# A new scheduled task of an agent, and an agent's update that turns a paused
+# task on (scheduled_task_tools.py).
+SCHEDULED_TASK_CREATE_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.create"
+SCHEDULED_TASK_RESUME_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.resume"
+# The built-in actions that ask each time (policy.always_asks).
+ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
+    {SCHEDULED_TASK_CREATE_ACTION, SCHEDULED_TASK_RESUME_ACTION}
+)
 
 
 class IntegrationActionSpec(BaseModel):
@@ -206,6 +214,9 @@ class CallCredentials(BaseModel):
     secret_fingerprint: str | None = None
     # When the bearer token of a token method expires; None when unknown.
     expires_at: datetime | None = None
+    # ``sign_in_host`` of a token method, so a token resolved again after an
+    # endpoint change does not go to the old endpoint.
+    sign_in_host: str | None = None
 
 
 class UsableIntegrationIds(BaseModel):
@@ -237,7 +248,6 @@ class PluginNeedState(str, Enum):
     NO_ACCESS = "no_access"
     TURNED_OFF = "turned_off"
     NOT_ADDED = "not_added"
-    MORE_THAN_ONE = "more_than_one"
     NOT_SUPPORTED = "not_supported"
 
 
@@ -248,8 +258,21 @@ class PluginNeedView(PluginNeed):
     integration_id: int | None
 
 
+class RequestedPlugin(BaseModel):
+    id: UUID
+    name: str
+
+
+class RequestedServer(BaseModel):
+    name: str
+    url: str
+    transport: str | None
+    plugins: list[RequestedPlugin]
+
+
 class NeedCounts(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     available_count: int
     needed_count: int
+    integration_ids: list[int] = []

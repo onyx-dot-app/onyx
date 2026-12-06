@@ -98,15 +98,79 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
   ).toBeInTheDocument();
 
   const rows = screen.getAllByRole("row").slice(1);
+  // A run without a chat is not a click target: no focus, no hover.
+  expect(rows[0]).toHaveAttribute("tabindex", "0");
+  expect(rows[1]).not.toHaveAttribute("tabindex");
+  expect(rows[1]).toHaveAttribute("data-passive");
   await user.click(rows[1]!);
+  expect(markScheduledRunsViewed).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
 
   await user.click(rows[0]!);
   await waitFor(() =>
     expect(window.location.pathname + window.location.search).toBe(
-      "/app?chatId=chat-chat"
+      "/app?chatId=chat-chat&scheduledTask=task"
     )
   );
+});
+
+const RETIRED =
+  "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened.";
+const NO_CHAT =
+  "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.";
+const DELETED = "This run's chat was deleted, so there is no chat to open.";
+
+it.each([
+  [
+    "retired with a summary",
+    "SUCCEEDED",
+    null,
+    "Old result",
+    "Old result",
+    RETIRED,
+  ],
+  ["retired", "SUCCEEDED", null, null, "No longer available", RETIRED],
+  ["failed", "FAILED", null, "Old result", "Old result", NO_CHAT],
+  ["deleted", "CANCELLED", "chat_deleted", "Old result", "Old result", DELETED],
+] as const)(
+  "explains why a %s run with no chat cannot open",
+  async (_name, status, errorClass, summary, detail, reason) => {
+    const user = setupUser();
+    serverRuns = [
+      run("closed", {
+        status,
+        chat_session_id: null,
+        error_class: errorClass,
+        summary,
+      }),
+    ];
+    render(<ScheduledRunHistory taskId="task" />);
+
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(document.querySelector("[data-run-closed]")).not.toBeNull()
+    );
+    await user.hover(document.querySelector("[data-run-closed]")!);
+    expect((await screen.findAllByText(reason)).length).toBeGreaterThan(0);
+  }
+);
+
+it("shows why a run cannot open on a tap and over its detail text", async () => {
+  const user = setupUser();
+  serverRuns = [run("closed", { status: "SUCCEEDED", chat_session_id: null })];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  const detail = await screen.findByText("No longer available");
+  await user.hover(detail);
+  expect((await screen.findAllByText(RETIRED)).length).toBeGreaterThan(0);
+  await user.unhover(detail);
+  await waitFor(() => expect(screen.queryAllByText(RETIRED)).toHaveLength(0));
+
+  await user.pointer({ keys: "[TouchA]", target: detail });
+  expect((await screen.findAllByText(RETIRED)).length).toBeGreaterThan(0);
+  await user.pointer({ keys: "[TouchA]", target: document.body });
+  await waitFor(() => expect(screen.queryAllByText(RETIRED)).toHaveLength(0));
 });
 
 it("marks every unviewed run viewed", async () => {
@@ -183,36 +247,4 @@ it("keeps updating a run that a new run pushes off the first page", async () => 
       screen.getAllByText(/run( done)?$/).map((cell) => cell.textContent)
     ).toEqual(["newest run", "second run", "first run done", "oldest run"])
   );
-});
-
-it("marks a run without a chat viewed when it is clicked", async () => {
-  const user = setupUser();
-  const failed = run("failed", {
-    status: "FAILED",
-    chat_session_id: null,
-    error_class: "agent_exception",
-    error_detail: "Budget used up",
-    revision: 1,
-    viewed_revision: null,
-  });
-  serverRuns = [failed];
-  jest.mocked(markScheduledRunsViewed).mockImplementation(async () => {
-    serverRuns = [{ ...failed, viewed_revision: 1 }];
-    return { items: [], next_cursor: null };
-  });
-  render(<ScheduledRunHistory taskId="task" />);
-
-  expect(await screen.findByText("Failed: Budget used up")).toBeInTheDocument();
-  const pageFetches = () =>
-    jest
-      .mocked(global.fetch)
-      .mock.calls.filter(([url]) => !String(url).includes("unviewed=true"))
-      .length;
-  const pagesBefore = pageFetches();
-  await user.click(screen.getAllByRole("row")[1]!);
-
-  await waitFor(() =>
-    expect(markScheduledRunsViewed).toHaveBeenCalledWith("task", [failed])
-  );
-  await waitFor(() => expect(pageFetches()).toBeGreaterThan(pagesBefore));
 });

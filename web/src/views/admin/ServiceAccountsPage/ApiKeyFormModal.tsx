@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { Form, Formik } from "formik";
@@ -41,10 +41,6 @@ export default function ApiKeyFormModal({
 
   const [searchTerm, setSearchTerm] = useState("");
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-  const contentRef = useCallback((node: HTMLDivElement | null) => {
-    setContentEl(node);
-  }, []);
 
   const dropdownGroups = useMemo(() => {
     if (!allGroups) return [];
@@ -55,7 +51,7 @@ export default function ApiKeyFormModal({
 
   return (
     <Modal open onOpenChange={onClose}>
-      <Modal.Content width="sm" height="lg" ref={contentRef}>
+      <Modal.Content width="sm" height="lg">
         <Modal.Header
           icon={SvgKey}
           title={
@@ -174,7 +170,6 @@ export default function ApiKeyFormModal({
                       <Dropdown
                         open={popoverOpen}
                         onOpenChange={setPopoverOpen}
-                        container={contentEl}
                       >
                         <Dropdown.Trigger asChild typeIn behavior="open">
                           <InputTypeIn

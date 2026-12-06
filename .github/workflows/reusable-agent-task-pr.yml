@@ -83,6 +83,11 @@ on:
         required: false
         type: string
         default: "--write"
+      setup-uv:
+        description: "Install the uv version of the uv-export pre-commit hooks"
+        required: false
+        type: boolean
+        default: false
       files:
         description: "Repo paths the task may modify (git add, space-separated)"
         required: true
@@ -179,10 +184,12 @@ jobs:
           # GitHub rejects a push from an App that changes .github/workflows/** without this.
           permission-workflows: write
 
+      # The task runs code from this checkout and from package indexes, so the
+      # checkout keeps no credentials. Only the publish step gets the token.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
-          persist-credentials: true
+          persist-credentials: false
           # On a validation-failure repair, check out the PR head so the agent
           # iterates on its own last attempt instead of starting from main.
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.base }}
@@ -198,6 +205,14 @@ jobs:
           sparse-checkout: |
             .github/scripts
             backend/scripts
+
+      # The uv version the uv-export pre-commit hooks use, on every branch.
+      - name: Setup uv
+        if: inputs.setup-uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.13.8"
+          enable-cache: false
 
       - name: Configure git identity as App
         env:
@@ -411,7 +426,14 @@ jobs:
           REVIEWER: ${{ inputs.reviewer }}
           TASK_NAME: ${{ inputs.task-name }}
           DIFF_VALIDATOR: ${{ inputs.diff-validator != '' && format('.task-source/{0}', inputs.diff-validator) || '' }}
-        run: bash .task-source/.github/scripts/publish-task-pr.sh
+        # Git reads this config from the environment, so only this step can push.
+        run: |
+          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+            bash .task-source/.github/scripts/publish-task-pr.sh
 
       # Ping the reviewer in Slack when the task produced or refreshed a PR.
       # Non-fatal: the PR is the artifact; a Slack hiccup must not fail the run.

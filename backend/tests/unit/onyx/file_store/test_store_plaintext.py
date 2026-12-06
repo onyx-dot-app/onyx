@@ -98,8 +98,8 @@ def test_load_user_file_empty_plaintext_falls_back_to_original_bytes(
 ) -> None:
     """An empty plaintext cache entry (written for unprocessable files like
     .zip) must NOT be returned to downstream tools.  load_user_file_content should
-    fall through to the original-bytes path so code interpreter and file
-    reader still receive the real file content.
+    fall through to the original-bytes path so the file reader still
+    receives the real file content.
     """
     # Use an image mime type so the fallback path's chat_file_type is
     # distinguishable from PLAIN_TEXT (the type that would be set on the

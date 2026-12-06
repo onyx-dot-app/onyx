@@ -1,5 +1,5 @@
 """Tools that run commands, edit files and publish files in the user's
-private sandbox (`server/features/build/sandbox/harness_base.py:HarnessSandbox`).
+private sandbox (`server/features/sandbox/harness_base.py:HarnessSandbox`).
 `SANDBOX_TOOLS` gives the set that a turn's model gets.
 
 They have no tool row: a chat turn builds them when it offers the sandbox
@@ -44,13 +44,13 @@ from onyx.prompts.sandbox_tools import (
     WRITE_DESCRIPTION,
     WRITE_STDIN_DESCRIPTION,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     CHAT_FILES_DIR,
     HarnessSandbox,
     SandboxPathError,
     session_relative_path,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
     ExecCommandResult,
     ExecEvent,
@@ -1063,9 +1063,9 @@ class LoadSkillTool(SandboxTool):
     rank = ToolRank.SKILLS_LOAD
     NAME = LOAD_SKILL_TOOL_NAME
     DESCRIPTION = (
-        "Copy a skill's files into the sandbox, read-only, at "
-        f"{CHAT_SKILLS_PATH}/<name>/. Call it before you run the skill's "
-        "scripts or open its other files. It returns when the copy is done."
+        "Copy a skill's files into the sandbox, read-only, in a folder under "
+        f"{CHAT_SKILLS_PATH}/. Call it before you run the skill's scripts or "
+        "open its other files. It returns the folder when the copy is done."
     )
     arguments = LoadSkillArguments
     display_name = "Load skill"
@@ -1081,10 +1081,10 @@ class LoadSkillTool(SandboxTool):
         except SkillLoadError as e:
             raise tool_error(str(e)) from e
         self._turn.sandbox.install_skill(
-            self._turn.start_call(), arguments.name, skill.version, skill.files
+            self._turn.start_call(), skill.folder, skill.version, skill.files
         )
         return ToolResult(
-            content=f"Skill '{arguments.name}' is at {chat_skill_folder(arguments.name)}/ (read-only).",
+            content=f"Skill '{arguments.name}' is at {chat_skill_folder(skill.folder)}/ (read-only).",
             details=CustomToolCallSummary(
                 tool_name=self.name,
                 response_type="json",

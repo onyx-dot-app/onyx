@@ -100,7 +100,7 @@ compaction candidate. The list on each model call:
 [image-drop notice]         USER reminder, only when an image cap dropped images
 ```
 
-`llm/multi_llm.py:LitellmLLM._prepare_request` joins the leading SYSTEM
+`llm/multi_llm.py:prepare_request_messages` joins the leading SYSTEM
 messages into one unless the cache adapter's
 `caches_leading_system_messages_separately` is true (only the Anthropic
 adapter). Some chat templates, such as Qwen's on vLLM, reject a second system
@@ -109,8 +109,8 @@ message with a 400.
 The notices and reminders change between steps, so they stay after the stable
 prefix. Prompt assembly marks the stable part as cacheable
 (`chat/prompt_formatting.py:prepare_model_messages`), and provider-side prefix
-caching uses it for supported providers. Unsupported providers use the no-op adapter,
-which adds no cache markers. Anthropic breakpoints mark the head, the context before the newest
+caching uses it for supported providers. Unsupported providers and Gemini, which caches implicitly, use the
+no-op adapter, which adds no cache markers. Anthropic breakpoints mark the head, the context before the newest
 user message, and the tail. This lets different questions reuse shared files while
 tool rounds reuse the growing history. List-valued messages carry their breakpoint
 on the final content block so image prefixes reach the provider cache.
@@ -147,7 +147,7 @@ deferred `chat_message.skill_messages`, which only
 response in its accepted input, with its records in its metadata
 (`chat/models.py:ChatInputMetadata`). History puts one user-role `<skill>`
 message for each pick right after the message that picked it (id
-`<message id>:skill:<version id>`), built from the stored message:
+`<message id>:skill:<version id>:<skill path>`), built from the stored message:
 `chat/chat_utils.py:convert_chat_history` for a question and
 `chat/models.py:accepted_input_messages` for an accepted send.
 Old turns never read the skill again, so their prompt stays the same after
@@ -193,7 +193,7 @@ keeps the same tool definitions and system prompt; the cache effect depends on t
 provider ([[llm-providers#none-tool-choice-keeps-tools]]). Research agents change
 their system prompt on the final step, so their prefix changes there.
 
-**Custom agent prompt.** `chat/process_message.py:prepare_chat_turn` labels
+**Custom agent prompt.** `chat/prompt_utils.py:combine_chat_instructions` labels
 project and agent instructions when both exist, and tells the model to follow
 the agent on a conflict. The default assistant gives no agent instructions. If
 `persona.replace_base_system_prompt` is set, the persona's own prompt is the
@@ -234,9 +234,19 @@ per image and cap output with `llm/token_budget.py:resolve_token_budget`
 **Compaction.** The runtime summarizes or truncates older history before a model
 call ([[agent-runtime]]). The summary reaches the model as a "Conversation
 summary" system message after the head, and the history after its cutoff
-follows. Summary input replaces attachment text with the file name and ID
-(`PromptMetadata.compaction_text`), so facts only in an attachment body survive
-only through the forgotten-files notice and a file tool. In a session that keeps
+follows. The summary request is the cacheable prefix of the assembled request
+with `prompts/compression_prompts.py:AGENT_COMPACTION_PROMPT` appended as the
+last user message. A provider with prompt caching reads the cached prefix, and
+the model sees the conversation as it saw it. Request-only context, file notices
+and the reminder are in the uncached tail, so they stay out of the summary. When
+that request does not apply or gives no usable summary,
+`agents/compaction.py:compact_history` summarizes transcript batches instead,
+unless the caller passes `batch_fallback=False` and gets `ContextLimitError`. The
+batch fallback sends `AGENT_COMPACTION_BATCH_PROMPT` as its system prompt and
+replaces attachment text with the file name and ID
+(`PromptMetadata.compaction_text`). Facts that only an attachment body holds
+can be lost with the summarized prefix; the forgotten-files notice and a file
+tool recover them. In a session that keeps
 content, `db/chat_response.py` saves a changed summary as a `SUMMARY` row whose
 parent is the response where compaction ran. The next turn loads the summary of
 the nearest ancestor on its branch (`db/chat.py:find_summary_for_branch`), so a
@@ -245,6 +255,13 @@ fallback saves its cutoff in an empty `SUMMARY` row, so later turns do not
 restore the discarded prefix. A content-free incognito session saves no summary
 row; its temporary state retains the root checkpoint for later turns.
 Regeneration validates the cutoff against the selected history. `chat/COMPRESSION.md` describes the stored form.
+An idle chat on a model with a known cache lifetime can also get a summary
+shortly before its prompt cache entry expires (`chat/cache_expiry.py`): a
+turn that ends sends a delayed Celery task when compaction costs no more than
+half the cache write it saves. Shortly before the entry expires, the task
+rebuilds the next turn's first request without a new message
+(`Agent.step_request`) and saves the summary on the latest response. It passes
+`batch_fallback=False`, so it never summarizes uncached transcript batches.
 
 **Images in history.** `chat/prompt_formatting.py:prepare_model_messages` runs
 on each request. It takes `LLMConfig.supports_images`, or the model catalog when
@@ -308,7 +325,9 @@ counts what is sent, not the stored token counts.
    has this step.** `chat/prompt_utils.py:_create_file_tool_metadata_message`
    prefers `read_file`, then internal search (only for files with
    `FileToolMetadata.indexed`; `SKIPPED` uploads such as code files are not),
-   then the Python tool (only for files staged for it). A notice that names a
+   then the sandbox shell (`exec_command` or `bash`, in `SHELL_TOOL_NAMES`):
+   a sandbox chat has the rest of the files in its VM under `attachments/`.
+   Other files go under a header that says no tool can read them. A notice that names a
    missing tool, or search for an unindexed file, makes the model guess or
    search the web.
 8. `history-builder-callers` **`chat/prompt_utils.py:prepare_prompt` has

@@ -446,9 +446,12 @@ class FileStore(ABC):
         """
 
     @abstractmethod
-    def read_file_record(self, file_id: str) -> FileStoreModel:
+    def read_file_record(
+        self, file_id: str, db_session: Session | None = None
+    ) -> FileStoreModel:
         """
-        Read the file record by the ID
+        Read the file record by the ID. Uses `db_session` when given, else a
+        new session.
         """
 
     @abstractmethod

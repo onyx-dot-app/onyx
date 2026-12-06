@@ -87,7 +87,7 @@ def _spec(title: str) -> dict[str, Any]:
 # The tables an upgrade must leave as they were, with the columns that later
 # revisions add left out.
 SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
-    "integration": ("id", ["api_app_id"]),
+    "integration": ("id", ["api_app_id", "extra_server_urls"]),
     "integration_connection": ("id", []),
     "integration_oauth_client": ("integration_id", []),
     "integration_action": ("id", []),
@@ -100,6 +100,11 @@ SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
     "action_approval": ("approval_id", ["chat_session_id", "command_id"]),
     "chat_session": ("id", []),
     "oauth_account": ("id", []),
+}
+# Rows a later migration deletes on purpose; the comparison skips them.
+SNAPSHOT_EXCLUDED_ROWS: dict[str, str] = {
+    # 78c400af5cba retires the Python tool with the Code Interpreter.
+    "tool": "in_code_tool_id IS DISTINCT FROM 'PythonTool'",
 }
 
 
@@ -541,7 +546,9 @@ def _snapshot(conn: Connection) -> dict[str, list[Any]]:
             conn.execute(
                 text(
                     f"SELECT to_jsonb(t) - CAST(:new_columns AS text[]) "
-                    f"FROM {table} t ORDER BY {order_by}"
+                    f"FROM {table} t "
+                    f"WHERE {SNAPSHOT_EXCLUDED_ROWS.get(table, 'TRUE')} "
+                    f"ORDER BY {order_by}"
                 ),
                 {"new_columns": new_columns},
             ).scalars()

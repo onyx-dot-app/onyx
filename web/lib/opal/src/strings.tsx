@@ -155,9 +155,9 @@ export type OpalStrings = {
   inputCurrencyFraction: string;
   /** InputCurrency: how the locale writes amounts in `currency` (an ISO 4217 code). */
   inputCurrencyParts: (currency: string) => CurrencyParts;
-  /** Table footer summary, e.g. "Showing 1~10 of 22", as text chunks around the two styled nodes. */
+  /** Table footer summary, e.g. "Showing 1–10 of 22", as text chunks around the two styled nodes. */
   showing: (range: ReactNode, total: ReactNode) => ReactNode;
-  /** Pagination count summary, e.g. "1~10 of 22", same chunk shape as `showing`. */
+  /** Pagination count summary, e.g. "1–10 of 22", same chunk shape as `showing`. */
   rangeOfTotal: (range: ReactNode, total: ReactNode) => ReactNode;
 };
 

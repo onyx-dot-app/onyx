@@ -90,3 +90,104 @@ html.onyx-desktop .opal-modal-positioner {
     var(--onyx-titlebar-height) + var(--opal-modal-gap)
   ) !important;
 }
+
+/*
+  The railed sidebar under the desktop chrome script.
+
+  The macOS app injects `desktop_chrome.js` (a <style id="onyx-desktop-chrome">)
+  that restyles the single-column sidebar: every sidebar inner gets the
+  expanded width, a folded inner is hidden, and a folded column has no width.
+  Installed apps keep that script, so a railed sidebar would lose its rail and
+  clip its panel. These rules restore the railed layout wherever the script
+  is present; the id in `:has()` outranks the script's selectors.
+
+  With the chat layout the script removes the page's title-bar inset, so the
+  traffic lights float over the top-left corner. The rail and the panel then
+  keep an empty row at the top for them.
+*/
+:root:has(#onyx-desktop-chrome)
+  :is(.opal-sidebar-root__column, .opal-sidebar-root__overlay)[data-railed] {
+  width: calc(
+    var(--sidebar-width-folded) + var(--sidebar-width-expanded)
+  ) !important;
+}
+:root:has(#onyx-desktop-chrome)
+  :is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay[data-variant="small"]
+  )[data-railed][data-folded="true"] {
+  width: var(--sidebar-width-folded) !important;
+}
+:root:has(#onyx-desktop-chrome)
+  .opal-sidebar-root__overlay[data-variant="mobile"][data-railed][data-folded="true"] {
+  width: 0 !important;
+}
+:root:has(#onyx-desktop-chrome)
+  .opal-sidebar-root__column[data-railed]:is([data-peek], [data-docking]) {
+  overflow: visible !important;
+}
+:root:has(#onyx-desktop-chrome) [data-railed] > .opal-sidebar-root__rail {
+  width: var(--sidebar-width-folded) !important;
+  min-width: var(--sidebar-width-folded) !important;
+  visibility: visible !important;
+}
+:root:has(#onyx-desktop-chrome)
+  .opal-sidebar-root__spacer:has(+ .opal-sidebar-root__overlay[data-railed]) {
+  width: var(--sidebar-width-folded) !important;
+  min-width: var(--sidebar-width-folded) !important;
+}
+:root:has(#onyx-desktop-chrome)
+  [data-railed]
+  .opal-sidebar-header__railed-brand
+  > .opal-sidebar-header__mark {
+  display: flex !important;
+}
+
+/* The traffic-light row: the lights take about 30 screen points at the
+   window's top. The lights do not scale with page zoom, so sizes tied to them
+   divide by --onyx-desktop-zoom, which desktop_chrome.js sets; an app without
+   it falls back to 100%. */
+:root:has(#onyx-desktop-chrome):has(.opal-root-layout):not(
+    [data-onyx-fullscreen="true"]
+  )
+  [data-railed]
+  .opal-sidebar-rail {
+  padding-top: calc(0.75rem + 30px / var(--onyx-desktop-zoom, 1)) !important;
+}
+:root:has(#onyx-desktop-chrome):has(.opal-root-layout):not(
+    [data-onyx-fullscreen="true"]
+  )
+  [data-railed]
+  .opal-sidebar-header__topbar {
+  height: auto !important;
+  margin-bottom: 0 !important;
+  padding-top: calc(0.75rem + 30px / var(--onyx-desktop-zoom, 1)) !important;
+}
+:root:has(#onyx-desktop-chrome):has(
+    .opal-root-layout
+  )[data-onyx-fullscreen="true"]
+  [data-railed]
+  .opal-sidebar-header__topbar {
+  height: auto !important;
+  margin-bottom: 0 !important;
+  padding-top: 0.75rem !important;
+}
+/* Folded, the page header starts beside the rail; it keeps clear of the
+   lights, which reach past the rail's edge. Right to left, the rail is on the
+   right and the script's own clearance stays. */
+:root:has(#onyx-desktop-chrome):not([dir="rtl"])
+  .opal-root-layout:has(.opal-sidebar-root__column[data-railed])
+  .opal-root-layout__header {
+  padding-left: 0 !important;
+}
+:root:has(#onyx-desktop-chrome):not([data-onyx-fullscreen="true"]):not(
+    [dir="rtl"]
+  )
+  .opal-root-layout:has(
+    .opal-sidebar-root__column[data-railed][data-folded="true"]
+  )
+  .opal-root-layout__header {
+  padding-left: calc(
+    84px / var(--onyx-desktop-zoom, 1) - var(--sidebar-width-folded)
+  ) !important;
+}

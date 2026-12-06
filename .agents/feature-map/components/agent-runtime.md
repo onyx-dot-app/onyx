@@ -170,7 +170,12 @@ Agent (history, checkpoint, tools, feature, on_drained)
   of the call that started it (`agents/tool_execution.py:_NestedCallGate`).
 - `backend/onyx/agents/runtime.py:_compact_context` fits each request before the
   model call: it applies the saved checkpoint and summarizes through
-  `agents/compaction.py:compact_history` above the trigger. If the summary
+  `agents/compaction.py:compact_history` above the trigger. `compact_history`
+  selects the cutoff once, then asks for the summary with the cacheable prefix
+  of the step request plus one instruction message, so the provider reads the
+  cache. When that request does not apply or gives no usable summary
+  (`agents/compaction.py:_summarize_from_step_request`; `agents/README.md`,
+  "Compaction", lists the conditions), it uses transcript batches. If the summary
   fails while the request still fits the input limit, it sends the request
   unchanged. `_truncate_context` runs only when the request, or the summarized
   request, does not fit. It runs for every agent, child and model of a turn. A
@@ -206,7 +211,12 @@ process. Checkpoint transfer is live for chat tool approvals and the root's
 questions: the runtime gates calls of `AgentTool.approval_required` through
 the coordinator's `ToolApprovals`
 (`chat/run_store.py:ChatRunStore.request_approval`), the question tool returns
-a `RESULT` request (`chat/tool_questions.py:open_tool_question`), and any run
+a `RESULT` request (`chat/tool_questions.py:open_tool_question`), a root
+integration call that needs a sign-in returns a connect request, a question
+row the server writes (`chat/tool_questions.py:open_connect_request`, reached
+through `ToolContext.ask_to_connect`), whose answer always arrives through a
+park and resume and never to the live run
+(`chat/run_store.py:_is_connect_request`), and any run
 whose waits are all on people hands off in one park pass of
 `ChatRunStore.poll_control` after `ChatRunStore.may_park`, the root included;
 the root reports its park to its turn through the store's `on_root_parked`
@@ -249,7 +259,8 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    from a product path as a side effect.** A new tool, hook or `ToolApprovals`
    that returns a `PendingToolInput`, or a caller of `Run.suspend`, `ChatRunStore.handoff` or
    `ChatRunStore.resume`, makes that path live without review of its storage, ownership and display.
-   Chat tool approvals and the root's question tool are the reviewed sources
+   Chat tool approvals, the root's question tool and the root's connect
+   requests ([[mcp-and-custom-tools]]) are the reviewed sources
    of `PendingToolInput`; a new source needs its own saved requests and
    resume trigger, as
    [[mcp-and-custom-tools#chat-approval-durable-wait]] has. Update the

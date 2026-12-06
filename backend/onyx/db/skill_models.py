@@ -12,4 +12,3 @@ class PluginRename(BaseModel):
 class PrivatePluginsTransfer(BaseModel):
     plugin_ids: list[UUID]
     renames: list[PluginRename]
-    affected_user_ids: set[UUID]

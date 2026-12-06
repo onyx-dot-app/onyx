@@ -1,0 +1,188 @@
+import type { ExternalAppType } from "@/lib/integrations/registry";
+import type {
+  ConnectionState,
+  IntegrationKind,
+  LinkValue,
+  PolicyValue,
+} from "@/lib/integrations/types";
+/**
+ * Shared types for the Scheduled Tasks feature.
+ *
+ * These mirror the backend Pydantic models defined in
+ * ``backend/onyx/server/features/scheduled_tasks/api.py``.
+ */
+
+export type ScheduledTaskStatus = "ACTIVE" | "PAUSED" | "COMPLETED";
+
+export type ScheduledTaskRunStatus =
+  | "QUEUED"
+  | "RUNNING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "SKIPPED"
+  | "AWAITING_APPROVAL"
+  | "CANCELLED";
+
+export type ScheduledTaskTriggerSource = "SCHEDULED" | "MANUAL_RUN_NOW";
+
+export type EditorMode = "interval" | "daily_weekly" | "advanced";
+
+export type IntervalUnit = "minutes" | "hours" | "days";
+
+export interface IntervalPayload {
+  unit: IntervalUnit;
+  every: number;
+  time_of_day?: string | null; // "HH:MM" — required when unit=days
+}
+
+export interface DailyWeeklyPayload {
+  time_of_day: string; // "HH:MM"
+  // 0=Sunday .. 6=Saturday (cron convention).
+  weekdays: number[];
+}
+
+export interface AdvancedPayload {
+  cron: string;
+}
+
+export type EditorPayload =
+  | IntervalPayload
+  | DailyWeeklyPayload
+  | AdvancedPayload;
+
+export interface EditorState {
+  mode: EditorMode;
+  payload: EditorPayload;
+}
+
+export interface ScheduledRunSummary {
+  id: string;
+  status: ScheduledTaskRunStatus;
+  trigger_source: ScheduledTaskTriggerSource;
+  started_at: string;
+  finished_at: string | null;
+  chat_session_id: string | null;
+  summary: string | null;
+  skip_reason: string | null;
+  error_class: string | null;
+  revision: number;
+  viewed_revision: number | null;
+}
+
+export interface ScheduledTaskListItem {
+  id: string;
+  name: string;
+  /** The schedule in words, in the task time zone. */
+  human_readable_schedule: string;
+  /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
+  rrule: string;
+  /** IANA name of the time zone of the rule's local times. */
+  timezone: string;
+  /** Null when the rule has no cron form. */
+  cron_expression: string | null;
+  editor_mode: EditorMode;
+  /** The editor mode and payload of the rule; null when the editor cannot
+   * show it. */
+  editor_state: EditorState | null;
+  status: ScheduledTaskStatus;
+  next_run_at: string | null;
+  last_run: ScheduledRunSummary | null;
+  unviewed_run_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduledTaskDetail {
+  id: string;
+  name: string;
+  prompt: string;
+  /** The schedule in words, in the task time zone. */
+  human_readable_schedule: string;
+  /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
+  rrule: string;
+  /** IANA name of the time zone of the rule's local times. */
+  timezone: string;
+  /** Null when the rule has no cron form. */
+  cron_expression: string | null;
+  editor_mode: EditorMode;
+  /** The editor mode and payload of the rule; null when the editor cannot
+   * show it. */
+  editor_state: EditorState | null;
+  status: ScheduledTaskStatus;
+  next_run_at: string | null;
+  next_runs: string[];
+  last_run: ScheduledRunSummary | null;
+  integrations: TaskIntegrationLink[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScheduledTaskCreateBody {
+  name: string;
+  prompt: string;
+  editor_mode: EditorMode;
+  editor_payload: EditorPayload;
+  timezone: string;
+  status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
+  run_immediately?: boolean;
+  integrations?: TaskIntegrationLink[];
+}
+
+export interface ScheduledTaskPatchBody {
+  name?: string;
+  prompt?: string;
+  editor_mode?: EditorMode;
+  editor_payload?: EditorPayload;
+  timezone?: string;
+  status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
+  integrations?: TaskIntegrationLink[];
+}
+
+export interface ScheduledTaskListResponse {
+  items: ScheduledTaskListItem[];
+}
+
+export interface UnviewedTaskCountResponse {
+  count: number;
+}
+
+export interface TaskActionSettings {
+  default: LinkValue;
+  actions: Record<string, LinkValue>;
+}
+
+/** An integration the task uses, with its action settings. */
+export interface TaskIntegrationLink {
+  integration_id: number;
+  action_settings: TaskActionSettings;
+}
+
+export interface TaskActionView {
+  key: string;
+  display_name: string;
+  description: string | null;
+  integration_policy: PolicyValue;
+  /** A task Allow keeps the integration policy. */
+  locked: boolean;
+}
+
+/** An integration a task can use; mirrors ``TaskIntegrationView`` in the
+ * backend. */
+export interface TaskIntegrationView {
+  id: number;
+  name: string;
+  kind: IntegrationKind;
+  app_type: ExternalAppType | null;
+  status: {
+    state: ConnectionState;
+    reason: string | null;
+  };
+  actions: TaskActionView[];
+  /** The task uses the integration. */
+  enabled: boolean;
+  /** The stored settings of the task; null when not enabled. */
+  action_settings: TaskActionSettings | null;
+  /** False: a run does not use the integration now. The task keeps its
+   * settings. */
+  runnable: boolean;
+}

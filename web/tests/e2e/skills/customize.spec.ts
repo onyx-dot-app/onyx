@@ -39,24 +39,26 @@ test.describe("Customize page", () => {
     }
   });
 
-  test("a skill shows in its group and turns off from the row menu", async ({
+  test("a skill shows in its group, and Uninstall deletes the owner's own skill", async ({
     page,
   }) => {
     const name = uniqueSkillName("customize");
     const created = await createSkill(page.request, name, "Do the task.");
+    let deleted = false;
     try {
       const customize = new CustomizePage(page);
       await customize.openFromSidebar();
       await customize.openTab("Skills");
+      await customize.openInstalled("Skills");
       await customize.search(name);
       await customize.expectSkillInGroup(name, "Created by you");
-      await customize.turnOffSkill(name);
-      await customize.expectSkillOff(name);
+      await customize.deleteOwnSkillWithUninstall(name);
+      deleted = true;
 
       await customize.openTab("Integrations");
       await customize.openTab("Plugins");
     } finally {
-      await deleteSkill(page.request, created.id);
+      if (!deleted) await deleteSkill(page.request, created.id);
     }
   });
 
@@ -70,9 +72,7 @@ test.describe("Customize page", () => {
       await skills.saveSkillMd(
         text.replace("Do the task.", "Do the task in three steps.")
       );
-      const saved = await page.request.get(
-        `/api/skills/custom/${created.id}/edit`
-      );
+      const saved = await page.request.get(`/api/plugins/${created.id}/edit`);
       expect((await saved.json()).instructions_markdown).toBe(
         "Do the task in three steps."
       );

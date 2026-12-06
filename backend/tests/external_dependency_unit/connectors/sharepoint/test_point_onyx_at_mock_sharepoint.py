@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import requests
 
-from onyx.connectors.sharepoint import connector_utils
+from onyx.connectors import outbound_http
 from onyx.connectors.sharepoint.connector_utils import SiteUrlHostError
 from onyx.server.security.models import SSRFProtectionLevel
 from tests.external_dependency_unit.connectors.sharepoint.conftest import (
@@ -100,10 +100,10 @@ def test_site_url_validation_passes_for_a_mock_site(
     """The outbound URL guard resolves the site host. The mock tenant has no
     DNS record, so the patch answers the lookup."""
     # The strict level makes the guard refuse a host that does not resolve.
-    settings = connector_utils.get_security_settings().model_copy(
+    settings = outbound_http.get_security_settings().model_copy(
         update={"ssrf_protection_level": SSRFProtectionLevel.VALIDATE_ALL}
     )
-    monkeypatch.setattr(connector_utils, "get_security_settings", lambda: settings)
+    monkeypatch.setattr(outbound_http, "get_security_settings", lambda: settings)
     site_url = mock_sharepoint.site_urls()[0]
 
     mock_sharepoint.build_connector(sites=[site_url]).validate_connector_settings()

@@ -1,7 +1,7 @@
 import contextlib
 import time
 from collections import defaultdict
-from collections.abc import Collection, Generator, Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from datetime import datetime, timezone
 from typing import Any, NamedTuple, TypeVar
 from uuid import UUID
@@ -31,7 +31,6 @@ from sqlalchemy import (
     values,
 )
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine.util import TransactionalContext
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
@@ -50,8 +49,6 @@ from onyx.db.entities import (
 )
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
 from onyx.db.feedback import delete_document_feedback_for_documents__no_commit
-from onyx.db.index_attempt_metrics import safe_record_single_event_if_set
-from onyx.db.index_attempt_metrics_models import IndexAttemptStage
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
@@ -609,48 +606,23 @@ def get_documents_by_ids(
     return list(documents)
 
 
-def get_documents_by_source(
+def get_external_user_emails_by_document_id(
     db_session: Session,
-    source: DocumentSource,
-    creator_id: UUID | None = None,
-) -> list[DbDocument]:
-    """Get all documents associated with a specific source type.
-
-    This queries through the connector relationship to find all documents
-    that were indexed by connectors of the given source type.
-
-    Args:
-        db_session: Database session
-        source: The document source type to filter by
-        creator_id: If provided, only return documents from connectors
-                    created by this user. Filters via ConnectorCredentialPair.
-    """
-    stmt = (
-        select(DbDocument)
-        .join(
-            DocumentByConnectorCredentialPair,
-            DbDocument.id == DocumentByConnectorCredentialPair.id,
+    document_ids: Sequence[str],
+) -> dict[str, list[str]]:
+    """The synced external user emails of each stored document. Documents
+    with none are left out. A row with them can exist for a document that
+    never finished indexing: the pipeline writes it before chunking, and
+    permission sync writes one for each document it lists."""
+    if not document_ids:
+        return {}
+    rows = db_session.execute(
+        select(DbDocument.id, DbDocument.external_user_emails).where(
+            DbDocument.id.in_(document_ids),
+            DbDocument.external_user_emails.is_not(None),
         )
-        .join(
-            ConnectorCredentialPair,
-            and_(
-                DocumentByConnectorCredentialPair.connector_id
-                == ConnectorCredentialPair.connector_id,
-                DocumentByConnectorCredentialPair.credential_id
-                == ConnectorCredentialPair.credential_id,
-            ),
-        )
-        .join(
-            Connector,
-            ConnectorCredentialPair.connector_id == Connector.id,
-        )
-        .where(Connector.source == source)
-    )
-    if creator_id is not None:
-        stmt = stmt.where(ConnectorCredentialPair.creator_id == creator_id)
-    stmt = stmt.distinct()
-    documents = db_session.execute(stmt).scalars().all()
-    return list(documents)
+    ).all()
+    return {document_id: list(emails) for document_id, emails in rows if emails}
 
 
 def _apply_last_updated_cursor_filter(
@@ -1951,7 +1923,8 @@ def get_file_ids_for_document_ids(
     db_session: Session,
     document_ids: list[str],
 ) -> list[str]:
-    """Return the non-null `file_id` values attached to the given documents."""
+    """Return the files that the given documents own: their non-null
+    `file_id` values, without files that a connector owns."""
     if not document_ids:
         return []
     rows = (
@@ -1960,7 +1933,31 @@ def get_file_ids_for_document_ids(
         .filter(DbDocument.file_id.isnot(None))
         .all()
     )
-    return [row.file_id for row in rows if row.file_id is not None]
+    return without_connector_owned_files(
+        db_session, [row.file_id for row in rows if row.file_id is not None]
+    )
+
+
+def without_connector_owned_files(
+    db_session: Session, file_ids: list[str]
+) -> list[str]:
+    """Drop the files that a connector's `file_locations` lists. A File
+    connector owns its uploads, so a document that stops using one must not
+    delete it while the connector still reads it."""
+    if not file_ids:
+        return []
+    listed = func.jsonb_array_elements_text(
+        Connector.connector_specific_config["file_locations"]
+    ).table_valued("value")
+    owned = set(
+        db_session.scalars(
+            select(listed.c.value)
+            .select_from(Connector)
+            .join(listed, true())
+            .where(listed.c.value.in_(file_ids))
+        )
+    )
+    return [file_id for file_id in file_ids if file_id not in owned]
 
 
 def get_document_id_to_file_id_map(
@@ -2080,99 +2077,6 @@ def delete_all_documents_for_connector_credential_pair(
 
         if time.monotonic() - start_time > timeout:
             raise RuntimeError("Timeout reached while deleting documents")
-
-
-def acquire_document_locks(db_session: Session, document_ids: list[str]) -> bool:
-    """Acquire locks for the specified documents. Ideally this shouldn't be
-    called with large list of document_ids (an exception could be made if the
-    length of holding the lock is very short).
-
-    Will simply raise an exception if any of the documents are already locked.
-    This prevents deadlocks (assuming that the caller passes in all required
-    document IDs in a single call).
-    """
-    stmt = (
-        select(DbDocument.id)
-        .where(DbDocument.id.in_(document_ids))
-        .with_for_update(nowait=True)
-    )
-    # will raise exception if any of the documents are already locked
-    documents = db_session.scalars(stmt).all()
-
-    # make sure we found every document
-    if len(documents) != len(set(document_ids)):
-        logger.warning("Didn't find row for all specified document IDs. Aborting.")
-        return False
-
-    return True
-
-
-_NUM_LOCK_ATTEMPTS = 10
-_LOCK_RETRY_DELAY = 10
-
-
-@contextlib.contextmanager
-def prepare_to_modify_documents(
-    db_session: Session,
-    document_ids: list[str],
-    retry_delay: int = _LOCK_RETRY_DELAY,
-    index_attempt_id: int | None = None,
-) -> Generator[TransactionalContext, None, None]:
-    """Try and acquire locks for the documents to prevent other jobs from
-    modifying them at the same time (e.g. avoid race conditions). This should be
-    called ahead of any modification to the document index. Locks should be released by the
-    caller as soon as updates are complete by finishing the transaction.
-
-    NOTE: only one commit is allowed within the context manager returned by this function.
-    Multiple commits will result in a sqlalchemy.exc.InvalidRequestError.
-    NOTE: this function will commit any existing transaction.
-    """
-
-    db_session.commit()  # ensure that we're not in a transaction
-
-    # Time only the lock acquisition (incl. retry sleeps), not the held body.
-    acquire_start = time.monotonic()
-    lock_acquired = False
-    for i in range(_NUM_LOCK_ATTEMPTS):
-        yielded = False
-        try:
-            with db_session.begin() as transaction:
-                lock_acquired = acquire_document_locks(
-                    db_session=db_session, document_ids=document_ids
-                )
-                if lock_acquired:
-                    # Capture now (excludes held body); record after release (below).
-                    acquire_ms = max(0, int((time.monotonic() - acquire_start) * 1000))
-                    yielded = True
-                    yield transaction
-                    safe_record_single_event_if_set(
-                        IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT,
-                        index_attempt_id,
-                        acquire_ms,
-                    )
-                    return
-        except Exception as e:
-            if yielded:
-                # Exception came from the caller's body (after yield), not from
-                # lock acquisition. Re-raise regardless of type so the generator
-                # terminates — looping would cause a second yield and
-                # "RuntimeError: generator didn't stop after throw()".
-                raise
-            if not isinstance(e, OperationalError):
-                raise
-            logger.warning(
-                "Failed to acquire locks for documents on attempt %s, retrying. Error: %s",
-                i,
-                e,
-            )
-
-        if i < _NUM_LOCK_ATTEMPTS - 1:
-            time.sleep(retry_delay)
-
-    if not lock_acquired:
-        raise RuntimeError(
-            f"Failed to acquire locks after {_NUM_LOCK_ATTEMPTS} attempts for documents: {document_ids}"
-        )
 
 
 def get_ingestion_documents(
@@ -2399,43 +2303,6 @@ def reset_all_document_kg_stages(db_session: Session) -> int:
         if hasattr(result, "rowcount")
         else 0
     )
-
-
-def update_document_metadata__no_commit(
-    db_session: Session,
-    document_id: str,
-    doc_metadata: dict[str, Any],
-) -> None:
-    """Update the doc_metadata field for a document.
-
-    Note: Does not commit. Caller is responsible for committing.
-
-    Args:
-        db_session: Database session
-        document_id: The ID of the document to update
-        doc_metadata: The new metadata dictionary to set
-    """
-    stmt = (
-        update(DbDocument)
-        .where(DbDocument.id == document_id)
-        .values(doc_metadata=doc_metadata)
-    )
-    db_session.execute(stmt)
-
-
-def delete_document_by_id__no_commit(
-    db_session: Session,
-    document_id: str,
-) -> None:
-    """Delete a single document and its connector credential pair relationships.
-
-    Note: Does not commit. Caller is responsible for committing.
-
-    This uses delete_documents_complete__no_commit which handles
-    all foreign key relationships (KG entities, relationships, chunk stats,
-    cc pair associations, feedback, tags).
-    """
-    delete_documents_complete__no_commit(db_session, [document_id])
 
 
 def get_indexed_documents_for_cc_pair_with_id_containing(

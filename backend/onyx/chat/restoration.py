@@ -43,6 +43,10 @@ from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_TOOL_NAMES,
     QuestionShape,
 )
+from onyx.tools.tool_implementations.scheduled_tasks.shapes import (
+    SCHEDULE_TOOL_NAMES,
+    ScheduleShape,
+)
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_implementations.subagents.subagent_tools import ListAgentsTool
 
@@ -112,6 +116,7 @@ def restore_chat_agent(
     on_root_drained: Callable[[], None] | None = None,
     on_root_restored: Callable[[ChatFeature | DeepResearchFeature], None] | None = None,
     question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
+    schedule_tools: Callable[[int, ScheduleShape, str], list[Tool]] | None = None,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -120,7 +125,10 @@ def restore_chat_agent(
     declared them. Its children are one level deeper (`subagent_factory`); an
     agent at `MAX_CHILD_DEPTH` cannot start agents. A root chat agent gets
     `on_root_drained` as its on_drained hook, and the question tool
-    (`question_tool(response_id, shape)`) when its saved step declared one.
+    (`question_tool(response_id, shape)`) when its saved step declared one,
+    and the scheduled task tools (`schedule_tools(response_id, shape,
+    zone)`) when its saved step declared any, in the saved time zone of the
+    turn.
     `on_root_restored` receives the feature of a restored root before its
     agent is built.
 
@@ -171,6 +179,13 @@ def restore_chat_agent(
                 tool.name in QUESTION_TOOL_NAMES for tool in snapshot.progress.tools
             )
             else None,
+            schedule_tools=partial(schedule_tools, int(snapshot.run_id))
+            if schedule_tools is not None
+            and any(
+                tool.name in SCHEDULE_TOOL_NAMES for tool in snapshot.progress.tools
+            )
+            else None,
+            timezone=state.timezone,
         )
         if is_root and on_root_restored is not None:
             on_root_restored(chat)

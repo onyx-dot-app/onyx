@@ -1,4 +1,10 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  deferred,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
@@ -71,8 +77,8 @@ function open(
 ) {
   window.history.replaceState(null, "", url);
   const fetchMock = mockFetch({
-    "/api/skills/custom/custom-1/edit": skill,
-    "/api/skills/custom-1/preview": {
+    "/api/plugins/custom-1/edit": skill,
+    "/api/plugins/custom-1/preview": {
       source: "custom",
       id: "custom-1",
       name: skill.name,
@@ -81,8 +87,8 @@ function open(
       instructions_markdown: skill.instructions_markdown,
       files: skill.files,
     },
-    "/api/skills": { builtins: [], customs: [skill] },
-    "/api/skills/custom/custom-1/versions": [
+    "/api/plugins": { builtins: [], customs: [skill] },
+    "/api/plugins/custom-1/versions": [
       {
         id: "version-2",
         version_number: 2,
@@ -100,8 +106,8 @@ function open(
         review_status: "draft",
       },
     ],
-    "PUT /api/skills/custom-1/enabled": { ...skill, enabled: true },
-    "POST /api/skills/custom/custom-1/versions/version-1/restore": {
+    "PUT /api/plugins/custom-1/enabled": { ...skill, enabled: true },
+    "POST /api/plugins/custom-1/versions/version-1/restore": {
       ...skill,
       current_version_id: "version-3",
       current_version_number: 3,
@@ -127,6 +133,30 @@ test("an owner sees Overview, Contents and Versions", async () => {
   expect(screen.getByRole("tab", { name: "Contents · 2" })).toBeVisible();
   await user.click(screen.getByRole("tab", { name: copy.tabs.versions }));
   expect(await screen.findByText("Version 2")).toBeVisible();
+});
+
+test("Overview shows the audience and the group access", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      public_permission: "VIEWER",
+      installation_policy: "REQUIRED",
+      group_summaries: [
+        {
+          group_id: 3,
+          group_name: "Sales",
+          permission: "VIEWER",
+          installation_policy: "AVAILABLE",
+        },
+      ],
+    })
+  );
+
+  expect(await screen.findByText("Audience")).toBeVisible();
+  expect(screen.getByText("Required")).toBeVisible();
+  expect(screen.getByText("Groups")).toBeVisible();
+  expect(screen.getByText("Sales: Available")).toBeVisible();
 });
 
 test("a viewer has no Versions tab and no Share", async () => {
@@ -171,25 +201,24 @@ test("a viewer who opens a Versions link sees Overview", async () => {
   expect(
     await screen.findByRole("tab", { name: copy.tabs.overview })
   ).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByText(copy.overview.createdBy)).toBeVisible();
 });
 
 test("an owner edits SKILL.md and removes a file, then saves one edit", async () => {
   const fetchMock = mockFetch({
-    "/api/skills/custom/custom-1/edit": {
+    "/api/plugins/custom-1/edit": {
       ...detail({ user_permission: "OWNER", current_version_id: "version-2" }),
     },
-    "/api/skills": {
+    "/api/plugins": {
       builtins: [],
       customs: [detail({ user_permission: "OWNER" })],
     },
-    "/api/skills/chat": [],
-    "/api/skills/users-over-limit": { users: [] },
-    "PATCH /api/skills/custom/custom-1": {
+    "/api/plugins/chat-skills": [],
+    "/api/plugins/users-over-limit": { users: [] },
+    "PATCH /api/plugins/custom-1": {
       ...detail({ user_permission: "OWNER" }),
       current_version_id: "version-3",
     },
-    "DELETE /api/skills/custom/custom-1/files?path=references%2Fguide.md&base_version_id=version-3":
+    "DELETE /api/plugins/custom-1/files?path=references%2Fguide.md&base_version_id=version-3":
       {
         ...detail({ user_permission: "OWNER" }),
         current_version_id: "version-4",
@@ -228,9 +257,7 @@ test("an owner edits SKILL.md and removes a file, then saves one edit", async ()
   );
 
   await waitFor(() => expect(window.location.search).toBe("?tab=contents"));
-  expect(
-    requestBody(fetchMock, "PATCH", "/api/skills/custom/custom-1")
-  ).toEqual({
+  expect(requestBody(fetchMock, "PATCH", "/api/plugins/custom-1")).toEqual({
     description: "Writes the weekly report.",
     instructions_markdown: "Write it.",
     base_version_id: "version-2",
@@ -243,10 +270,10 @@ function ownerRoutes(extra: Record<string, unknown>) {
     current_version_id: "version-2",
   });
   return mockFetch({
-    "/api/skills/custom/custom-1/edit": owner,
-    "/api/skills": { builtins: [], customs: [owner] },
-    "/api/skills/chat": [],
-    "/api/skills/users-over-limit": { users: [] },
+    "/api/plugins/custom-1/edit": owner,
+    "/api/plugins": { builtins: [], customs: [owner] },
+    "/api/plugins/chat-skills": [],
+    "/api/plugins/users-over-limit": { users: [] },
     ...extra,
   });
 }
@@ -266,7 +293,7 @@ async function editDescription(description: string) {
 
 test("a newer save by someone else keeps the draft and offers Reload", async () => {
   ownerRoutes({
-    "PATCH /api/skills/custom/custom-1": () =>
+    "PATCH /api/plugins/custom-1": () =>
       new Response(
         JSON.stringify({ error_code: "PLUGIN_VERSION_STALE", detail: "stale" }),
         { status: 409 }
@@ -298,7 +325,7 @@ test("a newer save by someone else keeps the draft and offers Reload", async () 
 
 test("Reload drops the staged file changes with the text", async () => {
   ownerRoutes({
-    "DELETE /api/skills/custom/custom-1/files?path=references%2Fguide.md&base_version_id=version-2":
+    "DELETE /api/plugins/custom-1/files?path=references%2Fguide.md&base_version_id=version-2":
       () =>
         new Response(
           JSON.stringify({
@@ -339,13 +366,13 @@ test("a failed refresh keeps the page and the editor", async () => {
   const toastError = jest.spyOn(toast, "error");
   let reads = 0;
   ownerRoutes({
-    "/api/skills/custom/custom-1/edit": () => {
+    "/api/plugins/custom-1/edit": () => {
       reads += 1;
       return reads === 1
         ? detail({ user_permission: "OWNER", current_version_id: "version-2" })
         : new Response(JSON.stringify({ detail: "down" }), { status: 503 });
     },
-    "PATCH /api/skills/custom/custom-1": () =>
+    "PATCH /api/plugins/custom-1": () =>
       new Response(
         JSON.stringify({ error_code: "PLUGIN_VERSION_STALE", detail: "stale" }),
         { status: 409 }
@@ -386,11 +413,11 @@ test("a failed refresh keeps the page and the editor", async () => {
 test("a retry after a failed step sends only the steps left", async () => {
   let removals = 0;
   const fetchMock = ownerRoutes({
-    "PATCH /api/skills/custom/custom-1": {
+    "PATCH /api/plugins/custom-1": {
       ...detail({ user_permission: "OWNER" }),
       current_version_id: "version-3",
     },
-    "DELETE /api/skills/custom/custom-1/files?path=references%2Fguide.md&base_version_id=version-3":
+    "DELETE /api/plugins/custom-1/files?path=references%2Fguide.md&base_version_id=version-3":
       () => {
         removals += 1;
         return removals === 1
@@ -428,11 +455,11 @@ test("a retry after a failed step sends only the steps left", async () => {
 test("a retry still removes a file from an upload that already went up", async () => {
   let removals = 0;
   ownerRoutes({
-    "POST /api/skills/custom/custom-1/files": {
+    "POST /api/plugins/custom-1/files": {
       ...detail({ user_permission: "OWNER" }),
       current_version_id: "version-3",
     },
-    "DELETE /api/skills/custom/custom-1/files?path=b.md&base_version_id=version-3":
+    "DELETE /api/plugins/custom-1/files?path=b.md&base_version_id=version-3":
       () => {
         removals += 1;
         return removals === 1
@@ -477,10 +504,25 @@ test("leaving edits by a tab asks first", async () => {
   expect(window.location.search).toBe("?edit=1");
 });
 
+test("leaving edits by the breadcrumb asks first", async () => {
+  ownerRoutes({});
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?edit=1"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+  const user = await editDescription("Changed.");
+  await user.click(screen.getByRole("link", { name: /^Back to Skills/ }));
+
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  expect(window.location.pathname).toBe("/app/customize/skills/custom-1");
+});
+
 test("a renamed skill in SKILL.md is refused before any save", async () => {
   const fetchMock = mockFetch({
-    "/api/skills/custom/custom-1/edit": detail({ user_permission: "OWNER" }),
-    "/api/skills": {
+    "/api/plugins/custom-1/edit": detail({ user_permission: "OWNER" }),
+    "/api/plugins": {
       builtins: [],
       customs: [detail({ user_permission: "OWNER" })],
     },
@@ -527,26 +569,26 @@ test("an admin who changes tabs stays on the admin skill page", async () => {
   );
 });
 
-test("a failed preview keeps the Overview and shows the error in Contents", async () => {
+test("a failed preview shows the error in Overview and in Contents", async () => {
   const viewer = detail({
     user_permission: "VIEWER",
     owner: { id: "other", email: "other@example.com" },
   });
   mockFetch({
-    "/api/skills": { builtins: [], customs: [viewer] },
-    "/api/skills/custom-1/preview": () =>
+    "/api/plugins": { builtins: [], customs: [viewer] },
+    "/api/plugins/custom-1/preview": () =>
       new Response(JSON.stringify({ detail: "down" }), { status: 503 }),
   });
   window.history.replaceState(null, "", "/app/customize/skills/custom-1");
   render(<CustomizeSkillPage skillId="custom-1" />);
   const user = setupUser();
 
-  expect(await screen.findByText(copy.overview.createdBy)).toBeVisible();
+  expect(await screen.findByText(copy.contents.loadFailed)).toBeVisible();
   await user.click(screen.getByRole("tab", { name: /^Contents/ }));
   expect(await screen.findByText(copy.contents.loadFailed)).toBeVisible();
 });
 
-test("Add turns on an organization skill the user has not added", async () => {
+test("Install turns on an organization skill the user has not installed", async () => {
   const fetchMock = open(
     detail({
       user_permission: "VIEWER",
@@ -556,11 +598,14 @@ test("Add turns on an organization skill the user has not added", async () => {
       can_toggle: true,
     })
   );
-  expect(await screen.findByText(copy.fromOrganization)).toBeVisible();
-  await setupUser().click(screen.getByRole("button", { name: copy.add }));
-  expect(requestBody(fetchMock, "PUT", "/api/skills/custom-1/enabled")).toEqual(
-    { enabled: true, replace_conflict: false }
+  await setupUser().click(
+    await screen.findByRole("button", {
+      name: messages.customize.skills.menu.install,
+    })
   );
+  expect(
+    requestBody(fetchMock, "PUT", "/api/plugins/custom-1/enabled")
+  ).toEqual({ enabled: true });
 });
 
 test("an owner restores a version from the Versions tab", async () => {
@@ -583,7 +628,7 @@ test("an owner restores a version from the Versions tab", async () => {
     requestBody(
       fetchMock,
       "POST",
-      "/api/skills/custom/custom-1/versions/version-1/restore"
+      "/api/plugins/custom-1/versions/version-1/restore"
     )
   ).toEqual({ base_version_id: "version-2" });
 });
@@ -641,7 +686,7 @@ test("an uploaded plugin opens its admin plugin page without skill-only requests
     user_permission: "OWNER",
   });
   const fetchMock = mockFetch({
-    "/api/skills": { builtins: [], customs: [plugin] },
+    "/api/plugins": { builtins: [], customs: [plugin] },
   });
   render(<CustomizeSkillPage skillId="custom-1" from="admin" />);
   await waitFor(() =>
@@ -650,11 +695,11 @@ test("an uploaded plugin opens its admin plugin page without skill-only requests
   expect(
     fetchMock.mock.calls
       .map(([input]) => String(input))
-      .filter((url) => url.startsWith("/api/skills/"))
+      .filter((url) => url.startsWith("/api/plugins/"))
   ).toEqual([]);
 });
 
-test("a failed delete with an empty error message shows the fallback toast", async () => {
+test("a failed delete from Uninstall with an empty error message shows the fallback toast", async () => {
   const fetchMock = open(
     detail({
       user_permission: "OWNER",
@@ -665,8 +710,12 @@ test("a failed delete with an empty error message shows the fallback toast", asy
   const error = jest.spyOn(toast, "error");
   const user = setupUser();
 
-  await user.click(await screen.findByRole("button", { name: copy.menu }));
-  await user.click(await screen.findByRole("menuitem", { name: copy.remove }));
+  // Uninstall deletes a skill the user can delete.
+  await user.click(
+    await screen.findByRole("button", {
+      name: messages.customize.skills.menu.uninstall,
+    })
+  );
   const route = fetchMock.getMockImplementation();
   fetchMock.mockImplementation(async (input, init) => {
     if (init?.method === "DELETE")
@@ -686,4 +735,158 @@ test("a failed delete with an empty error message shows the fallback toast", asy
     )
   );
   expect(window.location.pathname).toBe("/app/customize/skills/custom-1");
+});
+
+test("a skill that does not load says which skill keeps its name", async () => {
+  open(
+    detail({
+      user_permission: "VIEWER",
+      owner: { id: "other", email: "other@example.com" },
+      name_in_use: {
+        name: "report-writer",
+        used_by_plugin: "report-writer",
+        used_by_source: "alice@acme.com",
+      },
+    })
+  );
+
+  expect(
+    await screen.findByText(
+      "Not loaded: report-writer is already used by report-writer (alice@acme.com)"
+    )
+  ).toBeVisible();
+});
+
+test("an owner can uninstall a skill that is not installed from the menu", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+      can_delete: true,
+      enabled: false,
+    })
+  );
+  const user = setupUser();
+
+  // The header offers Install, so Uninstall is in the menu.
+  await screen.findByRole("button", {
+    name: messages.customize.skills.menu.install,
+  });
+  await user.click(screen.getByRole("button", { name: copy.menu }));
+  await user.click(
+    await screen.findByRole("menuitem", {
+      name: messages.customize.skills.menu.uninstall,
+    })
+  );
+
+  expect(
+    await screen.findByRole("button", {
+      name: messages.skills.editor.deleteModal.label,
+    })
+  ).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------
+// Install: optimistic state and rollback
+
+describe("Install", () => {
+  const installCopy = messages.customize.skills.menu;
+
+  /** Opens an organization skill the user can view and install, with the
+   * PUT to turn it on answered by `enable`. */
+  function openInstallable(
+    enable: (init?: RequestInit) => unknown,
+    others: CustomSkill[] = []
+  ) {
+    window.history.replaceState(null, "", "/app/customize/skills/custom-1");
+    const skill = customFixture({
+      user_permission: "VIEWER",
+      owner: { id: "other", email: "other@example.com" },
+      published_version_number: 1,
+      enabled: false,
+      can_toggle: true,
+    });
+    const fetchMock = mockFetch({
+      "/api/plugins": { builtins: [], customs: [skill, ...others] },
+      "/api/plugins/custom-1/preview": {
+        source: "custom",
+        id: "custom-1",
+        name: skill.name,
+        description: skill.description,
+        author_email: null,
+        instructions_markdown: "# Report writer",
+        files: [],
+      },
+      "PUT /api/plugins/custom-1/enabled": enable,
+    });
+    render(<CustomizeSkillPage skillId="custom-1" />);
+    return { fetchMock, skill };
+  }
+
+  function failure(status: number, body: object): Response {
+    return new Response(JSON.stringify(body), { status });
+  }
+
+  test("shows the skill installed and pending until the server answers", async () => {
+    const answer = deferred<unknown>();
+    const { skill } = openInstallable(() => answer.promise);
+    const user = setupUser();
+
+    await user.click(
+      await screen.findByRole("button", { name: installCopy.install })
+    );
+    const uninstall = screen.getByRole("button", {
+      name: installCopy.uninstall,
+    });
+    expect(uninstall).toBeDisabled();
+
+    answer.resolve({ ...skill, enabled: true });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: installCopy.uninstall })
+      ).toBeEnabled()
+    );
+  });
+
+  test("a failed install rolls back and shows the error", async () => {
+    const error = jest.spyOn(toast, "error");
+    openInstallable(() => failure(500, { detail: "Preference update failed" }));
+    const user = setupUser();
+
+    await user.click(
+      await screen.findByRole("button", { name: installCopy.install })
+    );
+
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith("Preference update failed")
+    );
+    expect(
+      screen.getByRole("button", { name: installCopy.install })
+    ).toBeEnabled();
+  });
+
+  test("an install past the skill limit tells the user the limit", async () => {
+    const error = jest.spyOn(toast, "error");
+    openInstallable(() =>
+      failure(413, {
+        error_code: "SKILL_LIMIT_EXCEEDED",
+        detail: "Refused",
+        skill_limit: {
+          usage: { bytes: 520 * 1024 * 1024, files: 140 },
+          max_bytes: 500 * 1024 * 1024,
+          max_files: 5000,
+        },
+      })
+    );
+
+    await setupUser().click(
+      await screen.findByRole("button", { name: installCopy.install })
+    );
+
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        "This change puts you past the skill limit of 500 MB or 5,000 files. Turn off skills you do not use, then try again."
+      )
+    );
+  });
 });
