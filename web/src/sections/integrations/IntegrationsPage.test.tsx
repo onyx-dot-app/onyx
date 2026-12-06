@@ -21,6 +21,7 @@ const mockPush = jest.fn();
 const mockReplace = jest.fn();
 let mockGlobalHolder = true;
 let mockScopedManager = false;
+let mockPlayground = false;
 const mockProbe = jest.fn();
 
 jest.mock("next/navigation", () => ({
@@ -38,7 +39,13 @@ jest.mock("@/lib/permissions/hooks", () => ({
   }),
 }));
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({}),
+  useSettings: () => ({ is_playground: mockPlayground }),
+}));
+// The playground notice renders as Opal markdown. Under Jest, react-markdown's
+// default export loads as a module object, so render the source text as is.
+jest.mock("react-markdown", () => ({
+  __esModule: true,
+  default: ({ children }: { children?: string }) => children ?? null,
 }));
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
@@ -80,6 +87,7 @@ beforeEach(() => {
   mockProbe.mockReset();
   mockGlobalHolder = true;
   mockScopedManager = false;
+  mockPlayground = false;
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -516,4 +524,96 @@ test("a search clears the selection", async () => {
   );
 
   expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+});
+
+// ── Playground caps ──────────────────────────────────────────────────────────
+
+const capsCopy = messages.common.playground.caps;
+
+/** A message with its ICU arguments filled in. */
+function filled(message: string, values: Record<string, number>): string {
+  return Object.entries(values).reduce(
+    (text, [key, value]) => text.replaceAll(`{${key}}`, String(value)),
+    message
+  );
+}
+
+function escaped(text: string): RegExp {
+  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+}
+
+function mockAtMcpCap() {
+  mockPlayground = true;
+  return mockList({
+    "/api/admin/integrations/presets": [],
+    "/api/manage/admin/playground-caps": {
+      mcp_servers: { used: 5, limit: 5 },
+      custom_apis: { used: 1, limit: 5 },
+    },
+  });
+}
+
+test("on the playground, shows the caps and disables an add option at its cap", async () => {
+  mockAtMcpCap();
+  render(<IntegrationsPage />);
+
+  expect(
+    await screen.findByText(
+      escaped(filled(capsCopy.mcpServers, { used: 5, limit: 5 }))
+    )
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      escaped(filled(capsCopy.customApis, { used: 1, limit: 5 }))
+    )
+  ).toBeInTheDocument();
+  // The markdown source, since react-markdown is stubbed above.
+  expect(
+    screen.getByText(
+      /\[Talk to sales\]\(https:\/\/www\.onyx\.app\/contact-sales\)/
+    )
+  ).toBeInTheDocument();
+
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(screen.getByRole("button", { name: copy.add.label }));
+  const mcp = await screen.findByRole("menuitem", {
+    name: new RegExp(copy.add.menu.mcpServer),
+  });
+  expect(mcp).toHaveAttribute("aria-disabled", "true");
+  expect(
+    screen.getByRole("menuitem", { name: new RegExp(copy.add.menu.customApi) })
+  ).not.toHaveAttribute("aria-disabled", "true");
+
+  await user.hover(mcp);
+  expect(
+    (await screen.findAllByText(capsCopy.mcpServersTooltip))[0]
+  ).toBeInTheDocument();
+});
+
+test("at the MCP cap, a link that opens the MCP form shows the cap instead", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?name=Linear&server_url=https%3A%2F%2Fmcp.example.com%2Fmcp"
+  );
+  mockAtMcpCap();
+  render(<IntegrationsPage />);
+
+  expect(
+    await screen.findByText(capsCopy.mcpServersTooltip)
+  ).toBeInTheDocument();
+  expect(mockProbe).not.toHaveBeenCalled();
+});
+
+test("off the playground, neither caps nor a notice", async () => {
+  const fetchMock = mockList();
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("table");
+  expect(screen.queryByText(/MCP servers:/)).not.toBeInTheDocument();
+  expect(
+    fetchMock.mock.calls.some(([input]) =>
+      String(input).includes("playground-caps")
+    )
+  ).toBe(false);
 });

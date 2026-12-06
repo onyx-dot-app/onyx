@@ -34,8 +34,9 @@ export function useRequestedIntegrations(enabled: boolean) {
 }
 
 /** Refreshes every list that adding or uninstalling an integration changes,
- * including the servers that plugins request. With `withSkills`, also the
- * skill lists, whose needs a linked server URL can meet. */
+ * including the servers that plugins request and the playground's caps. With
+ * `withSkills`, also the skill lists, whose needs a linked server URL can
+ * meet. */
 export function useRefreshIntegrationLists(
   withSkills = false
 ): () => Promise<void> {
@@ -45,6 +46,7 @@ export function useRefreshIntegrationLists(
       mutate(SWR_KEYS.adminIntegrations),
       mutate(SWR_KEYS.adminRequestedIntegrations),
       mutate(SWR_KEYS.integrations),
+      mutate(SWR_KEYS.playgroundCaps),
       withSkills && refreshSkillLists(mutate),
     ]);
   }, [mutate, withSkills]);
