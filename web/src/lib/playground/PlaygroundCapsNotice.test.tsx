@@ -1,0 +1,100 @@
+import { render, screen } from "@tests/setup/test-utils";
+import { ValidSources } from "@/lib/connectors/types/source";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
+
+// The notice renders as Opal markdown. Under Jest, react-markdown's default
+// export loads as a module object, so render the source text as is.
+jest.mock("react-markdown", () => ({
+  __esModule: true,
+  default: ({ children }: { children?: string }) => children ?? null,
+}));
+
+describe("playground caps notice", () => {
+  test("shows what is used of the connector cap, with the sales link", () => {
+    render(
+      <PlaygroundCapsNotice caps={{ connectors: { used: 2, limit: 5 } }} />
+    );
+    expect(screen.getByText("Playground Limits")).toBeInTheDocument();
+    // The markdown source, since react-markdown is stubbed above.
+    expect(
+      screen.getByText(
+        /2 of 5 connectors.*\[Talk to sales\]\(https:\/\/www\.onyx\.app\/contact-sales\)/
+      )
+    ).toBeInTheDocument();
+  });
+
+  test("says when the cap is reached", () => {
+    render(
+      <PlaygroundCapsNotice caps={{ connectors: { used: 5, limit: 5 } }} />
+    );
+    expect(
+      screen.getByText(/reached the playground's limit of 5 connectors/)
+    ).toBeInTheDocument();
+  });
+
+  test("adds the sitemap limit on the web connector form", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connectors: { used: 2, limit: 5 }, sitemap_pages: 200 }}
+        source={ValidSources.Web}
+      />
+    );
+    expect(
+      screen.getByText(/sitemap may list up to 200 pages/)
+    ).toBeInTheDocument();
+  });
+
+  test("leaves the sitemap limit off other sources", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connectors: { used: 2, limit: 5 }, sitemap_pages: 200 }}
+        source={ValidSources.Slack}
+      />
+    );
+    expect(screen.getByText(/2 of 5 connectors/)).toBeInTheDocument();
+    expect(screen.queryByText(/200 pages/)).not.toBeInTheDocument();
+  });
+
+  test("shows the sitemap limit when the connector cap is lifted", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ sitemap_pages: 200 }}
+        source={ValidSources.Web}
+      />
+    );
+    expect(
+      screen.getByText(/sitemap may list up to 200 pages/)
+    ).toBeInTheDocument();
+  });
+
+  test("adds the file size limit on the File connector form", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connectors: { used: 2, limit: 5 }, connector_file_mb: 100 }}
+        source={ValidSources.File}
+      />
+    );
+    expect(screen.getByText(/2 of 5 connectors/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/each uploaded file may be up to 100 MB/)
+    ).toBeInTheDocument();
+  });
+
+  test("shows the file size limit alone while a File connector is edited", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{ connector_file_mb: 100 }}
+        source={ValidSources.File}
+      />
+    );
+    expect(
+      screen.getByText(/each uploaded file may be up to 100 MB/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/connectors/)).not.toBeInTheDocument();
+  });
+
+  test("renders nothing off the playground", () => {
+    const { container } = render(<PlaygroundCapsNotice caps={{}} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});

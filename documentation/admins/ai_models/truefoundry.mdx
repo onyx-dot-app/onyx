@@ -1,0 +1,63 @@
+---
+title: "TrueFoundry"
+description: "Configure TrueFoundry as a language model gateway for Onyx"
+icon: "server"
+---
+
+import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
+import StandardAiModelConfigs from "/snippets/standard-ai-model-configs.mdx";
+
+## Guide
+
+Configure Onyx to use models served through the [TrueFoundry AI Gateway](https://www.truefoundry.com/ai-gateway).
+
+<Note>
+  TrueFoundry exposes models from many vendors behind one OpenAI-compatible endpoint.
+  Onyx lists the models that your TrueFoundry token can access.
+</Note>
+
+<Steps>
+  <Step title="Set Up Your TrueFoundry Access">
+    In TrueFoundry, add the models that Onyx must use to the AI Gateway.
+
+    Create a **Personal Access Token** or a **Virtual Account Token**. Give the token access to those models.
+
+    If you self-host TrueFoundry, note your **Gateway Base URL**.
+    TrueFoundry shows it in the code snippets of the Playground.
+  </Step>
+
+  <NavigateToAiModels />
+
+  <Step title="Connect TrueFoundry">
+    Under **Gateways & Routers**, click **Connect** on the **TrueFoundry** card.
+
+    Keep the default **API Base URL** (`https://gateway.truefoundry.ai`),
+    or paste the base URL of your self-hosted gateway.
+
+    Paste your TrueFoundry token in **API Key**.
+
+    <img className="rounded-image" src="/assets/admins/ai_models/truefoundry_connect.webp" alt="Set up TrueFoundry dialog with API Base URL, API Key, Display Name, and Models"/>
+
+    <Note>
+      Enter the TrueFoundry base URL without `/v1`.
+      Onyx does not add `/v1` and calls the gateway on the URL that you enter.
+    </Note>
+  </Step>
+
+  <Step title="Load Your Models">
+    In the **Models** section, click **Refresh models**. Onyx lists the models that your token can access.
+    TrueFoundry model names have the format `provider_account/model_name`.
+
+    If Onyx reports an authentication failure, make sure that the token is valid. If Onyx finds no models,
+    give the token access to a minimum of one chat model.
+  </Step>
+
+  <StandardAiModelConfigs />
+
+  <Step title="Connect">
+    Click **Connect**. Onyx tests the provider with one of the selected models before it saves it.
+  </Step>
+</Steps>
+
+See the [TrueFoundry AI Gateway documentation](https://www.truefoundry.com/docs/ai-gateway/quick-start)
+for account setup and billing details.

@@ -110,6 +110,7 @@ SLACK_SERVICE_ACCOUNT_EMAIL = (
 
 # Key-Value store keys
 KV_PASSWORD_AUTH_ENABLED_KEY = "password_auth_enabled_override"
+KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY = "default_password_lockdown_pending"
 KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY = (
     "allow_same_provider_subject_relink_override"
 )
@@ -562,6 +563,10 @@ class MilestoneRecordType(str, Enum):
     CREATED_ASSISTANT = "created_assistant"
     CREATED_ONYX_BOT = "created_onyx_bot"
     REQUESTED_CONNECTOR = "requested_connector"
+    # Playground usage limits (onyx/server/usage_limits.py): one event per
+    # refusal, and one the first time a tenant or user is refused in a period.
+    USAGE_LIMIT_REFUSED = "usage_limit_refused"
+    USAGE_LIMIT_ENTERED = "usage_limit_entered"
 
 
 class OnyxCeleryQueues:

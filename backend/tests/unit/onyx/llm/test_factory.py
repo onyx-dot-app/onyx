@@ -164,6 +164,8 @@ def test_utility_llm_uses_designated_provider_policy_headers_and_cost_key(
             db_session=session,
             tenant_id="utility-tenant",
             llm_provider_api_key="utility-provider-key",
+            provider=provider.provider,
+            custom_config=provider.custom_config,
         )
         build.assert_called_once_with(
             model_name="test-model",
@@ -858,7 +860,7 @@ def test_playground_refuses_models_its_price_rule_does_not_offer(
     )
     with (
         patch("onyx.llm.factory.IS_PLAYGROUND", playground),
-        patch("onyx.llm.factory.is_onyx_managed_api_key", return_value=managed_key),
+        patch("onyx.llm.factory.is_onyx_managed_provider", return_value=managed_key),
         patch("onyx.llm.factory.is_offered_on_playground", return_value=offered),
         patch("onyx.llm.factory.get_recommendations"),
         patch("onyx.llm.factory.get_llm") as build,

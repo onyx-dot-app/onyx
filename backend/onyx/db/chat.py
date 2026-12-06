@@ -2333,10 +2333,12 @@ def reserve_chat_response_ids(
     chat_session_id: UUID,
     parent_message_id: int,
     model_display_names: list[str],
+    deep_research: bool = False,
 ) -> list[int]:
     """Reserve assistant responses and select the last response as the active branch.
 
     Pending sends without a target were submitted while this turn prepared.
+    ``deep_research`` marks the answers of a deep research turn.
     """
     if not model_display_names:
         raise ValueError("At least one response model is required")
@@ -2366,6 +2368,7 @@ def reserve_chat_response_ids(
             token_count=15,
             message_type=MessageType.ASSISTANT,
             model_display_name=display_name,
+            is_deep_research=deep_research,
         )
         db_session.add(msg)
         reserved.append(msg)

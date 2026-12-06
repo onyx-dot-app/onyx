@@ -3310,6 +3310,11 @@ class IndexAttemptError(Base):
     )
 
     error_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Users known to read the document when it failed, most likely first.
+    # Null when none were known, and on rows older than the column.
+    reader_hints: Mapped[list[str] | None] = mapped_column(
+        postgresql.ARRAY(String), nullable=True
+    )
 
     time_created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
@@ -3948,6 +3953,12 @@ class ChatMessage(Base):
     )
     # True if this assistant message is a clarification question (deep research flow)
     is_clarification: Mapped[bool] = mapped_column(Boolean, default=False)
+    # True if this assistant message answers a deep research turn. Set when the
+    # answer is reserved, so each run (regenerations too) has one. A run that
+    # only asked a clarifying question also has is_clarification set.
+    is_deep_research: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     # Duration in seconds for processing this message (assistant messages only)
     processing_duration_seconds: Mapped[float | None] = mapped_column(
         Float, nullable=True
@@ -7786,33 +7797,59 @@ class MCPServer(Base):
     transport: Mapped[MCPTransport | None] = mapped_column(
         Enum(MCPTransport, native_enum=False), nullable=True
     )
+    # The sign-in columns below are old: integration and integration_oauth_client
+    # hold sign-in now. They stay mapped for a rollback, and a read raises.
     # Auth type: "none", "api_token", or "oauth"
     auth_type: Mapped[MCPAuthenticationType | None] = mapped_column(
-        Enum(MCPAuthenticationType, native_enum=False), nullable=True
+        Enum(MCPAuthenticationType, native_enum=False),
+        nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
     )
     # Who performs authentication for this server (ADMIN or PER_USER)
     auth_performer: Mapped[MCPAuthenticationPerformer | None] = mapped_column(
-        Enum(MCPAuthenticationPerformer, native_enum=False), nullable=True
+        Enum(MCPAuthenticationPerformer, native_enum=False),
+        nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
     )
     oauth_provider_mode: Mapped[MCPOAuthProviderMode] = mapped_column(
         Enum(MCPOAuthProviderMode, native_enum=False),
         nullable=False,
         server_default=MCPOAuthProviderMode.AUTO_DISCOVERY.value,
+        deferred=True,
+        deferred_raiseload=True,
     )
     oauth_authorization_endpoint: Mapped[str | None] = mapped_column(
-        Text, nullable=True
+        Text,
+        nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
     )
-    oauth_token_endpoint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    oauth_token_endpoint: Mapped[str | None] = mapped_column(
+        Text, nullable=True, deferred=True, deferred_raiseload=True
+    )
     oauth_scopes_override: Mapped[list[str] | None] = mapped_column(
-        postgresql.JSONB(), nullable=True
+        postgresql.JSONB(),
+        nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
     )
     oauth_additional_auth_params: Mapped[dict[str, str] | None] = mapped_column(
-        postgresql.JSONB(), nullable=True
+        postgresql.JSONB(),
+        nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
     )
     # CIMD makes the authorization server fetch this deployment's client metadata
     # document. When off, auto-discovery registers through DCR instead.
     oauth_cimd_enabled: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default=text("true")
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
+        deferred=True,
+        deferred_raiseload=True,
     )
     # Status tracking for configuration flow
     status: Mapped[MCPServerStatus] = mapped_column(
@@ -7831,6 +7868,8 @@ class MCPServer(Base):
         Integer,
         ForeignKey("mcp_connection_config.id", ondelete="SET NULL"),
         nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
     )
 
     # When True, any user may add this server's tools to their agents.
@@ -9291,10 +9330,13 @@ class ExternalApp(Base):
         default=dict,
         server_default=text("'{}'::jsonb"),
     )
+    # Old: integration_connection holds the credentials. A read raises.
     organization_credentials: Mapped[SensitiveValue[dict[str, Any]]] = mapped_column(
         EncryptedJson(),
         nullable=False,
         default=dict,
+        deferred=True,
+        deferred_raiseload=True,
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),

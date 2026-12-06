@@ -6697,6 +6697,15 @@
             "tooltip": "استعادة الافتراضي"
           }
         },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "استخدم نقطة نهاية بوابة TrueFoundry أو الصق عنوان URL الأساسي لبوابتك المستضافة ذاتيًا.",
+            "placeholder": "عنوان URL الأساسي لبوابة TrueFoundry"
+          },
+          "apiKeyField": {
+            "description": "الصق رمز Personal Access Token أو Virtual Account Token من [TrueFoundry](https://www.truefoundry.com/) لتحميل النماذج التي يمكن لرمزك الوصول إليها."
+          }
+        },
         "vercelAiGateway": {
           "apiBaseField": {
             "description": "استخدم نقطة نهاية Vercel AI Gateway أو الصق عنوان URL أساسيًا مخصصًا.",
@@ -12309,6 +12318,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "هذا حد خاص بالـ playground. نسخة Onyx الخاصة بك لا تحتوي عليه. <link>تحدث إلى المبيعات</link>."
+        },
         "defaultError": {
           "text": "لقد بلغت حد الاستخدام الخاص بك."
         },
@@ -14396,6 +14408,14 @@
       "availableFor": "متاح في {plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "تم الوصول إلى حد موصلات الـ playground. احذف واحدًا أو تحدث إلى المبيعات.",
+        "title": "حدود الـ playground",
+        "connectors": "الموصلات: {used} من {limit} تم إعدادها. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد. [تحدث إلى المبيعات]({salesUrl})",
+        "connectorsReached": "وصل فريقك إلى حد الـ playground البالغ {limit} موصلات. احذف واحدًا، أو [تحدث إلى المبيعات]({salesUrl}) لرفعه.",
+        "sitemapPages": "في الـ playground، يمكن أن تسرد خريطة الموقع لموصل الويب ما يصل إلى {limit} صفحة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد.",
+        "connectorFileSize": "في الـ playground، يمكن أن يصل حجم كل ملف مرفوع إلى {limit} ميغابايت، ويُحسب كل ملف داخل ملف zip على حدة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد."
+      },
       "restricted": {
         "enterprise": {
           "description": "هذه ميزة Enterprise وهي غير متاحة في الـ Playground. نسخة Onyx الخاصة بك تتضمنها. [تحدث إلى المبيعات]({salesUrl})"

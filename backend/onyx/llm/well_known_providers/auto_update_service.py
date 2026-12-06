@@ -22,19 +22,25 @@ from onyx.db.llm import (
 from onyx.db.models import LLMProvider
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
-from onyx.llm.constants import AUTO_UPDATE_PROVIDERS
+from onyx.llm.constants import AUTO_UPDATE_PROVIDERS, LlmProviderNames
 from onyx.llm.playground_models import (
     is_offered_on_playground,
     playground_default_model,
 )
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
-from onyx.server.usage_limits import is_onyx_managed_api_key
+from onyx.server.usage_limits import is_onyx_managed_provider
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import IS_PLAYGROUND, ONYX_AIRGAPPED
 
 logger = setup_logger()
 
 _SEEN_CATALOG_KEY_PREFIX = "llm_auto_update_seen_models_"
+
+# Providers with no lab catalog whose models the playground price rule still
+# manages: their models come from the recommended list when the tenant is set up.
+PLAYGROUND_RULE_ONLY_PROVIDERS: frozenset[str] = frozenset(
+    {LlmProviderNames.OPENROUTER}
+)
 
 
 def _seen_catalog_key(provider_id: int) -> str:
@@ -87,7 +93,9 @@ def fetch_llm_recommendations_from_github(
 
 
 def sync_auto_update_providers() -> dict[str, int]:
-    """Sync every auto-update provider with its lab's model catalog.
+    """Sync every auto-update provider with its lab's model catalog. On the
+    playground, also apply the price rule to the providers it manages without
+    a catalog (``PLAYGROUND_RULE_ONLY_PROVIDERS``).
 
     The catalog fetches hold no database connection: the providers are read
     in one short session, and each provider's changes are written in another.
@@ -104,6 +112,7 @@ def sync_auto_update_providers() -> dict[str, int]:
             provider
             for provider in fetch_auto_mode_providers(db_session)
             if provider.provider in AUTO_UPDATE_PROVIDERS
+            or (IS_PLAYGROUND and provider.provider in PLAYGROUND_RULE_ONLY_PROVIDERS)
         ]
     if not providers:
         return {}
@@ -113,8 +122,11 @@ def sync_auto_update_providers() -> dict[str, int]:
     # Per provider, the models the playground rule offers, when it applied.
     offered_by_provider: dict[int, set[str]] = {}
     for provider in providers:
-        catalog = fetch_latest_models_for_provider(provider.provider)
-        if catalog is None:
+        has_catalog = provider.provider in AUTO_UPDATE_PROVIDERS
+        catalog = (
+            fetch_latest_models_for_provider(provider.provider) if has_catalog else None
+        )
+        if has_catalog and catalog is None:
             continue
         with get_session_with_current_tenant() as db_session:
             current = get_llm_provider_by_pk(db_session, provider.id)
@@ -122,7 +134,11 @@ def sync_auto_update_providers() -> dict[str, int]:
             # during the fetch.
             if current is None or not current.is_auto_mode:
                 continue
-            changes = _sync_catalog(db_session, current, recommendations, catalog)
+            changes = (
+                _sync_catalog(db_session, current, recommendations, catalog)
+                if catalog is not None
+                else 0
+            )
             if IS_PLAYGROUND:
                 offered = _offered_on_playground(current, recommendations, catalog)
                 if offered is not None:
@@ -189,7 +205,7 @@ def _sync_catalog(
 def _offered_on_playground(
     provider: LLMProvider,
     recommendations: LLMRecommendations,
-    catalog: list[str],
+    catalog: list[str] | None,
 ) -> set[str] | None:
     """The provider's models the playground shows: exactly those its price
     rule offers. The rule owns visibility there, since playground admins cannot
@@ -197,18 +213,19 @@ def _offered_on_playground(
     appears once the recommended list includes it, and a model that stops
     qualifying is hidden.
 
-    Only models in the lab's current catalog count: a retired model kept
-    hidden because an agent still uses it stays hidden. None for a provider
-    on the tenant's own key: the rule, like the playground's model check, only
+    With a lab catalog, only models in it count: a retired model kept hidden
+    because an agent still uses it stays hidden. A provider without a catalog
+    (``catalog`` None) is judged on its saved models. None for a provider on
+    the tenant's own key: the rule, like the playground's model check, only
     bounds what runs on Onyx's keys."""
     api_key = provider.api_key.get_value(apply_mask=False) if provider.api_key else None
-    if not is_onyx_managed_api_key(api_key):
+    if not is_onyx_managed_provider(provider.provider, api_key, provider.custom_config):
         return None
-    available = set(catalog)
+    available = set(catalog) if catalog is not None else None
     return {
         model.name
         for model in provider.model_configurations
-        if model.name in available
+        if (available is None or model.name in available)
         and is_offered_on_playground(provider.provider, model.name, recommendations)
     }
 
