@@ -9,10 +9,12 @@ from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from functools import cache
+from itertools import islice
 from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
 
+from jsonschema import FormatChecker
 from jsonschema.exceptions import SchemaError, ValidationError
 from jsonschema.protocols import Validator
 from jsonschema.validators import extend, validator_for
@@ -290,6 +292,64 @@ def _multiple_of(
         yield ValidationError(f"{instance!r} is not a multiple of {divisor}")
 
 
+# JSON Schema keywords whose value is a subschema, a list of subschemas, or a
+# map from names to subschemas. A walk that visits only these never reads a
+# property name as a keyword.
+_SUBSCHEMA_KEYWORDS = frozenset(
+    {
+        "additionalItems",
+        "additionalProperties",
+        "contains",
+        "else",
+        "if",
+        "items",
+        "not",
+        "propertyNames",
+        "then",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+    }
+)
+_SUBSCHEMA_LIST_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf", "prefixItems"})
+_SUBSCHEMA_MAP_KEYWORDS = frozenset(
+    {
+        "$defs",
+        "definitions",
+        "dependencies",
+        "dependentSchemas",
+        "patternProperties",
+        "properties",
+    }
+)
+
+
+def subschemas(schema: Any) -> Iterator[Any]:
+    """The schema's direct subschemas, by keyword position."""
+    if not isinstance(schema, dict):
+        return
+    for keyword, value in schema.items():
+        if keyword in _SUBSCHEMA_KEYWORDS:
+            # ``items`` can also be a list of subschemas in older drafts.
+            yield from value if isinstance(value, list) else [value]
+        elif keyword in _SUBSCHEMA_LIST_KEYWORDS and isinstance(value, list):
+            yield from value
+        elif keyword in _SUBSCHEMA_MAP_KEYWORDS and isinstance(value, dict):
+            yield from value.values()
+
+
+def uses_keywords(schema: Any, keywords: frozenset[str]) -> bool:
+    """Whether the schema or one of its subschemas uses one of the keywords.
+    A property named like a keyword is a name, not a use. Raises
+    RecursionError for a schema nested too deeply."""
+    return isinstance(schema, dict) and (
+        any(keyword in schema for keyword in keywords)
+        or any(uses_keywords(child, keywords) for child in subschemas(schema))
+    )
+
+
+REGEX_KEYWORDS = frozenset({"pattern", "patternProperties"})
+
+
 def uses_regex(schema: Any) -> bool:
     """Whether any object anywhere in the schema document has a string
     ``pattern`` or an object ``patternProperties``. The scan covers every
@@ -309,6 +369,40 @@ def uses_regex(schema: Any) -> bool:
     return False
 
 
+def without_keywords(schema: Any, keywords: frozenset[str]) -> Any:
+    """The schema without the keywords, in the schema and its subschemas. A
+    property named like a keyword stays."""
+    if not isinstance(schema, dict):
+        return schema
+    stripped: dict[str, Any] = {}
+    for keyword, value in schema.items():
+        if keyword in keywords:
+            continue
+        if keyword in _SUBSCHEMA_KEYWORDS:
+            stripped[keyword] = (
+                [without_keywords(item, keywords) for item in value]
+                if isinstance(value, list)
+                else without_keywords(value, keywords)
+            )
+        elif keyword in _SUBSCHEMA_LIST_KEYWORDS and isinstance(value, list):
+            stripped[keyword] = [without_keywords(item, keywords) for item in value]
+        elif keyword in _SUBSCHEMA_MAP_KEYWORDS and isinstance(value, dict):
+            stripped[keyword] = {
+                name: without_keywords(item, keywords) for name, item in value.items()
+            }
+        else:
+            stripped[keyword] = value
+    return stripped
+
+
+def without_regex_keywords(schema: Any) -> Any:
+    """The schema without ``pattern`` and ``patternProperties``, for a check
+    whose schema has no ``not``, ``if`` or ``allOf`` over them, so that a
+    skipped keyword cannot change another result. Onyx does not run a
+    server's regular expressions; the server checks them."""
+    return without_keywords(schema, REGEX_KEYWORDS)
+
+
 @cache
 def _decimal_validator(base: type[Validator]) -> type[Validator]:
     """``base`` with ``multipleOf`` in decimal arithmetic. No format checker
@@ -316,49 +410,76 @@ def _decimal_validator(base: type[Validator]) -> type[Validator]:
     return extend(base, {"multipleOf": _multiple_of})
 
 
-def output_schema_error(
-    result: MCPCallResult, output_schema: dict[str, Any] | None
-) -> str | None:
-    """Why the result does not match the tool's saved output schema, or None.
-    A ``$ref`` resolves only inside the schema: no network fetch. A schema or
-    value above the size bounds, or a schema that is itself invalid, is not
-    checked, nor is a schema that uses a regular expression."""
-    if output_schema is None or result.is_error:
-        return None
-    if not result.has_structured_content:
-        return "The tool declares an output schema but returned no structured content."
-    if (
-        len(json.dumps(output_schema)) > MAX_VALIDATED_SCHEMA_CHARS
-        or len(json.dumps(result.structured_content)) > MAX_VALIDATED_VALUE_CHARS
-    ):
-        logger.info("MCP output schema check skipped: above the size bound")
-        return None
+class SchemaUnchecked(ValueError):
+    """Onyx does not check values against this schema: it is above the size
+    bound, uses a regular expression, is invalid, or refers outside itself."""
+
+
+def checked_validator(
+    schema: dict[str, Any], *, format_checker: FormatChecker | None = None
+) -> Validator:
+    """A validator for a server's schema. A ``$ref`` resolves only inside
+    the schema: there is no network fetch. Raises SchemaUnchecked for a
+    schema above the size bound, one that uses a regular expression, or an
+    invalid one."""
+    if len(json.dumps(schema)) > MAX_VALIDATED_SCHEMA_CHARS:
+        raise SchemaUnchecked("the schema is above the size bound")
     # Python's re has no time limit, so a pattern such as (a+)+$ could block
     # the call. Skipping only the pattern keywords would be wrong too: a
     # skipped pattern passes, which changes the result of oneOf, not and if.
     try:
-        regex = uses_regex(output_schema)
+        regex = uses_regex(schema)
     except RecursionError:
         regex = True
     if regex:
-        logger.info("MCP output schema check skipped: the schema uses a regex")
-        return None
-    if not isinstance(output_schema.get("$schema", ""), str):
-        logger.info("MCP output schema check skipped: $schema is not a string")
-        return None
+        raise SchemaUnchecked("the schema uses a regular expression")
+    if not isinstance(schema.get("$schema", ""), str):
+        raise SchemaUnchecked("$schema is not a string")
     try:
-        validator_class = validator_for(output_schema)
-        validator_class.check_schema(output_schema)
-        validator = _decimal_validator(validator_class)(
-            output_schema, registry=Registry()
+        validator_class = validator_for(schema)
+        validator_class.check_schema(schema)
+        return _decimal_validator(validator_class)(
+            schema, registry=Registry(), format_checker=format_checker
         )
-        error = next(iter(validator.iter_errors(result.structured_content)), None)
     # A self-referencing schema recurses; a bad "$schema" is a TypeError.
-    except (SchemaError, Unresolvable, RecursionError, TypeError) as problem:
+    except (SchemaError, RecursionError, TypeError) as problem:
+        raise SchemaUnchecked(str(problem)) from problem
+
+
+def schema_errors(
+    validator: Validator, value: Any, *, limit: int
+) -> list[ValidationError]:
+    """The value's first ``limit`` errors against the validator's schema.
+    The errors are made lazily, so a schema whose errors multiply stops at
+    the limit. Raises SchemaUnchecked for a ``$ref`` that does not resolve
+    inside the schema, or for a value above the size bound."""
+    if len(json.dumps(value)) > MAX_VALIDATED_VALUE_CHARS:
+        raise SchemaUnchecked("the value is above the size bound")
+    try:
+        return list(islice(validator.iter_errors(value), limit))
+    except (Unresolvable, RecursionError, TypeError) as problem:
+        raise SchemaUnchecked(str(problem)) from problem
+
+
+def output_schema_error(
+    result: MCPCallResult, output_schema: dict[str, Any] | None
+) -> str | None:
+    """Why the result does not match the tool's saved output schema, or None.
+    A schema that Onyx does not check (``checked_validator``) gives None."""
+    if output_schema is None or result.is_error:
+        return None
+    if not result.has_structured_content:
+        return "The tool declares an output schema but returned no structured content."
+    try:
+        errors = schema_errors(
+            checked_validator(output_schema), result.structured_content, limit=1
+        )
+    except SchemaUnchecked as problem:
         logger.info("MCP output schema check skipped: %s", problem)
         return None
-    if error is None:
+    if not errors:
         return None
+    error = errors[0]
     location = "/".join(str(part) for part in error.absolute_path) or "(root)"
     return (
         "The structured content does not match the tool's output schema at "

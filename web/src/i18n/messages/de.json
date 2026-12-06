@@ -12159,6 +12159,10 @@
         },
         "callFailedStatus": {
           "text": "{toolName} fehlgeschlagen"
+        },
+        "progress": {
+          "ofTotal": "{progress} von {total}",
+          "count": "{progress} erledigt"
         }
       },
       "customToolAuth": {
@@ -12977,6 +12981,53 @@
         },
         "stopButton": {
           "tooltip": "Wiedergabe stoppen"
+        }
+      },
+      "toolElicitation": {
+        "header": {
+          "form": "{server} bittet um Eingaben",
+          "link": "{server} bittet Sie, einen Link zu öffnen"
+        },
+        "form": {
+          "noSecrets": "Geben Sie in diesem Formular keine Passwörter, API-Schlüssel oder anderen Geheimnisse ein."
+        },
+        "link": {
+          "destination": "Der Link öffnet diese Seite:",
+          "blocked": "Ihr Browser hat den Link blockiert. Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut.",
+          "openFirst": "Öffnen Sie jeden Link, bevor Sie senden.",
+          "opened": "Geöffnet"
+        },
+        "actions": {
+          "cancel": "Abbrechen",
+          "decline": "Ablehnen",
+          "submit": "Senden",
+          "open": "{host} öffnen"
+        },
+        "field": {
+          "required": "Füllen Sie dieses Feld aus.",
+          "min": "Geben Sie {limit} oder mehr ein.",
+          "max": "Geben Sie {limit} oder weniger ein.",
+          "minLength": "Geben Sie mindestens {limit} Zeichen ein.",
+          "maxLength": "Geben Sie höchstens {limit} Zeichen ein.",
+          "choose": "Option auswählen",
+          "date": "Geben Sie ein gültiges Datum im Format JJJJ-MM-TT ein.",
+          "datePlaceholder": "JJJJ-MM-TT",
+          "dateTimePlaceholder": "JJJJ-MM-TTTHH:MM:SSZ",
+          "number": "Geben Sie eine Zahl ein.",
+          "integer": "Geben Sie eine ganze Zahl ein.",
+          "minItems": "Wählen Sie mindestens {limit}.",
+          "maxItems": "Wählen Sie höchstens {limit}."
+        },
+        "record": {
+          "sent": "Formular an {server} gesendet",
+          "opened": "Link von {server} geöffnet",
+          "declined": "Anfrage von {server} abgelehnt",
+          "cancelled": "Anfrage von {server} abgebrochen",
+          "answeredInChat": "{server} im Chat geantwortet",
+          "notAnswered": "{server} nicht geantwortet",
+          "mixed": "Anfragen von {server} beantwortet",
+          "action": "Aktion: {action}",
+          "value": "{field}: {value}"
         }
       }
     },

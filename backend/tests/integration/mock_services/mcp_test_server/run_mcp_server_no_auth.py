@@ -3,6 +3,8 @@ import json
 import os
 import sys
 
+# Run as a script, so its own directory is on the path.
+from elicitation_tools import add_elicitation_tools  # ty: ignore[unresolved-import]
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_http_headers
@@ -10,6 +12,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 
 mcp = FastMCP("My HTTP MCP")
+add_elicitation_tools(mcp)
 
 
 @mcp.tool

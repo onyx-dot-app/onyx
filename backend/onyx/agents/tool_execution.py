@@ -304,7 +304,8 @@ class ToolBatch:
         self, call: ToolCall, pending: PendingToolInput | NestedInputWait
     ) -> None:
         """Continue a call once each of its requests has an answer: run it,
-        record its denial, or continue its tool with the answers."""
+        record its denial, or continue its tool with the answers. A request
+        with a continuation continues its tool with its one answer."""
         requests = (
             [nested.request for nested in pending.requests]
             if isinstance(pending, NestedInputWait)
@@ -320,7 +321,32 @@ class ToolBatch:
         if len(found) < len(requests):
             return
         self.run.resolve_tool_wait(call)
-        if isinstance(pending, PendingToolInput) and (
+        if (
+            isinstance(pending, PendingToolInput)
+            and pending.continuation is not None
+            and call.name not in self.tools
+        ):
+            # The call already ran and asked for input: it may have had effects.
+            self.run.record_tool_results(
+                ToolResult(content=STOPPED_CALL_MESSAGE, is_error=True), [call]
+            )
+        elif isinstance(pending, PendingToolInput) and pending.continuation is not None:
+            self._start(
+                [call],
+                nested_answers=[
+                    NestedInputAnswer(
+                        request=NestedInputRequest(
+                            message_id=self.message_id,
+                            step_index=self.step.index,
+                            tool_call=call,
+                            nested_call=None,
+                            request=pending,
+                        ),
+                        answer=found[0],
+                    )
+                ],
+            )
+        elif isinstance(pending, PendingToolInput) and (
             found[0].decision != InputDecision.APPROVE
         ):
             self.run.record_tool_results(

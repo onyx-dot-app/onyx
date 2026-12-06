@@ -259,8 +259,9 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
    from a product path as a side effect.** A new tool, hook or `ToolApprovals`
    that returns a `PendingToolInput`, or a caller of `Run.suspend`, `ChatRunStore.handoff` or
    `ChatRunStore.resume`, makes that path live without review of its storage, ownership and display.
-   Chat tool approvals, the root's question tool and the root's connect
-   requests ([[mcp-and-custom-tools]]) are the reviewed sources
+   Chat tool approvals, the root's question tool and the questions that the
+   server writes (the root's connect requests and MCP elicitations,
+   [[mcp-and-custom-tools]]) are the reviewed sources
    of `PendingToolInput`; a new source needs its own saved requests and
    resume trigger, as
    [[mcp-and-custom-tools#chat-approval-durable-wait]] has. Update the
