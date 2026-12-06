@@ -86,6 +86,7 @@ function resolvableCountParams(
 export const SWR_KEYS = {
   // ── User ──────────────────────────────────────────────────────────────────
   me: "/api/me",
+  memoryHistory: "/api/user/memory/history",
 
   // ── Health / Version ──────────────────────────────────────────────────────
   health: "/api/health",

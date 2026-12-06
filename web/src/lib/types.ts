@@ -53,9 +53,26 @@ export interface UserPreferences {
   voice_playback_speed?: number;
 }
 
-export interface MemoryItem {
-  id: number | null;
+export interface MemoryFile {
+  path: string;
   content: string;
+  updated_at: string;
+}
+
+export interface MemoryRevisionChange {
+  path: string;
+  removed: string[];
+  added: string[];
+}
+
+/** One change to the user's memory: from a chat, a dream or an undo. */
+export interface MemoryRevision {
+  id: number;
+  created_at: string;
+  source: "chat" | "dream" | "undo";
+  chat_session_id: string | null;
+  undone_at: string | null;
+  changes: MemoryRevisionChange[];
 }
 
 export interface UserPersonalization {
@@ -65,9 +82,11 @@ export interface UserPersonalization {
   preferred_name: string;
   /** Work role. See `WORK_ROLE_OPTIONS` for the values the web app offers. */
   role: string;
-  memories: MemoryItem[];
+  memories: MemoryFile[];
   use_memories: boolean;
   enable_memory_tool: boolean;
+  /** Offers the past-chat search tool. */
+  search_past_chats: boolean;
   user_preferences: string;
 }
 

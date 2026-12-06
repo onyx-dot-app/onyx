@@ -251,16 +251,23 @@ export interface FileReaderResult extends BaseObj {
   preview_end: string;
 }
 
+export type MemoryCommand =
+  "view" | "create" | "str_replace" | "append" | "delete" | "search_chats";
+
 export interface MemoryToolStart extends BaseObj {
   type: "memory_tool_start";
+  command?: MemoryCommand | null;
+  path?: string | null;
+  query?: string | null;
 }
 
 export interface MemoryToolDelta extends BaseObj {
   type: "memory_tool_delta";
-  memory_text: string;
-  operation: "add" | "update";
-  memory_id: number | null;
-  index: number | null;
+  command: MemoryCommand;
+  path: string | null;
+  removed: string | null;
+  added: string | null;
+  query?: string | null;
 }
 
 export interface MemoryToolNoAccess extends BaseObj {

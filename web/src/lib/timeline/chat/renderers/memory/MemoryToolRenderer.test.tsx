@@ -10,21 +10,28 @@ import { MemoryToolRenderer } from "@/lib/timeline/chat/renderers/memory/MemoryT
 
 const placement = { turn_index: 0, tab_index: 0 };
 
-type End = "running" | "add" | "update" | "ended" | "error";
+type End = "running" | "saved" | "ended" | "error";
 
 function call(end: End): MemoryToolPacket[] {
   const packets: MemoryToolPacket[] = [
-    { placement, obj: { type: PacketType.MEMORY_TOOL_START } },
+    {
+      placement,
+      obj: {
+        type: PacketType.MEMORY_TOOL_START,
+        command: "append",
+        path: "MEMORY.md",
+      },
+    },
   ];
-  if (end === "add" || end === "update")
+  if (end === "saved")
     packets.push({
       placement,
       obj: {
         type: PacketType.MEMORY_TOOL_DELTA,
-        memory_text: "Prefers short answers",
-        operation: end,
-        memory_id: 7,
-        index: end === "update" ? 0 : null,
+        command: "append",
+        path: "MEMORY.md",
+        removed: null,
+        added: "- Prefers short answers",
       },
     });
   if (end === "error")
@@ -58,13 +65,11 @@ function renderRow(packets: MemoryToolPacket[], status: TimelineEntryStatus) {
 }
 
 test.each<{ end: End; title: string }>([
-  { end: "running", title: "Updating memory..." },
-  // The step's tag tells an add from an update.
-  { end: "add", title: "Updated memory" },
-  { end: "update", title: "Updated memory" },
-  // Rejected (an incognito chat, a failed write) or stopped: nothing saved.
-  { end: "ended", title: "Memory not updated" },
-  { end: "error", title: "Could not update memory" },
+  { end: "running", title: "Updating MEMORY.md" },
+  { end: "saved", title: "Updated MEMORY.md" },
+  // Rejected (a stale write, an incognito chat) or failed: nothing saved.
+  { end: "ended", title: "Memory not saved" },
+  { end: "error", title: "Memory not saved" },
 ])("a $end memory call is titled $title", ({ end, title }) => {
   const status =
     end === "running" ? "streaming" : end === "error" ? "error" : "done";
@@ -72,12 +77,12 @@ test.each<{ end: End; title: string }>([
   expect(screen.getByText(title)).toBeInTheDocument();
 });
 
-test("a memory call the stream left open is not titled as still updating", () => {
+test("a memory call the stream left open is not titled as updated", () => {
   renderRow(call("running"), "done");
-  expect(screen.getByText("Memory not updated")).toBeInTheDocument();
+  expect(screen.getByText("Memory not saved")).toBeInTheDocument();
 });
 
 test("a memory call the user stopped keeps its running title", () => {
   renderRow(call("running"), "stopped");
-  expect(screen.getByText("Updating memory...")).toBeInTheDocument();
+  expect(screen.getByText("Updating MEMORY.md")).toBeInTheDocument();
 });

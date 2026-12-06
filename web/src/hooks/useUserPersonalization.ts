@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { MemoryItem, User, UserPersonalization } from "@/lib/types";
+import { User, UserPersonalization } from "@/lib/types";
 
 const DEFAULT_PERSONALIZATION: UserPersonalization = {
   name: "",
@@ -10,6 +10,7 @@ const DEFAULT_PERSONALIZATION: UserPersonalization = {
   memories: [],
   use_memories: true,
   enable_memory_tool: true,
+  search_past_chats: true,
   user_preferences: "",
 };
 
@@ -28,6 +29,9 @@ function derivePersonalizationFromUser(user: User | null): UserPersonalization {
     enable_memory_tool:
       user.personalization.enable_memory_tool ??
       DEFAULT_PERSONALIZATION.enable_memory_tool,
+    search_past_chats:
+      user.personalization.search_past_chats ??
+      DEFAULT_PERSONALIZATION.search_past_chats,
     user_preferences: user.personalization.user_preferences ?? "",
   };
 }
@@ -62,8 +66,6 @@ interface UseUserPersonalizationOptions {
  *     personalizationValues,
  *     updatePersonalizationField,
  *     toggleUseMemories,
- *     updateMemoryAtIndex,
- *     addMemory,
  *     handleSavePersonalization,
  *     isSavingPersonalization
  *   } = useUserPersonalization(user, updateUserPersonalization, {
@@ -144,38 +146,17 @@ export default function useUserPersonalization(
     }));
   }, []);
 
+  const toggleSearchPastChats = useCallback((enabled: boolean) => {
+    setPersonalizationValues((prev) => ({
+      ...prev,
+      search_past_chats: enabled,
+    }));
+  }, []);
+
   const updateUserPreferences = useCallback((value: string) => {
     setPersonalizationValues((prev) => ({
       ...prev,
       user_preferences: value,
-    }));
-  }, []);
-
-  const updateMemoryAtIndex = useCallback((index: number, value: string) => {
-    setPersonalizationValues((prev) => {
-      const updatedMemories = [...prev.memories];
-      const existing = updatedMemories[index];
-      if (existing) {
-        updatedMemories[index] = { ...existing, content: value };
-      }
-      return {
-        ...prev,
-        memories: updatedMemories,
-      };
-    });
-  }, []);
-
-  const addMemory = useCallback(() => {
-    setPersonalizationValues((prev) => ({
-      ...prev,
-      memories: [...prev.memories, { id: null, content: "" }],
-    }));
-  }, []);
-
-  const setMemories = useCallback((memories: MemoryItem[]) => {
-    setPersonalizationValues((prev) => ({
-      ...prev,
-      memories,
     }));
   }, []);
 
@@ -185,25 +166,16 @@ export default function useUserPersonalization(
     async (patch: Partial<UserPersonalization>, silent?: boolean) => {
       setIsSavingPersonalization(true);
 
-      const patchToSave: Partial<UserPersonalization> = patch.memories
-        ? {
-            ...patch,
-            memories: patch.memories
-              .map((memory) => ({ ...memory, content: memory.content.trim() }))
-              .filter((memory) => memory.content.length > 0),
-          }
-        : patch;
-
       try {
-        await persistPersonalization(patchToSave);
+        await persistPersonalization(patch);
         setPersonalizationValues((previous) => ({
           ...previous,
-          ...patchToSave,
+          ...patch,
         }));
         if (!silent) {
-          onSuccess?.(patchToSave);
+          onSuccess?.(patch);
         }
-        return patchToSave;
+        return patch;
       } catch (error) {
         setPersonalizationValues(basePersonalization);
         if (!silent) {
@@ -222,10 +194,8 @@ export default function useUserPersonalization(
     updatePersonalizationField,
     toggleUseMemories,
     toggleEnableMemoryTool,
+    toggleSearchPastChats,
     updateUserPreferences,
-    updateMemoryAtIndex,
-    addMemory,
-    setMemories,
     handleSavePersonalization,
     isSavingPersonalization,
   };
