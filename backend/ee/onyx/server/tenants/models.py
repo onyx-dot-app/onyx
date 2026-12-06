@@ -127,6 +127,38 @@ class TenantDeletionPayload(BaseModel):
     email: str
 
 
+class TenantDataDeleteRequest(BaseModel):
+    tenant_id: str
+
+
+class TenantDataCounts(BaseModel):
+    """What one tenant still has in each store."""
+
+    opensearch_chunks: int
+    s3_objects: int
+    redis_keys: int
+    # Shards whose database still has the tenant's schema.
+    schema_shards: list[str]
+    catalog_rows: int
+
+    def nothing_left(self) -> bool:
+        return (
+            self.opensearch_chunks == 0
+            and self.s3_objects == 0
+            and self.redis_keys == 0
+            and not self.schema_shards
+            and self.catalog_rows == 0
+        )
+
+
+class TenantDataDeleteReport(BaseModel):
+    tenant_id: str
+    # "deleted": nothing is left in any store.
+    # "in_progress": something is left; ask again later.
+    status: Literal["deleted", "in_progress"]
+    counts: TenantDataCounts
+
+
 class AnonymousUserPath(BaseModel):
     anonymous_user_path: str | None
 

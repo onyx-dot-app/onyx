@@ -735,6 +735,13 @@ class OpenSearchClient(AbstractContextManager):
             return False
 
     @log_function_time(debug_only=True)
+    def list_index_names(self, pattern: str) -> list[str]:
+        """Names of the indices matching a wildcard pattern, sorted. A pattern
+        that matches nothing gives an empty list."""
+        response = self._client.cat.indices(index=pattern, format="json", h="index")
+        return sorted(row["index"] for row in response)
+
+    @log_function_time(debug_only=True)
     def list_indices_with_info(self) -> list[IndexInfo]:
         """
         Lists the indices in the OpenSearch cluster with information about each

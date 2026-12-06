@@ -10,6 +10,8 @@ from onyx.cache.interface import CacheBackend, CacheLock, CacheLockLostError
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 _SCAN_BATCH_SIZE = 100
+# Counting reads the whole keyspace, so it asks for larger pages.
+_COUNT_SCAN_BATCH_SIZE = 4096
 _EXISTS_BATCH_SIZE = 1000
 _SET_REPLACE_BATCH_SIZE = 1000
 
@@ -121,6 +123,10 @@ class RedisCacheBackend(CacheBackend):
                 batch.clear()
         if batch:
             self._r.delete(*batch)
+
+    def count_keys(self) -> int:
+        # With no pattern, the tenant client scans only its own `{prefix}:*` keys.
+        return sum(1 for _ in self._r.scan_iter(count=_COUNT_SCAN_BATCH_SIZE))
 
     def exists(self, key: str) -> bool:
         return bool(self._r.exists(key))

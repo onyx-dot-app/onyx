@@ -142,6 +142,16 @@ class CacheBackend(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def count_keys(self) -> int:
+        """Number of unexpired entries in this backend's namespace (its tenant).
+
+        Zero means the namespace is empty; other values differ by backend (Redis
+        counts keys and can count a key twice, PostgreSQL counts rows, one per
+        set member). Redis walks its whole keyspace to answer.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def exists(self, key: str) -> bool:
         raise NotImplementedError
 
