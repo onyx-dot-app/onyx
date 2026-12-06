@@ -1,6 +1,8 @@
 import {
+  argumentOverrideError,
   draftFromLink,
   effectiveSetting,
+  hasArgumentOverrideErrors,
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
@@ -17,6 +19,7 @@ function draft(
     integration_name: "Linear",
     default: "inherit",
     actions: {},
+    argument_overrides: [],
     ...overrides,
   };
 }
@@ -30,6 +33,7 @@ const action: IntegrationAction = {
   admin_policy: null,
   effective_admin_policy: "ask",
   always_asks: false,
+  argument_names: [],
 };
 
 const integration: AgentCatalogIntegration = {
@@ -141,4 +145,68 @@ test("an action named like an Object member uses the default", () => {
     policy: "ask",
     source: "integration",
   });
+});
+
+// ── Argument overrides ───────────────────────────────────────────────────────
+
+test("argument overrides round-trip through the draft", () => {
+  const link = {
+    integration_id: 1,
+    integration_name: "Linear",
+    action_settings: {
+      argument_overrides: {
+        get_visitor: { visitorId: "{{header.X-Visitor-Id}}", limit: "5" },
+        constructor: { toString: "x" },
+      },
+    },
+  };
+  const loaded = draftFromLink(link);
+  expect(loaded.argument_overrides).toEqual([
+    {
+      action: "get_visitor",
+      argument: "visitorId",
+      value: "{{header.X-Visitor-Id}}",
+    },
+    { action: "get_visitor", argument: "limit", value: "5" },
+    { action: "constructor", argument: "toString", value: "x" },
+  ]);
+  expect(toIntegrationInput(loaded)).toEqual({
+    integration_id: 1,
+    action_settings: link.action_settings,
+  });
+});
+
+test("leaves empty argument overrides out of the request", () => {
+  expect(
+    toIntegrationInput(
+      draft({
+        argument_overrides: [{ action: "a", argument: "", value: "x" }],
+      })
+    )
+  ).toEqual({ integration_id: 1, action_settings: {} });
+});
+
+test("accepts only header placeholders in a value", () => {
+  const row = { action: "a", argument: "visitorId", value: "" };
+  expect(argumentOverrideError(row)).toBeNull();
+  expect(
+    argumentOverrideError({ ...row, value: "id-{{ header.X-Visitor-Id }}" })
+  ).toBeNull();
+  expect(argumentOverrideError({ ...row, value: "{{user.email}}" })).toBe(
+    "invalidPlaceholder"
+  );
+  expect(argumentOverrideError({ ...row, value: "{{header.}}" })).toBe(
+    "invalidPlaceholder"
+  );
+  expect(argumentOverrideError({ ...row, argument: " " })).toBe(
+    "argumentRequired"
+  );
+  expect(
+    hasArgumentOverrideErrors([
+      draft({ argument_overrides: [{ ...row, value: "{{x}}" }] }),
+    ])
+  ).toBe(true);
+  expect(
+    hasArgumentOverrideErrors([draft({ argument_overrides: [row] })])
+  ).toBe(false);
 });
