@@ -27,6 +27,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.usage_limits import check_team_invites, team_admission
 from onyx.utils.logger import setup_logger
+from shared_configs.configs import IS_PLAYGROUND
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
     get_current_tenant_id,
@@ -108,26 +109,44 @@ def approve_user(
         approve_user_invite(email, tenant_id)
 
 
+def _check_team_place(email: str, tenant_id: str) -> None:
+    """On the playground, the target team's cap for a membership the caller
+    accepts. A pending invite is counted already. A membership the team no
+    longer counts, such as one retired when its user joined another team,
+    needs a free place. The team's users and invites live in the target
+    tenant, not the caller's."""
+    token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
+    try:
+        with get_session_with_current_tenant() as db_session:
+            check_team_invites(db_session, tenant_id, email, [email])
+    finally:
+        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+
+
 @router.post("/users/invite/accept")
-async def accept_invite(
+def accept_invite(
     invite_request: RequestInviteRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> None:
     """
     Accept an invitation to join a tenant.
     """
-    try:
-        accept_user_invite(
-            user.email,
-            invite_request.tenant_id,
-            [
-                (account.oauth_name, account.account_id)
-                for account in user.oauth_accounts
-            ],
-        )
-    except Exception as e:
-        logger.exception("Failed to accept invite: %s", str(e))
-        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Failed to accept invitation")
+    tenant_id = invite_request.tenant_id
+    with team_admission(tenant_id):
+        if IS_PLAYGROUND:
+            _check_team_place(user.email, tenant_id)
+        try:
+            accept_user_invite(
+                user.email,
+                tenant_id,
+                [
+                    (account.oauth_name, account.account_id)
+                    for account in user.oauth_accounts
+                ],
+            )
+        except Exception as e:
+            logger.exception("Failed to accept invite: %s", str(e))
+            raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Failed to accept invitation")
 
 
 @router.post("/users/invite/deny")

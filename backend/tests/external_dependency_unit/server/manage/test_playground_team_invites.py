@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from ee.onyx.server.tenants import user_invitations_api
-from ee.onyx.server.tenants.models import ApproveUserRequest
+from ee.onyx.server.tenants.models import ApproveUserRequest, RequestInviteRequest
 from onyx.auth.invited_users import (
     get_invited_users,
     get_pending_users,
@@ -57,6 +57,11 @@ def team_cap() -> Iterator[MagicMock]:
 
 def _people(db_session: Session) -> int:
     return len(usage_limits._team_people(db_session, get_current_tenant_id()))
+
+
+def _member(email: str) -> MagicMock:
+    """The signed-in person accepting an invite, without OAuth accounts."""
+    return MagicMock(email=email, oauth_accounts=[])
 
 
 def _address(domain: str = "example.com") -> str:
@@ -221,6 +226,9 @@ def test_two_admins_racing_for_the_last_place_get_one(
                 return "refused"
             return "added"
 
+    # Counted before the patched reader is in place, so no thread here
+    # reaches the barrier.
+    people = len(usage_limits._team_people(db_session, get_current_tenant_id()))
     with (
         patch.object(usage_limits, "IS_PLAYGROUND", True),
         patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
@@ -228,10 +236,37 @@ def test_two_admins_racing_for_the_last_place_get_one(
         patch.object(usage_limits, "_record_refusal"),
         patch.object(usage_limits, "get_invited_users", invited_after_both_count),
     ):
-        cap.return_value = (
-            len(usage_limits._team_people(db_session, get_current_tenant_id())) + 1
-        )
+        cap.return_value = people + 1
         with ThreadPoolExecutor(max_workers=2) as pool:
             outcomes = sorted(pool.map(invite, [_address(), _address()]))
 
     assert outcomes == ["added", "refused"]
+
+
+def test_accepting_a_membership_the_team_no_longer_counts_needs_a_place(
+    db_session: Session, admin: User, team_cap: MagicMock
+) -> None:
+    """A retired membership is not a pending invite: accepting it again at the
+    cap is refused. A pending invite is counted already and goes through."""
+    team_cap.return_value = _people(db_session)
+    retired = _address()
+    request = RequestInviteRequest(tenant_id=get_current_tenant_id())
+
+    with (
+        patch.object(user_invitations_api, "IS_PLAYGROUND", True),
+        patch.object(user_invitations_api, "accept_user_invite") as accept,
+        pytest.raises(OnyxError) as refused,
+    ):
+        user_invitations_api.accept_invite(request, _member(retired))
+    assert refused.value.error_code == OnyxErrorCode.RATE_LIMITED
+    accept.assert_not_called()
+
+    team_cap.return_value = _people(db_session) + 1
+    invited = _address()
+    bulk_invite_users([invited], admin, db_session)
+    with (
+        patch.object(user_invitations_api, "IS_PLAYGROUND", True),
+        patch.object(user_invitations_api, "accept_user_invite") as accept,
+    ):
+        user_invitations_api.accept_invite(request, _member(invited))
+    accept.assert_called_once()
