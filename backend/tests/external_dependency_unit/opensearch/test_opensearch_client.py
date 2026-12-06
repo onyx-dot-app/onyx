@@ -57,6 +57,11 @@ from onyx.document_index.opensearch.search import (
     get_normalization_pipeline_name_and_config,
     get_zscore_normalization_pipeline_name_and_config,
 )
+from onyx.document_index.opensearch.tenant_chunks import (
+    CHUNK_INDEX_NAME_PREFIX,
+    count_tenant_chunks,
+    list_chunk_index_names,
+)
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 
 _PUBLIC_DOCUMENT_ACCESS = DocumentAccess.build(
@@ -3272,6 +3277,31 @@ class TestIndexReclaimPrimitive:
         monkeypatch.setattr(OpenSearchIndexClient, "count_by_query", lambda *_: 3)
         outcome = reclaim_index_data(test_client._index_name, ts)
         assert outcome == ReclaimOutcome.INCOMPLETE
+
+    def test_chunk_indices_are_found_in_the_cluster(
+        self,
+        opensearch_available: None,  # noqa: ARG002
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A chunk index is listed, and each tenant's chunks are counted apart.
+        An index that does not exist counts as 0."""
+        index_name = f"{CHUNK_INDEX_NAME_PREFIX}_test_{uuid.uuid4().hex[:8]}"
+        tenant_a = TenantState(tenant_id=f"tenant_{uuid.uuid4().hex}", multitenant=True)
+        tenant_b = TenantState(tenant_id=f"tenant_{uuid.uuid4().hex}", multitenant=True)
+        with OpenSearchIndexClient(index_name=index_name) as client:
+            try:
+                self._create_mt_index(client, monkeypatch)
+                self._index_docs(client, tenant_a, "a", 3)
+                self._index_docs(client, tenant_b, "b", 2)
+                client.refresh_index()
+
+                index_names = list_chunk_index_names()
+                assert index_name in index_names
+                index_names.append(f"{index_name}_missing")
+                assert count_tenant_chunks(index_names, tenant_a.tenant_id) == 3
+                assert count_tenant_chunks(index_names, tenant_b.tenant_id) == 2
+            finally:
+                client.delete_index()
 
     def test_reclaim_missing_index_is_complete(
         self,
