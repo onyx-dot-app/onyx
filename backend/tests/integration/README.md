@@ -139,9 +139,11 @@ To test a new limit, write its `fill` and `attempt` helpers if no existing one f
 `LimitCase` to `LIMIT_CASES`.
 
 The playground tests start a mock control plane (`mock_services/mock_control_plane/server.py`) at
-`CONTROL_PLANE_API_BASE_URL`. To run them locally, use the multi-tenant settings and add:
+`CONTROL_PLANE_API_BASE_URL`. To run them locally, use the multi-tenant settings and add the lines below.
+`DEV_MODE=true` stops sign-up from calling the control plane's `POST /tenants/create`, which the mock does not have.
 
 ```sh
+DEV_MODE=true
 IS_PLAYGROUND=true
 DATA_PLANE_SECRET=pg-test-secret
 EXPECTED_API_KEY=pg-test-key
