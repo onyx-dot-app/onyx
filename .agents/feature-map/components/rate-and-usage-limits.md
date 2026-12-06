@@ -343,7 +343,7 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   database row, no tenant override.
 - **Team size and domain.** On the playground a tenant may have
   `USAGE_LIMIT_USERS_PLAYGROUND` (5) people: `UsageType.USERS`, a `DERIVED`
-  tenant allowance counted by `backend/onyx/server/usage_limits.py:_count_team_people`
+  tenant allowance counted by `backend/onyx/server/usage_limits.py:_team_people`
   (live users, `backend/onyx/db/auth.py:get_live_user_emails`, and pending
   invites, each address once). `check_team_invites` runs on the admin invite
   (`backend/onyx/server/manage/users.py:bulk_invite_users`, before the trial

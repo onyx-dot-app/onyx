@@ -53,7 +53,7 @@ def team_cap() -> Iterator[MagicMock]:
 
 
 def _people(db_session: Session) -> int:
-    return usage_limits._count_team_people(db_session)
+    return len(usage_limits._team_people(db_session))
 
 
 def _address(domain: str = "example.com") -> str:
@@ -145,3 +145,33 @@ def test_approving_a_join_request_at_the_cap_is_refused(
 
     assert refused.value.error_code == OnyxErrorCode.RATE_LIMITED
     approve.assert_not_called()
+
+
+def test_an_address_counts_once(
+    db_session: Session, admin: User, team_cap: MagicMock
+) -> None:
+    """The same address twice in one request takes one place."""
+    team_cap.return_value = _people(db_session) + 1
+    teammate = _address()
+
+    bulk_invite_users([teammate, teammate.upper()], admin, db_session)
+
+    assert teammate in get_invited_users()
+
+
+def test_approving_someone_already_invited_takes_no_new_place(
+    db_session: Session, admin: User, team_cap: MagicMock
+) -> None:
+    team_cap.return_value = _people(db_session) + 1
+    requester = _address()
+    bulk_invite_users([requester], admin, db_session)
+    write_pending_users([*get_pending_users(), requester])
+
+    with patch.object(user_invitations_api, "approve_user_invite") as approve:
+        asyncio.run(
+            user_invitations_api.approve_user(
+                ApproveUserRequest(email=requester), admin
+            )
+        )
+
+    approve.assert_called_once()

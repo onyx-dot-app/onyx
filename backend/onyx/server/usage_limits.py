@@ -684,15 +684,15 @@ def _derived_usage(
     if usage_type == UsageType.CUSTOM_APIS:
         return tenant_usage_db.count_custom_apis(db_session)
     if usage_type == UsageType.USERS:
-        return _count_team_people(db_session)
+        return len(_team_people(db_session))
     raise NotImplementedError(f"No derived count for {usage_type.value}")
 
 
-def _count_team_people(db_session: Session) -> int:
-    """The tenant's users and pending invites, each address once."""
+def _team_people(db_session: Session) -> set[str]:
+    """The addresses of the tenant's users and pending invites, lowercased."""
     users = {email.lower() for email in get_live_user_emails(db_session)}
     invited = {email.lower() for email in get_invited_users()}
-    return len(users | invited)
+    return users | invited
 
 
 def _refusal_detail(
@@ -1046,7 +1046,8 @@ def check_team_invites(
     """On the playground, refuse invites that do not fit one team: an address
     on a free-mail domain or on a domain other than the inviter's, or more
     people than the tenant's cap, pending invites included. ``emails`` are
-    the addresses not yet in the tenant. Refuses all of them or none."""
+    the addresses to add. Only an address the tenant does not count yet, once,
+    counts toward the cap. Refuses all of them or none."""
     if not IS_PLAYGROUND or not emails:
         return
     team_domain = _email_domain(inviter_email)
@@ -1065,9 +1066,12 @@ def check_team_invites(
                 f"one company, so invites go only to {team_domain}. Your own Onyx "
                 "has no such limit. Talk to sales to invite anyone.",
             )
+    new_people = {email.lower() for email in emails} - _team_people(db_session)
+    if not new_people:
+        return
     check_usage_and_raise(
         db_session=db_session,
         usage_type=UsageType.USERS,
         tenant_id=tenant_id,
-        pending_amount=len(emails),
+        pending_amount=len(new_people),
     )
