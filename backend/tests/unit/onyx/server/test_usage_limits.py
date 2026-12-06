@@ -1352,7 +1352,8 @@ class TestIntegrationCaps:
     def test_refuses_the_one_past_the_cap(
         self, usage_type: UsageType, count: str, noun: str, refused: bool
     ) -> None:
-        """At the limit the next is refused; one below it, the next fits."""
+        """The count includes the one just added: past the limit it is
+        refused; at the limit it fits."""
         limit = PLAYGROUND.allowances[usage_type].limit
         with (
             patch.object(usage_limits, "IS_PLAYGROUND", True),
@@ -1363,12 +1364,10 @@ class TestIntegrationCaps:
             patch.object(
                 usage_limits.tenant_usage_db,
                 count,
-                return_value=limit if refused else limit - 1,
+                return_value=limit + 1 if refused else limit,
             ),
         ):
-            call = partial(
-                check_usage_and_raise, MagicMock(), usage_type, "t", pending_amount=1
-            )
+            call = partial(check_usage_and_raise, MagicMock(), usage_type, "t")
             if not refused:
                 call()
                 return
@@ -1381,7 +1380,7 @@ class TestIntegrationCaps:
             "raise it."
         )
 
-    def test_locks_then_checks_one_more(self) -> None:
+    def test_locks_then_checks_the_added_one(self) -> None:
         events: list[str] = []
         db_session = MagicMock()
         with (
@@ -1404,7 +1403,6 @@ class TestIntegrationCaps:
             db_session=db_session,
             usage_type=UsageType.MCP_SERVERS,
             tenant_id="t",
-            pending_amount=1,
         )
 
     def test_off_the_playground_nothing_is_locked_or_checked(self) -> None:

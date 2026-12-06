@@ -1099,11 +1099,6 @@ def create_integration__no_commit(
                 "Saving MCP integration %s with no actions: %s", name, error.detail
             )
 
-    capped = _CAPPED_SHAPES.get(shape)
-    if capped is not None:
-        # After the MCP discovery above, so the lock covers only the writes.
-        check_integration_cap(db_session, get_current_tenant_id(), capped)
-
     mcp_server_id: int | None = None
     tool_id: int | None = None
     external_app_id: int | None = None
@@ -1197,6 +1192,13 @@ def create_integration__no_commit(
         )
     elif shape is not IntegrationShape.MCP_SERVER:
         sync_integration_actions__no_commit(integration, db_session)
+
+    capped = _CAPPED_SHAPES.get(shape)
+    if capped is not None:
+        # Last, after every remote call above, so the lock covers only the
+        # count and the caller's commit. The count includes this integration.
+        db_session.flush()
+        check_integration_cap(db_session, get_current_tenant_id(), capped)
     return integration
 
 

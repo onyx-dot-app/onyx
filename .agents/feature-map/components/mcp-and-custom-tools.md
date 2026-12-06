@@ -1106,9 +1106,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 22. `playground-integration-caps` **On the playground, adds are capped.**
    `create_integration__no_commit` refuses the MCP server or custom API
    (OpenAPI or GraphQL) past the tenant's playground cap through
-   `check_integration_cap`, which locks and
-   counts in the caller's transaction, so the caller must insert and commit
-   in that transaction. Catalog presets are not capped
+   `check_integration_cap`, last, after every remote call and a flush. It
+   locks and counts in the caller's transaction, the new row included, so the
+   caller must commit in that transaction. Catalog presets are not capped
    ([[rate-and-usage-limits]]).
 
 ## Decisions

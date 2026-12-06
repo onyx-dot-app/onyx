@@ -306,16 +306,17 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   presets, which point at an external app, do not count). Every add goes
   through `backend/onyx/integrations/service.py:create_integration__no_commit`,
   which calls `backend/onyx/server/usage_limits.py:check_integration_cap` for
-  the shapes in `_CAPPED_SHAPES`, after the MCP discovery and before any row
-  is written. Strict, like the connector cap: the check takes
-  `pg_advisory_xact_lock` for the tenant (`lock_tenant_integrations`) in the
-  request's transaction, and the route commits right after the insert. The
+  the shapes in `_CAPPED_SHAPES` last, after every remote call (MCP discovery,
+  a client-credentials token) and after the new rows are flushed, so the count
+  includes the new integration. Strict, like the connector cap: the check
+  takes `pg_advisory_xact_lock` for the tenant (`lock_tenant_integrations`) in
+  the request's transaction, and the route commits right after it. The
   refusal is the usual 429. The caps endpoint returns both with what is used
   to organization-wide action managers; the Integrations page shows them in
   `PlaygroundCapsNotice` and greys out the add option at a cap
   (`web/src/sections/integrations/AddIntegrationMenu.tsx`); a link that opens
   the add form of a capped kind shows the cap in place of the form
-  (`AddIntegrationForm.tsx`).
+  (`web/src/sections/integrations/AddIntegrationForm.tsx`).
 - **Connector file size.** On the playground one file uploaded to a File
   connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
   `backend/onyx/server/documents/connector.py:upload_files`, which the create,

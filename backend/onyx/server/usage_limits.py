@@ -998,11 +998,12 @@ def check_storage_limit(tenant_id: str, pending_bytes: int) -> None:
 def check_integration_cap(
     db_session: Session, tenant_id: str, usage_type: UsageType
 ) -> None:
-    """On the playground, refuse an MCP server or custom API an admin is about
-    to add when the tenant is at its cap. Takes the tenant's integration lock
-    in ``db_session``'s transaction and counts there, so the caller must add
-    the row and commit in the same transaction: two admins adding the last
-    one at once count one after the other."""
+    """On the playground, refuse the MCP server or custom API an admin has
+    just added, flushed but not committed, when it takes the tenant past its
+    cap. Takes the tenant's integration lock in ``db_session``'s transaction
+    and counts there, the new row included, so the caller must commit in the
+    same transaction: two admins adding the last one at once count one after
+    the other."""
     if not IS_PLAYGROUND:
         return
     tenant_usage_db.lock_tenant_integrations(db_session, tenant_id)
@@ -1010,5 +1011,4 @@ def check_integration_cap(
         db_session=db_session,
         usage_type=usage_type,
         tenant_id=tenant_id,
-        pending_amount=1,
     )

@@ -12,7 +12,11 @@ import pytest
 from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.enums import IntegrationAuthMode
+from onyx.db.enums import (
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
+    IntegrationOAuthProviderMode,
+)
 from onyx.db.models import User
 from onyx.db.usage import count_custom_apis, count_mcp_servers
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -23,6 +27,7 @@ from onyx.server.features.integrations.models import (
     GraphQLConfigInput,
     IntegrationCreate,
     McpServerConfigInput,
+    OAuthClientInput,
     OpenApiConfigInput,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -150,3 +155,46 @@ def test_the_cap_holds_when_two_admins_add_at_once(
         assert count_mcp_servers(db_session) == at_cap.return_value
     finally:
         delete_integrations(db_session, added)
+
+
+def test_the_cap_is_checked_after_the_server_is_reached(
+    db_session: Session, admin: User
+) -> None:
+    """A server Onyx signs in to by itself is reached while it is added. The
+    cap's lock is taken after that, so a slow server holds no other add."""
+    events: list[str] = []
+    with (
+        patch(
+            "onyx.integrations.service.connect_client_credentials__no_commit",
+            side_effect=lambda *_: events.append("token"),
+        ),
+        patch(
+            "onyx.integrations.service.fetch_mcp_actions",
+            side_effect=lambda *_: events.append("actions") or [],
+        ),
+        patch(
+            "onyx.integrations.service.check_integration_cap",
+            side_effect=lambda *_: events.append("cap"),
+        ),
+    ):
+        integration = admin_api.create_integration(
+            IntegrationCreate(
+                name=f"cap-{uuid4().hex[:8]}",
+                for_organization=True,
+                auth_mode=IntegrationAuthMode.SHARED,
+                auth_method=IntegrationAuthMethod.CLIENT_CREDENTIALS,
+                oauth_client=OAuthClientInput(
+                    provider_mode=IntegrationOAuthProviderMode.MANUAL,
+                    token_url="https://auth.example.com/token",
+                    client_id="client-1",
+                    client_secret="secret-1",
+                ),
+                config=_mcp(),
+            ),
+            admin,
+            db_session,
+        )
+    try:
+        assert events == ["token", "actions", "cap"]
+    finally:
+        delete_integrations(db_session, [integration.id])
