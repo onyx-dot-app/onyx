@@ -358,6 +358,13 @@ PLAYGROUND_SITEMAP_PAGES_PER_CONNECTOR = int(
 USAGE_LIMIT_STORAGE_MB_PLAYGROUND = int(
     os.environ.get("USAGE_LIMIT_STORAGE_MB_PLAYGROUND", "2048")
 )
+# MCP servers and custom APIs (OpenAPI or GraphQL) a playground tenant may add.
+USAGE_LIMIT_MCP_SERVERS_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_MCP_SERVERS_PLAYGROUND", "5")
+)
+USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND = int(
+    os.environ.get("USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND", "5")
+)
 # Megabytes one file uploaded to a File connector may have on the playground;
 # each file in a zip counts on its own.
 PLAYGROUND_CONNECTOR_FILE_MAX_MB = int(

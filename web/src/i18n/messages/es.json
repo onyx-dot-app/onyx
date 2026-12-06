@@ -14414,7 +14414,12 @@
         "connectors": "Conectores: {used} de {limit} configurados. Su propio Onyx no tiene este límite. [Hablar con ventas]({salesUrl})",
         "connectorsReached": "Su equipo ha alcanzado el límite del playground de {limit} conectores. Elimine uno o [hable con ventas]({salesUrl}) para ampliarlo.",
         "sitemapPages": "En el playground, el sitemap de un conector web puede incluir hasta {limit} páginas. Su propio Onyx no tiene este límite.",
-        "connectorFileSize": "En el playground, cada archivo subido puede ocupar hasta {limit} MB, y cada archivo de un zip cuenta por separado. Su propio Onyx no tiene este límite."
+        "connectorFileSize": "En el playground, cada archivo subido puede ocupar hasta {limit} MB, y cada archivo de un zip cuenta por separado. Su propio Onyx no tiene este límite.",
+        "mcpServers": "Servidores MCP: {used} de {limit} añadidos.",
+        "customApis": "API personalizadas (OpenAPI o GraphQL): {used} de {limit} añadidas.",
+        "integrationsFooter": "Cuando alcance un límite, elimine uno para añadir otro. Su propio Onyx no tiene estos límites. [Hablar con ventas]({salesUrl})",
+        "mcpServersTooltip": "Se alcanzó el límite de servidores MCP del playground. Elimine uno o hable con ventas.",
+        "customApisTooltip": "Se alcanzó el límite de API personalizadas del playground. Elimine una o hable con ventas."
       },
       "restricted": {
         "enterprise": {

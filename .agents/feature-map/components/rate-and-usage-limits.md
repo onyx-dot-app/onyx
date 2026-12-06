@@ -39,7 +39,10 @@ limits are CE.
   sitemap may list up to 200 pages; a larger one is refused when the
   connector is created, with a sentence that gives both numbers. The File
   connector's form says a file may be up to 100 MB; a larger upload, or a
-  larger file inside a zip, is refused before anything is saved. A
+  larger file inside a zip, is refused before anything is saved. The
+  Integrations page shows what is used of the 5 MCP servers and the 5 custom
+  APIs (OpenAPI or GraphQL); at a cap that add option is greyed out with a
+  tooltip, and the server refuses one more either way. A
   playground team may store 2 GB (`USAGE_LIMIT_STORAGE_MB_PLAYGROUND`) of
   uploaded files, over chat, projects and File connectors; an upload that
   would pass it is refused
@@ -261,9 +264,14 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   on the playground an admin cannot create a kind it leaves out (the
   ingestion API's source, a processing mode other than REGULAR), since the
   exclusions are for the pairs Onyx creates itself, such as Craft's.
-  `GET /manage/admin/playground-caps` returns each cap with
-  what is used (`playground_cap`, overrides included) for the admin pages;
-  empty off the playground.
+  `GET /manage/admin/playground-caps`
+  (`backend/onyx/server/playground_caps.py`) returns every cap with what is
+  used (`playground_cap`, overrides included), each kind only to an
+  organization-wide manager of it: connector caps to connector managers,
+  integration caps to action managers (the counts are tenant-wide, so a
+  scoped manager gets neither). Empty off the playground. The web reads it
+  once through `usePlaygroundCaps`, shared by the connector pages and the
+  Integrations page; `PlaygroundCapsNotice` picks the page's lines (`kind`).
 - **Recursive crawl off.** On the playground the web connector's recursive
   mode is not available; single page and sitemap are. The feature is
   `PlaygroundRestrictedFeature.RECURSIVE_CRAWL` in
@@ -289,6 +297,26 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `sitemap_pages` on the playground, also when sales lifts the connector cap,
   and `PlaygroundCapsNotice` shows it on the web connector's form (`source`
   prop). Not a usage type: no count, no override.
+- **Integration caps.** On the playground a tenant may add
+  `USAGE_LIMIT_MCP_SERVERS_PLAYGROUND` (5) MCP servers and
+  `USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND` (5) custom APIs: `UsageType.MCP_SERVERS`
+  and `CUSTOM_APIS`, `DERIVED` tenant allowances counted by
+  `backend/onyx/db/usage.py:count_mcp_servers` (integrations of kind MCP) and
+  `count_custom_apis` (kind API with an OpenAPI tool or a GraphQL app; catalog
+  presets, which point at an external app, do not count). Every add goes
+  through `backend/onyx/integrations/service.py:create_integration__no_commit`,
+  which calls `backend/onyx/server/usage_limits.py:check_integration_cap` for
+  the shapes in `_CAPPED_SHAPES` last, after every remote call (MCP discovery,
+  a client-credentials token) and after the new rows are flushed, so the count
+  includes the new integration. Strict, like the connector cap: the check
+  takes `pg_advisory_xact_lock` for the tenant (`lock_tenant_integrations`) in
+  the request's transaction, and the route commits right after it. The
+  refusal is the usual 429. The caps endpoint returns both with what is used
+  to organization-wide action managers; the Integrations page shows them in
+  `PlaygroundCapsNotice` and greys out the add option at a cap
+  (`web/src/sections/integrations/AddIntegrationMenu.tsx`); a link that opens
+  the add form of a capped kind shows the cap in place of the form
+  (`web/src/sections/integrations/AddIntegrationForm.tsx`).
 - **Connector file size.** On the playground one file uploaded to a File
   connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
   `backend/onyx/server/documents/connector.py:upload_files`, which the create,

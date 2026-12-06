@@ -82,7 +82,6 @@ from onyx.connectors.google_utils.shared_constants import (
 )
 from onyx.connectors.pairing_access import validate_pairing_access
 from onyx.connectors.registry import CONNECTOR_CLASS_MAP
-from onyx.connectors.web.config import SITEMAP_PAGE_LIMIT
 from onyx.db.connector import (
     create_connector,
     delete_connector,
@@ -149,7 +148,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.search_settings import raise_if_port_reindex_in_progress
-from onyx.db.usage import UsageLimitExceededError, count_connectors
+from onyx.db.usage import UsageLimitExceededError
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
@@ -213,7 +212,7 @@ from onyx.server.documents.models import (
     StoredFileSize,
 )
 from onyx.server.federated.models import FederatedConnectorStatus
-from onyx.server.models import CapUsage, PlaygroundCaps, StatusResponse
+from onyx.server.models import StatusResponse
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import (
     check_connector_cap,
@@ -1747,28 +1746,6 @@ def _apply_federated_connector_status_filters(
         filtered_statuses.append(status)
 
     return filtered_statuses
-
-
-@router.get("/admin/playground-caps")
-def get_playground_caps(
-    _: User = Depends(require_permission(Permission.MANAGE_CONNECTORS)),
-    db_session: Session = Depends(get_session),
-) -> PlaygroundCaps:
-    """The playground's caps as they apply to this tenant, with what is used,
-    for the admin pages that show them before they are hit. Empty off the
-    playground."""
-    if not IS_PLAYGROUND:
-        return PlaygroundCaps()
-    limit = playground_cap(UsageType.CONNECTORS, get_current_tenant_id())
-    return PlaygroundCaps(
-        connectors=(
-            CapUsage(used=count_connectors(db_session), limit=limit)
-            if limit is not None
-            else None
-        ),
-        sitemap_pages=SITEMAP_PAGE_LIMIT,
-        connector_file_mb=PLAYGROUND_CONNECTOR_FILE_MAX_MB,
-    )
 
 
 def _validate_connector_allowed(source: DocumentSource) -> None:
