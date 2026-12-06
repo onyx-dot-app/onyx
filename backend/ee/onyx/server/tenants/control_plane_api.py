@@ -3,10 +3,13 @@ updates, playground usage limits and the playground tenant delete. Mounted on
 every multi-tenant deployment, the playground included. The billing routes in
 billing_api.py are not."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends
 
 from ee.onyx.server.billing.billing_cache import invalidate_billing_cache
 from ee.onyx.server.tenants.access import control_plane_dep
+from ee.onyx.server.tenants.deleting_tenants import unmark_tenant_deleting
 from ee.onyx.server.tenants.models import (
     ProductGatingFullSyncRequest,
     ProductGatingRequest,
@@ -24,6 +27,7 @@ from ee.onyx.server.tenants.product_gating import (
     store_product_gating,
 )
 from ee.onyx.server.tenants.tenant_delete import (
+    check_delete_allowed,
     clear_delete_queued,
     count_tenant_data,
     is_deletable_tenant_id,
@@ -156,7 +160,16 @@ def report_and_queue_tenant_delete(
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Not a deletable tenant id")
 
     counts = count_tenant_data(tenant_id)
-    status = "deleted" if counts.nothing_left() else "in_progress"
+    reason: str | None = None
+    status: Literal["deleted", "in_progress", "refused"] = "in_progress"
+    if counts.nothing_left():
+        status = "deleted"
+    else:
+        reason = check_delete_allowed(tenant_id, counts.schema_shards)
+        if reason is not None:
+            status = "refused"
+            # A tenant restored during a delete gets its scheduled work again.
+            unmark_tenant_deleting(tenant_id)
     queued = status == "in_progress" and try_mark_delete_queued(tenant_id)
     if queued:
         try:
@@ -171,9 +184,10 @@ def report_and_queue_tenant_delete(
             clear_delete_queued(tenant_id)
             raise
     logger.info(
-        "Tenant data delete %s: %s, queued=%s, left chunks=%s objects=%s keys=%s shards=%s catalog_rows=%s",
+        "Tenant data delete %s: %s, reason=%s, queued=%s, left chunks=%s objects=%s keys=%s shards=%s catalog_rows=%s",
         tenant_id,
         status,
+        reason,
         queued,
         counts.opensearch_chunks,
         counts.s3_objects,
@@ -181,4 +195,6 @@ def report_and_queue_tenant_delete(
         counts.schema_shards,
         counts.catalog_rows,
     )
-    return TenantDataDeleteReport(tenant_id=tenant_id, status=status, counts=counts)
+    return TenantDataDeleteReport(
+        tenant_id=tenant_id, status=status, reason=reason, counts=counts
+    )

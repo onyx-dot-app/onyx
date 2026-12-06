@@ -1,7 +1,8 @@
 """Tests for the routes the control plane calls on the data plane."""
 
+from collections.abc import Generator
 from datetime import datetime, timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -146,6 +147,39 @@ class TestDeleteTenantData:
         schema_shards=[],
         catalog_rows=0,
     )
+
+    @pytest.fixture(autouse=True)
+    def allowed(self) -> Generator[MagicMock, None, None]:
+        with patch(
+            "ee.onyx.server.tenants.control_plane_api.check_delete_allowed",
+            return_value=None,
+        ) as mock_allowed:
+            yield mock_allowed
+
+    def test_refused_delete_queues_nothing(self, allowed: MagicMock) -> None:
+        allowed.return_value = "tenant is not gated"
+        with (
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.count_tenant_data",
+                return_value=self._EMPTY.model_copy(update={"s3_objects": 2}),
+            ),
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.try_mark_delete_queued"
+            ) as mock_mark,
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.unmark_tenant_deleting"
+            ) as mock_unmark,
+            patch("ee.onyx.server.tenants.control_plane_api.client_app") as mock_app,
+        ):
+            report = report_and_queue_tenant_delete(
+                TenantDataDeleteRequest(tenant_id=self._TENANT_ID), None
+            )
+
+        assert report.status == "refused"
+        assert report.reason == "tenant is not gated"
+        mock_mark.assert_not_called()
+        mock_app.send_task.assert_not_called()
+        mock_unmark.assert_called_once_with(self._TENANT_ID)
 
     @pytest.mark.parametrize(
         ("left", "status"),

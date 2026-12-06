@@ -155,7 +155,9 @@ class TenantDataDeleteReport(BaseModel):
     tenant_id: str
     # "deleted": nothing is left in any store.
     # "in_progress": something is left; ask again later.
-    status: Literal["deleted", "in_progress"]
+    # "refused": something is left but must not be deleted now (see `reason`).
+    status: Literal["deleted", "in_progress", "refused"]
+    reason: str | None = None
     counts: TenantDataCounts
 
 
