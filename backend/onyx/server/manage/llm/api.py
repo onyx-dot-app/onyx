@@ -20,6 +20,7 @@ from onyx.db.llm import (
     ModelConfigurationWindow,
     can_user_access_llm_provider,
     clear_decision_model,
+    clear_default_memory_dreaming_model,
     fetch_default_model,
     fetch_existing_llm_provider_by_id,
     fetch_existing_llm_providers,
@@ -769,6 +770,9 @@ def list_llm_providers(
     default_search_selection_model = fetch_default_model(
         db_session, LLMModelFlowType.SEARCH_SELECTION
     )
+    default_memory_dreaming_model = fetch_default_model(
+        db_session, LLMModelFlowType.MEMORY_DREAMING
+    )
     # page_models is opt-in: the admin UI takes one page per provider plus the
     # defaults, callers that omit it still get every model.
     windows = (
@@ -780,6 +784,7 @@ def list_llm_providers(
                 default_vision_model,
                 default_chat_naming_model,
                 default_search_selection_model,
+                default_memory_dreaming_model,
                 fetch_default_model(db_session, LLMModelFlowType.DECISION),
             ],
         )
@@ -822,6 +827,9 @@ def list_llm_providers(
         default_chat_naming=DefaultModel.from_model_config(default_chat_naming_model),
         default_search_selection=DefaultModel.from_model_config(
             default_search_selection_model
+        ),
+        default_memory_dreaming=DefaultModel.from_model_config(
+            default_memory_dreaming_model
         ),
     )
 
@@ -1395,6 +1403,34 @@ def clear_default_search_selection(
     db_session: Session = Depends(get_session),
 ) -> None:
     update_no_default_search_selection_provider(db_session=db_session)
+    invalidate_provider_listing_cache()
+
+
+@admin_router.post("/default-memory-dreaming")
+def set_default_memory_dreaming_model(
+    default_model: DefaultModel,
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    try:
+        update_default_pointer_model(
+            provider_id=default_model.provider_id,
+            model_name=default_model.model_name,
+            db_session=db_session,
+            flow_type=LLMModelFlowType.MEMORY_DREAMING,
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
+    invalidate_provider_listing_cache()
+
+
+@admin_router.delete("/default-memory-dreaming")
+def clear_default_memory_dreaming(
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Clear the override; dreaming then uses the default chat model."""
+    clear_default_memory_dreaming_model(db_session=db_session)
     invalidate_provider_listing_cache()
 
 

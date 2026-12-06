@@ -1445,7 +1445,8 @@
         "settingsUpdateFailed": "Die Einstellungen konnten nicht aktualisiert werden",
         "systemPromptUpdateFailed": "Der System-Prompt konnte nicht aktualisiert werden",
         "toolsUpdateFailed": "Die Tools konnten nicht aktualisiert werden",
-        "unknownError": "Ein unbekannter Fehler ist aufgetreten"
+        "unknownError": "Ein unbekannter Fehler ist aufgetreten",
+        "memoryDreamingModelUpdateFailed": "Dreaming-Modell konnte nicht aktualisiert werden"
       },
       "tools": {
         "description": "Tools und Funktionen, die der Chat verwenden kann. Dies gilt nicht für Agenten.",
@@ -1472,6 +1473,14 @@
       "browser": {
         "title": "Browser",
         "description": "Erlauben Sie dem Agenten, in seiner Sandbox einen Webbrowser zu verwenden. Benutzer können ihn im Chatbereich beobachten und die Steuerung übernehmen."
+      },
+      "memoryDreaming": {
+        "description": "Prüft jede Nacht die Chats des Tages jedes Benutzers, der mit aktivierter Option „Erinnerungen aktualisieren“ und innerhalb seiner Nutzungslimits gechattet hat, und räumt das Gedächtnis auf: ergänzt fehlende Fakten, führt Duplikate zusammen und entfernt veraltete Notizen. Benutzer können jeden Traum rückgängig machen.",
+        "title": "Memory-Dreaming"
+      },
+      "memoryDreamingModel": {
+        "description": "Läuft nachts für jeden Benutzer, der gechattet hat. Verwenden Sie ein kleines Modell wie Haiku oder Luna: Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
+        "title": "Dreaming-Modell"
       }
     },
     "connector": {
@@ -15420,7 +15429,7 @@
       },
       "history": {
         "title": "Verlauf",
-        "description": "Jede Änderung, die Ihre Chats an Ihrem Gedächtnis vorgenommen haben. Machen Sie eine Änderung rückgängig; spätere Änderungen bleiben.",
+        "description": "Jede Änderung an Ihrem Gedächtnis, aus Ihren Chats und aus dem nächtlichen Durchlauf, der Duplikate zusammenführt und veraltete Notizen entfernt. Machen Sie eine Änderung rückgängig; spätere Änderungen bleiben.",
         "empty": "Noch keine Änderungen. {appName} speichert Ihre Vorlieben und Korrekturen, während Sie chatten.",
         "heading": "{source, select, chat {Aus einem Chat} dream {Nächtliches Aufräumen} other {Rückgängig}} · {date}",
         "loadFailed": "Der Verlauf konnte nicht geladen werden.",

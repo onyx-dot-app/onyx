@@ -79,6 +79,7 @@ describe("ChatPreferencesPage", () => {
     mockUseAdminLanguageModels.mockReturnValue({
       llmProviders: [makeProvider({})],
       defaultChatNaming: null,
+      defaultMemoryDreaming: null,
       defaultSearchSelection: null,
       modelPaging: undefined,
       refetch: jest.fn(),
@@ -136,7 +137,7 @@ describe("ChatPreferencesPage", () => {
     expect(screen.queryByText("Reasoning Control")).not.toBeInTheDocument();
     expect(screen.queryByText("Temperature Control")).not.toBeInTheDocument();
     expect(mockUseAdminLanguageModels).toHaveBeenCalled();
-    expect(screen.getAllByDisplayValue("Chat Default")).toHaveLength(2);
+    expect(screen.getAllByDisplayValue("Chat Default")).toHaveLength(3);
     expect(screen.queryByText("Fast Model")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(global.fetch).toHaveBeenCalledWith(SWR_KEYS.defaultAssistantConfig)

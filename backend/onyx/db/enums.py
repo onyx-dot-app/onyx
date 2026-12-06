@@ -797,6 +797,7 @@ class LLMModelFlowType(str, PyEnum):
     DECISION = "decision"
     CRAFT = "craft"
     IMAGE_GENERATION = "image_generation"
+    MEMORY_DREAMING = "memory_dreaming"
 
 
 class FileSetKind(str, PyEnum):

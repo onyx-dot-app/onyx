@@ -33,6 +33,7 @@ class LLMFlow(StrEnum):
     SEARCH_CONTEXT_EXPANSION_DECISION = "search_context_expansion_decision"
     CHAT_SESSION_NAMING = "chat_session_naming"
     MEMORY_UPDATE = "memory_update"
+    MEMORY_DREAMING = "memory_dreaming"
     SUGGESTED_QUESTIONS = "suggested_questions"
 
     # LLM gateway (external clients via use:llm_gateway PATs)

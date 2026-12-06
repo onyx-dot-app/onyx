@@ -105,7 +105,7 @@ across all providers.
 |---|---|
 | `get_default_llm` (CHAT) | raises `ValueError` |
 | `get_default_llm_with_vision` | returns `None`; image summarization is off |
-| `get_default_utility_llm` (CHAT_NAMING, SEARCH_SELECTION) | returns `None`; caller uses its own model |
+| `get_default_utility_llm` (CHAT_NAMING, SEARCH_SELECTION, MEMORY_DREAMING) | returns `None`; caller uses its own model |
 | `get_search_selection_llm` | returns the caller's `fallback`, never the naming model |
 | `get_contextual_rag_llm_for_search_settings` (CONTEXTUAL_RAG) | returns `None` when the search settings name no model either |
 | `get_decision_client` | returns `None` |
@@ -115,8 +115,8 @@ check themselves and skip the user access check. An admin designation applies
 to every user.
 
 **Setting a default.** `db/llm.py:update_default_model` clears the old default
-and sets the new one in one transaction. CHAT_NAMING and SEARCH_SELECTION
-are pointer flows: `db/llm.py:update_default_pointer_model` requires a
+and sets the new one in one transaction. CHAT_NAMING, SEARCH_SELECTION and
+MEMORY_DREAMING are pointer flows: `db/llm.py:update_default_pointer_model` requires a
 CHAT-capable model and creates the flow row if it is missing. Setting a default
 makes the model visible, except for the flows in `_HIDDEN_DEFAULT_FLOW_TYPES`.
 So a hidden model can be the naming, selection or decision model and stay out

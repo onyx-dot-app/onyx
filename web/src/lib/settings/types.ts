@@ -76,6 +76,8 @@ export interface Settings {
   // Admin switch for the chat browser: the agent's browser tools and the
   // live view in the chat panel.
   browser_enabled?: boolean;
+  // Nightly memory dreaming for users who chatted that day.
+  memory_dreaming_enabled?: boolean;
   // The chat browser is on and chat sandboxes exist on this deployment.
   chat_browser_available?: boolean;
 

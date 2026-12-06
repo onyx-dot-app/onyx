@@ -49,6 +49,7 @@ import { Disabled, Hoverable } from "@opal/core";
 import { Tier } from "@/lib/tiers/types";
 import {
   ChatNamingModelSetting,
+  MemoryDreamingModelSetting,
   SearchDecisionModelSetting,
 } from "@/views/admin/ChatTaskModelSettings";
 
@@ -458,6 +459,24 @@ export default function ChatPreferencesPage() {
                   }}
                 />
               </InputHorizontal>
+              <InputHorizontal
+                title={t("memoryDreaming.title")}
+                description={t("memoryDreaming.description")}
+                withLabel
+              >
+                <InputSwitch
+                  checked={s.memory_dreaming_enabled ?? true}
+                  onCheckedChange={(checked) => {
+                    void saveSettings({ memory_dreaming_enabled: checked });
+                  }}
+                />
+              </InputHorizontal>
+              {/* Indented: the model belongs to the switch above. */}
+              {(s.memory_dreaming_enabled ?? true) && (
+                <div className="ms-6">
+                  <MemoryDreamingModelSetting />
+                </div>
+              )}
             </Section>
           </Card>
 

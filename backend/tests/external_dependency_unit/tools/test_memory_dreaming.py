@@ -1,0 +1,354 @@
+"""Dreaming against real memory files and chats, with a scripted model."""
+
+import json
+from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
+
+from sqlalchemy.orm import Session
+
+from onyx.db.chat_search import users_with_recent_chats
+from onyx.db.enums import FileRevisionSource, IncognitoRecordMode
+from onyx.db.memory import (
+    MAX_MEMORY_INDEX_CHARS,
+    list_memory_files,
+    list_memory_revisions,
+    undo_memory_revision,
+    write_memory_file,
+)
+from onyx.db.models import User
+from onyx.db.user_preferences import upsert_user_preferences__no_commit
+from onyx.secondary_llm_flows.memory_dreaming import dream_user_memory
+from shared_configs.contextvars import get_current_user_id
+from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.tools.conftest import create_chat, memory_content
+
+MEMORY = (
+    "- Prefers short answers [added: 2026-11-01]\n"
+    "- Going to Singapore in July 2026 [added: 2026-06-01]"
+)
+
+
+def _llm(operations: list[dict[str, str | list[str]]]) -> MagicMock:
+    llm = MagicMock()
+    llm.config.max_input_tokens = 200_000
+    llm.invoke.return_value.text = json.dumps({"operations": operations})
+    llm.invoke.return_value.usage = None
+    return llm
+
+
+def test_dream_adds_and_updates(user: User, db_session: Session) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    create_chat(
+        db_session, user.id, "I'm vegetarian, so keep that in mind. Dinner ideas?"
+    )
+    llm = _llm(
+        [
+            {
+                "op": "add",
+                "path": "MEMORY.md",
+                "entry": "- Vegetarian [added: 2026-12-03]",
+            },
+            {
+                "op": "update",
+                "path": "MEMORY.md",
+                "old": "- Going to Singapore in July 2026 [added: 2026-06-01]",
+                "new": "- Went to Singapore in July 2026 [added: 2026-06-01; updated: 2026-12-03]",
+            },
+            # An update must give the new entry.
+            {
+                "op": "update",
+                "path": "MEMORY.md",
+                "old": "- Prefers short answers [added: 2026-11-01]",
+                "new": "",
+            },
+            {"op": "add", "path": "MEMORY.md", "entry": "- a\n- b"},
+            {
+                "op": "update",
+                "path": "MEMORY.md",
+                "old": "- Not in the file",
+                "new": "- x",
+            },
+            {
+                "op": "add",
+                "path": "MEMORY.md",
+                "entry": "- Likes tea】【。assistant final",
+            },
+            {"op": "add", "path": "../escape.md", "entry": "- x"},
+        ]
+    )
+
+    result = dream_user_memory(user.id, llm)
+
+    assert len(result.applied) == 2
+    assert len(result.skipped) == 5
+    assert memory_content(user.id, "MEMORY.md", db_session) == (
+        "- Prefers short answers [added: 2026-11-01]\n"
+        "- Went to Singapore in July 2026 [added: 2026-06-01; updated: 2026-12-03]\n"
+        "- Vegetarian [added: 2026-12-03]"
+    )
+    assert [f.path for f in list_memory_files(user.id, db_session)] == ["MEMORY.md"]
+    prompt = llm.invoke.call_args.args[0].messages[1].content
+    assert "I'm vegetarian" in prompt and "Going to Singapore" in prompt
+
+
+def test_a_dream_removes_exact_duplicate_entries(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(
+        user.id,
+        "MEMORY.md",
+        "- Likes tea\n- Uses bun\n- Likes tea\n- Likes tea",
+        None,
+        db_session,
+    )
+    create_chat(db_session, user.id, "Thanks!")
+    result = dream_user_memory(user.id, _llm([]))
+    assert result.duplicates_removed == {"MEMORY.md": 2}
+    assert memory_content(user.id, "MEMORY.md", db_session) == "- Likes tea\n- Uses bun"
+
+
+def test_a_merge_fits_a_file_near_its_limit(user: User, db_session: Session) -> None:
+    filler = "- " + "x" * (MAX_MEMORY_INDEX_CHARS - 52)
+    first, second = "- Uses bun", "- Prefers bun over npm"
+    write_memory_file(
+        user.id, "MEMORY.md", f"{filler}\n{first}\n{second}", None, db_session
+    )
+    create_chat(db_session, user.id, "Thanks!")
+    merged = "- Uses bun, not npm, for every project here"
+    assert len(f"{filler}\n{merged}\n{second}") > MAX_MEMORY_INDEX_CHARS
+    result = dream_user_memory(
+        user.id,
+        _llm(
+            [
+                {
+                    "op": "merge",
+                    "path": "MEMORY.md",
+                    "old": [first, second],
+                    "new": merged,
+                }
+            ]
+        ),
+    )
+    assert result.skipped == []
+    assert memory_content(user.id, "MEMORY.md", db_session) == f"{filler}\n{merged}"
+
+
+def test_dream_merges_duplicates_and_removes_stale_entries(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(
+        user.id,
+        "MEMORY.md",
+        "# Memory\n"
+        "- Uses bun [added: 2026-10-01]\n"
+        "- Prefers bun over npm [added: 2026-11-01]\n"
+        "- Dev server on port 3001 today [added: 2026-12-02]\n"
+        "- Prefers short answers [added: 2026-11-01]\n"
+        "## Index\n"
+        "- [[pets]]: pets",
+        None,
+        db_session,
+    )
+    create_chat(db_session, user.id, "Thanks!")
+    result = dream_user_memory(
+        user.id,
+        _llm(
+            [
+                {
+                    "op": "merge",
+                    "path": "MEMORY.md",
+                    "old": [
+                        "- Uses bun [added: 2026-10-01]",
+                        "- Prefers bun over npm [added: 2026-11-01]",
+                    ],
+                    "new": "- Uses bun, not npm [added: 2026-10-01; updated: 2026-12-03]",
+                },
+                {
+                    "op": "remove",
+                    "path": "MEMORY.md",
+                    "old": "- Dev server on port 3001 today [added: 2026-12-02]",
+                },
+                # Headings are not entries.
+                {"op": "remove", "path": "MEMORY.md", "old": "## Index"},
+                # A merge needs two entries.
+                {
+                    "op": "merge",
+                    "path": "MEMORY.md",
+                    "old": ["- Prefers short answers [added: 2026-11-01]"],
+                    "new": "- x",
+                },
+            ]
+        ),
+    )
+    assert len(result.applied) == 2
+    assert len(result.skipped) == 2
+    assert memory_content(user.id, "MEMORY.md", db_session) == (
+        "# Memory\n"
+        "- Uses bun, not npm [added: 2026-10-01; updated: 2026-12-03]\n"
+        "- Prefers short answers [added: 2026-11-01]\n"
+        "## Index\n"
+        "- [[pets]]: pets"
+    )
+
+
+def test_no_recent_chat_means_no_model_call(user: User, db_session: Session) -> None:
+    create_chat(db_session, user.id, "Hello")
+    llm = _llm([])
+    later = datetime.now(timezone.utc) + timedelta(days=3)
+    assert dream_user_memory(user.id, llm, now=later).applied == []
+    llm.invoke.assert_not_called()
+
+
+def test_invalid_plan_changes_nothing(user: User, db_session: Session) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    create_chat(db_session, user.id, "I moved to Berlin.")
+    llm = _llm([])
+    llm.invoke.return_value.text = "I could not decide."
+    llm.invoke.return_value.usage = None
+    result = dream_user_memory(user.id, llm)
+    assert result.applied == [] and result.skipped == ["no valid plan"]
+    assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
+    assert list_memory_revisions(user.id, db_session) == []
+
+
+def test_who_dreams(make_test_user: MakeTestUser, db_session: Session) -> None:
+    since = datetime.now(timezone.utc) - timedelta(minutes=5)
+    chatted = make_test_user("dream_chatted")
+    create_chat(db_session, chatted.id, "Hi")
+    tool_off = make_test_user("dream_tool_off")
+    upsert_user_preferences__no_commit(
+        db_session, tool_off.id, enable_memory_tool=False
+    )
+    db_session.commit()
+    create_chat(db_session, tool_off.id, "Hi")
+    incognito = make_test_user("dream_incognito")
+    create_chat(
+        db_session, incognito.id, "Hi", incognito=IncognitoRecordMode.USAGE_ONLY
+    )
+    quiet = make_test_user("dream_quiet")
+
+    dreamers = set(users_with_recent_chats(since, db_session))
+    assert chatted.id in dreamers
+    assert {tool_off.id, incognito.id, quiet.id}.isdisjoint(dreamers)
+    later = datetime.now(timezone.utc) + timedelta(minutes=5)
+    assert chatted.id not in users_with_recent_chats(later, db_session)
+
+
+def test_dream_usage_counts_against_the_user(user: User, db_session: Session) -> None:
+    create_chat(db_session, user.id, "I live in Berlin.")
+    seen: list[str | None] = []
+    llm = _llm([])
+
+    def invoke(*_args: object, **_kwargs: object) -> MagicMock:
+        seen.append(get_current_user_id())
+        return llm.invoke.return_value
+
+    llm.invoke.side_effect = invoke
+    dream_user_memory(user.id, llm)
+    assert seen == [str(user.id)]
+    assert get_current_user_id() is None
+    # A valid plan without changes records nothing.
+    assert list_memory_revisions(user.id, db_session) == []
+
+
+def test_dream_reads_large_memory_within_its_cap(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    for i in range(5):
+        write_memory_file(user.id, f"topics/t{i}.md", "- x " * 3_000, None, db_session)
+    create_chat(db_session, user.id, "I live in Berlin.")
+    llm = _llm([])
+    dream_user_memory(user.id, llm)
+    prompt = llm.invoke.call_args.args[0].messages[1].content
+    assert "Going to Singapore" in prompt
+    # Five files of 12,000 characters: three fit in the 40,000 the dream reads.
+    assert prompt.count("## topics/t") == 3
+    assert prompt.count("\n- topics/t") == 2
+    assert "Other topic files (not shown" in prompt
+    assert len(prompt) < 45_000
+
+
+def test_a_dream_is_one_revision_the_user_can_undo(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    create_chat(db_session, user.id, "My betta is named Rex.")
+    dream_user_memory(
+        user.id,
+        _llm(
+            [
+                {
+                    "op": "remove",
+                    "path": "MEMORY.md",
+                    "old": "- Prefers short answers [added: 2026-11-01]",
+                },
+                {
+                    "op": "add",
+                    "path": "pets.md",
+                    "entry": "- Betta named Rex [added: 2026-12-03]",
+                },
+                {"op": "add", "path": "MEMORY.md", "entry": "- [[pets]]: pets"},
+            ]
+        ),
+    )
+    # A dream can start a topic file and index it.
+    assert memory_content(user.id, "pets.md", db_session) == (
+        "- Betta named Rex [added: 2026-12-03]"
+    )
+    assert memory_content(user.id, "MEMORY.md", db_session) == (
+        "- Going to Singapore in July 2026 [added: 2026-06-01]\n- [[pets]]: pets"
+    )
+    [revision] = list_memory_revisions(user.id, db_session)
+    assert revision.source == FileRevisionSource.DREAM
+    assert {c["path"] for c in revision.changes} == {"MEMORY.md", "pets.md"}
+
+    assert undo_memory_revision(user.id, revision.id)
+    assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
+    assert memory_content(user.id, "pets.md", db_session) is None
+
+
+def test_a_dream_skips_a_file_a_chat_changed_after_the_dream_read_it(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    create_chat(db_session, user.id, "Hi")
+    later = MEMORY + "\n- Has a cat"
+    llm = _llm(
+        [
+            {
+                "op": "remove",
+                "path": "MEMORY.md",
+                "old": "- Prefers short answers [added: 2026-11-01]",
+            }
+        ]
+    )
+    original_invoke = llm.invoke.return_value
+
+    def chat_writes_while_the_dream_thinks(
+        *_args: object, **_kwargs: object
+    ) -> MagicMock:
+        write_memory_file(user.id, "MEMORY.md", later, None, db_session)
+        return original_invoke
+
+    llm.invoke.side_effect = chat_writes_while_the_dream_thinks
+    result = dream_user_memory(user.id, llm)
+    assert result.applied == []
+    assert result.skipped == [
+        "remove MEMORY.md: the file changed after the dream read it"
+    ]
+    assert memory_content(user.id, "MEMORY.md", db_session) == later
+
+
+def test_a_small_model_gets_the_newest_chats_that_fit(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    for i in range(40):
+        create_chat(db_session, user.id, f"Chat {i}: " + "words " * 300)
+    llm = _llm([])
+    llm.config.max_input_tokens = 12_000
+    dream_user_memory(user.id, llm)
+    prompt = llm.invoke.call_args.args[0].messages[1].content
+    assert len(prompt) < (12_000 - 4_000) * 4
+    assert "Chat 39:" in prompt and "Going to Singapore" in prompt
