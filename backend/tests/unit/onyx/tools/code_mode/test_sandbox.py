@@ -263,6 +263,20 @@ def test_a_tool_function_is_not_a_global(code: str, hint: str) -> None:
     assert recorder.calls == []
 
 
+def test_a_global_called_through_tools_runs_the_global() -> None:
+    recorder = Recorder()
+    result = run(
+        "found = await tools.lookup('x')\n"
+        "tools.store('key', found)\n"
+        "print(found == await lookup('x'), tools.load('key') == found)\n",
+        recorder,
+    )
+    assert result.status == "completed", result
+    assert result.stdout == "True True\n"
+    assert recorder.calls == []
+    assert result.store_writes == {"key": ["x match"]}
+
+
 def test_other_imports_still_fail() -> None:
     result = run("import requests")
     assert result.status == "failed"

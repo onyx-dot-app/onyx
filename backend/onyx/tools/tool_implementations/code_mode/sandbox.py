@@ -788,6 +788,9 @@ class _Run:
         self.host_results: dict[int, ExternalSettledResult] = {}
         # The global names of the host functions, such as `store`.
         self.host_names = frozenset(functions) | frozenset(async_functions)
+        # Host names that no tool function has. `tools.<name>` of one runs the
+        # global: models write the search function both ways.
+        self.host_only_names = self.host_names - self.function_names
         # Every function a program can call, as the type checker names it; it
         # stops calls to these with wrong arguments.
         self.checked_names = self.host_names | frozenset(
@@ -897,6 +900,9 @@ class _Run:
                     f"{name} is not available in this sandbox; use the tool functions."
                 )
             )
+        prefix, _, bare_name = name.rpartition(".")
+        if prefix == TOOLS_NAMESPACE and bare_name in self.host_only_names:
+            name = bare_name
         if name in self.plain_functions:
             return _call_host(name, *self.plain_functions[name], call)
         if name in self.async_functions:
@@ -906,7 +912,7 @@ class _Run:
             return ExternalFuture(future=...)
         # A call of a `tools` function arrives as `tools.<name>`, and a call of
         # an undefined name as that name.
-        prefix, _, name = name.rpartition(".")
+        name = bare_name
         if prefix != TOOLS_NAMESPACE or name not in self.function_names:
             hint = (
                 f"; call the tool function as {TOOLS_NAMESPACE}.{name}(...)"
@@ -1383,7 +1389,10 @@ def _offered(
 def _tools_module(run: _Run) -> ExternalModule:
     """The `tools` module: the tool functions of the program."""
     return ExternalModule(
-        {name: _function_reference(name) for name in run.function_names}
+        {
+            name: _function_reference(name)
+            for name in run.function_names | run.host_only_names
+        }
     )
 
 
