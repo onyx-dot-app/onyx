@@ -25,7 +25,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.usage_limits import check_team_invites
+from onyx.server.usage_limits import check_team_invites, team_admission
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
@@ -89,7 +89,7 @@ def list_pending_users(
 
 
 @router.post("/users/invite/approve")
-async def approve_user(
+def approve_user(
     approve_user_request: ApproveUserRequest,
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> None:
@@ -102,9 +102,10 @@ async def approve_user(
         )
 
     tenant_id = get_current_tenant_id()
-    with get_session_with_current_tenant() as db_session:
-        check_team_invites(db_session, tenant_id, user.email, [email])
-    approve_user_invite(email, tenant_id)
+    with team_admission(tenant_id):
+        with get_session_with_current_tenant() as db_session:
+            check_team_invites(db_session, tenant_id, user.email, [email])
+        approve_user_invite(email, tenant_id)
 
 
 @router.post("/users/invite/accept")

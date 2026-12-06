@@ -1,8 +1,9 @@
 """The playground's team rules on invites: people on the inviter's domain only,
 no personal addresses, and a cap on people with pending invites counted."""
 
-import asyncio
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -17,6 +18,7 @@ from onyx.auth.invited_users import (
     write_invited_users,
     write_pending_users,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -138,11 +140,7 @@ def test_approving_a_join_request_at_the_cap_is_refused(
         patch.object(user_invitations_api, "approve_user_invite") as approve,
         pytest.raises(OnyxError) as refused,
     ):
-        asyncio.run(
-            user_invitations_api.approve_user(
-                ApproveUserRequest(email=requester), admin
-            )
-        )
+        user_invitations_api.approve_user(ApproveUserRequest(email=requester), admin)
 
     assert refused.value.error_code == OnyxErrorCode.RATE_LIMITED
     approve.assert_not_called()
@@ -169,11 +167,7 @@ def test_approving_someone_already_invited_takes_no_new_place(
     write_pending_users([*get_pending_users(), requester])
 
     with patch.object(user_invitations_api, "approve_user_invite") as approve:
-        asyncio.run(
-            user_invitations_api.approve_user(
-                ApproveUserRequest(email=requester), admin
-            )
-        )
+        user_invitations_api.approve_user(ApproveUserRequest(email=requester), admin)
 
     approve.assert_called_once()
 
@@ -198,3 +192,46 @@ def test_an_accepted_invite_keeps_its_place_before_sign_in(
         bulk_invite_users([_address()], admin, db_session)
 
     assert refused.value.error_code == OnyxErrorCode.RATE_LIMITED
+
+
+def test_two_admins_racing_for_the_last_place_get_one(
+    db_session: Session, admin: User
+) -> None:
+    """Each admission counts the team under the tenant lock. The barrier holds
+    the first count until the second arrives or a second passes: without the
+    lock both count before either saves, and both would be admitted."""
+    barrier = threading.Barrier(2, timeout=1)
+    counted: set[int] = set()
+    real_invited = usage_limits.get_invited_users
+
+    def invited_after_both_count() -> list[str]:
+        if threading.get_ident() not in counted:
+            counted.add(threading.get_ident())
+            try:
+                barrier.wait()
+            except threading.BrokenBarrierError:
+                pass
+        return real_invited()
+
+    def invite(email: str) -> str:
+        with get_session_with_current_tenant() as session:
+            try:
+                bulk_invite_users([email], admin, session)
+            except OnyxError:
+                return "refused"
+            return "added"
+
+    with (
+        patch.object(usage_limits, "IS_PLAYGROUND", True),
+        patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        patch.object(usage_limits, "tenant_limit_override_fn") as cap,
+        patch.object(usage_limits, "_record_refusal"),
+        patch.object(usage_limits, "get_invited_users", invited_after_both_count),
+    ):
+        cap.return_value = (
+            len(usage_limits._team_people(db_session, get_current_tenant_id())) + 1
+        )
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = sorted(pool.map(invite, [_address(), _address()]))
+
+    assert outcomes == ["added", "refused"]

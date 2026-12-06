@@ -354,8 +354,11 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   (`backend/ee/onyx/server/tenants/user_invitations_api.py:approve_user`). It
   refuses the whole batch with `PLAYGROUND_RESTRICTED` for an address on a
   free-mail domain or on a domain other than the inviter's, and with the usual
-  429 past the cap. The control plane can override the cap per tenant. Not
-  locked: two admins inviting at the same moment can both pass the count.
+  429 past the cap. The control plane can override the cap per tenant.
+  `team_admission` holds one cache lock per tenant from the count to the saved
+  invites or membership, so two admins at the same moment count one after the
+  other; a lock that stays busy refuses with `CONFLICT`, and without a
+  reachable cache the admission runs unlocked.
   The invite modal (`web/src/views/admin/UsersPage/InviteUsersModal.tsx`)
   adds a "Talk to sales" action to the toast of these refusals.
 - **Connector file size.** On the playground one file uploaded to a File

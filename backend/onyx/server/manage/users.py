@@ -155,7 +155,11 @@ from onyx.server.models import (
 )
 from onyx.server.security.store import get_security_settings
 from onyx.server.settings.store import resolve_user_language
-from onyx.server.usage_limits import check_team_invites, is_tenant_on_trial_fn
+from onyx.server.usage_limits import (
+    check_team_invites,
+    is_tenant_on_trial_fn,
+    team_admission,
+)
 from onyx.server.utils import BasicAuthenticationError
 from onyx.utils.audit import (
     AuditAction,
@@ -588,83 +592,90 @@ def bulk_invite_users(
         if e not in existing_users and e not in already_invited
     ]
 
-    # The playground's team rules. Before the trial counter, so a refused
-    # invite reserves nothing.
-    check_team_invites(db_session, tenant_id, current_user.email, emails_needing_seats)
-
-    # Must run before the trial counter reservation — a seat-limit
-    # failure must not burn trial quota. Self-hosted only: the cloud
-    # check runs inside add_users_to_tenant, atomic with the mapping
-    # insert. Locking here too re-acquires the tenant advisory lock on
-    # a second connection and self-deadlocks (#10900).
-    if emails_needing_seats and not MULTI_TENANT:
-        enforce_seat_limit_locked(db_session, seats_needed=len(emails_needing_seats))
-
-    # Enforce the trial invite cap via the monotonic `tenant_invite_counter`.
-    # The UPSERT holds a row-level lock on `tenant_id` during the UPDATE, so
-    # concurrent bulk-invite flows for the same tenant are serialized without
-    # an advisory lock. On reject we ROLLBACK so the reservation does not stick.
-    trial_invite_reservation = 0
-    if MULTI_TENANT and is_tenant_on_trial_fn(tenant_id):
-        num_new_invites = len(emails_needing_seats)
-        if num_new_invites > 0:
-            with get_session_with_shared_schema() as shared_session:
-                new_total = reserve_trial_invites(
-                    shared_session, tenant_id, num_new_invites
-                )
-                if new_total > NUM_FREE_TRIAL_USER_INVITES:
-                    shared_session.rollback()
-                    raise OnyxError(
-                        OnyxErrorCode.TRIAL_INVITE_LIMIT_EXCEEDED,
-                        "You have hit your invite limit. Please upgrade for unlimited invites.",
-                    )
-                shared_session.commit()
-                trial_invite_reservation = num_new_invites
-        enforce_invite_rate_limit(
-            cache=get_cache_backend(tenant_id=tenant_id),
-            admin_user_id=current_user.id,
-            num_invites=len(emails_needing_seats),
-            tenant_id=tenant_id,
+    # One admission at a time per tenant on the playground, from the team
+    # count to the saved invites, so a concurrent batch counts this one.
+    with team_admission(tenant_id):
+        # The playground's team rules. Before the trial counter, so a refused
+        # invite reserves nothing.
+        check_team_invites(
+            db_session, tenant_id, current_user.email, emails_needing_seats
         )
 
-    if MULTI_TENANT:
-        try:
-            fetch_ee_implementation_or_noop(
-                "onyx.db.user_tenant_mapping", "add_users_to_tenant", None
-            )(new_invited_emails, tenant_id)
-        except OnyxError:
-            # Seat-limit / billing declines from the cloud check must reach
-            # the caller now that this is the only enforcement point.
-            raise
-        except Exception as e:
-            logger.error("Failed to add users to tenant %s: %s", tenant_id, str(e))
+        # Must run before the trial counter reservation — a seat-limit
+        # failure must not burn trial quota. Self-hosted only: the cloud
+        # check runs inside add_users_to_tenant, atomic with the mapping
+        # insert. Locking here too re-acquires the tenant advisory lock on
+        # a second connection and self-deadlocks (#10900).
+        if emails_needing_seats and not MULTI_TENANT:
+            enforce_seat_limit_locked(
+                db_session, seats_needed=len(emails_needing_seats)
+            )
 
-    initial_invited_users = get_invited_users()
-
-    all_emails = list(set(new_invited_emails) | set(initial_invited_users))
-    try:
-        number_of_invited_users = write_invited_users(all_emails)
-    except Exception:
-        # KV write failed after the counter already reserved slots. Release
-        # the reservation so the counter tracks invites that actually reached
-        # the store. Compensation failures are logged and never re-raised —
-        # the original KV error is what the caller needs to see.
-        if trial_invite_reservation > 0:
-            try:
-                with get_session_with_shared_schema() as comp_session:
-                    release_trial_invites(
-                        comp_session, tenant_id, trial_invite_reservation
+        # Enforce the trial invite cap via the monotonic `tenant_invite_counter`.
+        # The UPSERT holds a row-level lock on `tenant_id` during the UPDATE, so
+        # concurrent bulk-invite flows for the same tenant are serialized without
+        # an advisory lock. On reject we ROLLBACK so the reservation does not stick.
+        trial_invite_reservation = 0
+        if MULTI_TENANT and is_tenant_on_trial_fn(tenant_id):
+            num_new_invites = len(emails_needing_seats)
+            if num_new_invites > 0:
+                with get_session_with_shared_schema() as shared_session:
+                    new_total = reserve_trial_invites(
+                        shared_session, tenant_id, num_new_invites
                     )
-                    comp_session.commit()
-            except Exception as comp_err:
-                logger.error(
-                    "tenant_invite_counter release failed for tenant=%s, "
-                    "slots burned=%d: %s",
-                    tenant_id,
-                    trial_invite_reservation,
-                    comp_err,
-                )
-        raise
+                    if new_total > NUM_FREE_TRIAL_USER_INVITES:
+                        shared_session.rollback()
+                        raise OnyxError(
+                            OnyxErrorCode.TRIAL_INVITE_LIMIT_EXCEEDED,
+                            "You have hit your invite limit. Please upgrade for unlimited invites.",
+                        )
+                    shared_session.commit()
+                    trial_invite_reservation = num_new_invites
+            enforce_invite_rate_limit(
+                cache=get_cache_backend(tenant_id=tenant_id),
+                admin_user_id=current_user.id,
+                num_invites=len(emails_needing_seats),
+                tenant_id=tenant_id,
+            )
+
+        if MULTI_TENANT:
+            try:
+                fetch_ee_implementation_or_noop(
+                    "onyx.db.user_tenant_mapping", "add_users_to_tenant", None
+                )(new_invited_emails, tenant_id)
+            except OnyxError:
+                # Seat-limit / billing declines from the cloud check must reach
+                # the caller now that this is the only enforcement point.
+                raise
+            except Exception as e:
+                logger.error("Failed to add users to tenant %s: %s", tenant_id, str(e))
+
+        initial_invited_users = get_invited_users()
+
+        all_emails = list(set(new_invited_emails) | set(initial_invited_users))
+        try:
+            number_of_invited_users = write_invited_users(all_emails)
+        except Exception:
+            # KV write failed after the counter already reserved slots. Release
+            # the reservation so the counter tracks invites that actually reached
+            # the store. Compensation failures are logged and never re-raised —
+            # the original KV error is what the caller needs to see.
+            if trial_invite_reservation > 0:
+                try:
+                    with get_session_with_shared_schema() as comp_session:
+                        release_trial_invites(
+                            comp_session, tenant_id, trial_invite_reservation
+                        )
+                        comp_session.commit()
+                except Exception as comp_err:
+                    logger.error(
+                        "tenant_invite_counter release failed for tenant=%s, "
+                        "slots burned=%d: %s",
+                        tenant_id,
+                        trial_invite_reservation,
+                        comp_err,
+                    )
+            raise
 
     # send out email invitations only to new users (not already invited or existing)
     if not ENABLE_EMAIL_INVITES:

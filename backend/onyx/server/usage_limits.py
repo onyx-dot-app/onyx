@@ -15,7 +15,8 @@ A tenant override replaces the plan's value. It is not added to it.
 """
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from math import ceil
 from typing import Any, NoReturn
@@ -26,6 +27,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.free_mail_email_validator import is_free_mail_email
 from onyx.auth.invited_users import get_invited_users
 from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheLock
 from onyx.configs.app_configs import (
     ANTHROPIC_DEFAULT_API_KEY,
     COHERE_DEFAULT_API_KEY,
@@ -695,8 +697,8 @@ def _derived_usage(
 
 def _team_people(db_session: Session, tenant_id: str) -> set[str]:
     """The addresses of the tenant's users and pending invites, lowercased.
-    On multi-tenant also every address mapped to the tenant, which covers an
-    accepted invite whose user has not signed in to the tenant yet."""
+    On multi-tenant also every address with an active mapping to the tenant,
+    which covers an accepted invite whose user has not signed in yet."""
     users = {email.lower() for email in get_live_user_emails(db_session)}
     invited = {email.lower() for email in get_invited_users()}
     mapped: set[str] = (
@@ -1091,3 +1093,54 @@ def check_team_invites(
         tenant_id=tenant_id,
         pending_amount=len(new_people),
     )
+
+
+_TEAM_ADMISSION_LOCK_KEY = "usage_limits:team_admission:lock"
+# Covers an invite batch's catalog and billing calls.
+_TEAM_ADMISSION_LEASE_SECONDS = 120
+_TEAM_ADMISSION_WAIT_SECONDS = 30
+
+
+@contextmanager
+def team_admission(tenant_id: str) -> Iterator[None]:
+    """On the playground, admits one invite batch or join approval at a time
+    per tenant, from ``check_team_invites`` to the saved invites or
+    membership, so a later admission counts an earlier one. Refuses when the
+    lock stays busy. Without a reachable cache it runs unlocked, as the other
+    playground limits do."""
+    if not IS_PLAYGROUND:
+        yield
+        return
+    lock: CacheLock | None
+    try:
+        lock = get_cache_backend(tenant_id=tenant_id).lock(
+            _TEAM_ADMISSION_LOCK_KEY, timeout=_TEAM_ADMISSION_LEASE_SECONDS
+        )
+        if not lock.acquire(
+            blocking=True, blocking_timeout=_TEAM_ADMISSION_WAIT_SECONDS
+        ):
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT,
+                "Another invite for your team is still being saved. Try again "
+                "in a moment.",
+            )
+    except CACHE_TRANSIENT_ERRORS as e:
+        logger.warning(
+            "Team admission lock unavailable for tenant %s, admitting unlocked: %s",
+            tenant_id,
+            e,
+        )
+        lock = None
+    try:
+        yield
+    finally:
+        if lock is not None:
+            try:
+                if lock.owned():
+                    lock.release()
+            except CACHE_TRANSIENT_ERRORS as e:
+                logger.warning(
+                    "Team admission lock release failed for tenant %s: %s",
+                    tenant_id,
+                    e,
+                )
