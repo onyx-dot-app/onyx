@@ -4,7 +4,7 @@ from ee.onyx.db.user_tenant_mapping import (
     accept_user_invite,
     approve_user_invite,
     deny_user_invite,
-    has_tenant_invitation,
+    has_tenant_mapping,
 )
 from ee.onyx.server.tenants.models import (
     ApproveUserRequest,
@@ -133,10 +133,10 @@ def accept_invite(
     Accept an invitation to join a tenant.
     """
     tenant_id = invite_request.tenant_id
-    # On the playground only an invited caller reads the target team or takes
-    # its lock, so a request for another team's tenant cannot tell whether
-    # that team is full, and nothing is accepted outside the lock.
-    if IS_PLAYGROUND and not has_tenant_invitation(user.email, tenant_id):
+    # On the playground only an invited caller or a member reads the target
+    # team or takes its lock, so a request for another team's tenant cannot
+    # tell whether that team is full, and nothing is accepted outside the lock.
+    if IS_PLAYGROUND and not has_tenant_mapping(user.email, tenant_id):
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, "No invitation to this team was found."
         )

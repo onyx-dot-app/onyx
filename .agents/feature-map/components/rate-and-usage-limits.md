@@ -353,10 +353,11 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   invite counter), on a join-request approval
   (`backend/ee/onyx/server/tenants/user_invitations_api.py:approve_user`) and
   on accepting an invite (`accept_invite`, counted in the target tenant, and
-  only after `has_tenant_invitation` confirms the caller's invitation; an
-  uninvited caller gets `NOT_FOUND` and cannot learn whether a team is full),
+  only after `has_tenant_mapping` confirms the caller's invitation or
+  membership; any other caller gets `NOT_FOUND` and cannot learn whether a team is full),
   so a retired membership accepted again needs a free place. The invite reads
-  which addresses are new under the lock. It
+  which addresses are new under the lock, and cancelling an invite takes the
+  same lock. It
   refuses the whole batch with `PLAYGROUND_RESTRICTED` for an address on a
   free-mail domain or on a domain other than the inviter's, and with the usual
   429 past the cap. The control plane can override the cap per tenant.

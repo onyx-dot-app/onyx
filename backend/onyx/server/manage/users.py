@@ -762,11 +762,14 @@ def remove_invited_user(
             cache=get_cache_backend(tenant_id=tenant_id),
             admin_user_id=current_user.id,
         )
-    if MULTI_TENANT:
-        fetch_ee_implementation_or_noop(
-            "onyx.db.user_tenant_mapping", "remove_users_from_tenant", None
-        )([user_email.user_email], tenant_id)
-    number_of_invited_users = remove_user_from_invited_users(user_email.user_email)
+    # Under the team lock, so an invite batch counting the team sees this
+    # cancel before or after it, not in between.
+    with team_admission(tenant_id):
+        if MULTI_TENANT:
+            fetch_ee_implementation_or_noop(
+                "onyx.db.user_tenant_mapping", "remove_users_from_tenant", None
+            )([user_email.user_email], tenant_id)
+        number_of_invited_users = remove_user_from_invited_users(user_email.user_email)
 
     try:
         if MULTI_TENANT and not DEV_MODE:

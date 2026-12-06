@@ -882,15 +882,15 @@ def deny_user_invite(email: str, tenant_id: str) -> None:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
-def has_tenant_invitation(email: str, tenant_id: str) -> bool:
-    """Whether the address has an invitation to the tenant that it can
-    accept: an inactive mapping, as ``accept_user_invite`` looks for."""
+def has_tenant_mapping(email: str, tenant_id: str) -> bool:
+    """Whether the address has an invitation to the tenant or is a member of
+    it: any mapping. A member who accepts again reaches
+    ``accept_user_invite``'s clean-up of the invited list."""
     with get_catalog_session() as db_session:
         found = db_session.scalar(
             select(UserTenantMapping.tenant_id).where(
                 UserTenantMapping.email == email.lower(),
                 UserTenantMapping.tenant_id == tenant_id,
-                UserTenantMapping.active.is_(False),
             )
         )
     return found is not None

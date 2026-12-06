@@ -24,7 +24,9 @@ from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server import usage_limits
-from onyx.server.manage.users import bulk_invite_users
+from onyx.server.manage import users as manage_users
+from onyx.server.manage.models import UserByEmail
+from onyx.server.manage.users import bulk_invite_users, remove_invited_user
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.conftest import MakeTestUser
 
@@ -94,7 +96,12 @@ def test_cancelling_an_invite_frees_a_place(
     first, second = _address(), _address()
     bulk_invite_users([first], admin, db_session)
 
-    write_invited_users([email for email in get_invited_users() if email != first])
+    # Cancelled through the endpoint, under the team lock.
+    with patch.object(
+        manage_users, "team_admission", wraps=usage_limits.team_admission
+    ) as admission:
+        remove_invited_user(UserByEmail(user_email=first), admin, db_session)
+    admission.assert_called_once_with(get_current_tenant_id())
     bulk_invite_users([second], admin, db_session)
 
     assert second in get_invited_users()
@@ -263,7 +270,7 @@ def test_accepting_a_membership_the_team_no_longer_counts_needs_a_place(
 
     with (
         patch.object(user_invitations_api, "IS_PLAYGROUND", True),
-        patch.object(user_invitations_api, "has_tenant_invitation", return_value=True),
+        patch.object(user_invitations_api, "has_tenant_mapping", return_value=True),
         patch.object(user_invitations_api, "accept_user_invite") as accept,
         pytest.raises(OnyxError) as refused,
     ):
@@ -276,7 +283,7 @@ def test_accepting_a_membership_the_team_no_longer_counts_needs_a_place(
     bulk_invite_users([invited], admin, db_session)
     with (
         patch.object(user_invitations_api, "IS_PLAYGROUND", True),
-        patch.object(user_invitations_api, "has_tenant_invitation", return_value=True),
+        patch.object(user_invitations_api, "has_tenant_mapping", return_value=True),
         patch.object(user_invitations_api, "accept_user_invite") as accept,
     ):
         user_invitations_api.accept_invite(request, _member(invited))
@@ -291,7 +298,7 @@ def test_accepting_without_an_invitation_reads_no_team(team_cap: MagicMock) -> N
 
     with (
         patch.object(user_invitations_api, "IS_PLAYGROUND", True),
-        patch.object(user_invitations_api, "has_tenant_invitation", return_value=False),
+        patch.object(user_invitations_api, "has_tenant_mapping", return_value=False),
         patch.object(user_invitations_api, "check_team_invites") as check,
         patch.object(user_invitations_api, "accept_user_invite") as accept,
         pytest.raises(OnyxError) as refused,
