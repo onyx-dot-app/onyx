@@ -46,6 +46,8 @@ def count_tenant_chunks(index_names: list[str], tenant_id: str) -> int:
     for index_name in index_names:
         with OpenSearchIndexClient(index_name=index_name) as client:
             try:
+                # So the count sees chunks written just before this call.
+                client.refresh_index()
                 total += client.count_by_query(query)
             except NotFoundError:
                 continue
@@ -63,6 +65,8 @@ def delete_tenant_chunks(
     for index_name in index_names:
         with OpenSearchIndexClient(index_name=index_name) as client:
             try:
+                # So the count sees chunks written just before this call.
+                client.refresh_index()
                 remaining = client.count_by_query(query)
                 while remaining and time.monotonic() < deadline:
                     # refresh=True so the count below sees the deletions.

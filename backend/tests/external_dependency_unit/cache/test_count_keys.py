@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from onyx.cache.postgres_backend import PostgresCacheBackend
+from onyx.cache.redis_backend import RedisCacheBackend
+from onyx.redis.redis_pool import redis_pool
 
 
 def test_counts_and_deletes_the_entries_of_one_schema(db_session: Session) -> None:
@@ -42,3 +44,21 @@ def test_counts_and_deletes_the_entries_of_one_schema(db_session: Session) -> No
         for schema in schemas:
             db_session.execute(DropSchema(schema, cascade=True, if_exists=True))
         db_session.commit()
+
+
+def test_redis_deletes_a_key_whose_name_starts_with_the_prefix() -> None:
+    namespace = f"count_test_{uuid4().hex}"
+    cache = RedisCacheBackend(redis_pool.get_client(namespace))
+    other = RedisCacheBackend(redis_pool.get_client(f"{namespace}x"))
+    try:
+        cache.set("plain", b"value")
+        # Stored as written: the client does not add the prefix a second time.
+        cache.set(f"{namespace}:{namespace}:nested", b"value")
+        other.set("plain", b"value")
+
+        cache.delete_all_keys()
+
+        assert cache.count_keys() == 0
+        assert other.count_keys() == 1
+    finally:
+        other.delete("plain")

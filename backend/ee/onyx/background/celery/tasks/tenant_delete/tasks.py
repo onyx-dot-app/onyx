@@ -14,8 +14,8 @@ from onyx.background.celery.apps.app_base import task_logger
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import ONYX_CLOUD_TENANT_ID, OnyxCeleryTask, OnyxRedisLocks
 
-# Longer than a run: the OpenSearch budget, the wait for the schema drop lock,
-# the drop itself, and the S3 and cache steps.
+# Longer than a run: the OpenSearch and S3 budgets, the wait for the schema
+# drop lock, the drop itself, and the cache step.
 _TASK_LOCK_TTL_S = 20 * 60
 
 
