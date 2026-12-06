@@ -15,7 +15,10 @@ from sqlalchemy.orm import Session
 from ee.onyx.configs.app_configs import GATED_TENANTS_KEY
 from ee.onyx.db.tenant_catalog import TENANT_CATALOG_TABLES
 from ee.onyx.server.tenants import tenant_delete
-from ee.onyx.server.tenants.deleting_tenants import DELETING_TENANTS_KEY
+from ee.onyx.server.tenants.deleting_tenants import (
+    DELETING_TENANTS_KEY,
+    unmark_tenant_deleting,
+)
 from ee.onyx.server.tenants.tenant_delete import count_tenant_data, delete_tenant_data
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import ONYX_CLOUD_TENANT_ID, FileOrigin
@@ -161,3 +164,4 @@ def test_deletes_one_tenant_and_nothing_of_another(
         assert delete_tenant_data(tenant_id).nothing_left()
     finally:
         cloud_cache.set_remove(GATED_TENANTS_KEY, tenant_id)
+        unmark_tenant_deleting(tenant_id)

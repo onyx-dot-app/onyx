@@ -217,8 +217,8 @@ def test_gate_disabled_dispatches_everyone_regardless_of_enforce() -> None:
 def test_skips_a_tenant_whose_data_is_being_deleted(skip_gated: bool) -> None:
     """A tenant in the deleting set gets no task, also from a template that
     runs on gated tenants."""
-    mark_tenant_deleting(_TENANT_B)
     try:
+        mark_tenant_deleting(_TENANT_B)
         mock_app = _invoke_generator(
             work_gated=False,
             enabled=False,
