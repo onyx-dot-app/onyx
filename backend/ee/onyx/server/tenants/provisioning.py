@@ -583,10 +583,9 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(ANTHROPIC_DEFAULT_API_KEY unset or AUTO_PROVISION_DEFAULT_LLM_PROVIDERS=false)"
         )
 
-    # Configure Vertex AI provider. Not on the playground: Vertex calls use
-    # credentials, not an API key, so their cost is not counted toward the
-    # playground's spend limit.
-    if VERTEXAI_DEFAULT_CREDENTIALS and not IS_PLAYGROUND:
+    # Configure Vertex AI provider. Its credentials, not an API key, mark it
+    # as Onyx's on the playground (usage_limits.is_onyx_managed_provider).
+    if VERTEXAI_DEFAULT_CREDENTIALS:
         default_model_name = _default_model_name(
             VERTEXAI_PROVIDER_NAME, recommendations, "gemini-2.5-pro"
         )
@@ -611,7 +610,7 @@ def configure_default_api_keys(db_session: Session) -> None:
     else:
         logger.info(
             "Skipping Vertex AI provider configuration "
-            "(VERTEXAI_DEFAULT_CREDENTIALS unset, or this is the playground)"
+            "(VERTEXAI_DEFAULT_CREDENTIALS unset)"
         )
 
     # Configure OpenRouter provider

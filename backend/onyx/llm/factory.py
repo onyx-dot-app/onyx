@@ -44,7 +44,7 @@ from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.server.manage.llm.models import LLMProviderView, ModelConfigurationView
 from onyx.server.usage_limits import (
     check_llm_cost_limit_for_provider,
-    is_onyx_managed_api_key,
+    is_onyx_managed_provider,
 )
 from onyx.utils.headers import build_llm_extra_headers
 from onyx.utils.logger import setup_logger
@@ -331,7 +331,9 @@ def _refuse_models_the_playground_does_not_offer(
     """On the playground, refuse a model on Onyx's keys that its price rule
     does not offer. Hidden models are not shown, but a request can still name
     one directly."""
-    if not IS_PLAYGROUND or not is_onyx_managed_api_key(llm_provider.api_key):
+    if not IS_PLAYGROUND or not is_onyx_managed_provider(
+        llm_provider.provider, llm_provider.api_key, llm_provider.custom_config
+    ):
         return
     if not is_offered_on_playground(
         llm_provider.provider, model_name, get_recommendations()
@@ -484,6 +486,8 @@ def _provider_view_within_cost_limit(
         db_session=db_session,
         tenant_id=get_current_tenant_id(),
         llm_provider_api_key=provider_view.api_key,
+        provider=provider_view.provider,
+        custom_config=provider_view.custom_config,
     )
     return provider_view
 
@@ -526,6 +530,8 @@ def get_decision_client(
             db_session=db_session,
             tenant_id=get_current_tenant_id(),
             llm_provider_api_key=api_key,
+            provider=provider.provider,
+            custom_config=provider.custom_config,
         )
         return build_decision_client(
             provider=provider.provider,

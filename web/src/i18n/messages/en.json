@@ -6697,6 +6697,15 @@
             "tooltip": "Restore Default"
           }
         },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "Use the TrueFoundry gateway endpoint, or paste your self-hosted gateway base URL.",
+            "placeholder": "Your TrueFoundry gateway base URL"
+          },
+          "apiKeyField": {
+            "description": "Paste a Personal Access Token or Virtual Account Token from [TrueFoundry](https://www.truefoundry.com/) to load the models your token can access."
+          }
+        },
         "vercelAiGateway": {
           "apiBaseField": {
             "description": "Use the Vercel AI Gateway endpoint, or paste a custom base URL.",
@@ -12309,6 +12318,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "This is a playground limit. Your own Onyx has none. <link>Talk to sales</link>."
+        },
         "defaultError": {
           "text": "You've reached your usage limit."
         },
@@ -14396,6 +14408,14 @@
       "availableFor": "Available for {plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "The playground's connector limit is reached. Remove one, or talk to sales.",
+        "title": "Playground Limits",
+        "connectors": "Connectors: {used} of {limit} connectors set up. Your own Onyx has no such limit. [Talk to sales]({salesUrl})",
+        "connectorsReached": "Your team has reached the playground's limit of {limit} connectors. Remove one, or [talk to sales]({salesUrl}) to raise it.",
+        "sitemapPages": "On the playground, a web connector's sitemap may list up to {limit} pages. Your own Onyx has no such limit.",
+        "connectorFileSize": "On the playground, each uploaded file may be up to {limit} MB, and each file in a zip counts on its own. Your own Onyx has no such limit."
+      },
       "restricted": {
         "enterprise": {
           "description": "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"

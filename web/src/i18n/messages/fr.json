@@ -6697,6 +6697,15 @@
             "tooltip": "Restaurer la valeur par défaut"
           }
         },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "Utilisez le point de terminaison de la passerelle TrueFoundry ou collez l'URL de base de votre passerelle auto-hébergée.",
+            "placeholder": "Votre URL de base de la passerelle TrueFoundry"
+          },
+          "apiKeyField": {
+            "description": "Collez un Personal Access Token ou un Virtual Account Token depuis [TrueFoundry](https://www.truefoundry.com/) pour charger les modèles accessibles avec votre jeton."
+          }
+        },
         "vercelAiGateway": {
           "apiBaseField": {
             "description": "Utilisez le point de terminaison Vercel AI Gateway ou collez une URL de base personnalisée.",
@@ -12309,6 +12318,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "Il s'agit d'une limite du playground. Votre propre Onyx n'en a pas. <link>Parler aux ventes</link>."
+        },
         "defaultError": {
           "text": "Vous avez atteint votre limite d'utilisation."
         },
@@ -14396,6 +14408,14 @@
       "availableFor": "Disponible avec l’{plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "La limite de connecteurs du playground est atteinte. Supprimez-en un ou parlez aux ventes.",
+        "title": "Limites du playground",
+        "connectors": "Connecteurs : {used} sur {limit} configurés. Votre propre Onyx n'a pas cette limite. [Parler aux ventes]({salesUrl})",
+        "connectorsReached": "Votre équipe a atteint la limite du playground de {limit} connecteurs. Supprimez-en un ou [parlez aux ventes]({salesUrl}) pour l'augmenter.",
+        "sitemapPages": "Dans le playground, le sitemap d'un connecteur web peut lister jusqu'à {limit} pages. Votre propre Onyx n'a pas cette limite.",
+        "connectorFileSize": "Dans le playground, chaque fichier envoyé peut faire jusqu'à {limit} Mo, et chaque fichier d'un zip compte séparément. Votre propre Onyx n'a pas cette limite."
+      },
       "restricted": {
         "enterprise": {
           "description": "Il s'agit d'une fonctionnalité Enterprise. Elle n'est pas disponible dans le playground. Votre propre Onyx l'inclut. [Parler aux ventes]({salesUrl})"

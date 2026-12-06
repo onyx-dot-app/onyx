@@ -71,10 +71,11 @@ interface Point {
  * `RESPONSE_CURSOR_ANCHOR_ATTRIBUTE`). The cursor is a single element, so it
  * never restarts its pulse. Text pushes it along at once. A shown cursor that
  * moves between a waiting slot and text glides; a cursor that appears (first,
- * or after it was hidden) appears at its marker. With no marker, it rests at
- * the last marker's place while the turn works (e.g. between text that ended
- * and the next tool call), and fades out there once the turn has finished.
- * A hidden cursor fades out where it is and does not move.
+ * or after it was hidden) appears at its marker. A shown cursor whose marker
+ * goes away rests at the marker's last place while the turn works, and fades
+ * out there once the turn has finished. A hidden cursor fades out where it is
+ * and does not move; with no marker, it stays hidden, as the content may have
+ * moved under its old place.
  */
 function useTurnCursor(
   rootRef: React.RefObject<HTMLDivElement | null>,
@@ -134,10 +135,10 @@ function useTurnCursor(
       }
       const now = performance.now();
       if (!anchor) {
-        // The root's `data-working` says the turn still works: rest at the
-        // last marker's place, ending a glide toward it, until the next
-        // marker arrives or the turn ends.
-        if (!target || !root.hasAttribute("data-working")) {
+        // The root's `data-working` says the turn still works: a shown
+        // cursor rests at the last marker's place, ending a glide toward it,
+        // until the next marker arrives or the turn ends.
+        if (!target || !shown || !root.hasAttribute("data-working")) {
           hide();
           return;
         }

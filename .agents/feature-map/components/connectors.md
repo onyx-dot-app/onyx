@@ -349,7 +349,10 @@ downloaded file with
   `ConnectorMissingException` when a pair first runs, not at import.
 - **Stored configs that fail validation still run.** Rows written before typed
   configs may not conform, so `build_connector_kwargs` logs a warning and passes
-  them through. An upgrade does not break running pairs.
+  them through. An upgrade does not break running pairs. The exception is a
+  playground limit: a stored web pair in recursive mode, or with a sitemap
+  over the playground's page limit, stops at `WebConnector.__init__`
+  ([[rate-and-usage-limits]]).
 
 ---
 

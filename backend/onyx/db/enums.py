@@ -1217,6 +1217,14 @@ class UsageType(str, PyEnum):
     NON_STREAMING_API_CALLS = "non_streaming_api_calls"
     # Images the chat image tool generated for one user.
     IMAGE_GENERATIONS = "image_generations"
+    # Wall-clock seconds the tenant's chat sandboxes (VMs or containers) ran.
+    SANDBOX_SECONDS = "sandbox_seconds"
+    MESSAGES = "messages"
+    DEEP_RESEARCH_RUNS = "deep_research_runs"
+    CONNECTORS = "connectors"
+    # Bytes of the files users and admins uploaded: chat and project files,
+    # and File connector uploads.
+    STORAGE_BYTES = "storage_bytes"
 
 
 class WindowAnchor(str, PyEnum):

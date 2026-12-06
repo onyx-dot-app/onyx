@@ -1432,6 +1432,8 @@ class SearchTool(Tool):
                     db_session=usage_session,
                     tenant_id=get_current_tenant_id(),
                     llm_provider_api_key=self.llm.config.api_key,
+                    provider=self.llm.config.model_provider,
+                    custom_config=self.llm.config.custom_config,
                 )
             primary_llm_cost_checked = True
 

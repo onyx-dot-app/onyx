@@ -1958,6 +1958,49 @@ def refresh_actions__no_commit(
         _discover_and_sync(integration, user, db_session)
 
 
+def load_unloaded_mcp_actions(
+    integration_id: int, user: User, db_session: Session
+) -> None:
+    """Load the actions of an MCP server that has none, with the sign-in that
+    `user` just saved, so the chat that asked to connect gets its tools. A
+    server that does not answer keeps none until a refresh."""
+    integration = get_integration_by_id(integration_id, db_session)
+    if (
+        integration is None
+        or integration.kind is not IntegrationKind.MCP
+        or list_integration_actions(integration_id, db_session)
+    ):
+        return
+    target = _mcp_target(integration_id, db_session)
+    try:
+        with _reaching(integration.name):
+            actions = fetch_mcp_actions(integration, user, db_session)
+    except OnyxError as error:
+        db_session.rollback()
+        logger.info(
+            "Integration %s: no actions after the sign-in: %s",
+            integration_id,
+            error.detail,
+        )
+        return
+    # Discovery ran before the lock. Under it, another sign-in that loaded
+    # the actions meanwhile, or a changed server, keeps what is stored.
+    lock_integration__no_commit(integration_id, db_session)
+    if _mcp_target(
+        integration_id, db_session
+    ) == target and not list_integration_actions(integration_id, db_session):
+        # A member's server can list fewer tools than the admin's, so the
+        # admin policies of the missing ones stay.
+        replace_integration_actions__no_commit(
+            integration_id,
+            IntegrationActionSource.MCP,
+            actions,
+            db_session,
+            keep_policies=True,
+        )
+    db_session.commit()
+
+
 def _integration_states(
     user: User, db_session: Session
 ) -> dict[int, UserIntegrationState]:
