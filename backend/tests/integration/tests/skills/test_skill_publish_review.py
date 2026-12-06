@@ -1,6 +1,8 @@
 """Publish, publish update and admin review under the Publishing setting."""
 
+import io
 import json
+import zipfile
 from collections.abc import Generator
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,6 +15,7 @@ from onyx.server.features.skill.models import (
     SkillPatchRequest,
     SkillResponse,
     SkillUserShareRequest,
+    SkillVersionChangesResponse,
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -312,3 +315,61 @@ def test_newer_request_and_direct_publish_replace_the_pending_one(
         assert (
             response.json()["detail"] == "This version has no pending publish request."
         )
+
+
+def _bundle(files: dict[str, str]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for path, text in files.items():
+            zf.writestr(path, text)
+    return buf.getvalue()
+
+
+def test_changes_compare_a_request_with_the_published_version(
+    owner: DATestUser, admin_user: DATestUser
+) -> None:
+    name = f"diff-skill-{uuid4().hex[:8]}"
+    md = f"---\nname: {name}\ndescription: Notes\nlicense: MIT\n---\n\nStep one.\nStep two.\n"
+    files = {"SKILL.md": md, "kept.txt": "same", "edited.txt": "old", "gone.txt": "x"}
+    skill = SkillManager.create_custom(owner, name=name, bundle_bytes=_bundle(files))
+    first = _version_id(skill.id, 1, owner)
+    # The preview carries the stored frontmatter, fields beyond name included.
+    assert (
+        "license: MIT"
+        in SkillManager.preview_version(skill.id, first, owner).frontmatter
+    )
+    # Nothing is published to compare with yet.
+    assert (
+        SkillManager.version_changes_response(skill.id, first, owner).status_code == 404
+    )
+    SkillManager.publish(skill.id, owner)
+
+    SkillManager.set_publishing(PluginPublishingPolicy.REQUIRES_REVIEW, admin_user)
+    files.pop("gone.txt")
+    files |= {
+        "SKILL.md": md.replace("two", "2"),
+        "edited.txt": "new",
+        "added.txt": "hi",
+    }
+    SkillManager.replace_bundle(skill, _bundle(files), owner)
+    SkillManager.publish(skill.id, owner)
+    pending = _version_id(skill.id, 2, owner)
+
+    response = SkillManager.version_changes_response(skill.id, pending, admin_user)
+    changes = SkillVersionChangesResponse.model_validate(response.json())
+    assert [(c.path, c.status) for c in changes.files] == [
+        ("added.txt", "added"),
+        ("edited.txt", "modified"),
+        ("gone.txt", "removed"),
+    ]
+    assert [
+        (line.kind, line.text)
+        for line in changes.skill_md or []
+        if line.kind in ("added", "removed")
+    ] == [("removed", "Step two."), ("added", "Step 2.")]
+
+    viewer = UserManager.create(name=f"publish_viewer_{uuid4().hex[:8]}")
+    assert (
+        SkillManager.version_changes_response(skill.id, pending, viewer).status_code
+        == 404
+    )

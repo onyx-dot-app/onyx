@@ -72,12 +72,34 @@ describe("SkillReviewRequests", () => {
         return {
           description: "Writes reports.",
           instructions_markdown: "Report writer instructions.",
+          frontmatter:
+            "name: report-writer\ndescription: Writes reports.\nlicense: MIT",
+          files: [
+            { path: "SKILL.md", size: 40 },
+            { path: "templates/report.md", size: 2048 },
+          ],
+          plugin: null,
         };
       }
       if (url === "/api/plugins/skill-2/versions/version-9") {
         return {
           description: "Writes the weekly report.",
           instructions_markdown: "Weekly report instructions.",
+          files: [{ path: "SKILL.md", size: 40 }],
+          plugin: null,
+        };
+      }
+      if (url === "/api/plugins/skill-2/versions/version-9/changes") {
+        return {
+          skill_md: [
+            { kind: "context", text: "# Weekly report", number: 1 },
+            { kind: "removed", text: "Old step.", number: 2 },
+            { kind: "added", text: "New step.", number: 2 },
+          ],
+          files: [
+            { path: "old.csv", status: "removed", size: 10 },
+            { path: "chart.py", status: "added", size: 300 },
+          ],
         };
       }
       throw new Error(`unexpected ${url}`);
@@ -100,7 +122,7 @@ describe("SkillReviewRequests", () => {
     expect(mockFetch).toHaveBeenCalledWith("/api/plugins/review-requests");
   });
 
-  it("opens a review with the version content before any decision", async () => {
+  it("opens an update review on its changes from the published version", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
     await openRequests();
@@ -112,14 +134,45 @@ describe("SkillReviewRequests", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveAccessibleName(/^weekly-report/);
     expect(dialog).toHaveAccessibleDescription("v3 · Update from v2");
-    expect(
-      await within(dialog).findByText("Weekly report instructions.")
-    ).toBeVisible();
-    expect(within(dialog).getByText("Writes the weekly report.")).toBeVisible();
-    expect(mockFetch).toHaveBeenCalledWith(
+    expect(await within(dialog).findByText("New step.")).toBeVisible();
+    expect(within(dialog).getByText("Old step.")).toBeVisible();
+    expect(within(dialog).getByText("+1 −1")).toBeVisible();
+    expect(within(dialog).getByText("chart.py")).toBeVisible();
+    expect(within(dialog).getByText("Added")).toBeVisible();
+    expect(within(dialog).getByText("old.csv")).toBeVisible();
+    expect(within(dialog).getByText("Removed")).toBeVisible();
+
+    expect(within(dialog).queryByRole("tab")).not.toBeInTheDocument();
+    expect(mockFetch).not.toHaveBeenCalledWith(
       "/api/plugins/skill-2/versions/version-9"
     );
     expect(mockReviewSkillVersion).not.toHaveBeenCalled();
+  });
+
+  it("shows a first publish in full, with its supporting files", async () => {
+    const user = setupUser();
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Review report-writer" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByText("Report writer instructions.")
+    ).toBeVisible();
+    expect(within(dialog).queryByRole("tab")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("templates/report.md")).toBeVisible();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Frontmatter" })
+    );
+    // The stored frontmatter, with fields beyond the name and description.
+    expect(await within(dialog).findByText(/license: MIT/)).toBeVisible();
+    expect(within(dialog).queryByText("SKILL.md")).not.toBeInTheDocument();
+    expect(mockFetch).not.toHaveBeenCalledWith(
+      "/api/plugins/skill-1/versions/version-1/changes"
+    );
   });
 
   it("approves a request from the review and refreshes the skills", async () => {
@@ -132,7 +185,7 @@ describe("SkillReviewRequests", () => {
       await screen.findByRole("button", { name: "Review weekly-report" })
     );
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText("Weekly report instructions.");
+    await within(dialog).findByText("New step.");
     await user.click(within(dialog).getByRole("button", { name: "Approve" }));
 
     await waitFor(() =>

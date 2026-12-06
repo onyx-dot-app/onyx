@@ -217,7 +217,7 @@ def read_stored_bundle(zip_bytes: bytes) -> tuple[str, list[SkillBundleFile]]:
             if info.is_dir():
                 continue
             normalized = _validated_bundle_path(info)
-            if normalized == SKILL_MD_NAME or _is_ignored_bundle_path(normalized):
+            if normalized == SKILL_MD_NAME or is_ignored_bundle_path(normalized):
                 continue
             files.append(SkillBundleFile(path=normalized, size=info.file_size))
 
@@ -259,7 +259,7 @@ def bundle_files_from_manifest(
     return [
         SkillBundleFile(path=entry.path, size=entry.size)
         for entry in sorted(file_manifest, key=lambda entry: entry.path)
-        if not _is_ignored_bundle_path(entry.path)
+        if not is_ignored_bundle_path(entry.path)
     ]
 
 
@@ -458,7 +458,7 @@ def _validated_bundle_path(info: zipfile.ZipInfo) -> str:
     return trimmed
 
 
-def _is_ignored_bundle_path(path: str) -> bool:
+def is_ignored_bundle_path(path: str) -> bool:
     parts = path.split("/")
     basename = parts[-1]
     return (
@@ -472,16 +472,14 @@ def is_dropped_bundle_path(path: str) -> bool:
     """Whether a bundle built from a repository leaves out ``path``: an
     ignored file, a template, or a file in a Python cache."""
     return (
-        _is_ignored_bundle_path(path)
+        is_ignored_bundle_path(path)
         or path.endswith(TEMPLATE_SUFFIX)
         or "__pycache__" in path.split("/")
     )
 
 
 def _bundle_wrapper_prefix(file_paths: list[str], layout: BundleLayout) -> str | None:
-    meaningful_paths = [
-        path for path in file_paths if not _is_ignored_bundle_path(path)
-    ]
+    meaningful_paths = [path for path in file_paths if not is_ignored_bundle_path(path)]
     if any(path in layout.markers for path in meaningful_paths):
         return None
 
@@ -595,7 +593,7 @@ def normalize_custom_bundle(
         ]
         wrapper_prefix = _bundle_wrapper_prefix(file_paths, layout)
         needs_rewrite = wrapper_prefix is not None or any(
-            _is_ignored_bundle_path(path) for path in file_paths
+            is_ignored_bundle_path(path) for path in file_paths
         )
 
         wrapper_path_prefix = "" if wrapper_prefix is None else f"{wrapper_prefix}/"
@@ -604,7 +602,7 @@ def normalize_custom_bundle(
         entries: list[tuple[str, bool, str]] = []
         for info, normalized in normalized_infos:
             if (
-                _is_ignored_bundle_path(normalized)
+                is_ignored_bundle_path(normalized)
                 or normalized == wrapper_prefix
                 or not normalized.startswith(wrapper_path_prefix)
             ):
@@ -636,7 +634,7 @@ def normalize_custom_bundle(
         saw_marker = False
         try:
             for info, normalized in normalized_infos:
-                if info.is_dir() or _is_ignored_bundle_path(normalized):
+                if info.is_dir() or is_ignored_bundle_path(normalized):
                     continue
 
                 output_path = normalized.removeprefix(wrapper_path_prefix)
@@ -761,7 +759,7 @@ def update_custom_bundle_files(
             upload_file_paths = [
                 path
                 for info, path in upload_infos
-                if not info.is_dir() and not _is_ignored_bundle_path(path)
+                if not info.is_dir() and not is_ignored_bundle_path(path)
             ]
             if any(
                 path.split("/")[-1].lower() == SKILL_MD_NAME.lower()
@@ -828,7 +826,7 @@ def update_custom_bundle_files(
                 for info, path in source_infos:
                     if source_zip is existing_zip and path in changed_paths:
                         continue
-                    if info.is_dir() or _is_ignored_bundle_path(path):
+                    if info.is_dir() or is_ignored_bundle_path(path):
                         continue
                     total += _copy_validated_bundle_file(
                         source_zip=source_zip,

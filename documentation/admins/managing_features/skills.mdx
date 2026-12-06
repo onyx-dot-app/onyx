@@ -319,13 +319,19 @@ and make sure that no group setting of that group gives a more open level.
 ### Review publish requests
 
 Under **Requires review**, a publish from an author makes a request, and the version shows **Pending review**.
-To review requests, open **Admin Panel → Skills**. When requests are waiting, a banner at the top shows how many.
+To review requests, open **Admin Panel → Skills**. When requests are waiting,
+a blue dot shows next to **Skills** in the Admin Panel sidebar, and a banner at the top of the page shows how many.
 Select **Review** in the banner to open **Publish Requests**, which lists each request with the Skill name, the version,
 the author, and when the version was saved.
 Users with the organization-wide `manage:plugins` permission who are not admins see the same banner on the **Skills**
 tab of **Customize**.
 
-Select **Review** on a request to see the description and instructions of that version.
+Select **Review** on a request to see that version:
+
+- A first publish shows the `SKILL.md` frontmatter, the instructions, and the supporting files.
+- An update shows its changes from the published version: the lines of `SKILL.md` that it adds or removes,
+  frontmatter included, and each supporting file that it adds, removes, or modifies.
+
 Then select **Approve** to publish it, or **Deny** to remove the request. If another published Skill has the same name,
 Onyx refuses the approval and shows why. After a deny, the author can publish again later.
 
