@@ -583,18 +583,19 @@ def bulk_invite_users(
             f"Invalid email address: {email} - {str(e)}",  # ty: ignore[possibly-unresolved-reference]
         )
 
-    # Count only new users (not already invited or existing) that need seats
-    existing_users = {user.email for user in get_all_users(db_session)}
-    already_invited = set(get_invited_users())
-    emails_needing_seats = [
-        e
-        for e in new_invited_emails
-        if e not in existing_users and e not in already_invited
-    ]
-
     # One admission at a time per tenant on the playground, from the team
     # count to the saved invites, so a concurrent batch counts this one.
     with team_admission(tenant_id):
+        # Count only new users (not already invited or existing) that need
+        # seats. Read under the lock, so the check and the write agree.
+        existing_users = {user.email for user in get_all_users(db_session)}
+        already_invited = set(get_invited_users())
+        emails_needing_seats = [
+            e
+            for e in new_invited_emails
+            if e not in existing_users and e not in already_invited
+        ]
+
         # The playground's team rules. Before the trial counter, so a refused
         # invite reserves nothing.
         check_team_invites(

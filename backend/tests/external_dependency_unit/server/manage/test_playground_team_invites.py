@@ -1,6 +1,7 @@
 """The playground's team rules on invites: people on the inviter's domain only,
 no personal addresses, and a cap on people with pending invites counted."""
 
+import contextvars
 import threading
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -210,13 +211,16 @@ def test_two_admins_racing_for_the_last_place_get_one(
     real_invited = usage_limits.get_invited_users
 
     def invited_after_both_count() -> list[str]:
+        # Each worker reads first, then waits for the other: without the lock
+        # both count the team before either saves.
+        invited = real_invited()
         if threading.get_ident() not in counted:
             counted.add(threading.get_ident())
             try:
                 barrier.wait()
             except threading.BrokenBarrierError:
                 pass
-        return real_invited()
+        return invited
 
     def invite(email: str) -> str:
         with get_session_with_current_tenant() as session:
@@ -238,7 +242,12 @@ def test_two_admins_racing_for_the_last_place_get_one(
     ):
         cap.return_value = people + 1
         with ThreadPoolExecutor(max_workers=2) as pool:
-            outcomes = sorted(pool.map(invite, [_address(), _address()]))
+            # Each worker runs in the caller's context, with its tenant.
+            futures = [
+                pool.submit(contextvars.copy_context().run, invite, _address())
+                for _ in range(2)
+            ]
+            outcomes = sorted(future.result() for future in futures)
 
     assert outcomes == ["added", "refused"]
 
@@ -284,8 +293,11 @@ def test_accepting_without_an_invitation_reads_no_team(team_cap: MagicMock) -> N
         patch.object(user_invitations_api, "IS_PLAYGROUND", True),
         patch.object(user_invitations_api, "has_tenant_invitation", return_value=False),
         patch.object(user_invitations_api, "check_team_invites") as check,
-        patch.object(user_invitations_api, "accept_user_invite"),
+        patch.object(user_invitations_api, "accept_user_invite") as accept,
+        pytest.raises(OnyxError) as refused,
     ):
         user_invitations_api.accept_invite(request, _member(_address()))
 
+    assert refused.value.error_code == OnyxErrorCode.NOT_FOUND
     check.assert_not_called()
+    accept.assert_not_called()
