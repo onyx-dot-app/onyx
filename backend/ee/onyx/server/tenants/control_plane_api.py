@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 
 from ee.onyx.server.billing.billing_cache import invalidate_billing_cache
 from ee.onyx.server.tenants.access import control_plane_dep
+from ee.onyx.server.tenants.deleting_tenants import unmark_tenant_deleting
 from ee.onyx.server.tenants.models import (
     ProductGatingFullSyncRequest,
     ProductGatingRequest,
@@ -167,6 +168,8 @@ def report_and_queue_tenant_delete(
         reason = check_delete_allowed(tenant_id, counts.schema_shards)
         if reason is not None:
             status = "refused"
+            # A tenant restored during a delete gets its scheduled work again.
+            unmark_tenant_deleting(tenant_id)
     queued = status == "in_progress" and try_mark_delete_queued(tenant_id)
     if queued:
         try:

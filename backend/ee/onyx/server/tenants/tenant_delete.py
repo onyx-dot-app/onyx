@@ -180,6 +180,7 @@ def delete_tenant_data(tenant_id: str) -> TenantDataCounts:
                 )
                 if late_refusal is not None:
                     schema_step = f"refused, {late_refusal}"
+                    unmark_tenant_deleting(tenant_id)
                 else:
                     shards_dropped = drop_schema_on_every_shard(tenant_id)
                     with get_catalog_session() as db_session:

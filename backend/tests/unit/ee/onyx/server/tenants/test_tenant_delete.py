@@ -13,6 +13,7 @@ from ee.onyx.background.celery.tasks.tenant_delete.tasks import (
 from ee.onyx.configs.app_configs import GATED_TENANTS_KEY
 from ee.onyx.server.tenants.deleting_tenants import (
     DELETING_TENANTS_KEY,
+    get_deleting_tenants,
     mark_tenant_deleting,
 )
 from ee.onyx.server.tenants.tenant_delete import (
@@ -129,6 +130,8 @@ def test_keeps_the_schema_when_the_trial_is_extended_during_the_run(
     stores["chunks"].assert_called_once()
     stores["drop"].assert_not_called()
     stores["catalog"].assert_not_called()
+    # Scheduled work resumes for the restored tenant.
+    assert _TENANT_ID not in get_deleting_tenants()
 
 
 def test_marks_the_tenant_deleting_until_its_schema_is_gone(
@@ -230,3 +233,15 @@ def test_removes_only_the_tenants_sandboxes_from_the_non_paying_set() -> None:
     assert shared.set_members("sandbox_fair_use:non_paying", limit=10) == [
         f"{other}/{sandboxes[other]}".encode()
     ]
+
+
+def test_a_mark_drops_members_whose_key_expired(cache: FakeCache) -> None:
+    stale = "tenant_1b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0"
+    mark_tenant_deleting(stale)
+    cache.delete(f"tenant_delete:deleting:{stale}")
+    assert stale not in get_deleting_tenants()
+
+    mark_tenant_deleting(_TENANT_ID)
+
+    assert not cache.set_contains(DELETING_TENANTS_KEY, stale)
+    assert get_deleting_tenants() == {_TENANT_ID}
