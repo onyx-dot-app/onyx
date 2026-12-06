@@ -20,6 +20,7 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PersonaSharePermission,
+    UserFileStatus,
 )
 from onyx.db.hierarchy import filter_accessible_hierarchy_node_ids
 from onyx.db.integration_access import load_user_integration_states
@@ -1763,7 +1764,7 @@ def upsert_persona(
 
     # ensure all specified tools are valid
     if tools:
-        validate_persona_tools(tools, db_session)
+        validate_persona_tools(tools, db_session, user_files or ())
 
     if existing_persona:
         # Built-in personas can only be updated through YAML configuration.
@@ -2022,13 +2023,31 @@ def update_persona_visibility(
     db_session.commit()
 
 
-def validate_persona_tools(tools: list[Tool], db_session: Session) -> None:
-    # local import to avoid circular import. DB layer should not depend on tools layer.
-    from onyx.tools.built_in_tools import get_built_in_tool_by_id
+_INDEXING_USER_FILE_STATUSES = frozenset(
+    {UserFileStatus.PROCESSING, UserFileStatus.INDEXING}
+)
 
+
+def validate_persona_tools(
+    tools: list[Tool],
+    db_session: Session,
+    user_files: Sequence[UserFile] = (),
+) -> None:
+    # local import to avoid circular import. DB layer should not depend on tools layer.
+    from onyx.configs.app_configs import DISABLE_VECTOR_DB
+    from onyx.tools.built_in_tools import get_built_in_tool_by_id
+    from onyx.tools.tool_implementations.search.search_tool import SearchTool
+
+    # The editor lets a user save while their files still index, and those
+    # files make search available once they finish.
+    own_files_indexing = not DISABLE_VECTOR_DB and any(
+        user_file.status in _INDEXING_USER_FILE_STATUSES for user_file in user_files
+    )
     for tool in tools:
         if tool.in_code_tool_id is not None:
             tool_cls = get_built_in_tool_by_id(tool.in_code_tool_id)
+            if tool_cls is SearchTool and own_files_indexing:
+                continue
             if not tool_cls.is_available(db_session):
                 raise ValueError(f"Tool {tool.in_code_tool_id} is not available")
 
