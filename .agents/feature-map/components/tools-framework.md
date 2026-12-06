@@ -567,6 +567,11 @@ are plain `AgentTool` objects with no `Tool` row, and
     separate leaves `merge_list_argument` unset.
 
 ---
+13. `playground-action-call-limit` **On the playground, action calls are counted.**
+   `Tool.run` calls `count_action_call` before `_run` for a tool class with
+   `counts_as_action_call`, the tools that call a service the tenant added.
+   A new tool of that kind sets the flag, or the playground's limit misses
+   it ([[rate-and-usage-limits]]).
 
 ## Decisions
 

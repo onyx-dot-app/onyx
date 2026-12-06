@@ -57,6 +57,10 @@ limits are CE.
   It shows no countdown and no count or amount: the only countdown on the
   playground is the trial's days left. A connector run stopped by the chunk
   cap shows the same sentence on its failed run.
+  The AI may make 60 action calls (MCP tools, custom APIs, catalog apps) a
+  minute for the team, outside Craft; past that a call is not made, and the
+  AI is told to say it is a playground limit and to try again in a minute.
+  Nothing shows this limit beforehand.
 - **An API key or PAT caller on cloud** has a weekly call allowance on the chat
   and search routes. A trial tenant's allowance is zero by default, so its API
   calls get a 429 that says the API needs a paid plan.
@@ -317,6 +321,21 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   (`web/src/sections/integrations/AddIntegrationMenu.tsx`); a link that opens
   the add form of a capped kind shows the cap in place of the form
   (`web/src/sections/integrations/AddIntegrationForm.tsx`).
+- **Action calls a minute.** On the playground a tenant may make
+  `PLAYGROUND_ACTION_CALLS_PER_MINUTE` (60; a value that is not an integer is
+  logged and the default applies) outbound action calls a minute:
+  `backend/onyx/tools/action_call_limit.py:count_action_call`, called by
+  `Tool.run` (`backend/onyx/tools/interface.py`) before `_run` for tools with
+  `counts_as_action_call` (`MCPTool`, `ApiTool` and so its REST and GraphQL
+  tools, `PresetActionTool`). Chat's runners all go through `Tool.run`
+  (chat, agents, deep research, code mode); Craft's sandbox does not (see
+  Known issues). The count is a cache `incr` per tenant
+  per clock minute (`action_calls:<minute>`), atomic on Redis and Postgres,
+  so the limit is exact; a cache outage (`CACHE_TRANSIENT_ERRORS`, within a
+  1 s operation timeout) lets the call through. Past it the
+  call raises `ToolCallException`, which the tool runner turns into an error
+  result that tells the AI to explain the limit. Not a usage type: no
+  database row, no tenant override.
 - **Connector file size.** On the playground one file uploaded to a File
   connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
   `backend/onyx/server/documents/connector.py:upload_files`, which the create,
@@ -578,6 +597,9 @@ rejected signup attempt still counts.
 
 ## Known issues
 
+- **Craft's action calls are not counted.** Craft's sandbox reaches MCP
+  servers and apps through its egress proxy, not `Tool.run`, so the
+  playground's action call limit does not see them.
 - **Some uploads never free storage.** Deleting a File connector deletes the
   files in its list, which frees them. A file removed from the list before
   (`files/update` drops it from the list and keeps it stored) and a Google
