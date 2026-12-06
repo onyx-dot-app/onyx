@@ -14,6 +14,7 @@ import { InputHorizontal, InputVertical, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 import { SvgLoader } from "@opal/icons";
 import CometEdge from "@/refresh-components/CometEdge";
+import IntegrationLink from "@/lib/timeline/chat/message/messageComponents/IntegrationLink";
 import { RunStep } from "@/lib/timeline/components/RunStep";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import type {
@@ -92,6 +93,7 @@ export default function ToolElicitationCard({
   const sending = useRef(false);
 
   const serverName = questions[0]?.elicitation?.server_name ?? "";
+  const integrationId = questions[0]?.elicitation?.integration_id ?? null;
   const links = questions.flatMap((item) =>
     item.elicitation?.request.mode === "url" ? [item] : []
   );
@@ -183,16 +185,31 @@ export default function ToolElicitationCard({
           <Section gap={4} alignItems="stretch" height="auto">
             <Section
               flexDirection="row"
-              justifyContent="start"
+              justifyContent="between"
               gap={2}
+              wrap
               height="auto"
             >
-              <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-              <Text as="p" font="main-ui-muted" color="text-04" role="status">
-                {isLinkRequest
-                  ? t("header.link", { server: serverName })
-                  : t("header.form", { server: serverName })}
-              </Text>
+              <Section
+                flexDirection="row"
+                justifyContent="start"
+                gap={2}
+                width="auto"
+                height="auto"
+              >
+                <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
+                <Text as="p" font="main-ui-muted" color="text-04" role="status">
+                  {isLinkRequest
+                    ? t("header.link", { server: serverName })
+                    : t("header.form", { server: serverName })}
+                </Text>
+              </Section>
+              {integrationId !== null && (
+                <IntegrationLink
+                  integrationId={integrationId}
+                  name={serverName}
+                />
+              )}
             </Section>
             {questions.map((item) => (
               <ElicitationRequest

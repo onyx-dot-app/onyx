@@ -10387,7 +10387,8 @@
         "tabs": {
           "overview": "نظرة عامة",
           "configuration": "التكوين",
-          "actions": "الإجراءات"
+          "actions": "الإجراءات",
+          "capabilities": "الإمكانات"
         },
         "overview": {
           "readOnly": "يمكنك رؤية هذا التكامل، لكن لا يمكنك تغييره.",
@@ -10488,7 +10489,8 @@
             "individualDescription": "يسجل كل مستخدم الدخول إلى هذا الخادم. اربط حسابك على صفحة التكامل، ثم انقر على تحديث.",
             "openIntegration": "فتح التكامل"
           }
-        }
+        },
+        "capabilitiesConnect": "فتح الإعدادات"
       },
       "installation": {
         "select": "إعداد التثبيت لـ {name}",
@@ -13069,6 +13071,9 @@
           "action": "الإجراء: {action}",
           "value": "{field}: {value}"
         }
+      },
+      "integrationLink": {
+        "label": "فتح {name}"
       }
     },
     "modals": {
@@ -17079,6 +17084,39 @@
         "tooltip": "يربط كل عضو حسابه الخاص"
       },
       "none": "لا يلزم تسجيل الدخول"
+    },
+    "capabilities": {
+      "summary": {
+        "label": "الإمكانات",
+        "tools": "{count, plural, one {أداة واحدة} other {# أدوات}}",
+        "resources": "{count, plural, one {مورد واحد} other {# موارد}}",
+        "templates": "{count, plural, one {قالب مورد واحد} other {# قوالب موارد}}",
+        "prompts": "{count, plural, one {موجّه واحد} other {# موجّهات}}",
+        "protocol": "MCP {version}"
+      },
+      "states": {
+        "connect": {
+          "title": "اربط {server} لترى ما يقدّمه",
+          "askAdmin": "لا يمكن لـ Onyx استخدام حساب المؤسسة. اطلب من المسؤول إعداده أو إعادة ربطه.",
+          "signInAgain": "سجّل الخروج من Onyx ثم سجّل الدخول مجددًا، ليحصل Onyx على تسجيل دخول جديد إلى {server}.",
+          "turnedOff": "يسجّل كل مستخدم الدخول إلى {server}، وهو متوقف للمستخدمين. شغّله لربط حسابك.",
+          "noAccess": "يسجّل كل مستخدم الدخول إلى {server}. لا يمكنك استخدام هذا التكامل، لذا لا يمكنك ربط حسابك به."
+        },
+        "error": {
+          "title": "تعذّر تحميل ما يقدّمه {server}",
+          "retry": "إعادة المحاولة"
+        },
+        "empty": "لا يحتوي {server} على موارد أو موجّهات."
+      },
+      "useInChat": "في المحادثة، انقر على مشبك الورق ثم إضافة من {server} لإرفاق مورد أو استخدام موجّه.",
+      "groups": {
+        "resources": "الموارد",
+        "templates": "قوالب الموارد",
+        "prompts": "الموجّهات"
+      },
+      "groupTitle": "{title} ({count})",
+      "showAll": "عرض الكل ({count})",
+      "showFewer": "عرض أقل"
     }
   },
   "customize": {
@@ -17287,7 +17325,8 @@
       "usedBy": {
         "title": "{count, plural, zero {لا تستخدمه أي إضافة} one {تستخدمه إضافة واحدة} two {تستخدمه إضافتان} few {تستخدمه # إضافات} many {تستخدمه # إضافة} other {تستخدمه # إضافة}}",
         "open": "فتح {name}"
-      }
+      },
+      "capabilities": "الإمكانات"
     },
     "pluginPage": {
       "tabs": {

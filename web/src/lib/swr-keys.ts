@@ -295,6 +295,8 @@ export const SWR_KEYS = {
     `/api/admin/integrations/${integrationId}`,
   adminIntegrationActions: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/actions`,
+  adminIntegrationMcpCapabilities: (integrationId: number) =>
+    `/api/admin/integrations/${integrationId}/mcp-capabilities`,
   adminIntegrationInstallationPolicy: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}/installation-policy`,
   adminIntegrationServerUrls: (integrationId: number) =>
@@ -307,6 +309,8 @@ export const SWR_KEYS = {
     `/api/integrations/agents/${agentId}`,
   integrationMcpContext: (integrationId: number, agentId: number) =>
     `/api/integrations/${integrationId}/mcp-context?persona_id=${agentId}`,
+  integrationMcpCapabilities: (integrationId: number) =>
+    `/api/integrations/${integrationId}/mcp-capabilities`,
   // A POST: the body goes in the key, so each typed value has its own entry.
   integrationMcpCompletion: (integrationId: number, body: string) =>
     `/api/integrations/${integrationId}/mcp-context/complete#${body}`,

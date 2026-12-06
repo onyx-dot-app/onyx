@@ -1,8 +1,13 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
+import { McpCapabilitiesPanel } from "@tests/e2e/pages/McpCapabilitiesPanel";
 
 export type PolicyLabel = "Allow" | "Ask" | "Blocked";
-export type IntegrationTab = "Overview" | "Configuration" | "Actions";
+export type IntegrationTab =
+  | "Overview"
+  | "Configuration"
+  | "Actions"
+  | "Capabilities";
 
 export interface OAuthSettings {
   authorizationUrl: string;
@@ -12,8 +17,8 @@ export interface OAuthSettings {
   scopes: string;
 }
 
-/** One integration at /admin/integrations/[id]: Overview, Configuration and
- * Actions. */
+/** One integration at /admin/integrations/[id]: Overview, Configuration,
+ * Actions and, for an MCP server, Capabilities. */
 export class AdminIntegrationDetailPage {
   readonly page: Page;
   readonly activePanel: Locator;
@@ -47,6 +52,11 @@ export class AdminIntegrationDetailPage {
     await expect(
       this.page.getByLabel("admin-page-title").getByText(name, { exact: true })
     ).toBeVisible();
+  }
+
+  /** The Capabilities tab's content. */
+  capabilities(): McpCapabilitiesPanel {
+    return new McpCapabilitiesPanel(this.activePanel);
   }
 
   async openTab(tab: IntegrationTab): Promise<void> {

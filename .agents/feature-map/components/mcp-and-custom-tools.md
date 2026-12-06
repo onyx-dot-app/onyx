@@ -72,6 +72,28 @@
   results).
   Action policies do not apply: resources and prompts are not actions. The
   model has no tool to read a resource.
+- **The integration page shows what an MCP server offers.**
+  `GET /integrations/{id}/mcp-capabilities` (member) and
+  `GET /admin/integrations/{id}/mcp-capabilities` (admin page) return the same
+  listing as `mcp-context`, plus the session's protocol version, with no
+  agent. `integrations/mcp_context.py:capabilities_target` checks
+  `get_member_integration` (and that the integration is on), or
+  `get_viewable_integration` for the admin page. An integration that is off
+  is readable only to a user for whom `manages_integration` holds, as for the
+  action refresh. Both then run the MCP and credential checks of the chat
+  routes. The admin page reads with the action refresh's credential
+  (organization connection, or the viewer's own on an individual server).
+  The web component is `sections/integrations/McpCapabilities.tsx`: the admin
+  Capabilities tab (MCP only) and the member panel's Capabilities section
+  (states turn_on and on). CREDENTIAL_INVALID shows a connect message. On
+  the admin page, a shared server opens Configuration; an individual server
+  links to the member page only when the viewer's member state offers a
+  sign-in, and says why otherwise. On the member panel, a personal sign-in
+  that the server refuses (Onyx still holds it as connected) gets
+  `IntegrationConnectButton` with `reconnect`; a shared one asks for an admin. The tool count
+  comes from the saved actions, not the live call. The expanded MCP tool step
+  and the elicitation card in chat link to the member integration page
+  (`lib/timeline/chat/message/messageComponents/IntegrationLink.tsx`).
 - **An MCP server asks the user for input.** A 2026-07-28 tool can ask for a
   form or for a link to open during a direct call. The card names the server;
   the user submits, declines or cancels, and the same call continues with
@@ -599,7 +621,7 @@ page of the tool list (`_list_all_tools`, through `_all_pages`, which also
 reads resources, resource templates and prompts). A 2026-07-28
 tool can mirror an argument in an `Mcp-Param-*` header; the session learns
 that from a listing, so `_call_mcp_tool` lists the tools and retries once
-when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
+when the server answers `HEADER_MISMATCH`. The sandbox proxy
 (`sandbox_proxy/mcp_jsonrpc.py`) lets `server/discover` and
 `subscriptions/listen` through as plumbing. `MCP_SERVER_ALLOW_PRIVATE_NETWORK` and
 `MCP_SERVER_ALLOW_LOOPBACK` only seed that level's default. OpenAPI tools use

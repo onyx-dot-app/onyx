@@ -354,6 +354,8 @@ export interface McpContext {
   prompts: McpPrompt[];
   /** Whether the server suggests argument values. */
   completions: boolean;
+  /** The protocol version that the session agreed on. */
+  protocol_version: string | null;
 }
 
 export interface McpResourceContent {

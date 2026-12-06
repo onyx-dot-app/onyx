@@ -294,6 +294,29 @@ a schema that refers to another document or to itself, a schema that is not vali
 or a schema or a result that is too large. Such a result does not fail. If the server changes the schema of a tool,
 click **Refresh**.
 
+## Capabilities tab
+
+<img className="rounded-image" src="/assets/admins/plugins/integration_capabilities_tab.webp" alt="The Capabilities tab with the counts of tools, resources, resource templates and prompts, the MCP version, and the list of resources"/>
+
+The **Capabilities** tab shows what the MCP server offers. Only MCP servers have this tab.
+
+- The counts of tools, resources, resource templates, and prompts.
+- The MCP protocol version that Onyx and the server use.
+- Each resource with its URI, each resource template with its URI template, and each prompt with its arguments.
+  An optional argument ends with a question mark.
+
+Onyx reads the resources, templates, and prompts from the server when you open the tab.
+It uses the same sign-in as **Refresh** on the **Actions** tab: the organization account,
+or your own account when each user signs in. If there is no sign-in, the tab tells you where to connect.
+When each user signs in, you connect your own account on the integration page in **Customize**.
+If you cannot use the integration there, or it is off, the tab tells you why.
+An integration that is off shows its capabilities only to users who manage it.
+The tool count comes from the saved tools. Manage the tools on the **Actions** tab.
+
+Users see the same list on the integration page in **Customize → Integrations**.
+Onyx reads it with the organization account of a shared integration,
+or with the user's own sign-in when each user signs in.
+
 ## Resources and prompts in Chat
 
 Some MCP servers also have resources and prompts. A resource is content, such as a document or a record.

@@ -33,6 +33,17 @@ interface IntegrationConnectButtonProps {
   onRedirect?: () => void;
   label?: { text: string; ariaLabel: string };
   onBeforeConnect?: () => Promise<void>;
+  /** The server refused the saved personal sign-in, which the saved state
+   * does not show: offer Reconnect. */
+  reconnect?: boolean;
+}
+
+function isPersonal(integration: MemberIntegration): boolean {
+  return (
+    integration.auth_mode === "individual" &&
+    (integration.auth_method === "oauth2" ||
+      integration.auth_method === "api_key")
+  );
 }
 
 /** Connect, Reconnect, Disconnect or "Ask your admin" for one integration. */
@@ -46,6 +57,7 @@ export default function IntegrationConnectButton({
   onRedirect,
   label,
   onBeforeConnect,
+  reconnect = false,
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
   const { mutate } = useSWRConfig();
@@ -53,7 +65,13 @@ export default function IntegrationConnectButton({
   const [credentialsOpen, setCredentialsOpen] = useState(false);
   const connectRef = useRef<HTMLSpanElement>(null);
   const { state } = integration.status;
-  const action = allowConnect ? connectAction(integration) : null;
+  const action = allowConnect
+    ? reconnect &&
+      connectAction(integration) === null &&
+      isPersonal(integration)
+      ? "reconnect"
+      : connectAction(integration)
+    : null;
   const askAdmin = !action && allowConnect && needsAdmin(integration);
   // A broken connection offers Disconnect beside Reconnect.
   const canDisconnect =

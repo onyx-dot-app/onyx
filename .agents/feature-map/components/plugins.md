@@ -57,6 +57,13 @@ Group or user restriction needs EE.
   `web/src/app/admin/integrations/layout.tsx` keeps that page mounted. Only a
   global action manager sees "For the organization" (under Advanced); everyone
   else adds "For me".
+  An MCP integration also has a Capabilities tab (`?tab=capabilities`,
+  `sections/integrations/McpCapabilities.tsx`), and the member panel has the
+  same list under Capabilities for the states turn_on and on. The "click the
+  paperclip" hint shows only on the member panel, for a connected
+  integration in the state on: the servers that the chat's paperclip menu
+  lists. The install setting applies to a server with only resources or
+  prompts as to any other server.
   The install setting select (`sections/integrations/IntegrationInstallSetting.tsx`,
   in the list) is the company setting; a global action
   manager changes it through `PUT /admin/integrations/{id}/installation-policy`.

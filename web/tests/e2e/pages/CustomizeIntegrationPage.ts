@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { ensureOnboardingComplete } from "@tests/e2e/utils/chatActions";
 import { IntegrationCredentialsDialog } from "@tests/e2e/pages/IntegrationCredentialsDialog";
+import { McpCapabilitiesPanel } from "@tests/e2e/pages/McpCapabilitiesPanel";
 
 /** One integration of a member at /app/customize/integrations/[id]: the
  * header's Install or Uninstall, the "..." menu, then the actions. */
@@ -32,6 +33,11 @@ export class CustomizeIntegrationPage {
         .locator("[data-main-container]")
         .getByRole("button", { name: "Advanced", exact: true })
     ).toBeVisible();
+  }
+
+  /** The panel's "Capabilities" section: what an MCP server offers. */
+  capabilities(): McpCapabilitiesPanel {
+    return new McpCapabilitiesPanel(this.page.locator("[data-main-container]"));
   }
 
   /** Install also signs in: it opens the sign-in when one is needed. */

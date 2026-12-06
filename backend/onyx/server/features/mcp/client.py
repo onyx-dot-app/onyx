@@ -847,6 +847,7 @@ async def _list_mcp_context(session: ClientSession) -> MCPContextListing:
         resource_templates=templates,
         prompts=prompts,
         completions=capabilities.completions is not None,
+        protocol_version=session.protocol_version,
     )
 
 
