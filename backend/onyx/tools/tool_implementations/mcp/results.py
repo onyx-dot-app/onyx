@@ -31,7 +31,7 @@ from pydantic import JsonValue
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
-from onyx.file_store.serving import ensure_filename_extension
+from onyx.file_store.serving import ATTACHMENT_MEDIA_TYPE, ensure_filename_extension
 from onyx.file_store.utils import save_chat_output_file
 from onyx.server.features.mcp.models import MCPCallResult
 from onyx.tools.models import ToolResultFile
@@ -106,9 +106,26 @@ def _same_json(left: Any, right: Any) -> bool:
     return left == right
 
 
+def base64_size(data: str) -> int:
+    """The decoded size of base64 ``data``; padding decodes to nothing.
+    Valid base64 has at most two padding characters, so a string of "="
+    does not count as small."""
+    return len(data) * 3 // 4 - min(2, len(data) - len(data.rstrip("=")))
+
+
+def mcp_file_name(uri: str | None, mime_type: str, fallback: str) -> str:
+    """The last path segment of the URI, or ``fallback``, with an extension
+    for the type. Untyped bytes get ``.bin``, so the file is not nameless."""
+    parsed = urlparse(uri or "")
+    base = posixpath.basename(parsed.path.rstrip("/")) or parsed.netloc
+    name = ensure_filename_extension(base or fallback, mime_type)
+    if mime_type == ATTACHMENT_MEDIA_TYPE and not posixpath.splitext(name)[1]:
+        return f"{name}.bin"
+    return name
+
+
 def _file_name(tool_name: str, index: int, uri: str | None, mime_type: str) -> str:
-    base = posixpath.basename(urlparse(uri).path) if uri else ""
-    return ensure_filename_extension(base or f"{tool_name}-{index + 1}", mime_type)
+    return mcp_file_name(uri, mime_type, f"{tool_name}-{index + 1}")
 
 
 def _save_media(
@@ -131,7 +148,7 @@ def _save_media(
         return None, f"{kind} {mime_type} omitted: more files than the limit", 0
     # Some encoders wrap base64 lines.
     data = "".join(data.split())
-    size = len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
+    size = base64_size(data)
     if size > min(MAX_MCP_FILE_BYTES, budget):
         return None, f"{kind} {mime_type} omitted: larger than the file limit", 0
     try:

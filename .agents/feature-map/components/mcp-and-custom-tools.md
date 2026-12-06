@@ -40,6 +40,27 @@
   A down MCP server gives "Tool execution failed" with the reason. An OpenAPI
   tool says that it could not reach its server. Only that call fails; the turn
   continues.
+- **A user reads MCP resources and prompts for a message.** The member routes
+  `GET /integrations/{id}/mcp-context` and `POST .../mcp-context/{read,prompt,complete}`
+  (`integrations/mcp_context.py`) check access the way a tool call does: the
+  integration must be one that a chat of the agent uses for the user
+  (`agent_integration_ids_for_user`), enabled, and an MCP server. They call
+  with the user's own credential (`resolve_call_credentials`) through the
+  SSRF guard. Like the tool listing, a refusal does not mark the credential
+  rejected. A template URI is expanded on the server (RFC 6570); query
+  variables are optional, and an empty path variable is refused because the
+  shorter URI could name another resource. A URI need not be listed, so a tool's resource link
+  can be read. A list method that the server does not have counts as empty.
+  A read or prompt over 20 MB or 20 parts, and a listing over 20 MB or 1000
+  items, is refused; names and descriptions count. The check runs after the
+  transport reads the answer. Errors (`integrations/mcp_context.py:call_mcp_server`): a
+  block of Onyx's own SSRF guard is a 403 that names Onyx; a JSON-RPC
+  invalid-params error is a 400; method-not-found (no completions) and
+  resource-not-found are a 404; other server errors stay a 502. Untyped
+  blobs get a `.bin` name (`tools/tool_implementations/mcp/results.py:mcp_file_name`, shared with tool
+  results).
+  Action policies do not apply: resources and prompts are not actions. The
+  model has no tool to read a resource.
 - **An MCP server asks the user for input.** A 2026-07-28 tool can ask for a
   form or for a link to open during a direct call. The card names the server;
   the user submits, declines or cancels, and the same call continues with
@@ -563,7 +584,8 @@ older) when the server does not answer it. Client functions get the
 negotiated `ClientSession` and must not call `initialize()`. Read the server
 name and instructions from `session.server_info` and `session.instructions`;
 a 2026-07-28 server can leave out its name. Discovery reads every
-page of the tool list (`_list_all_tools`). A 2026-07-28
+page of the tool list (`_list_all_tools`, through `_all_pages`, which also
+reads resources, resource templates and prompts). A 2026-07-28
 tool can mirror an argument in an `Mcp-Param-*` header; the session learns
 that from a listing, so `_call_mcp_tool` lists the tools and retries once
 when the server answers `HEADER_MISMATCH`. The Craft sandbox proxy
@@ -772,7 +794,7 @@ default agent, is Blocked.
    refreshed. The server rejects a call of a tool that
    the caller's credential does not list. Discovery
    (`server/features/mcp/client.py:_list_all_tools`) reads every page of the
-   tool list, at most `MAX_TOOL_LIST_PAGES`. Only an absent `nextCursor` ends
+   tool list, at most `MAX_LIST_PAGES`. Only an absent `nextCursor` ends
    it: a cursor is opaque, and `""` is one. A failed page, a repeated cursor
    or too many pages raises, so no sync runs on a partial list.
    A 2026-07-28 server can send a `ttlMs`
