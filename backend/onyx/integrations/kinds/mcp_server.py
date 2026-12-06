@@ -37,6 +37,7 @@ from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
     IntegrationActionSpec,
     MatchedIntegrationAction,
+    McpServerActions,
     McpServerConfig,
     RequestMatch,
 )
@@ -89,12 +90,18 @@ def mcp_tool_action_spec(tool: MCPLibTool) -> IntegrationActionSpec:
 
 
 def fetch_mcp_actions(
-    integration: Integration, acting_user: User | None, db_session: Session
-) -> list[IntegrationActionSpec]:
+    integration: Integration,
+    acting_user: User | None,
+    db_session: Session,
+    *,
+    reject_credentials: bool = True,
+) -> McpServerActions:
     """Ask the MCP server for its tools with the credential of
     ``acting_user``: the organization connection of a shared server, or the
     connection of ``acting_user`` on an individual server. Raises a 400 when
-    there is no usable credential or the server refuses it."""
+    there is no usable credential or the server refuses it. Without
+    ``reject_credentials``, a refusal does not mark the credential rejected:
+    the listing lacks the headers that a chat request can add."""
     server = get_mcp_server_for_integration(integration.id, db_session)
     if server is None:
         raise OnyxError(
@@ -110,7 +117,7 @@ def fetch_mcp_actions(
     transport = server.transport or MCPTransport.STREAMABLE_HTTP
     oauth_server = mcp_oauth_server(integration, credentials, transport, db_session)
     try:
-        tools = discover_mcp_tools(
+        listing = discover_mcp_tools(
             server.server_url,
             credentials.headers,
             transport=transport,
@@ -127,7 +134,9 @@ def fetch_mcp_actions(
             if isinstance(error, MCPReauthenticationRequired)
             else None
         )
-        if rejected_token_fingerprint is not None or has_unauthorized_response(error):
+        if reject_credentials and (
+            rejected_token_fingerprint is not None or has_unauthorized_response(error)
+        ):
             mark_credential_rejected(
                 credentials, rejected_token_fingerprint=rejected_token_fingerprint
             )
@@ -137,7 +146,9 @@ def fetch_mcp_actions(
                 f"{integration.name} refused the credential. Reconnect it and try again.",
             ) from error
         raise
-    return mcp_action_specs(tools)
+    return McpServerActions(
+        actions=mcp_action_specs(listing.tools), instructions=listing.instructions
+    )
 
 
 def check_mcp_credential_fields(
@@ -261,7 +272,7 @@ class McpServerKindHandler(IntegrationKindHandler):
             MCPTool(
                 integration_id=integration.id,
                 integration_name=integration.name,
-                integration_description=integration.description,
+                namespace_description=integration.description,
                 server_url=server.server_url,
                 transport=server.transport,
                 tool_name=action.key,

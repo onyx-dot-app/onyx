@@ -13,6 +13,16 @@ TOOL_MATCH_STUB = f"""class {TOOL_MATCH_TYPE}(TypedDict):
     name: str
     description: str
     stub: str"""
+# The Codex shapes of a match, of the search result, and of the global that
+# lists every function: a match's description ends with the function's stub.
+CODEX_TOOL_MATCH_STUB = f"""class {TOOL_MATCH_TYPE}(TypedDict):
+    name: str
+    description: str"""
+TOOL_SEARCH_RESULT_TYPE = "ToolSearchResult"
+TOOL_SEARCH_RESULT_STUB = f"""class {TOOL_SEARCH_RESULT_TYPE}(TypedDict):
+    tools: list[{TOOL_MATCH_TYPE}]"""
+ALL_TOOLS_NAME = "ALL_TOOLS"
+ALL_TOOLS_STUB = f"{ALL_TOOLS_NAME}: list[{TOOL_MATCH_TYPE}]"
 DEFAULT_TOOL_SEARCH_LIMIT = 8
 MAX_TOOL_SEARCH_LIMIT = 20
 

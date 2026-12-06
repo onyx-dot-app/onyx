@@ -8,7 +8,14 @@ from unittest.mock import patch
 
 import httpx
 import pytest
-from mcp.types import AudioContent, CallToolResult, ImageContent, TextContent
+from mcp.types import (
+    AudioContent,
+    BlobResourceContents,
+    CallToolResult,
+    EmbeddedResource,
+    ImageContent,
+    TextContent,
+)
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
@@ -21,7 +28,7 @@ from onyx.server.metrics.mcp_common import MCPToolCallStatus
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import CustomToolDelta
 from onyx.tools.models import CustomToolCallSummary, ToolContext
-from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool, _program_call_result
 
 
 def _reject_non_finite_number(constant: str) -> float:
@@ -44,7 +51,7 @@ def _github_tool() -> MCPTool:
     return MCPTool(
         integration_id=1,
         integration_name="GitHub",
-        integration_description=None,
+        namespace_description=None,
         server_url="https://mcp.example",
         transport=None,
         tool_name="list_issues",
@@ -314,3 +321,59 @@ def test_media_does_not_change_json_tool_result(
     expected = {"tool_result": payload}
     assert json.loads(response.text) == expected
     assert delta.data == expected
+
+
+def test_a_program_gets_the_call_result_without_media_bytes() -> None:
+    result = CallToolResult(
+        content=[
+            TextContent(type="text", text="Chart attached."),
+            ImageContent(type="image", mimeType="image/png", data="aGVsbG8="),
+            EmbeddedResource(
+                type="resource",
+                resource=BlobResourceContents(
+                    uri="file:///chart.png", mimeType="image/png", blob="aGVsbG8="
+                ),
+            ),
+        ],
+        structuredContent={"rows": 3},
+    )
+
+    call_result = _program_call_result(result)
+
+    assert call_result == {
+        "content": [
+            {"type": "text", "text": "Chart attached."},
+            {"type": "image", "mimeType": "image/png"},
+            {
+                "type": "resource",
+                "resource": {"uri": "file:///chart.png", "mimeType": "image/png"},
+            },
+        ],
+        "structuredContent": {"rows": 3},
+        "isError": False,
+    }
+
+
+def test_a_program_gets_the_call_result_without_meta() -> None:
+    meta = {"io.example/trace": "abc"}
+    result = CallToolResult.model_validate(
+        {
+            "_meta": meta,
+            "content": [
+                {"type": "text", "text": "Done.", "_meta": meta},
+                {
+                    "type": "resource",
+                    "_meta": meta,
+                    "resource": {"uri": "file:///a.txt", "text": "a", "_meta": meta},
+                },
+            ],
+        }
+    )
+
+    assert _program_call_result(result) == {
+        "content": [
+            {"type": "text", "text": "Done."},
+            {"type": "resource", "resource": {"uri": "file:///a.txt", "text": "a"}},
+        ],
+        "isError": False,
+    }
