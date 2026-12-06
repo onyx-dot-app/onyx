@@ -882,6 +882,24 @@ def deny_user_invite(email: str, tenant_id: str) -> None:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
+def get_tenant_mapping_emails(tenant_id: str) -> set[str]:
+    """Every address mapped to the tenant: members, and invitations whether
+    accepted or not. An accepted invite has a mapping before its user signs in
+    to the tenant."""
+    from onyx.configs.constants import ANONYMOUS_USER_EMAIL
+
+    with get_catalog_session() as db_session:
+        rows = (
+            db_session.query(UserTenantMapping.email)
+            .filter(
+                UserTenantMapping.tenant_id == tenant_id,
+                UserTenantMapping.email != ANONYMOUS_USER_EMAIL,
+            )
+            .all()
+        )
+    return {email.lower() for (email,) in rows}
+
+
 def get_tenant_count(tenant_id: str) -> int:
     """
     Get the number of active users for this tenant.

@@ -22,6 +22,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server import usage_limits
 from onyx.server.manage.users import bulk_invite_users
+from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.conftest import MakeTestUser
 
 
@@ -53,7 +54,7 @@ def team_cap() -> Iterator[MagicMock]:
 
 
 def _people(db_session: Session) -> int:
-    return len(usage_limits._team_people(db_session))
+    return len(usage_limits._team_people(db_session, get_current_tenant_id()))
 
 
 def _address(domain: str = "example.com") -> str:
@@ -175,3 +176,25 @@ def test_approving_someone_already_invited_takes_no_new_place(
         )
 
     approve.assert_called_once()
+
+
+def test_an_accepted_invite_keeps_its_place_before_sign_in(
+    db_session: Session, admin: User, team_cap: MagicMock
+) -> None:
+    """On multi-tenant an accepted invite leaves the invite list before its
+    user signs in to the tenant. Its tenant mapping still counts."""
+    accepted = _address()
+    team_cap.return_value = _people(db_session) + 1
+
+    with (
+        patch.object(usage_limits, "MULTI_TENANT", True),
+        patch.object(
+            usage_limits,
+            "fetch_ee_implementation_or_noop",
+            return_value=lambda _tenant_id: {accepted},
+        ),
+        pytest.raises(OnyxError) as refused,
+    ):
+        bulk_invite_users([_address()], admin, db_session)
+
+    assert refused.value.error_code == OnyxErrorCode.RATE_LIMITED

@@ -71,9 +71,13 @@ from onyx.server.tenant_usage_limits import (
 from onyx.utils.datetime import get_window_start
 from onyx.utils.logger import setup_logger
 from onyx.utils.telemetry import mt_cloud_telemetry
-from onyx.utils.variable_functionality import fetch_versioned_implementation
+from onyx.utils.variable_functionality import (
+    fetch_ee_implementation_or_noop,
+    fetch_versioned_implementation,
+)
 from shared_configs.configs import (
     IS_PLAYGROUND,
+    MULTI_TENANT,
     USAGE_LIMIT_API_CALLS_PAID,
     USAGE_LIMIT_API_CALLS_TRIAL,
     USAGE_LIMIT_CHUNKS_INDEXED_PAID,
@@ -95,6 +99,7 @@ from shared_configs.configs import (
     USAGE_LIMIT_WINDOW_SECONDS,
     USAGE_LIMITS_ENABLED,
 )
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -684,15 +689,24 @@ def _derived_usage(
     if usage_type == UsageType.CUSTOM_APIS:
         return tenant_usage_db.count_custom_apis(db_session)
     if usage_type == UsageType.USERS:
-        return len(_team_people(db_session))
+        return len(_team_people(db_session, get_current_tenant_id()))
     raise NotImplementedError(f"No derived count for {usage_type.value}")
 
 
-def _team_people(db_session: Session) -> set[str]:
-    """The addresses of the tenant's users and pending invites, lowercased."""
+def _team_people(db_session: Session, tenant_id: str) -> set[str]:
+    """The addresses of the tenant's users and pending invites, lowercased.
+    On multi-tenant also every address mapped to the tenant, which covers an
+    accepted invite whose user has not signed in to the tenant yet."""
     users = {email.lower() for email in get_live_user_emails(db_session)}
     invited = {email.lower() for email in get_invited_users()}
-    return users | invited
+    mapped: set[str] = (
+        fetch_ee_implementation_or_noop(
+            "onyx.db.user_tenant_mapping", "get_tenant_mapping_emails", set()
+        )(tenant_id)
+        if MULTI_TENANT
+        else set()
+    )
+    return users | invited | mapped
 
 
 def _refusal_detail(
@@ -1066,7 +1080,9 @@ def check_team_invites(
                 f"one company, so invites go only to {team_domain}. Your own Onyx "
                 "has no such limit. Talk to sales to invite anyone.",
             )
-    new_people = {email.lower() for email in emails} - _team_people(db_session)
+    new_people = {email.lower() for email in emails} - _team_people(
+        db_session, tenant_id
+    )
     if not new_people:
         return
     check_usage_and_raise(

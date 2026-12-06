@@ -344,8 +344,11 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
 - **Team size and domain.** On the playground a tenant may have
   `USAGE_LIMIT_USERS_PLAYGROUND` (5) people: `UsageType.USERS`, a `DERIVED`
   tenant allowance counted by `backend/onyx/server/usage_limits.py:_team_people`
-  (live users, `backend/onyx/db/auth.py:get_live_user_emails`, and pending
-  invites, each address once). `check_team_invites` runs on the admin invite
+  (live users, `backend/onyx/db/auth.py:get_live_user_emails`, pending
+  invites, and on multi-tenant every address mapped to the tenant,
+  `backend/ee/onyx/db/user_tenant_mapping.py:get_tenant_mapping_emails`, which
+  covers an accepted invite before its user signs in; each address once). An
+  invite counts only addresses not counted yet. `check_team_invites` runs on the admin invite
   (`backend/onyx/server/manage/users.py:bulk_invite_users`, before the trial
   invite counter) and on a join-request approval
   (`backend/ee/onyx/server/tenants/user_invitations_api.py:approve_user`). It
