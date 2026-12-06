@@ -1,5 +1,6 @@
-"""PostgresCacheBackend.count_keys counts one schema's live entries. The Redis
-backend is counted in ee/onyx/server/tenants/test_tenant_data_counts.py."""
+"""PostgresCacheBackend.count_keys and delete_all_keys reach one schema's
+entries only. The Redis backend is covered in
+ee/onyx/server/tenants/test_tenant_data_counts.py."""
 
 from uuid import uuid4
 
@@ -10,7 +11,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from onyx.cache.postgres_backend import PostgresCacheBackend
 
 
-def test_counts_live_entries_of_one_schema(db_session: Session) -> None:
+def test_counts_and_deletes_the_entries_of_one_schema(db_session: Session) -> None:
     schemas = [f"count_test_{uuid4().hex}" for _ in range(2)]
     try:
         for schema in schemas:
@@ -30,6 +31,11 @@ def test_counts_live_entries_of_one_schema(db_session: Session) -> None:
         other.set("live", b"value")
 
         assert cache.count_keys() == 1
+        assert other.count_keys() == 1
+
+        cache.delete_all_keys()
+
+        assert cache.count_keys() == 0
         assert other.count_keys() == 1
     finally:
         db_session.rollback()

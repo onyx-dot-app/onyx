@@ -197,6 +197,22 @@ def get_shards_holding_schema(tenant_id: str) -> list[str]:
     return shards
 
 
+def drop_schema_on_every_shard(tenant_id: str) -> list[str]:
+    """Drop the tenant's schema from every shard whose database has it, and
+    return those shards. The id is validated first, since a schema name cannot
+    be a SQL parameter."""
+    shards = get_shards_holding_schema(tenant_id)
+    for shard_name in shards:
+        with get_engine_for_shard(shard_name).connect() as connection:
+            with connection.begin():
+                # A session that holds a lock on a tenant table would otherwise
+                # keep the drop waiting with no end.
+                connection.execute(text("SET LOCAL lock_timeout = '30s'"))
+                connection.execute(text("SET LOCAL statement_timeout = '2min'"))
+                connection.execute(text(f'DROP SCHEMA IF EXISTS "{tenant_id}" CASCADE'))
+    return shards
+
+
 def get_all_tenant_ids() -> list[str]:
     """Every tenant, across every shard.
 
