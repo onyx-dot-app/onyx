@@ -155,7 +155,7 @@ from onyx.server.models import (
 )
 from onyx.server.security.store import get_security_settings
 from onyx.server.settings.store import resolve_user_language
-from onyx.server.usage_limits import is_tenant_on_trial_fn
+from onyx.server.usage_limits import check_team_invites, is_tenant_on_trial_fn
 from onyx.server.utils import BasicAuthenticationError
 from onyx.utils.audit import (
     AuditAction,
@@ -587,6 +587,10 @@ def bulk_invite_users(
         for e in new_invited_emails
         if e not in existing_users and e not in already_invited
     ]
+
+    # The playground's team rules. Before the trial counter, so a refused
+    # invite reserves nothing.
+    check_team_invites(db_session, tenant_id, current_user.email, emails_needing_seats)
 
     # Must run before the trial counter reservation — a seat-limit
     # failure must not burn trial quota. Self-hosted only: the cloud

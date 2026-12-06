@@ -1,0 +1,147 @@
+"""The playground's team rules on invites: people on the inviter's domain only,
+no personal addresses, and a cap on people with pending invites counted."""
+
+import asyncio
+from collections.abc import Iterator
+from unittest.mock import MagicMock, patch
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.orm import Session
+
+from ee.onyx.server.tenants import user_invitations_api
+from ee.onyx.server.tenants.models import ApproveUserRequest
+from onyx.auth.invited_users import (
+    get_invited_users,
+    get_pending_users,
+    write_invited_users,
+    write_pending_users,
+)
+from onyx.db.models import User
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.server import usage_limits
+from onyx.server.manage.users import bulk_invite_users
+from tests.external_dependency_unit.conftest import MakeTestUser
+
+
+@pytest.fixture(autouse=True)
+def _restore_invites() -> Iterator[None]:
+    invited, pending = get_invited_users(), get_pending_users()
+    yield
+    write_invited_users(invited)
+    write_pending_users(pending)
+
+
+@pytest.fixture
+def admin(make_test_user: MakeTestUser) -> User:
+    # Its address is on example.com: the team's domain.
+    return make_test_user("team-admin", is_admin=True)
+
+
+@pytest.fixture
+def team_cap() -> Iterator[MagicMock]:
+    """The playground on, with the tenant's cap on people set by the test."""
+    with (
+        patch.object(usage_limits, "IS_PLAYGROUND", True),
+        patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
+        patch.object(usage_limits, "tenant_limit_override_fn") as cap,
+        patch.object(usage_limits, "mt_cloud_telemetry"),
+        patch.object(usage_limits, "get_cache_backend", return_value=MagicMock()),
+    ):
+        yield cap
+
+
+def _people(db_session: Session) -> int:
+    return usage_limits._count_team_people(db_session)
+
+
+def _address(domain: str = "example.com") -> str:
+    return f"teammate-{uuid4().hex[:8]}@{domain}"
+
+
+def test_pending_invites_count_toward_the_cap(
+    db_session: Session, admin: User, team_cap: MagicMock
+) -> None:
+    team_cap.return_value = _people(db_session) + 2
+    first, second, third = _address(), _address(), _address()
+
+    bulk_invite_users([first, second], admin, db_session)
+    with pytest.raises(OnyxError) as refused:
+        bulk_invite_users([third], admin, db_session)
+
+    assert refused.value.error_code == OnyxErrorCode.RATE_LIMITED
+    assert refused.value.extra is not None
+    assert refused.value.extra["limit_type"] == "users"
+    invited = set(get_invited_users())
+    assert {first, second} <= invited
+    assert third not in invited
+
+
+def test_cancelling_an_invite_frees_a_place(
+    db_session: Session, admin: User, team_cap: MagicMock
+) -> None:
+    team_cap.return_value = _people(db_session) + 1
+    first, second = _address(), _address()
+    bulk_invite_users([first], admin, db_session)
+
+    write_invited_users([email for email in get_invited_users() if email != first])
+    bulk_invite_users([second], admin, db_session)
+
+    assert second in get_invited_users()
+
+
+@pytest.mark.parametrize(
+    ("domain", "phrase"),
+    [("other-company.com", "is not on example.com"), ("gmail.com", "personal")],
+    ids=["other_domain", "personal_address"],
+)
+def test_an_address_off_the_team_domain_is_refused(
+    db_session: Session,
+    admin: User,
+    team_cap: MagicMock,
+    domain: str,
+    phrase: str,
+) -> None:
+    team_cap.return_value = _people(db_session) + 10
+    teammate, outsider = _address(), _address(domain)
+
+    with pytest.raises(OnyxError) as refused:
+        bulk_invite_users([teammate, outsider], admin, db_session)
+
+    assert refused.value.error_code == OnyxErrorCode.PLAYGROUND_RESTRICTED
+    assert phrase in refused.value.detail
+    assert "talk to sales" in refused.value.detail.lower()
+    # The whole batch is refused.
+    assert teammate not in get_invited_users()
+
+
+def test_off_the_playground_no_team_rule_applies(
+    db_session: Session, admin: User
+) -> None:
+    outsider = _address("other-company.com")
+
+    bulk_invite_users([outsider], admin, db_session)
+
+    assert outsider in get_invited_users()
+
+
+def test_approving_a_join_request_at_the_cap_is_refused(
+    db_session: Session, admin: User, team_cap: MagicMock
+) -> None:
+    team_cap.return_value = _people(db_session)
+    requester = _address()
+    write_pending_users([*get_pending_users(), requester])
+
+    with (
+        patch.object(user_invitations_api, "approve_user_invite") as approve,
+        pytest.raises(OnyxError) as refused,
+    ):
+        asyncio.run(
+            user_invitations_api.approve_user(
+                ApproveUserRequest(email=requester), admin
+            )
+        )
+
+    assert refused.value.error_code == OnyxErrorCode.RATE_LIMITED
+    approve.assert_not_called()

@@ -21,9 +21,11 @@ from onyx.auth.invited_users import (
 )
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import User
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.usage_limits import check_team_invites
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
@@ -89,7 +91,7 @@ def list_pending_users(
 @router.post("/users/invite/approve")
 async def approve_user(
     approve_user_request: ApproveUserRequest,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> None:
     # Approving rewrites the catalog row for this email in every tenant, so only
     # act on an address that asked to join this one.
@@ -100,6 +102,8 @@ async def approve_user(
         )
 
     tenant_id = get_current_tenant_id()
+    with get_session_with_current_tenant() as db_session:
+        check_team_invites(db_session, tenant_id, user.email, [email])
     approve_user_invite(email, tenant_id)
 
 

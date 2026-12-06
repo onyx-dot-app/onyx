@@ -23,6 +23,8 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from onyx.auth.free_mail_email_validator import is_free_mail_email
+from onyx.auth.invited_users import get_invited_users
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     ANTHROPIC_DEFAULT_API_KEY,
@@ -37,6 +39,7 @@ from onyx.configs.constants import (
     MilestoneRecordType,
 )
 from onyx.db import usage as tenant_usage_db
+from onyx.db.auth import get_live_user_emails
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ProcessingMode
 from onyx.db.models import User
@@ -88,6 +91,7 @@ from shared_configs.configs import (
     USAGE_LIMIT_NON_STREAMING_CALLS_PAID,
     USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL,
     USAGE_LIMIT_STORAGE_MB_PLAYGROUND,
+    USAGE_LIMIT_USERS_PLAYGROUND,
     USAGE_LIMIT_WINDOW_SECONDS,
     USAGE_LIMITS_ENABLED,
 )
@@ -232,6 +236,9 @@ PLAYGROUND = LimitPolicy(
         UsageType.STORAGE_BYTES: Allowance(
             limit=_megabytes_as_bytes(USAGE_LIMIT_STORAGE_MB_PLAYGROUND),
             measure=LimitMeasure.DERIVED,
+        ),
+        UsageType.USERS: Allowance(
+            limit=USAGE_LIMIT_USERS_PLAYGROUND, measure=LimitMeasure.DERIVED
         ),
     },
 )
@@ -676,7 +683,16 @@ def _derived_usage(
         return tenant_usage_db.count_mcp_servers(db_session)
     if usage_type == UsageType.CUSTOM_APIS:
         return tenant_usage_db.count_custom_apis(db_session)
+    if usage_type == UsageType.USERS:
+        return _count_team_people(db_session)
     raise NotImplementedError(f"No derived count for {usage_type.value}")
+
+
+def _count_team_people(db_session: Session) -> int:
+    """The tenant's users and pending invites, each address once."""
+    users = {email.lower() for email in get_live_user_emails(db_session)}
+    invited = {email.lower() for email in get_invited_users()}
+    return len(users | invited)
 
 
 def _refusal_detail(
@@ -774,6 +790,12 @@ def _playground_refusal_detail(
         return (
             f"Your team has used the playground's {e.limit / _BYTES_PER_GB:g} GB "
             "of file storage. Delete files, or talk to sales to raise it."
+        )
+    if usage_type == UsageType.USERS:
+        return (
+            f"Your team has reached the playground's limit of {int(e.limit)} "
+            "people, pending invites included. Your own Onyx has no such limit. "
+            "Remove a user or cancel an invite, or talk to sales to raise it."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "
@@ -1011,4 +1033,41 @@ def check_integration_cap(
         db_session=db_session,
         usage_type=usage_type,
         tenant_id=tenant_id,
+    )
+
+
+def _email_domain(email: str) -> str:
+    return email.rsplit("@", 1)[-1].lower()
+
+
+def check_team_invites(
+    db_session: Session, tenant_id: str, inviter_email: str, emails: list[str]
+) -> None:
+    """On the playground, refuse invites that do not fit one team: an address
+    on a free-mail domain or on a domain other than the inviter's, or more
+    people than the tenant's cap, pending invites included. ``emails`` are
+    the addresses not yet in the tenant. Refuses all of them or none."""
+    if not IS_PLAYGROUND or not emails:
+        return
+    team_domain = _email_domain(inviter_email)
+    for email in emails:
+        if is_free_mail_email(email):
+            raise OnyxError(
+                OnyxErrorCode.PLAYGROUND_RESTRICTED,
+                f"{email} is a personal address. On the playground, invites go "
+                f"only to work addresses on {team_domain}. Your own Onyx has no "
+                "such limit. Talk to sales to invite anyone.",
+            )
+        if _email_domain(email) != team_domain:
+            raise OnyxError(
+                OnyxErrorCode.PLAYGROUND_RESTRICTED,
+                f"{email} is not on {team_domain}. On the playground, a team is "
+                f"one company, so invites go only to {team_domain}. Your own Onyx "
+                "has no such limit. Talk to sales to invite anyone.",
+            )
+    check_usage_and_raise(
+        db_session=db_session,
+        usage_type=UsageType.USERS,
+        tenant_id=tenant_id,
+        pending_amount=len(emails),
     )
