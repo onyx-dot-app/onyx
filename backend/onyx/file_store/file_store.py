@@ -514,10 +514,13 @@ class FileStore(ABC):
             f"{type(self).__name__} cannot count a tenant's objects"
         )
 
-    def delete_tenant_objects(self, tenant_id: str) -> int:  # noqa: ARG002
-        """Delete every stored object under one tenant's key prefix in the
+    def delete_tenant_objects(  # noqa: ARG002
+        self, tenant_id: str, deadline: float
+    ) -> int:
+        """Delete the stored objects under one tenant's key prefix in the
         primary store, not a legacy store, and return how many were deleted.
-        File records are left to the caller."""
+        Starts no new page of deletes after `deadline` (a `time.monotonic()`
+        value). File records are left to the caller."""
         raise NotImplementedError(
             f"{type(self).__name__} cannot delete a tenant's objects"
         )
@@ -1229,7 +1232,7 @@ class S3BackedFileStore(PresignableFileStore):
             )
         )
 
-    def delete_tenant_objects(self, tenant_id: str) -> int:
+    def delete_tenant_objects(self, tenant_id: str, deadline: float) -> int:
         client = self._get_s3_client()
         bucket_name = self._get_bucket_name()
         paginator = client.get_paginator("list_objects_v2")
@@ -1238,6 +1241,8 @@ class S3BackedFileStore(PresignableFileStore):
         for page in paginator.paginate(
             Bucket=bucket_name, Prefix=self._tenant_key_prefix(tenant_id)
         ):
+            if time.monotonic() >= deadline:
+                break
             keys = [obj["Key"] for obj in page.get("Contents", [])]
             if not keys:
                 continue

@@ -31,8 +31,8 @@ from shared_configs.configs import TENANT_ID_PREFIX, TENANT_TEMPLATE_SCHEMA
 
 logger = setup_logger()
 
-# The OpenSearch step stops after this long; the next hourly run deletes the
-# rest. The task holds a light worker thread while it runs.
+# The OpenSearch step and the S3 step each stop after this long; the next
+# hourly run deletes the rest. The task holds a light worker thread while it runs.
 TENANT_DELETE_TIME_BUDGET_S = 5 * 60
 # One schema drop at a time across all tasks. A drop takes seconds and is cut
 # off after its statement timeout (2 min per shard, see
@@ -101,7 +101,9 @@ def delete_tenant_data(tenant_id: str) -> TenantDataCounts:
     deadline = time.monotonic() + TENANT_DELETE_TIME_BUDGET_S
     # No database session is open during the OpenSearch and S3 calls.
     chunks_left = delete_tenant_chunks(list_chunk_index_names(), tenant_id, deadline)
-    objects_deleted = get_default_file_store().delete_tenant_objects(tenant_id)
+    objects_deleted = get_default_file_store().delete_tenant_objects(
+        tenant_id, deadline=time.monotonic() + TENANT_DELETE_TIME_BUDGET_S
+    )
     get_cache_backend(tenant_id=tenant_id).delete_all_keys()
 
     shards_dropped: list[str] = []

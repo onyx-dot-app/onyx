@@ -126,13 +126,7 @@ class RedisCacheBackend(CacheBackend):
             self._r.delete(*batch)
 
     def delete_all_keys(self) -> None:
-        # With no pattern, the tenant client scans only its own `{prefix}:*` keys.
-        for batch in batched(
-            self._r.scan_iter(count=_COUNT_SCAN_BATCH_SIZE),
-            _SCAN_BATCH_SIZE,
-            strict=False,
-        ):
-            self._r.delete(*batch)
+        self._r.delete_namespace(count=_COUNT_SCAN_BATCH_SIZE)
 
     def count_keys(self) -> int:
         # With no pattern, the tenant client scans only its own `{prefix}:*` keys.
