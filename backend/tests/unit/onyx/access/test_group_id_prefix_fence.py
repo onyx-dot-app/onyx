@@ -19,6 +19,7 @@ ALLOWED_READERS: set[str] = {
     "external_permissions/azure_datalake/group_sync.py",
     "external_permissions/github/doc_sync.py",
     "external_permissions/microsoft_utils/stored_entra_groups.py",
+    "external_permissions/smb/group_sync.py",
 }
 
 

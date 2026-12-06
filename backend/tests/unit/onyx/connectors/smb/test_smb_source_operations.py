@@ -16,8 +16,10 @@ from onyx.connectors.exceptions import (
     UnreachableValidationError,
 )
 from onyx.connectors.smb import source_operations
+from onyx.connectors.smb.models import DirectoryGroup
 from onyx.connectors.smb.source_operations import (
     STATUS_ACCESS_DENIED,
+    DirectoryRequestError,
     SmbAccessDeniedError,
     SmbNotFoundError,
     SmbSourceOperations,
@@ -363,3 +365,67 @@ def test_a_file_replaced_by_a_link_after_the_listing_is_not_read(
         _gateway().read_file(path="plan.txt", max_bytes=100)
 
     assert open_file.call_args.kwargs["create_options"] & 0x00200000
+
+
+_ALICE_ENTRY: dict[str, object] = {
+    "type": "searchResEntry",
+    "dn": "CN=Alice,DC=corp",
+    # S-1-5-21-1-2-3-1101
+    "raw_attributes": {
+        "objectSid": [
+            bytes.fromhex("0105000000000005150000000100000002000000030000004d040000")
+        ]
+    },
+}
+_ENGINEERING = DirectoryGroup(
+    sid="S-1-5-21-1-2-3-2001", distinguished_name="CN=Engineering,DC=corp"
+)
+
+
+def _ldap_gateway(result: dict[str, object]) -> tuple[SmbSourceOperations, MagicMock]:
+    """A gateway whose LDAP connection answers each search with ``result``
+    and one user."""
+    gateway = _gateway()
+    connection = MagicMock()
+    connection.search.return_value = (True, result, [_ALICE_ENTRY], None)
+    gateway._ldap_connection = connection
+    return gateway, connection
+
+
+def test_a_member_search_matches_direct_members_and_primary_group_rids() -> None:
+    gateway, connection = _ldap_gateway({"result": 0, "controls": {}})
+
+    page = gateway.list_group_member_sids(
+        base_dn="DC=corp",
+        group_dns=[_ENGINEERING.distinguished_name],
+        primary_group_rids=[513, 2001],
+    )
+
+    assert page.sids == ["S-1-5-21-1-2-3-1101"] and page.cookie is None
+    search_filter: str = connection.search.call_args.args[1]
+    assert "(primaryGroupID=513)(primaryGroupID=2001)" in search_filter
+    # Direct members only: a chain rule would pass through distribution groups.
+    assert "(memberOf=CN=Engineering,DC=corp)" in search_filter
+    assert "1.2.840.113556.1.4.1941" not in search_filter
+
+
+def test_nested_groups_are_listed_one_level_at_a_time_and_security_only() -> None:
+    gateway, connection = _ldap_gateway({"result": 0, "controls": {}})
+    connection.search.return_value = (True, {"result": 0}, [], None)
+
+    gateway.list_directory_groups(base_dn="DC=corp", member_of=_ENGINEERING)
+
+    search_filter: str = connection.search.call_args.args[1]
+    assert "(memberOf=CN=Engineering,DC=corp)" in search_filter
+    assert "(groupType:1.2.840.113556.1.4.803:=2147483648)" in search_filter
+
+
+@pytest.mark.parametrize("code", [3, 4, 10])
+def test_an_incomplete_ldap_answer_is_an_error_not_a_short_listing(code: int) -> None:
+    # ldap3 does not raise for timeLimitExceeded, sizeLimitExceeded or referral.
+    gateway, _ = _ldap_gateway({"result": code, "description": "limit"})
+
+    with pytest.raises(DirectoryRequestError, match="incomplete"):
+        gateway.list_group_member_sids(
+            base_dn="DC=corp", group_dns=[_ENGINEERING.distinguished_name]
+        )
