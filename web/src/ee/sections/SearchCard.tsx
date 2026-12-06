@@ -8,6 +8,7 @@ import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { buildDocumentSummaryDisplay } from "@/components/search/DocumentDisplay";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { MinimalOnyxDocument } from "@/lib/search/types";
+import { hasDocumentPreview } from "@/lib/search/utils";
 import { Interactive } from "@opal/core";
 import { richNodes } from "@opal/utils";
 import { timeAgo } from "@opal/time";
@@ -40,6 +41,9 @@ export default function SearchCard({
   function handleClick() {
     if (document.link) {
       window.open(document.link, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (!hasDocumentPreview(document)) {
       return;
     }
     onDocumentClick({
