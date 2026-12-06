@@ -8,7 +8,7 @@ from onyx.chat.mention_models import RecordedMention
 from onyx.context.search.models import SearchDoc
 from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.models import CustomToolErrorInfo, GeneratedImage
+from onyx.tools.models import CustomToolErrorInfo, GeneratedImage, MemoryStepCommand
 from onyx.tools.tool_implementations.code_mode.models import CodeModeStatus
 from onyx.tools.tool_implementations.question.models import (
     ToolQuestion,
@@ -401,14 +401,19 @@ class FileReaderResult(BaseObj):
 class MemoryToolStart(BaseObj):
     type: Literal["memory_tool_start"] = StreamingType.MEMORY_TOOL_START.value
 
+    command: MemoryStepCommand | None = None
+    path: str | None = None
+    query: str | None = None
+
 
 class MemoryToolDelta(BaseObj):
     type: Literal["memory_tool_delta"] = StreamingType.MEMORY_TOOL_DELTA.value
 
-    memory_text: str
-    operation: Literal["add", "update"]
-    memory_id: int | None = None
-    index: int | None = None
+    command: MemoryStepCommand
+    path: str | None = None
+    removed: str | None = None
+    added: str | None = None
+    query: str | None = None
 
 
 class MemoryToolNoAccess(BaseObj):

@@ -136,13 +136,24 @@ _STRINGS: dict[str, JsonValue] = {"type": "array", "items": _STRING}
         (
             MemoryTool,
             _strict_parameters(
-                memory={
+                command={
                     **_STRING,
-                    "description": "The text of the memory to add or update. "
-                    "Should be a concise, standalone statement that captures the "
-                    "key information. For example: 'User prefers dark mode' or "
-                    "'User's favorite frontend framework is React'.",
-                }
+                    "enum": ["view", "create", "str_replace", "append", "delete"],
+                    "description": "view: read a file, or list all files when path "
+                    "is null. create: make a new file with `content`. str_replace: "
+                    "replace `old_str`, which must appear exactly once, with "
+                    "`new_str`; an empty `new_str` deletes the text. append: add "
+                    "`content` as new lines at the end of a file, creating it if "
+                    "needed. delete: remove a file.",
+                },
+                path=_nullable(
+                    _STRING,
+                    "File path relative to the memory folder, such as MEMORY.md "
+                    "or projects/onyx.md. Null only for view, to list files.",
+                ),
+                content=_nullable(_STRING, "Text for create and append."),
+                old_str=_nullable(_STRING, "Exact text to replace, for str_replace."),
+                new_str=_nullable(_STRING, "Replacement text, for str_replace."),
             ),
         ),
         (

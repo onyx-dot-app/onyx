@@ -448,7 +448,7 @@ def sample_tools(
             )
         )
     if MemoryTool in selected:
-        tools.append(MemoryTool(5, llm))
+        tools.append(MemoryTool(5, UUID(int=1), session_id, "ask"))
     if ImageGenerationTool in selected:
         with patch(
             "onyx.tools.tool_implementations.images.image_generation_tool.get_image_generation_provider"
@@ -755,7 +755,7 @@ def preview(
                 placeholder_values={"department": "Engineering"},
             ),
             user_preferences="Use short checklists.",
-            memories=("I maintain the release checklist.",),
+            memory_index="- I maintain the release checklist.",
         )
         if personalization != "Language default"
         else None

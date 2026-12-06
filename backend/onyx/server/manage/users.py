@@ -64,6 +64,12 @@ from onyx.db.auth import get_live_users_count
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
 from onyx.db.enums import AccountType, Permission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
+from onyx.db.memory import (
+    MemoryUndoError,
+    list_memory_files,
+    list_memory_revisions,
+    undo_memory_revision,
+)
 from onyx.db.models import User
 from onyx.db.models import UserPreferences as UserPreferencesModel
 from onyx.db.pinned_personas import set_pinned_personas
@@ -76,8 +82,6 @@ from onyx.db.user_preferences import (
     fetch_user_preferences,
     get_all_user_assistant_specific_configs,
     get_latest_access_token_for_user,
-    get_memories_for_user,
-    replace_user_memories__no_commit,
     update_assistant_preferences,
     upsert_user_preferences__no_commit,
 )
@@ -127,7 +131,9 @@ from onyx.server.manage.models import (
     DefaultAppModeRequest,
     EmailInviteStatus,
     LanguageRequest,
-    MemoryItem,
+    MemoryFile,
+    MemoryRevisionChange,
+    MemoryRevisionView,
     PersonalizationUpdateRequest,
     TenantInfo,
     TenantSnapshot,
@@ -1159,8 +1165,8 @@ def verify_user_logged_in(
         ),
     )
     memories = [
-        MemoryItem(id=memory.id, content=memory.memory_text)
-        for memory in get_memories_for_user(user.id, db_session)
+        MemoryFile(path=f.path, content=f.memory_text, updated_at=f.updated_at)
+        for f in list_memory_files(user.id, db_session)
     ]
 
     preferences = fetch_user_preferences(user, db_session)
@@ -1448,15 +1454,54 @@ def update_user_personalization_api(
         db_session,
         user.id,
         **request.model_dump(
-            include={"use_memories", "enable_memory_tool", "user_preferences"},
+            include={
+                "use_memories",
+                "enable_memory_tool",
+                "search_past_chats",
+                "user_preferences",
+            },
             by_alias=True,
             exclude_none=True,
         ),
     )
     update_user_profile__no_commit(db_session, user.id, **profile)
-    if request.memories is not None:
-        replace_user_memories__no_commit(db_session, user.id, request.memories)
     db_session.commit()
+
+
+@router.get("/user/memory/history")
+def list_memory_history_api(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[MemoryRevisionView]:
+    return [
+        MemoryRevisionView(
+            id=revision.id,
+            created_at=revision.created_at,
+            source=revision.source,
+            chat_session_id=revision.chat_session_id,
+            undone_at=revision.undone_at,
+            changes=[
+                MemoryRevisionChange.from_texts(
+                    change["path"] or "", change["before"], change["after"]
+                )
+                for change in revision.changes
+            ],
+        )
+        for revision in list_memory_revisions(user.id, db_session)
+    ]
+
+
+@router.post("/user/memory/history/{revision_id}/undo")
+def undo_memory_revision_api(
+    revision_id: int,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> None:
+    try:
+        found = undo_memory_revision(user.id, revision_id)
+    except MemoryUndoError as error:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
+    if not found:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "No such change to undo")
 
 
 @router.post("/user/profile-image")

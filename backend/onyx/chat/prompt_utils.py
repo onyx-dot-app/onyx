@@ -80,7 +80,8 @@ from onyx.prompts.user_info import (
     USER_INFORMATION_FRAMING,
     USER_INFORMATION_HEADER,
     USER_LANGUAGE_PROMPT,
-    USER_MEMORIES_PROMPT,
+    USER_MEMORY_FILES_PROMPT,
+    USER_MEMORY_PROMPT,
     USER_PREFERENCES_PROMPT,
     USER_ROLE_PROMPT,
 )
@@ -99,6 +100,7 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -375,6 +377,7 @@ def calculate_reserved_tokens(
         PostgresTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
         MemoryTool.DESCRIPTION,
+        SearchChatsTool.description,
         *(
             tool.describe_in(sandbox.shell, str)
             for tool in with_browser_tools(sandbox.tools, browser=browser_tools)
@@ -521,10 +524,17 @@ def build_user_information_prompt(user_memory_context: UserMemoryContext | None)
                 USER_PREFERENCES_PROMPT.format(user_preferences=ctx.user_preferences)
             )
 
-        if ctx.memories:
-            formatted_memories = "\n".join(f"- {memory}" for memory in ctx.memories)
+        if ctx.memory_index is not None:
             sections.append(
-                USER_MEMORIES_PROMPT.format(user_memories=formatted_memories)
+                USER_MEMORY_PROMPT.format(
+                    memory_index=ctx.memory_index or "(MEMORY.md is empty.)"
+                )
+            )
+        if ctx.memory_files:
+            sections.append(
+                USER_MEMORY_FILES_PROMPT.format(
+                    memory_files=", ".join(ctx.memory_files)
+                )
             )
 
     return "\n".join(sections)

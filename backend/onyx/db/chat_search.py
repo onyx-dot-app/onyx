@@ -1,12 +1,44 @@
+import re
+from datetime import datetime
 from typing import List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, column, desc, func, select
-from sqlalchemy.orm import Session, joinedload
+from pydantic import BaseModel
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Text,
+    case,
+    cast,
+    column,
+    desc,
+    func,
+    select,
+)
+from sqlalchemy.dialects.postgresql import TSQUERY
+from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload
 from sqlalchemy.sql.expression import ColumnClause
 
+from onyx.configs.constants import MessageType
 from onyx.db.chat import not_a_scheduled_run_chat, visible_chat_messages_filter
 from onyx.db.models import ChatMessage, ChatSession
+
+
+def _searchable_sessions(
+    user_id: UUID | None, include_deleted: bool
+) -> list[ColumnElement[bool]]:
+    """The user's own chats: no bot, scheduled, sub-agent or incognito chats."""
+    conditions: list[ColumnElement[bool]] = [
+        ChatSession.onyxbot_flow.is_(False),
+        not_a_scheduled_run_chat(),
+        ChatSession.spawned_by_message_id.is_(None),
+        ChatSession.incognito_record_mode.is_(None),
+    ]
+    if user_id is not None:
+        conditions.append(ChatSession.user_id == user_id)
+    if not include_deleted:
+        conditions.append(ChatSession.deleted.is_(False))
+    return conditions
 
 
 def search_chat_sessions(
@@ -32,18 +64,11 @@ def search_chat_sessions(
     if not query or not query.strip():
         stmt = (
             select(ChatSession)
-            .where(ChatSession.onyxbot_flow.is_(False))
-            .where(not_a_scheduled_run_chat())
-            .where(ChatSession.spawned_by_message_id.is_(None))
-            .where(ChatSession.incognito_record_mode.is_(None))
+            .where(*_searchable_sessions(user_id, include_deleted))
             .order_by(desc(ChatSession.time_created))
             .offset(offset_val)
             .limit(page_size + 1)
         )
-        if user_id is not None:
-            stmt = stmt.where(ChatSession.user_id == user_id)
-        if not include_deleted:
-            stmt = stmt.where(ChatSession.deleted.is_(False))
 
         result = db_session.execute(stmt.options(joinedload(ChatSession.persona)))
         sessions = result.scalars().all()
@@ -59,16 +84,7 @@ def search_chat_sessions(
 
     # Applied to both arms of the union, so an incognito session cannot surface
     # through a message body when its description does not match.
-    base_conditions: list[ColumnElement[bool]] = [
-        ChatSession.onyxbot_flow.is_(False),
-        not_a_scheduled_run_chat(),
-        ChatSession.spawned_by_message_id.is_(None),
-        ChatSession.incognito_record_mode.is_(None),
-    ]
-    if user_id is not None:
-        base_conditions.append(ChatSession.user_id == user_id)
-    if not include_deleted:
-        base_conditions.append(ChatSession.deleted.is_(False))
+    base_conditions = _searchable_sessions(user_id, include_deleted)
 
     message_tsv: ColumnClause = column("message_tsv")
     description_tsv: ColumnClause = column("description_tsv")
@@ -110,3 +126,83 @@ def search_chat_sessions(
         session_objs = session_objs[:page_size]
 
     return list(session_objs), has_more
+
+
+_NEGATED_WORD = re.compile(r"(?:^|\s)-\S*")
+# Shorter messages come back whole; longer ones as excerpts around the match.
+_WHOLE_MESSAGE_CHARS = 300
+
+
+class OwnChatMessage(BaseModel):
+    """A user or assistant message from one of the user's own chats."""
+
+    chat_session_id: UUID
+    chat_title: str | None
+    sent_at: datetime
+    message_type: MessageType
+    # The whole message, or excerpts around a search match.
+    text: str
+
+
+def _own_chat_messages(
+    user_id: UUID, text: ColumnElement[str] | InstrumentedAttribute[str]
+) -> Select[tuple[UUID, str | None, datetime, MessageType, str]]:
+    return (
+        select(
+            ChatMessage.chat_session_id,
+            ChatSession.description.label("chat_title"),
+            ChatMessage.time_sent.label("sent_at"),
+            ChatMessage.message_type,
+            text.label("text"),
+        )
+        .join(ChatSession, ChatMessage.chat_session_id == ChatSession.id)
+        .where(*_searchable_sessions(user_id, include_deleted=False))
+        .where(visible_chat_messages_filter())
+        .where(ChatMessage.message_type.in_([MessageType.USER, MessageType.ASSISTANT]))
+    )
+
+
+def search_past_messages(
+    user_id: UUID,
+    query: str,
+    db_session: Session,
+    exclude_chat_session_id: UUID | None,
+    limit: int,
+) -> list[OwnChatMessage]:
+    """Best-ranked excerpts of the messages in the user's other chats. Any
+    query word can match; a quoted phrase must match whole."""
+    # With any word matching, `-word` would match every message without the
+    # word, so leave such words out.
+    query = _NEGATED_WORD.sub(" ", query)
+    message_tsv: ColumnClause = column("message_tsv")
+    # websearch_to_tsquery joins words with AND; OR finds more, and ranking
+    # puts messages that match more words first.
+    ts_query = cast(
+        func.replace(
+            cast(func.websearch_to_tsquery("english", query), Text), " & ", " | "
+        ),
+        TSQUERY,
+    )
+    excerpt = case(
+        (func.length(ChatMessage.message) <= _WHOLE_MESSAGE_CHARS, ChatMessage.message),
+        else_=func.ts_headline(
+            "english",
+            ChatMessage.message,
+            ts_query,
+            "MaxFragments=2, MinWords=12, MaxWords=40, "
+            'FragmentDelimiter=" … ", StartSel="", StopSel=""',
+        ),
+    )
+    stmt = (
+        _own_chat_messages(user_id, excerpt)
+        .where(message_tsv.op("@@")(ts_query))
+        .order_by(
+            desc(func.ts_rank(message_tsv, ts_query, 1)), desc(ChatMessage.time_sent)
+        )
+        .limit(limit)
+    )
+    if exclude_chat_session_id is not None:
+        stmt = stmt.where(ChatSession.id != exclude_chat_session_id)
+    return [
+        OwnChatMessage.model_validate(row._mapping) for row in db_session.execute(stmt)
+    ]
