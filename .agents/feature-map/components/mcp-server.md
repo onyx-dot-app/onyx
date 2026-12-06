@@ -5,7 +5,7 @@
 > a separate process with no database that forwards every call, with the
 > caller's token, to the API server.
 
-**Verified against:** `a4e97fcea1` (2026-10-29)
+**Verified against:** `a287fcfb94` (2026-11-25)
 **Edition:** CE
 
 ---
@@ -41,13 +41,17 @@
   search tool is still worth a call, and with strict retrieval nudges one when
   a question turn ends on the prefetch alone.
   `extensions/agent-plugin/README.md` is the user-facing description.
-- **When it fails**, a bad or expired token gets a 401. A PAT or API key
-  gets a 401 for every rejection, including an API server outage. An OAuth
-  token that the API server refuses for scope gets a 403 `insufficient_scope`
-  challenge, an inactive subscription gets a 402, and an API server outage
-  gets a 503. A tool call with an unknown source, document set or agent
-  returns an error that names the valid values when the list is short. A deployment with no indexed sources, or with no vector database,
-  returns an error from the search tool. The source list comes from
+- **When it fails**, a bad or expired token gets a 401. An OAuth token that
+  the API server refuses for scope gets a 403 `insufficient_scope`
+  challenge. For any token, an inactive subscription gets a 402 and an API
+  server outage gets a 503, so the client retries instead of asking the user
+  to sign in again. A tool call that reaches its handler and fails returns
+  `isError: true` with a JSON `{"error": ...}` body; auth and transport
+  failures are HTTP errors. A tool call with an unknown source, document set or
+  agent, or a malformed `time_cutoff`, fails with a message that names the
+  valid values when the list is short. A deployment with no indexed sources
+  returns a successful empty result with a note from
+  `search_indexed_documents`; one with no vector database fails the search. The source list comes from
   `GET /manage/indexed-sources?include_ingestion_api=true`, which adds
   `ingestion_api` only when an Ingestion API connector holds documents
   (`backend/onyx/db/connector.py:fetch_unique_document_sources`). The default Ingestion API
@@ -109,11 +113,19 @@ applies permissions, ACLs and budgets, and does the work.
 `oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS` is set, it wraps the
 verifier in a `RemoteAuthProvider` that serves protected-resource metadata and
 names the Onyx issuer. `OnyxTokenVerifier.verify_token` is async and runs on
-every request. A PAT or API key goes to `/me`, and any failure returns no
-token, which FastMCP reports as a 401. An `onyx_oat_` token goes to
-`verify_oauth_token`, which raises `OnyxError` for a 402, a 403 or an outage.
-`MCPAuthErrorMiddleware` turns that error into a JSON response, so these cases
-are not reported as a bad token.
+every request. A PAT or API key goes to `/me`: a 401 or 403 returns no
+token, which FastMCP reports as a 401, and a 402 or an outage raises
+`OnyxError`. An `onyx_oat_` token goes to `verify_oauth_token`, which raises
+`OnyxError` for a 402, a 403 or an outage. `MCPAuthErrorMiddleware` turns
+that error into a JSON response, so these cases are not reported as a bad
+token.
+
+**Transport.** `create_mcp_fastapi_app` serves streamable HTTP with
+`stateless_http=True`: no `Mcp-Session-Id`, and any replica answers any
+request. FastMCP's Host/Origin guard is on (`host_origin_protection="auto"`)
+with `WEB_DOMAIN` and `MCP_SERVER_CORS_ORIGINS` as the allowed origins. A
+request with another browser `Origin` gets a 403; a request with no `Origin`,
+which is what host apps send, passes.
 
 **Routing.** The advertised resource is `{WEB_DOMAIN}/mcp/`
 (`oauth_provider/config.py`). Discovery advertises it without the trailing
@@ -167,10 +179,12 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
    (`mcp_server/tools/search.py:_as_tool_result`), so it has no output schema and no
    `structuredContent` copy of the results. `_to_mcp_dict` omits empty
    `metadata` to keep results small.
-5. `errors-as-results` **Errors come back as a result, not as an MCP error.**
-   `mcp_server/tools/search.py:_error_payload` returns `{"error": ...,
-   "results": []}`. A client sees a successful call whose content is the error
-   text.
+5. `errors-are-tool-errors` **A failed call raises `ToolError`; an empty result
+   does not.** `mcp_server/tools/search.py:_tool_error` wraps the
+   `{"error": ..., "results": []}` body in a `ToolError`, which the client
+   gets as `isError: true` with the body as text. Catch-all handlers re-raise
+   `ToolError` before they wrap other exceptions. Zero matches, and no indexed
+   sources, are successful results.
 6. `unknown-filter-fails` **An unknown filter value fails; it is never dropped.**
    `mcp_server/tools/search.py:_resolve_filters` raises `_FilterError` for an
    unknown source, document set or agent, because a dropped filter widens the
@@ -212,9 +226,11 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
 
 ## Known issues
 
-- A malformed `time_cutoff` is logged and ignored, so the search runs with no
-  time bound. This breaks the "fail, do not widen" rule of
-  [[#unknown-filter-fails]].
+- `backend/tests/integration/tests/mcp/` is excluded from the PR integration
+  job (`.github/workflows/pr-integration-tests.yml`). Run it by hand against a
+  stack with an MCP server.
+  `backend/tests/integration/tests/mcp/test_mcp_server_auth.py` sends MCP URLs through
+  the in-process API client and fails when run that way.
 - A shared code change (`SearchTool`, `Permission`, `/search`) does not start
   this process in most local flows. Run the MCP integration tests to catch a
   regression here.
@@ -249,7 +265,9 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
   Import a new module in the package `__init__.py`. Call an API route; do not
   query the database ([[#acl-from-search-route]]). Add the route to
   `_ACCESS_ROUTES` if OAuth clients may use it
-  ([[#oauth-token-route-allowlist]]). Add a
+  ([[#oauth-token-route-allowlist]]). Give it a `title` and the read-only
+  annotations, and raise `_tool_error` for a failure
+  ([[#errors-are-tool-errors]]). Add a
   `server/metrics/mcp_server.py:MCPServerToolName` value for a tool, and update
   `backend/onyx/mcp_server/README.md`.
 - `run-mcp-server-locally` **Run and probe the server locally.** Run `python -m onyx.mcp_server_main`
