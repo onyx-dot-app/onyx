@@ -131,6 +131,79 @@ function stepIcon(): unknown {
 }
 
 describe("CustomToolRenderer", () => {
+  test.each([
+    [null, "null"],
+    ["", '""'],
+  ])("shows a structured %p result as %s", (value, shown) => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "mcp__4__reports__lookup",
+          display_name: "lookup",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "mcp__4__reports__lookup",
+          response_type: "json",
+          data: { structured_content: value },
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+
+    expect(screen.getByText(shown)).toBeInTheDocument();
+  });
+
+  test("shows the files of a result next to its data, with images inline", async () => {
+    renderPackets([
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: "chart",
+          display_name: "chart",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_DELTA,
+          tool_name: "chart",
+          response_type: "json",
+          data: { tool_result: "Q2 sales" },
+          file_ids: ["img-1", "pdf-1", "svg-1"],
+          files: [
+            { file_id: "img-1", name: "chart.png", mime_type: "image/png" },
+            { file_id: "pdf-1", name: "q2.pdf", mime_type: "application/pdf" },
+            { file_id: "svg-1", name: "logo.svg", mime_type: "image/svg+xml" },
+          ],
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ] as CustomToolPacket[]);
+    await waitForHighlightedCode("json");
+
+    expect(screen.getByText("Q2 sales")).toBeInTheDocument();
+    expect(screen.getByText("q2.pdf")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "chart.png" })).toHaveAttribute(
+      "src",
+      expect.stringContaining("img-1")
+    );
+    expect(
+      screen.queryByRole("img", { name: "q2.pdf" })
+    ).not.toBeInTheDocument();
+    // The file endpoint downloads an SVG, so it shows no preview.
+    expect(
+      screen.queryByRole("img", { name: "logo.svg" })
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByText("Open")).toHaveLength(3);
+  });
+
   afterEach(() => {
     mockIntegration.current = null;
   });
@@ -181,6 +254,32 @@ describe("CustomToolRenderer", () => {
     );
     expect(screen.getByText("Issue 3 is locked")).toBeInTheDocument();
     expect(screen.queryByText("error:")).not.toBeInTheDocument();
+  });
+
+  test("a failed call keeps its saved files", () => {
+    renderPackets(
+      withData(CUSTOM_TOOL_ERROR_RESPONSE_TYPE, { error: "Partial chart" }).map(
+        (packet) =>
+          packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+            ? ({
+                ...packet,
+                obj: {
+                  ...packet.obj,
+                  file_ids: ["pdf-1"],
+                  files: [
+                    {
+                      file_id: "pdf-1",
+                      name: "q2.pdf",
+                      mime_type: "application/pdf",
+                    },
+                  ],
+                },
+              } as CustomToolPacket)
+            : packet
+      )
+    );
+    expect(screen.getByText("Partial chart")).toBeInTheDocument();
+    expect(screen.getByText("q2.pdf")).toBeInTheDocument();
   });
 
   function connectPackets(labels: string[] | null): CustomToolPacket[] {

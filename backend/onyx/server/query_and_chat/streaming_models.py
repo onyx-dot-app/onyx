@@ -8,7 +8,7 @@ from onyx.chat.mention_models import RecordedMention
 from onyx.context.search.models import SearchDoc
 from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.models import CustomToolErrorInfo, GeneratedImage
+from onyx.tools.models import CustomToolErrorInfo, GeneratedImage, ToolResultFile
 from onyx.tools.tool_implementations.code_mode.models import CodeModeStatus
 from onyx.tools.tool_implementations.question.models import (
     ToolQuestion,
@@ -349,8 +349,10 @@ class CustomToolDelta(BaseObj):
     response_type: str
     # For non-file responses
     data: dict | list | str | int | float | bool | None = None
-    # For file-based responses like image/csv
+    # For file-based responses like image/csv, and the media of an MCP result
     file_ids: list[str] | None = None
+    # The names and types of `file_ids`, when the tool knows them.
+    files: list[ToolResultFile] | None = None
     error: CustomToolErrorInfo | None = None
 
 

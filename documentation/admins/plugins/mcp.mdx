@@ -261,6 +261,21 @@ and the agent gets an error that explains why:
 - incognito chats when **Incognito Chat Records** is **Usage Only**
 - users who are not signed in
 
+### Tool results
+
+Chat shows the text and the structured data that a tool returns, also after a reload of the chat. Images, audio,
+and files that a tool returns become files of the chat. Users who can read the chat can open and download them.
+A chat that does not keep files, such as a temporary chat, shows only a note. The agent reads the text,
+the structured data, and a note for each file. The agent does not read the file content.
+
+If a tool declares an output schema,
+Onyx checks the structured data against the schema that it loaded on the last refresh.
+A result that does not match the schema fails, and the agent gets the reason.
+Onyx does not check a schema that uses `pattern` or `patternProperties`,
+a schema that refers to another document or to itself, a schema that is not valid,
+or a schema or a result that is too large. Such a result does not fail. If the server changes the schema of a tool,
+click **Refresh**.
+
 ## Configuration tab
 
 <img className="rounded-image" src="/assets/admins/plugins/integration_configuration_tab.webp" alt="The Configuration tab with the server URL and the sign-in settings"/>
