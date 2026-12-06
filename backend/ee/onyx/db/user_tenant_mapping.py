@@ -882,6 +882,20 @@ def deny_user_invite(email: str, tenant_id: str) -> None:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
+def has_tenant_invitation(email: str, tenant_id: str) -> bool:
+    """Whether the address has an invitation to the tenant that it can
+    accept: an inactive mapping, as ``accept_user_invite`` looks for."""
+    with get_catalog_session() as db_session:
+        found = db_session.scalar(
+            select(UserTenantMapping.tenant_id).where(
+                UserTenantMapping.email == email.lower(),
+                UserTenantMapping.tenant_id == tenant_id,
+                UserTenantMapping.active.is_(False),
+            )
+        )
+    return found is not None
+
+
 def get_tenant_mapping_emails(tenant_id: str) -> set[str]:
     """The addresses with an active mapping to the tenant. An accepted invite
     has one before its user signs in to the tenant. A mapping retired when its

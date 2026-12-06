@@ -254,6 +254,7 @@ def test_accepting_a_membership_the_team_no_longer_counts_needs_a_place(
 
     with (
         patch.object(user_invitations_api, "IS_PLAYGROUND", True),
+        patch.object(user_invitations_api, "has_tenant_invitation", return_value=True),
         patch.object(user_invitations_api, "accept_user_invite") as accept,
         pytest.raises(OnyxError) as refused,
     ):
@@ -266,7 +267,25 @@ def test_accepting_a_membership_the_team_no_longer_counts_needs_a_place(
     bulk_invite_users([invited], admin, db_session)
     with (
         patch.object(user_invitations_api, "IS_PLAYGROUND", True),
+        patch.object(user_invitations_api, "has_tenant_invitation", return_value=True),
         patch.object(user_invitations_api, "accept_user_invite") as accept,
     ):
         user_invitations_api.accept_invite(request, _member(invited))
     accept.assert_called_once()
+
+
+def test_accepting_without_an_invitation_reads_no_team(team_cap: MagicMock) -> None:
+    """A request for a team the caller was not invited to never counts that
+    team, so it cannot learn whether the team is full."""
+    team_cap.return_value = 0
+    request = RequestInviteRequest(tenant_id=get_current_tenant_id())
+
+    with (
+        patch.object(user_invitations_api, "IS_PLAYGROUND", True),
+        patch.object(user_invitations_api, "has_tenant_invitation", return_value=False),
+        patch.object(user_invitations_api, "check_team_invites") as check,
+        patch.object(user_invitations_api, "accept_user_invite"),
+    ):
+        user_invitations_api.accept_invite(request, _member(_address()))
+
+    check.assert_not_called()

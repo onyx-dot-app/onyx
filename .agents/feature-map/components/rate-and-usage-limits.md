@@ -352,8 +352,10 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   (`backend/onyx/server/manage/users.py:bulk_invite_users`, before the trial
   invite counter), on a join-request approval
   (`backend/ee/onyx/server/tenants/user_invitations_api.py:approve_user`) and
-  on accepting an invite (`accept_invite`, counted in the target tenant), so a
-  retired membership accepted again needs a free place. It
+  on accepting an invite (`accept_invite`, counted in the target tenant, and
+  only after `has_tenant_invitation` confirms the caller's invitation, so an
+  uninvited caller cannot learn whether a team is full), so a retired
+  membership accepted again needs a free place. It
   refuses the whole batch with `PLAYGROUND_RESTRICTED` for an address on a
   free-mail domain or on a domain other than the inviter's, and with the usual
   429 past the cap. The control plane can override the cap per tenant.

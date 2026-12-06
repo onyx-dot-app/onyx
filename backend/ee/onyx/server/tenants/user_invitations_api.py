@@ -1,9 +1,12 @@
+from contextlib import nullcontext
+
 from fastapi import APIRouter, Depends
 
 from ee.onyx.db.user_tenant_mapping import (
     accept_user_invite,
     approve_user_invite,
     deny_user_invite,
+    has_tenant_invitation,
 )
 from ee.onyx.server.tenants.models import (
     ApproveUserRequest,
@@ -132,8 +135,11 @@ def accept_invite(
     Accept an invitation to join a tenant.
     """
     tenant_id = invite_request.tenant_id
-    with team_admission(tenant_id):
-        if IS_PLAYGROUND:
+    # Only an invited caller reads the target team or takes its lock, so a
+    # request for another team's tenant cannot tell whether that team is full.
+    admitted = IS_PLAYGROUND and has_tenant_invitation(user.email, tenant_id)
+    with team_admission(tenant_id) if admitted else nullcontext():
+        if admitted:
             _check_team_place(user.email, tenant_id)
         try:
             accept_user_invite(
