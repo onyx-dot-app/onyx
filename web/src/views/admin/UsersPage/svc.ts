@@ -155,7 +155,8 @@ export async function inviteUsers(emails: string[]): Promise<void> {
     throw err;
   }
   if (!res.ok) {
-    throw new Error(await parseErrorDetail(res, "Failed to invite users"));
+    // The error keeps the body: a playground refusal offers to talk to sales.
+    throw await fetchErrorFrom(res, "Failed to invite users");
   }
 }
 

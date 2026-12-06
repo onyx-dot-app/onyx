@@ -882,6 +882,39 @@ def deny_user_invite(email: str, tenant_id: str) -> None:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
+def has_tenant_mapping(email: str, tenant_id: str) -> bool:
+    """Whether the address has an invitation to the tenant or is a member of
+    it: any mapping. A member who accepts again reaches
+    ``accept_user_invite``'s clean-up of the invited list."""
+    with get_catalog_session() as db_session:
+        found = db_session.scalar(
+            select(UserTenantMapping.tenant_id).where(
+                UserTenantMapping.email == email.lower(),
+                UserTenantMapping.tenant_id == tenant_id,
+            )
+        )
+    return found is not None
+
+
+def get_tenant_mapping_emails(tenant_id: str) -> set[str]:
+    """The addresses with an active mapping to the tenant. An accepted invite
+    has one before its user signs in to the tenant. A mapping retired when its
+    user joined another tenant is inactive and left out."""
+    from onyx.configs.constants import ANONYMOUS_USER_EMAIL
+
+    with get_catalog_session() as db_session:
+        rows = (
+            db_session.query(UserTenantMapping.email)
+            .filter(
+                UserTenantMapping.tenant_id == tenant_id,
+                UserTenantMapping.email != ANONYMOUS_USER_EMAIL,
+                UserTenantMapping.active == True,  # noqa: E712
+            )
+            .all()
+        )
+    return {email.lower() for (email,) in rows}
+
+
 def get_tenant_count(tenant_id: str) -> int:
     """
     Get the number of active users for this tenant.

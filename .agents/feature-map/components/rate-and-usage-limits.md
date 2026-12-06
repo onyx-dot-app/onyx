@@ -66,6 +66,11 @@ limits are CE.
   calls get a 429 that says the API needs a paid plan.
 - **Signup and invite limits** are invisible in normal use. They stop scripted
   abuse, such as one IP creating many accounts.
+- **A playground team** is one company of up to 5 people, pending invites
+  included. An admin may invite only work addresses on their own domain. A
+  personal address, another domain, or one person past the cap is refused
+  with a toast that offers "Talk to sales". Cancelling an invite frees its
+  place.
 
 ---
 
@@ -336,6 +341,32 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   call raises `ToolCallException`, which the tool runner turns into an error
   result that tells the AI to explain the limit. Not a usage type: no
   database row, no tenant override.
+- **Team size and domain.** On the playground a tenant may have
+  `USAGE_LIMIT_USERS_PLAYGROUND` (5) people: `UsageType.USERS`, a `DERIVED`
+  tenant allowance counted by `backend/onyx/server/usage_limits.py:_team_people`
+  (live users, `backend/onyx/db/auth.py:get_live_user_emails`, pending
+  invites, and on multi-tenant every address mapped to the tenant,
+  `backend/ee/onyx/db/user_tenant_mapping.py:get_tenant_mapping_emails`, which
+  covers an accepted invite before its user signs in; each address once). An
+  invite counts only addresses not counted yet. `check_team_invites` runs on the admin invite
+  (`backend/onyx/server/manage/users.py:bulk_invite_users`, before the trial
+  invite counter), on a join-request approval
+  (`backend/ee/onyx/server/tenants/user_invitations_api.py:approve_user`) and
+  on accepting an invite (`accept_invite`, counted in the target tenant, and
+  only after `has_tenant_mapping` confirms the caller's invitation or
+  membership; any other caller gets `NOT_FOUND` and cannot learn whether a team is full),
+  so a retired membership accepted again needs a free place. The invite reads
+  which addresses are new under the lock, and cancelling an invite takes the
+  same lock. It
+  refuses the whole batch with `PLAYGROUND_RESTRICTED` for an address on a
+  free-mail domain or on a domain other than the inviter's, and with the usual
+  429 past the cap. The control plane can override the cap per tenant.
+  `team_admission` holds one cache lock per tenant from the count to the saved
+  invites or membership, so two admins at the same moment count one after the
+  other; a lock that stays busy refuses with `CONFLICT`, and without a
+  reachable cache the admission runs unlocked.
+  The invite modal (`web/src/views/admin/UsersPage/InviteUsersModal.tsx`)
+  adds a "Talk to sales" action to the toast of these refusals.
 - **Connector file size.** On the playground one file uploaded to a File
   connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
   `backend/onyx/server/documents/connector.py:upload_files`, which the create,
