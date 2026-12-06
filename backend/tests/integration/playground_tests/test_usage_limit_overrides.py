@@ -18,17 +18,19 @@ from tests.integration.playground_tests.conftest import PlaygroundTenant
 
 @pytest.mark.parametrize("case", LIMIT_CASES, ids=lambda case: case.usage_type.value)
 def test_override_is_enforced(
-    case: LimitCase, playground_tenant: PlaygroundTenant
+    case: LimitCase,
+    playground_tenant: PlaygroundTenant,
+    control_plane: ControlPlaneManager,
 ) -> None:
-    ControlPlaneManager.push(
-        playground_tenant.tenant_id, {case.usage_type: case.override}
-    )
+    # The data plane reads the override from the control plane on first use.
+    control_plane.set(playground_tenant.tenant_id, {case.usage_type: case.override})
     case.fill(playground_tenant.admin)
 
     result = case.attempt(playground_tenant.admin)
 
     assert result.refused, result
     assert result.limit_type == case.usage_type.value
+    assert 200 in control_plane.reads(playground_tenant.tenant_id)
 
 
 def test_a_push_lifts_the_cap_at_once(playground_tenant: PlaygroundTenant) -> None:
@@ -39,7 +41,7 @@ def test_a_push_lifts_the_cap_at_once(playground_tenant: PlaygroundTenant) -> No
     ControlPlaneManager.push(playground_tenant.tenant_id, {UsageType.CONNECTORS: 2})
 
     result = try_create_file_connector(playground_tenant.admin)
-    assert not result.refused, result
+    assert result.allowed, result
 
 
 def _fill_plan_connector_cap(playground_tenant: PlaygroundTenant) -> None:

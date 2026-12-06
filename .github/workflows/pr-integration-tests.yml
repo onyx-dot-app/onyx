@@ -959,6 +959,9 @@ jobs:
           compose-services: relational_db opensearch cache object-store inference_model_server
           devcontainer-image: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
 
+      # The playground is off here. Its plan caps are set low, so
+      # test_no_playground_limits goes past them: a cap that wrongly applied
+      # off the playground would refuse.
       - name: Run Multi-Tenant Integration Tests
         env:
           DEVCONTAINER_IMAGE: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
@@ -999,6 +1002,9 @@ jobs:
             -e REQUIRE_EMAIL_VERIFICATION=false \
             -e DISABLE_TELEMETRY=true \
             -e DEV_MODE=true \
+            -e USAGE_LIMIT_CONNECTORS_PLAYGROUND=1 \
+            -e USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND=1 \
+            -e USAGE_LIMIT_STORAGE_MB_PLAYGROUND=1 \
             ${DEVCONTAINER_IMAGE} \
             uv run --no-sync pytest -v --tb=short -rs \
               tests/integration/multitenant_tests \

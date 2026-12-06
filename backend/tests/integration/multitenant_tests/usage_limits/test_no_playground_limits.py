@@ -1,5 +1,8 @@
 """Playground off: none of the playground's limits applies to a tenant. Runs the
-same cases as ``playground_tests``, which refuse each one on the playground."""
+same cases as ``playground_tests``, which refuse each one on the playground.
+
+CI runs this suite with the playground's plan caps set to the cases' amounts
+(``USAGE_LIMIT_*_PLAYGROUND``), so each attempt goes past the plan cap too."""
 
 from uuid import uuid4
 
@@ -23,4 +26,4 @@ def test_no_limit_off_the_playground(case: LimitCase) -> None:
 
     result = case.attempt(admin)
 
-    assert not result.refused, result
+    assert result.allowed, result

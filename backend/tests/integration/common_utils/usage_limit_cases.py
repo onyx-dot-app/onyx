@@ -40,6 +40,12 @@ class LimitAttempt(BaseModel):
     def refused(self) -> bool:
         return self.error_code == OnyxErrorCode.RATE_LIMITED.code
 
+    @property
+    def allowed(self) -> bool:
+        """It went through: a success status and no error, from any limit or
+        for any other reason."""
+        return 200 <= self.status_code < 300 and self.error_code is None
+
     @classmethod
     def from_response(cls, response: httpx.Response) -> "LimitAttempt":
         if response.is_success:
