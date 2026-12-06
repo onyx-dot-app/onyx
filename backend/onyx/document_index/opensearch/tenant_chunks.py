@@ -6,11 +6,15 @@ target, an old index not yet reclaimed). These helpers list the indices from the
 cluster.
 """
 
+import time
 from typing import Any
 
 from opensearchpy import NotFoundError
 
-from onyx.configs.app_configs import DISABLE_VECTOR_DB
+from onyx.configs.app_configs import (
+    DISABLE_VECTOR_DB,
+    OLD_INDEX_RECLAIM_DELETE_BATCH_SIZE,
+)
 from onyx.document_index.opensearch.client import (
     OpenSearchClient,
     OpenSearchIndexClient,
@@ -42,7 +46,37 @@ def count_tenant_chunks(index_names: list[str], tenant_id: str) -> int:
     for index_name in index_names:
         with OpenSearchIndexClient(index_name=index_name) as client:
             try:
+                # So the count sees chunks written just before this call.
+                client.refresh_index()
                 total += client.count_by_query(query)
             except NotFoundError:
                 continue
     return total
+
+
+def delete_tenant_chunks(
+    index_names: list[str], tenant_id: str, deadline: float
+) -> int:
+    """Delete one tenant's chunks from the given indices, in batches of
+    `OLD_INDEX_RECLAIM_DELETE_BATCH_SIZE`, until none are left or `deadline`
+    (a `time.monotonic()` value) passes. Returns how many chunks are left."""
+    query = tenant_chunk_query(tenant_id)
+    left = 0
+    for index_name in index_names:
+        with OpenSearchIndexClient(index_name=index_name) as client:
+            try:
+                # So the count sees chunks written just before this call.
+                client.refresh_index()
+                remaining = client.count_by_query(query)
+                while remaining and time.monotonic() < deadline:
+                    # refresh=True so the count below sees the deletions.
+                    client.delete_by_query(
+                        query,
+                        refresh=True,
+                        max_docs=OLD_INDEX_RECLAIM_DELETE_BATCH_SIZE,
+                    )
+                    remaining = client.count_by_query(query)
+            except NotFoundError:
+                remaining = 0
+        left += remaining
+    return left

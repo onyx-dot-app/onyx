@@ -106,6 +106,11 @@ class FakeCache(CacheBackend):
             if key.startswith(prefix):
                 self.delete(key)
 
+    def delete_all_keys(self) -> None:
+        self.store.clear()
+        self.sets.clear()
+        self.expiries.clear()
+
     def count_keys(self) -> int:
         return len(self.store.keys() | self.sets.keys())
 
