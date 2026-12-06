@@ -3,16 +3,22 @@
 from datetime import datetime, timezone
 from unittest.mock import patch
 
+import pytest
+
 from ee.onyx.server.license.models import CustomerTier
 from ee.onyx.server.tenants.control_plane_api import (
+    delete_tenant_data,
     push_usage_limit_overrides,
     update_tier,
 )
 from ee.onyx.server.tenants.models import (
+    TenantDataCounts,
+    TenantDataDeleteRequest,
     TierUpdateRequest,
     UsageLimitOverridesPushRequest,
 )
 from onyx.db.usage import UsageType
+from onyx.error_handling.exceptions import OnyxError
 
 
 class TestUpdateTier:
@@ -124,3 +130,53 @@ class TestPushUsageLimitOverrides:
             result = push_usage_limit_overrides(self._request(), None)
 
         assert result.updated is False
+
+
+class TestDeleteTenantData:
+    """Tests for the /tenants/data-delete receiver."""
+
+    _TENANT_ID = "tenant_0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0"
+    _EMPTY = TenantDataCounts(
+        opensearch_chunks=0,
+        s3_objects=0,
+        redis_keys=0,
+        schema_shards=[],
+        catalog_rows=0,
+    )
+
+    @pytest.mark.parametrize(
+        ("left", "status"),
+        [
+            ({}, "deleted"),
+            ({"opensearch_chunks": 1}, "in_progress"),
+            ({"s3_objects": 1}, "in_progress"),
+            ({"redis_keys": 1}, "in_progress"),
+            ({"schema_shards": ["default"]}, "in_progress"),
+            ({"catalog_rows": 1}, "in_progress"),
+        ],
+    )
+    def test_status_follows_what_is_left(
+        self, left: dict[str, object], status: str
+    ) -> None:
+        counts = self._EMPTY.model_copy(update=left)
+        with patch(
+            "ee.onyx.server.tenants.control_plane_api.count_tenant_data",
+            return_value=counts,
+        ):
+            report = delete_tenant_data(
+                TenantDataDeleteRequest(tenant_id=self._TENANT_ID), None
+            )
+
+        assert report.status == status
+        assert report.tenant_id == self._TENANT_ID
+        assert report.counts == counts
+
+    @pytest.mark.parametrize("tenant_id", ["public", "tenant_abc", "", "pg_catalog"])
+    def test_rejects_an_id_that_is_not_a_tenant_id(self, tenant_id: str) -> None:
+        with patch(
+            "ee.onyx.server.tenants.control_plane_api.count_tenant_data"
+        ) as mock_count:
+            with pytest.raises(OnyxError):
+                delete_tenant_data(TenantDataDeleteRequest(tenant_id=tenant_id), None)
+
+        mock_count.assert_not_called()

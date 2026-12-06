@@ -175,7 +175,7 @@ covers new files that match it.
 | `backend/onyx/server/auth_check.py`, `backend/ee/onyx/server/auth_check.py` | authorization |
 | `backend/onyx/server/pat/models.py` | authorization |
 | `backend/onyx/db/tenant_shard.py`, `backend/onyx/db/engine/` | multi-tenancy |
-| `backend/ee/onyx/server/tenants/`, `backend/ee/onyx/db/user_tenant_mapping.py`, `backend/ee/onyx/db/tenant_snapshot.py`, `backend/ee/onyx/db/tenant_provisioning.py`, `backend/ee/onyx/background/celery/tasks/tenant_provisioning/`, `backend/ee/onyx/db/tenant_decommission.py`, `backend/ee/onyx/background/celery/tasks/tenant_decommission/`, `backend/ee/onyx/server/metrics/tenant_decommission_metrics.py`, `backend/scripts/tenant_cleanup/` | multi-tenancy |
+| `backend/ee/onyx/server/tenants/`, `backend/ee/onyx/db/user_tenant_mapping.py`, `backend/ee/onyx/db/tenant_snapshot.py`, `backend/ee/onyx/db/tenant_provisioning.py`, `backend/ee/onyx/db/tenant_catalog.py`, `backend/ee/onyx/background/celery/tasks/tenant_provisioning/`, `backend/ee/onyx/db/tenant_decommission.py`, `backend/ee/onyx/background/celery/tasks/tenant_decommission/`, `backend/ee/onyx/server/metrics/tenant_decommission_metrics.py`, `backend/scripts/tenant_cleanup/` | multi-tenancy |
 | `backend/shared_configs/contextvars.py`, `backend/alembic/run_multitenant_migrations.py`, `backend/alembic/env.py`, `backend/alembic_tenants/`, `backend/onyx/redis/tenant_redis_client.py`, `backend/onyx/redis/redis_pool.py` | multi-tenancy |
 | `backend/onyx/utils/threadpool_concurrency.py`, `backend/onyx/utils/middleware.py` | multi-tenancy |
 | `backend/ee/onyx/server/middleware/tenant_tracking.py` | multi-tenancy, billing |

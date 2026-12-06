@@ -84,6 +84,9 @@ class _MemoryCacheBackend(CacheBackend):
             if key.startswith(prefix):
                 self.delete(key)
 
+    def count_keys(self) -> int:
+        return len(self._store.keys() | self.sets.keys())
+
     def exists_many(self, keys: Collection[str]) -> builtins.set[str]:
         return {key for key in keys if key in self._store}
 
