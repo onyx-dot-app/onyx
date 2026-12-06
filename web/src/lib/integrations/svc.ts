@@ -17,6 +17,12 @@ import type {
   PolicyValue,
   OpenApiConfigView,
   MemberIntegration,
+  McpCompletion,
+  McpCompletionRequest,
+  McpPromptRequest,
+  McpPromptResult,
+  McpResourceRead,
+  McpResourceReadRequest,
 } from "@/lib/integrations/types";
 
 type RequestBody =
@@ -34,7 +40,10 @@ type RequestBody =
   | { openapi_document: string }
   | { spec_url: string }
   | { endpoint_url: string }
-  | { url: string };
+  | { url: string }
+  | McpResourceReadRequest
+  | McpPromptRequest
+  | McpCompletionRequest;
 
 async function request(
   url: string,
@@ -271,5 +280,44 @@ export async function updateIntegrationShares(
   body: IntegrationSharesUpdate
 ): Promise<IntegrationSharesView> {
   const res = await request(SWR_KEYS.integrationAccess(id), "PUT", body);
+  return res.json();
+}
+
+/** Reads an MCP resource with the user's credentials. */
+export async function readMcpResource(
+  integrationId: number,
+  body: McpResourceReadRequest
+): Promise<McpResourceRead> {
+  const res = await request(
+    `${SWR_KEYS.integration(integrationId)}/mcp-context/read`,
+    "POST",
+    body
+  );
+  return res.json();
+}
+
+/** Gets the messages of an MCP prompt for the user's argument values. */
+export async function getMcpPrompt(
+  integrationId: number,
+  body: McpPromptRequest
+): Promise<McpPromptResult> {
+  const res = await request(
+    `${SWR_KEYS.integration(integrationId)}/mcp-context/prompt`,
+    "POST",
+    body
+  );
+  return res.json();
+}
+
+/** The server's suggestions for one prompt or template argument. */
+export async function completeMcpArgument(
+  integrationId: number,
+  body: McpCompletionRequest
+): Promise<McpCompletion> {
+  const res = await request(
+    `${SWR_KEYS.integration(integrationId)}/mcp-context/complete`,
+    "POST",
+    body
+  );
   return res.json();
 }

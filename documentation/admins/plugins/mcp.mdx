@@ -294,6 +294,40 @@ a schema that refers to another document or to itself, a schema that is not vali
 or a schema or a result that is too large. Such a result does not fail. If the server changes the schema of a tool,
 click **Refresh**.
 
+## Resources and prompts in Chat
+
+Some MCP servers also have resources and prompts. A resource is content, such as a document or a record.
+A prompt is a message that the server writes from the values that you give.
+
+To use them, click the paperclip in the chat message box, then click **Add from** and the server name.
+The menu shows each MCP server of the agent that the user is connected to.
+
+<img className="rounded-image" src="/assets/admins/plugins/chat_mcp_server_menu.webp" alt="The server view of the attach menu with a search field and the Resources group"/>
+
+The server view has these groups:
+
+| Group | Effect |
+| --- | --- |
+| **Resources** | Onyx reads the resource and attaches it to the message as a file. Binary content, such as an image, becomes a file of its type. Chat cannot attach binary content that has no type, and shows an error for it. |
+| **Resource Templates** | A dialog asks for each variable of the resource URI. Onyx puts the values in the URI, reads the resource, and attaches it. |
+| **Prompts** | A dialog asks for the arguments of the prompt. Onyx puts the prompt text in the message box, where the user can change it. Files and images in the prompt are attached to the message. If the prompt has assistant messages, each text starts with its role. |
+
+If the server suggests argument values, the dialog shows the suggestions as the user types.
+The user can also type a value that is not in the list.
+
+<img className="rounded-image" src="/assets/admins/plugins/chat_mcp_prompt_dialog.webp" alt="The argument dialog of a prompt with a suggested value under the first argument"/>
+
+To attach a resource that the server does not list, paste its URI into the search field, then click **Attach**.
+For example, use the URI of a resource link in a tool result.
+
+Onyx reads with the sign-in of the user, as for a tool call. If the server refuses the sign-in,
+the user must reconnect the server, as after a refused tool call.
+A user who cannot use the server in a chat with the agent cannot read from it. The **SSRF Protection** setting applies.
+Onyx refuses a resource or a prompt that is larger than 20 MB or that has more than 20 parts.
+The file upload limits also apply to each attached file.
+
+The content of a resource or a prompt goes into the message of the user. It does not become an instruction to the agent.
+
 ## Configuration tab
 
 <img className="rounded-image" src="/assets/admins/plugins/integration_configuration_tab.webp" alt="The Configuration tab with the server URL and the sign-in settings"/>

@@ -305,6 +305,11 @@ export const SWR_KEYS = {
   integration: (integrationId: number) => `/api/integrations/${integrationId}`,
   agentIntegrationIds: (agentId: number) =>
     `/api/integrations/agents/${agentId}`,
+  integrationMcpContext: (integrationId: number, agentId: number) =>
+    `/api/integrations/${integrationId}/mcp-context?persona_id=${agentId}`,
+  // A POST: the body goes in the key, so each typed value has its own entry.
+  integrationMcpCompletion: (integrationId: number, body: string) =>
+    `/api/integrations/${integrationId}/mcp-context/complete#${body}`,
   integrationAccess: (integrationId: number) =>
     `/api/integrations/${integrationId}/access`,
   integrationActionPolicies: (integrationId: number) =>

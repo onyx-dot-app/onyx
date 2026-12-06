@@ -40,14 +40,25 @@
   A down MCP server gives "Tool execution failed" with the reason. An OpenAPI
   tool says that it could not reach its server. Only that call fails; the turn
   continues.
-- **A user reads MCP resources and prompts for a message.** The member routes
+- **A user adds MCP resources and prompts to a message.** The composer's
+  attach menu has **Add from <server>** for each connected MCP server of the
+  agent (`web/src/sections/input/McpContextMenu.tsx`). A resource becomes
+  files that the web uploads through the normal upload path, so the model
+  reads it as user content, not as instructions. A prompt's text goes into
+  the composer, with role labels when it has assistant messages; its
+  embedded content is attached, together with its linked resources. A result
+  that returns after the user moved to another chat is dropped with a
+  message. Pasting a URI into the server view's search
+  reads a resource that the server does not list. The member routes
   `GET /integrations/{id}/mcp-context` and `POST .../mcp-context/{read,prompt,complete}`
   (`integrations/mcp_context.py`) check access the way a tool call does: the
   integration must be one that a chat of the agent uses for the user
   (`agent_integration_ids_for_user`), enabled, and an MCP server. They call
   with the user's own credential (`resolve_call_credentials`) through the
-  SSRF guard. Like the tool listing, a refusal does not mark the credential
-  rejected. A template URI is expanded on the server (RFC 6570); query
+  SSRF guard. As in a tool call, a 401 or a refused OAuth token on a read,
+  prompt or completion sets Needs reconnect on the connection
+  (`integrations/mcp_context.py:call_mcp_server_for_user`); the GET listing
+  writes nothing. A template URI is expanded on the server (RFC 6570); query
   variables are optional, and an empty path variable is refused because the
   shorter URI could name another resource. A URI need not be listed, so a tool's resource link
   can be read. A list method that the server does not have counts as empty.

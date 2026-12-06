@@ -78,6 +78,7 @@ import {
   fileDescriptorToProjectFile,
   isFilePending,
 } from "@/lib/projects/utils";
+import { useMcpContextMenu } from "@/sections/input/McpContextMenu";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
@@ -1007,6 +1008,37 @@ const AppInputBar = React.memo(
       setTabbingIconIndex(0);
     }, []);
 
+    // The MCP rows of the attach menu load when it opens.
+    const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+    // The agent can change while the composer stays mounted, and its
+    // servers change with it.
+    const mcpScope = JSON.stringify([editorScope, activeAgent?.id ?? null]);
+    const mcpScopeRef = useRef(mcpScope);
+    useEffect(() => {
+      mcpScopeRef.current = mcpScope;
+    }, [mcpScope]);
+    const mcpContextMenu = useMcpContextMenu({
+      agentId: activeAgent?.id,
+      enabled: attachMenuOpen,
+      scope: mcpScope,
+      // After an unmount, no captured scope matches, so a late read is dropped.
+      currentScope: () =>
+        mountedRef.current
+          ? mcpScopeRef.current
+          : `${mcpScopeRef.current}\u0000unmounted`,
+      onAttachFiles: handleFileUpload,
+      // The prompt arrives after an await: read the input as it is now, and
+      // keep the snapshot current, so a second prompt does not drop it.
+      onInsertPrompt: (text) => {
+        const current = composedRef.current;
+        const message = current.message.trim()
+          ? `${current.message}\n\n${text}`
+          : text;
+        composedRef.current = { ...current, message };
+        setMessage(message, current.mentions);
+      },
+    });
+
     function updateInputPrompt(prompt: InputPrompt) {
       hidePrompts();
       setMessage(prompt.content);
@@ -1156,13 +1188,18 @@ const AppInputBar = React.memo(
               <Button
                 disabled={disabled}
                 icon={SvgPaperclip}
+                aria-label={t("appInputBar.attachFilesButton.tooltip")}
                 tooltip={t("appInputBar.attachFilesButton.tooltip")}
                 interaction={open ? "hover" : "rest"}
                 prominence="tertiary"
               />
             )}
             selectedFileIds={currentMessageFiles.map((f) => f.id)}
+            extraItems={mcpContextMenu.items}
+            views={mcpContextMenu.views}
+            onOpenChange={setAttachMenuOpen}
           />
+          {mcpContextMenu.modal}
 
           {/* Controls that load in when data is ready */}
           <div
