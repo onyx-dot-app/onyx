@@ -142,6 +142,15 @@ class CacheBackend(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def delete_all_keys(self) -> None:
+        """Delete every entry in this backend's namespace (its tenant).
+
+        Concurrent writers can add entries during deletion. Callers must stop
+        or fence writers before using this operation for teardown.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def count_keys(self) -> int:
         """Number of unexpired entries in this backend's namespace (its tenant).
 

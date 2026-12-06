@@ -5,6 +5,7 @@ using real schemas, pipelines, and search queries from the codebase.
 """
 
 import re
+import time
 import uuid
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -60,6 +61,7 @@ from onyx.document_index.opensearch.search import (
 from onyx.document_index.opensearch.tenant_chunks import (
     CHUNK_INDEX_NAME_PREFIX,
     count_tenant_chunks,
+    delete_tenant_chunks,
     list_chunk_index_names,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
@@ -3302,6 +3304,29 @@ class TestIndexReclaimPrimitive:
                 assert count_tenant_chunks(index_names, tenant_b.tenant_id) == 2
             finally:
                 client.delete_index()
+
+    def test_delete_tenant_chunks_stops_at_the_deadline(
+        self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Deletes one tenant's chunks and no other tenant's; past the deadline it
+        deletes nothing and reports what is left."""
+        self._create_mt_index(test_client, monkeypatch)
+        tenant_a = TenantState(tenant_id=f"tenant_{uuid.uuid4().hex}", multitenant=True)
+        tenant_b = TenantState(tenant_id=f"tenant_{uuid.uuid4().hex}", multitenant=True)
+        self._index_docs(test_client, tenant_a, "a", 3)
+        self._index_docs(test_client, tenant_b, "b", 2)
+        test_client.refresh_index()
+        index_names = [test_client._index_name, f"{test_client._index_name}_missing"]
+
+        assert delete_tenant_chunks(index_names, tenant_a.tenant_id, deadline=0) == 3
+        assert (
+            delete_tenant_chunks(
+                index_names, tenant_a.tenant_id, deadline=time.monotonic() + 60
+            )
+            == 0
+        )
+        assert count_tenant_chunks(index_names, tenant_a.tenant_id) == 0
+        assert count_tenant_chunks(index_names, tenant_b.tenant_id) == 2
 
     def test_reclaim_missing_index_is_complete(
         self,
