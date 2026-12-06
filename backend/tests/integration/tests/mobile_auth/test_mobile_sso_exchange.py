@@ -10,7 +10,7 @@ genuine bearer token (minted via `/auth/mobile/login`) and verify the bridge.
 
 import asyncio
 
-import httpx
+import httpx2
 
 from onyx.auth.mobile_sso.code_store import store_sso_code
 from onyx.auth.users import generate_pkce_pair
@@ -20,7 +20,7 @@ from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.tests.mobile_auth._helpers import bearer, mobile_login
 
 
-def _exchange(code: str, code_verifier: str) -> httpx.Response:
+def _exchange(code: str, code_verifier: str) -> httpx2.Response:
     return client.post(
         url=f"{API_SERVER_URL}/auth/mobile/sso/exchange",
         json={"code": code, "code_verifier": code_verifier},

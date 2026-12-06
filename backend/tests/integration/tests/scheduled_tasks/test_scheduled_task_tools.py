@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-import httpx
+import httpx2
 import pytest
 from pydantic import JsonValue
 from sqlalchemy import delete, select, update
@@ -97,13 +97,13 @@ def _delete_tasks(_db_access: None) -> Generator[None, None, None]:  # noqa: ARG
             _task_ids.clear()
 
 
-def _http(streaming_api: str, user: DATestUser) -> httpx.Client:
-    return httpx.Client(
+def _http(streaming_api: str, user: DATestUser) -> httpx2.Client:
+    return httpx2.Client(
         base_url=streaming_api, headers=user.headers, cookies=user.cookies, timeout=60
     )
 
 
-def _packets(response: httpx.Response) -> Iterator[PacketObj]:
+def _packets(response: httpx2.Response) -> Iterator[PacketObj]:
     response.raise_for_status()
     for line in response.iter_lines():
         data = json.loads(line) if line else {}
@@ -112,7 +112,7 @@ def _packets(response: httpx.Response) -> Iterator[PacketObj]:
 
 
 def _send(
-    http: httpx.Client,
+    http: httpx2.Client,
     chat_session_id: UUID,
     message: str,
     *,
@@ -136,7 +136,7 @@ def _send(
 
 
 def _decide(
-    http: httpx.Client, chat_session_id: UUID, approval_id: str, decision: str
+    http: httpx2.Client, chat_session_id: UUID, approval_id: str, decision: str
 ) -> list[PacketObj]:
     """Decide an approval and read the stream that the decision continues."""
     decided = http.post(
@@ -152,7 +152,7 @@ def _decide(
         return list(_packets(response))
 
 
-def _saved(http: httpx.Client, chat_session_id: UUID) -> list[PacketObj]:
+def _saved(http: httpx2.Client, chat_session_id: UUID) -> list[PacketObj]:
     detail = http.get(f"/chat/get-chat-session/{chat_session_id}")
     detail.raise_for_status()
     return [
@@ -177,19 +177,19 @@ def _result(mock_llm: MockLLMScript, nonce: str, call_id: str) -> str:
     return result
 
 
-def _tasks(http: httpx.Client) -> list[dict[str, Any]]:
+def _tasks(http: httpx2.Client) -> list[dict[str, Any]]:
     response = http.get("/scheduled-tasks")
     response.raise_for_status()
     return response.json()["items"]
 
 
-def _task(http: httpx.Client, task_id: str) -> dict[str, Any]:
+def _task(http: httpx2.Client, task_id: str) -> dict[str, Any]:
     response = http.get(f"/scheduled-tasks/{task_id}")
     response.raise_for_status()
     return response.json()
 
 
-def _create_task_through_api(http: httpx.Client, name: str) -> dict[str, Any]:
+def _create_task_through_api(http: httpx2.Client, name: str) -> dict[str, Any]:
     response = http.post(
         "/scheduled-tasks",
         json={

@@ -108,6 +108,7 @@ class MCPTool(Tool):
         tool_description: str,
         tool_definition: dict[str, Any],
         acting_user_id: UUID | None,
+        display_name: str | None = None,
         credentials: CallCredentials,
         oauth_server: MCPServerConnection | None = None,
         output_schema: dict[str, JsonValue] | None = None,
@@ -139,7 +140,7 @@ class MCPTool(Tool):
         self._tool_definition = tool_definition
         self._output_schema = output_schema
         self._description = tool_description
-        self._display_name = tool_definition.get("displayName", tool_name)
+        self._display_name = display_name or tool_name
 
     @property
     def id(self) -> int | None:
@@ -304,7 +305,7 @@ class MCPTool(Tool):
                 chat_session_id=self._chat_session_id,
                 output_schema=self._output_schema,
             )
-            if tool_result.isError:
+            if tool_result.is_error:
                 # A server-reported tool failure does not reject its credentials.
                 logger.info("MCP tool '%s' reported an error", self._name)
                 message = (

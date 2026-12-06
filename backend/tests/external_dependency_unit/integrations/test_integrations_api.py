@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from httpx import ConnectError, HTTPStatusError, Request, Response
+from httpx2 import ConnectError, HTTPStatusError, Request, Response
 from mcp.types import Tool as MCPLibTool
 from mcp.types import ToolAnnotations
 from pydantic import ValidationError
@@ -301,8 +301,8 @@ def test_create_mcp_discovers_tools_of_a_public_server(
             tools=[
                 MCPLibTool(
                     name="search",
-                    inputSchema={"type": "object"},
-                    annotations=ToolAnnotations(readOnlyHint=True),
+                    input_schema={"type": "object"},
+                    annotations=ToolAnnotations(read_only_hint=True),
                 )
             ],
             instructions=None,
@@ -368,7 +368,7 @@ def test_server_instructions_fill_only_an_empty_description(
     expected: str,
 ) -> None:
     listing = MCPToolListing(
-        tools=[MCPLibTool(name="search", inputSchema={"type": "object"})],
+        tools=[MCPLibTool(name="search", input_schema={"type": "object"})],
         instructions=instructions,
     )
     with patch("onyx.integrations.service.discover_mcp_tools", return_value=listing):
@@ -1367,7 +1367,7 @@ def test_a_member_key_save_loads_the_actions_of_a_server_that_has_none(
     with patch(
         "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
         return_value=MCPToolListing(
-            tools=[MCPLibTool(name="search", inputSchema={})], instructions=None
+            tools=[MCPLibTool(name="search", input_schema={})], instructions=None
         ),
     ):
         api.save_member_connection(

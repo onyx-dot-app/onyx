@@ -7,7 +7,7 @@ import json
 from collections.abc import Callable, Iterator
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.llm.model_capabilities import ToolFamily
@@ -83,7 +83,7 @@ def _result(mock_llm: MockLLMScript, nonce: str, call_id: str) -> str | None:
     return mock_llm.requests_in(nonce)[-1].tool_result(call_id)
 
 
-def _packets(response: httpx.Response) -> Iterator[PacketObj]:
+def _packets(response: httpx2.Response) -> Iterator[PacketObj]:
     response.raise_for_status()
     for line in response.iter_lines():
         data = json.loads(line) if line else {}
@@ -91,7 +91,7 @@ def _packets(response: httpx.Response) -> Iterator[PacketObj]:
             yield Packet.model_validate(data).obj
 
 
-def _send(http: httpx.Client, chat_session_id: UUID, message: str) -> list[PacketObj]:
+def _send(http: httpx2.Client, chat_session_id: UUID, message: str) -> list[PacketObj]:
     request = SendMessageRequest(chat_session_id=chat_session_id, message=message)
     with http.stream(
         "POST", "/chat/send-chat-message", json=request.model_dump(mode="json")
@@ -100,7 +100,7 @@ def _send(http: httpx.Client, chat_session_id: UUID, message: str) -> list[Packe
 
 
 def _follow(
-    http: httpx.Client, chat_session_id: UUID, continuation: dict[str, object]
+    http: httpx2.Client, chat_session_id: UUID, continuation: dict[str, object]
 ) -> list[PacketObj]:
     stream = CurrentStreamInfo.model_validate(continuation)
     with http.stream(
@@ -111,7 +111,7 @@ def _follow(
         return list(_packets(response))
 
 
-def _saved(http: httpx.Client, chat_session_id: UUID) -> list[PacketObj]:
+def _saved(http: httpx2.Client, chat_session_id: UUID) -> list[PacketObj]:
     detail = http.get(f"/chat/get-chat-session/{chat_session_id}")
     detail.raise_for_status()
     return [
@@ -129,8 +129,8 @@ def _of_type[T](packets: list[PacketObj], kind: type[T]) -> list[T]:
     return [packet for packet in packets if isinstance(packet, kind)]
 
 
-def _http(streaming_api: str, user: DATestUser) -> httpx.Client:
-    return httpx.Client(
+def _http(streaming_api: str, user: DATestUser) -> httpx2.Client:
+    return httpx2.Client(
         base_url=streaming_api, headers=user.headers, cookies=user.cookies, timeout=60
     )
 

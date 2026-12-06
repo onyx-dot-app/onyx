@@ -2,7 +2,7 @@
 
 import asyncio
 
-import httpx
+import httpx2
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.auth.utils import (
     build_protected_resource_metadata_discovery_urls,
@@ -54,7 +54,7 @@ async def _start_oauth_from_well_known_metadata(
     server_url: str,
     connection_headers: dict[str, str],
 ) -> None:
-    timeout = httpx.Timeout(OAUTH_HTTP_TIMEOUT_SECONDS)
+    timeout = httpx2.Timeout(OAUTH_HTTP_TIMEOUT_SECONDS)
     discovery_urls = build_protected_resource_metadata_discovery_urls(None, server_url)
     metadata_url: str | None = None
     excluded_headers = DENYLISTED_MCP_HEADERS | {"authorization"}

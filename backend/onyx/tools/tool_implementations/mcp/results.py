@@ -176,7 +176,7 @@ def result_view(
     """The text blocks in their order as one text, and each media block as a
     saved file."""
     structured = (
-        _unwrapped(result.structuredContent, output_schema)
+        _unwrapped(result.structured_content, output_schema)
         if result.has_structured_content
         else None
     )
@@ -192,8 +192,8 @@ def result_view(
             file, note, used = _save_media(
                 block.data,
                 kind=block.type,
-                name=_file_name(tool_name, index, None, block.mimeType),
-                mime_type=block.mimeType,
+                name=_file_name(tool_name, index, None, block.mime_type),
+                mime_type=block.mime_type,
                 chat_session_id=chat_session_id,
                 budget=budget,
                 saved=len(files),
@@ -207,7 +207,7 @@ def result_view(
             if isinstance(resource, TextResourceContents):
                 parts.append(f"[resource {uri}]\n{resource.text}")
             elif isinstance(resource, BlobResourceContents):
-                mime_type = resource.mimeType or "application/octet-stream"
+                mime_type = resource.mime_type or "application/octet-stream"
                 file, note, used = _save_media(
                     resource.blob,
                     kind="resource",
@@ -262,12 +262,13 @@ def program_call_result(result: MCPCallResult) -> dict[str, JsonValue]:
             mode="json",
             by_alias=True,
             exclude_none=True,
-            exclude={"content", "structuredContent", "meta"},
+            # resultType only tells a 2026-07-28 client that the call completed.
+            exclude={"content", "structured_content", "result_type", "meta"},
         ),
         "content": content,
     }
     if result.has_structured_content:
-        program["structuredContent"] = result.structuredContent
+        program["structuredContent"] = result.structured_content
     return program
 
 
@@ -322,13 +323,13 @@ def output_schema_error(
     A ``$ref`` resolves only inside the schema: no network fetch. A schema or
     value above the size bounds, or a schema that is itself invalid, is not
     checked, nor is a schema that uses a regular expression."""
-    if output_schema is None or result.isError:
+    if output_schema is None or result.is_error:
         return None
     if not result.has_structured_content:
         return "The tool declares an output schema but returned no structured content."
     if (
         len(json.dumps(output_schema)) > MAX_VALIDATED_SCHEMA_CHARS
-        or len(json.dumps(result.structuredContent)) > MAX_VALIDATED_VALUE_CHARS
+        or len(json.dumps(result.structured_content)) > MAX_VALIDATED_VALUE_CHARS
     ):
         logger.info("MCP output schema check skipped: above the size bound")
         return None
@@ -351,7 +352,7 @@ def output_schema_error(
         validator = _decimal_validator(validator_class)(
             output_schema, registry=Registry()
         )
-        error = next(iter(validator.iter_errors(result.structuredContent)), None)
+        error = next(iter(validator.iter_errors(result.structured_content)), None)
     # A self-referencing schema recurses; a bad "$schema" is a TypeError.
     except (SchemaError, Unresolvable, RecursionError, TypeError) as problem:
         logger.info("MCP output schema check skipped: %s", problem)

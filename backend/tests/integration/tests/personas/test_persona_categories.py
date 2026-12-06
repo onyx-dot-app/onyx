@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from tests.integration.common_utils.managers.persona import PersonaLabelManager
@@ -32,7 +32,7 @@ def test_persona_label_management(reset: None) -> None:  # noqa: ARG001
         id=persona_label.id,
         name=f"Updated {persona_label.name}",
     )
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         PersonaLabelManager.update(
             label=updated_persona_label,
             user_performing_action=regular_user,
