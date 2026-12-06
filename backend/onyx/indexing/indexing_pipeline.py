@@ -898,7 +898,7 @@ def filter_documents(
 
         if document.title is not None and not document.title.strip() and empty_contents:
             # The title is explicitly empty ("" and not None) and the document is empty
-            # so when building the chunk text representation, it will be empty and unuseable
+            # so when building the chunk text representation, it will be empty and unusable
             logger.warning(
                 "Skipping document with ID %s as the chunks will be empty.", document.id
             )
