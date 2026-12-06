@@ -73,6 +73,8 @@ class CustomToolConfig(BaseModel):
     message_id: int | None = None
     additional_headers: dict[str, str] | None = None
     mcp_headers: dict[str, str] | None = None
+    # Header values for tool argument overrides, by lowercase name.
+    argument_headers: dict[str, str] = {}
 
 
 def _get_image_generation_config(llm: LLM, db_session: Session) -> LLMConfig:
@@ -413,6 +415,7 @@ def _construct_tools_impl(
             message_id=custom_tool_config.message_id,
             additional_headers=custom_tool_config.additional_headers or {},
             mcp_headers=custom_tool_config.mcp_headers,
+            argument_headers=custom_tool_config.argument_headers,
             allowed_integrations=(
                 tool_options.allowed_integrations() if tool_options else None
             ),

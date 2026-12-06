@@ -269,6 +269,7 @@ def submit_human_message__no_commit(
     deep_research: bool = False,
     llm_override: LLMOverride | None = None,
     mentions: list[Mention],
+    argument_headers: dict[str, str] | None = None,
 ) -> PendingChatMessage:
     """Store text after authorization. Only `send` binds to a running response.
 
@@ -333,10 +334,25 @@ def submit_human_message__no_commit(
         deep_research=deep_research,
         llm_override=llm_override,
         mentions=mentions,
+        argument_headers=argument_headers,
     )
     session.add(row)
     session.flush()
     return _pending_human_message(row)
+
+
+def queued_argument_headers(
+    session: Session, chat_session_id: UUID, message_id: str
+) -> dict[str, str] | None:
+    """The header values that the request that queued the message sent for
+    tool argument overrides. None: the message saved none."""
+    return session.scalar(
+        select(ChatInput.argument_headers).where(
+            ChatInput.recipient_session_id == chat_session_id,
+            ChatInput.message_id == message_id,
+            ChatInput.source == InputSource.HUMAN,
+        )
+    )
 
 
 def has_chat_inputs(session: Session, chat_session_id: UUID) -> bool:

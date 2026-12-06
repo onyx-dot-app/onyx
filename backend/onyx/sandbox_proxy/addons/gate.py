@@ -40,7 +40,10 @@ from onyx.external_apps.matching.engine import (
 from onyx.external_apps.presentation.decode import decode_payload
 from onyx.integrations.kinds.api import chat_tool_name
 from onyx.integrations.models import EffectivePolicy
-from onyx.integrations.policy import resolve_chat_action_policies
+from onyx.integrations.policy import (
+    chat_session_integrations,
+    resolve_chat_action_policies,
+)
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import (
@@ -115,7 +118,8 @@ def resolve_gate_policies(
 ) -> dict[str, ActionPolicy]:
     """The stored policy of each recognized action, as the gate applies it:
     the policies of the agent of the chat, with no chat grant and no run
-    mode, so an Ask stays Ask."""
+    mode, so an Ask stays Ask. An action that the agent sets arguments for is
+    denied: the proxy cannot replace the arguments of a request."""
     integration = get_integration_by_id(
         recognized_actions.target.integration_id, db_session
     )
@@ -129,7 +133,14 @@ def resolve_gate_policies(
         user_id=user_id,
         chat_session_id=chat_session_id,
     )
-    return {key: _GATE_POLICY[policy] for key, policy in resolved.items()}
+    held = (chat_session_integrations(db_session, user_id, chat_session_id) or {}).get(
+        integration.id
+    )
+    overridden = held.settings.argument_overrides if held is not None else {}
+    return {
+        key: ActionPolicy.DENY if key in overridden else _GATE_POLICY[policy]
+        for key, policy in resolved.items()
+    }
 
 
 class ParkedApprovals:
