@@ -30,6 +30,7 @@ from onyx.db.enums import (
     ApprovalDecision,
 )
 from onyx.db.integration import get_integration_by_id
+from onyx.db.tool_hooks import chat_hooked_actions
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
@@ -118,8 +119,9 @@ def resolve_gate_policies(
 ) -> dict[str, ActionPolicy]:
     """The stored policy of each recognized action, as the gate applies it:
     the policies of the agent of the chat, with no chat grant and no run
-    mode, so an Ask stays Ask. An action that the agent sets arguments for is
-    denied: the proxy cannot replace the arguments of a request."""
+    mode, so an Ask stays Ask. An action that the agent sets arguments for,
+    or has a tool hook for, is denied: the proxy cannot replace the arguments
+    of a request or run a hook for it."""
     integration = get_integration_by_id(
         recognized_actions.target.integration_id, db_session
     )
@@ -137,8 +139,11 @@ def resolve_gate_policies(
         integration.id
     )
     overridden = held.settings.argument_overrides if held is not None else {}
+    hooked = chat_hooked_actions(db_session, chat_session_id, integration.id)
     return {
-        key: ActionPolicy.DENY if key in overridden else _GATE_POLICY[policy]
+        key: ActionPolicy.DENY
+        if key in overridden or key in hooked
+        else _GATE_POLICY[policy]
         for key, policy in resolved.items()
     }
 

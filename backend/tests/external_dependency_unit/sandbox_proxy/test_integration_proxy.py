@@ -33,6 +33,7 @@ from onyx.db.models import (
     ScheduledTask__Integration,
     User,
 )
+from onyx.db.tool_hooks import upsert_tool_hook__no_commit
 from onyx.external_apps.matching.engine import (
     AllMatchedActions,
 )
@@ -51,6 +52,7 @@ from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
 from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIdentityResolver
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
+from onyx.tools.tool_hooks.models import ToolHookDefinition
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
@@ -732,6 +734,63 @@ def test_a_chat_cannot_call_an_action_whose_arguments_its_agent_sets(
         matched = _evaluate(_request(f"https://{host}{path}", method=method), user)
         resolved = addon._resolve_request_policies(chat_ctx, matched)
         return resolved.governing_action.policy
+
+    assert policy("GET", "/items/7") is ActionPolicy.DENY
+    assert policy("DELETE", "/items/7") is ActionPolicy.ASK
+
+
+def test_a_chat_cannot_call_an_action_that_its_agent_has_a_hook_for(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """The proxy cannot run a tool hook for a request, so a command of a chat
+    cannot call an action that the agent has a hook for. Other actions keep
+    their policies."""
+    host = _host()
+    rest, _ = make_openapi_integration(
+        db_session,
+        openapi_schema={
+            "openapi": "3.0.0",
+            "info": {"title": "Items", "description": "Items", "version": "1"},
+            "servers": [{"url": f"https://{host}"}],
+            "paths": {
+                "/items/{id}": {
+                    "get": {"operationId": "readItem", "summary": "Read"},
+                    "delete": {"operationId": "deleteItem", "summary": "Delete"},
+                },
+            },
+        },
+    )
+    created.append(rest.id)
+    _run(db_session, [rest])
+    set_policy(db_session, rest.id, "readItem", IntegrationActionPolicyValue.ALLOW)
+    agent = create_test_persona(db_session, user)
+    link_persona(db_session, agent.id, rest.id, {})
+    chat = ChatSession(
+        id=uuid4(),
+        user_id=user.id,
+        persona_id=agent.id,
+        description="proxy chat",
+    )
+    db_session.add(chat)
+    db_session.commit()
+    chat_ctx = _sandbox(user).with_session(chat.id, chat_command_id=uuid4())
+    addon = _addon()
+
+    def policy(method: str, path: str) -> ActionPolicy:
+        matched = _evaluate(_request(f"https://{host}{path}", method=method), user)
+        resolved = addon._resolve_request_policies(chat_ctx, matched)
+        return resolved.governing_action.policy
+
+    assert policy("GET", "/items/7") is ActionPolicy.ALWAYS
+    upsert_tool_hook__no_commit(
+        db_session,
+        persona_id=agent.id,
+        integration_id=rest.id,
+        action_key="readItem",
+        definition=ToolHookDefinition(script='{"deny": "no"}'),
+        user_id=user.id,
+    )
+    db_session.commit()
 
     assert policy("GET", "/items/7") is ActionPolicy.DENY
     assert policy("DELETE", "/items/7") is ActionPolicy.ASK
