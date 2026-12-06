@@ -508,7 +508,8 @@ class FileStore(ABC):
 
     def count_tenant_objects(self, tenant_id: str) -> int:  # noqa: ARG002
         """Number of stored objects under one tenant's key prefix, read from the
-        object store itself, not from the file records."""
+        object store itself, not from the file records. Reads the primary store
+        only, not a legacy store."""
         raise NotImplementedError(
             f"{type(self).__name__} cannot count a tenant's objects"
         )
