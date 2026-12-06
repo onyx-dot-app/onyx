@@ -74,6 +74,7 @@ import { AgentUpsertParameters } from "@/lib/agents/types";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
 import ToolArgumentOverridesSection from "@/sections/agents/ToolArgumentOverridesSection";
+import ToolHooksSection from "@/sections/agents/ToolHooksSection";
 import {
   draftFromLink,
   hasArgumentOverrideErrors,
@@ -1529,6 +1530,13 @@ export default function AgentEditorPage({
                               setFieldValue("integrations", integrations)
                             }
                           />
+
+                          {existingAgent && (
+                            <ToolHooksSection
+                              agentId={existingAgent.id}
+                              integrations={existingAgent.integrations}
+                            />
+                          )}
                         </Section>
                       </Collapsible>
 

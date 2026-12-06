@@ -149,3 +149,66 @@ Onyx cannot replace the arguments of those requests.
   Users who can use the Agent can read its override values through the API. Do not put secrets, such as API keys,
   in a fixed value. Use the plugin's sign-in settings for credentials.
 </Warning>
+
+### Pre-Tool Hooks
+
+A pre-tool hook is a Python script that Onyx runs before each call of one plugin action of the Agent.
+Use a hook when an override is not enough: the script can set arguments that the model does not see,
+change the arguments that the model sent, or deny the call.
+
+Only admins can add, change, test, and delete hooks. Other users who can edit the Agent can read them.
+A hook is saved on its own, not with the Agent's **Save** button. Each action of an Agent can have one hook.
+
+<Steps>
+  <Step title="Add the hook">
+    Save the Agent with the plugin first. Then open **Advanced Options** in the Agent editor. Under **Pre-Tool Hooks**,
+    click **Add hook** and pick the action.
+  </Step>
+
+  <Step title="Write the script">
+    The script reads the call with `hook_input()`. Its last expression is the result.
+
+    ```python
+    event = hook_input()
+    visitor = event["headers"].get("x-visitor-id")
+    {"arguments": {**event["arguments"], "visitorId": visitor}} if visitor else {"deny": "No visitor."}
+    ```
+  </Step>
+
+  <Step title="Declare what the script sets and reads">
+    Under **Arguments the Script Sets**, pick the arguments that the model must not choose.
+    Under **Request Headers the Script Reads**, add the headers of the chat request that the script needs.
+  </Step>
+
+  <Step title="Test and save">
+    Enter a **Sample Input** and click **Test**. A test runs the script with the same limits as a real call.
+    It stores nothing and calls no tool. Then click **Save hook**.
+  </Step>
+</Steps>
+
+`hook_input()` returns a dict with these keys:
+
+| Key | Value |
+| --- | --- |
+| `tool` | `{"integration": ..., "action": ...}`: the names of the plugin and the action. |
+| `arguments` | The arguments of the call, after the Agent's overrides. The arguments that the script sets are not included. |
+| `headers` | The values of the declared request headers. Names are in lowercase. A header with no value is absent. |
+
+The last expression of the script must be one of these:
+- `{"arguments": {...}}`: the action runs with exactly these arguments. They must include each argument that the script sets.
+- `{"deny": "reason"}`: the action does not run. The model sees the reason.
+
+Hooks have these rules:
+- The model does not see an argument that the script sets, and Onyx removes any value that the model sends for it.
+- If the action needs approval, the approval shows the arguments after the hook. An approved call uses those arguments.
+- If the script fails, the action does not run. A script fails when it raises an error, exceeds a limit,
+  or returns a result that is not valid. The model sees a short message without the cause.
+- A script has 2 seconds of CPU time, 10 seconds in total, and 32 MB of memory. It has no network or file access.
+- Request headers follow the same rules as [header values](#tool-argument-overrides) of overrides.
+  Slack bots and scheduled tasks send no request headers.
+- Commands that the Agent runs in a chat sandbox cannot call an action that has a hook.
+- If you remove the plugin from the Agent, Onyx deletes the hooks of its actions.
+
+<Warning>
+  Users who can edit the Agent can read its hook scripts. Do not put secrets, such as API keys, in a script.
+</Warning>
