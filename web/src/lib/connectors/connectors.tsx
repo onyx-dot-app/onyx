@@ -1181,6 +1181,49 @@ export const connectorConfigs: Record<
     ],
     advanced_values: [],
   },
+  jira_service_desk: {
+    description: "connectors.jira_service_desk.description",
+    subtext: "connectors.jira_service_desk.subtext",
+    values: [
+      {
+        type: "text",
+        label: "connectors.jira_service_desk.fields.jsm_base_url.label",
+        name: "jsm_base_url",
+        optional: false,
+        placeholder:
+          "connectors.jira_service_desk.fields.jsm_base_url.placeholder",
+        subDescription: "siteUrl",
+      },
+      {
+        type: "text",
+        label: "connectors.jira_service_desk.fields.project_key.label",
+        name: "project_key",
+        optional: false,
+        description:
+          "connectors.jira_service_desk.fields.project_key.description",
+      },
+      {
+        type: "checkbox",
+        label:
+          "connectors.jira_service_desk.fields.include_internal_comments.label",
+        name: "include_internal_comments",
+        optional: true,
+        default: true,
+        description:
+          "connectors.jira_service_desk.fields.include_internal_comments.description",
+      },
+      {
+        type: "list",
+        label:
+          "connectors.jira_service_desk.fields.comment_email_blacklist.label",
+        name: "comment_email_blacklist",
+        description:
+          "connectors.jira_service_desk.fields.comment_email_blacklist.description",
+        optional: true,
+      },
+    ],
+    advanced_values: [],
+  },
   salesforce: {
     description: "connectors.salesforce.description",
     values: [

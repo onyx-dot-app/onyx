@@ -425,6 +425,9 @@
         "jira": {
           "description": "متتبع مشكلات Atlassian"
         },
+        "jira_service_desk": {
+          "description": "طلبات مكتب الخدمة والردود عليها"
+        },
         "productboard": {
           "description": "إدارة المنتجات"
         },
@@ -3213,6 +3216,28 @@
             "comment_email_blacklist": {
               "label": "قائمة حظر البريد الإلكتروني للتعليقات",
               "description": "مفيد عادةً لتجاهل بعض الروبوتات. أضف البريد الإلكتروني للمستخدمين الذين يجب ألا تُفهرس تعليقاتهم."
+            }
+          }
+        },
+        "jira_service_desk": {
+          "description": "تكوين موصل Jira Service Management",
+          "subtext": "يفهرس طلبات مشروع خدمة واحد، مع الردود على العملاء، والملاحظات الداخلية اختياريًا.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "عنوان URL للموقع",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "مفتاح مشروع الخدمة",
+              "description": "مفتاح مشروع الخدمة المراد فهرسته (مثل 'SUP' أو 'IT'). يجب أن يكون الحساب وكيلًا في هذا المشروع."
+            },
+            "include_internal_comments": {
+              "label": "تضمين الملاحظات الداخلية",
+              "description": "فهرسة التعليقات الداخلية التي لا يراها في Jira Service Management سوى الوكلاء. أوقف هذا الخيار لفهرسة الردود التي يراها العملاء فقط."
+            },
+            "comment_email_blacklist": {
+              "label": "قائمة حظر البريد الإلكتروني للتعليقات",
+              "description": "لا تتم فهرسة التعليقات الصادرة من عناوين البريد هذه. مفيد لتخطي ردود الأتمتة والروبوتات."
             }
           }
         },

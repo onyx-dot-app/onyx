@@ -425,6 +425,9 @@
         "jira": {
           "description": "Atlassian 问题跟踪"
         },
+        "jira_service_desk": {
+          "description": "服务台请求和回复"
+        },
         "productboard": {
           "description": "产品管理"
         },
@@ -3213,6 +3216,28 @@
             "comment_email_blacklist": {
               "label": "评论邮箱黑名单",
               "description": "通常用于忽略某些机器人。添加不应索引其评论的用户邮箱。"
+            }
+          }
+        },
+        "jira_service_desk": {
+          "description": "配置 Jira Service Management 连接器",
+          "subtext": "索引一个服务项目的请求,包括对客户的回复以及(可选)内部备注。",
+          "fields": {
+            "jsm_base_url": {
+              "label": "站点 URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "服务项目键",
+              "description": "要索引的服务项目的键(例如 'SUP' 或 'IT')。该账户必须是此项目的代理。"
+            },
+            "include_internal_comments": {
+              "label": "包含内部备注",
+              "description": "索引内部评论,这些评论在 Jira Service Management 中仅代理可见。关闭后仅索引客户可见的回复。"
+            },
+            "comment_email_blacklist": {
+              "label": "评论邮箱黑名单",
+              "description": "不索引这些邮箱发表的评论。可用于跳过自动化和机器人的回复。"
             }
           }
         },
