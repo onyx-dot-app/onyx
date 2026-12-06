@@ -166,6 +166,9 @@ class TestDeleteTenantData:
             patch(
                 "ee.onyx.server.tenants.control_plane_api.try_mark_delete_queued"
             ) as mock_mark,
+            patch(
+                "ee.onyx.server.tenants.control_plane_api.unmark_tenant_deleting"
+            ) as mock_unmark,
             patch("ee.onyx.server.tenants.control_plane_api.client_app") as mock_app,
         ):
             report = report_and_queue_tenant_delete(
@@ -176,6 +179,7 @@ class TestDeleteTenantData:
         assert report.reason == "tenant is not gated"
         mock_mark.assert_not_called()
         mock_app.send_task.assert_not_called()
+        mock_unmark.assert_called_once_with(self._TENANT_ID)
 
     @pytest.mark.parametrize(
         ("left", "status"),

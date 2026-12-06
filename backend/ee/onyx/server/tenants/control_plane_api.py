@@ -20,6 +20,7 @@ from ee.onyx.server.tenants.decommission import (
     check_decommission_eligibility,
     send_decommission_tenant_task,
 )
+from ee.onyx.server.tenants.deleting_tenants import unmark_tenant_deleting
 from ee.onyx.server.tenants.models import (
     ProductGatingFullSyncRequest,
     ProductGatingRequest,
@@ -226,6 +227,8 @@ def report_and_queue_tenant_delete(
         reason = check_delete_allowed(tenant_id, counts.schema_shards)
         if reason is not None:
             status = "refused"
+            # A tenant restored during a delete gets its scheduled work again.
+            unmark_tenant_deleting(tenant_id)
     queued = status == "in_progress" and try_mark_delete_queued(tenant_id)
     if queued:
         try:
