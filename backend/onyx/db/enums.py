@@ -1225,6 +1225,9 @@ class UsageType(str, PyEnum):
     # Bytes of the files users and admins uploaded: chat and project files,
     # and File connector uploads.
     STORAGE_BYTES = "storage_bytes"
+    MCP_SERVERS = "mcp_servers"
+    # Custom APIs: OpenAPI (and REST without a spec) and GraphQL integrations.
+    CUSTOM_APIS = "custom_apis"
 
 
 class WindowAnchor(str, PyEnum):

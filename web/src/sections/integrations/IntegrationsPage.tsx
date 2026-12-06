@@ -35,6 +35,8 @@ import {
   useKindBadge,
 } from "@/sections/integrations/integrationLabels";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
 import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
 import IntegrationInstallSetting from "@/sections/integrations/IntegrationInstallSetting";
@@ -58,6 +60,7 @@ export default function IntegrationsPage() {
     Permission.MANAGE_ACTIONS
   );
   const canCreate = isGlobalHolder || isScopedManager;
+  const { caps } = usePlaygroundCaps();
   const { data, error, isLoading } = useAdminIntegrations();
   const hasAny = (data?.length ?? 0) > 0;
   const [query, setQuery] = useState("");
@@ -191,6 +194,7 @@ export default function IntegrationsPage() {
       loading={isLoading}
       error={error ? t("loadFailed") : false}
     >
+      {canCreate && <PlaygroundCapsNotice caps={caps} kind="integrations" />}
       {kind === "requested" ? (
         <RequestedIntegrations requested={requested} search={searchBar} />
       ) : (
