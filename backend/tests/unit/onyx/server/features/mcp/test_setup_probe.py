@@ -21,6 +21,17 @@ def _rpc_result(payload: dict) -> dict:
     return {"tools": [{"name": "lookup_ticket", "inputSchema": {"type": "object"}}]}
 
 
+def _rpc_reply(payload: dict) -> dict:
+    """The answer of a 2025 server, which does not know server/discover."""
+    if payload["method"] == "server/discover":
+        return {
+            "jsonrpc": "2.0",
+            "id": payload["id"],
+            "error": {"code": -32601, "message": "Method not found"},
+        }
+    return {"jsonrpc": "2.0", "id": payload["id"], "result": _rpc_result(payload)}
+
+
 def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -29,7 +40,7 @@ def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
 
     async def progress(event: setup_probe.MCPProbeProgress) -> None:
         if event["stage"] == "authentication" and event["state"] == "pending":
-            assert methods[0] == "initialize"
+            assert "initialize" in methods
             assert "tools/list" not in methods
         events.append(event)
 
@@ -43,14 +54,7 @@ def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
         methods.append(payload["method"])
         if "id" not in payload:
             return httpx2.Response(202)
-        return httpx2.Response(
-            200,
-            json={
-                "jsonrpc": "2.0",
-                "id": payload["id"],
-                "result": _rpc_result(payload),
-            },
-        )
+        return httpx2.Response(200, json=_rpc_reply(payload))
 
     monkeypatch.setattr(
         setup_probe,
@@ -66,7 +70,12 @@ def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
         "tool_count": 1,
         "server_name": "Support tools",
     }
-    assert methods == ["initialize", "notifications/initialized", "tools/list"]
+    assert methods == [
+        "server/discover",
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+    ]
     assert [(event["stage"], event["state"]) for event in events] == [
         ("contacting_server", "pending"),
         ("contacting_server", "success"),
@@ -162,7 +171,10 @@ def test_oauth_uses_post_challenge_and_only_reads_metadata(
         assert "authorization" not in request.headers
         if request.method == "POST":
             assert request.url.path == "/mcp"
-            assert json.loads(request.content)["method"] == "initialize"
+            assert json.loads(request.content)["method"] in (
+                "server/discover",
+                "initialize",
+            )
             return httpx2.Response(
                 401,
                 headers={
@@ -200,7 +212,9 @@ def test_oauth_uses_post_challenge_and_only_reads_metadata(
     assert result.kind == "oauth"
     assert result.discovery.supports_automatic_registration is registration
     assert result.transport is None
+    # server/discover, then the initialize fallback.
     assert [(request.method, request.url.path) for request in requests] == [
+        ("POST", "/mcp"),
         ("POST", "/mcp"),
         ("GET", "/metadata"),
         ("GET", "/.well-known/oauth-authorization-server"),
@@ -247,7 +261,16 @@ def test_failure_is_safe_and_ssrf_block_never_falls_back(
         "reason": "blocked" if failure == "blocked" else "connection_failed",
     }
     assert "private" not in result.model_dump_json()
-    assert methods == (["POST"] if failure == "blocked" else ["POST", "GET"])
+    # An HTML answer to server/discover is no MCP error, so the initialize
+    # fallback runs too. A refused connection stops at once.
+    assert (
+        methods
+        == {
+            "blocked": ["POST"],
+            "network": ["POST", "GET"],
+            "html": ["POST", "POST", "GET"],
+        }[failure]
+    )
 
 
 def test_compatible_sse_fallback_initializes_and_lists_tools(
@@ -273,11 +296,7 @@ def test_compatible_sse_fallback_initializes_and_lists_tools(
         assert request.url.path == "/messages"
         payload = json.loads(request.content)
         if "id" in payload:
-            result = {
-                "jsonrpc": "2.0",
-                "id": payload["id"],
-                "result": _rpc_result(payload),
-            }
+            result = _rpc_reply(payload)
             await messages.put(
                 f"event: message\ndata: {json.dumps(result)}\n\n".encode()
             )
@@ -292,7 +311,7 @@ def test_compatible_sse_fallback_initializes_and_lists_tools(
     assert result.kind == "public"
     assert result.transport == MCPTransport.SSE
     assert result.tool_count == 1
-    assert requests[:2] == [("POST", "/sse"), ("GET", "/sse")]
+    assert requests[:3] == [("POST", "/sse"), ("POST", "/sse"), ("GET", "/sse")]
 
 
 def test_protected_sse_message_endpoint_uses_its_oauth_challenge(
@@ -354,6 +373,7 @@ def test_protected_sse_message_endpoint_uses_its_oauth_challenge(
     assert result.transport == MCPTransport.SSE
     assert result.discovery.supports_automatic_registration is True
     assert requests == [
+        ("POST", "/sse"),
         ("POST", "/sse"),
         ("GET", "/sse"),
         ("POST", "/messages"),

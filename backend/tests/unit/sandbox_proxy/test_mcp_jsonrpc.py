@@ -39,6 +39,8 @@ def _rpc(method: str, **extra: Any) -> dict[str, Any]:
         "resources/read",
         "prompts/list",
         "completion/complete",
+        "server/discover",
+        "subscriptions/listen",
         "notifications/initialized",
         "notifications/cancelled",
     ],
