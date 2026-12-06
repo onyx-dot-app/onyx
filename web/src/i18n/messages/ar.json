@@ -589,6 +589,9 @@
         },
         "federatedSlack": {
           "description": "البحث في Slack عند الاستعلام"
+        },
+        "jiraServiceManagement": {
+          "description": "مكتب الخدمة وإدارة خدمات تكنولوجيا المعلومات من Atlassian"
         }
       }
     },
@@ -2270,6 +2273,7 @@
         "excludedChannels": "القنوات المستبعدة",
         "includeBotMessages": "تضمين رسائل الروبوتات",
         "jiraProjectUrl": "عنوان URL لمشروع Jira",
+        "jiraSiteUrl": "عنوان URL لموقع Jira",
         "multipleRepos": "مستودعات متعددة",
         "pageId": "معرّف الصفحة",
         "realm": "النطاق",
@@ -3920,6 +3924,14 @@
               "none": "لا يوجد موصل آخر على تسجيل التطبيق هذا يحدد RU في الدقيقة.",
               "hidden": "{count, plural, one {موصل واحد لا يمكنك رؤيته} two {موصلان لا يمكنك رؤيتهما} few {# موصلات لا يمكنك رؤيتها} many {# موصلًا لا يمكنك رؤيته} other {# موصل لا يمكنك رؤيته}}",
               "unavailable": "تعذر تحميل RU في الدقيقة للموصلات الأخرى على تسجيل التطبيق هذا."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "تكوين موصل Jira Service Management",
+          "fields": {
+            "everything": {
+              "description": "يقوم Onyx بفهرسة جميع التذاكر في كل مشروع Jira Service Management (مكتب الخدمة) يمكن للحساب المحدد قراءته. لفهرسة عدد أقل، اختر علامة تبويب أخرى."
             }
           }
         }

@@ -589,6 +589,9 @@
         },
         "federatedSlack": {
           "description": "Rechercher dans Slack à la requête"
+        },
+        "jiraServiceManagement": {
+          "description": "Centre de services et ITSM Atlassian"
         }
       }
     },
@@ -2270,6 +2273,7 @@
         "excludedChannels": "Canaux exclus",
         "includeBotMessages": "Inclure les messages des bots",
         "jiraProjectUrl": "URL du projet Jira",
+        "jiraSiteUrl": "URL du site Jira",
         "multipleRepos": "plusieurs dépôts",
         "pageId": "ID de page",
         "realm": "Realm",
@@ -3920,6 +3924,14 @@
               "none": "Aucun autre connecteur de cette inscription d’application ne définit de RU par minute.",
               "hidden": "{count, plural, one {# connecteur que vous ne pouvez pas voir} other {# connecteurs que vous ne pouvez pas voir}}",
               "unavailable": "Impossible de charger les RU par minute des autres connecteurs de cette inscription d’application."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurer le connecteur Jira Service Management",
+          "fields": {
+            "everything": {
+              "description": "Onyx indexe tous les tickets de chaque projet Jira Service Management (centre de services) que le compte sélectionné peut lire. Pour en indexer moins, choisissez un autre onglet."
             }
           }
         }

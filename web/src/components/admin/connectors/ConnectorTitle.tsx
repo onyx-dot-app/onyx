@@ -1,15 +1,25 @@
 import { NavLink } from "@opal/navigation";
-import type {
-  ConfluenceConfig,
-  Connector,
-  GithubConfig,
-  GitlabConfig,
-  JiraConfig,
-  SlackConfig,
-  ZulipConfig,
+import {
+  type ConfluenceConfig,
+  type Connector,
+  type GithubConfig,
+  type GitlabConfig,
+  type JiraConfig,
+  type JiraServiceManagementConfig,
+  type SlackConfig,
+  ValidSources,
+  type ZulipConfig,
 } from "@/lib/connectors/types";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { useTranslations } from "next-intl";
+
+/** Narrow a connector instance to the configuration type of `source`. */
+function isSourceConnector<T>(
+  connector: Connector<unknown>,
+  source: ValidSources
+): connector is Connector<T> {
+  return connector.source === source;
+}
 
 interface ConnectorTitleProps {
   connector: Connector<any>;
@@ -66,11 +76,20 @@ export const ConnectorTitle = ({
         typedConnector.connector_specific_config.page_id
       );
     }
-  } else if (connector.source === "jira") {
-    const typedConnector = connector as Connector<JiraConfig>;
+  } else if (isSourceConnector<JiraConfig>(connector, ValidSources.Jira)) {
     additionalMetadata.set(
       t("jiraProjectUrl"),
-      typedConnector.connector_specific_config.jira_project_url
+      connector.connector_specific_config.jira_project_url
+    );
+  } else if (
+    isSourceConnector<JiraServiceManagementConfig>(
+      connector,
+      ValidSources.JiraServiceManagement
+    )
+  ) {
+    additionalMetadata.set(
+      t("jiraSiteUrl"),
+      connector.connector_specific_config.jira_base_url
     );
   } else if (connector.source === "slack") {
     const typedConnector = connector as Connector<SlackConfig>;
