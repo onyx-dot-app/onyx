@@ -604,7 +604,7 @@ def prepare_chat_turn(
                         "has_project": chat_session.project_id is not None,
                         "has_persona": persona is not None
                         and persona.id != DEFAULT_PERSONA_ID,
-                        "deep_research": asked_deep_research,
+                        "deep_research": picks_deep_research(new_msg_req.mentions),
                     },
                 )
             preferences = fetch_user_preferences(user, db_session)

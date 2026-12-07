@@ -916,7 +916,7 @@ def _prepare_deep_research(
     )
     monkeypatch.setattr(
         "onyx.skills.built_in.load_settings",
-        lambda: Settings(deep_research_enabled=enabled),
+        lambda **_kwargs: Settings(deep_research_enabled=enabled),
     )
     record = RecordedSkillMention(
         name=_DEEP_RESEARCH_SKILL.name, version_id=_DEEP_RESEARCH_SKILL.version_id
@@ -1371,7 +1371,7 @@ def _regenerate_with_deep_research(
     )
     monkeypatch.setattr(
         "onyx.skills.built_in.load_settings",
-        lambda: Settings(deep_research_enabled=enabled),
+        lambda **_kwargs: Settings(deep_research_enabled=enabled),
     )
     record = RecordedSkillMention(
         name=_DEEP_RESEARCH_SKILL.name, version_id=_DEEP_RESEARCH_SKILL.version_id
@@ -2012,6 +2012,8 @@ def test_a_deep_research_question_reserves_a_marked_answer(
     allowance counts. The request's option and the pick both give it."""
     check = Mock()
     reserve = Mock(return_value=[6])
+    telemetry = Mock()
+    monkeypatch.setattr("onyx.chat.process_message.mt_cloud_telemetry", telemetry)
     monkeypatch.setattr("onyx.chat.process_message.check_usage_and_raise", check)
     monkeypatch.setattr(
         "onyx.chat.process_message.create_new_chat_message",
@@ -2022,6 +2024,7 @@ def test_a_deep_research_question_reserves_a_marked_answer(
         monkeypatch, chat_session, listed=True, deep_research=option, mentions=mentions
     )
     assert reserve.call_args.kwargs["deep_research"] is True
+    assert telemetry.call_args.kwargs["properties"]["deep_research"] is True
     assert [call.kwargs["usage_type"] for call in check.call_args_list] == [
         UsageType.DEEP_RESEARCH_RUNS,
         UsageType.MESSAGES,

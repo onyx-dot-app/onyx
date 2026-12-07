@@ -63,8 +63,13 @@ _BUILT_IN_ID_NAMESPACE: Final = UUID("b7e46d04-7541-4c60-b638-49b09c59e70c")
 
 
 def _is_deep_research_enabled(_: Session) -> bool:
-    # An unset setting means on, as the admin page shows it.
-    return load_settings().deep_research_enabled is not False
+    # An unset setting means on, as the admin page shows it. A failed read
+    # means off, so a store error does not turn deep research back on.
+    try:
+        settings = load_settings(raise_on_error=True)
+    except Exception:
+        return False
+    return settings.deep_research_enabled is not False
 
 
 class BuiltInPluginSkill(BaseModel):

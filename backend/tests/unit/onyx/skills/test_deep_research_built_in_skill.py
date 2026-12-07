@@ -141,6 +141,14 @@ def test_no_chat_lists_it_when_deep_research_is_turned_off(
     assert _accept_pick(db_session, user) == AcceptedPicks()
 
 
+def test_no_chat_lists_it_when_the_setting_cannot_be_read(
+    db_session: Session, load_settings: Mock
+) -> None:
+    load_settings.side_effect = RuntimeError("store is down")
+
+    assert list_chat_skills(db_session, User(id=uuid4()), with_sandbox=False) == []
+
+
 @pytest.mark.usefixtures("load_settings")
 def test_a_question_keeps_its_accepted_pick(db_session: Session) -> None:
     assert DEEP_RESEARCH_SKILL_NAME == _SKILL_NAME
