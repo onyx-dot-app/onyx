@@ -3942,7 +3942,7 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "Nenhum modelo de linguagem encontrado. Primeiro conecte um provedor de LLM.",
+          "disabledTooltip": "Nenhum modelo de linguagem encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "label": "Adicionar substituição"
         },
         "description": "Defina taxas negociadas por modelo em **USD por 1M de tokens**. Elas substituem a tabela de preços integrada no cálculo do custo de uso.",
@@ -6598,15 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "Nenhum modelo de roteador encontrado. Primeiro habilite um modelo de roteador em um provedor de gateway.",
+          "noRoutersTooltip": "Nenhum modelo de roteamento encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "noRoutersError": "Nenhum modelo roteador encontrado, então os usuários não podem selecionar Auto. Ative um modelo roteador em um provedor de gateway.",
           "disable": {
             "label": "Desativar modo automático"
           }
         },
         "target": {
-          "title": "Modelo de roteamento",
-          "description": "Gerencia o roteamento de modelos para o modo Auto.",
+          "title": "Modelo de roteamento automático",
+          "description": "Adiciona uma opção Auto ao seletor de modelos que escolhe o modelo mais adequado para cada mensagem.",
           "error": "Falha ao carregar os modelos de roteamento.",
           "retry": "Tentar novamente",
           "missing": "Escolha um modelo roteador para que os usuários possam usar o modo de roteamento automático."
@@ -6669,15 +6669,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "Nenhum modelo de chat encontrado. Primeiro conecte um provedor de LLM.",
+          "empty": "Nenhum modelo de chat encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "Nenhum modelo de imagem encontrado. Primeiro ative um nas configurações de um provedor.",
+          "empty": "Nenhum modelo de imagem encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "title": "Geração de imagens"
         },
         "voice": {
-          "empty": "Nenhum modelo de voz encontrado. Primeiro conecte um provedor de voz.",
+          "empty": "Nenhum modelo de voz encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "title": "Voz"
         }
       }
@@ -13076,7 +13076,7 @@
         "tooltip": "Modificar esta configuração não é compatível com este modelo."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Modelo automático",
         "description": "Escolhe o melhor modelo para cada mensagem"
       }
     },

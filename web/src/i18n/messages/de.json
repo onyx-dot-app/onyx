@@ -3942,7 +3942,7 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "Keine Sprachmodelle gefunden. Verbinden Sie zuerst einen LLM-Anbieter.",
+          "disabledTooltip": "Keine Sprach-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "label": "Überschreibung hinzufügen"
         },
         "description": "Legen Sie ausgehandelte Preise pro Modell in **USD pro 1 Mio. Token** fest. Diese überschreiben die integrierte Preisliste bei der Berechnung der Nutzungskosten.",
@@ -6598,15 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "Keine Router-Modelle gefunden. Aktivieren Sie zuerst ein Router-Modell bei einem Gateway-Anbieter.",
+          "noRoutersTooltip": "Keine Router-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "noRoutersError": "Keine Router-Modelle gefunden, daher können Nutzer Auto nicht auswählen. Aktivieren Sie ein Router-Modell bei einem Gateway-Anbieter.",
           "disable": {
             "label": "Automatikmodus deaktivieren"
           }
         },
         "target": {
-          "title": "Router-Modell",
-          "description": "Übernimmt das Modell-Routing für den Auto-Modus.",
+          "title": "Auto-Router-Modell",
+          "description": "Fügt der Modellauswahl eine Auto-Option hinzu, die für jede Nachricht das passendste Modell wählt.",
           "error": "Router-Modelle konnten nicht geladen werden.",
           "retry": "Erneut versuchen",
           "missing": "Wählen Sie ein Router-Modell, damit Nutzer den automatischen Routing-Modus verwenden können."
@@ -6669,15 +6669,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "Keine Chat-Modelle gefunden. Verbinden Sie zuerst einen LLM-Anbieter.",
+          "empty": "Keine Chat-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "Keine Bildmodelle gefunden. Aktivieren Sie zuerst eines in den Einstellungen eines Anbieters.",
+          "empty": "Keine Bild-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Bildgenerierung"
         },
         "voice": {
-          "empty": "Keine Sprachmodelle gefunden. Verbinden Sie zuerst einen Sprachanbieter.",
+          "empty": "Keine Sprach-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Sprache"
         }
       }
@@ -13076,7 +13076,7 @@
         "tooltip": "Das Ändern dieser Einstellung wird für dieses Modell nicht unterstützt."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Auto-Modell",
         "description": "Wählt für jede Nachricht das beste Modell"
       }
     },

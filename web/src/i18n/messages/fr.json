@@ -3942,7 +3942,7 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "Aucun modèle de langage trouvé. Connectez d'abord un fournisseur LLM.",
+          "disabledTooltip": "Aucun modèle de langage trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "label": "Ajouter un remplacement"
         },
         "description": "Définissez des tarifs négociés par modèle en **USD par million de jetons**. Ils remplacent la grille tarifaire intégrée pour le calcul des coûts d'utilisation.",
@@ -6598,15 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "Aucun modèle routeur trouvé. Activez d'abord un modèle routeur sur un fournisseur de passerelle.",
+          "noRoutersTooltip": "Aucun modèle de routage trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "noRoutersError": "Aucun modèle routeur trouvé : les utilisateurs ne peuvent pas sélectionner Auto. Activez un modèle routeur chez un fournisseur de passerelle.",
           "disable": {
             "label": "Désactiver le mode automatique"
           }
         },
         "target": {
-          "title": "Modèle de routage",
-          "description": "Gère le routage des modèles pour le mode Auto.",
+          "title": "Modèle de routage automatique",
+          "description": "Ajoute une option Auto au sélecteur de modèles qui choisit le modèle le plus adapté à chaque message.",
           "error": "Impossible de charger les modèles de routage.",
           "retry": "Réessayer",
           "missing": "Choisissez un modèle routeur pour permettre aux utilisateurs d'utiliser le mode de routage automatique."
@@ -6669,15 +6669,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "Aucun modèle de chat trouvé. Connectez d'abord un fournisseur LLM.",
+          "empty": "Aucun modèle de chat trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "Aucun modèle d'image trouvé. Activez-en d'abord un dans les paramètres d'un fournisseur.",
+          "empty": "Aucun modèle d'image trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Génération d'images"
         },
         "voice": {
-          "empty": "Aucun modèle vocal trouvé. Connectez d'abord un fournisseur vocal.",
+          "empty": "Aucun modèle vocal trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Voix"
         }
       }
@@ -13076,7 +13076,7 @@
         "tooltip": "La modification de ce paramètre n'est pas prise en charge pour ce modèle."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Modèle automatique",
         "description": "Choisit le meilleur modèle pour chaque message"
       }
     },

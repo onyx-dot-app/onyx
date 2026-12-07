@@ -3942,7 +3942,7 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "No language models found. Connect an LLM provider first.",
+          "disabledTooltip": "No language models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "label": "Add override"
         },
         "description": "Set negotiated per-model rates in **USD per 1M tokens**. These override the built-in price book for usage cost calculations.",
@@ -6598,15 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "No router models found. Enable a router model on a gateway provider first.",
+          "noRoutersTooltip": "No router models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "noRoutersError": "No router models found, so users can't select Auto. Enable a router model on a gateway provider.",
           "disable": {
             "label": "Disable Auto Mode"
           }
         },
         "target": {
-          "title": "Router Model",
-          "description": "Handles model routing for Auto mode.",
+          "title": "Auto Router Model",
+          "description": "Add an Auto option to the model picker that picks the best-fit model for each message.",
           "error": "Failed to load router models.",
           "retry": "Retry",
           "missing": "Choose a router model to enable users to use the auto routing mode."
@@ -6669,15 +6669,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "No chat models found. Connect an LLM provider first.",
+          "empty": "No chat models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "No image models found. Turn one on in a provider's settings first.",
+          "empty": "No image models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Image Generation"
         },
         "voice": {
-          "empty": "No voice models found. Connect a voice provider first.",
+          "empty": "No voice models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Voice"
         }
       }
@@ -13076,7 +13076,7 @@
         "tooltip": "Modifying this setting is not supported for this model."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Auto Model",
         "description": "Picks the best model for each message"
       }
     },

@@ -3942,7 +3942,7 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "未找到语言模型。请先连接一个 LLM 提供商。",
+          "disabledTooltip": "未找到语言模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "label": "添加覆盖"
         },
         "description": "按模型设置协商价格，单位为**每 100 万 tokens 美元**。这些价格会在计算使用成本时覆盖内置价格表。",
@@ -6598,15 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "未找到路由器模型。请先在网关提供商上启用一个路由器模型。",
+          "noRoutersTooltip": "未找到路由模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "noRoutersError": "未找到路由模型，因此用户无法选择 Auto。请在网关提供商上启用路由模型。",
           "disable": {
             "label": "停用自动模式"
           }
         },
         "target": {
-          "title": "路由器模型",
-          "description": "负责 Auto 模式的模型路由。",
+          "title": "自动路由模型",
+          "description": "在模型选择器中添加“自动”选项，为每条消息选择最合适的模型。",
           "error": "无法加载路由器模型。",
           "retry": "重试",
           "missing": "请选择路由模型，以便用户使用自动路由模式。"
@@ -6669,15 +6669,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "未找到聊天模型。请先连接一个 LLM 提供商。",
+          "empty": "未找到聊天模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "聊天"
         },
         "imageGeneration": {
-          "empty": "未找到图像模型。请先在提供商设置中开启一个图像模型。",
+          "empty": "未找到图像模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "图像生成"
         },
         "voice": {
-          "empty": "未找到语音模型。请先连接一个语音提供商。",
+          "empty": "未找到语音模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "语音"
         }
       }
@@ -13076,7 +13076,7 @@
         "tooltip": "此模型不支持修改该设置。"
       },
       "autoItem": {
-        "label": "自动",
+        "label": "自动模型",
         "description": "为每条消息选择最佳模型"
       }
     },

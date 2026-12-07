@@ -3942,7 +3942,7 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "No se encontraron modelos de lenguaje. Primero conecta un proveedor de LLM.",
+          "disabledTooltip": "No se encontraron modelos de lenguaje. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "label": "Añadir tarifa personalizada"
         },
         "description": "Define tarifas negociadas por modelo en **USD por 1M de tokens**. Sustituyen a la tabla de precios integrada en el cálculo del coste de uso.",
@@ -6598,15 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "No se encontraron modelos de router. Primero habilite un modelo de router en un proveedor de puerta de enlace.",
+          "noRoutersTooltip": "No se encontraron modelos de enrutamiento. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "noRoutersError": "No se encontraron modelos enrutadores, así que los usuarios no pueden seleccionar Auto. Habilita un modelo enrutador en un proveedor de gateway.",
           "disable": {
             "label": "Desactivar modo automático"
           }
         },
         "target": {
-          "title": "Modelo de enrutamiento",
-          "description": "Gestiona el enrutamiento de modelos para el modo Auto.",
+          "title": "Modelo de enrutamiento automático",
+          "description": "Añade una opción Auto al selector de modelos que elige el modelo más adecuado para cada mensaje.",
           "error": "No se pudieron cargar los modelos de enrutamiento.",
           "retry": "Reintentar",
           "missing": "Elige un modelo enrutador para que los usuarios puedan usar el modo de enrutamiento automático."
@@ -6669,15 +6669,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "No se encontraron modelos de chat. Primero conecta un proveedor de LLM.",
+          "empty": "No se encontraron modelos de chat. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "No se encontraron modelos de imagen. Primero activa uno en la configuración de un proveedor.",
+          "empty": "No se encontraron modelos de imagen. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "title": "Generación de imágenes"
         },
         "voice": {
-          "empty": "No se encontraron modelos de voz. Primero conecta un proveedor de voz.",
+          "empty": "No se encontraron modelos de voz. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "title": "Voz"
         }
       }
@@ -13076,7 +13076,7 @@
         "tooltip": "Modificar esta configuración no es compatible con este modelo."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Modelo automático",
         "description": "Elige el mejor modelo para cada mensaje"
       }
     },
