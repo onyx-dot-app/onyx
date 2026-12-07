@@ -156,6 +156,16 @@ def load_memory_enabled() -> bool:
         return False
 
 
+def load_search_past_chats_enabled() -> bool:
+    """The `search_past_chats_enabled` setting. False when the settings cannot
+    be read."""
+    try:
+        return load_settings(raise_on_error=True).search_past_chats_enabled
+    except Exception:
+        logger.exception("Could not load the past-chat search setting; it is off")
+        return False
+
+
 def clear_chat_retention() -> None:
     """Stops the retention task from deleting chats. Raises if the stored
     settings cannot be read, so a failed read never passes for cleared."""

@@ -141,6 +141,10 @@ class Settings(BaseModel):
     # update memory. Default on.
     memory_enabled: bool = True
 
+    # Workspace-wide switch for searching each user's own past chats. It is
+    # separate from memory: off, chats get no search_chats tool. Default on.
+    search_past_chats_enabled: bool = True
+
     # Who can publish skills to the organization. Organization-wide skill
     # managers always publish at once.
     plugin_publishing: PluginPublishingPolicy = PluginPublishingPolicy.OPEN
