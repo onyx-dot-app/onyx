@@ -15192,7 +15192,11 @@
           "description": "이후 변경으로 삭제되었습니다.",
           "title": "{path}이(가) 더 이상 없습니다"
         },
-        "resize": "파일 목록 크기 조정"
+        "resize": "파일 목록 크기 조정",
+        "loadFailed": {
+          "title": "메모리를 불러올 수 없습니다",
+          "description": "이 창을 닫고 다시 시도하세요."
+        }
       },
       "referenceStoredMemories": {
         "description": "{appName}가 채팅에서 저장된 메모리를 참조하도록 합니다.",

@@ -15192,7 +15192,11 @@
           "description": "Uma alteração posterior o excluiu.",
           "title": "{path} não existe mais"
         },
-        "resize": "Redimensionar a lista de arquivos"
+        "resize": "Redimensionar a lista de arquivos",
+        "loadFailed": {
+          "title": "Não foi possível carregar sua memória",
+          "description": "Feche esta janela e tente novamente."
+        }
       },
       "referenceStoredMemories": {
         "description": "Permita que o {appName} faça referência a memórias armazenadas nos chats.",

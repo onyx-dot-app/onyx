@@ -14,8 +14,13 @@ jest.mock("@/providers/UserProvider", () => ({
   useUser: () => mockUseUser(),
 }));
 
+const mockSettings = jest.fn(() => ({
+  appName: "Onyx",
+  memory_enabled: true as boolean | undefined,
+}));
+
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ appName: "Onyx" }),
+  useSettings: () => mockSettings(),
 }));
 
 /** Renders the window and lets its refresh of the files settle. */
@@ -103,4 +108,34 @@ test("A file opened by name that is gone shows as missing once the files load", 
   expect(
     await screen.findByText("topics/home.md no longer exists")
   ).toBeInTheDocument();
+});
+
+test("The edit input is hidden while an admin has memory off", async () => {
+  mockSettings.mockReturnValue({ appName: "Onyx", memory_enabled: false });
+  await renderModal(true);
+  expect(screen.queryByRole("textbox", EDIT_INPUT)).not.toBeInTheDocument();
+  mockSettings.mockReturnValue({ appName: "Onyx", memory_enabled: true });
+});
+
+test("A link to a deleted file shows it as missing, not another file", async () => {
+  mockUseUser.mockReturnValue({
+    user: {
+      personalization: {
+        memories: [
+          {
+            path: "MEMORY.md",
+            content: "- See [[pets]]",
+            updated_at: "2026-12-01",
+            sources: [],
+          },
+        ],
+        enable_memory_tool: true,
+      },
+    },
+    refreshUser: jest.fn().mockResolvedValue(undefined),
+  });
+  await renderSettled(<MemoriesModal />);
+  const user = setupUser();
+  await user.click(screen.getByRole("link", { name: "pets" }));
+  expect(screen.getByText("pets.md no longer exists")).toBeInTheDocument();
 });

@@ -46,36 +46,43 @@ export default function MemoriesModal({
 }: MemoriesModalProps) {
   const t = useTranslations("settings.memory");
   const format = useFormatter();
-  const { appName } = useSettings();
   const close = useModalClose(onClose);
   const { user, refreshUser } = useUser();
+  const settings = useSettings();
+  const { appName } = settings;
   const [selected, setSelected] = useState(initialPath ?? MEMORY_INDEX);
   // The files as of this open; the cached user can predate a new file.
-  const [refreshed, setRefreshed] = useState(false);
+  const [refresh, setRefresh] = useState<"pending" | "done" | "failed">(
+    "pending"
+  );
 
   // Once per open: refreshUser is a new function on every provider render.
   useEffect(() => {
-    void refreshUser().finally(() => setRefreshed(true));
+    refreshUser().then(
+      () => setRefresh("done"),
+      () => setRefresh("failed")
+    );
   }, []);
 
   const files = sortMemoryFiles(user?.personalization?.memories ?? []);
-  // A file the caller asked for that no longer exists shows as missing, not as
-  // another file.
+  // A file that a caller or a link asked for and that no longer exists shows
+  // as missing, not as another file. MEMORY.md is only the default choice.
   const asked =
-    initialPath !== undefined &&
-    selected === initialPath &&
-    !files.some((file) => file.path === initialPath)
-      ? initialPath
-      : null;
-  // Until the refresh ends, the file can still arrive.
-  const loading = asked !== null && !refreshed;
-  const missingPath = loading ? null : asked;
+    files.some((file) => file.path === selected) ||
+    (selected === MEMORY_INDEX && initialPath === undefined)
+      ? null
+      : selected;
   const shown =
     asked === null
       ? (files.find((file) => file.path === selected) ?? files[0])
       : undefined;
-  // Without the memory tool, a chat cannot change memory.
-  const canEdit = user?.personalization?.enable_memory_tool ?? true;
+  // Until the refresh ends, a file can still arrive.
+  const loading = refresh === "pending" && (asked !== null || !shown);
+  const missingPath = refresh === "done" ? asked : null;
+  // Without memory or the memory tool, a chat cannot change memory.
+  const canEdit =
+    (settings.memory_enabled ?? true) &&
+    (user?.personalization?.enable_memory_tool ?? true);
 
   return (
     <Modal open onOpenChange={(open) => !open && close?.()}>
@@ -132,14 +139,18 @@ export default function MemoriesModal({
                 size="md"
                 illustration={SvgEmpty}
                 title={
-                  missingPath === null
-                    ? t("empty.title")
-                    : t("modal.missing.title", { path: missingPath })
+                  missingPath !== null
+                    ? t("modal.missing.title", { path: missingPath })
+                    : refresh === "failed"
+                      ? t("modal.loadFailed.title")
+                      : t("empty.title")
                 }
                 description={
-                  missingPath === null
-                    ? t("empty.description", { appName })
-                    : t("modal.missing.description")
+                  missingPath !== null
+                    ? t("modal.missing.description")
+                    : refresh === "failed"
+                      ? t("modal.loadFailed.description")
+                      : t("empty.description", { appName })
                 }
               />
             ) : (

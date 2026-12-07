@@ -15192,7 +15192,11 @@
           "description": "Eine spätere Änderung hat sie gelöscht.",
           "title": "{path} existiert nicht mehr"
         },
-        "resize": "Dateiliste in der Größe ändern"
+        "resize": "Dateiliste in der Größe ändern",
+        "loadFailed": {
+          "title": "Ihr Gedächtnis konnte nicht geladen werden",
+          "description": "Schließen Sie dieses Fenster und versuchen Sie es erneut."
+        }
       },
       "referenceStoredMemories": {
         "description": "Lassen Sie {appName} gespeicherte Erinnerungen in Chats verwenden.",

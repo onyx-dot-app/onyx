@@ -15192,7 +15192,11 @@
           "description": "Une modification ultérieure l'a supprimé.",
           "title": "{path} n'existe plus"
         },
-        "resize": "Redimensionner la liste des fichiers"
+        "resize": "Redimensionner la liste des fichiers",
+        "loadFailed": {
+          "title": "Impossible de charger votre mémoire",
+          "description": "Fermez cette fenêtre et réessayez."
+        }
       },
       "referenceStoredMemories": {
         "description": "Autorisez {appName} à faire référence aux souvenirs enregistrés dans les chats.",

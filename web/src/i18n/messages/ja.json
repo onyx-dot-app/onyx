@@ -15192,7 +15192,11 @@
           "description": "後の変更で削除されました。",
           "title": "{path} はもう存在しません"
         },
-        "resize": "ファイル一覧のサイズを変更"
+        "resize": "ファイル一覧のサイズを変更",
+        "loadFailed": {
+          "title": "メモリを読み込めませんでした",
+          "description": "このウィンドウを閉じて、もう一度お試しください。"
+        }
       },
       "referenceStoredMemories": {
         "description": "チャットで保存済みのメモリを {appName} が参照できるようにします。",
