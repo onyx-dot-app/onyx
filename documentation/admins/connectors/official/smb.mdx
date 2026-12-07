@@ -58,6 +58,8 @@ The connector skips these items:
 Onyx does not run optical character recognition (OCR). A scanned PDF has no text,
 so Onyx indexes only its name and metadata. With **Extract & Caption Images** on,
 Onyx also describes the images in the PDF.
+If you set an Unstructured API key under **Admin Panel → Document Processing**,
+Unstructured reads the PDF and Onyx does not describe its images.
 
 ## Before you begin
 
@@ -149,7 +151,9 @@ The connector form also has these optional fields.
 | **Port**                | `445`   | The SMB port of the file server.                                                                                                                      |
 
 <Warning>
-  With **Require Encryption** off, file content crosses the network without encryption.
+  With **Require Encryption** off, Onyx does not ask for encryption.
+  If the file server or the share does not require SMB 3 encryption,
+  file content crosses the network without encryption.
 </Warning>
 
 ## Limits
@@ -158,6 +162,8 @@ The connector form also has these optional fields.
 | --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | File size | 20 MB                   | Onyx skips larger files. Self-hosted deployments can change this with `BLOB_STORAGE_SIZE_THRESHOLD`, in bytes. |
 | Scope     | One share per connector | Create one connector for each share.                                                                           |
+| Folder entries | 250,000 | The count includes files of all types and subfolders. A larger folder stops the run. Add the folder to **Excluded Folders**, or set **Path Prefix** to a folder that does not include it. |
+| Folder depth | 100 levels | Onyx skips folders that are more than 100 levels below the share root. **Path Prefix** does not change how Onyx counts the levels. |
 
 ## Troubleshooting
 
