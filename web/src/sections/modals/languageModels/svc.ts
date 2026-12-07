@@ -316,18 +316,27 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   ) {
     setStatus({ isTesting: true });
 
-    // A merged provider can test with a decision-only model, which the chat
-    // test refuses; the decision test checks it against the live catalog.
-    const testModel = values.model_configurations.find(
+    // The chat test refuses a decision-only model, so a merged provider tests
+    // with another selected model when it has one, and otherwise sends its
+    // decision model to the decision test, which checks the live catalog.
+    const isDecisionOnly = (model: ModelConfiguration | undefined) =>
+      model?.supports_decisions === true && model.supports_chat === false;
+    const otherSelected = values.model_configurations.find(
+      (model) => model.is_visible && !isDecisionOnly(model)
+    );
+    const requestedTestModel = values.model_configurations.find(
       (model) => model.name === testModelName
     );
+    const effectiveTestModelName =
+      isDecisionOnly(requestedTestModel) && otherSelected
+        ? otherSelected.name
+        : testModelName;
     const decisionOnly =
-      testModel?.supports_decisions === true &&
-      testModel.supports_chat === false;
+      isDecisionOnly(requestedTestModel) && otherSelected === undefined;
     const testResult = requests
       ? await requests.test(
           connection,
-          testModelName,
+          effectiveTestModelName,
           t("toasts.testProviderFailed")
         )
       : decisionOnly
@@ -340,7 +349,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
               api_base: normalizedApiBase,
               custom_config: finalValues.custom_config,
               custom_config_changed: customConfigChanged,
-              model: testModelName,
+              model: effectiveTestModelName,
             },
             t("toasts.testProviderFailed"),
             "/api/admin/llm/decision-provider/test"
@@ -349,7 +358,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
             {
               provider: providerName,
               ...finalValues,
-              model: testModelName,
+              model: effectiveTestModelName,
               id: existingLlmProvider?.id,
             },
             t("toasts.testProviderFailed")
