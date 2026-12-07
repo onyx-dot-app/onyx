@@ -1299,7 +1299,9 @@ def _attach_plugin_hooks(
                 input_fields=claude_input_fields(tool.name),
             )
         if after := turn_hooks.matching(POST_TOOL_USE, names):
-            tool.post_tool_use = ToolPostToolUse(turn_hooks, after)
+            tool.post_tool_use = ToolPostToolUse(
+                turn_hooks, after, input_fields=claude_input_fields(tool.name)
+            )
 
 
 def _schedule_tools(

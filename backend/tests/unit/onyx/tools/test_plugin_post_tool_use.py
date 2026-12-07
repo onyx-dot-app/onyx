@@ -169,3 +169,10 @@ def test_a_call_that_completes_after_nested_input_gets_the_feedback() -> None:
     result = bound.resume_with_input(invocation, [])
     assert isinstance(result, ToolResult)
     assert result.content == "Ran.\n\nPlugin hook: Check it."
+
+
+def test_the_shell_command_is_the_command_field_for_post_hooks() -> None:
+    hooks = _Hooks([_run("ok")])
+    step = ToolPostToolUse(hooks, ["Bash"], input_fields={"cmd": "command"})
+    step({"cmd": "ls"}, ToolResult(content="a.py"))
+    assert hooks.payloads[0][0]["tool_input"] == {"command": "ls"}

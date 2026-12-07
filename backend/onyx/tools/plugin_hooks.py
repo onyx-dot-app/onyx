@@ -348,20 +348,29 @@ class ToolPostToolUse:
     """The PostToolUse hooks of one tool in one turn. ``Tool.run`` calls it
     with the result of each call that succeeded."""
 
-    def __init__(self, hooks: TurnPluginHooks, names: Sequence[str]) -> None:
+    def __init__(
+        self,
+        hooks: TurnPluginHooks,
+        names: Sequence[str],
+        *,
+        input_fields: Mapping[str, str] | None = None,
+    ) -> None:
         self._hooks = hooks
         self._names = list(names)
+        # Onyx argument names to the input fields that hooks see.
+        self._to_claude = dict(input_fields or {})
 
     def __call__(
         self, arguments: dict[str, JsonValue], result: ToolResult
     ) -> ToolResult:
+        tool_input = _renamed(arguments, self._to_claude)
         notes = post_tool_use_feedback(
             self._hooks.run_for_names(
                 POST_TOOL_USE,
                 self._names,
                 lambda name: {
                     "tool_name": name,
-                    "tool_input": arguments,
+                    "tool_input": tool_input,
                     "tool_response": result.content,
                 },
             )
