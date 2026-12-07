@@ -185,8 +185,24 @@ export interface SkillVersion {
 export interface SkillVersionPreview {
   description: string;
   instructions_markdown: string;
+  files: SkillBundleFile[];
   /** The skills, integrations and plugin.json of a plugin version. */
   plugin: PluginDetail | null;
+}
+
+export interface SkillFileChange {
+  path: string;
+  status: "added" | "removed" | "modified";
+  /** The newer size, or the older one for a removed file. */
+  size: number;
+}
+
+/** One file of a version. */
+export interface SkillVersionFile {
+  /** Null for a binary or very large file. */
+  text: string | null;
+  /** The published version's text at the same path, when it differs. */
+  published_text: string | null;
 }
 
 export interface SkillReviewRequest {

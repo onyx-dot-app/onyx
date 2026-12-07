@@ -15864,7 +15864,8 @@
         "peopleTitle": "Personas con acceso",
         "published": {
           "title": "Organización",
-          "description": "Publicada. Todos en la organización pueden usar esta habilidad."
+          "description": "Publicada. Todos en la organización pueden usar esta habilidad.",
+          "reviewDescription": "Todos en la organización pueden usar esta habilidad cuando un administrador la apruebe."
         },
         "publishWarning": {
           "title": "La publicación no se puede deshacer",
@@ -15898,7 +15899,8 @@
             "description": "Elige cómo se instala este plugin para todos los que tienen acceso."
           },
           "published": {
-            "description": "Publicado. Todos en la organización pueden usar este plugin."
+            "description": "Publicado. Todos en la organización pueden usar este plugin.",
+            "reviewDescription": "Todos en la organización pueden usar este plugin cuando un administrador lo apruebe."
           },
           "publishWarning": {
             "description": "Después de guardar, todos en la organización pueden usar este plugin. No puedes volver a hacerlo privado. Solo un administrador de skills de toda la organización puede eliminarlo.",
@@ -15912,7 +15914,12 @@
         "groupsRetry": "Intentar de nuevo",
         "groupSharesLocked": "Esta habilidad está compartida con un grupo que no administras, así que no puedes cambiar sus accesos de grupo. Pide ayuda a un administrador de habilidades de toda la organización.",
         "generalAccessTitle": "Acceso general",
-        "privateDescription": "Solo las personas con acceso pueden usarlo."
+        "privateDescription": "Solo las personas con acceso pueden usarlo.",
+        "pendingReview": {
+          "title": "Pendiente de revisión",
+          "firstPublish": "Un administrador está revisando la solicitud para publicar v{number} en la organización. Hasta entonces, sigue siendo privado.",
+          "update": "Un administrador está revisando v{number}. La organización sigue usando v{published} hasta que se apruebe la solicitud."
+        }
       },
       "tabs": {
         "details": "Detalles",
@@ -15920,7 +15927,7 @@
         "versions": "Versiones"
       },
       "versions": {
-        "versionLabel": "Versión {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "Actual",
         "unknownAuthor": "Desconocido",
         "restore": {
@@ -15951,7 +15958,9 @@
           "loadError": {
             "title": "No se pudo cargar esta versión"
           }
-        }
+        },
+        "tableLabel": "Versiones",
+        "open": "Abrir la versión {number}"
       }
     },
     "page": {
@@ -16106,7 +16115,21 @@
       "banner": {
         "title": "{count, plural, one {# habilidad espera su publicación} other {# habilidades esperan su publicación}}",
         "review": "Revisar"
-      }
+      },
+      "files": {
+        "loadError": "No se pudo cargar este archivo.",
+        "notText": "Este archivo no es de texto o supera 1 MB. Descarga el ZIP para verlo.",
+        "removedNote": "Esta versión elimina este archivo.",
+        "truncated": "Se muestran las primeras {count, number} líneas. Descarga el ZIP para ver el archivo completo."
+      },
+      "changes": {
+        "status": {
+          "added": "Añadido",
+          "removed": "Eliminado",
+          "modified": "Modificado"
+        }
+      },
+      "download": "Descargar ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16868,7 +16891,6 @@
         "instructionsOnly": "Solo añade instrucciones para el agente"
       },
       "contents": {
-        "version": "{name} v{version} · actual",
         "edit": "Editar",
         "cancel": "Cancelar",
         "saveVersion": "Guardar versión",
@@ -16886,7 +16908,11 @@
         },
         "loadFailed": "No se pudo cargar el contenido de esta habilidad.",
         "retry": "Reintentar",
-        "reloadFailed": "No se pudo cargar la versión más reciente. Tus cambios se conservan. Vuelve a intentar Recargar."
+        "reloadFailed": "No se pudo cargar la versión más reciente. Tus cambios se conservan. Vuelve a intentar Recargar.",
+        "versionPicker": "Versión",
+        "currentVersion": "v{number} · actual",
+        "download": "Descargar ZIP",
+        "olderVersion": "Estás viendo la versión {number}. Para cambiar la skill, edita la versión actual o restaura esta versión en la pestaña Versiones."
       }
     },
     "integrationPage": {

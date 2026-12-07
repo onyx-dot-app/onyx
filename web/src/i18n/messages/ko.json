@@ -15864,7 +15864,8 @@
         "peopleTitle": "액세스 권한이 있는 사용자",
         "published": {
           "title": "조직",
-          "description": "게시됨. 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다."
+          "description": "게시됨. 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다.",
+          "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 스킬을 사용할 수 있습니다."
         },
         "publishWarning": {
           "title": "게시는 취소할 수 없습니다",
@@ -15898,7 +15899,8 @@
             "description": "액세스 권한이 있는 모든 사용자에게 이 플러그인을 설치하는 방식을 선택하세요."
           },
           "published": {
-            "description": "게시됨. 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다."
+            "description": "게시됨. 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다.",
+            "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 플러그인을 사용할 수 있습니다."
           },
           "publishWarning": {
             "description": "저장하면 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다. 다시 비공개로 만들 수 없습니다. 조직 전체 스킬 관리자만 삭제할 수 있습니다.",
@@ -15912,7 +15914,12 @@
         "groupsRetry": "다시 시도",
         "groupSharesLocked": "이 스킬은 관리하지 않는 그룹과 공유되어 있어 그룹 공유를 변경할 수 없습니다. 조직 전체 스킬 관리자에게 요청하세요.",
         "generalAccessTitle": "일반 액세스",
-        "privateDescription": "액세스 권한이 있는 사용자만 사용할 수 있습니다."
+        "privateDescription": "액세스 권한이 있는 사용자만 사용할 수 있습니다.",
+        "pendingReview": {
+          "title": "관리자 검토 대기 중",
+          "firstPublish": "관리자가 v{number}을(를) 조직에 게시하는 요청을 검토하고 있습니다. 그때까지는 비공개로 유지됩니다.",
+          "update": "관리자가 v{number}을(를) 검토하고 있습니다. 요청이 승인될 때까지 조직은 v{published}을(를) 사용합니다."
+        }
       },
       "tabs": {
         "details": "세부 정보",
@@ -15920,7 +15927,7 @@
         "versions": "버전"
       },
       "versions": {
-        "versionLabel": "버전 {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "현재",
         "unknownAuthor": "알 수 없음",
         "restore": {
@@ -15951,7 +15958,9 @@
           "loadError": {
             "title": "이 버전을 불러올 수 없습니다"
           }
-        }
+        },
+        "tableLabel": "버전",
+        "open": "버전 {number} 열기"
       }
     },
     "page": {
@@ -16106,7 +16115,21 @@
       "banner": {
         "title": "{count, plural, other {스킬 #개가 게시를 기다리고 있습니다}}",
         "review": "검토"
-      }
+      },
+      "files": {
+        "loadError": "이 파일을 불러올 수 없습니다.",
+        "notText": "이 파일은 텍스트가 아니거나 1MB보다 큽니다. 보려면 ZIP을 다운로드하세요.",
+        "removedNote": "이 버전에서 이 파일이 제거됩니다.",
+        "truncated": "처음 {count, number}줄을 표시합니다. 전체 파일을 보려면 ZIP을 다운로드하세요."
+      },
+      "changes": {
+        "status": {
+          "added": "추가됨",
+          "removed": "삭제됨",
+          "modified": "수정됨"
+        }
+      },
+      "download": "ZIP 다운로드"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16868,7 +16891,6 @@
         "instructionsOnly": "에이전트에 지침만 추가합니다"
       },
       "contents": {
-        "version": "{name} v{version} · 현재",
         "edit": "편집",
         "cancel": "취소",
         "saveVersion": "버전 저장",
@@ -16886,7 +16908,11 @@
         },
         "loadFailed": "이 스킬의 내용을 불러올 수 없습니다.",
         "retry": "다시 시도",
-        "reloadFailed": "최신 버전을 불러올 수 없습니다. 변경 사항은 유지됩니다. 다시 새로 고침해 보세요."
+        "reloadFailed": "최신 버전을 불러올 수 없습니다. 변경 사항은 유지됩니다. 다시 새로 고침해 보세요.",
+        "versionPicker": "버전",
+        "currentVersion": "v{number} · 현재",
+        "download": "ZIP 다운로드",
+        "olderVersion": "버전 {number}을(를) 보고 있습니다. 스킬을 변경하려면 현재 버전을 편집하거나 버전 탭에서 이 버전을 복원하세요."
       }
     },
     "integrationPage": {

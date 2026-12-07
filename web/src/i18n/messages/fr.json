@@ -15864,7 +15864,8 @@
         "peopleTitle": "Personnes ayant accès",
         "published": {
           "title": "Organisation",
-          "description": "Publiée. Tout le monde dans l'organisation peut utiliser cette compétence."
+          "description": "Publiée. Tout le monde dans l'organisation peut utiliser cette compétence.",
+          "reviewDescription": "Tout le monde dans l'organisation peut utiliser cette compétence après l'approbation d'un administrateur."
         },
         "publishWarning": {
           "title": "La publication est irréversible",
@@ -15898,7 +15899,8 @@
             "description": "Choisissez comment ce plugin est installé pour toutes les personnes qui y ont accès."
           },
           "published": {
-            "description": "Publié. Tout le monde dans l’organisation peut utiliser ce plugin."
+            "description": "Publié. Tout le monde dans l’organisation peut utiliser ce plugin.",
+            "reviewDescription": "Tout le monde dans l'organisation peut utiliser ce plugin après l'approbation d'un administrateur."
           },
           "publishWarning": {
             "description": "Après l’enregistrement, tout le monde dans l’organisation peut utiliser ce plugin. Vous ne pouvez plus le rendre privé. Seul un gestionnaire de skills de toute l'organisation peut le supprimer.",
@@ -15912,7 +15914,12 @@
         "groupsRetry": "Réessayer",
         "groupSharesLocked": "Cette compétence est partagée avec un groupe que vous ne gérez pas, vous ne pouvez donc pas modifier ses partages de groupe. Demandez à un gestionnaire de compétences de l'organisation.",
         "generalAccessTitle": "Accès général",
-        "privateDescription": "Seules les personnes ayant accès peuvent l'utiliser."
+        "privateDescription": "Seules les personnes ayant accès peuvent l'utiliser.",
+        "pendingReview": {
+          "title": "En attente de validation",
+          "firstPublish": "Un administrateur examine la demande de publication de v{number} dans l'organisation. D'ici là, il reste privé.",
+          "update": "Un administrateur examine v{number}. L'organisation continue d'utiliser v{published} jusqu'à l'approbation de la demande."
+        }
       },
       "tabs": {
         "details": "Détails",
@@ -15920,7 +15927,7 @@
         "versions": "Versions"
       },
       "versions": {
-        "versionLabel": "Version {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "Actuelle",
         "unknownAuthor": "Inconnu",
         "restore": {
@@ -15951,7 +15958,9 @@
           "loadError": {
             "title": "Impossible de charger cette version"
           }
-        }
+        },
+        "tableLabel": "Versions",
+        "open": "Ouvrir la version {number}"
       }
     },
     "page": {
@@ -16106,7 +16115,21 @@
       "banner": {
         "title": "{count, plural, one {# compétence attend d’être publiée} other {# compétences attendent d’être publiées}}",
         "review": "Examiner"
-      }
+      },
+      "files": {
+        "loadError": "Impossible de charger ce fichier.",
+        "notText": "Ce fichier n'est pas du texte ou dépasse 1 Mo. Téléchargez le ZIP pour le voir.",
+        "removedNote": "Cette version supprime ce fichier.",
+        "truncated": "Affichage des {count, number} premières lignes. Téléchargez le ZIP pour voir le fichier entier."
+      },
+      "changes": {
+        "status": {
+          "added": "Ajouté",
+          "removed": "Supprimé",
+          "modified": "Modifié"
+        }
+      },
+      "download": "Télécharger le ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16868,7 +16891,6 @@
         "instructionsOnly": "Ajoute seulement des instructions pour l’agent"
       },
       "contents": {
-        "version": "{name} v{version} · actuelle",
         "edit": "Modifier",
         "cancel": "Annuler",
         "saveVersion": "Enregistrer la version",
@@ -16886,7 +16908,11 @@
         },
         "loadFailed": "Impossible de charger le contenu de cette compétence.",
         "retry": "Réessayer",
-        "reloadFailed": "Impossible de charger la version la plus récente. Vos modifications sont conservées. Réessayez Recharger."
+        "reloadFailed": "Impossible de charger la version la plus récente. Vos modifications sont conservées. Réessayez Recharger.",
+        "versionPicker": "Version",
+        "currentVersion": "v{number} · actuelle",
+        "download": "Télécharger le ZIP",
+        "olderVersion": "Vous consultez la version {number}. Pour modifier la skill, modifiez la version actuelle ou restaurez cette version dans l'onglet Versions."
       }
     },
     "integrationPage": {

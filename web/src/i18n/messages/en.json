@@ -15864,7 +15864,8 @@
         "peopleTitle": "People with access",
         "published": {
           "title": "Organization",
-          "description": "Published. Everyone in the organization can use this skill."
+          "description": "Published. Everyone in the organization can use this skill.",
+          "reviewDescription": "Everyone in the organization can use this skill after an admin approves it."
         },
         "publishWarning": {
           "title": "Publishing cannot be undone",
@@ -15898,7 +15899,8 @@
             "description": "Choose how this plugin is installed for everyone with access."
           },
           "published": {
-            "description": "Published. Everyone in the organization can use this plugin."
+            "description": "Published. Everyone in the organization can use this plugin.",
+            "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it."
           },
           "publishWarning": {
             "description": "After you save, everyone in the organization can use this plugin. You cannot make it private again. Only an organization-wide skill manager can delete it.",
@@ -15912,7 +15914,12 @@
         "groupsRetry": "Try again",
         "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager.",
         "generalAccessTitle": "General access",
-        "privateDescription": "Only the people with access can use it."
+        "privateDescription": "Only the people with access can use it.",
+        "pendingReview": {
+          "title": "Waiting for admin review",
+          "firstPublish": "An admin is reviewing the request to publish v{number} to the organization. Until then, it stays private.",
+          "update": "An admin is reviewing v{number}. The organization keeps using v{published} until the request is approved."
+        }
       },
       "tabs": {
         "details": "Details",
@@ -15920,7 +15927,7 @@
         "versions": "Versions"
       },
       "versions": {
-        "versionLabel": "Version {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "Current",
         "unknownAuthor": "Unknown",
         "restore": {
@@ -15951,7 +15958,9 @@
           "loadError": {
             "title": "Couldn't load this version"
           }
-        }
+        },
+        "tableLabel": "Versions",
+        "open": "Open version {number}"
       }
     },
     "page": {
@@ -16106,7 +16115,21 @@
       "banner": {
         "title": "{count, plural, one {# skill is waiting to be published} other {# skills are waiting to be published}}",
         "review": "Review"
-      }
+      },
+      "files": {
+        "loadError": "Couldn't load this file.",
+        "notText": "This file isn't text, or it's larger than 1 MB. Download the ZIP to see it.",
+        "removedNote": "This version removes this file.",
+        "truncated": "Showing the first {count, number} lines. Download the ZIP to see the whole file."
+      },
+      "changes": {
+        "status": {
+          "added": "Added",
+          "removed": "Removed",
+          "modified": "Modified"
+        }
+      },
+      "download": "Download ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16868,7 +16891,6 @@
         "instructionsOnly": "Only adds instructions for the agent"
       },
       "contents": {
-        "version": "{name} v{version} · current",
         "edit": "Edit",
         "cancel": "Cancel",
         "saveVersion": "Save Version",
@@ -16886,7 +16908,11 @@
         },
         "loadFailed": "Could not load the contents of this skill.",
         "retry": "Retry",
-        "reloadFailed": "Could not load the newest version. Your changes are kept. Try Reload again."
+        "reloadFailed": "Could not load the newest version. Your changes are kept. Try Reload again.",
+        "versionPicker": "Version",
+        "currentVersion": "v{number} · current",
+        "download": "Download ZIP",
+        "olderVersion": "You are looking at version {number}. To change the skill, edit the current version, or restore this version on the Versions tab."
       }
     },
     "integrationPage": {

@@ -15864,7 +15864,8 @@
         "peopleTitle": "Personen mit Zugriff",
         "published": {
           "title": "Organisation",
-          "description": "Veröffentlicht. Jeder in der Organisation kann diesen Skill verwenden."
+          "description": "Veröffentlicht. Jeder in der Organisation kann diesen Skill verwenden.",
+          "reviewDescription": "Alle in der Organisation können diesen Skill nutzen, sobald ein Admin ihn genehmigt."
         },
         "publishWarning": {
           "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
@@ -15898,7 +15899,8 @@
             "description": "Wählen Sie, wie dieses Plugin für alle mit Zugriff installiert wird."
           },
           "published": {
-            "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden."
+            "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden.",
+            "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt."
           },
           "publishWarning": {
             "description": "Nach dem Speichern können alle in der Organisation dieses Plugin verwenden. Sie können es nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
@@ -15912,7 +15914,12 @@
         "groupsRetry": "Erneut versuchen",
         "groupSharesLocked": "Dieser Skill ist für eine Gruppe freigegeben, die Sie nicht verwalten. Daher können Sie die Gruppenfreigaben nicht ändern. Fragen Sie einen organisationsweiten Skill-Manager.",
         "generalAccessTitle": "Allgemeiner Zugriff",
-        "privateDescription": "Nur Personen mit Zugriff können es verwenden."
+        "privateDescription": "Nur Personen mit Zugriff können es verwenden.",
+        "pendingReview": {
+          "title": "Wartet auf Prüfung durch einen Admin",
+          "firstPublish": "Ein Admin prüft die Anfrage, v{number} in der Organisation zu veröffentlichen. Bis dahin bleibt es privat.",
+          "update": "Ein Admin prüft v{number}. Die Organisation nutzt v{published}, bis die Anfrage genehmigt ist."
+        }
       },
       "tabs": {
         "details": "Details",
@@ -15920,7 +15927,7 @@
         "versions": "Versionen"
       },
       "versions": {
-        "versionLabel": "Version {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "Aktuell",
         "unknownAuthor": "Unbekannt",
         "restore": {
@@ -15951,7 +15958,9 @@
           "loadError": {
             "title": "Diese Version konnte nicht geladen werden"
           }
-        }
+        },
+        "tableLabel": "Versionen",
+        "open": "Version {number} öffnen"
       }
     },
     "page": {
@@ -16106,7 +16115,21 @@
       "banner": {
         "title": "{count, plural, one {# Skill wartet auf Veröffentlichung} other {# Skills warten auf Veröffentlichung}}",
         "review": "Prüfen"
-      }
+      },
+      "files": {
+        "loadError": "Diese Datei konnte nicht geladen werden.",
+        "notText": "Diese Datei ist kein Text oder größer als 1 MB. Laden Sie das ZIP herunter, um sie anzusehen.",
+        "removedNote": "Diese Version entfernt diese Datei.",
+        "truncated": "Die ersten {count, number} Zeilen werden angezeigt. Laden Sie das ZIP herunter, um die ganze Datei zu sehen."
+      },
+      "changes": {
+        "status": {
+          "added": "Hinzugefügt",
+          "removed": "Entfernt",
+          "modified": "Geändert"
+        }
+      },
+      "download": "ZIP herunterladen"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16868,7 +16891,6 @@
         "instructionsOnly": "Fügt dem Agenten nur Anweisungen hinzu"
       },
       "contents": {
-        "version": "{name} v{version} · aktuell",
         "edit": "Bearbeiten",
         "cancel": "Abbrechen",
         "saveVersion": "Version speichern",
@@ -16886,7 +16908,11 @@
         },
         "loadFailed": "Der Inhalt dieses Skills konnte nicht geladen werden.",
         "retry": "Erneut versuchen",
-        "reloadFailed": "Die neueste Version konnte nicht geladen werden. Ihre Änderungen bleiben erhalten. Versuchen Sie erneut „Neu laden“."
+        "reloadFailed": "Die neueste Version konnte nicht geladen werden. Ihre Änderungen bleiben erhalten. Versuchen Sie erneut „Neu laden“.",
+        "versionPicker": "Version",
+        "currentVersion": "v{number} · aktuell",
+        "download": "ZIP herunterladen",
+        "olderVersion": "Sie sehen Version {number}. Um den Skill zu ändern, bearbeiten Sie die aktuelle Version oder stellen Sie diese Version auf dem Tab Versionen wieder her."
       }
     },
     "integrationPage": {

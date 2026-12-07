@@ -15864,7 +15864,8 @@
         "peopleTitle": "アクセスできるユーザー",
         "published": {
           "title": "組織",
-          "description": "公開済み。組織内の全員がこのスキルを使用できます。"
+          "description": "公開済み。組織内の全員がこのスキルを使用できます。",
+          "reviewDescription": "管理者が承認すると、組織の全員がこのスキルを使用できます。"
         },
         "publishWarning": {
           "title": "公開は取り消せません",
@@ -15898,7 +15899,8 @@
             "description": "アクセス権を持つすべての人に対するこのプラグインのインストール方法を選択します。"
           },
           "published": {
-            "description": "公開済み。組織の全員がこのプラグインを使用できます。"
+            "description": "公開済み。組織の全員がこのプラグインを使用できます。",
+            "reviewDescription": "管理者が承認すると、組織の全員がこのプラグインを使用できます。"
           },
           "publishWarning": {
             "description": "保存すると、組織の全員がこのプラグインを使用できるようになります。非公開に戻すことはできません。削除できるのは組織全体のスキル管理者だけです。",
@@ -15912,7 +15914,12 @@
         "groupsRetry": "再試行",
         "groupSharesLocked": "このスキルは管理していないグループと共有されているため、グループの共有を変更できません。組織全体のスキル管理者に依頼してください。",
         "generalAccessTitle": "一般的なアクセス",
-        "privateDescription": "アクセス権を持つユーザーのみが使用できます。"
+        "privateDescription": "アクセス権を持つユーザーのみが使用できます。",
+        "pendingReview": {
+          "title": "管理者のレビュー待ち",
+          "firstPublish": "管理者が v{number} を組織に公開するリクエストをレビューしています。それまでは非公開のままです。",
+          "update": "管理者が v{number} をレビューしています。リクエストが承認されるまで、組織は v{published} を使用します。"
+        }
       },
       "tabs": {
         "details": "詳細",
@@ -15920,7 +15927,7 @@
         "versions": "バージョン"
       },
       "versions": {
-        "versionLabel": "バージョン {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "現在",
         "unknownAuthor": "不明",
         "restore": {
@@ -15951,7 +15958,9 @@
           "loadError": {
             "title": "このバージョンを読み込めませんでした"
           }
-        }
+        },
+        "tableLabel": "バージョン",
+        "open": "バージョン {number} を開く"
       }
     },
     "page": {
@@ -16106,7 +16115,21 @@
       "banner": {
         "title": "{count, plural, other {# 件のスキルが公開を待っています}}",
         "review": "確認"
-      }
+      },
+      "files": {
+        "loadError": "このファイルを読み込めませんでした。",
+        "notText": "このファイルはテキストではないか、1 MB を超えています。表示するには ZIP をダウンロードしてください。",
+        "removedNote": "このバージョンでこのファイルは削除されます。",
+        "truncated": "最初の {count, number} 行を表示しています。ファイル全体を見るには ZIP をダウンロードしてください。"
+      },
+      "changes": {
+        "status": {
+          "added": "追加",
+          "removed": "削除",
+          "modified": "変更"
+        }
+      },
+      "download": "ZIP をダウンロード"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16868,7 +16891,6 @@
         "instructionsOnly": "エージェントへの指示のみを追加します"
       },
       "contents": {
-        "version": "{name} v{version} · 現在",
         "edit": "編集",
         "cancel": "キャンセル",
         "saveVersion": "バージョンを保存",
@@ -16886,7 +16908,11 @@
         },
         "loadFailed": "このスキルの内容を読み込めませんでした。",
         "retry": "再試行",
-        "reloadFailed": "最新バージョンを読み込めませんでした。変更は保持されています。もう一度再読み込みしてください。"
+        "reloadFailed": "最新バージョンを読み込めませんでした。変更は保持されています。もう一度再読み込みしてください。",
+        "versionPicker": "バージョン",
+        "currentVersion": "v{number} · 現在",
+        "download": "ZIP をダウンロード",
+        "olderVersion": "バージョン {number} を表示しています。スキルを変更するには、現在のバージョンを編集するか、[バージョン] タブでこのバージョンを復元してください。"
       }
     },
     "integrationPage": {

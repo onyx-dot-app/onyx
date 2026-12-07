@@ -15864,7 +15864,8 @@
         "peopleTitle": "有访问权限的人员",
         "published": {
           "title": "组织",
-          "description": "已发布。组织中的所有人都可以使用此技能。"
+          "description": "已发布。组织中的所有人都可以使用此技能。",
+          "reviewDescription": "管理员批准后，组织中的每个人都可以使用此技能。"
         },
         "publishWarning": {
           "title": "发布后无法撤销",
@@ -15898,7 +15899,8 @@
             "description": "选择如何为所有有权访问的人安装此插件。"
           },
           "published": {
-            "description": "已发布。组织中的所有人都可以使用此插件。"
+            "description": "已发布。组织中的所有人都可以使用此插件。",
+            "reviewDescription": "管理员批准后，组织中的每个人都可以使用此插件。"
           },
           "publishWarning": {
             "description": "保存后，组织中的所有人都可以使用此插件。您无法再将其设为私有。只有组织级技能管理员可以删除它。",
@@ -15912,7 +15914,12 @@
         "groupsRetry": "重试",
         "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。",
         "generalAccessTitle": "常规访问权限",
-        "privateDescription": "只有拥有访问权限的人可以使用。"
+        "privateDescription": "只有拥有访问权限的人可以使用。",
+        "pendingReview": {
+          "title": "等待管理员审核",
+          "firstPublish": "管理员正在审核将 v{number} 发布到组织的请求。在此之前，它保持私有。",
+          "update": "管理员正在审核 v{number}。在请求获批之前，组织继续使用 v{published}。"
+        }
       },
       "tabs": {
         "details": "详情",
@@ -15920,7 +15927,7 @@
         "versions": "版本"
       },
       "versions": {
-        "versionLabel": "版本 {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "当前",
         "unknownAuthor": "未知",
         "restore": {
@@ -15951,7 +15958,9 @@
           "loadError": {
             "title": "无法加载此版本"
           }
-        }
+        },
+        "tableLabel": "版本",
+        "open": "打开版本 {number}"
       }
     },
     "page": {
@@ -16106,7 +16115,21 @@
       "banner": {
         "title": "{count, plural, other {# 个技能等待发布}}",
         "review": "审核"
-      }
+      },
+      "files": {
+        "loadError": "无法加载此文件。",
+        "notText": "此文件不是文本，或大于 1 MB。请下载 ZIP 查看。",
+        "removedNote": "此版本删除了此文件。",
+        "truncated": "显示前 {count, number} 行。下载 ZIP 查看完整文件。"
+      },
+      "changes": {
+        "status": {
+          "added": "已添加",
+          "removed": "已删除",
+          "modified": "已修改"
+        }
+      },
+      "download": "下载 ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16868,7 +16891,6 @@
         "instructionsOnly": "仅为代理添加说明"
       },
       "contents": {
-        "version": "{name} v{version} · 当前",
         "edit": "编辑",
         "cancel": "取消",
         "saveVersion": "保存版本",
@@ -16886,7 +16908,11 @@
         },
         "loadFailed": "无法加载此技能的内容。",
         "retry": "重试",
-        "reloadFailed": "无法加载最新版本。你的更改已保留。请再次尝试重新加载。"
+        "reloadFailed": "无法加载最新版本。你的更改已保留。请再次尝试重新加载。",
+        "versionPicker": "版本",
+        "currentVersion": "v{number} · 当前",
+        "download": "下载 ZIP",
+        "olderVersion": "你正在查看版本 {number}。要更改技能,请编辑当前版本,或在“版本”标签页中恢复此版本。"
       }
     },
     "integrationPage": {
