@@ -96,8 +96,15 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.server.settings.store import load_settings
+from onyx.skills.hook_runtime import active_plugin_hooks, plugin_server_names
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
+from onyx.tools.plugin_hooks import (
+    PRE_TOOL_USE,
+    ToolPreToolUse,
+    TurnPluginHooks,
+    claude_tool_names,
+)
 from onyx.tools.tool_constructor import (
     CustomToolConfig,
     FileReaderToolConfig,
@@ -1220,7 +1227,36 @@ def construct_chat_tools(
         tools += sandbox_tools
         if setup.has_chat_skills and turn is not None:
             tools.append(LoadSkillTool(turn))
+        _attach_plugin_hooks(tools, user, turn)
         return tools, turn
+
+
+def _attach_plugin_hooks(
+    tools: list[Tool], user: User, sandbox_turn: SandboxTurn | None
+) -> None:
+    """Give each tool that a PreToolUse hook of the user's plugins matches
+    the hooks to run before its calls. A turn without a sandbox runs no
+    hook; onyx/tools/plugin_hooks.py says what that means."""
+    with get_session_with_current_tenant() as db_session:
+        hooks = active_plugin_hooks(user.id, db_session)
+        if not any(hook.hook.event == PRE_TOOL_USE for hook in hooks):
+            return
+        server_names = plugin_server_names(user, db_session, hooks)
+    turn_hooks = TurnPluginHooks(hooks, sandbox_turn)
+    for tool in tools:
+        action = tool.integration_action
+        names = turn_hooks.matching(
+            PRE_TOOL_USE,
+            claude_tool_names(
+                tool.name,
+                (action.integration_id, action.action) if action else None,
+                server_names,
+            ),
+        )
+        if names:
+            tool.pre_tool_use = ToolPreToolUse(
+                turn_hooks, names, can_ask_user=tool.approval is not None
+            )
 
 
 def _schedule_tools(

@@ -574,6 +574,13 @@ integrations/chat_tools.py:build_integration_chat_tools   once per model respons
 built-in tool: tool.approval = ToolApprovalScope(None, "onyx:<operation>"), set
   where the tool is built; no policy covers it
   Tool.bind -> AgentTool.approval_required
+PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
+  chat/execution.py:_attach_plugin_hooks): AgentTool.prepare_arguments runs
+  them before decide_call; a deny or an ask that the tool cannot ask returns
+  a ToolResult; otherwise their input goes to the card and the call, and
+  Run.record_executed_arguments saves it, so an approved call runs with what
+  the user saw and does not run the hooks again (tool_call.executed_arguments;
+  the model's history keeps the model's arguments)
 agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program calls
   through ToolInvocation.nested_calls, a NestedCallGate)
   -> coordinator ToolApprovals = chat/run_store.py:ChatRunStore.request_approval

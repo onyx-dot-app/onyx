@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Literal, NamedTuple, NoReturn
 
 import psutil
+from pydantic import JsonValue
 from pydantic_monty import (
     ExternalException,
     ExternalFuture,
@@ -1443,6 +1444,7 @@ def execute_program(
     park: Callable[[ParkedProgram | None], bool] | None = None,
     parked: ParkedProgram | None = None,
     pool: Callable[[], Monty] = sandbox_pool,
+    keep_value: bool = False,
 ) -> SandboxResult | ParkedProgram:
     """Run one program in a fresh interpreter, or continue `parked` on a new
     worker. Raises the handler's BaseException.
@@ -1470,6 +1472,10 @@ def execute_program(
     until the program ends. A `parked` program runs its waiting calls again
     through the handler, which now answers them, and its lifetime counts the
     time it ran before it parked.
+
+    With `keep_value`, the result also carries the JSON copy of the last
+    expression's value (`SandboxResult.value`), for callers that read the value
+    and not its text.
     """
     run = _Run(
         limits=limits,
@@ -1506,12 +1512,14 @@ def execute_program(
         status: SandboxStatus,
         *,
         result: str | None = None,
+        value: JsonValue | None = None,
         error: str | None = None,
         raised: bool = False,
     ) -> SandboxResult:
         return SandboxResult(
             status=status,
             result=bounded(result, "code mode result"),
+            value=value,
             error=bounded(error, "code mode error"),
             duration_seconds=run.elapsed,
             type_check_notes=None
@@ -1566,7 +1574,9 @@ def execute_program(
         ).value
     except (TypeError, ValueError) as error:
         return finish("completed", error=str(error))
-    return finish("completed", result=repr(output))
+    return finish(
+        "completed", result=repr(output), value=output if keep_value else None
+    )
 
 
 def _drive(

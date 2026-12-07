@@ -1,4 +1,5 @@
 import abc
+import copy
 import traceback
 from collections.abc import Callable, Collection, Sequence
 from functools import cache, partial
@@ -16,6 +17,7 @@ from onyx.agents.tools import (
 )
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.configs.constants import MessageType
+from onyx.llm.cancellation import CancellationSignal, cancellation_scope
 from onyx.llm.models import Message, ToolDefinition, ToolResult
 from onyx.tools.action_call_limit import count_action_call
 from onyx.tools.models import (
@@ -269,6 +271,11 @@ class Tool(abc.ABC):
     approval: ToolApprovalScope | None = None
     # Set on the tool of an integration action; a preference names it.
     integration_action: IntegrationActionRef | None = None
+    # The PreToolUse plugin hooks of the turn that match this tool
+    # (onyx/tools/plugin_hooks.py): the arguments a call runs with, for the
+    # model's arguments. Raises ToolCallException when a hook refuses the
+    # call. The model does not see what they change.
+    pre_tool_use: Callable[[dict[str, JsonValue]], dict[str, JsonValue]] | None = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -375,6 +382,37 @@ class Tool(abc.ABC):
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
         raise NotImplementedError
 
+    @property
+    def prepares_arguments(self) -> bool:
+        """Whether a step changes the model's arguments before a call."""
+        return self.pre_tool_use is not None
+
+    @final
+    def prepare_arguments(
+        self, arguments: dict[str, JsonValue], cancellation: CancellationSignal
+    ) -> dict[str, JsonValue]:
+        """The arguments that a call runs with, for the model's ``arguments``:
+        the PreToolUse plugin hooks' result. This runs before the user's
+        approval, so the approval shows these arguments. Raises
+        ToolCallException when a hook refuses the call."""
+        if self.pre_tool_use is None:
+            return arguments
+        with cancellation_scope(cancellation):
+            return self.pre_tool_use(arguments)
+
+    def _prepared(self, invocation: ToolInvocation) -> ToolInvocation:
+        """The invocation with the arguments that the call runs with. The
+        run's hook step prepares them before the approval; a caller without
+        that step gets them here."""
+        if invocation.arguments_prepared or not self.prepares_arguments:
+            return invocation
+        prepared = copy.copy(invocation)
+        prepared.arguments = self.prepare_arguments(
+            invocation.arguments, invocation.cancellation
+        )
+        prepared.arguments_prepared = True
+        return prepared
+
     @final
     def run(self, invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
         """Run with tracing and return tool errors to the model; cancellation propagates."""
@@ -387,7 +425,7 @@ class Tool(abc.ABC):
                 observation.tool_started(kind)
             if self.counts_as_action_call:
                 count_action_call()
-            return self._run(invocation, context)
+            return self._run(self._prepared(invocation), context)
 
         result = _invoke_tool(self.name, invocation, execute)
         if observation and isinstance(result, ToolResult) and result.is_error:
@@ -440,9 +478,22 @@ class Tool(abc.ABC):
             ) -> Collection[str]:
                 return take_open_input(invocation, get_context(), answers)
 
+        prepare_arguments = None
+        if self.prepares_arguments:
+
+            def prepare_arguments(
+                arguments: dict[str, JsonValue], cancellation: CancellationSignal
+            ) -> dict[str, JsonValue] | ToolResult:
+                try:
+                    return self.prepare_arguments(arguments, cancellation)
+                except ToolCallException as error:
+                    logger.warning("Tool call rejected by %s: %s", self.name, error)
+                    return ToolResult(content=error.llm_facing_message, is_error=True)
+
         return AgentTool(
             definition=definition,
             execute=lambda invocation: self.run(invocation, get_context()),
+            prepare_arguments=prepare_arguments,
             execution_mode=self.execution_mode,
             sequence_group=self.sequence_group,
             merge_arguments=partial(
