@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Section, toast } from "@opal/layouts";
 import { useTranslations } from "next-intl";
 import type { KeyedMutator } from "swr";
@@ -23,6 +23,7 @@ import { useUser } from "@/providers/UserProvider";
 import IndustryStep from "@/sections/playground-onboarding/IndustryStep";
 import OnboardingCard from "@/sections/playground-onboarding/OnboardingCard";
 import QuestionStep from "@/sections/playground-onboarding/QuestionStep";
+import SourceStep from "@/sections/playground-onboarding/SourceStep";
 
 /** The playground's onboarding over the app, for the workspace creator until
  * they finish it. */
@@ -81,22 +82,30 @@ function Onboarding({ record, mutate }: OnboardingProps) {
       .catch(() => setLookupFailed(true));
   }, [lookupNeeded, mutate]);
 
-  async function save(update: OnboardingUpdate): Promise<void> {
-    if (savingRef.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    try {
-      const saved = await updateOnboarding(update);
-      await mutate((current) => withLookup(saved, current), {
-        revalidate: false,
-      });
-    } catch {
-      toast.error(t("saveFailed.error"));
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  }
+  const save = useCallback(
+    async (update: OnboardingUpdate): Promise<void> => {
+      if (savingRef.current) return;
+      savingRef.current = true;
+      setSaving(true);
+      try {
+        const saved = await updateOnboarding(update);
+        await mutate((current) => withLookup(saved, current), {
+          revalidate: false,
+        });
+      } catch {
+        toast.error(t("saveFailed.error"));
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [mutate, t]
+  );
+
+  const moveToIndexing = useCallback(
+    () => void save({ step: "indexing" }),
+    [save]
+  );
 
   /** Saves an answer and moves to the next step. */
   function answer(update: OnboardingUpdate): void {
@@ -128,6 +137,15 @@ function Onboarding({ record, mutate }: OnboardingProps) {
       );
       break;
     case "source":
+      content = (
+        <SourceStep
+          record={record}
+          disabled={saving}
+          onSkip={() => void save({ source_skipped: true, step: "done" })}
+          onConnectorAdded={moveToIndexing}
+        />
+      );
+      break;
     case "indexing":
     case "done":
       return null;

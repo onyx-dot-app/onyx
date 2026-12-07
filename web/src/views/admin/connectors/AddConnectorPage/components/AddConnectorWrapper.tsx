@@ -1,6 +1,9 @@
 "use client";
 
 import { useNavigation, useSearchParams } from "@opal/navigation";
+import { useConnectorReturn } from "@/lib/connectors/returnTo";
+import { mutate } from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   type ReactNode,
   useCallback,
@@ -278,6 +281,7 @@ export interface AddConnectorFormProps {
  * edit page renders it in edit mode.
  */
 export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
+  const returnTo = useConnectorReturn();
   const t = useTranslations("admin.connectorsList");
   const capsT = useTranslations("common.playground.caps");
   const { caps, isLoading: capsLoading } = usePlaygroundCaps();
@@ -499,14 +503,18 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   const sourceMetadata = getSourceMetadata(connector);
   const hasFederatedOption = sourceMetadata.federated === true;
   // A new connector opens on its own page, as a saved edit does. Without
-  // the pair's id, the status page lists it.
+  // the pair's id, the status page lists it. A `return` page, such as the
+  // playground's onboarding, takes the creator back there instead.
   const onSuccess = (ccPairId: number | null) => {
     toast.success(indexingT("connectorCreated.toast"));
     void refreshPlaygroundCaps();
+    // The onboarding reads the connector list to move on to indexing.
+    void mutate(SWR_KEYS.connectorStatus);
     navigation.go(
-      ccPairId === null
-        ? "/admin/indexing-status"
-        : `/admin/connector/${ccPairId}`
+      returnTo ??
+        (ccPairId === null
+          ? "/admin/indexing-status"
+          : `/admin/connector/${ccPairId}`)
     );
   };
 
@@ -939,7 +947,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                           navigation.go(
                             edit
                               ? `/admin/connector/${edit.ccPair.id}`
-                              : "/admin/connectors"
+                              : (returnTo ?? "/admin/connectors")
                           )
                         }
                       >
