@@ -93,6 +93,38 @@ describe("playground caps notice", () => {
     expect(screen.queryByText(/connectors/)).not.toBeInTheDocument();
   });
 
+  test("shows the integration caps with one sales line", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{
+          connectors: { used: 1, limit: 5 },
+          mcp_servers: { used: 2, limit: 5 },
+          custom_apis: { used: 5, limit: 5 },
+        }}
+        kind="integrations"
+      />
+    );
+    expect(screen.getByText(/MCP servers: 2 of 5 added/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Custom APIs \(OpenAPI or GraphQL\): 5 of 5 added/)
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/Talk to sales/)).toHaveLength(1);
+    expect(screen.queryByText(/connectors set up/)).not.toBeInTheDocument();
+  });
+
+  test("a connector page leaves out the integration caps", () => {
+    render(
+      <PlaygroundCapsNotice
+        caps={{
+          connectors: { used: 1, limit: 5 },
+          mcp_servers: { used: 2, limit: 5 },
+        }}
+      />
+    );
+    expect(screen.getByText(/1 of 5 connectors/)).toBeInTheDocument();
+    expect(screen.queryByText(/MCP servers/)).not.toBeInTheDocument();
+  });
+
   test("renders nothing off the playground", () => {
     const { container } = render(<PlaygroundCapsNotice caps={{}} />);
     expect(container).toBeEmptyDOMElement();

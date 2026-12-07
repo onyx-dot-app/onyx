@@ -10,14 +10,14 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import AUTO_LLM_CONFIG_URL
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
     fetch_auto_mode_providers,
-    fetch_default_model,
+    fetch_role_model,
     get_llm_provider_by_pk,
     set_model_visibility,
+    set_role_model,
     sync_auto_mode_models,
-    update_default_model,
 )
 from onyx.db.models import LLMProvider
 from onyx.key_value_store.factory import get_kv_store
@@ -240,7 +240,7 @@ def _replace_unoffered_chat_default(
     longer offered, replace it with the playground default of the first
     provider that has one, so chat keeps working. The guard refuses the old
     model, which the rule has already hidden."""
-    chat_default = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    chat_default = fetch_role_model(db_session, ModelRole.CHAT)
     if chat_default is None:
         return
     offered = offered_by_provider.get(chat_default.llm_provider_id)
@@ -261,11 +261,11 @@ def _replace_unoffered_chat_default(
             provider.provider, recommendations, candidates
         )
         if replacement is not None:
-            update_default_model(
+            set_role_model(
                 db_session=db_session,
+                role=ModelRole.CHAT,
                 provider_id=provider.id,
-                model=replacement,
-                flow_type=LLMModelFlowType.CHAT,
+                model_name=replacement,
             )
             logger.info(
                 "Replaced chat default %s, which the playground no longer offers, "

@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
-from sqlalchemy import ColumnElement, String, cast, delete, func, select
+from sqlalchemy import ColumnElement, String, cast, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,7 @@ from onyx.configs.constants import (
 )
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
+    IntegrationKind,
     ProcessingMode,
     UsageType,
     WindowAnchor,
@@ -34,8 +35,10 @@ from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
     FileRecord,
+    Integration,
     TenantUsageCounter,
 )
+from onyx.file_store.constants import CONTENT_SHA256_METADATA_KEY
 from onyx.utils.datetime import get_window_start
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import USAGE_LIMIT_WINDOW_SECONDS
@@ -270,6 +273,64 @@ def count_connectors(db_session: Session) -> int:
         )
     )
     return int(total or 0)
+
+
+def count_stored_upload_bytes(db_session: Session) -> int:
+    """Bytes of the uploaded files the tenant stores: user files (chat and
+    project files) and File connector uploads, which
+    ``upload_files`` marks with their sha256. Files that connectors save
+    while indexing, generated files and caches are left out. A file with no
+    known size counts as 0. Deleting a file, or the connector that holds it,
+    lowers the total; removing a file from a connector's list does not."""
+    total = db_session.scalar(
+        select(
+            func.coalesce(func.sum(func.greatest(FileRecord.file_size, 0)), 0)
+        ).where(
+            or_(
+                FileRecord.file_origin == FileOrigin.USER_FILE,
+                FileRecord.file_origin.in_(
+                    [FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD]
+                )
+                & FileRecord.file_metadata.has_key(CONTENT_SHA256_METADATA_KEY),
+            )
+        )
+    )
+    return int(total or 0)
+
+
+def count_mcp_servers(db_session: Session) -> int:
+    """How many MCP servers the tenant has added. Onyx adds none itself."""
+    total = db_session.scalar(
+        select(func.count(Integration.id)).where(
+            Integration.kind == IntegrationKind.MCP
+        )
+    )
+    return int(total or 0)
+
+
+def count_custom_apis(db_session: Session) -> int:
+    """How many custom APIs the tenant has added: OpenAPI integrations (REST
+    without a spec too) and GraphQL integrations. Catalog presets, which
+    point at an external app, do not count."""
+    total = db_session.scalar(
+        select(func.count(Integration.id)).where(
+            Integration.kind == IntegrationKind.API,
+            Integration.external_app_id.is_(None),
+            or_(Integration.tool_id.is_not(None), Integration.api_app_id.is_not(None)),
+        )
+    )
+    return int(total or 0)
+
+
+def lock_tenant_integrations(db_session: Session, tenant_id: str) -> None:
+    """Holds the tenant's integration lock until ``db_session`` commits or
+    rolls back, so two admins adding the last allowed integration at once
+    count one after the other."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(func.hashtext(f"integration_cap:{tenant_id}"))
+        )
+    )
 
 
 def count_generated_images(db_session: Session, user_id: UUID) -> int:

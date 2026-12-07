@@ -36,6 +36,7 @@ import type {
   DropdownSearch,
   RowGroup,
 } from "@opal/components/dropdown/types";
+import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
 interface DropdownListProps {
   listId: string;
@@ -285,98 +286,100 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
     }
 
     return createPortal(
-      <div
-        ref={(node) => {
-          listRef.current = node;
-          setFloatingRef(node);
-          if (typeof ref === "function") ref(node);
-          else if (ref) ref.current = node;
-        }}
-        // The root: positioned, animated and dismissed as one. The listbox
-        // or menu role is on the scroller inside the card, so the search
-        // field is not a child of the composite.
-        role="presentation"
-        // Closed while exiting: invisible to AT and to the pointer.
-        aria-hidden={presence.state === "closed" || undefined}
-        data-state={presence.state}
-        // Highlighting is modal: while the keyboard drives it, rows and
-        // titles ignore the pointer so no hover paints beside the keyboard
-        // stop. The first pointer movement hands control back.
-        data-keyboard-nav={keyboardNav || undefined}
-        onMouseMove={onMouseMove}
-        className="opal-dropdown"
-        style={frozen?.styles ?? floatingStyles}
-        onAnimationEnd={presence.onAnimationEnd}
-        // A press keeps its default, so text in the list can be selected.
-        // Focus then goes back where it was (the trigger or the search
-        // field), so a pick never blurs it, unless the press selected text
-        // or went to a control that needs focus.
-        onMouseDown={() => {
-          const active = document.activeElement;
-          focusBeforePressRef.current =
-            active instanceof HTMLElement ? active : null;
-        }}
-        onMouseUp={(e) => {
-          const before = focusBeforePressRef.current;
-          focusBeforePressRef.current = null;
-          if (!before || targetTakesFocus(e) || selectsText()) return;
-          if (document.activeElement !== before) {
-            before.focus({ preventScroll: true });
-          }
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Tab" && !e.defaultPrevented) {
-            const controls = Array.from(
-              e.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)
-            );
-            const edge = e.shiftKey ? controls[0] : controls.at(-1);
-            if (e.target === edge) onTabOut(e);
-          }
-          // Keys typed into the list (its search field, a control in a
-          // custom row) are the list's. React bubbles them through the
-          // portal to the trigger's ancestors, where a row's drag handle or
-          // link would otherwise claim Space and Enter.
-          e.stopPropagation();
-        }}
-        onWheel={(e) => {
-          // Scroll here, not in whatever sits behind the portal.
-          e.stopPropagation();
-        }}
-        onTouchMove={(e) => {
-          e.stopPropagation();
-        }}
-      >
-        <div className="opal-dropdown-stage">
-          {/* Keyed by view, so a change mounts a new card and plays its
+      <AncestorDimsBoundary>
+        <div
+          ref={(node) => {
+            listRef.current = node;
+            setFloatingRef(node);
+            if (typeof ref === "function") ref(node);
+            else if (ref) ref.current = node;
+          }}
+          // The root: positioned, animated and dismissed as one. The listbox
+          // or menu role is on the scroller inside the card, so the search
+          // field is not a child of the composite.
+          role="presentation"
+          // Closed while exiting: invisible to AT and to the pointer.
+          aria-hidden={presence.state === "closed" || undefined}
+          data-state={presence.state}
+          // Highlighting is modal: while the keyboard drives it, rows and
+          // titles ignore the pointer so no hover paints beside the keyboard
+          // stop. The first pointer movement hands control back.
+          data-keyboard-nav={keyboardNav || undefined}
+          onMouseMove={onMouseMove}
+          className="opal-dropdown"
+          style={frozen?.styles ?? floatingStyles}
+          onAnimationEnd={presence.onAnimationEnd}
+          // A press keeps its default, so text in the list can be selected.
+          // Focus then goes back where it was (the trigger or the search
+          // field), so a pick never blurs it, unless the press selected text
+          // or went to a control that needs focus.
+          onMouseDown={() => {
+            const active = document.activeElement;
+            focusBeforePressRef.current =
+              active instanceof HTMLElement ? active : null;
+          }}
+          onMouseUp={(e) => {
+            const before = focusBeforePressRef.current;
+            focusBeforePressRef.current = null;
+            if (!before || targetTakesFocus(e) || selectsText()) return;
+            if (document.activeElement !== before) {
+              before.focus({ preventScroll: true });
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Tab" && !e.defaultPrevented) {
+              const controls = Array.from(
+                e.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)
+              );
+              const edge = e.shiftKey ? controls[0] : controls.at(-1);
+              if (e.target === edge) onTabOut(e);
+            }
+            // Keys typed into the list (its search field, a control in a
+            // custom row) are the list's. React bubbles them through the
+            // portal to the trigger's ancestors, where a row's drag handle or
+            // link would otherwise claim Space and Enter.
+            e.stopPropagation();
+          }}
+          onWheel={(e) => {
+            // Scroll here, not in whatever sits behind the portal.
+            e.stopPropagation();
+          }}
+          onTouchMove={(e) => {
+            e.stopPropagation();
+          }}
+        >
+          <div className="opal-dropdown-stage">
+            {/* Keyed by view, so a change mounts a new card and plays its
               entrance. The first card of a session does not slide: the
               root's own entrance covers it. */}
-          <Card
-            key={frozen?.key ?? viewKey}
-            live
-            searchRef={searchRef}
-            data-enter={enter ?? undefined}
-            {...(frozen?.props ?? cardProps)}
-          />
-          {exiting && (
-            // The card that just left, rendered after the live one so an
-            // id lookup or a query finds the live card first.
             <Card
-              key={`exit-${exiting.key}`}
-              live={false}
-              data-exit={exiting.direction}
-              data-pin={anchoredEdge}
-              // Its own width, should the new view ask for another.
-              style={
-                exiting.width === null ? undefined : { width: exiting.width }
-              }
-              onExit={() => setExiting(null)}
-              {...exiting.props}
-              listId={`${listId}-exit`}
-              onReachEnd={undefined}
+              key={frozen?.key ?? viewKey}
+              live
+              searchRef={searchRef}
+              data-enter={enter ?? undefined}
+              {...(frozen?.props ?? cardProps)}
             />
-          )}
+            {exiting && (
+              // The card that just left, rendered after the live one so an
+              // id lookup or a query finds the live card first.
+              <Card
+                key={`exit-${exiting.key}`}
+                live={false}
+                data-exit={exiting.direction}
+                data-pin={anchoredEdge}
+                // Its own width, should the new view ask for another.
+                style={
+                  exiting.width === null ? undefined : { width: exiting.width }
+                }
+                onExit={() => setExiting(null)}
+                {...exiting.props}
+                listId={`${listId}-exit`}
+                onReachEnd={undefined}
+              />
+            )}
+          </div>
         </div>
-      </div>,
+      </AncestorDimsBoundary>,
       modalPortal ?? document.body
     );
   }

@@ -82,7 +82,6 @@ from onyx.connectors.google_utils.shared_constants import (
 )
 from onyx.connectors.pairing_access import validate_pairing_access
 from onyx.connectors.registry import CONNECTOR_CLASS_MAP
-from onyx.connectors.web.config import SITEMAP_PAGE_LIMIT
 from onyx.db.connector import (
     create_connector,
     delete_connector,
@@ -149,7 +148,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.search_settings import raise_if_port_reindex_in_progress
-from onyx.db.usage import UsageLimitExceededError, count_connectors
+from onyx.db.usage import UsageLimitExceededError
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
@@ -210,12 +209,14 @@ from onyx.server.documents.models import (
     ObjectCreationIdResponse,
     RunConnectorRequest,
     SourceSummary,
+    StoredFileSize,
 )
 from onyx.server.federated.models import FederatedConnectorStatus
-from onyx.server.models import CapUsage, PlaygroundCaps, StatusResponse
+from onyx.server.models import StatusResponse
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import (
     check_connector_cap,
+    check_storage_limit,
     playground_cap,
     refuse_usage,
 )
@@ -452,22 +453,26 @@ def _upload_size(file: UploadFile) -> int:
     return size
 
 
-def _check_connector_file_sizes(
-    files: list[UploadFile], unzip: bool, max_bytes: int
-) -> None:
-    """Refuses, before anything is saved, a file over ``max_bytes``. With
-    ``unzip``, each file in a zip counts on its own, by the size its entry
-    declares; extraction enforces the real size."""
+def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[StoredFileSize]:
+    """Each file an upload stores, with its size. With ``unzip``, each file in
+    a zip, by the size its entry declares; extraction enforces the real size."""
+    sizes: list[StoredFileSize] = []
     for file in files:
         if not file.filename:
             continue
-        sizes: list[tuple[str, int]] = [(file.filename, _upload_size(file))]
+        file_sizes = [StoredFileSize(name=file.filename, size=_upload_size(file))]
         if unzip and is_zip_file(file):
             try:
                 with zipfile.ZipFile(file.file, "r") as zf:
-                    sizes = [
-                        (os.path.basename(info.filename), info.file_size)
-                        for info in zf.infolist()
+                    # By name, as the extraction reads them: a repeated name
+                    # is saved from its last entry each time it is listed.
+                    file_sizes = [
+                        StoredFileSize(
+                            name=os.path.basename(info.filename),
+                            size=info.file_size,
+                            charged=info.filename != ONYX_METADATA_FILENAME,
+                        )
+                        for info in map(zf.getinfo, zf.namelist())
                         if not info.is_dir()
                         and (
                             _should_process_file(info.filename)
@@ -479,15 +484,33 @@ def _check_connector_file_sizes(
                 # Not a zip after all: the save below reports it.
                 pass
             file.file.seek(0)
-        for name, size in sizes:
-            if size > max_bytes:
-                raise OnyxError(
-                    OnyxErrorCode.PAYLOAD_TOO_LARGE,
-                    f"This is a playground limit. {name} is "
-                    f"{-(-size // _BYTES_PER_MB)} MB, and the playground takes "
-                    f"files of up to {max_bytes // _BYTES_PER_MB} MB. Upload a "
-                    "smaller file, or talk to sales.",
-                )
+        sizes.extend(file_sizes)
+    return sizes
+
+
+def _refuse_files_over(sizes: list[StoredFileSize], max_bytes: int) -> None:
+    for file in sizes:
+        if file.size > max_bytes:
+            raise OnyxError(
+                OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                f"This is a playground limit. {file.name} is "
+                f"{-(-file.size // _BYTES_PER_MB)} MB, and the playground takes "
+                f"files of up to {max_bytes // _BYTES_PER_MB} MB. Upload a "
+                "smaller file, or talk to sales to raise it.",
+            )
+
+
+def _delete_saved_uploads(file_ids: list[str | None]) -> None:
+    """Deletes the files a failed upload saved before it failed. The caller
+    never learns their ids, and they would count toward the storage limit."""
+    file_store = get_default_file_store()
+    for file_id in file_ids:
+        if file_id is None:
+            continue
+        try:
+            file_store.delete_file(file_id, error_on_missing=False)
+        except Exception:
+            logger.exception("Could not delete %s after a failed upload", file_id)
 
 
 def upload_files(
@@ -497,14 +520,20 @@ def upload_files(
     staged_for_cc_pair_id: int | None = None,
 ) -> FileUploadResponse:
     """Saves the uploads to the file store. Connector files record the sha256
-    of their bytes and are held to ``CONNECTOR_FILE_MAX_BYTES``.
-    ``staged_for_cc_pair_id`` marks every saved file as staged for that
-    pair's edit (see ``file_connector_staging``)."""
+    of their bytes and are held to ``CONNECTOR_FILE_MAX_BYTES``. On the
+    playground the upload is held to the tenant's storage limit
+    (``check_storage_limit``). ``staged_for_cc_pair_id`` marks every saved
+    file as staged for that pair's edit (see ``file_connector_staging``)."""
     max_file_bytes = (
         CONNECTOR_FILE_MAX_BYTES if file_origin in _CONNECTOR_UPLOAD_ORIGINS else None
     )
-    if max_file_bytes is not None:
-        _check_connector_file_sizes(files, unzip, max_file_bytes)
+    if IS_PLAYGROUND:
+        sizes = _upload_sizes(files, unzip)
+        if max_file_bytes is not None:
+            _refuse_files_over(sizes, max_file_bytes)
+        check_storage_limit(
+            get_current_tenant_id(), sum(file.size for file in sizes if file.charged)
+        )
 
     hashes_content = file_origin in _CONTENT_HASHED_ORIGINS
     deduped_file_paths = []
@@ -601,9 +630,14 @@ def upload_files(
             deduped_file_names.append(file.filename)
 
     except ZipSizeLimitError as e:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     except ValueError as e:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+    except Exception:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
+        raise
     return FileUploadResponse(
         file_paths=deduped_file_paths,
         file_names=deduped_file_names,
@@ -1712,28 +1746,6 @@ def _apply_federated_connector_status_filters(
         filtered_statuses.append(status)
 
     return filtered_statuses
-
-
-@router.get("/admin/playground-caps")
-def get_playground_caps(
-    _: User = Depends(require_permission(Permission.MANAGE_CONNECTORS)),
-    db_session: Session = Depends(get_session),
-) -> PlaygroundCaps:
-    """The playground's caps as they apply to this tenant, with what is used,
-    for the admin pages that show them before they are hit. Empty off the
-    playground."""
-    if not IS_PLAYGROUND:
-        return PlaygroundCaps()
-    limit = playground_cap(UsageType.CONNECTORS, get_current_tenant_id())
-    return PlaygroundCaps(
-        connectors=(
-            CapUsage(used=count_connectors(db_session), limit=limit)
-            if limit is not None
-            else None
-        ),
-        sitemap_pages=SITEMAP_PAGE_LIMIT,
-        connector_file_mb=PLAYGROUND_CONNECTOR_FILE_MAX_MB,
-    )
 
 
 def _validate_connector_allowed(source: DocumentSource) -> None:

@@ -328,6 +328,8 @@ describe("SimpleModelSelector", () => {
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
+            // As the decision endpoint returns it.
+            supports_decisions: true,
             effectiveDisplayName: "GPT-6 Luna",
           },
         ],

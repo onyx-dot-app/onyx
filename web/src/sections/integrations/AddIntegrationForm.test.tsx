@@ -6,6 +6,7 @@ import AddIntegrationForm, {
 } from "@/sections/integrations/AddIntegrationForm";
 import messages from "@/i18n/messages/en.json";
 import type { IntegrationPreset } from "@/lib/integrations/types";
+import type { PlaygroundCaps } from "@/lib/playground/caps";
 import {
   makeDetail,
   mockFetch,
@@ -35,6 +36,11 @@ jest.mock("@/lib/permissions/hooks", () => ({
 }));
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
+}));
+let mockCaps: PlaygroundCaps = {};
+jest.mock("@/lib/playground/hooks", () => ({
+  ...jest.requireActual("@/lib/playground/hooks"),
+  usePlaygroundCaps: () => ({ caps: mockCaps, isLoading: false }),
 }));
 
 const OAUTH_PROBE = {
@@ -66,9 +72,26 @@ function failure(status: number): Response {
   return new Response(JSON.stringify({ detail: "No" }), { status });
 }
 
+// The file's first render loads the form's whole module tree, about ten times
+// a warm test's cost. Under CI load that pushed the first test past its 5 s
+// limit, so it is paid once here instead.
+beforeAll(() => {
+  mockFetch({ "/api/admin/integrations": [], "/api/integrations": [] });
+  const { unmount } = render(
+    <AddIntegrationForm
+      from="customize"
+      start={{ kind: "mcp_server" }}
+      onClose={() => {}}
+    />
+  );
+  unmount();
+  jest.restoreAllMocks();
+});
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/admin/integrations");
   mockProbe.mockReset();
+  mockCaps = {};
   mockGlobalHolder = true;
 });
 afterEach(() => jest.restoreAllMocks());
@@ -90,8 +113,14 @@ async function fillConnect(
   urlLabel: string,
   url: string
 ): Promise<void> {
-  await user.type(screen.getByRole("textbox", { name: add.name.title }), name);
-  await user.type(screen.getByRole("textbox", { name: urlLabel }), url);
+  // Waits for the form, and pastes rather than types: each typed key
+  // re-renders the form, which under CI load ran past Jest's 5 s limit.
+  await user.click(
+    await screen.findByRole("textbox", { name: add.name.title })
+  );
+  await user.paste(name);
+  await user.click(screen.getByRole("textbox", { name: urlLabel }));
+  await user.paste(url);
   await user.click(screen.getByRole("button", { name: add.continue }));
 }
 
@@ -526,6 +555,48 @@ describe("MCP server", () => {
     expect(
       screen.queryByRole("combobox", { name: add.owner.title })
     ).not.toBeInTheDocument();
+  });
+
+  test("a deep link opened at the MCP cap checks the server once the cap clears", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    mockFetch({ "/api/admin/integrations": [], "/api/integrations": [] });
+    mockCaps = { mcp_servers: { used: 5, limit: 5 } };
+    const start = {
+      kind: "prefill",
+      prefill: {
+        name: "Linear",
+        serverUrl: "https://mcp.example.com/mcp",
+        transport: "STREAMABLE_HTTP",
+        returnTo: "/app/customize/plugins/7?tab=integrations",
+      },
+    } as const;
+    const { rerender } = render(
+      <AddIntegrationForm from="admin" start={start} onClose={jest.fn()} />
+    );
+    expect(
+      await screen.findByText(messages.common.playground.caps.mcpServersTooltip)
+    ).toBeInTheDocument();
+    expect(mockProbe).not.toHaveBeenCalled();
+
+    mockCaps = { mcp_servers: { used: 4, limit: 5 } };
+    rerender(
+      <AddIntegrationForm from="admin" start={start} onClose={jest.fn()} />
+    );
+    await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(1));
+  });
+
+  test("a custom API opened at its cap shows the cap and leaves with Cancel", async () => {
+    mockCaps = { custom_apis: { used: 5, limit: 5 } };
+    const { user, onClose } = open({ kind: "api" });
+
+    expect(
+      await screen.findByText(messages.common.playground.caps.customApisTooltip)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: add.continue })
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: add.cancel }));
+    expect(onClose).toHaveBeenCalled();
   });
 
   test("a deep link with a bad URL shows the URL error and checks nothing", async () => {

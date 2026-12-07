@@ -27,7 +27,8 @@ limits are CE.
 - **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
   gets a 429 that names the metric and asks it to upgrade or wait. A trial has
   lower limits than a paid tenant. Its own admin cannot raise the limit.
-- **A playground admin** sees the data caps before hitting them: the catalog,
+- **A playground admin** sees the data caps, all but storage, before hitting
+  them: the catalog,
   the connectors list and the add-connector form carry a "Playground limits"
   notice with what is used of the 5 connectors and a "Talk to sales" link. At
   the cap the notice turns to a warning and the create button is disabled; the
@@ -38,7 +39,14 @@ limits are CE.
   sitemap may list up to 200 pages; a larger one is refused when the
   connector is created, with a sentence that gives both numbers. The File
   connector's form says a file may be up to 100 MB; a larger upload, or a
-  larger file inside a zip, is refused before anything is saved.
+  larger file inside a zip, is refused before anything is saved. The
+  Integrations page shows what is used of the 5 MCP servers and the 5 custom
+  APIs (OpenAPI or GraphQL); at a cap that add option is greyed out with a
+  tooltip, and the server refuses one more either way. A
+  playground team may store 2 GB (`USAGE_LIMIT_STORAGE_MB_PLAYGROUND`) of
+  uploaded files, over chat, projects and File connectors; an upload that
+  would pass it is refused
+  with a sentence that names the limit. No page shows the total beforehand.
 - **A playground user** may send 100 messages and start 3 deep research runs
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
@@ -49,6 +57,10 @@ limits are CE.
   It shows no countdown and no count or amount: the only countdown on the
   playground is the trial's days left. A connector run stopped by the chunk
   cap shows the same sentence on its failed run.
+  The AI may make 60 action calls (MCP tools, custom APIs, catalog apps) a
+  minute for the team, outside Craft; past that a call is not made, and the
+  AI is told to say it is a playground limit and to try again in a minute.
+  Nothing shows this limit beforehand.
 - **An API key or PAT caller on cloud** has a weekly call allowance on the chat
   and search routes. A trial tenant's allowance is zero by default, so its API
   calls get a 429 that says the API needs a paid plan.
@@ -256,9 +268,14 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   on the playground an admin cannot create a kind it leaves out (the
   ingestion API's source, a processing mode other than REGULAR), since the
   exclusions are for the pairs Onyx creates itself, such as Craft's.
-  `GET /manage/admin/playground-caps` returns each cap with
-  what is used (`playground_cap`, overrides included) for the admin pages;
-  empty off the playground.
+  `GET /manage/admin/playground-caps`
+  (`backend/onyx/server/playground_caps.py`) returns every cap with what is
+  used (`playground_cap`, overrides included), each kind only to an
+  organization-wide manager of it: connector caps to connector managers,
+  integration caps to action managers (the counts are tenant-wide, so a
+  scoped manager gets neither). Empty off the playground. The web reads it
+  once through `usePlaygroundCaps`, shared by the connector pages and the
+  Integrations page; `PlaygroundCapsNotice` picks the page's lines (`kind`).
 - **Recursive crawl off.** On the playground the web connector's recursive
   mode is not available; single page and sitemap are. The feature is
   `PlaygroundRestrictedFeature.RECURSIVE_CRAWL` in
@@ -284,24 +301,72 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `sitemap_pages` on the playground, also when sales lifts the connector cap,
   and `PlaygroundCapsNotice` shows it on the web connector's form (`source`
   prop). Not a usage type: no count, no override.
+- **Integration caps.** On the playground a tenant may add
+  `USAGE_LIMIT_MCP_SERVERS_PLAYGROUND` (5) MCP servers and
+  `USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND` (5) custom APIs: `UsageType.MCP_SERVERS`
+  and `CUSTOM_APIS`, `DERIVED` tenant allowances counted by
+  `backend/onyx/db/usage.py:count_mcp_servers` (integrations of kind MCP) and
+  `count_custom_apis` (kind API with an OpenAPI tool or a GraphQL app; catalog
+  presets, which point at an external app, do not count). Every add goes
+  through `backend/onyx/integrations/service.py:create_integration__no_commit`,
+  which calls `backend/onyx/server/usage_limits.py:check_integration_cap` for
+  the shapes in `_CAPPED_SHAPES` last, after every remote call (MCP discovery,
+  a client-credentials token) and after the new rows are flushed, so the count
+  includes the new integration. Strict, like the connector cap: the check
+  takes `pg_advisory_xact_lock` for the tenant (`lock_tenant_integrations`) in
+  the request's transaction, and the route commits right after it. The
+  refusal is the usual 429. The caps endpoint returns both with what is used
+  to organization-wide action managers; the Integrations page shows them in
+  `PlaygroundCapsNotice` and greys out the add option at a cap
+  (`web/src/sections/integrations/AddIntegrationMenu.tsx`); a link that opens
+  the add form of a capped kind shows the cap in place of the form
+  (`web/src/sections/integrations/AddIntegrationForm.tsx`).
+- **Action calls a minute.** On the playground a tenant may make
+  `PLAYGROUND_ACTION_CALLS_PER_MINUTE` (60; a value that is not an integer is
+  logged and the default applies) outbound action calls a minute:
+  `backend/onyx/tools/action_call_limit.py:count_action_call`, called by
+  `Tool.run` (`backend/onyx/tools/interface.py`) before `_run` for tools with
+  `counts_as_action_call` (`MCPTool`, `ApiTool` and so its REST and GraphQL
+  tools, `PresetActionTool`). Chat's runners all go through `Tool.run`
+  (chat, agents, deep research, code mode); Craft's sandbox does not (see
+  Known issues). The count is a cache `incr` per tenant
+  per clock minute (`action_calls:<minute>`), atomic on Redis and Postgres,
+  so the limit is exact; a cache outage (`CACHE_TRANSIENT_ERRORS`, within a
+  1 s operation timeout) lets the call through. Past it the
+  call raises `ToolCallException`, which the tool runner turns into an error
+  result that tells the AI to explain the limit. Not a usage type: no
+  database row, no tenant override.
 - **Connector file size.** On the playground one file uploaded to a File
   connector may have up to `PLAYGROUND_CONNECTOR_FILE_MAX_MB` (100) MB.
   `backend/onyx/server/documents/connector.py:upload_files`, which the create,
-  update and staged-edit routes share, checks connector origins only
-  (`_CONNECTOR_UPLOAD_ORIGINS`; chat files keep their own limit) against
-  `CONNECTOR_FILE_MAX_BYTES` before it saves anything
-  (`_check_connector_file_sizes`): each upload by its size, each file in a zip
-  by its declared size, including the zip's metadata file (`ONYX_METADATA_FILENAME`), which is saved
-  though its name starts with a dot. A refusal is `PAYLOAD_TOO_LARGE` with a
+  update and staged-edit routes share, reads each stored file's size on the
+  playground only (`_upload_sizes`): each upload by its size, each file in a
+  zip by its declared size, read as the extraction reads them, including the
+  zip's metadata file (`ONYX_METADATA_FILENAME`), which is saved though its
+  name starts with a dot. `_refuse_files_over` holds connector origins only
+  (`_CONNECTOR_UPLOAD_ORIGINS`; chat files keep their own limit) to
+  `CONNECTOR_FILE_MAX_BYTES`. A refusal is `PAYLOAD_TOO_LARGE` with a
   sentence that names the file, before anything is saved. Extraction also
   caps each entry's real size: an entry whose real size is over the limit,
   though its declared size was not, is refused there with `INVALID_INPUT`
-  ("Zip member is too large to extract"), and the files saved before it
-  stay. A Google Sites archive uses the same
+  ("Zip member is too large to extract"). A failed upload deletes the files
+  it saved before it failed (`_delete_saved_uploads`). A Google Sites archive uses the same
   origin with `unzip=false`, so the archive as a whole is held to the limit.
   The caps endpoint returns the limit as `connector_file_mb`; the File
   connector's add form, its edit form and its file manager while editing
   show it. Not a usage type: no count, no override.
+- **Stored upload bytes.** On the playground a tenant may store
+  `USAGE_LIMIT_STORAGE_MB_PLAYGROUND` (2048) MB of uploaded files:
+  `UsageType.STORAGE_BYTES`, a `DERIVED` tenant allowance in bytes, counted by
+  `backend/onyx/db/usage.py:count_stored_upload_bytes`: the stored size of
+  `USER_FILE` records (chat and project files) and of
+  connector records that carry the sha256 that `upload_files` writes on every
+  File connector upload. Files that connectors save while indexing, generated
+  files and caches do not count. `backend/onyx/server/usage_limits.py:check_storage_limit`
+  checks usage plus the upload's size before anything is saved, without a
+  lock. Caller: `backend/onyx/server/documents/connector.py:upload_files`
+  (chat and project files and every File connector upload). The refusal is
+  the usual 429; nothing shows the total before it.
 - **Refusals.** Every usage-limit refusal is one `OnyxError` `RATE_LIMITED` from
   `check_usage_and_raise`. Its body carries `detail`, the sentence written
   once in `_refusal_detail` for all surfaces (chat, Craft, the failed connector
@@ -372,8 +437,7 @@ rejected signup attempt still counts.
    Onyx-managed provider key, it must call
    `backend/onyx/server/usage_limits.py:check_llm_cost_limit_for_provider`.
    `backend/onyx/llm/factory.py:get_llm_for_persona` does not run the cost check,
-   so its callers must. `get_default_utility_llm` and `get_decision_client` run
-   it themselves.
+   so its callers must. `get_default_utility_llm` runs it itself.
 2. `budget-before-api-call-count` **Run the all-models budget check before
    `check_api_key_usage`.** `check_api_key_usage` increments the API-call counter
    when it runs. The order in `backend/onyx/server/features/search/api.py:search`
@@ -481,7 +545,9 @@ rejected signup attempt still counts.
   L4 keeps counts out of the chat so a visible count never contradicts the
   invisible spend ceiling. ENG-4480 makes the data caps the one kind an admin
   sees before hitting them, on the pages where things are added, so their
-  notices and refusal sentences carry the number.
+  notices and refusal sentences carry the number. The storage limit is the
+  exception: it is spread over chat, projects and connectors, no one
+  page owns it, so only its refusal sentence names it.
 - **The playground's per-user limits are soft; the tenant inventory caps are
   strict.** A per-user check reads a count and reserves nothing, and the chat
   lock is per chat, not per user, so two of a user's turns that start together
@@ -505,6 +571,12 @@ rejected signup attempt still counts.
   page is one, and the sitemap page limit bounds a sitemap. The limit refuses
   a larger sitemap instead of indexing its first pages: a refusal says what
   happened, and cutting the list would index a part the admin did not pick.
+- **The storage limit is soft; the connector cap is strict.** A per-tenant
+  lock would be held while the files are written to storage, up to seconds
+  for a large batch, and every upload from the tenant would wait on it. The
+  storage check takes no lock, so uploads at the same moment can each pass
+  and end over the limit by up to the sum of their sizes, which costs
+  little. The connector cap's lock covers one short database transaction.
 - **Only EE can create a budget.** The admin router lives in the EE server code
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
   has no supported way to create one. The Community downgrade deletes every
@@ -524,6 +596,16 @@ rejected signup attempt still counts.
 
 ## Known issues
 
+- **Craft's action calls are not counted.** Craft's sandbox reaches MCP
+  servers and apps through its egress proxy, not `Tool.run`, so the
+  playground's action call limit does not see them.
+- **Some uploads never free storage.** Deleting a File connector deletes the
+  files in its list, which frees them. A file removed from the list before
+  (`files/update` drops it from the list and keeps it stored) and a Google
+  Sites archive stay stored after their connector is deleted, so they keep
+  counting against the playground's storage limit. The other way round, an
+  image uploaded to a File connector stops counting once it is indexed:
+  indexing saves it again under its id without the upload's sha256.
 - **Web-search quota has no meter.** The MCP server's `search_web` and
   `open_urls` tools spend web-search provider quota that no check counts
   ([[mcp-server]]).

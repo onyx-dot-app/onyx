@@ -196,3 +196,6 @@ class PlaygroundCaps(BaseModel):
     sitemap_pages: int | None = None
     # Megabytes one file uploaded to a File connector may have.
     connector_file_mb: int | None = None
+    mcp_servers: CapUsage | None = None
+    # OpenAPI and GraphQL integrations.
+    custom_apis: CapUsage | None = None

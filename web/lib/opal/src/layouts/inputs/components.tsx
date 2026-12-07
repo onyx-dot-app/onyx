@@ -17,6 +17,7 @@ import {
   InputRowProvider,
   useRowHover,
 } from "@opal/components/inputs/disabled";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Label
@@ -33,12 +34,13 @@ interface LabelProps extends WithoutStyles<
 }
 
 function Label({ label, disabled, ref, ...props }: LabelProps) {
+  const ancestorDims = useAncestorDims();
   return (
     <label
       ref={ref}
       className="opal-input-label"
       htmlFor={label}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       {...props}
     />
   );
@@ -171,6 +173,7 @@ function Vertical({
   error,
   warning,
 }: VerticalProps) {
+  const ancestorDims = useAncestorDims();
   const rowHover = useRowHover();
   const fieldName =
     typeof withLabelProp === "string" ? withLabelProp : undefined;
@@ -211,7 +214,7 @@ function Vertical({
       gap={1}
       alignItems="start"
       className="opal-input-layout"
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       // The row's hover opens the input's tooltip (`disabledTooltip`).
       onPointerEnter={rowHover.onPointerEnter}
       onPointerLeave={rowHover.onPointerLeave}
@@ -283,6 +286,7 @@ function Horizontal({
   error,
   warning,
 }: HorizontalProps) {
+  const ancestorDims = useAncestorDims();
   const rowHover = useRowHover();
   const fieldName =
     typeof withLabelProp === "string" ? withLabelProp : undefined;
@@ -293,7 +297,7 @@ function Horizontal({
       gap={1}
       alignItems="start"
       className="opal-input-layout"
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       // The row's hover opens the input's tooltip (`disabledTooltip`).
       onPointerEnter={rowHover.onPointerEnter}
       onPointerLeave={rowHover.onPointerLeave}
