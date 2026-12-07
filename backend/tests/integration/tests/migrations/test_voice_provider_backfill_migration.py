@@ -21,8 +21,7 @@ from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 PREVIOUS_REVISION = "060e1af48385"
-# The backfill itself; later revisions drop voice_provider and
-# zoom_voice_provider_id, which this test reads.
+# The backfill itself, before a466739e2e2a splits the providers.
 BACKFILL_REVISION = "d691cb3d06ce"
 
 
@@ -276,7 +275,7 @@ def test_voice_providers_move_into_llm_providers(engine: Engine, suffix: str) ->
         )
         zoom_row = _provider(conn, decisions)
         assert zoom_row.id == decisions_id
-        assert zoom_row.zoom_voice_provider_id is None
+        assert zoom_row.zoom_voice_provider_id == zoom_voice_id
         assert bytes(zoom_row.api_key) == f"key-{zoom}".encode()
         assert bytes(zoom_row.api_secret) == f"secret-{zoom}".encode()
         assert zoom_row.voice_config == {"language": "en-US"}

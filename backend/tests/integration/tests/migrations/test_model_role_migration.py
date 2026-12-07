@@ -1,6 +1,7 @@
 """Migration 609429379ca0: the `is_default` flags on `llm_model_flow` and
 `image_generation_config` become rows of `model_role`, and the job flow rows
-(CHAT_NAMING, SEARCH_SELECTION, CRAFT, CONTEXTUAL_RAG) are deleted."""
+(CHAT_NAMING, SEARCH_SELECTION, CRAFT, CONTEXTUAL_RAG) are deleted. The flags
+stay for the previous release, which reads them during the deploy."""
 
 from collections.abc import Generator
 from uuid import uuid4
@@ -158,6 +159,23 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
                 {"ids": [chat, decision, image]},
             ).all()
         }
+        kept_defaults = set(
+            conn.execute(
+                text(
+                    "SELECT model_configuration_id, llm_model_flow_type "
+                    "FROM llm_model_flow "
+                    "WHERE is_default AND model_configuration_id = ANY(:ids)"
+                ),
+                {"ids": [chat, decision, image]},
+            )
+            .tuples()
+            .all()
+        )
+        image_default = conn.execute(
+            text(
+                "SELECT image_provider_id FROM image_generation_config WHERE is_default"
+            )
+        ).scalar_one()
 
     assert roles == {
         "CHAT": chat,
@@ -172,3 +190,5 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
         (decision, "DECISION"),
         (image, "IMAGE_GENERATION"),
     }
+    assert kept_defaults == {(chat, "CHAT"), (chat, "VISION"), (decision, "DECISION")}
+    assert image_default == f"image-{suffix}"
