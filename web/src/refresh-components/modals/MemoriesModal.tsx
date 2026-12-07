@@ -155,7 +155,11 @@ export default function MemoriesModal({
                     })}
                   </Text>
                 </Section>
-                <MemoryFileLines file={shown} onOpenChat={() => close?.()} />
+                <MemoryFileLines
+                  file={shown}
+                  onOpenFile={setSelected}
+                  onOpenChat={() => close?.()}
+                />
               </>
             )}
           </SplitCard>

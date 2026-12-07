@@ -5,6 +5,7 @@ test("a line with sources opens its chats", async () => {
   const user = setupUser();
   render(
     <MemoryFileLines
+      onOpenFile={jest.fn()}
       onOpenChat={jest.fn()}
       file={{
         path: "MEMORY.md",
@@ -28,4 +29,23 @@ test("a line with sources opens its chats", async () => {
   await user.click(badges[0]!);
   expect(await screen.findByText("Bees")).toBeInTheDocument();
   expect(screen.getByText(/Added/)).toBeInTheDocument();
+});
+
+test("a [[link]] to another memory file opens it", async () => {
+  const user = setupUser();
+  const onOpenFile = jest.fn();
+  render(
+    <MemoryFileLines
+      onOpenFile={onOpenFile}
+      onOpenChat={jest.fn()}
+      file={{
+        path: "MEMORY.md",
+        content: "- [[travel]]: trips and preferences",
+        updated_at: "2026-12-07T10:00:00Z",
+        sources: [],
+      }}
+    />
+  );
+  await user.click(screen.getByRole("link", { name: "travel" }));
+  expect(onOpenFile).toHaveBeenCalledWith("travel.md");
 });

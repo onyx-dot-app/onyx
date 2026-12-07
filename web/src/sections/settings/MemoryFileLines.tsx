@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import {
   BadgeButton,
   CompactMarkdown,
+  type CompactMarkdownProps,
   LineItemButton,
   Popover,
   Text,
@@ -63,6 +64,17 @@ function LineSources({ sources, onOpenChat }: LineSourcesProps) {
   );
 }
 
+const MEMORY_LINK = "#memory/";
+
+/** `[[travel]]` as a Markdown link to travel.md. */
+function withFileLinks(line: string): string {
+  return line.replace(
+    /\[\[([^\]]+)\]\]/g,
+    (_match, path: string) =>
+      `[${path}](${MEMORY_LINK}${path.endsWith(".md") ? path : `${path}.md`})`
+  );
+}
+
 /** An entry without its trailing metadata, such as `[added: 2026-12-07]`. */
 export function withoutMetadata(line: string): string {
   return line.replace(/\s*\[[^\]]*:[^\]]*\]$/, "");
@@ -70,6 +82,8 @@ export function withoutMetadata(line: string): string {
 
 interface MemoryFileLinesProps {
   file: MemoryFile;
+  /** Opens another memory file that the file links to. */
+  onOpenFile: (path: string) => void;
   /** Called before a source link opens its chat, e.g. to close a modal. */
   onOpenChat: () => void;
 }
@@ -77,9 +91,29 @@ interface MemoryFileLinesProps {
 /** A memory file, one line per row, each with its sources when known. */
 export default function MemoryFileLines({
   file,
+  onOpenFile,
   onOpenChat,
 }: MemoryFileLinesProps) {
   const byLine = new Map(file.sources.map((s) => [s.line, s]));
+  const components: CompactMarkdownProps["components"] = {
+    a: ({ children, href }) => {
+      const path = href?.startsWith(MEMORY_LINK)
+        ? href.slice(MEMORY_LINK.length)
+        : null;
+      if (path === null) return <>{children}</>;
+      return (
+        <span
+          role="link"
+          tabIndex={0}
+          className="text-link hover:text-link-hover cursor-pointer underline underline-offset-2"
+          onClick={() => onOpenFile(path)}
+          onKeyDown={(event) => event.key === "Enter" && onOpenFile(path)}
+        >
+          {children}
+        </span>
+      );
+    },
+  };
   return (
     <Section gap={0.25} alignItems="stretch" height="auto">
       {file.content
@@ -98,7 +132,9 @@ export default function MemoryFileLines({
               height="auto"
             >
               <Section alignItems="stretch" width="fit" height="auto">
-                <CompactMarkdown>{withoutMetadata(line)}</CompactMarkdown>
+                <CompactMarkdown components={components}>
+                  {withFileLinks(withoutMetadata(line))}
+                </CompactMarkdown>
               </Section>
               {sources && sources.chats.length > 0 && (
                 <LineSources sources={sources} onOpenChat={onOpenChat} />
