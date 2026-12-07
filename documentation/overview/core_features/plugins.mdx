@@ -267,7 +267,8 @@ Hook matchers use the names of Claude Code's tools. Onyx tools answer to these n
 | `WebSearch`, `WebFetch` | Web search, and opening a URL |
 | `mcp__<server>__<tool>` | An action of an integration. `<server>` is the name that the plugin gives the MCP server in its config. |
 
-Other tools have the name `onyx__<tool name>`.
+Other tools have the name `onyx__<tool name>`. `tool_input` has the Onyx tool's own fields,
+except that the shell command of `Bash` is always `command`.
 
 An admin can limit which plugins' hooks run, and a plugin with hooks always needs an admin's review to be published.
 See [Skills for admins](/admins/managing_features/skills#control-plugin-hooks).
