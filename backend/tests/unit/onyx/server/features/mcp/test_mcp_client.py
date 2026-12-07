@@ -13,9 +13,12 @@ from mcp.types import (
     CallToolResult,
     EmbeddedResource,
     ImageContent,
+    ListToolsResult,
+    PaginatedRequestParams,
     TextContent,
     TextResourceContents,
 )
+from mcp.types import Tool as MCPToolDefinition
 
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.server.features.mcp import client
@@ -132,6 +135,24 @@ def test_runtime_keeps_raw_unauthorized_response(
     assert client.has_unauthorized_response(error.value)
 
 
+def test_discovers_tools_across_pages() -> None:
+    session = AsyncMock(spec=ClientSession)
+    first = MCPToolDefinition(name="first", inputSchema={"type": "object"})
+    second = MCPToolDefinition(name="second", inputSchema={"type": "object"})
+    session.list_tools.side_effect = [
+        ListToolsResult(tools=[first], nextCursor="page-2"),
+        ListToolsResult(tools=[second]),
+    ]
+
+    assert asyncio.run(client._discover_mcp_tools(session, all_pages=True)) == [
+        first,
+        second,
+    ]
+    session.list_tools.assert_awaited_with(
+        params=PaginatedRequestParams(cursor="page-2")
+    )
+
+
 def test_call_tool_preserves_server_error_flag() -> None:
     result = CallToolResult(
         content=[TextContent(type="text", text="Tool request failed")], isError=True
@@ -237,3 +258,37 @@ def test_media_notice_is_only_a_fallback(
     assert actual == expected
     if readable not in ("none", "empty_text"):
         assert json.loads(actual) == payload
+
+
+def test_discovery_deadline_cancels_transport(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stopped = threading.Event()
+
+    async def prepare() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    runner = MagicMock(return_value=prepare)
+    monkeypatch.setattr(client, "_create_mcp_client_function_runner", runner)
+    with pytest.raises(TimeoutError):
+        client.discover_mcp_tools("https://mcp.example.com", timeout_seconds=0.03)
+    assert stopped.is_set()
+    assert runner.call_count == 1
+
+
+@pytest.mark.parametrize("first_page_size", [1, 2])
+def test_chat_discovery_bounds_aggregate_tool_count(
+    monkeypatch: pytest.MonkeyPatch, first_page_size: int
+) -> None:
+    monkeypatch.setattr(client, "_MAX_CHAT_DISCOVERED_TOOLS", 1)
+    session = AsyncMock(spec=ClientSession)
+    tool = MCPToolDefinition(name="first", inputSchema={})
+    session.list_tools.side_effect = [
+        ListToolsResult(tools=[tool] * first_page_size, nextCursor="second"),
+        ListToolsResult(tools=[tool]),
+    ]
+    with pytest.raises(ValueError, match="tool limit"):
+        asyncio.run(client._discover_mcp_tools(session, all_pages=True))
