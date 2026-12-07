@@ -1,7 +1,7 @@
 """Rebuild chat agents and persist file resources needed to resume them."""
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from io import BytesIO
 from typing import Annotated
@@ -118,6 +118,7 @@ def restore_chat_agent(
     question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
     schedule_tools: Callable[[int, ScheduleShape, str], list[Tool]] | None = None,
     use_memories: bool = True,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -189,6 +190,7 @@ def restore_chat_agent(
             )
             else None,
             timezone=state.timezone,
+            attach_tool_hooks=attach_tool_hooks,
         )
         if is_root and on_root_restored is not None:
             on_root_restored(chat)

@@ -76,8 +76,13 @@ def open_tool_approval(
     belongs to: the call that waits, or the call whose tool made it."""
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         lock_session_grants__no_commit(db_session, chat_session_id)
-        can_approve_for_chat = not integration_action_always_asks(
-            db_session, scope.integration_id, scope.action_id
+        # A plugin hook that asks to confirm the call needs the user's
+        # decision on this call, not a grant for the chat.
+        can_approve_for_chat = (
+            details.ask_reason is None
+            and not integration_action_always_asks(
+                db_session, scope.integration_id, scope.action_id
+            )
         )
         if can_approve_for_chat and scope.action_id in get_session_granted_actions(
             db_session, chat_session_id, scope.integration_id
@@ -115,7 +120,8 @@ def open_tool_approval(
         db_session.commit()
     return PendingToolInput(
         request_id=str(approval_id),
-        prompt=f"Allow {tool_name} to run?",
+        prompt=f"Allow {tool_name} to run?"
+        + (f" {details.ask_reason}" if details.ask_reason else ""),
         mode=InputMode.EXECUTE,
         display_name=details.display_name,
         display_arguments=shown_arguments,

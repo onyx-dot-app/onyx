@@ -3820,7 +3820,9 @@ def test_an_agent_host_runs_its_agents_inside_a_trace() -> None:
     store.has_owned_work = False
     store.poll_control.side_effect = lambda: traces.append(Scope.get_current_trace())
     with (
-        patch("onyx.chat.execution.construct_chat_tools", return_value=([], None)),
+        patch(
+            "onyx.chat.execution.construct_chat_tools", return_value=([], None, None)
+        ),
         patch("onyx.chat.execution.bind_run_store", return_value=(store, None)),
         patch("onyx.chat.execution.load_settings"),
     ):

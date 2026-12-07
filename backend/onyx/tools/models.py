@@ -491,6 +491,19 @@ class ToolApprovalDetails(BaseModel):
     payload: dict[str, JsonValue] | None = None
     # Per-call action key that replaces the scope's, e.g. one site.
     action_id: str | None = None
+    # A PreToolUse plugin hook asked to confirm the call: the user decides
+    # it, also when a session grant covers the action.
+    ask_reason: str | None = None
+
+
+class PreToolUseOutcome(BaseModel):
+    """What the PreToolUse plugin hooks of one call decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    deny_reason: str | None = None
+    ask_reason: str | None = None
+    updated_input: dict[str, JsonValue] | None = None
 
 
 class ChatFile(BaseModel):

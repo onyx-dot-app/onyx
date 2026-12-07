@@ -45,6 +45,7 @@ from onyx.utils.logger import setup_logger
 
 if TYPE_CHECKING:
     from onyx.agents.models import RunState
+    from onyx.tools.plugin_hooks import ToolPreToolUse
 
 
 logger = setup_logger()
@@ -275,7 +276,7 @@ class Tool(abc.ABC):
     # (onyx/tools/plugin_hooks.py): the arguments a call runs with, for the
     # model's arguments. Raises ToolCallException when a hook refuses the
     # call. The model does not see what they change.
-    pre_tool_use: Callable[[dict[str, JsonValue]], dict[str, JsonValue]] | None = None
+    pre_tool_use: "ToolPreToolUse | None" = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -373,6 +374,24 @@ class Tool(abc.ABC):
         the call reports its own error. The default shows the call's
         arguments."""
         return ToolApprovalDetails(display_name=self.display_name)
+
+    @final
+    def call_approval_details(
+        self, arguments: dict[str, JsonValue]
+    ) -> ToolApprovalDetails | None:
+        """`approval_details`, and a card with the hook's reason when a
+        PreToolUse plugin hook asked to confirm the call."""
+        details = self.approval_details(arguments)
+        ask = (
+            self.pre_tool_use.ask_reason(arguments)
+            if self.pre_tool_use is not None
+            else None
+        )
+        if ask is None:
+            return details
+        return (
+            details or ToolApprovalDetails(display_name=self.display_name)
+        ).model_copy(update={"ask_reason": ask})
 
     @abc.abstractmethod
     def tool_definition(self) -> ToolDefinition:

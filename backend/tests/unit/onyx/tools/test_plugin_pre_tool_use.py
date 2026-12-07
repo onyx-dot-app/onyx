@@ -1,13 +1,22 @@
 import json
+from collections.abc import Sequence
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from pydantic import JsonValue
 
-from onyx.skills.hook_runtime import ActivePluginHook, HookRun
-from onyx.skills.models import PluginHook
-from onyx.tools.models import ToolCallException
+from onyx.agents.tools import ToolInvocation
+from onyx.llm.models import ToolDefinition, ToolResult
+from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
+from onyx.tools.interface import Tool
+from onyx.tools.models import (
+    CodeModeExposure,
+    ToolApprovalDetails,
+    ToolCallException,
+    ToolContext,
+)
+from onyx.tools.ordering import ToolRank
 from onyx.tools.plugin_hooks import (
     ToolPreToolUse,
     TurnPluginHooks,
@@ -139,13 +148,24 @@ def test_tools_get_their_claude_code_names(
 
 
 class _Hooks(TurnPluginHooks):
-    def __init__(self, runs: list[HookRun]) -> None:
-        super().__init__([], None)
+    """One catch-all hook whose runs are ``runs``."""
+
+    def __init__(
+        self, runs: list[HookRun], hooks: list[ActivePluginHook] | None = None
+    ) -> None:
+        super().__init__(hooks if hooks is not None else [_hook()], None)
         self.runs = runs
         self.payloads: list[dict[str, JsonValue]] = []
 
-    def run(self, event: str, payload: Any, *, match: str | None) -> list[HookRun]:
-        assert event == "PreToolUse"
+    def run_hooks(
+        self,
+        hooks: Sequence[ActivePluginHook],
+        event: str,
+        payload: Any,
+        *,
+        match: str | None,
+    ) -> list[HookRun]:
+        assert event == "PreToolUse" and hooks
         self.payloads.append({**payload, "match": match})
         return self.runs
 
@@ -187,3 +207,67 @@ def test_a_turn_without_a_sandbox_runs_no_hook() -> None:
     (run,) = hooks.run("PreToolUse", {}, match="Bash")
     assert run.error == "This chat has no sandbox to run plugin hooks in."
     assert not run.blocks
+
+
+def test_a_hook_runs_once_for_a_tool_with_two_names() -> None:
+    # Two plugins name one integration `linear` and `tracker`.
+    update = _run(_decision("allow", updatedInput={"title": "x"}))
+    hooks = _Hooks([update], [_hook(matcher="mcp__.*")])
+    step = ToolPreToolUse(
+        hooks,
+        ["mcp__linear__create_issue", "mcp__tracker__create_issue"],
+        can_ask_user=False,
+    )
+    assert step({"title": "a"}) == {"title": "x"}
+    assert [payload["match"] for payload in hooks.payloads] == [
+        "mcp__linear__create_issue"
+    ]
+
+
+class _GatedTool(Tool):
+    """A tool whose own approval_details lets a call through with no card."""
+
+    rank = ToolRank.INTEGRATION
+
+    @property
+    def id(self) -> int:
+        return 1
+
+    @property
+    def name(self) -> str:
+        return "gated"
+
+    @property
+    def description(self) -> str:
+        return "Gated tool"
+
+    @property
+    def display_name(self) -> str:
+        return "Gated"
+
+    @property
+    def code_mode_exposure(self) -> CodeModeExposure:
+        return CodeModeExposure.IMMEDIATE
+
+    def tool_definition(self) -> ToolDefinition:
+        return ToolDefinition(name="gated", description="", parameters={})
+
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
+        raise NotImplementedError
+
+    def approval_details(
+        self,
+        arguments: dict[str, JsonValue],  # noqa: ARG002
+    ) -> ToolApprovalDetails | None:
+        return None
+
+
+def test_a_hook_ask_needs_a_card_even_when_the_tool_needs_none() -> None:
+    runs = [_run(_decision("ask", permissionDecisionReason="Confirm the push."))]
+    tool = _GatedTool()
+    tool.pre_tool_use = ToolPreToolUse(_Hooks(runs), ["Bash"], can_ask_user=True)
+    arguments = tool.pre_tool_use({"a": 1})
+    details = tool.call_approval_details(arguments)
+    assert details is not None and details.ask_reason == "Confirm the push."
+    # A call that no hook asked about keeps the tool's own answer.
+    assert tool.call_approval_details({"a": 2}) is None

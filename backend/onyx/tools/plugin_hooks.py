@@ -13,17 +13,14 @@ any deny refuses the call, an ask needs the user's approval, and one hook can
 change the input with ``updatedInput``.
 """
 
+import json
 from collections.abc import Mapping, Sequence
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import JsonValue
 
-from onyx.skills.hook_runtime import (
-    ActivePluginHook,
-    HookRun,
-    hook_matches,
-    run_plugin_hooks,
-)
+from onyx.skills.hook_runtime import hook_matches, run_plugin_hooks
+from onyx.skills.models import ActivePluginHook, HookRun
 from onyx.tools.constants import (
     BASH_TOOL_NAME,
     EXEC_COMMAND_TOOL_NAME,
@@ -33,7 +30,7 @@ from onyx.tools.constants import (
     WEB_SEARCH_TOOL_NAME,
     WRITE_STDIN_TOOL_NAME,
 )
-from onyx.tools.models import ToolCallException
+from onyx.tools.models import PreToolUseOutcome, ToolCallException
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 
 PRE_TOOL_USE: Final = "PreToolUse"
@@ -95,11 +92,26 @@ class TurnPluginHooks:
     def run(
         self, event: str, payload: Mapping[str, JsonValue], *, match: str | None
     ) -> list[HookRun]:
-        hooks = [
-            hook
-            for hook in self.hooks
-            if hook.hook.event == event and hook_matches(hook.hook, match)
-        ]
+        return self.run_hooks(
+            [
+                hook
+                for hook in self.hooks
+                if hook.hook.event == event and hook_matches(hook.hook, match)
+            ],
+            event,
+            payload,
+            match=match,
+        )
+
+    def run_hooks(
+        self,
+        hooks: Sequence[ActivePluginHook],
+        event: str,
+        payload: Mapping[str, JsonValue],
+        *,
+        match: str | None,
+    ) -> list[HookRun]:
+        """Run ``hooks``, which match ``match``, for ``event``."""
         if not hooks:
             return []
         turn = self._sandbox_turn
@@ -110,16 +122,6 @@ class TurnPluginHooks:
         return run_plugin_hooks(
             turn.sandbox, turn.start_call(), hooks, event, payload, match=match
         )
-
-
-class PreToolUseOutcome(BaseModel):
-    """What the PreToolUse hooks of one call decided."""
-
-    model_config = ConfigDict(frozen=True)
-
-    deny_reason: str | None = None
-    ask_reason: str | None = None
-    updated_input: dict[str, JsonValue] | None = None
 
 
 def _text(value: JsonValue) -> str | None:
@@ -199,14 +201,27 @@ class ToolPreToolUse:
         self._names = list(names)
         # The tool's calls can wait for the user's approval.
         self._can_ask_user = can_ask_user
+        # Why a hook asked to confirm a call, by the arguments it runs with.
+        self._asks: dict[str, str] = {}
 
     def __call__(self, arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
         """The arguments the call runs with. Raises ToolCallException when a
         hook denies the call, or asks to confirm it and the tool cannot ask
         the user."""
+        # Each hook runs once, with the first of the tool's names it matches.
+        hooks_by_name: dict[str, list[ActivePluginHook]] = {}
+        for hook in self._hooks.hooks:
+            if hook.hook.event != PRE_TOOL_USE:
+                continue
+            name = next(
+                (name for name in self._names if hook_matches(hook.hook, name)), None
+            )
+            if name is not None:
+                hooks_by_name.setdefault(name, []).append(hook)
         runs: list[HookRun] = []
-        for name in self._names:
-            runs += self._hooks.run(
+        for name, hooks in hooks_by_name.items():
+            runs += self._hooks.run_hooks(
+                hooks,
                 PRE_TOOL_USE,
                 {"tool_name": name, "tool_input": arguments},
                 match=name,
@@ -223,6 +238,20 @@ class ToolPreToolUse:
                 "A plugin hook asked to confirm this call, and Onyx cannot ask "
                 f"the user for this tool, so it did not run: {outcome.ask_reason}",
             )
-        if outcome.updated_input is None:
-            return arguments
-        return {**arguments, **outcome.updated_input}
+        prepared = (
+            arguments
+            if outcome.updated_input is None
+            else {**arguments, **outcome.updated_input}
+        )
+        if outcome.ask_reason is not None:
+            self._asks[_arguments_key(prepared)] = outcome.ask_reason
+        return prepared
+
+    def ask_reason(self, arguments: Mapping[str, JsonValue]) -> str | None:
+        """Why a hook asked to confirm the call that runs with ``arguments``,
+        or None when no hook asked."""
+        return self._asks.get(_arguments_key(arguments))
+
+
+def _arguments_key(arguments: Mapping[str, JsonValue]) -> str:
+    return json.dumps(arguments, sort_keys=True, default=str)

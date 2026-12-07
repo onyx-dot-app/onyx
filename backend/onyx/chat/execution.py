@@ -2,7 +2,7 @@
 
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
@@ -155,6 +155,9 @@ from shared_configs.contextvars import (
 )
 
 logger = setup_logger()
+
+# Gives tools the PreToolUse plugin hooks of a turn.
+ToolHookAttacher = Callable[[Sequence[Tool]], None]
 _CANCEL_POLL_INTERVAL_S = 0.25
 # Each response run ends itself at the turn deadline. The turn cancels later only
 # when work outlives that, e.g. preparation that never started a run.
@@ -760,9 +763,14 @@ class ChatTurnExecution:
                     if isinstance(feature, DeepResearchFeature)
                     else feature.configured_tools
                 )
+                attach_tool_hooks = (
+                    None
+                    if isinstance(feature, DeepResearchFeature)
+                    else feature.attach_tool_hooks
+                )
                 on_root_drained = None
             else:
-                tools, sandbox = construct_chat_tools(
+                tools, sandbox, attach_tool_hooks = construct_chat_tools(
                     self.setup, self.user, index, cancellation, self._auto_filters
                 )
                 on_root_drained = sandbox.end if sandbox is not None else None
@@ -786,6 +794,7 @@ class ChatTurnExecution:
                     on_root_drained=on_root_drained,
                     on_root_restored=adopt_root,
                     on_root_parked=partial(self._root_parked, persistence),
+                    attach_tool_hooks=attach_tool_hooks,
                 )
                 with self._lock:
                     self._stores.append(store)
@@ -975,6 +984,7 @@ def bind_run_store(
     on_root_drained: Callable[[], None] | None,
     on_root_restored: Callable[[ChatFeature | DeepResearchFeature], None] | None = None,
     on_root_parked: Callable[[Run], None] | None = None,
+    attach_tool_hooks: ToolHookAttacher | None = None,
 ) -> tuple[ChatRunStore, AgentCoordinator]:
     """Bind the run store of a response's branch and register the visible
     agents. A restored root gets `on_root_drained` as its on_drained hook, and
@@ -1029,12 +1039,14 @@ def bind_run_store(
                 response_id=response_id,
             ),
             schedule_tools=_schedule_tools(setup, user),
+            attach_tool_hooks=attach_tool_hooks,
             subagent_factory=lambda depth: chat_subagent_factory(
                 setup=setup,
                 llm=llm,
                 tools=tools,
                 inject_memories=setup.use_memories,
                 depth=depth,
+                attach_tool_hooks=attach_tool_hooks,
             ),
         ),
     )
@@ -1070,7 +1082,7 @@ def host_agent_work(
                 raise ValueError("Agent work requires a chat agent")
             # The host restores only child agents, so no root ends the
             # sandbox turn.
-            tools, _ = construct_chat_tools(
+            tools, _, attach_tool_hooks = construct_chat_tools(
                 setup,
                 user,
                 0,
@@ -1088,6 +1100,7 @@ def host_agent_work(
                 root_response=None,
                 on_child_released=dispatch_pending_messages,
                 on_root_drained=None,
+                attach_tool_hooks=attach_tool_hooks,
             )
             store.poll_control()
         except BaseException:
@@ -1116,10 +1129,12 @@ def construct_chat_tools(
     response_index: int,
     cancellation: CancellationSignal,
     auto_detect_search_filters: bool,
-) -> tuple[list[Tool], SandboxTurn | None]:
-    """The configured tools of one response, and the sandbox turn that its
+) -> tuple[list[Tool], SandboxTurn | None, ToolHookAttacher | None]:
+    """The configured tools of one response, the sandbox turn that its
     root agent's runs end (its on_drained hook) when the turn offers the
-    sandbox tools. Restored and child agents receive the same tools."""
+    sandbox tools, and what gives the PreToolUse plugin hooks to tools that
+    an agent adds (None: no hook matches a tool). Restored and child agents
+    receive the same tools."""
     llm = setup.responses[response_index].llm
     with cancellation_scope(cancellation):
         cancellation.check()
@@ -1227,22 +1242,33 @@ def construct_chat_tools(
         tools += sandbox_tools
         if setup.has_chat_skills and turn is not None:
             tools.append(LoadSkillTool(turn))
-        _attach_plugin_hooks(tools, user, turn)
-        return tools, turn
+        attach = _plugin_hook_attacher(user, turn)
+        if attach is not None:
+            attach(tools)
+        return tools, turn, attach
 
 
-def _attach_plugin_hooks(
-    tools: list[Tool], user: User, sandbox_turn: SandboxTurn | None
-) -> None:
-    """Give each tool that a PreToolUse hook of the user's plugins matches
-    the hooks to run before its calls. A turn without a sandbox runs no
-    hook; onyx/tools/plugin_hooks.py says what that means."""
+def _plugin_hook_attacher(
+    user: User, sandbox_turn: SandboxTurn | None
+) -> ToolHookAttacher | None:
+    """What gives each tool that a PreToolUse hook of the user's plugins
+    matches the hooks to run before its calls, or None when the user has no
+    PreToolUse hook. A turn without a sandbox runs no hook;
+    onyx/tools/plugin_hooks.py says what that means."""
     with get_session_with_current_tenant() as db_session:
         hooks = active_plugin_hooks(user.id, db_session)
         if not any(hook.hook.event == PRE_TOOL_USE for hook in hooks):
-            return
+            return None
         server_names = plugin_server_names(user, db_session, hooks)
     turn_hooks = TurnPluginHooks(hooks, sandbox_turn)
+    return partial(_attach_plugin_hooks, turn_hooks, server_names)
+
+
+def _attach_plugin_hooks(
+    turn_hooks: TurnPluginHooks,
+    server_names: Mapping[int, set[str]],
+    tools: Sequence[Tool],
+) -> None:
     for tool in tools:
         action = tool.integration_action
         names = turn_hooks.matching(
@@ -1282,7 +1308,7 @@ def create_chat_agent(
     with_subagents: bool,
 ) -> tuple[Agent, ChatFeature | DeepResearchFeature]:
     """The root agent of a new response, and its feature."""
-    tools, turn = construct_chat_tools(
+    tools, turn, attach_tool_hooks = construct_chat_tools(
         setup, user, response_index, cancellation, auto_detect_search_filters
     )
     llm = setup.responses[response_index].llm
@@ -1358,4 +1384,5 @@ def create_chat_agent(
         if setup.schedule_tools
         else None,
         preferred_tool=preferred_tool,
+        attach_tool_hooks=attach_tool_hooks,
     )
