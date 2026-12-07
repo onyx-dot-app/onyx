@@ -18,6 +18,10 @@ export interface ConnectorSourceCardProps {
   /** Where the card and its add button lead: the setup wizard, or an
    * existing federated connector's edit page. */
   navigationUrl: Route;
+  /** Greys the card out and leads nowhere, such as at a playground cap. */
+  disabled?: boolean;
+  /** Shown on the add button while disabled. */
+  disabledReason?: string;
 }
 
 /**
@@ -29,6 +33,8 @@ export default function ConnectorSourceCard({
   sourceMetadata,
   description,
   navigationUrl,
+  disabled = false,
+  disabledReason,
 }: ConnectorSourceCardProps) {
   const t = useTranslations("admin.addConnector");
   const navigation = useNavigation();
@@ -55,7 +61,8 @@ export default function ConnectorSourceCard({
       // The add button inside is labelled "Connect <name>", so an exact
       // match on the bare name reaches the card alone.
       aria-label={sourceMetadata.displayName}
-      onClick={navigate}
+      disabled={disabled}
+      onClick={disabled ? undefined : navigate}
     >
       <ContentAction
         font="main-ui-action"
@@ -74,6 +81,8 @@ export default function ConnectorSourceCard({
           <Button
             icon={SvgPlusCircle}
             prominence="tertiary"
+            disabled={disabled}
+            tooltip={disabled ? disabledReason : undefined}
             // The card is the tab stop; the button repeats its action for
             // pointer users only.
             tabIndex={-1}

@@ -129,5 +129,10 @@ def use_mock_image_generation_provider() -> Generator[
             "onyx.tools.tool_constructor._get_image_generation_config",
             return_value=_create_mock_image_generation_llm_config(),
         ),
+        # No default image config exists, so the access check would skip the tool
+        patch(
+            "onyx.tools.tool_constructor.can_user_generate_images",
+            return_value=True,
+        ),
     ):
         yield image_gen_provider

@@ -323,33 +323,8 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "Gerenciar configurações de chat em Modelos de linguagem",
       "decisionModel": {
-        "title": "Modelo de decisão",
-        "openAiDecisionsModelName": "Decisões da OpenAI (GPT-6 Luna)",
-        "description": "A pesquisa interna usa este modelo para classificar os resultados e decidir quanto contexto adicionar. Você também pode defini-lo em Preferências de chat.",
-        "clear": "Limpar",
-        "notConfigured": "Não configurado",
-        "saveFailed": "Não foi possível atualizar o modelo de decisão"
-      },
-      "header": {
-        "title": "Modelos de decisão",
-        "description": "Gerencie os provedores e escolha um modelo de decisão opcional."
-      },
-      "providers": {
-        "title": "Provedores",
-        "description": "Conecte um provedor ou gerencie seus modelos de decisão.",
-        "clearBeforeRemoval": "Limpe o modelo de decisão selecionado antes de remover este provedor.",
-        "connect": "Conectar"
-      },
-      "loadFailed": "Não foi possível carregar os modelos de decisão.",
-      "retry": "Tentar novamente",
-      "zoom": {
-        "title": "Conectar Zoom AI Services",
-        "description": "Use uma conexão para Zoom Scribe e Zoom AI Decisions. As alterações se aplicam a ambos.",
-        "connection": "Conexão do Zoom",
-        "selectConnection": "Selecionar uma conexão do Zoom",
-        "removeDescription": "Isso remove a conexão compartilhada do Zoom de Voz e Modelos de decisão."
+        "openAiDecisionsModelName": "Decisões da OpenAI (GPT-6 Luna)"
       }
     },
     "addConnector": {
@@ -1304,17 +1279,13 @@
         "title": "Modelo de nomeação de chats"
       },
       "searchDecisionModel": {
-        "description": "Seleciona os documentos recuperados e decide quanto contexto adicionar. Um modelo de decisão os classifica em uma única chamada. Um modelo de linguagem os seleciona como antes.",
-        "title": "Modelo de decisão de pesquisa",
-        "decisionSection": "Modelos de decisão"
+        "description": "Seleciona os documentos recuperados que uma resposta usa e quanto contexto adicionar.",
+        "title": "Modelo de seleção de pesquisa"
       },
       "taskModels": {
         "loadFailed": "Não foi possível carregar os modelos de tarefas",
         "retry": {
           "label": "Tentar novamente"
-        },
-        "addProvider": {
-          "label": "Adicionar provedor"
         },
         "chatDefault": {
           "label": "Padrão do chat"
@@ -1441,7 +1412,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "Falha ao atualizar o modelo para nomear chats",
         "providerResolveFailed": "Não foi possível resolver o provedor",
-        "searchDecisionUpdateFailed": "Falha ao atualizar o modelo de decisão de pesquisa",
+        "searchDecisionUpdateFailed": "Falha ao atualizar o modelo de seleção de pesquisa",
         "settingsUpdateFailed": "Falha ao atualizar as configurações",
         "systemPromptUpdateFailed": "Falha ao atualizar o prompt de sistema",
         "toolsUpdateFailed": "Falha ao atualizar as ferramentas",
@@ -3971,6 +3942,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "Nenhum modelo de linguagem encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "label": "Adicionar substituição"
         },
         "description": "Defina taxas negociadas por modelo em **USD por 1M de tokens**. Elas substituem a tabela de preços integrada no cálculo do custo de uso.",
@@ -5415,222 +5387,6 @@
         "endpointUrl": "https://seu-endpoint-api.com"
       }
     },
-    "imageGeneration": {
-      "availableModels": {
-        "description": "Modelos de imagem dos seus provedores de LLM conectados. Conecte um para usá-lo no chat.",
-        "title": "Modelos disponíveis"
-      },
-      "configureSuccess": {
-        "message": "Provedor configurado com sucesso"
-      },
-      "connectButton": {
-        "label": "Conectar"
-      },
-      "connectedModels": {
-        "title": "Modelos conectados"
-      },
-      "deselectError": {
-        "message": "Falha ao desmarcar"
-      },
-      "disconnectButton": {
-        "ariaLabel": "Desconectar {title}"
-      },
-      "disconnectError": {
-        "message": "Falha ao desconectar"
-      },
-      "disconnectModal": {
-        "connectAnother": {
-          "description": "Conecte outro provedor para continuar usando a geração de imagens."
-        },
-        "defaultNoReplacement": {
-          "description": "**{title}** é atualmente o modelo padrão de geração de imagens."
-        },
-        "defaultWithReplacement": {
-          "description": "**{title}** é atualmente o modelo padrão de geração de imagens. O histórico das sessões será preservado."
-        },
-        "header": {
-          "description": "Isso vai remover as credenciais armazenadas deste provedor.",
-          "title": "Desconectar *{title}*"
-        },
-        "linkedHeader": {
-          "description": "O provedor de LLM e suas credenciais continuam conectados."
-        },
-        "noDefaultOption": {
-          "description": "(Desativar a geração de imagens)",
-          "label": "Sem padrão"
-        },
-        "nonDefault": {
-          "description": "Os modelos **{title}** não serão mais usados para gerar imagens."
-        },
-        "replacement": {
-          "label": "Definir novo padrão",
-          "placeholder": "Selecione um modelo substituto"
-        },
-        "sessionHistory": {
-          "description": "O histórico das sessões será preservado."
-        },
-        "submitButton": {
-          "label": "Desconectar"
-        }
-      },
-      "disconnectSuccess": {
-        "message": "{title} desconectado"
-      },
-      "editButton": {
-        "ariaLabel": "Editar {title}"
-      },
-      "emptyState": {
-        "title": "Conecte um modelo de geração de imagens para usar no chat."
-      },
-      "form": {
-        "apiKey": {
-          "idle": "Insira sua chave de API.",
-          "label": "Chave de API",
-          "placeholder": "Insira sua chave de API",
-          "required": "A chave de API é obrigatória"
-        },
-        "apiKeyTest": {
-          "error": "Chave de API inválida",
-          "loading": "Testando a chave de API com {title}...",
-          "success": "A chave de API é válida. Configuração salva."
-        },
-        "apiKeyValidationFailed": {
-          "message": "Falha na validação da chave de API"
-        },
-        "authMethod": {
-          "idle": "Escolha como o {appName} deve se autenticar no Google Vertex AI.",
-          "label": "Método de autenticação",
-          "required": "O método de autenticação é obrigatório",
-          "serviceAccount": {
-            "description": "Envie um arquivo JSON de chave de conta de serviço do GCP",
-            "label": "JSON da conta de serviço"
-          },
-          "workloadIdentity": {
-            "description": "Usar as credenciais ambientes do GCP no pod (GKE Workload Identity)",
-            "label": "Workload Identity (GKE)"
-          }
-        },
-        "azureApiKey": {
-          "idle": "Cole sua <link>chave de API</link> do Azure OpenAI para acessar seus modelos."
-        },
-        "connectHeader": {
-          "title": "Conectar {title}"
-        },
-        "credentials": {
-          "idle": "Envie ou cole suas <link>credenciais de conta de serviço</link> do Google Cloud.",
-          "label": "Arquivo de credenciais",
-          "placeholder": "Envie ou cole suas credenciais",
-          "required": "O arquivo de credenciais é obrigatório"
-        },
-        "credentialsTest": {
-          "error": "Credenciais inválidas",
-          "loading": "Testando as credenciais com {title}...",
-          "success": "Credenciais válidas. Configuração salva."
-        },
-        "editHeader": {
-          "title": "Editar {title}"
-        },
-        "loading": {
-          "placeholder": "Carregando..."
-        },
-        "location": {
-          "idle": "A região do Google Cloud dos seus modelos Vertex AI. Consulte a <link>documentação do Google</link> para ver as regiões disponíveis.",
-          "label": "Localização",
-          "required": "A localização é obrigatória"
-        },
-        "projectId": {
-          "idle": "O projeto do GCP com o Vertex AI ativado. O {appName} se autentica com a conta de serviço vinculada ao pod (GKE Workload Identity).",
-          "label": "ID do projeto do GCP",
-          "required": "O ID do projeto é obrigatório"
-        },
-        "targetUri": {
-          "idle": "Cole o URI de destino do seu endpoint do <link>Azure OpenAI</link> (incluindo a base do endpoint da API, o nome da implantação e a versão da API).",
-          "invalid": "O URI de destino deve ser uma URL válida com api-version e o nome da implantação",
-          "label": "URI de destino",
-          "required": "O URI de destino é obrigatório"
-        },
-        "unknownError": {
-          "message": "Ocorreu um erro desconhecido"
-        }
-      },
-      "header": {
-        "description": "Configurações da geração de imagens no chat.",
-        "title": "Geração de imagens"
-      },
-      "linkError": {
-        "message": "Falha ao conectar o modelo"
-      },
-      "linkSuccess": {
-        "message": "{title} conectado"
-      },
-      "linkedModel": {
-        "description": "De {provider}"
-      },
-      "loadError": {
-        "message": "Falha ao carregar a configuração. Atualize a página."
-      },
-      "model": {
-        "description": "Selecione um modelo para gerar imagens no chat.",
-        "placeholder": "Selecione um modelo padrão",
-        "title": "Modelo de geração de imagens"
-      },
-      "modelFilter": {
-        "all": "Todos",
-        "recommended": "Recomendados"
-      },
-      "noImageModels": {
-        "description": "Conecte na página Modelos de linguagem um provedor de LLM que ofereça modelos de imagem. Para ver todos os modelos dos seus provedores conectados, abra a guia Todos.",
-        "title": "Nenhum modelo de imagem disponível"
-      },
-      "providers": {
-        "azureGptImage1": {
-          "description": "Modelo de geração de imagens GPT Image 1 hospedado no Microsoft Azure."
-        },
-        "azureGptImage15": {
-          "description": "Modelo de geração de imagens GPT Image 1.5 hospedado no Microsoft Azure."
-        },
-        "azureGptImage2": {
-          "description": "Modelo de geração de imagens GPT Image 2 hospedado no Microsoft Azure."
-        },
-        "azureGptImage25Flare": {
-          "description": "Modelo de geração de imagens GPT Image 2.5 Flare hospedado no Microsoft Azure."
-        },
-        "azureGptImage25Sunburst": {
-          "description": "Modelo de geração de imagens GPT Image 2.5 Sunburst hospedado no Microsoft Azure."
-        },
-        "gemini25FlashImage": {
-          "description": "O modelo Gemini 2.5 Flash Image (Nano Banana) foi projetado para velocidade e eficiência."
-        },
-        "gemini3ProImage": {
-          "description": "O Gemini 3 Pro Image (Nano Banana Pro) foi projetado para a produção profissional de ativos."
-        },
-        "gemini3ProImagePreview": {
-          "description": "Descontinuado pelo Google Cloud em 17 de julho de 2026. Mude para o Gemini 3 Pro Image."
-        },
-        "openaiGptImage1": {
-          "description": "Um modelo de geração de imagens competente da OpenAI, com forte aderência ao prompt."
-        },
-        "openaiGptImage15": {
-          "description": "O antigo modelo principal de geração de imagens da OpenAI."
-        },
-        "openaiGptImage2": {
-          "description": "O modelo de geração de imagens da geração anterior da OpenAI, com alta fidelidade ao prompt."
-        },
-        "openaiGptImage25Flare": {
-          "description": "O modelo de geração de imagens mais recente da OpenAI, com alta qualidade e geração rápida."
-        },
-        "openaiGptImage25Sunburst": {
-          "description": "O modelo premium de geração de imagens da OpenAI, para as edições mais precisas."
-        }
-      },
-      "retiredModelWarning": {
-        "description": "Conecte outro modelo, defina-o como padrão e depois desconecte {title}.",
-        "title": "{title} não está mais disponível"
-      },
-      "setDefaultError": {
-        "message": "Falha ao definir o padrão"
-      }
-    },
     "indexSettings": {
       "advanced": {
         "title": "Opções avançadas",
@@ -6308,6 +6064,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "Conecte um abaixo para disponibilizar seus modelos no {appName}.",
+          "title": "Nenhum provedor conectado."
+        },
         "title": "Provedores disponíveis"
       },
       "configurationDisabled": {
@@ -6316,7 +6076,7 @@
       },
       "defaultModel": {
         "description": "Usado por padrão em novas sessões.",
-        "title": "Modelo padrão"
+        "title": "Modelo de chat"
       },
       "deleteModal": {
         "defaultProviderWarning": "Não é possível excluir o provedor padrão. Selecione outro provedor como padrão antes de excluir este.",
@@ -6337,6 +6097,12 @@
         },
         "selfHosted": {
           "title": "Auto-hospedados e personalizados"
+        },
+        "decisions": {
+          "title": "Decisões"
+        },
+        "voice": {
+          "title": "Voz"
         }
       },
       "hideProviderGrouping": {
@@ -6387,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "Cole o URI de destino do seu endpoint do Azure OpenAI (incluindo a base do endpoint da API, o nome da implantação e a versão da API).",
-            "title": "URI de destino"
+            "description": "Cole o URI de destino do seu endpoint do Azure OpenAI (incluindo a base do endpoint da API, o nome da implantação e a versão da API)."
           },
           "toasts": {
             "targetUriParseFailed": "Falha ao analisar o URI de destino — usando os valores originais."
           },
           "validation": {
-            "targetUriInvalid": "O URI de destino deve ser uma URL válida: uma URL /openai/v1/ ou uma URL com o parâmetro de consulta api-version e um nome de implantação no caminho ou /openai/responses",
-            "targetUriRequired": "O URI de destino é obrigatório"
+            "targetUriInvalid": "O URI de destino deve ser uma URL válida: uma URL /openai/v1/ ou uma URL com o parâmetro de consulta api-version e um nome de implantação no caminho ou /openai/responses"
           }
         },
         "bedrock": {
@@ -6462,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "Adicionar modelo"
-          },
           "apiKeyField": {
             "description": "Cole sua chave de API se o seu provedor de modelos exigir autenticação."
           },
@@ -6507,13 +6268,6 @@
             "name": {
               "header": "Nome do modelo"
             }
-          },
-          "models": {
-            "description": "Liste os modelos de LLM que você quer usar e as configurações deles para este provedor. Veja a lista completa de modelos no LiteLLM.",
-            "empty": {
-              "title": "Nenhum modelo adicionado ainda."
-            },
-            "title": "Modelos"
           },
           "providerField": {
             "description": "Veja a lista completa de provedores de LLM compatíveis no [LiteLLM](https://docs.litellm.ai/docs/providers).",
@@ -6582,40 +6336,39 @@
             "placeholder": "Insira o nome do modelo"
           },
           "autoUpdate": {
-            "description": "Atualize os modelos disponíveis quando novos modelos forem lançados.",
+            "description": "Adicione automaticamente os novos modelos de chat e remova os descontinuados.",
             "title": "Atualização automática"
           },
           "deselectAllButton": {
             "label": "Desmarcar todos"
           },
           "empty": {
-            "title": "Nenhum modelo disponível."
+            "description": "Informe os dados do provedor para carregar seus modelos.",
+            "filteredDescription": "Nenhum modelo corresponde aos filtros selecionados.",
+            "addDescription": "Adicione um modelo pelo nome abaixo."
           },
+          "item": "modelos",
           "field": {
-            "description": "Selecione os modelos que ficarão disponíveis para este provedor.",
+            "description": "Selecione os modelos que podem ser usados em todo o app.",
             "title": "Modelos"
           },
-          "foldButton": {
-            "label": "Recolher modelos"
+          "filter": {
+            "label": "Filtrar por capacidade"
           },
-          "moreButton": {
-            "label": "Mais modelos"
+          "search": {
+            "placeholder": "Pesquisar modelos"
           },
           "refetch": {
             "label": "Atualizar modelos",
             "errorToast": "Falha ao buscar os modelos"
           },
           "row": {
-            "defaultLabel": "Modelo padrão",
             "decisionTag": {
               "decisionOnly": "Modelo de decisão. Não está disponível no seletor de modelos de chat.",
               "chatAndDecision": "Suporta tarefas de chat e de decisão."
             },
             "renameButton": {
               "tooltip": "Renomear"
-            },
-            "setDefaultButton": {
-              "label": "Definir como padrão"
             }
           },
           "selectAllButton": {
@@ -6689,7 +6442,7 @@
           "description": "Conecte-se ao seu gateway Portkey e configure modelos compatíveis.",
           "models": {
             "empty": {
-              "title": "Nenhum modelo disponível. Informe uma URL base e uma chave válidas."
+              "description": "Informe uma URL base válida para carregar os modelos. Adicione uma chave se o seu gateway exigir uma."
             }
           },
           "restoreDefaultButton": {
@@ -6742,23 +6495,24 @@
           },
           "submitButton": {
             "invalidTooltip": "Preencha todos os campos obrigatórios.",
-            "pristineTooltip": "Nenhuma alteração para salvar."
+            "pristineTooltip": "Nenhuma alteração para salvar.",
+            "noModelsTooltip": "Selecione pelo menos um modelo de chat ou de imagem",
+            "noModelSelectedTooltip": "Selecione pelo menos um modelo."
           },
           "title": {
             "configure": "Configurar *{provider}*",
-            "create": "Configurar {product}"
+            "create": "Configure {product}"
           },
           "updateButton": {
             "label": "Atualizar"
+          },
+          "targetUriField": {
+            "title": "URI de destino"
           }
         },
         "toasts": {
           "providerEnableFailed": "Falha ao ativar o provedor: {message}",
-          "providerEnabled": "Provedor ativado com sucesso!",
           "providerUpdateFailed": "Falha ao atualizar o provedor: {message}",
-          "providerUpdated": "Provedor atualizado com sucesso!",
-          "setDefaultFailed": "Falha ao definir o provedor como padrão",
-          "setNewDefaultFailed": "Falha ao definir o novo provedor como padrão",
           "testApiKeyFailed": "Ocorreu um erro ao testar a chave de API.",
           "testCustomProviderFailed": "Ocorreu um erro ao testar o provedor personalizado.",
           "testProviderFailed": "Ocorreu um erro ao testar o provedor."
@@ -6766,7 +6520,9 @@
         "validation": {
           "apiBaseRequired": "A URL base da API é obrigatória",
           "apiKeyRequired": "A chave de API é obrigatória",
-          "modelNameRequired": "O nome do modelo é obrigatório"
+          "modelNameRequired": "O nome do modelo é obrigatório",
+          "targetUriRequired": "O URI de destino é obrigatório",
+          "apiSecretRequired": "O segredo de API é obrigatório"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6816,8 +6572,13 @@
           "label": "Conectar"
         }
       },
-      "noProviders": {
-        "title": "Configure um provedor de LLM para começar a conversar."
+      "pages": {
+        "aiProviders": {
+          "description": "Conecte os serviços que hospedam seus modelos e gerencie suas chaves e acesso."
+        },
+        "defaultModels": {
+          "description": "Escolha os modelos que o {appName} usa por padrão e defina as tarifas usadas para os custos de uso."
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6825,7 +6586,8 @@
         },
         "editButton": {
           "ariaLabel": "Editar {provider}"
-        }
+        },
+        "defaultsFor": "Provedor padrão de:"
       },
       "toasts": {
         "providerDeleteFailed": "Falha ao excluir o provedor: {message}",
@@ -6836,14 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "Modo automático",
-          "description": "Adiciona uma opção Auto ao seletor de modelos que escolhe o modelo mais adequado para cada mensagem.",
-          "noRoutersTooltip": "Nenhum modelo de roteador encontrado. Primeiro habilite um modelo de roteador em um provedor de gateway.",
-          "noRoutersError": "Nenhum modelo roteador encontrado, então os usuários não podem selecionar Auto. Ative um modelo roteador em um provedor de gateway."
+          "noRoutersTooltip": "Nenhum modelo de roteamento encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
+          "noRoutersError": "Nenhum modelo roteador encontrado, então os usuários não podem selecionar Auto. Ative um modelo roteador em um provedor de gateway.",
+          "disable": {
+            "label": "Desativar modo automático"
+          }
         },
         "target": {
-          "title": "Modelo de roteamento",
-          "description": "Gerencia o roteamento de modelos para o modo Auto.",
+          "title": "Modelo de roteamento automático",
+          "description": "Adiciona uma opção Auto ao seletor de modelos que escolhe o modelo mais adequado para cada mensagem.",
           "error": "Falha ao carregar os modelos de roteamento.",
           "retry": "Tentar novamente",
           "missing": "Escolha um modelo roteador para que os usuários possam usar o modo de roteamento automático."
@@ -6866,6 +6629,57 @@
       "temperature": {
         "description": "Permitir que os usuários substituam a temperatura padrão do modelo em cada sessão.",
         "title": "Controle de temperatura"
+      },
+      "imageGeneration": {
+        "defaultModel": {
+          "title": "Modelo de imagem",
+          "description": "Usado para gerar imagens nas sessões.",
+          "error": "Não foi possível alterar o modelo de imagem padrão",
+          "noDefault": {
+            "label": "Desativar geração de imagens"
+          }
+        }
+      },
+      "defaultChanges": {
+        "back": "Voltar",
+        "title": "Escolha novos padrões",
+        "description": "Esta alteração remove modelos que são padrão. Escolha um modelo para substituir cada um.",
+        "deleteDescription": "Este provedor tem modelos padrão. Escolha um modelo para substituir cada um.",
+        "confirm": "Continuar",
+        "flows": {
+          "chat": {
+            "lost": "Nenhum outro modelo de chat está selecionado. O chat é desativado."
+          },
+          "imageGeneration": {
+            "lost": "Nenhum outro modelo de imagem está conectado. A geração de imagens é desativada."
+          },
+          "imageProcessing": {
+            "lost": "Nenhum outro modelo de visão está selecionado. A legenda de imagens é desativada."
+          },
+          "stt": {
+            "lost": "Nenhum outro modelo de fala para texto está selecionado. O ditado é desativado."
+          },
+          "tts": {
+            "lost": "Nenhum outro modelo de texto para fala está selecionado. A leitura em voz alta é desativada."
+          }
+        }
+      },
+      "search": {
+        "item": "provedores"
+      },
+      "sections": {
+        "chat": {
+          "empty": "Nenhum modelo de chat encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
+          "title": "Chat"
+        },
+        "imageGeneration": {
+          "empty": "Nenhum modelo de imagem encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
+          "title": "Geração de imagens"
+        },
+        "voice": {
+          "empty": "Nenhum modelo de voz encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
+          "title": "Voz"
+        }
       }
     },
     "mcpActions": {
@@ -9317,90 +9131,11 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "Os modelos **{label}** não serão mais usados para conversão de fala em texto nem para conversão de texto em fala, e não serão mais o seu padrão. O histórico das sessões será preservado."
-        },
-        "connectAnother": {
-          "description": "Conecte outro provedor para continuar usando os recursos de voz."
-        },
-        "disconnectError": {
-          "message": "Falha ao desconectar o provedor."
-        },
-        "disconnectSuccess": {
-          "message": "{label} desconectado"
-        },
-        "header": {
-          "description": "Isso vai remover as credenciais armazenadas deste provedor.",
-          "title": "Desconectar {label}"
-        },
-        "submitButton": {
-          "label": "Desconectar"
-        }
-      },
-      "header": {
-        "description": "Configure os provedores de conversão de fala em texto e de texto em fala para a entrada de voz e as respostas faladas.",
-        "title": "Voz"
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Conversão de fala em texto no Microsoft Foundry Tools."
-        },
-        "azureSpeechTts": {
-          "subtitle": "Conversão de texto em fala no Microsoft Foundry Tools."
-        },
-        "elevenlabsStt": {
-          "subtitle": "API de conversão de fala em texto da ElevenLabs."
-        },
-        "elevenlabsTts": {
-          "subtitle": "API de conversão de texto em fala da ElevenLabs."
-        },
-        "zoomScribe": {
-          "subtitle": "API de fala para texto em tempo real do Zoom Scribe."
-        },
-        "tts1": {
-          "subtitle": "O modelo de conversão de texto em fala da OpenAI otimizado para velocidade."
-        },
-        "tts1Hd": {
-          "subtitle": "O modelo de conversão de texto em fala da OpenAI otimizado para qualidade."
-        },
-        "whisper": {
-          "subtitle": "O modelo de reconhecimento de fala de uso geral da OpenAI."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "Cole sua [chave de API]({url}) do {provider} para acessar seus modelos.",
-          "label": "Chave de API",
-          "placeholder": "Chave de API",
-          "required": "A chave de API é obrigatória"
-        },
         "apiSecret": {
           "description": "Cole seu [segredo de API]({url}) de {provider} para acessar o Zoom AI Services.",
           "label": "Segredo de API",
-          "placeholder": "Segredo de API",
-          "required": "O segredo de API é obrigatório"
-        },
-        "cancelButton": {
-          "label": "Cancelar"
-        },
-        "connectButton": {
-          "label": "Conectar"
-        },
-        "connectionTestFailed": {
-          "message": "Falha no teste de conexão"
-        },
-        "createHeader": {
-          "title": "Configurar {provider}"
-        },
-        "editHeader": {
-          "title": "Editar {provider}"
-        },
-        "header": {
-          "description": "Conecte-se ao {provider} e configure seus modelos de voz."
-        },
-        "saveError": {
-          "message": "Falha ao salvar o provedor"
+          "placeholder": "Segredo de API"
         },
         "sttLanguages": {
           "azureCapExceeded": "O Azure oferece suporte a no máximo {cap} idiomas falados",
@@ -9415,47 +9150,35 @@
           "label": "Idioma falado",
           "required": "O idioma falado é obrigatório"
         },
-        "sttModel": {
-          "label": "Modelo de STT"
-        },
         "targetUri": {
-          "description": "Cole o endpoint mostrado no [Azure Portal (Keys and Endpoint)]({portalUrl}). O {appName} extrai a região de fala desta URL. Exemplos: `https://westus.api.cognitive.microsoft.com/` ou `https://westus.tts.speech.microsoft.com/`.",
-          "label": "URI de destino",
-          "required": "O URI de destino é obrigatório"
-        },
-        "ttsModel": {
-          "description": "O {appName} vai usar este modelo por padrão para a conversão de texto em fala.",
-          "label": "Modelo padrão"
-        },
-        "updateButton": {
-          "label": "Atualizar"
+          "description": "Cole o endpoint mostrado no [Azure Portal (Keys and Endpoint)]({portalUrl}). O {appName} extrai a região de fala desta URL. Exemplos: `https://westus.api.cognitive.microsoft.com/` ou `https://westus.tts.speech.microsoft.com/`."
         },
         "voice": {
           "description": "Esta voz será usada nas respostas faladas. Veja a lista completa de idiomas e vozes suportados em [{docsLabel}]({docsUrl}).",
           "label": "Voz",
           "loadingPlaceholder": "Carregando vozes...",
-          "placeholder": "Selecione uma voz ou insira o ID da voz"
+          "placeholder": "Selecione uma voz"
         }
-      },
-      "speechToText": {
-        "description": "Selecione um modelo para transcrever a fala em texto nos chats.",
-        "emptyState": {
-          "title": "Conecte um provedor de conversão de fala em texto para usar no chat."
-        },
-        "title": "Conversão de fala em texto"
-      },
-      "textToSpeech": {
-        "description": "Selecione um modelo para falar as respostas do chat.",
-        "emptyState": {
-          "title": "Conecte um provedor de conversão de texto em fala para usar no chat."
-        },
-        "title": "Conversão de texto em fala"
-      },
-      "unexpectedError": {
-        "message": "Ocorreu um erro inesperado."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "defaultModels": {
+        "error": "Não foi possível alterar o modelo de voz padrão.",
+        "stt": {
+          "description": "Transcreve a fala em texto nos chats.",
+          "noDefault": {
+            "label": "Desativar fala para texto"
+          },
+          "title": "Modelo de fala para texto"
+        },
+        "tts": {
+          "description": "Lê em voz alta as respostas do chat.",
+          "noDefault": {
+            "label": "Desativar texto para fala"
+          },
+          "title": "Modelo de texto para fala"
+        }
       }
     },
     "webSearch": {
@@ -11934,7 +11657,10 @@
           "waitHint": "Aguarde a resposta terminar.",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder."
+        "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder.",
+        "noModels": {
+          "askAdminTooltip": "O chat ainda não está pronto. Peça ao seu administrador para conectar um modelo de IA e você poderá começar."
+        }
       },
       "baseInputBar": {
         "input": {
@@ -12364,6 +12090,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "Este é um limite do playground. O seu próprio Onyx não o tem. <link>Falar com vendas</link>."
+        },
         "defaultError": {
           "text": "Você atingiu seu limite de uso."
         },
@@ -13446,7 +13175,7 @@
         "tooltip": "Modificar esta configuração não é compatível com este modelo."
       },
       "autoItem": {
-        "label": "Auto",
+        "label": "Modelo automático",
         "description": "Escolhe o melhor modelo para cada mensagem"
       }
     },
@@ -14501,6 +14230,19 @@
       "availableFor": "Disponível no {plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "O limite de conectores do playground foi atingido. Remova um ou fale com vendas.",
+        "title": "Limites do playground",
+        "connectors": "Conectores: {used} de {limit} configurados. O seu próprio Onyx não tem este limite. [Falar com vendas]({salesUrl})",
+        "connectorsReached": "A sua equipa atingiu o limite do playground de {limit} conectores. Remova um ou [fale com vendas]({salesUrl}) para o aumentar.",
+        "sitemapPages": "No playground, o sitemap de um conector web pode listar até {limit} páginas. O seu próprio Onyx não tem este limite.",
+        "connectorFileSize": "No playground, cada ficheiro carregado pode ter até {limit} MB, e cada ficheiro de um zip conta à parte. O seu próprio Onyx não tem este limite.",
+        "mcpServers": "Servidores MCP: {used} de {limit} adicionados.",
+        "customApis": "APIs personalizadas (OpenAPI ou GraphQL): {used} de {limit} adicionadas.",
+        "integrationsFooter": "Quando atingir um limite, remova um para adicionar outro. O seu próprio Onyx não tem estes limites. [Falar com vendas]({salesUrl})",
+        "mcpServersTooltip": "O limite de servidores MCP do playground foi atingido. Remova um ou fale com vendas.",
+        "customApisTooltip": "O limite de APIs personalizadas do playground foi atingido. Remova uma ou fale com vendas."
+      },
       "restricted": {
         "enterprise": {
           "description": "Este é um recurso Enterprise. Não está disponível no playground. O seu próprio Onyx o inclui. [Falar com vendas]({salesUrl})"
@@ -14575,9 +14317,22 @@
       "labels": {
         "default": "Padrão"
       },
-      "modelTypes": {
+      "defaultRoles": {
+        "chat": "Chat padrão",
+        "imageGeneration": "Imagem padrão",
+        "imageProcessing": "Processamento de imagens padrão",
+        "chatNaming": "Nomeação de chats padrão",
+        "searchSelection": "Seleção de pesquisa padrão",
+        "stt": "STT padrão",
+        "tts": "TTS padrão"
+      },
+      "capabilities": {
+        "chat": "Chat",
         "decision": "Decisão",
-        "vision": "Visão"
+        "image": "Imagem",
+        "vision": "Visão",
+        "stt": "Fala para texto",
+        "tts": "Texto para fala"
       }
     },
     "payloadView": {
@@ -14896,28 +14651,6 @@
         "settingsLoadError": "Não foi possível carregar as configurações deste provedor. Tente novamente."
       },
       "title": "Conecte seus modelos de LLM"
-    },
-    "nameStep": {
-      "description": "Vamos exibir este nome no aplicativo.",
-      "edit": {
-        "ariaLabel": "Editar o nome de exibição",
-        "tooltip": "Editar"
-      },
-      "input": {
-        "placeholder": "Seu nome"
-      },
-      "title": "Como o {appName} deve chamar você?"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "Tudo pronto!"
-      },
-      "save": {
-        "label": "Salvar"
-      },
-      "toasts": {
-        "saveNameFailed": "Falha ao salvar o nome. Tente novamente."
-      }
     },
     "steps": {
       "llmSetup": {
@@ -15486,7 +15219,7 @@
       "workRole": {
         "description": "Compartilhe seu cargo para personalizar melhor as respostas.",
         "placeholder": "Escolha um cargo",
-        "title": "O que melhor descreve seu trabalho?",
+        "title": "Função",
         "other": {
           "placeholder": "Digite seu cargo",
           "title": "Seu trabalho"
@@ -15546,7 +15279,7 @@
       "preferredName": {
         "description": "O {appName} usa este nome quando fala com você.",
         "placeholder": "Adicione um nome",
-        "title": "Como o {appName} deve chamar você?"
+        "title": "Apelido"
       }
     },
     "promptShortcuts": {
@@ -15721,17 +15454,11 @@
         "hookExtensions": {
           "label": "Extensões de hook"
         },
-        "imageGeneration": {
-          "label": "Geração de imagens"
-        },
         "indexSettings": {
           "label": "Configurações de índice"
         },
         "languageModels": {
-          "label": "Modelos de linguagem"
-        },
-        "decisionModels": {
-          "label": "Modelos de decisão"
+          "label": "Modelos padrão"
         },
         "llmGateway": {
           "label": "LLM Gateway"
@@ -15766,9 +15493,6 @@
         "users": {
           "label": "Usuários"
         },
-        "voice": {
-          "label": "Voz"
-        },
         "webSearch": {
           "label": "Pesquisa na web"
         },
@@ -15795,6 +15519,9 @@
         },
         "sandboxStatus": {
           "label": "Status do sandbox"
+        },
+        "aiProviders": {
+          "label": "Provedores de IA"
         }
       },
       "sections": {
@@ -16233,7 +15960,8 @@
         "peopleTitle": "Pessoas com acesso",
         "published": {
           "title": "Organização",
-          "description": "Publicada. Todos na organização podem usar esta habilidade."
+          "description": "Publicada. Todos na organização podem usar esta habilidade.",
+          "reviewDescription": "Todos na organização podem usar esta habilidade depois que um administrador a aprovar."
         },
         "publishWarning": {
           "title": "A publicação não pode ser desfeita",
@@ -16267,7 +15995,8 @@
             "description": "Escolha como este plugin é instalado para todos com acesso."
           },
           "published": {
-            "description": "Publicado. Todos na organização podem usar este plugin."
+            "description": "Publicado. Todos na organização podem usar este plugin.",
+            "reviewDescription": "Todos na organização podem usar este plugin depois que um administrador o aprovar."
           },
           "publishWarning": {
             "description": "Depois de salvar, todos na organização podem usar este plugin. Não é possível torná-lo privado novamente. Somente um gerenciador de skills de toda a organização pode excluí-lo.",
@@ -16281,7 +16010,12 @@
         "groupsRetry": "Tentar novamente",
         "groupSharesLocked": "Esta habilidade é compartilhada com um grupo que você não gerencia, então você não pode alterar os compartilhamentos de grupo. Peça a um gerente de habilidades de toda a organização.",
         "generalAccessTitle": "Acesso geral",
-        "privateDescription": "Somente as pessoas com acesso podem usá-lo."
+        "privateDescription": "Somente as pessoas com acesso podem usá-lo.",
+        "pendingReview": {
+          "title": "Aguardando revisão do administrador",
+          "firstPublish": "Um administrador está revisando a solicitação para publicar v{number} na organização. Até lá, ele continua privado.",
+          "update": "Um administrador está revisando v{number}. A organização continua usando v{published} até a solicitação ser aprovada."
+        }
       },
       "tabs": {
         "details": "Detalhes",
@@ -16289,7 +16023,7 @@
         "versions": "Versões"
       },
       "versions": {
-        "versionLabel": "Versão {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "Atual",
         "unknownAuthor": "Desconhecido",
         "restore": {
@@ -16320,7 +16054,9 @@
           "loadError": {
             "title": "Não foi possível carregar esta versão"
           }
-        }
+        },
+        "tableLabel": "Versões",
+        "open": "Abrir a versão {number}"
       }
     },
     "page": {
@@ -16475,7 +16211,21 @@
       "banner": {
         "title": "{count, plural, one {# habilidade aguarda publicação} other {# habilidades aguardam publicação}}",
         "review": "Revisar"
-      }
+      },
+      "files": {
+        "loadError": "Não foi possível carregar este arquivo.",
+        "notText": "Este arquivo não é texto ou tem mais de 1 MB. Baixe o ZIP para vê-lo.",
+        "removedNote": "Esta versão remove este arquivo.",
+        "truncated": "Mostrando as primeiras {count, number} linhas. Baixe o ZIP para ver o arquivo inteiro."
+      },
+      "changes": {
+        "status": {
+          "added": "Adicionado",
+          "removed": "Removido",
+          "modified": "Modificado"
+        }
+      },
+      "download": "Baixar ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -17270,7 +17020,6 @@
         "instructionsOnly": "Só adiciona instruções para o agente"
       },
       "contents": {
-        "version": "{name} v{version} · atual",
         "edit": "Editar",
         "cancel": "Cancelar",
         "saveVersion": "Salvar versão",
@@ -17288,7 +17037,11 @@
         },
         "loadFailed": "Não foi possível carregar o conteúdo desta habilidade.",
         "retry": "Tentar novamente",
-        "reloadFailed": "Não foi possível carregar a versão mais recente. Suas alterações foram mantidas. Tente Recarregar novamente."
+        "reloadFailed": "Não foi possível carregar a versão mais recente. Suas alterações foram mantidas. Tente Recarregar novamente.",
+        "versionPicker": "Versão",
+        "currentVersion": "v{number} · atual",
+        "download": "Baixar ZIP",
+        "olderVersion": "Você está vendo a versão {number}. Para alterar a skill, edite a versão atual ou restaure esta versão na aba Versões."
       }
     },
     "integrationPage": {

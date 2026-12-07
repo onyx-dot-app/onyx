@@ -85,6 +85,8 @@ class ApiTool(Tool):
     """A chat tool that sends one HTTP request to an API app, with the
     credential merged over ``headers``."""
 
+    counts_as_action_call = True
+
     rank = ToolRank.INTEGRATION
 
     def __init__(

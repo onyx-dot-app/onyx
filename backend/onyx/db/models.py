@@ -119,12 +119,14 @@ from onyx.db.enums import (
     IntegrationOAuthProviderMode,
     InterfaceFont,
     LLMModelFlowType,
+    LLMProviderPurpose,
     MarketplaceKind,
     MCPAuthenticationPerformer,
     MCPAuthenticationType,
     MCPOAuthProviderMode,
     MCPServerStatus,
     MCPTransport,
+    ModelRole,
     MotionPreference,
     NotificationSeverity,
     PatType,
@@ -3953,6 +3955,12 @@ class ChatMessage(Base):
     )
     # True if this assistant message is a clarification question (deep research flow)
     is_clarification: Mapped[bool] = mapped_column(Boolean, default=False)
+    # True if this assistant message answers a deep research turn. Set when the
+    # answer is reserved, so each run (regenerations too) has one. A run that
+    # only asked a clarifying question also has is_clarification set.
+    is_deep_research: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     # Duration in seconds for processing this message (assistant messages only)
     processing_duration_seconds: Mapped[float | None] = mapped_column(
         Float, nullable=True
@@ -4468,13 +4476,16 @@ class LLMProvider(Base):
     api_key: Mapped[SensitiveValue[str] | None] = mapped_column(
         EncryptedString(), nullable=True
     )
+    # Second credential for providers that sign requests with a key pair (Zoom).
+    api_secret: Mapped[SensitiveValue[str] | None] = mapped_column(
+        EncryptedString(), nullable=True
+    )
     api_base: Mapped[str | None] = mapped_column(String, nullable=True)
     api_version: Mapped[str | None] = mapped_column(String, nullable=True)
-    zoom_voice_provider_id: Mapped[int | None] = mapped_column(
-        ForeignKey("voice_provider.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-        unique=True,
+    # Voice settings (e.g. language, stt_languages, speech_region,
+    # default_voice). Kept out of custom_config, which goes to LiteLLM.
+    voice_config: Mapped[dict[str, Any] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
     )
     # custom configs that should be passed to the LLM provider at inference time
     # (e.g. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, etc. for bedrock)
@@ -4487,9 +4498,9 @@ class LLMProvider(Base):
 
     deployment_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    # Deprecated: use LLMModelFlow.is_default with CHAT flow type instead
+    # Deprecated: use the CHAT model role instead
     is_default_provider: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    # Deprecated: use LLMModelFlow.is_default with VISION flow type instead
+    # Deprecated: use the IMAGE_PROCESSING model role instead
     is_default_vision_provider: Mapped[bool | None] = mapped_column(Boolean)
     # Deprecated: use LLMModelFlow with VISION flow type instead
     default_vision_model: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -4497,6 +4508,14 @@ class LLMProvider(Base):
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # Auto mode: models, visibility, and defaults are managed by GitHub config
     is_auto_mode: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The one AI Providers section this row serves; its models carry only that
+    # section's capabilities (see PURPOSE_FLOW_TYPES in onyx/db/llm.py).
+    purpose: Mapped[LLMProviderPurpose] = mapped_column(
+        Enum(LLMProviderPurpose, native_enum=False),
+        nullable=False,
+        default=LLMProviderPurpose.CHAT,
+        server_default=LLMProviderPurpose.CHAT.name,
+    )
     groups: Mapped[list["UserGroup"]] = relationship(
         "UserGroup",
         secondary="llm_provider__user_group",
@@ -4610,7 +4629,6 @@ class LLMModelFlow(Base):
         ForeignKey("model_configuration.id", ondelete="CASCADE"),
         nullable=False,
     )
-    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     model_configuration: Mapped["ModelConfiguration"] = relationship(
         "ModelConfiguration",
@@ -4623,12 +4641,25 @@ class LLMModelFlow(Base):
             "model_configuration_id",
             name="uq_model_config_per_llm_model_flow_type",
         ),
-        Index(
-            "ix_one_default_per_llm_model_flow",
-            "llm_model_flow_type",
-            unique=True,
-            postgresql_where=(is_default == True),  # noqa: E712
-        ),
+    )
+
+
+class ModelRoleAssignment(Base):
+    """The model that holds each deployment role, e.g. the default chat model.
+    One row per role; no row, or a null model, leaves the role unassigned.
+    Each caller chooses its own fallback when a role is unassigned."""
+
+    __tablename__ = "model_role"
+
+    role: Mapped[ModelRole] = mapped_column(
+        Enum(ModelRole, native_enum=False), primary_key=True
+    )
+    model_configuration_id: Mapped[int | None] = mapped_column(
+        ForeignKey("model_configuration.id", ondelete="SET NULL"), nullable=True
+    )
+
+    model_configuration: Mapped["ModelConfiguration | None"] = relationship(
+        "ModelConfiguration"
     )
 
 
@@ -4640,7 +4671,6 @@ class ImageGenerationConfig(Base):
         ForeignKey("model_configuration.id", ondelete="CASCADE"),
         nullable=False,
     )
-    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # False when the config links a model on an admin-managed LLM provider; the
     # provider then outlives the config.
     llm_provider_owned: Mapped[bool] = mapped_column(
@@ -4652,70 +4682,9 @@ class ImageGenerationConfig(Base):
     )
 
     __table_args__ = (
-        Index("ix_image_generation_config_is_default", "is_default"),
         Index(
             "ix_image_generation_config_model_configuration_id",
             "model_configuration_id",
-        ),
-    )
-
-
-class VoiceProvider(Base):
-    """Configuration for voice services (STT and TTS)."""
-
-    __tablename__ = "voice_provider"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String, unique=True)
-    provider_type: Mapped[str] = mapped_column(
-        String
-    )  # "openai", "azure", "elevenlabs", "zoom"
-    api_key: Mapped[SensitiveValue[str] | None] = mapped_column(
-        EncryptedString(), nullable=True
-    )
-    api_secret: Mapped[SensitiveValue[str] | None] = mapped_column(
-        EncryptedString(), nullable=True
-    )
-    api_base: Mapped[str | None] = mapped_column(String, nullable=True)
-    custom_config: Mapped[dict[str, Any] | None] = mapped_column(
-        postgresql.JSONB(), nullable=True
-    )
-
-    # Model/voice configuration
-    stt_model: Mapped[str | None] = mapped_column(
-        String, nullable=True
-    )  # e.g., "whisper-1"
-    tts_model: Mapped[str | None] = mapped_column(
-        String, nullable=True
-    )  # e.g., "tts-1", "tts-1-hd"
-    default_voice: Mapped[str | None] = mapped_column(
-        String, nullable=True
-    )  # e.g., "alloy", "echo"
-
-    # STT and TTS can use different providers - only one provider per type
-    is_default_stt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    is_default_tts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-
-    time_created: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
-    time_updated: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-    # Enforce only one default STT provider and one default TTS provider at DB level
-    __table_args__ = (
-        Index(
-            "ix_voice_provider_one_default_stt",
-            "is_default_stt",
-            unique=True,
-            postgresql_where=(is_default_stt == True),  # noqa: E712
-        ),
-        Index(
-            "ix_voice_provider_one_default_tts",
-            "is_default_tts",
-            unique=True,
-            postgresql_where=(is_default_tts == True),  # noqa: E712
         ),
     )
 

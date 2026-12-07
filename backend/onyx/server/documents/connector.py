@@ -126,6 +126,7 @@ from onyx.db.enums import (
     IndexingMode,
     Permission,
     ProcessingMode,
+    UsageType,
 )
 from onyx.db.federated import fetch_all_federated_connectors_parallel
 from onyx.db.file_record import (
@@ -147,6 +148,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.search_settings import raise_if_port_reindex_in_progress
+from onyx.db.usage import UsageLimitExceededError
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
@@ -207,10 +209,17 @@ from onyx.server.documents.models import (
     ObjectCreationIdResponse,
     RunConnectorRequest,
     SourceSummary,
+    StoredFileSize,
 )
 from onyx.server.federated.models import FederatedConnectorStatus
 from onyx.server.models import StatusResponse
 from onyx.server.security.store import get_security_settings
+from onyx.server.usage_limits import (
+    check_connector_cap,
+    check_storage_limit,
+    playground_cap,
+    refuse_usage,
+)
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.audit import (
     AuditAction,
@@ -224,6 +233,7 @@ from onyx.utils.threadpool_concurrency import (
     CallableProtocol,
     run_functions_tuples_in_parallel,
 )
+from shared_configs.configs import IS_PLAYGROUND, PLAYGROUND_CONNECTOR_FILE_MAX_MB
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -236,6 +246,14 @@ SEEN_ZIP_DETAIL = "Only one zip file is allowed per file connector, \
 use the ingestion APIs for multiple files"
 
 MAX_UNZIPPED_BYTES = 500 * 1024 * 1024
+_BYTES_PER_MB = 1024 * 1024
+# Bytes one file uploaded to a File connector may have. None: no limit.
+CONNECTOR_FILE_MAX_BYTES: int | None = (
+    PLAYGROUND_CONNECTOR_FILE_MAX_MB * _BYTES_PER_MB if IS_PLAYGROUND else None
+)
+_CONNECTOR_UPLOAD_ORIGINS = frozenset(
+    {FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD}
+)
 _CONTENT_HASHED_ORIGINS = frozenset(
     {FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD}
 )
@@ -337,6 +355,7 @@ def save_zip_metadata_to_file_store(
     zf: zipfile.ZipFile,
     file_store: FileStore,
     file_metadata: dict[str, Any] | None = None,
+    max_file_bytes: int | None = None,
 ) -> tuple[str | None, int]:
     """
     Extract .onyx_metadata.json from zip and save to file store.
@@ -347,7 +366,11 @@ def save_zip_metadata_to_file_store(
         metadata_bytes: bytes = read_zip_member(
             zf,
             metadata_file_info,
-            max_bytes=min(MAX_ZIP_MEMBER_DECOMPRESSED_BYTES, MAX_UNZIPPED_BYTES),
+            max_bytes=min(
+                MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
+                MAX_UNZIPPED_BYTES,
+                max_file_bytes or MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
+            ),
         )
         try:
             json.loads(metadata_bytes)
@@ -414,6 +437,82 @@ def _uploaded_file_metadata(
     return metadata or None
 
 
+def _should_process_file(file_path: str) -> bool:
+    """False for a zip entry with a hidden part in its path, such as macOS
+    metadata."""
+    normalized_path = os.path.normpath(file_path)
+    return not any(part.startswith(".") for part in normalized_path.split(os.sep))
+
+
+def _upload_size(file: UploadFile) -> int:
+    if file.size is not None:
+        return file.size
+    file.file.seek(0, os.SEEK_END)
+    size = file.file.tell()
+    file.file.seek(0)
+    return size
+
+
+def _upload_sizes(files: list[UploadFile], unzip: bool) -> list[StoredFileSize]:
+    """Each file an upload stores, with its size. With ``unzip``, each file in
+    a zip, by the size its entry declares; extraction enforces the real size."""
+    sizes: list[StoredFileSize] = []
+    for file in files:
+        if not file.filename:
+            continue
+        file_sizes = [StoredFileSize(name=file.filename, size=_upload_size(file))]
+        if unzip and is_zip_file(file):
+            try:
+                with zipfile.ZipFile(file.file, "r") as zf:
+                    # By name, as the extraction reads them: a repeated name
+                    # is saved from its last entry each time it is listed.
+                    file_sizes = [
+                        StoredFileSize(
+                            name=os.path.basename(info.filename),
+                            size=info.file_size,
+                            charged=info.filename != ONYX_METADATA_FILENAME,
+                        )
+                        for info in map(zf.getinfo, zf.namelist())
+                        if not info.is_dir()
+                        and (
+                            _should_process_file(info.filename)
+                            # Saved too, though its name starts with a dot.
+                            or info.filename == ONYX_METADATA_FILENAME
+                        )
+                    ]
+            except zipfile.BadZipFile:
+                # Not a zip after all: the save below reports it.
+                pass
+            file.file.seek(0)
+        sizes.extend(file_sizes)
+    return sizes
+
+
+def _refuse_files_over(sizes: list[StoredFileSize], max_bytes: int) -> None:
+    for file in sizes:
+        if file.size > max_bytes:
+            raise OnyxError(
+                OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                f"This is a playground limit. {file.name} is "
+                f"{-(-file.size // _BYTES_PER_MB)} MB, and the playground takes "
+                f"files of up to {max_bytes // _BYTES_PER_MB} MB. Upload a "
+                "smaller file, or talk to sales to raise it.",
+            )
+
+
+def _delete_saved_uploads(file_ids: list[str | None]) -> None:
+    """Deletes the files a failed upload saved before it failed. The caller
+    never learns their ids, and they would count toward the storage limit."""
+    file_store = get_default_file_store()
+    for file_id in file_ids:
+        if file_id is None:
+            continue
+        try:
+            file_store.delete_file(file_id, error_on_missing=False)
+        except Exception:
+            logger.exception("Could not delete %s after a failed upload", file_id)
+
+
 def upload_files(
     files: list[UploadFile],
     file_origin: FileOrigin = FileOrigin.CONNECTOR,
@@ -421,13 +520,20 @@ def upload_files(
     staged_for_cc_pair_id: int | None = None,
 ) -> FileUploadResponse:
     """Saves the uploads to the file store. Connector files record the sha256
-    of their bytes. ``staged_for_cc_pair_id`` marks every saved file as
-    staged for that pair's edit (see ``file_connector_staging``)."""
-
-    # Skip directories and known macOS metadata entries
-    def should_process_file(file_path: str) -> bool:
-        normalized_path = os.path.normpath(file_path)
-        return not any(part.startswith(".") for part in normalized_path.split(os.sep))
+    of their bytes and are held to ``CONNECTOR_FILE_MAX_BYTES``. On the
+    playground the upload is held to the tenant's storage limit
+    (``check_storage_limit``). ``staged_for_cc_pair_id`` marks every saved
+    file as staged for that pair's edit (see ``file_connector_staging``)."""
+    max_file_bytes = (
+        CONNECTOR_FILE_MAX_BYTES if file_origin in _CONNECTOR_UPLOAD_ORIGINS else None
+    )
+    if IS_PLAYGROUND:
+        sizes = _upload_sizes(files, unzip)
+        if max_file_bytes is not None:
+            _refuse_files_over(sizes, max_file_bytes)
+        check_storage_limit(
+            get_current_tenant_id(), sum(file.size for file in sizes if file.charged)
+        )
 
     hashes_content = file_origin in _CONTENT_HASHED_ORIGINS
     deduped_file_paths = []
@@ -456,13 +562,14 @@ def upload_files(
                                 zf,
                                 file_store,
                                 _uploaded_file_metadata(staged_for_cc_pair_id),
+                                max_file_bytes,
                             )
                         )
                         for file_info in zf.namelist():
                             if zf.getinfo(file_info).is_dir():
                                 continue
 
-                            if not should_process_file(file_info):
+                            if not _should_process_file(file_info):
                                 continue
 
                             sub_file_bytes: bytes = read_zip_member(
@@ -471,6 +578,7 @@ def upload_files(
                                 max_bytes=min(
                                     MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
                                     MAX_UNZIPPED_BYTES - unzipped_bytes,
+                                    max_file_bytes or MAX_ZIP_MEMBER_DECOMPRESSED_BYTES,
                                 ),
                             )
                             unzipped_bytes += len(sub_file_bytes)
@@ -522,9 +630,14 @@ def upload_files(
             deduped_file_names.append(file.filename)
 
     except ZipSizeLimitError as e:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
     except ValueError as e:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+    except Exception:
+        _delete_saved_uploads([*deduped_file_paths, zip_metadata_file_id])
+        raise
     return FileUploadResponse(
         file_paths=deduped_file_paths,
         file_names=deduped_file_names,
@@ -1674,6 +1787,11 @@ def create_connector_from_model(
     # No GATE 2: creates only the Connector row (no cc_pair, no group/access
     # binding yet). Scope is enforced at credential association.
     tenant_id = get_current_tenant_id()
+    # The pair that follows is the connector that counts; refused here, the
+    # File and Google Sites flows stop before their connector row exists.
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, ProcessingMode.REGULAR
+    )
 
     try:
         _validate_connector_request(connector_data)
@@ -1744,6 +1862,9 @@ def create_connector_with_mock_credential(
 
     connector_id: int | None = None
     credential_id: int | None = None
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, ProcessingMode.REGULAR
+    )
     try:
         _validate_connector_request(connector_data)
         connector_response = create_connector(
@@ -1787,6 +1908,7 @@ def create_connector_with_mock_credential(
                 if paused
                 else ConnectorCredentialPairStatus.SCHEDULED
             ),
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
 
         if not paused:
@@ -1814,6 +1936,10 @@ def create_connector_with_mock_credential(
         )
         return response
 
+    except UsageLimitExceededError as e:
+        # The cap was reached while this request validated; nothing is kept.
+        _discard_unpaired_creation(db_session, connector_id, credential_id)
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.
@@ -1848,6 +1974,10 @@ def create_connector_with_credential(
         source=connector_data.source,
         access_type=request.pairing.access_type,
         data_access_group_ids=request.pairing.data_access,
+    )
+    # Before the form's credential is saved, so a refusal writes nothing.
+    check_connector_cap(
+        db_session, tenant_id, connector_data.source, request.pairing.processing_mode
     )
 
     # GATE 2 on the credential: validation builds and probes the connector.
@@ -1911,9 +2041,16 @@ def create_connector_with_credential(
             manage_access=manage_access,
             data_access_group_ids=request.pairing.data_access,
             processing_mode=request.pairing.processing_mode,
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
         if not response.success:
             raise OnyxError(OnyxErrorCode.CONFLICT, response.message)
+    except UsageLimitExceededError as e:
+        # The cap was reached while this request validated; nothing is kept.
+        _discard_unpaired_creation(
+            db_session, connector_id, None, promoted_draft_id=promoted_draft_id
+        )
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         # The base class: a transient source failure raises the unexpected
         # variant, and it must free the name the same way.

@@ -16,6 +16,8 @@ import {
 } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { addIntegrationHref } from "@/lib/customize/paths";
+import { capReached } from "@/lib/playground/caps";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import { useIntegrationCatalog } from "@/sections/integrations/useIntegrationCatalog";
 
 interface AddIntegrationMenuProps {
@@ -26,6 +28,10 @@ interface AddIntegrationMenuProps {
  * catalog app that is not added yet, each on its add page. */
 export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
   const t = useTranslations("admin.integrations.add");
+  const capsT = useTranslations("common.playground.caps");
+  const { caps } = usePlaygroundCaps();
+  const mcpAtCap = capReached(caps.mcp_servers);
+  const apiAtCap = capReached(caps.custom_apis);
   const navigation = useNavigation();
   const catalog = useIntegrationCatalog(true);
 
@@ -45,6 +51,8 @@ export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
             id: "mcp_server",
             icon: SvgServer,
             title: t("menu.mcpServer"),
+            disabled: mcpAtCap,
+            tooltip: mcpAtCap ? capsT("mcpServersTooltip") : undefined,
             onSelect: () => go({ kind: "mcp_server" }),
           },
           {
@@ -52,6 +60,8 @@ export default function AddIntegrationMenu({ from }: AddIntegrationMenuProps) {
             id: "api",
             icon: SvgCodeFile,
             title: t("menu.customApi"),
+            disabled: apiAtCap,
+            tooltip: apiAtCap ? capsT("customApisTooltip") : undefined,
             onSelect: () => go({ kind: "api" }),
           },
           ...(catalog.items.length > 0

@@ -22,6 +22,7 @@ from ee.onyx.server.tenants.product_gating import (
 )
 from ee.onyx.server.tenants.tier_management import update_tenant_tier
 from ee.onyx.server.tenants.usage_limit_cache import store_tenant_usage_limit_state
+from onyx.db.engine.tenant_utils import tenant_schema_exists
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import IS_PLAYGROUND
 
@@ -39,10 +40,14 @@ def gate_product(
     They will be directed to the billing page.
     We gate the product when their subscription has ended.
     """
+    tenant_id = product_gating_request.tenant_id
     try:
-        store_product_gating(
-            product_gating_request.tenant_id, product_gating_request.application_status
-        )
+        if not tenant_schema_exists(tenant_id):
+            # Nothing to gate. The gated set stays as it is: the full sync
+            # replaces it with the control plane's list.
+            logger.info("Product gating skipped: tenant %s has no schema", tenant_id)
+            return ProductGatingResponse(updated=False, error="Tenant not found")
+        store_product_gating(tenant_id, product_gating_request.application_status)
         return ProductGatingResponse(updated=True, error=None)
 
     except Exception as e:

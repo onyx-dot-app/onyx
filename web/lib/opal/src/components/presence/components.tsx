@@ -186,7 +186,7 @@ function PresenceRoot({
     return () => window.clearTimeout(fallback);
   }, [phase]);
 
-  function advance(event: Pick<Event, "target" | "currentTarget">) {
+  function advance(event: React.AnimationEvent<HTMLDivElement>) {
     // Only this layer's own animation, not one inside the content.
     if (event.target !== event.currentTarget) return;
     if (phase === "entering") setPhase("shown");
@@ -196,22 +196,37 @@ function PresenceRoot({
     }
   }
 
-  // Reduced motion turned on mid-animation removes it without an end event.
-  // React has no `onAnimationCancel` prop, so listen for the native event.
-  const motionRef = useRef<HTMLDivElement>(null);
-  const advanceRef = useRef(advance);
+  // A cancelled animation sends no end event: reduced motion turned on, or a
+  // hidden ancestor. When it is the current phase's own animation, the phase
+  // ends at once, with no collapse. A phase change also cancels the previous
+  // phase's animation, which does not end the new phase.
+  function skipAnimation(animationName: string) {
+    if (phase === "entering" && animationName === "opal-presence-in") {
+      setPhase("shown");
+    } else if (phase === "leaving" && animationName === "opal-presence-out") {
+      finishExit();
+    }
+  }
+
+  // React has no prop for `animationcancel`, so it is a native listener.
+  const skipAnimationRef = useRef(skipAnimation);
   useLayoutEffect(() => {
-    advanceRef.current = advance;
+    skipAnimationRef.current = skipAnimation;
   });
-  const mounted = phase !== "hidden";
+  const [motionElement, setMotionElement] = useState<HTMLDivElement | null>(
+    null
+  );
   useEffect(() => {
-    const node = motionRef.current;
-    if (!node) return;
-    const onCancel = (event: AnimationEvent) => advanceRef.current(event);
-    node.addEventListener("animationcancel", onCancel);
-    return () => node.removeEventListener("animationcancel", onCancel);
-  }, [mounted, grow]);
-  const rootRef = useMemo(() => mergeRefs(ref, motionRef), [ref]);
+    if (!motionElement) return;
+    const onCancel = (event: AnimationEvent) => {
+      if (event.target === event.currentTarget) {
+        skipAnimationRef.current(event.animationName);
+      }
+    };
+    motionElement.addEventListener("animationcancel", onCancel);
+    return () => motionElement.removeEventListener("animationcancel", onCancel);
+  }, [motionElement]);
+  const rootRef = useMemo(() => mergeRefs(ref, setMotionElement), [ref]);
 
   if (phase === "hidden") return null;
 
@@ -260,7 +275,11 @@ function PresenceRoot({
         }
       }}
     >
-      <div {...motionProps} ref={motionRef} className="opal-presence-motion">
+      <div
+        {...motionProps}
+        ref={setMotionElement}
+        className="opal-presence-motion"
+      >
         {children}
       </div>
     </div>

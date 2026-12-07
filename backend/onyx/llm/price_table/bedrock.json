@@ -3242,22 +3242,22 @@
     "global.openai.gpt-5.6-sol": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -3839,8 +3839,8 @@
       },
       "family": "grok",
       "limit": {
-        "context": 500000,
-        "output": 500000
+        "context": 524288,
+        "output": 524288
       },
       "modalities": {
         "input": [
@@ -5676,22 +5676,22 @@
     "openai.gpt-5.6-sol": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.44,
-        "cache_write": 5.5,
+        "cache_read": 0.55,
+        "cache_write": 6.875,
         "context_over_200k": {
-          "cache_read": 0.88,
-          "cache_write": 11,
-          "input": 8.8,
-          "output": 33
+          "cache_read": 1.1,
+          "cache_write": 13.75,
+          "input": 11,
+          "output": 49.5
         },
-        "input": 4.4,
-        "output": 22,
+        "input": 5.5,
+        "output": 33,
         "tiers": [
           {
-            "cache_read": 0.88,
-            "cache_write": 11,
-            "input": 8.8,
-            "output": 33,
+            "cache_read": 1.1,
+            "cache_write": 13.75,
+            "input": 11,
+            "output": 49.5,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -8752,22 +8752,22 @@
     "us.openai.gpt-5.6-sol": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.44,
-        "cache_write": 5.5,
+        "cache_read": 0.55,
+        "cache_write": 6.875,
         "context_over_200k": {
-          "cache_read": 0.88,
-          "cache_write": 11,
-          "input": 8.8,
-          "output": 33
+          "cache_read": 1.1,
+          "cache_write": 13.75,
+          "input": 11,
+          "output": 49.5
         },
-        "input": 4.4,
-        "output": 22,
+        "input": 5.5,
+        "output": 33,
         "tiers": [
           {
-            "cache_read": 0.88,
-            "cache_write": 11,
-            "input": 8.8,
-            "output": 33,
+            "cache_read": 1.1,
+            "cache_write": 13.75,
+            "input": 11,
+            "output": 49.5,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -9559,8 +9559,8 @@
       },
       "family": "grok",
       "limit": {
-        "context": 500000,
-        "output": 500000
+        "context": 524288,
+        "output": 524288
       },
       "modalities": {
         "input": [

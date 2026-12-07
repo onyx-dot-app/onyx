@@ -1,6 +1,6 @@
 {
   "name": "Onyx Dev Sandbox",
-  "image": "onyxdotapp/onyx-devcontainer@sha256:ea6b8ca8423c6aa793239df5f2a4e6122ab370659647742242edc8011f521107",
+  "image": "onyxdotapp/onyx-devcontainer@sha256:3c1f42fbf9479e0c1d4e5e5af3bc30d4bd631aa77add2c874057c6c4492b5d72",
   "runArgs": [
     "--cap-add=NET_ADMIN",
     "--cap-add=NET_RAW",

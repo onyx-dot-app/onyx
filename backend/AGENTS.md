@@ -280,6 +280,11 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
   - An exclusion constraint has no concurrent build. It always uses a plain
     build.
 - `single-head` requires one head in each revision directory.
+- `reflect-columns` flags Inspector `get_columns`, `get_enums` and `get_domains`, and table
+  reflection. Each call loads every domain and enum in the database from `pg_type`, which has a row
+  for each table in every schema, and a multi-tenant deployment runs it once per tenant schema.
+  Use `column_names` from `onyx/db/engine/migration_catalog.py` for column names. To read one enum
+  or domain, query `pg_type` or `pg_enum` for that type name.
 
 For the table exemptions, create the literal table in the same function before
 the operation. The check reads Python call shapes. Review raw SQL and dynamic DDL,

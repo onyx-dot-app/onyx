@@ -9,12 +9,14 @@ from zoneinfo import ZoneInfo
 import pytest
 from pydantic import ValidationError
 
-from onyx.db.enums import WindowAnchor
+from onyx.configs.constants import DocumentSource
+from onyx.db.enums import ProcessingMode, WindowAnchor
 from onyx.db.usage import (
     UsageLimitExceededError,
     UsagePeriod,
     UsageType,
     check_usage_limit,
+    counts_as_connector,
     current_calendar_period,
 )
 
@@ -95,6 +97,20 @@ class TestCheckUsageLimit:
             check_usage_limit(MagicMock(), UsageType.API_CALLS, 10, period=period)
         assert get_usage.call_args.args[2] == period
 
+    def test_the_error_carries_the_period(self) -> None:
+        """The refusal tells the user when the limit resets from it."""
+        period = UsagePeriod(
+            anchor=WindowAnchor.CALENDAR,
+            start=_MONDAY,
+            end=_MONDAY + timedelta(days=7),
+        )
+        with (
+            patch("onyx.db.usage.get_usage", return_value=11.0),
+            pytest.raises(UsageLimitExceededError) as exc_info,
+        ):
+            check_usage_limit(MagicMock(), UsageType.API_CALLS, 10, period=period)
+        assert exc_info.value.period == period
+
     def test_defaults_to_the_current_calendar_period(self) -> None:
         current = UsagePeriod(
             anchor=WindowAnchor.CALENDAR,
@@ -114,3 +130,21 @@ def test_error_message_names_the_usage_type_and_values() -> None:
     assert "llm_cost_cents" in str(error)
     assert "150.5" in str(error)
     assert error.usage_type == UsageType.LLM_COST
+
+
+@pytest.mark.parametrize(
+    ("source", "processing_mode", "counts"),
+    [
+        (DocumentSource.CONFLUENCE, ProcessingMode.REGULAR, True),
+        (DocumentSource.FILE, ProcessingMode.REGULAR, True),
+        # The ingestion API's pairs, the built-in one among them.
+        (DocumentSource.INGESTION_API, ProcessingMode.REGULAR, False),
+        # Craft's per-user file pair: stored bytes, nothing indexed.
+        (DocumentSource.CRAFT_FILE, ProcessingMode.RAW_BINARY, False),
+        (DocumentSource.FILE, ProcessingMode.RAW_BINARY, False),
+    ],
+)
+def test_which_pairs_count_as_connectors(
+    source: DocumentSource, processing_mode: ProcessingMode, counts: bool
+) -> None:
+    assert counts_as_connector(source, processing_mode) is counts

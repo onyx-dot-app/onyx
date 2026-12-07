@@ -70,14 +70,14 @@ test("omits Integrations without action management access", () => {
   expect(links).toEqual(["/admin/agents"]);
 });
 
-test("shows Decision Models to an LLM manager", () => {
+test("shows Default Models to an LLM manager", () => {
   const links = buildItems([Permission.MANAGE_LLMS], flags, null).map(
     (item) => item.link
   );
-  expect(links).toContain("/admin/decision-models");
+  expect(links).toContain("/admin/default-models");
 });
 
-test("marks only Decision Models as a beta entry", () => {
+test("marks no entry as beta", () => {
   const betaLinks = buildItems(
     [Permission.FULL_ADMIN_PANEL_ACCESS],
     flags,
@@ -85,7 +85,7 @@ test("marks only Decision Models as a beta entry", () => {
   )
     .filter((item) => item.beta)
     .map((item) => item.link);
-  expect(betaLinks).toEqual(["/admin/decision-models"]);
+  expect(betaLinks).toEqual([]);
 });
 
 test("Agents & Plugins holds Agents, Skills, Integrations and Plugins", () => {
@@ -191,7 +191,7 @@ test("off the playground the tier decides and nothing is restricted", () => {
   );
 });
 
-test("every feature the server can restrict has a page or is a toggle", () => {
+test("every feature the server can restrict has a page, a toggle or a form option", () => {
   // SAFETY: ADMIN_ROUTES satisfies Record<string, AdminRouteEntry>.
   const routes = Object.values(ADMIN_ROUTES) as AdminRouteEntry[];
   const onPages = new Set(
@@ -201,7 +201,13 @@ test("every feature the server can restrict has a page or is a toggle", () => {
   );
   // Anonymous access is a switch on the Security page.
   const toggles = [PlaygroundRestrictedFeature.ANONYMOUS_ACCESS];
+  // The recursive crawl is a Scrape Method option on the web connector form.
+  const formOptions = [PlaygroundRestrictedFeature.RECURSIVE_CRAWL];
   for (const feature of Object.values(PlaygroundRestrictedFeature)) {
-    expect(onPages.has(feature) || toggles.includes(feature)).toBe(true);
+    expect(
+      onPages.has(feature) ||
+        toggles.includes(feature) ||
+        formOptions.includes(feature)
+    ).toBe(true);
   }
 });

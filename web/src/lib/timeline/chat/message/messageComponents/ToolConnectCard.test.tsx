@@ -244,9 +244,11 @@ test("a sign-in that lands while Not now is sent does not send Connect", async (
   );
 });
 
-test("a request that ended shows no card", async () => {
+test("a request that ended shows no card and reads no integration statuses", async () => {
+  const read = jest.fn(async () => mockIntegrations.current);
+  mockRead.current = read;
   const { container } = render(<Harness ended={{ kind: "cancelled" }} />);
   expect(container).toBeEmptyDOMElement();
-  // The card still reads the integration statuses once
   await act(async () => {});
+  expect(read).not.toHaveBeenCalled();
 });
