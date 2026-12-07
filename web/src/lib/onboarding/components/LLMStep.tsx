@@ -43,7 +43,7 @@ const LLMStep = memo(
     const providerNames = useProviderNames();
     const { appName } = useSettings();
     const navigation = useNavigation();
-    const adminPanelLink = navigation.linkTo(ADMIN_ROUTES.LLM_MODELS.path);
+    const adminPanelLink = navigation.linkTo(ADMIN_ROUTES.AI_PROVIDERS.path);
     const { llmProviderOptions, isLoading } = useLLMProviderOptions();
     // The onboarding subset, in its order; the rest are in the admin panel.
     const onboardingProviders = ONBOARDING_LLM_PROVIDERS.flatMap((name) => {
@@ -53,7 +53,7 @@ const LLMStep = memo(
       return descriptor ? [descriptor] : [];
     });
     const openAdminPanel = () => {
-      navigation.go(ADMIN_ROUTES.LLM_MODELS.path);
+      navigation.go(ADMIN_ROUTES.AI_PROVIDERS.path);
     };
 
     // A connected provider's settings open the same modal as Connect, on this

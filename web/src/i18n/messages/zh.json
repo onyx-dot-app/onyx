@@ -323,7 +323,7 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "在AI 模型中管理聊天设置",
+      "sharedModelSettings": "在默认模型中管理聊天设置",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI 决策 (GPT-6 Luna)"
       },
@@ -3956,6 +3956,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "未找到语言模型。请先连接一个 LLM 提供商。",
           "label": "添加覆盖"
         },
         "description": "按模型设置协商价格，单位为**每 100 万 tokens 美元**。这些价格会在计算使用成本时覆盖内置价格表。",
@@ -6077,6 +6078,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "在下方连接一个提供商，即可在 {appName} 中使用其模型。",
+          "title": "未连接任何提供商。"
+        },
         "title": "可用提供商"
       },
       "configurationDisabled": {
@@ -6579,8 +6584,13 @@
           "label": "连接"
         }
       },
-      "noProviders": {
-        "title": "设置一个 LLM 提供商即可开始对话。"
+      "pages": {
+        "aiProviders": {
+          "description": "连接托管模型的服务，并管理其密钥和访问权限。"
+        },
+        "defaultModels": {
+          "description": "选择 {appName} 默认使用的模型，并设置用于计算使用成本的费率。"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6659,12 +6669,16 @@
           }
         }
       },
+      "search": {
+        "item": "提供商"
+      },
       "sections": {
         "chat": {
+          "empty": "未找到聊天模型。请先连接一个 LLM 提供商。",
           "title": "聊天"
         },
         "imageGeneration": {
-          "empty": "在提供商设置中开启一个图像模型即可生成图像。",
+          "empty": "未找到图像模型。请先在提供商设置中开启一个图像模型。",
           "title": "图像生成"
         }
       }
@@ -15435,7 +15449,7 @@
           "label": "索引设置"
         },
         "languageModels": {
-          "label": "AI 模型"
+          "label": "默认模型"
         },
         "llmGateway": {
           "label": "LLM 网关"
@@ -15499,6 +15513,9 @@
         },
         "sandboxStatus": {
           "label": "沙箱状态"
+        },
+        "aiProviders": {
+          "label": "AI 提供商"
         }
       },
       "sections": {

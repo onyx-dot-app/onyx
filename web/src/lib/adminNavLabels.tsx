@@ -15,6 +15,7 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
   const t = useTranslations("sidebar");
   return useMemo<Record<AdminNavItemId, string>>(
     () => ({
+      aiProviders: t("adminNav.items.aiProviders.label"),
       languageModels: t("adminNav.items.languageModels.label"),
       webSearch: t("adminNav.items.webSearch.label"),
       voice: t("adminNav.items.voice.label"),

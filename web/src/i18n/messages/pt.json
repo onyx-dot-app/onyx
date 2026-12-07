@@ -323,7 +323,7 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "Gerenciar configurações de chat em Modelos de IA",
+      "sharedModelSettings": "Gerenciar configurações de chat em Modelos padrão",
       "decisionModel": {
         "openAiDecisionsModelName": "Decisões da OpenAI (GPT-6 Luna)"
       },
@@ -3956,6 +3956,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "Nenhum modelo de linguagem encontrado. Primeiro conecte um provedor de LLM.",
           "label": "Adicionar substituição"
         },
         "description": "Defina taxas negociadas por modelo em **USD por 1M de tokens**. Elas substituem a tabela de preços integrada no cálculo do custo de uso.",
@@ -6077,6 +6078,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "Conecte um abaixo para disponibilizar seus modelos no {appName}.",
+          "title": "Nenhum provedor conectado."
+        },
         "title": "Provedores disponíveis"
       },
       "configurationDisabled": {
@@ -6579,8 +6584,13 @@
           "label": "Conectar"
         }
       },
-      "noProviders": {
-        "title": "Configure um provedor de LLM para começar a conversar."
+      "pages": {
+        "aiProviders": {
+          "description": "Conecte os serviços que hospedam seus modelos e gerencie suas chaves e acesso."
+        },
+        "defaultModels": {
+          "description": "Escolha os modelos que o {appName} usa por padrão e defina as tarifas usadas para os custos de uso."
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6659,12 +6669,16 @@
           }
         }
       },
+      "search": {
+        "item": "provedores"
+      },
       "sections": {
         "chat": {
+          "empty": "Nenhum modelo de chat encontrado. Primeiro conecte um provedor de LLM.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "Ative um modelo de imagem nas configurações de um provedor para gerar imagens.",
+          "empty": "Nenhum modelo de imagem encontrado. Primeiro ative um nas configurações de um provedor.",
           "title": "Geração de imagens"
         }
       }
@@ -15435,7 +15449,7 @@
           "label": "Configurações de índice"
         },
         "languageModels": {
-          "label": "Modelos de IA"
+          "label": "Modelos padrão"
         },
         "llmGateway": {
           "label": "LLM Gateway"
@@ -15499,6 +15513,9 @@
         },
         "sandboxStatus": {
           "label": "Status do sandbox"
+        },
+        "aiProviders": {
+          "label": "Provedores de IA"
         }
       },
       "sections": {

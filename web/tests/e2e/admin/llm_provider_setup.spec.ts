@@ -5,7 +5,7 @@ import type { Locator, Page } from "@playwright/test";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
-const LLM_SETUP_URL = ADMIN_ROUTES.LLM_MODELS.path;
+const LLM_SETUP_URL = ADMIN_ROUTES.AI_PROVIDERS.path;
 const BASE_URL = process.env.BASE_URL || "http://localhost:3000";
 const PROVIDER_API_KEY =
   process.env.E2E_LLM_PROVIDER_API_KEY ||
@@ -147,8 +147,8 @@ async function createPublicProviderWithModels(
 
 async function navigateToAdminLlmPageFromChat(page: Page): Promise<void> {
   await page.goto(LLM_SETUP_URL);
-  await page.waitForURL(`**${ADMIN_ROUTES.LLM_MODELS.path}**`);
-  await expect(page.getByLabel("admin-page-title")).toHaveText(/^AI Models/);
+  await page.waitForURL(`**${LLM_SETUP_URL}**`);
+  await expect(page.getByLabel("admin-page-title")).toHaveText(/^AI Providers/);
 }
 
 async function exitAdminToChat(page: Page): Promise<void> {
@@ -273,7 +273,9 @@ test.describe("LLM Provider Setup @exclusive", () => {
     await loginAs(page, "admin");
     await page.goto(LLM_SETUP_URL);
     await page.waitForLoadState("networkidle");
-    await expect(page.getByLabel("admin-page-title")).toHaveText(/^AI Models/);
+    await expect(page.getByLabel("admin-page-title")).toHaveText(
+      /^AI Providers/
+    );
   });
 
   test.afterEach(async ({ page }) => {
@@ -391,7 +393,8 @@ test.describe("LLM Provider Setup @exclusive", () => {
     try {
       await apiClient.setProviderAsDefault(firstProviderId, firstModelName);
 
-      await page.reload();
+      // The default model select lives on Default Models, not AI Providers.
+      await page.goto(ADMIN_ROUTES.LLM_MODELS.path);
       await page.waitForLoadState("networkidle");
 
       // Open the Default Model select; its list is portalled.

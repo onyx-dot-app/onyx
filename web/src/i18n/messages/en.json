@@ -323,7 +323,7 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "Manage chat settings in AI Models",
+      "sharedModelSettings": "Manage chat settings in Default Models",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
       },
@@ -3956,6 +3956,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "No language models found. Connect an LLM provider first.",
           "label": "Add override"
         },
         "description": "Set negotiated per-model rates in **USD per 1M tokens**. These override the built-in price book for usage cost calculations.",
@@ -6077,6 +6078,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "Connect one below to make its models available in {appName}.",
+          "title": "No providers connected."
+        },
         "title": "Available Providers"
       },
       "configurationDisabled": {
@@ -6579,8 +6584,13 @@
           "label": "Connect"
         }
       },
-      "noProviders": {
-        "title": "Set up an LLM provider to start chatting."
+      "pages": {
+        "aiProviders": {
+          "description": "Connect the services that host your models, and manage their keys and access."
+        },
+        "defaultModels": {
+          "description": "Choose the models {appName} uses by default, and set the rates it uses for usage costs."
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6659,12 +6669,16 @@
           }
         }
       },
+      "search": {
+        "item": "providers"
+      },
       "sections": {
         "chat": {
+          "empty": "No chat models found. Connect an LLM provider first.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "Turn on an image model in a provider's settings to generate images.",
+          "empty": "No image models found. Turn one on in a provider's settings first.",
           "title": "Image Generation"
         }
       }
@@ -15435,7 +15449,7 @@
           "label": "Index Settings"
         },
         "languageModels": {
-          "label": "AI Models"
+          "label": "Default Models"
         },
         "llmGateway": {
           "label": "LLM Gateway"
@@ -15499,6 +15513,9 @@
         },
         "sandboxStatus": {
           "label": "Sandbox Status"
+        },
+        "aiProviders": {
+          "label": "AI Providers"
         }
       },
       "sections": {

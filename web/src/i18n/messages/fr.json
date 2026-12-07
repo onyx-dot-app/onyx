@@ -323,7 +323,7 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "Gérer les paramètres de discussion dans Modèles d'IA",
+      "sharedModelSettings": "Gérer les paramètres de discussion dans Modèles par défaut",
       "decisionModel": {
         "openAiDecisionsModelName": "Décisions OpenAI (GPT-6 Luna)"
       },
@@ -3956,6 +3956,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "Aucun modèle de langage trouvé. Connectez d'abord un fournisseur LLM.",
           "label": "Ajouter un remplacement"
         },
         "description": "Définissez des tarifs négociés par modèle en **USD par million de jetons**. Ils remplacent la grille tarifaire intégrée pour le calcul des coûts d'utilisation.",
@@ -6077,6 +6078,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "Connectez-en un ci-dessous pour rendre ses modèles disponibles dans {appName}.",
+          "title": "Aucun fournisseur connecté."
+        },
         "title": "Fournisseurs disponibles"
       },
       "configurationDisabled": {
@@ -6579,8 +6584,13 @@
           "label": "Connecter"
         }
       },
-      "noProviders": {
-        "title": "Configurez un fournisseur LLM pour commencer à discuter."
+      "pages": {
+        "aiProviders": {
+          "description": "Connectez les services qui hébergent vos modèles, et gérez leurs clés et leur accès."
+        },
+        "defaultModels": {
+          "description": "Choisissez les modèles que {appName} utilise par défaut, et définissez les tarifs utilisés pour les coûts d'utilisation."
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6659,12 +6669,16 @@
           }
         }
       },
+      "search": {
+        "item": "fournisseurs"
+      },
       "sections": {
         "chat": {
+          "empty": "Aucun modèle de chat trouvé. Connectez d'abord un fournisseur LLM.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "Activez un modèle d'image dans les paramètres d'un fournisseur pour générer des images.",
+          "empty": "Aucun modèle d'image trouvé. Activez-en d'abord un dans les paramètres d'un fournisseur.",
           "title": "Génération d'images"
         }
       }
@@ -15435,7 +15449,7 @@
           "label": "Paramètres d'indexation"
         },
         "languageModels": {
-          "label": "Modèles d'IA"
+          "label": "Modèles par défaut"
         },
         "llmGateway": {
           "label": "LLM Gateway"
@@ -15499,6 +15513,9 @@
         },
         "sandboxStatus": {
           "label": "État du sandbox"
+        },
+        "aiProviders": {
+          "label": "Fournisseurs d'IA"
         }
       },
       "sections": {

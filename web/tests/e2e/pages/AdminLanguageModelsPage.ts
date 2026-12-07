@@ -1,6 +1,7 @@
 /**
- * Page Object Model for the Language Models admin page
- * (/admin/ai-models): provider cards and the Cost Overrides panel.
+ * Page Object Model for the AI admin pages: provider cards on AI Providers
+ * (/admin/ai-providers) and the Cost Overrides panel on Default Models
+ * (/admin/default-models).
  *
  * Provider and override cards are labelled with their bare names (a
  * provider's name, an override's model display name). An override card's
@@ -9,6 +10,7 @@
  */
 
 import type { Locator, Page } from "@playwright/test";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 export class AdminLanguageModelsPage {
   readonly page: Page;
@@ -19,6 +21,14 @@ export class AdminLanguageModelsPage {
     this.costOverridesLoadError = page.getByText(
       "Failed to load cost overrides."
     );
+  }
+
+  async gotoAiProviders(): Promise<void> {
+    await this.page.goto(ADMIN_ROUTES.AI_PROVIDERS.path);
+  }
+
+  async gotoDefaultModels(): Promise<void> {
+    await this.page.goto(ADMIN_ROUTES.LLM_MODELS.path);
   }
 
   /** The configured provider's card. */

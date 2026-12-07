@@ -12,6 +12,7 @@ import {
   SvgBarChart,
   SvgBubbleText,
   SvgClipboard,
+  SvgSliders,
   SvgSparkle,
   SvgDownload,
   SvgHardDrive,
@@ -105,12 +106,23 @@ export interface AdminRouteEntry {
 
 export const ADMIN_ROUTES = {
   // ── System Configuration (unlabeled section) ──────────────────────
-  LLM_MODELS: {
-    path: "/admin/ai-models",
+  AI_PROVIDERS: {
+    path: "/admin/ai-providers",
     featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
     icon: SvgSparkle,
-    title: "AI Models",
-    sidebarLabel: "AI Models",
+    title: "AI Providers",
+    sidebarLabel: "AI Providers",
+    requiredPermission: Permission.MANAGE_LLMS,
+    section: "",
+    requiredTier: null,
+    visibleWhen: null,
+  },
+  LLM_MODELS: {
+    path: "/admin/default-models",
+    featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
+    icon: SvgSliders,
+    title: "Default Models",
+    sidebarLabel: "Default Models",
     requiredPermission: Permission.MANAGE_LLMS,
     section: "",
     requiredTier: null,

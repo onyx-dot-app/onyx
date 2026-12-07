@@ -782,7 +782,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                 width="full"
                 prominence="secondary"
                 onClick={() => {
-                  navigation.load(ADMIN_ROUTES.LLM_MODELS.path);
+                  navigation.load(ADMIN_ROUTES.AI_PROVIDERS.path);
                 }}
               >
                 {t("nrf.page.setupLlmButton.label")}

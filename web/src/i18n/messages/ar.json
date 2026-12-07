@@ -323,7 +323,7 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "إدارة إعدادات الدردشة في نماذج الذكاء الاصطناعي",
+      "sharedModelSettings": "إدارة إعدادات الدردشة في النماذج الافتراضية",
       "decisionModel": {
         "openAiDecisionsModelName": "قرارات OpenAI (GPT-6 Luna)"
       },
@@ -3956,6 +3956,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "لم يتم العثور على نماذج لغوية. اربط موفر LLM أولاً.",
           "label": "إضافة تجاوز"
         },
         "description": "عيّن أسعارًا متفاوضًا عليها لكل نموذج بـ **الدولار لكل مليون رمز**. تتجاوز هذه دفتر الأسعار المدمج في حسابات تكلفة الاستخدام.",
@@ -6077,6 +6078,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "اربط مزوداً أدناه لإتاحة نماذجه في {appName}.",
+          "title": "لا توجد مزودات متصلة."
+        },
         "title": "الموفرون المتاحون"
       },
       "configurationDisabled": {
@@ -6579,8 +6584,13 @@
           "label": "ربط"
         }
       },
-      "noProviders": {
-        "title": "أعدّ موفر LLM لبدء المحادثة."
+      "pages": {
+        "aiProviders": {
+          "description": "اربط الخدمات التي تستضيف نماذجك، وأدِر مفاتيحها وصلاحيات الوصول إليها."
+        },
+        "defaultModels": {
+          "description": "اختر النماذج التي يستخدمها {appName} افتراضياً، وحدّد الأسعار التي يستخدمها لحساب تكاليف الاستخدام."
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6659,12 +6669,16 @@
           }
         }
       },
+      "search": {
+        "item": "المزوّدين"
+      },
       "sections": {
         "chat": {
+          "empty": "لم يتم العثور على نماذج دردشة. اربط موفر LLM أولاً.",
           "title": "الدردشة"
         },
         "imageGeneration": {
-          "empty": "فعّل نموذج صور في إعدادات أحد المزوّدين لإنشاء الصور.",
+          "empty": "لم يتم العثور على نماذج صور. فعّل واحداً في إعدادات أحد المزوّدين أولاً.",
           "title": "إنشاء الصور"
         }
       }
@@ -15435,7 +15449,7 @@
           "label": "إعدادات الفهرس"
         },
         "languageModels": {
-          "label": "نماذج الذكاء الاصطناعي"
+          "label": "النماذج الافتراضية"
         },
         "llmGateway": {
           "label": "بوابة LLM"
@@ -15499,6 +15513,9 @@
         },
         "sandboxStatus": {
           "label": "حالة بيئة العزل"
+        },
+        "aiProviders": {
+          "label": "مزودو الذكاء الاصطناعي"
         }
       },
       "sections": {

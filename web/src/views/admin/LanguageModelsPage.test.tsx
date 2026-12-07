@@ -1,9 +1,4 @@
-import {
-  makeProvider,
-  render,
-  screen,
-  setupUser,
-} from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import LanguageModelsPage from "@/views/admin/LanguageModelsPage";
 import type {
   LLMProviderFormProps,
@@ -16,7 +11,7 @@ jest.mock("next/navigation", () => ({
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ back: jest.fn() }),
-  usePathname: () => "/admin/ai-models",
+  usePathname: () => "/admin/default-models",
 }));
 
 jest.mock("@/lib/adminNavLabels", () => ({
@@ -92,19 +87,6 @@ jest.mock("@/sections/modals/languageModels/OpenAIModal", () => ({
 
 let currentProviders = providers;
 
-const typesafeProvider: LLMProviderView = {
-  ...makeProvider({ id: 22, provider: "typesafe", model_configurations: [] }),
-  api_key: null,
-  api_base: null,
-  api_version: null,
-  custom_config: null,
-  is_public: true,
-  is_auto_mode: false,
-  groups: [],
-  personas: [],
-  deployment_name: null,
-};
-
 providers.push({
   id: 8,
   name: "Search provider",
@@ -161,30 +143,6 @@ describe("LanguageModelsPage", () => {
     });
   });
   afterEach(() => jest.restoreAllMocks());
-
-  test("TypeSafe does not prevent the first chat provider becoming default", async () => {
-    currentProviders = [typesafeProvider];
-    const user = setupUser();
-    render(<LanguageModelsPage />);
-    await user.click(await screen.findByLabelText("Add OpenAI GPT"));
-    expect(screen.getByTestId("chat-provider-setup")).toHaveAttribute(
-      "data-default",
-      "true"
-    );
-  });
-
-  test("TypeSafe does not prevent deleting the last chat provider", async () => {
-    const chatProvider = providers[0];
-    if (!chatProvider) throw new Error("Missing chat provider fixture");
-    currentProviders = [chatProvider, typesafeProvider];
-    const user = setupUser();
-    render(<LanguageModelsPage />);
-    await user.click(await screen.findByRole("button", { name: "Delete GPT" }));
-    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
-    expect(
-      screen.getByText("Connect another provider to continue using chats.")
-    ).toBeInTheDocument();
-  });
 
   test("keeps hidden models out of chat defaults", async () => {
     const user = setupUser();

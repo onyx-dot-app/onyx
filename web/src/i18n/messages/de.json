@@ -323,7 +323,7 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "Chat-Einstellungen unter KI-Modelle verwalten",
+      "sharedModelSettings": "Chat-Einstellungen unter Standardmodelle verwalten",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI-Entscheidungen (GPT-6 Luna)"
       },
@@ -3956,6 +3956,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "Keine Sprachmodelle gefunden. Verbinden Sie zuerst einen LLM-Anbieter.",
           "label": "Überschreibung hinzufügen"
         },
         "description": "Legen Sie ausgehandelte Preise pro Modell in **USD pro 1 Mio. Token** fest. Diese überschreiben die integrierte Preisliste bei der Berechnung der Nutzungskosten.",
@@ -6077,6 +6078,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "Verbinden Sie unten einen, um seine Modelle in {appName} verfügbar zu machen.",
+          "title": "Keine Anbieter verbunden."
+        },
         "title": "Verfügbare Anbieter"
       },
       "configurationDisabled": {
@@ -6579,8 +6584,13 @@
           "label": "Verbinden"
         }
       },
-      "noProviders": {
-        "title": "Richten Sie einen LLM-Anbieter ein, um mit dem Chatten zu beginnen."
+      "pages": {
+        "aiProviders": {
+          "description": "Verbinden Sie die Dienste, die Ihre Modelle hosten, und verwalten Sie deren Schlüssel und Zugriff."
+        },
+        "defaultModels": {
+          "description": "Wählen Sie die Modelle, die {appName} standardmäßig verwendet, und legen Sie die Preise für die Nutzungskosten fest."
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6659,12 +6669,16 @@
           }
         }
       },
+      "search": {
+        "item": "Anbieter"
+      },
       "sections": {
         "chat": {
+          "empty": "Keine Chat-Modelle gefunden. Verbinden Sie zuerst einen LLM-Anbieter.",
           "title": "Chat"
         },
         "imageGeneration": {
-          "empty": "Aktivieren Sie ein Bildmodell in den Einstellungen eines Anbieters, um Bilder zu generieren.",
+          "empty": "Keine Bildmodelle gefunden. Aktivieren Sie zuerst eines in den Einstellungen eines Anbieters.",
           "title": "Bildgenerierung"
         }
       }
@@ -15435,7 +15449,7 @@
           "label": "Index-Einstellungen"
         },
         "languageModels": {
-          "label": "KI-Modelle"
+          "label": "Standardmodelle"
         },
         "llmGateway": {
           "label": "LLM Gateway"
@@ -15499,6 +15513,9 @@
         },
         "sandboxStatus": {
           "label": "Sandbox-Status"
+        },
+        "aiProviders": {
+          "label": "KI-Anbieter"
         }
       },
       "sections": {

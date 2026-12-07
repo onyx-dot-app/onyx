@@ -323,7 +323,7 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "AI モデルでチャット設定を管理",
+      "sharedModelSettings": "デフォルトモデルでチャット設定を管理",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
       },
@@ -3956,6 +3956,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "言語モデルが見つかりません。先に LLM プロバイダーを接続してください。",
           "label": "オーバーライドを追加"
         },
         "description": "モデルごとの交渉済み単価を **100 万 tokens あたりの USD** で設定します。この単価は、使用コストの計算で組み込みの価格表より優先されます。",
@@ -6077,6 +6078,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "下からプロバイダーを接続すると、そのモデルを {appName} で使用できます。",
+          "title": "接続されているプロバイダーはありません。"
+        },
         "title": "利用可能なプロバイダー"
       },
       "configurationDisabled": {
@@ -6579,8 +6584,13 @@
           "label": "接続"
         }
       },
-      "noProviders": {
-        "title": "チャットを開始するには、LLM プロバイダーを設定してください。"
+      "pages": {
+        "aiProviders": {
+          "description": "モデルをホストするサービスを接続し、そのキーとアクセスを管理します。"
+        },
+        "defaultModels": {
+          "description": "{appName} がデフォルトで使用するモデルを選択し、利用コストの計算に使う料金を設定します。"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6659,12 +6669,16 @@
           }
         }
       },
+      "search": {
+        "item": "プロバイダー"
+      },
       "sections": {
         "chat": {
+          "empty": "チャットモデルが見つかりません。先に LLM プロバイダーを接続してください。",
           "title": "チャット"
         },
         "imageGeneration": {
-          "empty": "画像を生成するには、プロバイダーの設定で画像モデルを有効にしてください。",
+          "empty": "画像モデルが見つかりません。先にプロバイダーの設定で画像モデルを有効にしてください。",
           "title": "画像生成"
         }
       }
@@ -15435,7 +15449,7 @@
           "label": "インデックス設定"
         },
         "languageModels": {
-          "label": "AI モデル"
+          "label": "デフォルトモデル"
         },
         "llmGateway": {
           "label": "LLM ゲートウェイ"
@@ -15499,6 +15513,9 @@
         },
         "sandboxStatus": {
           "label": "サンドボックスの状態"
+        },
+        "aiProviders": {
+          "label": "AI プロバイダー"
         }
       },
       "sections": {

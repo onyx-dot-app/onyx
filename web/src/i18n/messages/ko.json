@@ -323,7 +323,7 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "AI 모델에서 채팅 설정 관리",
+      "sharedModelSettings": "기본 모델에서 채팅 설정 관리",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
       },
@@ -3956,6 +3956,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "언어 모델을 찾을 수 없습니다. 먼저 LLM 제공자를 연결하세요.",
           "label": "재정의 추가"
         },
         "description": "모델별 협상 요금을 **100만 token당 USD** 단위로 설정합니다. 이 값은 사용 비용 계산에서 기본 가격표를 재정의합니다.",
@@ -6077,6 +6078,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "아래에서 제공자를 연결하면 해당 모델을 {appName}에서 사용할 수 있습니다.",
+          "title": "연결된 제공자가 없습니다."
+        },
         "title": "사용 가능한 제공자"
       },
       "configurationDisabled": {
@@ -6579,8 +6584,13 @@
           "label": "연결"
         }
       },
-      "noProviders": {
-        "title": "채팅을 시작하려면 LLM 제공자를 설정하세요."
+      "pages": {
+        "aiProviders": {
+          "description": "모델을 호스팅하는 서비스를 연결하고 해당 키와 액세스를 관리하세요."
+        },
+        "defaultModels": {
+          "description": "{appName}에서 기본으로 사용할 모델을 선택하고 사용 비용 계산에 쓰는 요금을 설정하세요."
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6659,12 +6669,16 @@
           }
         }
       },
+      "search": {
+        "item": "제공자"
+      },
       "sections": {
         "chat": {
+          "empty": "채팅 모델을 찾을 수 없습니다. 먼저 LLM 제공자를 연결하세요.",
           "title": "채팅"
         },
         "imageGeneration": {
-          "empty": "이미지를 생성하려면 제공자 설정에서 이미지 모델을 켜세요.",
+          "empty": "이미지 모델을 찾을 수 없습니다. 먼저 제공자 설정에서 이미지 모델을 켜세요.",
           "title": "이미지 생성"
         }
       }
@@ -15435,7 +15449,7 @@
           "label": "인덱스 설정"
         },
         "languageModels": {
-          "label": "AI 모델"
+          "label": "기본 모델"
         },
         "llmGateway": {
           "label": "LLM 게이트웨이"
@@ -15499,6 +15513,9 @@
         },
         "sandboxStatus": {
           "label": "샌드박스 상태"
+        },
+        "aiProviders": {
+          "label": "AI 제공자"
         }
       },
       "sections": {
