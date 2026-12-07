@@ -138,6 +138,7 @@ const saved: BackendMessage = {
   is_agentic: null,
   preferred_response_id: null,
   model_display_name: "Test model",
+  is_multi_model_response: false,
   error: "Provider declined the request",
   error_info: {
     error: "Provider declined the request",
@@ -216,12 +217,20 @@ test("multi-model panels render a failed response once with its partial output",
     nodeId: 3,
     messageId: 3,
     modelDisplayName: "Other model",
+    isMultiModelResponse: true,
     errorMessage: "Other failure",
   };
   useChatSessionStore.getState().updateSessionData("session", {
-    messageTree: new Map([
+    messageTree: new Map<number, Message>([
       [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
-      [2, { ...failed, modelDisplayName: "Test model" }],
+      [
+        2,
+        {
+          ...failed,
+          modelDisplayName: "Test model",
+          isMultiModelResponse: true,
+        },
+      ],
       [3, second],
     ]),
   });
@@ -391,6 +400,7 @@ test.each([false, true])(
         nodeId: 3,
         messageId: 3,
         modelDisplayName: "Other model",
+        isMultiModelResponse: true,
       });
     }
     useChatSessionStore
@@ -625,6 +635,7 @@ test.each([
       toolCall: null,
       parentNodeId,
       modelDisplayName,
+      isMultiModelResponse: modelDisplayName !== undefined,
       timeSent: "2026-10-27T00:00:00Z",
       packets: [
         {
@@ -677,6 +688,52 @@ test.each([
     }
   }
 );
+
+test("reloaded regenerations show as versions of one answer", async () => {
+  const version = (nodeId: number, text: string): Message => ({
+    nodeId,
+    messageId: nodeId,
+    type: "assistant",
+    message: text,
+    files: [],
+    toolCall: null,
+    parentNodeId: 1,
+    // A saved answer names its model, regenerated or not.
+    modelDisplayName: "Test model",
+    isMultiModelResponse: false,
+    packets: [
+      {
+        placement: { turn_index: 0 },
+        obj: {
+          type: "message_start",
+          id: `answer-${nodeId}`,
+          final_documents: [],
+          content: text,
+        },
+      },
+      { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+      { placement: { turn_index: 0 }, obj: { type: "stop" } },
+    ],
+  });
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+      [2, version(2, "First version")],
+      [3, version(3, "Second version")],
+    ]),
+  });
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  expect(screen.getAllByTestId("onyx-ai-message")).toHaveLength(1);
+  expect(screen.getByText("Second version")).toBeVisible();
+  expect(screen.queryByText("First version")).toBeNull();
+  expect(
+    within(screen.getByTestId("onyx-ai-message")).getByTestId(
+      "MessageSwitcher/container"
+    )
+  ).toHaveTextContent("2/2");
+});
 
 test("a sent message offers Edit only while the chat is idle", () => {
   render(<ChatUI {...props} onEditMessage={jest.fn()} />);

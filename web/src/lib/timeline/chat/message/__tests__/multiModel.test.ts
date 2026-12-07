@@ -41,6 +41,7 @@ function buildTurn(
       messageId: nextNodeId * 100,
       overridden_model: model,
       modelDisplayName: model,
+      isMultiModelResponse: true,
     });
   });
   userMessage.childrenNodeIds = responses.map((r) => r.nodeId);
@@ -71,7 +72,7 @@ beforeEach(() => {
 });
 
 describe("getMultiModelChildren", () => {
-  it("returns model-tagged assistant and error children in order", () => {
+  it("returns the marked assistant and error answers in order", () => {
     const tree = new Map<number, Message>();
     const { userMessage, responses } = buildTurn(tree, [
       "gpt-6-sol",
@@ -80,13 +81,17 @@ describe("getMultiModelChildren", () => {
     expect(getMultiModelChildren(userMessage, tree)).toEqual(responses);
   });
 
-  it("ignores turns without two model-tagged children", () => {
+  it("treats regenerations as versions, even when each names its model", () => {
     const tree = new Map<number, Message>();
     const userMessage = buildMessage({ type: "user" });
-    const regenerated = [
-      buildMessage({ type: "assistant", parentNodeId: userMessage.nodeId }),
-      buildMessage({ type: "assistant", parentNodeId: userMessage.nodeId }),
-    ];
+    const regenerated = ["gpt-6-sol", "claude-opus-5"].map((model) =>
+      buildMessage({
+        type: "assistant",
+        parentNodeId: userMessage.nodeId,
+        overridden_model: model,
+        modelDisplayName: model,
+      })
+    );
     userMessage.childrenNodeIds = regenerated.map((r) => r.nodeId);
     tree.set(userMessage.nodeId, userMessage);
     regenerated.forEach((r) => tree.set(r.nodeId, r));

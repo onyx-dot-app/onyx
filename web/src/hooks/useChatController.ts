@@ -727,8 +727,8 @@ export default function useChatController({
         initialAgentNode = result.initialAgentNode;
 
         // In multi-model mode, create N assistant placeholder nodes (one per model).
-        // Set modelDisplayName/overridden_model immediately so ChatUI detects
-        // multi-model from the first render (before any packets arrive).
+        // Mark the nodes immediately so ChatUI shows the panels from the first
+        // render (before any packets arrive).
         if (isMultiModel && selectedModels) {
           initialAssistantNodes = selectedModels.map((model, i) => {
             const node = buildEmptyMessage({
@@ -738,6 +738,7 @@ export default function useChatController({
             });
             node.modelDisplayName = model.displayName;
             node.overridden_model = model.modelName;
+            node.isMultiModelResponse = true;
             node.is_generating = true;
             return node;
           });
