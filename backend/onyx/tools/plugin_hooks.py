@@ -13,10 +13,10 @@ any deny refuses the call, an ask needs the user's approval, and one hook can
 change the input with ``updatedInput``.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import JsonValue
 
 from onyx.llm.models import ToolResult
 from onyx.skills.hook_runtime import hook_matches, run_plugin_hooks
@@ -30,7 +30,11 @@ from onyx.tools.constants import (
     WEB_SEARCH_TOOL_NAME,
     WRITE_STDIN_TOOL_NAME,
 )
-from onyx.tools.models import PreToolUseOutcome, ToolCallException
+from onyx.tools.models import (
+    PreToolUseOutcome,
+    PromptHookOutcome,
+    ToolCallException,
+)
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.utils.logger import setup_logger
 
@@ -130,6 +134,26 @@ class TurnPluginHooks:
             payload,
             match=match,
         )
+
+    def run_for_names(
+        self,
+        event: str,
+        names: Sequence[str],
+        payload: Callable[[str], Mapping[str, JsonValue]],
+    ) -> list[HookRun]:
+        """Run each hook of ``event`` once, with the first of ``names`` that
+        it matches: a tool can have several Claude Code names."""
+        hooks_by_name: dict[str, list[ActivePluginHook]] = {}
+        for hook in self.hooks:
+            if hook.hook.event != event:
+                continue
+            name = next((name for name in names if hook_matches(hook.hook, name)), None)
+            if name is not None:
+                hooks_by_name.setdefault(name, []).append(hook)
+        runs: list[HookRun] = []
+        for name, hooks in hooks_by_name.items():
+            runs += self.run_hooks(hooks, event, payload(name), match=name)
+        return runs
 
     def run_hooks(
         self,
@@ -249,26 +273,14 @@ class ToolPreToolUse:
         """The arguments the call ``call_id`` runs with. Raises
         ToolCallException when a hook denies the call, or asks to confirm it
         and the tool cannot ask the user."""
-        # Each hook runs once, with the first of the tool's names it matches.
-        hooks_by_name: dict[str, list[ActivePluginHook]] = {}
-        for hook in self._hooks.hooks:
-            if hook.hook.event != PRE_TOOL_USE:
-                continue
-            name = next(
-                (name for name in self._names if hook_matches(hook.hook, name)), None
-            )
-            if name is not None:
-                hooks_by_name.setdefault(name, []).append(hook)
         tool_input = _renamed(arguments, self._to_claude)
-        runs: list[HookRun] = []
-        for name, hooks in hooks_by_name.items():
-            runs += self._hooks.run_hooks(
-                hooks,
+        outcome = pre_tool_use_outcome(
+            self._hooks.run_for_names(
                 PRE_TOOL_USE,
-                {"tool_name": name, "tool_input": tool_input},
-                match=name,
+                self._names,
+                lambda name: {"tool_name": name, "tool_input": tool_input},
             )
-        outcome = pre_tool_use_outcome(runs)
+        )
         if outcome.deny_reason is not None:
             raise ToolCallException(
                 f"A plugin hook denied the call: {outcome.deny_reason}",
@@ -343,18 +355,17 @@ class ToolPostToolUse:
     def __call__(
         self, arguments: dict[str, JsonValue], result: ToolResult
     ) -> ToolResult:
-        runs: list[HookRun] = []
-        for name in self._names:
-            runs += self._hooks.run(
+        notes = post_tool_use_feedback(
+            self._hooks.run_for_names(
                 POST_TOOL_USE,
-                {
+                self._names,
+                lambda name: {
                     "tool_name": name,
                     "tool_input": arguments,
                     "tool_response": result.content,
                 },
-                match=name,
             )
-        notes = post_tool_use_feedback(runs)
+        )
         if not notes:
             return result
         feedback = "\n".join(f"Plugin hook: {note}" for note in notes)
@@ -371,16 +382,6 @@ SESSION_START: Final = "SessionStart"
 USER_PROMPT_SUBMIT: Final = "UserPromptSubmit"
 STOP: Final = "Stop"
 TURN_EVENTS: Final = frozenset({SESSION_START, USER_PROMPT_SUBMIT, STOP})
-
-
-class PromptHookOutcome(BaseModel):
-    """What the SessionStart or UserPromptSubmit hooks of a turn decided."""
-
-    model_config = ConfigDict(frozen=True)
-
-    block_reason: str | None = None
-    # Text the model gets for this turn.
-    context: list[str] = []
 
 
 def prompt_hook_outcome(runs: Sequence[HookRun]) -> PromptHookOutcome:

@@ -496,6 +496,16 @@ class ToolApprovalDetails(BaseModel):
     ask_reason: str | None = None
 
 
+class PromptHookOutcome(BaseModel):
+    """What the SessionStart or UserPromptSubmit hooks of a turn decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    block_reason: str | None = None
+    # Text the model gets for this turn.
+    context: list[str] = []
+
+
 class PreToolUseOutcome(BaseModel):
     """What the PreToolUse plugin hooks of one call decided."""
 

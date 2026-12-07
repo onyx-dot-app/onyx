@@ -1881,6 +1881,7 @@ class CodeCell:
             call_index=0,
             arguments=arguments,
             arguments_prepared=arguments_prepared,
+            in_program=True,
             cancellation=self._stopping,
             update=lambda progress: self._send(
                 CodeModeCallProgress(

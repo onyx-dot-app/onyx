@@ -263,6 +263,7 @@ class ToolInvocation:
         nested_calls: NestedCallGate | None = None,
         run_work: "ExecutionWork | None" = None,
         arguments_prepared: bool = False,
+        in_program: bool = False,
     ) -> None:
         self.call_id = call_id
         self.call_index = call_index
@@ -272,6 +273,8 @@ class ToolInvocation:
         # `arguments` are the result of the tool's `prepare_arguments`, so the
         # tool does not prepare them again.
         self.arguments_prepared = arguments_prepared
+        # A code mode program made the call and reads its result as a value.
+        self.in_program = in_program
         self.cancellation = cancellation
         self.update = update
         # The model's view of the conversation, after compaction: the run's

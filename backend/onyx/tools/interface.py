@@ -461,7 +461,10 @@ class Tool(abc.ABC):
                 and not outcome.is_error
             ):
                 with cancellation_scope(invocation.cancellation):
-                    return self.post_tool_use(prepared.arguments, outcome)
+                    hooked = self.post_tool_use(prepared.arguments, outcome)
+                # A program reads the tool's own value; the hooks' feedback
+                # would change it.
+                return outcome if invocation.in_program else hooked
             return outcome
 
         result = _invoke_tool(self.name, invocation, execute)

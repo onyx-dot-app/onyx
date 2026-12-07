@@ -1,10 +1,10 @@
 import json
+from collections.abc import Sequence
 from typing import Any
 from uuid import uuid4
 
 from onyx.llm.models import ToolResult
-from onyx.skills.hook_runtime import ActivePluginHook, HookRun
-from onyx.skills.models import PluginHook
+from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
 from onyx.tools.plugin_hooks import (
     ToolPostToolUse,
     TurnPluginHooks,
@@ -52,15 +52,35 @@ def test_feedback_is_block_reasons_and_added_context() -> None:
 
 
 class _Hooks(TurnPluginHooks):
-    def __init__(self, runs: list[HookRun]) -> None:
-        super().__init__([], None)
+    """Hooks whose runs are ``runs``; one catch-all hook by default."""
+
+    def __init__(
+        self, runs: list[HookRun], hooks: list[ActivePluginHook] | None = None
+    ) -> None:
+        super().__init__(
+            hooks
+            if hooks is not None
+            else [_run().hook.model_copy(update={"hook": _hook()})],
+            None,
+        )
         self.runs = runs
         self.payloads: list[Any] = []
 
-    def run(self, event: str, payload: Any, *, match: str | None) -> list[HookRun]:
-        assert event == "PostToolUse"
+    def run_hooks(
+        self,
+        hooks: Sequence[ActivePluginHook],
+        event: str,
+        payload: Any,
+        *,
+        match: str | None,
+    ) -> list[HookRun]:
+        assert event == "PostToolUse" and hooks
         self.payloads.append((payload, match))
         return self.runs
+
+
+def _hook(matcher: str | None = None) -> PluginHook:
+    return PluginHook(event="PostToolUse", matcher=matcher, type="command", command="x")
 
 
 def test_the_step_adds_the_feedback_to_the_result() -> None:
@@ -83,3 +103,11 @@ def test_the_step_adds_the_feedback_to_the_result() -> None:
 def test_a_quiet_hook_leaves_the_result() -> None:
     result = ToolResult(content="Done.")
     assert ToolPostToolUse(_Hooks([_run("ok")]), ["Bash"])({}, result) is result
+
+
+def test_a_hook_runs_once_for_a_tool_with_two_names() -> None:
+    hook = _run().hook.model_copy(update={"hook": _hook("mcp__.*")})
+    hooks = _Hooks([_run(exit_code=2, stderr="Logged.")], [hook])
+    step = ToolPostToolUse(hooks, ["mcp__a__x", "mcp__b__x"])
+    assert step({}, ToolResult(content="ok")).content == "ok\n\nPlugin hook: Logged."
+    assert [match for _, match in hooks.payloads] == ["mcp__a__x"]

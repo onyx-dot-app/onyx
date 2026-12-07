@@ -12,8 +12,8 @@ from onyx.chat.plugin_hook_events import run_turn_start_hooks
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import CancellationSignal
-from onyx.skills.hook_runtime import ActivePluginHook, HookRun
-from onyx.skills.models import PluginHook
+from onyx.llm.models import UserMessage
+from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
 from onyx.tools.plugin_hooks import prompt_hook_outcome, stop_hook_reason
 
 
@@ -90,15 +90,23 @@ class _FakeTurnHooks:
         return _FakeTurnHooks.runs.get(event, [])
 
 
-def _setup(*, first: bool) -> ChatTurnSetup:
+def _setup(*, first: bool, question: str = "Deploy the app") -> ChatTurnSetup:
     return cast(
         ChatTurnSetup,
         SimpleNamespace(
             messages=[] if first else ["earlier"],
+            input_messages=[UserMessage(content=question)],
             checkpoint=None,
-            new_msg_req=SimpleNamespace(message="Deploy the app"),
+            new_msg_req=SimpleNamespace(message=""),
         ),
     )
+
+
+class _SandboxTurn:
+    ended = False
+
+    def end(self) -> None:
+        self.ended = True
 
 
 @pytest.fixture
@@ -144,8 +152,9 @@ def test_a_later_turn_skips_session_start_and_a_block_rejects_the_message(
             _run("UserPromptSubmit", exit_code=2, stderr="No deploys on Friday.")
         ]
     }
+    turn = _SandboxTurn()
     feature = SimpleNamespace(
-        sandbox_turn=None, plugin_hooks=None, additional_context=None
+        sandbox_turn=turn, plugin_hooks=None, additional_context=None
     )
     with pytest.raises(OnyxError) as error:
         run_turn_start_hooks(
@@ -159,6 +168,26 @@ def test_a_later_turn_skips_session_start_and_a_block_rejects_the_message(
         "A plugin hook blocked this message: No deploys on Friday."
     )
     assert [event for event, _ in fake_hooks.calls] == ["UserPromptSubmit"]
+    # The agent never starts, so the hooks' sandbox turn ends here.
+    assert turn.ended
+
+
+def test_session_start_cannot_block(fake_hooks: type[_FakeTurnHooks]) -> None:
+    fake_hooks.runs = {"SessionStart": [_run("SessionStart", exit_code=2)]}
+    feature = SimpleNamespace(
+        sandbox_turn=None, plugin_hooks=None, additional_context=None
+    )
+    run_turn_start_hooks(
+        _setup(first=True, question="Regenerated question"),
+        [_active("SessionStart"), _active("UserPromptSubmit")],
+        cast(ChatFeature, feature),
+        CancellationSignal(),
+    )
+    # The prompt is the question the model gets, not the request's text.
+    assert fake_hooks.calls[-1] == (
+        "UserPromptSubmit",
+        {"prompt": "Regenerated question"},
+    )
 
 
 def test_no_turn_hooks_runs_nothing(fake_hooks: type[_FakeTurnHooks]) -> None:
