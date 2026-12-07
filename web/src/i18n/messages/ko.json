@@ -16389,7 +16389,9 @@
           "author": "작성자",
           "homepage": "홈페이지",
           "license": "라이선스",
-          "notUsed": "Onyx에서 사용하지 않음"
+          "notUsed": "Onyx에서 사용하지 않음",
+          "localServers": "로컬 MCP 서버 ({count})",
+          "skippedHooks": "Onyx가 건너뛰는 훅 ({count})"
         },
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
@@ -16690,7 +16692,8 @@
           "personal": "이 마켓플레이스를 이미 추가했습니다.",
           "company": "조직에서 이미 이 마켓플레이스를 받고 있습니다."
         },
-        "advanced": "고급"
+        "advanced": "고급",
+        "official": "Anthropic 공식 마켓플레이스 사용"
       },
       "sync": {
         "now": "지금 동기화",
@@ -16971,7 +16974,8 @@
       "available": {
         "none": "사용할 수 있는 모든 스킬을 설치했습니다."
       },
-      "adminSettings": "조직의 스킬 관리"
+      "adminSettings": "조직의 스킬 관리",
+      "partlySupported": "일부 지원"
     },
     "integrations": {
       "title": "통합",

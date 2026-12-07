@@ -48,6 +48,7 @@ import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import AdminSkillsTable from "@/sections/skills/AdminSkillsTable";
 import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
 import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
+import { isPartlySupported } from "@/lib/plugins/support";
 
 /** The Plugins tab is the catalog of plugins to install; the admin panel
  * lists every plugin the admin sees in one table. In both panels a plugin,
@@ -313,6 +314,9 @@ export default function CustomizePluginsPage() {
         : (entry.description ?? undefined),
       label: t("skills.open", { name: entry.name }),
       onOpen: () => openPlugin(entry.id),
+      badge: isPartlySupported(entry.skill.plugin)
+        ? t("skills.partlySupported")
+        : undefined,
     };
   }
   const installed: CatalogGroup[] = PLUGIN_GROUPS.map((group) => ({

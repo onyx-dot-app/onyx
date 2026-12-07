@@ -103,6 +103,11 @@ Group or user restriction needs EE.
   the same header, with the installed items as cards in sections by group
   (integrations by kind) and a filter button over those groups. The catalog has one section per source (its title opens the source; at most 9 cards),
   and cards in three columns with the icon, name, description and a + button.
+  A plugin card shows a "Partly supported" tag when a part of the plugin does
+  not run in Onyx (`lib/plugins/support.ts:isPartlySupported`: unused parts,
+  local stdio MCP servers, skipped hook entries); the Overview's "Not used in
+  Onyx" lists them. The add-marketplace form has a button that fills in
+  Anthropic's `anthropics/claude-plugins-official`.
   The Plugins catalog takes each plugin of
   `lib/plugins/directory.ts:memberPluginEntries` that is not installed, with
   one source per marketplace; its + installs in one click. The Installed

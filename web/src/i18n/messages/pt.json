@@ -16389,7 +16389,9 @@
           "author": "Autor",
           "homepage": "Página inicial",
           "license": "Licença",
-          "notUsed": "Não usado no Onyx"
+          "notUsed": "Não usado no Onyx",
+          "localServers": "Servidores MCP locais ({count})",
+          "skippedHooks": "Hooks que o Onyx ignora ({count})"
         },
         "skills": {
           "readAriaLabel": "Ler a habilidade {name}",
@@ -16690,7 +16692,8 @@
           "personal": "Você já adicionou este marketplace.",
           "company": "Sua organização já recebe este marketplace."
         },
-        "advanced": "Avançado"
+        "advanced": "Avançado",
+        "official": "Usar o marketplace oficial da Anthropic"
       },
       "sync": {
         "now": "Sincronizar agora",
@@ -16971,7 +16974,8 @@
       "available": {
         "none": "Você instalou todas as habilidades que pode usar."
       },
-      "adminSettings": "Gerenciar habilidades da sua organização"
+      "adminSettings": "Gerenciar habilidades da sua organização",
+      "partlySupported": "Compatível em parte"
     },
     "integrations": {
       "title": "Integrações",

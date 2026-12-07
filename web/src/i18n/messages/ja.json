@@ -16389,7 +16389,9 @@
           "author": "作成者",
           "homepage": "ホームページ",
           "license": "ライセンス",
-          "notUsed": "Onyx では使用しない部分"
+          "notUsed": "Onyx では使用しない部分",
+          "localServers": "ローカル MCP サーバー ({count})",
+          "skippedHooks": "Onyx がスキップするフック ({count})"
         },
         "skills": {
           "readAriaLabel": "スキル {name} を読む",
@@ -16690,7 +16692,8 @@
           "personal": "このマーケットプレイスはすでに追加されています。",
           "company": "組織はすでにこのマーケットプレイスを利用しています。"
         },
-        "advanced": "詳細設定"
+        "advanced": "詳細設定",
+        "official": "Anthropic の公式マーケットプレイスを使う"
       },
       "sync": {
         "now": "今すぐ同期",
@@ -16971,7 +16974,8 @@
       "available": {
         "none": "使用できるスキルはすべてインストール済みです。"
       },
-      "adminSettings": "組織のスキルを管理"
+      "adminSettings": "組織のスキルを管理",
+      "partlySupported": "一部対応"
     },
     "integrations": {
       "title": "インテグレーション",
