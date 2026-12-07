@@ -2,17 +2,15 @@
 
 import { useState } from "react";
 import { SvgBrain } from "@opal/icons";
-import { Button, Card, Text, useCreateModal } from "@opal/components";
+import { Button, Text, useCreateModal } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { useTranslations } from "next-intl";
 import FileTile from "@/refresh-components/tiles/FileTile";
 import MemoriesModal, {
   sortMemoryFiles,
 } from "@/refresh-components/modals/MemoriesModal";
-import MemoryEditInput from "@/sections/settings/MemoryEditInput";
 import type { MemoryFile } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
-import { useUser } from "@/providers/UserProvider";
 
 interface MemoriesProps {
   memories: MemoryFile[];
@@ -34,23 +32,13 @@ export default function Memories({ memories }: MemoriesProps) {
   const memoriesModal = useCreateModal();
   const [targetPath, setTargetPath] = useState<string | undefined>();
   const files = sortMemoryFiles(memories);
-  const { user } = useUser();
-  // Without the memory tool, a chat cannot change memory.
-  const canEdit = user?.personalization?.enable_memory_tool ?? true;
 
   return (
     <>
       {files.length === 0 ? (
-        <Card border="dashed" padding={2} rounding={3}>
-          <Section gap={0.5} alignItems="stretch" height="auto">
-            <Section padding={1} width="full" alignItems="start" height="auto">
-              <Text as="p" font="secondary-body" color="text-03">
-                {t("empty.description", { appName })}
-              </Text>
-            </Section>
-            {canEdit && <MemoryEditInput path={null} />}
-          </Section>
-        </Card>
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("empty.description", { appName })}
+        </Text>
       ) : (
         <Section
           flexDirection="row"
