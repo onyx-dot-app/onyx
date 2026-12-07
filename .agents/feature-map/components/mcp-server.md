@@ -22,7 +22,11 @@
   results from the knowledge base, and `search_web` and `open_urls` for the
   web. It can read resources that list the indexed sources, the document sets
   and the agents that the user can use, so it can narrow a search before it
-  runs one. Results contain only documents the user can see in Onyx. The
+  runs one. Each search result from an indexed document has a `uri` for the
+  `onyx://documents/{document_id}` resource template (live Slack results have none) (`mcp_server/resources/documents.py`), which reads the
+  whole document through `GET /document/content`
+  (`server/documents/document.py:get_document_content`), with the same ACL
+  filters as search. Results contain only documents the user can see in Onyx. The
   server's connect-time instructions tell the model to call
   `search_indexed_documents` before any other retrieval tool for questions
   about the user's organization.
@@ -266,7 +270,9 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
 ## Recipes
 
 - `mcp-server-tool` **A tool or resource.** Copy `search_web` in `mcp_server/tools/search.py`
-  for a tool, or `mcp_server/resources/document_sets.py` for a resource; list
+  for a tool, or `mcp_server/resources/document_sets.py` for a resource. A URI
+  template read drops the decorator's `mime_type`, so return `ResourceContent`
+  with it, as `mcp_server/resources/documents.py` does. List
   the current set with `git grep -n '@mcp_server\.' backend/onyx/mcp_server`.
   Import a new module in the package `__init__.py`. Call an API route; do not
   query the database ([[#acl-from-search-route]]). Add the route to

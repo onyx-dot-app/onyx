@@ -131,7 +131,7 @@ The server provides four read-only tools. Each has a title and MCP annotations
 nothing is a successful, empty result.
 
 1. `search_indexed_documents`
-Search the user's private knowledge base indexed in Onyx. Returns ranked documents with content and, when the source supplies it, `metadata` such as a Jira reporter or assignee. The result is one JSON text block, with no `structuredContent` copy.
+Search the user's private knowledge base indexed in Onyx. Returns ranked documents with content and, when the source supplies it, `metadata` such as a Jira reporter or assignee. A result from an indexed document has a `uri` for the `document` resource, which holds the whole document. A live Slack result has none. The result is one JSON text block, with no `structuredContent` copy.
 
 Pass `tags` (a list of `{"tag_key", "tag_value"}` pairs) to keep documents that match at least one pair.
 
@@ -162,6 +162,11 @@ Lists the Document Sets accessible to the user. Use the returned `name` values w
 
 3. `agents`
 Lists the Onyx agents accessible to the user (`id`, `name`, `description`). Use a returned `name` with the `agent` filter of `search_indexed_documents`.
+
+4. `document` (template `onyx://documents/{document_id}`)
+The indexed text of one document, as JSON with `document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content` and `truncated`. Take the URI from the `uri` field of a search result. The `document_id` is percent-encoded, because ids often hold `/`. Content over 100,000 characters is cut, and `truncated` is set.
+
+A read calls `GET /document/content` with the caller's token. It applies the same document permissions as search. A document the user cannot search, a hidden document and an unknown id all return the MCP error `-32002` (resource not found), so a read does not show that a document exists. The server keeps no cache, and each read gets the current indexed text. The server does not support subscriptions, change notifications or argument completion. The template is not in `resources/list`, because the documents of a user are too many to list.
 
 ## Local Development
 

@@ -40,6 +40,7 @@ _ACCESS_ROUTES = frozenset(
         ("GET", "/manage/indexed-sources"),
         ("GET", "/manage/document-set"),
         ("GET", "/persona"),
+        ("GET", "/document/content"),
     }
 )
 _TOKEN_INFO_SCOPE_KEY = "onyx.mcp_oauth"

@@ -24,6 +24,8 @@ from onyx.mcp_server.api import mcp_server
 from onyx.mcp_server.models import QueryMetadataOutput, WebSearchOutput
 from onyx.mcp_server.utils import (
     AgentEntry,
+    api_url,
+    document_uri,
     get_accessible_agents,
     get_accessible_document_sets,
     get_http_client,
@@ -53,7 +55,6 @@ from onyx.server.metrics.mcp_server import (
     record_mcp_server_tool_outcome,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.variable_functionality import build_api_server_url_for_http_requests
 
 logger = setup_logger()
 
@@ -77,10 +78,6 @@ async def _post_model(
     )
 
 
-def _api_url(route: str) -> str:
-    return f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}{route}"
-
-
 _READ_ONLY_CLOSED_WORLD = ToolAnnotations(
     readOnlyHint=True, idempotentHint=True, openWorldHint=False
 )
@@ -99,6 +96,8 @@ def _to_mcp_dict(result: SearchResult) -> dict[str, Any]:
     return {
         "title": result.title,
         "url": result.link,
+        # Read the whole document through the `document` resource.
+        **({"uri": document_uri(result.document_id)} if result.document_id else {}),
         "source_type": result.source_type,
         "content": result.content,
         "updated_at": result.updated_at,
@@ -356,9 +355,11 @@ async def search_indexed_documents(
     context on each side. Use it when you rank results yourself: it is faster and has no LLM
     cost. The server can force it on.
 
-    Returns ``{"results": [{title, url, source_type, content, updated_at,
+    Returns ``{"results": [{title, url, uri, source_type, content, updated_at,
     metadata}, ...]}``. ``metadata`` holds source fields such as a Jira
     reporter or assignee, and is omitted when the document has none.
+    ``uri`` is the `document` resource with the whole document's text: read it
+    when the returned sections are not enough. Live Slack results have none.
     Results are ordered by LLM-judged relevance. ``content`` is the full
     chunk of the document the LLM selected; in the rare case the LLM
     selection step yields no full chunk for a doc, it falls back to the
@@ -467,7 +468,7 @@ async def search_indexed_documents(
                 skip_query_expansion=skip_query_expansion,
                 persona_id=filters.persona_id,
             )
-        response = await _post_model(_api_url(route), request, access_token)
+        response = await _post_model(api_url(route), request, access_token)
         if not response.is_success:
             raise _tool_error(_error_payload(_extract_error_detail(response)))
 
@@ -649,7 +650,7 @@ async def query_metadata(
             raise _tool_error(_error_payload(str(err))) from err
 
         response = await _post_model(
-            _api_url("/search/postgres-query"),
+            api_url("/search/postgres-query"),
             PostgresQueryRequest(arguments=arguments, persona_id=persona_id),
             access_token,
         )
@@ -699,7 +700,7 @@ async def search_web(
 
     try:
         response = await _post_model(
-            _api_url("/web-search/search-lite"),
+            api_url("/web-search/search-lite"),
             WebSearchToolRequest(queries=[query], max_results=limit),
             access_token,
         )
@@ -769,7 +770,7 @@ async def open_urls(
                 )
             )
         response = await _post_model(
-            _api_url("/web-search/open-urls"),
+            api_url("/web-search/open-urls"),
             OpenUrlsToolRequest(urls=urls),
             access_token,
         )
