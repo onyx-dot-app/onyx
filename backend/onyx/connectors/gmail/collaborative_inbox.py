@@ -10,6 +10,8 @@ from google.oauth2.credentials import Credentials as OAuthCredentials
 from google.oauth2.service_account import Credentials as ServiceAccountCredentials
 from googleapiclient.errors import HttpError
 
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CacheLock
 from onyx.connectors.gmail.models import DiscoveredGroups, GroupMembers, GroupRole
 from onyx.connectors.google_utils.google_utils import (
     execute_paginated_retrieval,
@@ -55,6 +57,10 @@ _DISCOVERED_GROUPS_KV_KEY_PREFIX = "gmail_collaborative_inbox_groups:"
 # Discovery reads the settings of every group of the account, and Google allows
 # 100,000 settings reads a day by default.
 _DISCOVERED_GROUPS_MAX_AGE = timedelta(days=1)
+_DISCOVERY_LOCK_PREFIX = "gmail_collaborative_inbox_discovery:"
+# Renewed for each group that discovery reads, so a dead run frees the lock.
+_DISCOVERY_LOCK_LEASE_SECONDS = 300
+_DISCOVERY_LOCK_WAIT_SECONDS = 5
 _GROUP_MEMBER_FIELDS = "nextPageToken, members(email, role, type)"
 _USER_MEMBER_TYPE = "USER"
 # Every user of the Workspace account, as one member.
@@ -147,16 +153,56 @@ def discover_collaborative_inbox_groups(
     """Every Collaborative Inbox group of the Workspace account, cached in the
     key-value store. `check_deadline` runs for each group and raises to stop a
     long read."""
-    kv_store = get_kv_store()
     kv_key = _DISCOVERED_GROUPS_KV_KEY_PREFIX + primary_admin_email.lower()
-    try:
-        stored = DiscoveredGroups.model_validate(kv_store.load(kv_key))
-    except KvKeyNotFoundError:
-        stored = None
-    now = datetime.now(timezone.utc)
-    if stored is not None and now - stored.discovered_at < _DISCOVERED_GROUPS_MAX_AGE:
+    stored = _load_discovered_groups(kv_key)
+    if stored is not None and _is_fresh(stored):
         return stored
 
+    # One run reads the settings of every group. A run that finds it busy uses
+    # the last answer, or waits for the first one.
+    lock = get_cache_backend().lock(
+        _DISCOVERY_LOCK_PREFIX + kv_key, timeout=_DISCOVERY_LOCK_LEASE_SECONDS
+    )
+    while not lock.acquire(
+        blocking=True, blocking_timeout=_DISCOVERY_LOCK_WAIT_SECONDS
+    ):
+        if stored is not None:
+            return stored
+        if check_deadline is not None:
+            check_deadline()
+    try:
+        stored = _load_discovered_groups(kv_key)
+        if stored is not None and _is_fresh(stored):
+            return stored
+        discovered = _read_collaborative_inbox_groups(
+            settings_service, admin_service, primary_admin_email, lock, check_deadline
+        )
+        get_kv_store().store(kv_key, discovered.model_dump(mode="json"))
+        return discovered
+    finally:
+        if lock.owned():
+            lock.release()
+
+
+def _load_discovered_groups(kv_key: str) -> DiscoveredGroups | None:
+    try:
+        return DiscoveredGroups.model_validate(get_kv_store().load(kv_key))
+    except KvKeyNotFoundError:
+        return None
+
+
+def _is_fresh(discovered: DiscoveredGroups) -> bool:
+    age = datetime.now(timezone.utc) - discovered.discovered_at
+    return age < _DISCOVERED_GROUPS_MAX_AGE
+
+
+def _read_collaborative_inbox_groups(
+    settings_service: GroupsSettingsService,
+    admin_service: AdminService,
+    primary_admin_email: str,
+    lock: CacheLock,
+    check_deadline: Callable[[], None] | None,
+) -> DiscoveredGroups:
     mailbox_domain = _get_mailbox_domain(primary_admin_email)
     group_emails: list[str] = []
     group_emails_without_delivery: list[str] = []
@@ -168,6 +214,7 @@ def discover_collaborative_inbox_groups(
     ):
         if check_deadline is not None:
             check_deadline()
+        lock.extend(_DISCOVERY_LOCK_LEASE_SECONDS)
         group_email = group["email"].lower()
         if not is_collaborative_inbox(settings_service, group_email):
             continue
@@ -188,9 +235,9 @@ def discover_collaborative_inbox_groups(
         primary_admin_email,
     )
     _warn_of_groups_without_delivery(group_emails_without_delivery)
-    discovered = DiscoveredGroups(group_emails=group_emails, discovered_at=now)
-    kv_store.store(kv_key, discovered.model_dump(mode="json"))
-    return discovered
+    return DiscoveredGroups(
+        group_emails=group_emails, discovered_at=datetime.now(timezone.utc)
+    )
 
 
 def _get_mailbox_domain(primary_admin_email: str) -> str:
@@ -214,7 +261,20 @@ def has_member_with_each_email_delivery(
 ) -> bool:
     """Whether a direct member in `mailbox_domain` gets each message by email,
     so a mailbox the connector reads holds a copy. A nested group counts by its
-    own setting. True when the members read cannot decide."""
+    own setting. True when the reads cannot decide or fail: the answer only
+    feeds a warning."""
+    try:
+        return _has_member_with_each_email_delivery(
+            admin_service, group_email, mailbox_domain
+        )
+    except HttpError as e:
+        logger.warning("Could not read who gets the mail of %s: %s", group_email, e)
+        return True
+
+
+def _has_member_with_each_email_delivery(
+    admin_service: AdminService, group_email: str, mailbox_domain: str
+) -> bool:
     members_read = 0
     for member in execute_paginated_retrieval(
         retrieval_function=admin_service.members().list,  # ty: ignore[unresolved-attribute]
@@ -235,21 +295,14 @@ def has_member_with_each_email_delivery(
         if members_read == _MAX_MEMBERS_READ_FOR_DELIVERY:
             return True
         members_read += 1
-        try:
-            membership = next(
-                execute_single_retrieval(
-                    retrieval_function=admin_service.members().get,  # ty: ignore[unresolved-attribute]
-                    groupKey=group_email,
-                    memberKey=member["id"],
-                    fields=_DELIVERY_SETTING_FIELD,
-                )
+        membership = next(
+            execute_single_retrieval(
+                retrieval_function=admin_service.members().get,  # ty: ignore[unresolved-attribute]
+                groupKey=group_email,
+                memberKey=member["id"],
+                fields=_DELIVERY_SETTING_FIELD,
             )
-        except HttpError as e:
-            # A member can leave the group after the listing.
-            if e.resp.status != 404:
-                raise
-            logger.warning("%s left %s: %s", member_email, group_email, e)
-            continue
+        )
         if membership.get(_DELIVERY_SETTING_FIELD) == _EACH_EMAIL_DELIVERY:
             return True
     return False

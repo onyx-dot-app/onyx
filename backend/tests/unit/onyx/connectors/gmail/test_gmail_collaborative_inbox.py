@@ -91,6 +91,16 @@ def _message(
     }
 
 
+@pytest.fixture(autouse=True)
+def discovery_lock() -> Iterator[MagicMock]:
+    """The discovery lock, free unless a test says another run holds it."""
+    lock = MagicMock()
+    lock.acquire.return_value = True
+    with patch.object(collaborative_inbox, "get_cache_backend") as get_cache_backend:
+        get_cache_backend.return_value.lock.return_value = lock
+        yield lock
+
+
 @pytest.fixture
 def group_api(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
     """Google answers that the credential has settings access, that every
@@ -945,6 +955,71 @@ def test_discovery_keeps_the_collaborative_inbox_groups_for_a_day() -> None:
         assert is_inbox.call_count == 4
 
 
+def test_discovery_uses_the_last_answer_while_another_run_discovers(
+    discovery_lock: MagicMock,
+) -> None:
+    kv_store = _FakeKvStore()
+    stale = _discovered([_GROUP])
+    stale.discovered_at -= timedelta(days=2)
+    kv_store.values["gmail_collaborative_inbox_groups:admin@example.com"] = (
+        stale.model_dump(mode="json")
+    )
+    discovery_lock.acquire.return_value = False
+    admin_service = _directory_with_groups([_GROUP, _OTHER_GROUP])
+
+    with patch.object(collaborative_inbox, "get_kv_store", return_value=kv_store):
+        discovered = discover_collaborative_inbox_groups(
+            MagicMock(), admin_service, "admin@example.com"
+        )
+
+    assert discovered.group_emails == [_GROUP]
+    admin_service.groups.return_value.list.assert_not_called()
+
+
+def test_discovery_waits_for_the_first_answer_of_another_run(
+    discovery_lock: MagicMock,
+) -> None:
+    kv_store = _FakeKvStore()
+    admin_service = _directory_with_groups([_OTHER_GROUP])
+
+    def other_run_finishes(**_: Any) -> bool:
+        kv_store.values["gmail_collaborative_inbox_groups:admin@example.com"] = (
+            _discovered([_GROUP]).model_dump(mode="json")
+        )
+        return True
+
+    discovery_lock.acquire.side_effect = lambda **_: (
+        discovery_lock.acquire.call_count > 1 and other_run_finishes()
+    )
+
+    with patch.object(collaborative_inbox, "get_kv_store", return_value=kv_store):
+        discovered = discover_collaborative_inbox_groups(
+            MagicMock(), admin_service, "admin@example.com"
+        )
+
+    assert discovered.group_emails == [_GROUP]
+    admin_service.groups.return_value.list.assert_not_called()
+    discovery_lock.release.assert_called_once()
+
+
+def test_discovery_wait_stops_at_the_deadline(discovery_lock: MagicMock) -> None:
+    discovery_lock.acquire.return_value = False
+
+    def check_deadline() -> None:
+        raise TimeoutError("too long")
+
+    with (
+        patch.object(collaborative_inbox, "get_kv_store", return_value=_FakeKvStore()),
+        pytest.raises(TimeoutError),
+    ):
+        discover_collaborative_inbox_groups(
+            MagicMock(),
+            _directory_with_groups([_GROUP]),
+            "admin@example.com",
+            check_deadline,
+        )
+
+
 def test_discovery_stores_nothing_past_its_group_limit() -> None:
     kv_store = _FakeKvStore()
 
@@ -1093,25 +1168,22 @@ def test_delivery_needs_a_member_that_gets_each_email(
     )
 
 
-def test_delivery_read_skips_a_member_that_left_after_the_listing() -> None:
+def test_delivery_counts_as_given_when_a_read_fails() -> None:
+    """The answer only feeds a warning, so a failed read must not stop the
+    run that asks."""
     admin_service = _directory_with_deliveries(
-        [
-            {"id": "1", "email": "left@example.com", "type": "USER"},
-            {"id": "2", "email": "each@example.com", "type": "USER"},
-        ],
-        {"2": "ALL_MAIL"},
+        [{"id": "1", "email": "left@example.com", "type": "USER"}], {}
     )
-    get_member = admin_service.members.return_value.get.side_effect
+    request = MagicMock()
+    request.execute.side_effect = _http_error(404)
+    admin_service.members.return_value.get.side_effect = None
+    admin_service.members.return_value.get.return_value = request
+    assert has_member_with_each_email_delivery(admin_service, _GROUP, "example.com")
 
-    def get_member_or_404(memberKey: str, **kwargs: Any) -> MagicMock:
-        if memberKey == "1":
-            request = MagicMock()
-            request.execute.side_effect = _http_error(404)
-            return request
-        return get_member(memberKey, **kwargs)
-
-    admin_service.members.return_value.get.side_effect = get_member_or_404
-
+    # The group itself can be deleted after discovery read its settings.
+    admin_service.members.return_value.list.return_value.execute.side_effect = (
+        _http_error(404)
+    )
     assert has_member_with_each_email_delivery(admin_service, _GROUP, "example.com")
 
 
