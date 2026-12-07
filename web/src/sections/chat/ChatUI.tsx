@@ -13,7 +13,7 @@ import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
 import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
 import { MinimalAgent } from "@/lib/agents/types";
-import { LlmDescriptor, LlmManager } from "@/lib/hooks";
+import { LlmManager } from "@/lib/hooks";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelResponseView";
 import { MultiModelResponse } from "@/lib/timeline/chat/message/types";
@@ -80,7 +80,6 @@ export interface ChatUIProps {
       messageIdToResend?: number;
       currentMessageFiles: any[];
       deepResearch: boolean;
-      modelOverride?: LlmDescriptor;
       regenerationRequest?: {
         messageId: number;
         parentMessage: Message;
@@ -206,13 +205,12 @@ const ChatUI = React.memo(
 
     const createRegenerator = useCallback(
       (regenerationRequest: { messageId: number; parentMessage: Message }) => {
-        return async function (modelOverride: LlmDescriptor) {
+        return async function () {
           return await onSubmitRef.current({
             message: regenerationRequest.parentMessage.message,
             mentions: regenerationRequest.parentMessage.mentions ?? [],
             currentMessageFiles: [],
             deepResearch: deepResearchEnabledRef.current,
-            modelOverride,
             messageIdToResend: regenerationRequest.parentMessage.messageId,
             regenerationRequest,
           });
@@ -330,7 +328,6 @@ const ChatUI = React.memo(
                   overriddenModel: llmManager.currentLlm?.modelName,
                 }}
                 llmManager={llmManager}
-                onRegenerate={createRegenerator}
                 parentMessage={message}
                 otherMessagesCanSwitchTo={
                   parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS

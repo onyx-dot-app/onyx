@@ -12689,7 +12689,7 @@
           "tooltip": "좋은 응답"
         },
         "regenerateButton": {
-          "tooltip": "다른 모델로 다시 시도"
+          "tooltip": "다시 생성"
         },
         "sourcesTag": {
           "label": "출처"

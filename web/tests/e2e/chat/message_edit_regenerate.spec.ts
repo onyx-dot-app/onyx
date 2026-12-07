@@ -3,7 +3,6 @@ import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { sendMessage, switchModel } from "@tests/e2e/utils/chatActions";
 import {
-  MOCK_LLM_DEFAULT_MODEL,
   MOCK_LLM_MODELS,
   addMockLlmConversation,
   getMockLlmConversationRequests,
@@ -164,28 +163,10 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     const messageContent = aiMessage.locator(".select-text").first();
     await expect(messageContent).toHaveText(originalAnswer);
 
-    // Hover over AI message to show regenerate button
-    await aiMessage.hover();
+    await chat.regenerateAnswer();
 
-    // Click regenerate button using its data-testid
-    const regenerateButton = aiMessage.getByTestId("AgentMessage/regenerate");
-    await regenerateButton.click();
-
-    // Wait for dropdown to appear and select the default mock model
-    await page.waitForSelector('[role="dialog"]', { state: "visible" });
-
-    const defaultModelOption = page
-      .locator('[role="dialog"]')
-      .getByText(MOCK_LLM_DEFAULT_MODEL.displayName, { exact: true })
-      .first();
-    await defaultModelOption.click();
-
-    // Wait for regeneration to complete by waiting for feedback buttons to appear
-    // The feedback buttons (copy, like, dislike, regenerate) appear when streaming is complete
-    await page.waitForSelector('[data-testid="AgentMessage/regenerate"]', {
-      state: "visible",
-      timeout: 15000,
-    });
+    // The toolbar, regenerate included, shows again when streaming is complete
+    await expect(chat.regenerateButton()).toBeVisible({ timeout: 15000 });
 
     // Verify version switcher appears showing "2 / 2"
     const messageSwitcher = page
