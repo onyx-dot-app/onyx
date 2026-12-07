@@ -28,6 +28,9 @@
         "input": 0.01,
         "output": 0.0
       },
+      "limit": {
+        "context": 262144
+      },
       "mode": "evaluation",
       "name": "pplx-decider-flash-v1.3"
     },
@@ -79,6 +82,9 @@
       "cost": {
         "input": 0.02,
         "output": 0.0
+      },
+      "limit": {
+        "context": 262144
       },
       "mode": "evaluation",
       "name": "pplx-decider-v1.3"
@@ -168,7 +174,7 @@
       "name": "Sonar",
       "open_weights": false,
       "reasoning": false,
-      "release_date": "2024-01-01",
+      "release_date": "2025-01-21",
       "status": "deprecated",
       "temperature": true,
       "tool_call": false
@@ -226,7 +232,7 @@
       "name": "Sonar Pro",
       "open_weights": false,
       "reasoning": false,
-      "release_date": "2024-01-01",
+      "release_date": "2025-01-21",
       "status": "deprecated",
       "temperature": true,
       "tool_call": false
