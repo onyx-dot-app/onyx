@@ -902,7 +902,7 @@ const AgentMessage = React.memo(function AgentMessage({
                 )}
                 {timeSent && (
                   <div className="shrink-0 px-1">
-                    <MessageTime timeSent={timeSent} />
+                    <MessageTime timeSent={timeSent} size="sm" />
                   </div>
                 )}
               </Section>
