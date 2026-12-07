@@ -76,6 +76,9 @@ export interface Settings {
   // Admin switch for the chat browser: the agent's browser tools and the
   // live view in the chat panel.
   browser_enabled?: boolean;
+  // Workspace-wide switch for user memory. Off, chats neither read nor
+  // update memory, and the user settings hide memory.
+  memory_enabled?: boolean;
   // The chat browser is on and chat sandboxes exist on this deployment.
   chat_browser_available?: boolean;
 

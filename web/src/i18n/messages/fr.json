@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "Navigateur",
         "description": "Autorisez l'agent à utiliser un navigateur web dans son bac à sable. Les utilisateurs peuvent le regarder et en prendre le contrôle dans le panneau du chat."
+      },
+      "memory": {
+        "title": "Mémoire",
+        "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Les utilisateurs peuvent voir et annuler chaque modification."
       }
     },
     "connector": {

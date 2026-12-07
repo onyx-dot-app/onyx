@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "Browser",
         "description": "Erlauben Sie dem Agenten, in seiner Sandbox einen Webbrowser zu verwenden. Benutzer können ihn im Chatbereich beobachten und die Steuerung übernehmen."
+      },
+      "memory": {
+        "title": "Gedächtnis",
+        "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Benutzer können jede Änderung sehen und rückgängig machen."
       }
     },
     "connector": {

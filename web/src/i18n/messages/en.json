@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "Browser",
         "description": "Let the agent use a web browser in its sandbox. Users can watch it and take control in the chat panel."
+      },
+      "memory": {
+        "title": "Memory",
+        "description": "Let the agent remember facts about each user across chats. Users can see and undo each change."
       }
     },
     "connector": {

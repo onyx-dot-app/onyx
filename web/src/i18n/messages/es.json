@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "Navegador",
         "description": "Permite que el agente use un navegador web en su sandbox. Los usuarios pueden verlo y tomar el control en el panel del chat."
+      },
+      "memory": {
+        "title": "Memoria",
+        "description": "Permite que el agente recuerde datos de cada usuario entre chats. Los usuarios pueden ver y deshacer cada cambio."
       }
     },
     "connector": {

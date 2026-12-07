@@ -354,6 +354,7 @@ export default function ChatPreferencesSettings() {
   }, [user?.preferences.voice_playback_speed]);
 
   const settings = useSettings();
+  const memoryEnabled = settings.memory_enabled ?? true;
   const { defaultText } = useLanguageModels();
   // The user's default as a configuration id; null means the global default.
   const defaultModelConfigId = user?.preferences?.default_model
@@ -557,38 +558,43 @@ export default function ChatPreferencesSettings() {
       </SettingsSection>
 
       <SettingsSection title={t("memory.title")}>
-        <InputHorizontal
-          title={t("memory.referenceStoredMemories.title")}
-          description={t("memory.referenceStoredMemories.description", {
-            appName: settings.appName,
-          })}
-          withLabel
-        >
-          <InputSwitch
-            checked={personalizationValues.use_memories}
-            onCheckedChange={(checked) => {
-              toggleUseMemories(checked);
-              void handleSavePersonalization({ use_memories: checked });
-            }}
-          />
-        </InputHorizontal>
-        <InputHorizontal
-          title={t("memory.updateMemories.title")}
-          description={t("memory.updateMemories.description", {
-            appName: settings.appName,
-          })}
-          withLabel
-        >
-          <InputSwitch
-            checked={personalizationValues.enable_memory_tool}
-            onCheckedChange={(checked) => {
-              toggleEnableMemoryTool(checked);
-              void handleSavePersonalization({
-                enable_memory_tool: checked,
-              });
-            }}
-          />
-        </InputHorizontal>
+        {/* The admin's memory switch hides the user's memory controls. */}
+        {memoryEnabled && (
+          <>
+            <InputHorizontal
+              title={t("memory.referenceStoredMemories.title")}
+              description={t("memory.referenceStoredMemories.description", {
+                appName: settings.appName,
+              })}
+              withLabel
+            >
+              <InputSwitch
+                checked={personalizationValues.use_memories}
+                onCheckedChange={(checked) => {
+                  toggleUseMemories(checked);
+                  void handleSavePersonalization({ use_memories: checked });
+                }}
+              />
+            </InputHorizontal>
+            <InputHorizontal
+              title={t("memory.updateMemories.title")}
+              description={t("memory.updateMemories.description", {
+                appName: settings.appName,
+              })}
+              withLabel
+            >
+              <InputSwitch
+                checked={personalizationValues.enable_memory_tool}
+                onCheckedChange={(checked) => {
+                  toggleEnableMemoryTool(checked);
+                  void handleSavePersonalization({
+                    enable_memory_tool: checked,
+                  });
+                }}
+              />
+            </InputHorizontal>
+          </>
+        )}
         <InputHorizontal
           title={t("memory.searchPastChats.title")}
           description={t("memory.searchPastChats.description", {
@@ -605,11 +611,12 @@ export default function ChatPreferencesSettings() {
           />
         </InputHorizontal>
 
-        {(personalizationValues.use_memories ||
-          personalizationValues.enable_memory_tool ||
-          personalizationValues.memories.length > 0) && (
-          <Memories memories={personalizationValues.memories} />
-        )}
+        {memoryEnabled &&
+          (personalizationValues.use_memories ||
+            personalizationValues.enable_memory_tool ||
+            personalizationValues.memories.length > 0) && (
+            <Memories memories={personalizationValues.memories} />
+          )}
       </SettingsSection>
 
       <SettingsSection title={t("interactions.title")}>

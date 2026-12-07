@@ -175,4 +175,19 @@ describe("ChatPreferencesPage", () => {
       })
     );
   });
+
+  test("the Memory switch turns memory off for everyone", async () => {
+    const user = setupUser();
+    render(<ChatPreferencesPage />);
+
+    await user.click(screen.getByRole("switch", { name: /^Memory / }));
+
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memory_enabled: false }),
+      })
+    );
+  });
 });
