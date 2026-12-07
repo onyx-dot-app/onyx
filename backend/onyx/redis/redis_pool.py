@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import json
 import threading
 import time
@@ -8,14 +9,20 @@ from typing import Any, Optional, cast
 import redis
 from fastapi import Request
 from redis import asyncio as aioredis
+from redis.asyncio.retry import Retry as AsyncRetry
 from redis.asyncio.sentinel import Sentinel as AsyncSentinel
-from redis.backoff import ExponentialBackoff
+from redis.backoff import ExponentialBackoff, NoBackoff
 from redis.client import Redis
+from redis.connection import AbstractConnection
 from redis.exceptions import BusyLoadingError
 from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.lock import Lock as RedisLock
 from redis.retry import Retry
-from redis.sentinel import Sentinel
+from redis.sentinel import (
+    Sentinel,
+    SentinelManagedConnection,
+    SentinelManagedSSLConnection,
+)
 
 from onyx.auth.constants import (
     API_KEY_HEADER_ALTERNATIVE_NAME,
@@ -71,10 +78,9 @@ def _pool_retry_kwargs(operation_timeout: float | None = None) -> dict[str, Any]
     Commands retry only BusyLoadingError, which Redis returns without running
     the command while it loads its snapshot after a restart or failover. Other
     connection errors and timeouts can arrive after the command ran, so a
-    retry could apply a write twice. ``supported_errors`` also lets health
-    check PINGs and Sentinel reconnects retry ConnectionError; they send no
-    command. The health check PINGs connections idle longer than
-    REDIS_HEALTH_CHECK_INTERVAL, so dropped idle connections reconnect.
+    retry could apply a write twice. The pool connection classes also retry
+    ConnectionError in health check PINGs and Sentinel reconnects (see
+    ``_ReconnectRetryMixin``).
 
     Timeout pools scale the backoff so that all retry sleeps take less than
     the operation timeout.
@@ -85,13 +91,45 @@ def _pool_retry_kwargs(operation_timeout: float | None = None) -> dict[str, Any]
         else ExponentialBackoff(cap=operation_timeout / 4, base=operation_timeout / 20)
     )
     return {
-        "retry": Retry(
-            backoff,
-            retries=3,
-            supported_errors=(RedisConnectionError,),
-        ),
-        "retry_on_error": [BusyLoadingError],
+        "retry": Retry(backoff, retries=3, supported_errors=(BusyLoadingError,)),
     }
+
+
+class _ReconnectRetryMixin(AbstractConnection):
+    """Retry ConnectionError in health check PINGs and Sentinel reconnects.
+
+    redis-py 6 retries a command on every error that ``self.retry`` supports,
+    so the pools give ``self.retry`` only BusyLoadingError. PINGs and
+    reconnects send no command, so they can also retry ConnectionError. The
+    health check PINGs connections idle longer than
+    REDIS_HEALTH_CHECK_INTERVAL, so dropped idle connections reconnect.
+    """
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._reconnect_retry = copy.deepcopy(self.retry)
+        self._reconnect_retry.update_supported_errors([RedisConnectionError])
+
+    def check_health(self) -> None:
+        if self.health_check_interval and time.monotonic() > self.next_health_check:
+            self._reconnect_retry.call_with_retry(self._send_ping, self._ping_failed)
+
+
+class _Connection(_ReconnectRetryMixin, redis.Connection):
+    pass
+
+
+class _SSLConnection(_ReconnectRetryMixin, redis.SSLConnection):
+    pass
+
+
+class _SentinelConnection(_ReconnectRetryMixin, SentinelManagedConnection):
+    def connect(self) -> None:
+        self._reconnect_retry.call_with_retry(self._connect_retry, lambda _: None)
+
+
+class _SentinelSSLConnection(_SentinelConnection, SentinelManagedSSLConnection):
+    pass
 
 
 def _redis_ssl_connect_kwargs() -> dict[str, Any]:
@@ -270,7 +308,7 @@ class RedisPool:
                 health_check_interval=REDIS_HEALTH_CHECK_INTERVAL,
                 socket_keepalive=True,
                 socket_keepalive_options=REDIS_SOCKET_KEEPALIVE_OPTIONS,
-                connection_class=redis.SSLConnection,
+                connection_class=_SSLConnection,
                 ssl_context=ssl_context,  # Use IAM auth SSL context
                 **connection_settings,
             )
@@ -286,7 +324,7 @@ class RedisPool:
                 health_check_interval=REDIS_HEALTH_CHECK_INTERVAL,
                 socket_keepalive=True,
                 socket_keepalive_options=REDIS_SOCKET_KEEPALIVE_OPTIONS,
-                connection_class=redis.SSLConnection,
+                connection_class=_SSLConnection,
                 ssl_ca_certs=ssl_ca_certs,
                 ssl_cert_reqs=ssl_cert_reqs,
                 ssl_check_hostname=ssl_check_hostname,
@@ -305,6 +343,7 @@ class RedisPool:
             health_check_interval=REDIS_HEALTH_CHECK_INTERVAL,
             socket_keepalive=True,
             socket_keepalive_options=REDIS_SOCKET_KEEPALIVE_OPTIONS,
+            connection_class=_Connection,
             **connection_settings,
         )
 
@@ -324,9 +363,12 @@ class RedisPool:
             for kwargs in (connection_kwargs, sentinel_kwargs):
                 kwargs["socket_timeout"] = operation_timeout
                 kwargs["socket_connect_timeout"] = operation_timeout
-        # Data connections only: discover_master already moves on to the next
-        # sentinel node on errors.
+        # discover_master already moves on to the next sentinel node on errors.
+        sentinel_kwargs["retry"] = Retry(NoBackoff(), 0)
         connection_kwargs.update(_pool_retry_kwargs(operation_timeout))
+        connection_kwargs["connection_class"] = (
+            _SentinelSSLConnection if REDIS_SSL else _SentinelConnection
+        )
         sentinel = Sentinel(
             REDIS_SENTINEL_HOSTS,
             sentinel_kwargs=sentinel_kwargs,
@@ -449,6 +491,8 @@ def _build_async_sentinel_connection() -> aioredis.Redis:
     """Async Redis for the current master of REDIS_SENTINEL_MASTER_NAME, via
     Sentinel (HA / failover-aware)."""
     connection_kwargs, sentinel_kwargs = _sentinel_connection_kwargs()
+    connection_kwargs["retry"] = AsyncRetry(NoBackoff(), 0)
+    sentinel_kwargs["retry"] = AsyncRetry(NoBackoff(), 0)
     sentinel = AsyncSentinel(
         REDIS_SENTINEL_HOSTS,
         sentinel_kwargs=sentinel_kwargs,
@@ -475,6 +519,9 @@ def _build_async_redis_connection() -> aioredis.Redis:
         "health_check_interval": REDIS_HEALTH_CHECK_INTERVAL,
         "socket_keepalive": True,
         "socket_keepalive_options": REDIS_SOCKET_KEEPALIVE_OPTIONS,
+        # redis-py 6 retries commands 3 times by default, which can apply a
+        # write twice.
+        "retry": AsyncRetry(NoBackoff(), 0),
         **REDIS_SOCKET_TIMEOUT_KWARGS,
     }
 

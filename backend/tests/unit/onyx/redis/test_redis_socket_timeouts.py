@@ -107,8 +107,9 @@ def test_retries_apply_to_sentinel_data_connections_only() -> None:
     ):
         redis_pool.RedisPool.create_pool()
         kwargs = sentinel_cls.call_args.kwargs
-        assert kwargs["retry_on_error"] == [redis_pool.BusyLoadingError]
-        assert "retry" not in kwargs["sentinel_kwargs"]
+        assert kwargs["retry"]._supported_errors == (redis_pool.BusyLoadingError,)
+        assert kwargs["connection_class"] is redis_pool._SentinelConnection
+        assert kwargs["sentinel_kwargs"]["retry"].get_retries() == 0
 
 
 def test_timeout_pool_retry_sleeps_fit_within_the_timeout() -> None:
