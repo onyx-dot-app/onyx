@@ -171,6 +171,16 @@ def test_delivering_group_needs_both_headers_to_name_a_listed_group() -> None:
     assert get_delivering_group(no_been_there, groups) is None
 
 
+def test_delivering_group_reads_the_address_before_a_header_parameter() -> None:
+    """Google Groups sends `X-BeenThere: group@example.com; h="..."`."""
+    message = _message("m1")
+    message["payload"]["headers"][-1]["value"] = (
+        'Support@example.com; h="ATskLdeGXp4vGnh3CQhAnDoQxPXAbRi3Sd4roGt/N8j+QPc5Zg=="'
+    )
+
+    assert get_delivering_group(message, frozenset({_GROUP})) == _GROUP
+
+
 def test_lookup_returns_the_group_only_for_a_member_mailbox(
     group_api: MagicMock,
 ) -> None:

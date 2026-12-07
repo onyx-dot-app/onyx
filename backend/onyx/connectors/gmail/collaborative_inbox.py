@@ -392,7 +392,8 @@ def get_delivering_group(
         if (match := _LIST_ID_RE.search(value))
     }
     for value in _header_values(message, "x-beenthere"):
-        group_email = value.strip().lower()
+        # Google can add a parameter after the address: `group@x.com; h="..."`.
+        group_email = value.partition(";")[0].strip().lower()
         if group_email in group_emails and group_email.replace("@", ".") in list_ids:
             return group_email
     return None
