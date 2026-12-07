@@ -168,7 +168,7 @@ describe("SkillReviewRequests", () => {
     );
   });
 
-  it("lists a plugin's own files, without a root SKILL.md", async () => {
+  it("lists exactly a plugin's own files", async () => {
     const user = setupUser();
     const files = {
       "/api/plugins/review-requests": [
@@ -177,11 +177,17 @@ describe("SkillReviewRequests", () => {
       "/api/plugins/plugin-1/versions/version-5": {
         description: "A plugin.",
         instructions_markdown: "",
-        files: [{ path: "skills/notes/SKILL.md", size: 30 }],
+        files: [
+          { path: "README.md", size: 10 },
+          { path: "SKILL.md", size: 20 },
+          { path: "skills/notes/SKILL.md", size: 30 },
+        ],
         plugin: { skills: [], integrations: [], manifest: null },
       },
-      "/api/plugins/plugin-1/versions/version-5/file?path=skills%2Fnotes%2FSKILL.md":
-        { text: "Take notes.", published_text: null },
+      "/api/plugins/plugin-1/versions/version-5/file?path=SKILL.md": {
+        text: "The plugin's root skill.",
+        published_text: null,
+      },
     };
     mockFetch.mockImplementation(async (url: string) => {
       if (url in files) return files[url as keyof typeof files];
@@ -194,10 +200,16 @@ describe("SkillReviewRequests", () => {
     );
 
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText("Take notes.")).toBeVisible();
+    // A root SKILL.md the plugin has opens first and is listed once.
     expect(
-      within(dialog).queryByRole("button", { name: /^SKILL\.md/ })
-    ).not.toBeInTheDocument();
+      await within(dialog).findByText("The plugin's root skill.")
+    ).toBeVisible();
+    expect(
+      within(dialog).getAllByRole("button", { name: /^SKILL\.md/ })
+    ).toHaveLength(1);
+    expect(
+      within(dialog).getByRole("button", { name: /skills\/notes\/SKILL\.md/ })
+    ).toBeVisible();
   });
 
   it("shows at most 2,000 lines of a long file", async () => {

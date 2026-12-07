@@ -255,16 +255,17 @@ function SkillReviewModal({
   const ready = preview.data && (!isUpdate || changes.data);
   const close = busy ? undefined : onClose;
   const status = new Map(changes.data?.map((file) => [file.path, file.status]));
-  // A skill's preview lists its supporting files, so its root SKILL.md
-  // comes first; a plugin's lists every file, its skills' SKILL.md included.
+  // A skill's preview lists only its supporting files, so its root SKILL.md
+  // comes first; a plugin's lists every file it has, a root SKILL.md included.
+  const isPlugin = Boolean(preview.data?.plugin);
   const listed = [
     ...(preview.data?.files ?? []),
     ...(changes.data ?? []).filter((file) => file.status === "removed"),
   ]
     .map((file) => file.path)
-    .filter((path) => path !== SKILL_MD)
+    .filter((path) => isPlugin || path !== SKILL_MD)
     .sort();
-  const paths = preview.data?.plugin ? listed : [SKILL_MD, ...listed];
+  const paths = isPlugin ? listed : [SKILL_MD, ...listed];
   const shown = paths.includes(selected) ? selected : (paths[0] ?? SKILL_MD);
 
   return (
