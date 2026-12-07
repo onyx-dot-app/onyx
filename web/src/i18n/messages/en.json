@@ -3065,9 +3065,13 @@
         "gmail": {
           "description": "Configure Gmail connector",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "Index Collaborative Inboxes",
+              "description": "Index the mail of Google Groups that have Collaborative Inbox turned on once for each group. If permissions sync with Gmail, the people who can view a group's conversations can find its mail. Requires a service account with the Groups settings scope."
+            },
             "collaborative_inbox_groups": {
               "label": "Collaborative Inbox Groups",
-              "description": "Enter the addresses of Google Groups that have Collaborative Inbox turned on. Each group's mail is indexed once. If permissions sync with Gmail, the people who can view the group's conversations can find it. Requires a service account with the Groups settings scope."
+              "description": "To index only some groups, enter their addresses. Leave this empty to index every Collaborative Inbox group in your Google Workspace."
             }
           }
         },

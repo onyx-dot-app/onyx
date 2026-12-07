@@ -3065,9 +3065,13 @@
         "gmail": {
           "description": "Configurar conector de Gmail",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "Indexar bandejas de entrada colaborativas",
+              "description": "Indexa una sola vez por grupo el correo de los Grupos de Google que tienen activada la bandeja de entrada colaborativa. Si los permisos se sincronizan con Gmail, las personas que pueden ver las conversaciones de un grupo pueden encontrar su correo. Requiere una cuenta de servicio con el permiso de configuración de Grupos."
+            },
             "collaborative_inbox_groups": {
               "label": "Grupos con bandeja de entrada colaborativa",
-              "description": "Introduce las direcciones de los Grupos de Google que tienen activada la bandeja de entrada colaborativa. El correo de cada grupo se indexa una sola vez. Si los permisos se sincronizan con Gmail, pueden encontrarlo las personas que pueden ver las conversaciones del grupo. Requiere una cuenta de servicio con el permiso de configuración de Grupos."
+              "description": "Para indexar solo algunos grupos, introduce sus direcciones. Deja este campo vacío para indexar todos los grupos con bandeja de entrada colaborativa de tu Google Workspace."
             }
           }
         },

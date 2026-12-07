@@ -75,6 +75,67 @@ test("an advanced field shows when its visibleCondition passes", () => {
   expect(screen.getByText("Specific User Emails")).toBeInTheDocument();
 });
 
+function GmailFields({
+  values,
+  currentCredential,
+}: {
+  values: ReturnType<typeof createConnectorInitialValues>;
+  currentCredential: Credential<unknown>;
+}) {
+  const config = useConnectorConfiguration(ValidSources.Gmail);
+  return (
+    <ConnectorConfigFields
+      config={config}
+      values={values}
+      connector={ValidSources.Gmail}
+      currentCredential={currentCredential}
+      reportScope={{ credentialId: currentCredential.id, connectorId: null }}
+    />
+  );
+}
+
+function renderGmailFields(
+  credentialJson: Record<string, unknown>,
+  groups: string[] = []
+) {
+  const values = {
+    ...createConnectorInitialValues(ValidSources.Gmail),
+    collaborative_inbox_groups: groups,
+  };
+  render(
+    <Formik initialValues={values} onSubmit={() => {}}>
+      <GmailFields
+        values={values}
+        currentCredential={credentialWith(credentialJson)}
+      />
+    </Formik>
+  );
+}
+
+test("Gmail shows the Collaborative Inbox settings for a service account", () => {
+  renderGmailFields({ google_service_account_key: "key" });
+
+  expect(screen.getByText("Index Collaborative Inboxes")).toBeInTheDocument();
+  expect(screen.getByText("Collaborative Inbox Groups")).toBeInTheDocument();
+});
+
+test("Gmail hides the Collaborative Inbox settings for an OAuth account", () => {
+  renderGmailFields({ google_tokens: "oauth" });
+
+  expect(
+    screen.queryByText("Index Collaborative Inboxes")
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Collaborative Inbox Groups")
+  ).not.toBeInTheDocument();
+});
+
+test("Gmail keeps a saved group list in view for an OAuth account", () => {
+  renderGmailFields({ google_tokens: "oauth" }, ["support@example.com"]);
+
+  expect(screen.getByText("Collaborative Inbox Groups")).toBeInTheDocument();
+});
+
 // ---------------------------------------------------------------------------
 // Select options the playground restricts
 // ---------------------------------------------------------------------------

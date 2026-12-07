@@ -3065,9 +3065,13 @@
         "gmail": {
           "description": "配置 Gmail 连接器",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "为协作收件箱建立索引",
+              "description": "为已开启协作收件箱的 Google 网上论坛群组的邮件建立索引，每个群组只建立一次。如果权限与 Gmail 同步，可查看某个群组会话的人员都能找到该群组的邮件。需要具有群组设置权限范围的服务账户。"
+            },
             "collaborative_inbox_groups": {
               "label": "协作收件箱群组",
-              "description": "输入已开启协作收件箱的 Google 网上论坛群组地址。每个群组的邮件只建立一次索引。如果权限与 Gmail 同步，可查看该群组会话的人员都能找到这些邮件。需要具有群组设置权限范围的服务账户。"
+              "description": "如需仅为部分群组建立索引，请输入这些群组的地址。留空则为您的 Google Workspace 中所有协作收件箱群组建立索引。"
             }
           }
         },
