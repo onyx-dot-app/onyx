@@ -72,6 +72,17 @@ from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 logger = setup_logger()
 
 
+class StoredFileSize(BaseModel):
+    """One file a connector upload stores, and whether the playground's
+    storage limit charges it."""
+
+    name: str
+    size: int
+    # False for a zip's metadata file: the storage count does not see it,
+    # because it carries no sha256.
+    charged: bool = True
+
+
 class DocumentSyncStatus(BaseModel):
     doc_id: str
     last_synced: datetime | None

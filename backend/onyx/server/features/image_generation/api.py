@@ -12,15 +12,19 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from onyx.auth.permissions import require_permission
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
+from onyx.db.image_generation import get_default_image_generation_config
+from onyx.db.llm import can_user_generate_images
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.image_gen.exceptions import ImageGenerationNotConfiguredError
 from onyx.image_gen.generation import (
     GeneratedImageData,
-    ensure_image_generation_configured,
-    generate_images_with_default_config,
+    ImageModelTarget,
+    generate_images_with_model,
+    resolve_image_model,
 )
 from onyx.image_gen.interfaces import ImageShape, ReferenceImage
 from onyx.utils.b64 import get_image_type, get_image_type_from_bytes
@@ -142,7 +146,11 @@ class _GenerationRun:
         self,
         request: ImageGenerationRequest,
         reference_images: list[ReferenceImage],
+        target: ImageModelTarget,
     ) -> None:
+        # The model the user was authorized for, even if the default changes
+        # while the run waits in the queue.
+        self._target = target
         self._prompt = request.prompt
         self._shape = request.shape
         self._n = request.n
@@ -173,7 +181,8 @@ class _GenerationRun:
             if self.abandoned.is_set():
                 return
             self.images = self._context.run(
-                generate_images_with_default_config,
+                generate_images_with_model,
+                target=self._target,
                 prompt=self._prompt,
                 shape=self._shape,
                 n=self._n,
@@ -215,10 +224,31 @@ def _keepalive_stream(run: _GenerationRun) -> Iterator[bytes]:
     yield _build_response(run.images).model_dump_json().encode()
 
 
+def _authorize_image_model(user: User) -> ImageModelTarget:
+    """The default image model, if the user may use it. One read serves both
+    the check and the generation."""
+    with get_session_with_current_tenant() as db_session:
+        config = get_default_image_generation_config(db_session)
+        # Fail with a real 404 before the 200 is committed — older CLIs can't
+        # read the in-band envelope, and this is the most common generation
+        # error.
+        try:
+            target = resolve_image_model(config)
+        except ImageGenerationNotConfiguredError as e:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
+        # Outside an agent, so a provider limited to agents never serves it.
+        if not can_user_generate_images(db_session, user, None, config):
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                "You do not have access to the image generation model.",
+            )
+        return target
+
+
 @router.post("/generate", responses={200: {"model": ImageGenerationResponse}})
 def generate_image(
     request: ImageGenerationRequest,
-    _user: User = Depends(require_permission(Permission.GENERATE_IMAGE)),
+    user: User = Depends(require_permission(Permission.GENERATE_IMAGE)),
 ) -> StreamingResponse:
     if not request.prompt.strip():
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "prompt must not be empty")
@@ -234,14 +264,8 @@ def generate_image(
         )
     reference_images = _decode_reference_images(request.reference_images)
 
-    # Fail with a real 404 before the 200 is committed — older CLIs can't read
-    # the in-band envelope, and this is the most common generation error.
-    try:
-        ensure_image_generation_configured()
-    except ImageGenerationNotConfiguredError as e:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
-
-    run = _GenerationRun(request, reference_images)
+    target = _authorize_image_model(user)
+    run = _GenerationRun(request, reference_images, target)
     run.start()
 
     return StreamingResponse(

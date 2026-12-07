@@ -4,6 +4,7 @@ import React, { useState, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Popover, SelectButton } from "@opal/components";
 import { getModelIcon } from "@/lib/languageModels/utils";
+import { SvgSparkle } from "@opal/icons";
 import { GLOBAL_DEFAULT_LLM_OPTION } from "@/lib/languageModels/options";
 import { useSettings } from "@/lib/settings/hooks";
 import {
@@ -173,9 +174,12 @@ export default function ModelSelector({
     reasoningManager
   );
 
-  const triggerIcon = effectiveOption
-    ? getModelIcon(effectiveOption.provider, effectiveOption.modelName)
-    : getModelIcon("", "");
+  // Auto shows its own icon, as in the list, not its router's.
+  const triggerIcon = isAutoSelected
+    ? SvgSparkle
+    : effectiveOption
+      ? getModelIcon(effectiveOption.provider, effectiveOption.modelName)
+      : getModelIcon("", "");
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

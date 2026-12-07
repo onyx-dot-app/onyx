@@ -48,9 +48,10 @@ export class SettingsAccountPage {
     this.cropDialog = page.getByRole("dialog", { name: "Crop photo" });
     // The row's label also holds its description.
     this.fullNameInput = page.getByRole("textbox", { name: /^Full Name/ });
-    this.preferredNameInput = page.getByLabel(/call you\?/i);
+    this.preferredNameInput = page.getByRole("textbox", { name: /^Nickname/ });
     this.workRoleSelect = page.getByRole("combobox", {
-      name: "What Best Describes Your Work?",
+      name: "Role",
+      exact: true,
     });
     this.otherWorkRoleInput = page.getByRole("textbox", {
       name: "Your Work",

@@ -53,6 +53,7 @@ from onyx.db.connector_credential_pair import (
     get_readable_connector_credential_pair_for_user,
     lock_connector_credential_pair_row,
     remove_credential_from_connector,
+    reserve_connector_slot__no_commit,
     stamp_indexing_hold_release,
     update_connector_credential_pair_from_id,
     verify_user_can_manage_all_cc_pairs,
@@ -78,6 +79,7 @@ from onyx.db.enums import (
     Permission,
     PermissionSyncStatus,
     SyncType,
+    UsageType,
 )
 from onyx.db.index_attempt import (
     OpenErrorCounts,
@@ -111,6 +113,7 @@ from onyx.db.permission_sync_attempt import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.sync_record import fetch_latest_sync_record
+from onyx.db.usage import UsageLimitExceededError, counts_as_connector
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.redis.redis_connector import RedisConnector
@@ -159,6 +162,11 @@ from onyx.server.documents.models import (
     synthesize_unaccounted,
 )
 from onyx.server.models import StatusResponse
+from onyx.server.usage_limits import (
+    check_connector_cap,
+    playground_cap,
+    refuse_usage,
+)
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -864,6 +872,19 @@ def update_cc_pair_status(
             "Connector status can only be set to ACTIVE or PAUSED.",
         )
 
+    # A deleting pair no longer counts toward the playground's connector cap,
+    # so resuming it takes a slot again. The lock is held until the commit.
+    connector_cap = playground_cap(UsageType.CONNECTORS, tenant_id)
+    if (
+        connector_cap is not None
+        and cc_pair.status == ConnectorCredentialPairStatus.DELETING
+        and counts_as_connector(cc_pair.connector.source, cc_pair.processing_mode)
+    ):
+        try:
+            reserve_connector_slot__no_commit(db_session, connector_cap)
+        except UsageLimitExceededError as e:
+            refuse_usage(UsageType.CONNECTORS, e, tenant_id)
+
     # Before the pair's row lock: this waits for the sync's writes in flight,
     # and those can wait on rows whose writers need the pair's row. A lock,
     # not yet the cancel: a dispatch that holds its key share lock on the pair
@@ -1423,6 +1444,13 @@ def associate_credential_to_connector(
             f"{credential_id}.",
         )
 
+    # On the playground, the pair is the connector that counts, so the cap
+    # applies here too, before anything is written.
+    connector = fetch_connector_by_id(connector_id, db_session)
+    if connector is not None:
+        check_connector_cap(
+            db_session, tenant_id, connector.source, metadata.processing_mode
+        )
     try:
         validate_ccpair_for_user(
             connector_id,
@@ -1443,6 +1471,7 @@ def associate_credential_to_connector(
             manage_access=manage_access,
             data_access_group_ids=metadata.data_access,
             processing_mode=metadata.processing_mode,
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
 
         if not response.success:
@@ -1477,6 +1506,8 @@ def associate_credential_to_connector(
             extra={"connector_id": connector_id, "credential_id": credential_id},
         )
         return response
+    except UsageLimitExceededError as e:
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,

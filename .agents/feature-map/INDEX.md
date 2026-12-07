@@ -40,7 +40,7 @@ Turn a query into ranked context that the user may see.
 
 | Component | Summary |
 |---|---|
-| [internal-search](components/internal-search.md) | The `internal_search` tool: it expands a query into parallel lanes over the document index and federated sources, fuses them, and has an LLM or a decision model select and expand the best sections. The `/search` API and the EE Search page reuse it. |
+| [internal-search](components/internal-search.md) | The `internal_search` tool: it expands a query into parallel lanes over the document index and federated sources, fuses them, and has an LLM select and expand the best sections. The `/search` API and the EE Search page reuse it. |
 | [document-index](components/document-index.md) | The OpenSearch index that stores document chunks with their vectors and metadata, with the query and filter builder, the metadata sync that pushes ACL and document-set changes into chunks, and the reindex that moves search to a new embedding model. |
 | [access-control](components/access-control.md) | Who can retrieve which document. Indexing stores an access control list (ACL) on every chunk, and every query passes through one filter built from the acting user's ACL. |
 | [web-search](components/web-search.md) | Search of the public internet and fetch of web pages: the `web_search` and `open_url` tools (`open_url` is `web_fetch` for Claude models, `tools/tool_implementations/open_url/open_url_tool.py:OPEN_URL_SHAPES`; its tool row keeps `open_url`), the admin page that picks the active providers, and the `/web-search` API for callers outside the chat loop. |
@@ -74,7 +74,7 @@ What an admin or a user configures to change how chat behaves.
 | [plugins](components/plugins.md) | The admin and member surfaces for MCP servers and OpenAPI actions, the Plugins pages that also host external apps, and the rules that decide whether a plugin is on in Default Chat. |
 | [mcp-and-custom-tools](components/mcp-and-custom-tools.md) | Onyx as an MCP client to servers that an admin connects, and the OpenAPI custom tools that an admin describes with a schema: how they become `Tool` rows, how their credentials are stored and resolved, and how one call succeeds or fails. |
 | [standard-answers](components/standard-answers.md) | Admin-written canned answers that the Slack bot posts in place of an LLM answer when a message matches a keyword set or a regex. The match runs before retrieval, so the answer text never passes a document ACL. |
-| [voice](components/voice.md) | Speech-to-text (STT) and text-to-speech (TTS) for chat, through providers that an admin configures and activates for each direction. The Zoom provider row also holds the credential for Zoom Decisions. |
+| [voice](components/voice.md) | Speech-to-text (STT) and text-to-speech (TTS) for chat, through STT and TTS models of voice providers (`llm_provider` rows with the voice purpose), with one default model for each direction. |
 
 ## Platform
 

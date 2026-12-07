@@ -534,9 +534,9 @@
     "gemini-4-argon": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "input": 2,
-        "output": 10
+        "cache_read": 0.2,
+        "input": 4,
+        "output": 20
       },
       "family": "gemini",
       "limit": {
@@ -565,9 +565,9 @@
     "gemini-4-carbon": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "input": 2,
-        "output": 10
+        "cache_read": 0.2,
+        "input": 4,
+        "output": 20
       },
       "family": "gemini",
       "limit": {

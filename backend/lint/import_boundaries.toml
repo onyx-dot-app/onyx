@@ -138,6 +138,20 @@ source_exclude = ["onyx/db/_deprecated/"]
 forbidden = ["onyx.db._deprecated"]
 
 [[contract]]
+name = "sessions-come-from-tenant-helpers"
+rule = "Only onyx/db/engine may import get_sqlalchemy_engine"
+reason = "A session on the raw engine reads the default schema, not the schema and shard of the current tenant."
+instead = "Open sessions with get_session_with_current_tenant or get_session_with_tenant, or catalog sessions with get_catalog_session."
+source = ["onyx/", "ee/"]
+source_exclude = ["onyx/db/engine/"]
+forbidden = ["onyx.db.engine.sql_engine.get_sqlalchemy_engine"]
+
+[[contract.exception]]
+importer = "onyx/background/celery/apps/app_base.py"
+imports = "onyx.db.engine.sql_engine.get_sqlalchemy_engine"
+reason = "The worker readiness probe runs SELECT NOW() and reads no tenant table."
+
+[[contract]]
 name = "community-does-not-import-enterprise"
 rule = "onyx must not import ee"
 reason = "Community Edition runs without the ee package, so a direct import breaks it."

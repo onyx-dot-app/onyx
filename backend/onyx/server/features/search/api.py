@@ -180,6 +180,8 @@ def search(
                 db_session=db_session,
                 tenant_id=get_current_tenant_id(),
                 llm_provider_api_key=llm.config.api_key,
+                provider=llm.config.model_provider,
+                custom_config=llm.config.custom_config,
             )
             check_model_spend_limits(user, llm.config.model_configuration_id)
 

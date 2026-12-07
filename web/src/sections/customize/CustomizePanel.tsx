@@ -22,6 +22,8 @@ export interface Crumb {
 export interface DetailTab<T extends string> {
   value: T;
   label: string | RichStr;
+  /** A blue dot after the label; the text is its accessible name. */
+  marker?: string;
   content: ReactNode;
   /** Keep the tab's state, such as unsaved edits, while another tab shows. */
   keepMounted?: boolean;
@@ -149,7 +151,11 @@ export default function CustomizePanel<T extends string = string>({
           >
             <Tabs.List>
               {tabs.map((candidate) => (
-                <Tabs.Trigger key={candidate.value} value={candidate.value}>
+                <Tabs.Trigger
+                  key={candidate.value}
+                  value={candidate.value}
+                  marker={candidate.marker}
+                >
                   {candidate.label}
                 </Tabs.Trigger>
               ))}

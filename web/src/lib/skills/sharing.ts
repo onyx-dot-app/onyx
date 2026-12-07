@@ -73,6 +73,13 @@ export function hasUnpublishedChanges(
   );
 }
 
+/** A publish request of a skill the user manages waits for an admin. */
+export function awaitsReview(
+  skill: Pick<CustomSkill, "user_permission" | "pending_version_number">
+): boolean {
+  return skill.pending_version_number !== null && canManageSkill(skill);
+}
+
 export function emptySkillSharingDraft(
   name: string,
   owner: SkillSharingDraft["owner"]

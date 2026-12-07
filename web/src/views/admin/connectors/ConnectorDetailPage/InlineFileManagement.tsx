@@ -31,6 +31,9 @@ import {
   SvgX,
 } from "@opal/icons";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
+import { ValidSources } from "@/lib/connectors/types/source";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { timestampToReadableDate } from "@/lib/dateUtils";
 
 interface InlineFileManagementProps {
@@ -53,6 +56,7 @@ export default function InlineFileManagement({
   const [showSaveConfirm, setShowSaveConfirm] = useState(false);
   const [page, setPage] = useState(1);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { caps } = usePlaygroundCaps();
 
   const {
     data: filesResponse,
@@ -186,6 +190,12 @@ export default function InlineFileManagement({
 
   return (
     <>
+      {isEditing && (
+        <PlaygroundCapsNotice
+          caps={{ connector_file_mb: caps.connector_file_mb }}
+          source={ValidSources.File}
+        />
+      )}
       {/* Header with Edit/Save buttons */}
       <div className="flex justify-between items-center mb-4">
         <Text as="p" font="main-ui-body" color="text-05">
