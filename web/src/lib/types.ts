@@ -53,10 +53,21 @@ export interface UserPreferences {
   voice_playback_speed?: number;
 }
 
+/** Where one line of a memory file came from. */
+export interface MemoryLineSources {
+  line: string;
+  /** The chats that taught the line, oldest first. */
+  chats: { id: string; title: string | null }[];
+  /** The nightly dream wrote or rewrote the line. */
+  dream: boolean;
+  added_at: string;
+}
+
 export interface MemoryFile {
   path: string;
   content: string;
   updated_at: string;
+  sources: MemoryLineSources[];
 }
 
 export interface UserPersonalization {

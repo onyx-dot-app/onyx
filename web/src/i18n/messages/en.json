@@ -15213,6 +15213,11 @@
       },
       "viewAll": {
         "label": "View All ({count})"
+      },
+      "sources": {
+        "label": "Sources",
+        "added": "Added {date}",
+        "untitled": "Untitled chat"
       }
     },
     "personalPreferences": {

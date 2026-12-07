@@ -15213,6 +15213,11 @@
       },
       "viewAll": {
         "label": "عرض الكل ({count})"
+      },
+      "sources": {
+        "label": "المصادر",
+        "added": "أُضيف في {date}",
+        "untitled": "محادثة بلا عنوان"
       }
     },
     "personalPreferences": {

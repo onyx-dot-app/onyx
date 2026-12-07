@@ -15213,6 +15213,11 @@
       },
       "viewAll": {
         "label": "모두 보기 ({count})"
+      },
+      "sources": {
+        "label": "출처",
+        "added": "{date}에 추가됨",
+        "untitled": "제목 없는 채팅"
       }
     },
     "personalPreferences": {

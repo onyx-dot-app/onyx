@@ -15213,6 +15213,11 @@
       },
       "viewAll": {
         "label": "すべて表示 ({count})"
+      },
+      "sources": {
+        "label": "ソース",
+        "added": "{date} に追加",
+        "untitled": "無題のチャット"
       }
     },
     "personalPreferences": {

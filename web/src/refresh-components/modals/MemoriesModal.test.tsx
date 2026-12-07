@@ -36,7 +36,12 @@ test("A file opened by name that is gone shows as missing", () => {
     user: {
       personalization: {
         memories: [
-          { path: "MEMORY.md", content: "- a", updated_at: "2026-12-01" },
+          {
+            path: "MEMORY.md",
+            content: "- a",
+            updated_at: "2026-12-01",
+            sources: [],
+          },
         ],
         enable_memory_tool: true,
       },

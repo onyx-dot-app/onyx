@@ -15213,6 +15213,11 @@
       },
       "viewAll": {
         "label": "Ver todo ({count})"
+      },
+      "sources": {
+        "label": "Fuentes",
+        "added": "Añadido el {date}",
+        "untitled": "Chat sin título"
       }
     },
     "personalPreferences": {

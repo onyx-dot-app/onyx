@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
-  CompactMarkdown,
   LineItemButton,
   Modal,
   Text,
@@ -18,6 +17,7 @@ import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import type { MemoryFile } from "@/lib/types";
+import MemoryFileLines from "@/sections/settings/MemoryFileLines";
 
 const MEMORY_INDEX = "MEMORY.md";
 
@@ -155,7 +155,7 @@ export default function MemoriesModal({
                     })}
                   </Text>
                 </Section>
-                <CompactMarkdown>{shown.content}</CompactMarkdown>
+                <MemoryFileLines file={shown} onOpenChat={() => close?.()} />
               </>
             )}
           </SplitCard>

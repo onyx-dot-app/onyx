@@ -15213,6 +15213,11 @@
       },
       "viewAll": {
         "label": "Ver tudo ({count})"
+      },
+      "sources": {
+        "label": "Fontes",
+        "added": "Adicionado em {date}",
+        "untitled": "Conversa sem título"
       }
     },
     "personalPreferences": {

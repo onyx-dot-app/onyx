@@ -15213,6 +15213,11 @@
       },
       "viewAll": {
         "label": "查看全部 ({count})"
+      },
+      "sources": {
+        "label": "来源",
+        "added": "添加于 {date}",
+        "untitled": "未命名聊天"
       }
     },
     "personalPreferences": {

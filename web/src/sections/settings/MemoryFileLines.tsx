@@ -1,0 +1,105 @@
+"use client";
+
+import { useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import {
+  BadgeButton,
+  CompactMarkdown,
+  LineItemButton,
+  Popover,
+  Text,
+} from "@opal/components";
+import { SvgBubbleText } from "@opal/icons";
+import { Section } from "@opal/layouts";
+import { useNavigation } from "@opal/navigation";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import type { MemoryFile, MemoryLineSources } from "@/lib/types";
+
+interface LineSourcesProps {
+  sources: MemoryLineSources;
+  onOpenChat: () => void;
+}
+
+/** A line's source count; it opens when the line was added and its chats. */
+function LineSources({ sources, onOpenChat }: LineSourcesProps) {
+  const t = useTranslations("settings.memory.sources");
+  const format = useFormatter();
+  const navigation = useNavigation();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Popover.Anchor asChild>
+        <span>
+          <BadgeButton
+            title={String(sources.chats.length)}
+            tooltip={t("label")}
+            onClick={() => setOpen(!open)}
+          />
+        </span>
+      </Popover.Anchor>
+      <Popover.Content align="end" width={60} padding={1} gap={0.5}>
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("added", {
+            date: format.dateTime(new Date(sources.added_at), {
+              dateStyle: "medium",
+            }),
+          })}
+        </Text>
+        {sources.chats.map((chat) => (
+          <LineItemButton
+            key={chat.id}
+            icon={SvgBubbleText}
+            title={chat.title || t("untitled")}
+            titleMaxLines={1}
+            onClick={() => {
+              onOpenChat();
+              navigation.go(`/app?${SEARCH_PARAM_NAMES.CHAT_ID}=${chat.id}`);
+            }}
+          />
+        ))}
+      </Popover.Content>
+    </Popover>
+  );
+}
+
+interface MemoryFileLinesProps {
+  file: MemoryFile;
+  /** Called before a source link opens its chat, e.g. to close a modal. */
+  onOpenChat: () => void;
+}
+
+/** A memory file, one line per row, each with its sources when known. */
+export default function MemoryFileLines({
+  file,
+  onOpenChat,
+}: MemoryFileLinesProps) {
+  const byLine = new Map(file.sources.map((s) => [s.line, s]));
+  return (
+    <Section gap={0.25} alignItems="stretch" height="auto">
+      {file.content
+        .split("\n")
+        .filter((line) => line.trim())
+        .map((line, index) => {
+          const sources = byLine.get(line);
+          return (
+            <Section
+              key={index}
+              flexDirection="row"
+              alignItems="start"
+              justifyContent="between"
+              gap={0.5}
+              height="auto"
+            >
+              <Section alignItems="stretch" height="auto" grow={1}>
+                <CompactMarkdown>{line}</CompactMarkdown>
+              </Section>
+              {sources && sources.chats.length > 0 && (
+                <LineSources sources={sources} onOpenChat={onOpenChat} />
+              )}
+            </Section>
+          );
+        })}
+    </Section>
+  );
+}
