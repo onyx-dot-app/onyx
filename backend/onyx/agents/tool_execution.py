@@ -451,7 +451,7 @@ class ToolBatch:
         if tool.prepare_arguments is None:
             return None
         outcome = tool.prepare_arguments(
-            deepcopy(call.arguments), self.run.cancellation_signal
+            call.id, deepcopy(call.arguments), self.run.cancellation_signal
         )
         if not isinstance(outcome, ToolResult):
             self.run.record_executed_arguments(call, outcome)

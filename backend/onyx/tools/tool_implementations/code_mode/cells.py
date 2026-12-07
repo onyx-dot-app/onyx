@@ -1732,7 +1732,7 @@ class CodeCell:
                 # user's approval, which get the prepared arguments.
                 try:
                     run_arguments = function.tool.prepare_arguments(
-                        arguments, self._stopping
+                        started.id, arguments, self._stopping
                     )
                     prepared = True
                 except ToolCallException as error:

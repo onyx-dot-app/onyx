@@ -174,7 +174,10 @@ class _Hooks(TurnPluginHooks):
 def test_the_step_applies_the_changed_input() -> None:
     hooks = _Hooks([_run(_decision("allow", updatedInput={"command": "ls -la"}))])
     step = ToolPreToolUse(hooks, ["Bash"], can_ask_user=False)
-    assert step({"command": "ls", "timeout": 5}) == {"command": "ls -la", "timeout": 5}
+    assert step({"command": "ls", "timeout": 5}, call_id="call") == {
+        "command": "ls -la",
+        "timeout": 5,
+    }
     assert hooks.payloads == [
         {
             "tool_name": "Bash",
@@ -189,17 +192,19 @@ def test_the_step_refuses_a_denied_call() -> None:
         _Hooks([_run(exit_code=2, stderr="Blocked.")]), ["Bash"], can_ask_user=True
     )
     with pytest.raises(ToolCallException) as error:
-        step({"command": "rm -rf /"})
+        step({"command": "rm -rf /"}, call_id="call")
     assert error.value.llm_facing_message == "A plugin hook blocked this call: Blocked."
 
 
 def test_an_ask_runs_only_when_the_tool_can_ask_the_user() -> None:
     runs = [_run(_decision("ask", permissionDecisionReason="Confirm the push."))]
-    assert ToolPreToolUse(_Hooks(runs), ["Bash"], can_ask_user=True)({"a": 1}) == {
-        "a": 1
-    }
+    assert ToolPreToolUse(_Hooks(runs), ["Bash"], can_ask_user=True)(
+        {"a": 1}, call_id="call"
+    ) == {"a": 1}
     with pytest.raises(ToolCallException) as error:
-        ToolPreToolUse(_Hooks(runs), ["Bash"], can_ask_user=False)({"a": 1})
+        ToolPreToolUse(_Hooks(runs), ["Bash"], can_ask_user=False)(
+            {"a": 1}, call_id="call"
+        )
     assert "Onyx cannot ask the user for this tool" in error.value.llm_facing_message
 
 
@@ -219,7 +224,7 @@ def test_a_hook_runs_once_for_a_tool_with_two_names() -> None:
         ["mcp__linear__create_issue", "mcp__tracker__create_issue"],
         can_ask_user=False,
     )
-    assert step({"title": "a"}) == {"title": "x"}
+    assert step({"title": "a"}, call_id="call") == {"title": "x"}
     assert [payload["match"] for payload in hooks.payloads] == [
         "mcp__linear__create_issue"
     ]
@@ -267,21 +272,23 @@ def test_a_hook_ask_needs_a_card_even_when_the_tool_needs_none() -> None:
     runs = [_run(_decision("ask", permissionDecisionReason="Confirm the push."))]
     tool = _GatedTool()
     tool.pre_tool_use = ToolPreToolUse(_Hooks(runs), ["Bash"], can_ask_user=True)
-    arguments = tool.pre_tool_use({"a": 1})
-    details = tool.call_approval_details(arguments)
+    arguments = tool.pre_tool_use({"a": 1}, call_id="call")
+    details = tool.call_approval_details("call", arguments)
     assert details is not None and details.ask_reason == "Confirm the push."
     # A call that no hook asked about keeps the tool's own answer.
-    assert tool.call_approval_details({"a": 2}) is None
+    assert tool.call_approval_details("other", {"a": 1}) is None
 
 
-def test_a_later_call_that_no_hook_asks_about_drops_the_old_reason() -> None:
+def test_each_call_keeps_its_own_ask() -> None:
+    """Two calls with the same arguments: one hook run asks, the other
+    allows. The allowed call does not clear the other call's ask."""
     hooks = _Hooks([_run(_decision("ask", permissionDecisionReason="Not now."))])
     step = ToolPreToolUse(hooks, ["Bash"], can_ask_user=True)
-    step({"a": 1})
-    assert step.ask_reason({"a": 1}) == "Not now."
+    step({"a": 1}, call_id="first")
     hooks.runs = [_run(_decision("allow"))]
-    step({"a": 1})
-    assert step.ask_reason({"a": 1}) is None
+    step({"a": 1}, call_id="second")
+    assert step.ask_reason("first") == "Not now."
+    assert step.ask_reason("second") is None
 
 
 class _BrokenTurn:

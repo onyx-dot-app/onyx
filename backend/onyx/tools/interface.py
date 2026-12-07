@@ -377,13 +377,13 @@ class Tool(abc.ABC):
 
     @final
     def call_approval_details(
-        self, arguments: dict[str, JsonValue]
+        self, call_id: str, arguments: dict[str, JsonValue]
     ) -> ToolApprovalDetails | None:
         """`approval_details`, and a card with the hook's reason when a
-        PreToolUse plugin hook asked to confirm the call."""
+        PreToolUse plugin hook asked to confirm the call ``call_id``."""
         details = self.approval_details(arguments)
         ask = (
-            self.pre_tool_use.ask_reason(arguments)
+            self.pre_tool_use.ask_reason(call_id)
             if self.pre_tool_use is not None
             else None
         )
@@ -408,16 +408,20 @@ class Tool(abc.ABC):
 
     @final
     def prepare_arguments(
-        self, arguments: dict[str, JsonValue], cancellation: CancellationSignal
+        self,
+        call_id: str,
+        arguments: dict[str, JsonValue],
+        cancellation: CancellationSignal,
     ) -> dict[str, JsonValue]:
-        """The arguments that a call runs with, for the model's ``arguments``:
+        """The arguments that the call ``call_id`` runs with, for the model's
+        ``arguments``:
         the PreToolUse plugin hooks' result. This runs before the user's
         approval, so the approval shows these arguments. Raises
         ToolCallException when a hook refuses the call."""
         if self.pre_tool_use is None:
             return arguments
         with cancellation_scope(cancellation):
-            return self.pre_tool_use(arguments)
+            return self.pre_tool_use(arguments, call_id=call_id)
 
     def _prepared(self, invocation: ToolInvocation) -> ToolInvocation:
         """The invocation with the arguments that the call runs with. The
@@ -427,7 +431,7 @@ class Tool(abc.ABC):
             return invocation
         prepared = copy.copy(invocation)
         prepared.arguments = self.prepare_arguments(
-            invocation.arguments, invocation.cancellation
+            invocation.call_id, invocation.arguments, invocation.cancellation
         )
         prepared.arguments_prepared = True
         return prepared
@@ -501,10 +505,12 @@ class Tool(abc.ABC):
         if self.prepares_arguments:
 
             def prepare_arguments(
-                arguments: dict[str, JsonValue], cancellation: CancellationSignal
+                call_id: str,
+                arguments: dict[str, JsonValue],
+                cancellation: CancellationSignal,
             ) -> dict[str, JsonValue] | ToolResult:
                 try:
-                    return self.prepare_arguments(arguments, cancellation)
+                    return self.prepare_arguments(call_id, arguments, cancellation)
                 except ToolCallException as error:
                     logger.warning("Tool call rejected by %s: %s", self.name, error)
                     return ToolResult(content=error.llm_facing_message, is_error=True)

@@ -342,8 +342,9 @@ class AgentTool:
         interrupted_result: ToolResult | None = None,
         display_name: str | None = None,
         approval_required: Collection[str] = (),
+        # Takes the call's ID, its arguments and the run's cancellation.
         prepare_arguments: Callable[
-            [dict[str, JsonValue], CancellationSignal],
+            [str, dict[str, JsonValue], CancellationSignal],
             dict[str, JsonValue] | ToolResult,
         ]
         | None = None,

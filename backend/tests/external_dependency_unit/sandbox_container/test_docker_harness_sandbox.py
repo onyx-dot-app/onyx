@@ -458,9 +458,9 @@ def test_a_pre_tool_use_hook_denies_or_changes_a_call(
         ["Bash"],
         can_ask_user=False,
     )
-    assert step({"command": "ls"}) == {"command": "ls -la"}
+    assert step({"command": "ls"}, call_id="ls") == {"command": "ls -la"}
     with pytest.raises(ToolCallException) as error:
-        step({"command": "rm -rf /tmp/work"})
+        step({"command": "rm -rf /tmp/work"}, call_id="rm")
     assert error.value.llm_facing_message == (
         "A plugin hook blocked this call: rm -rf is not allowed"
     )

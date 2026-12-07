@@ -13,7 +13,6 @@ any deny refuses the call, an ask needs the user's approval, and one hook can
 change the input with ``updatedInput``.
 """
 
-import json
 from collections.abc import Mapping, Sequence
 from typing import Final
 
@@ -211,13 +210,15 @@ class ToolPreToolUse:
         self._names = list(names)
         # The tool's calls can wait for the user's approval.
         self._can_ask_user = can_ask_user
-        # Why a hook asked to confirm a call, by the arguments it runs with.
+        # Why a hook asked to confirm a call, by the call's ID.
         self._asks: dict[str, str] = {}
 
-    def __call__(self, arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
-        """The arguments the call runs with. Raises ToolCallException when a
-        hook denies the call, or asks to confirm it and the tool cannot ask
-        the user."""
+    def __call__(
+        self, arguments: dict[str, JsonValue], *, call_id: str
+    ) -> dict[str, JsonValue]:
+        """The arguments the call ``call_id`` runs with. Raises
+        ToolCallException when a hook denies the call, or asks to confirm it
+        and the tool cannot ask the user."""
         # Each hook runs once, with the first of the tool's names it matches.
         hooks_by_name: dict[str, list[ActivePluginHook]] = {}
         for hook in self._hooks.hooks:
@@ -253,20 +254,15 @@ class ToolPreToolUse:
             if outcome.updated_input is None
             else {**arguments, **outcome.updated_input}
         )
-        # The latest run decides: a later call that no hook asks about drops
-        # an earlier reason for the same arguments.
-        key = _arguments_key(prepared)
+        # Each call keeps its own decision: another call with the same
+        # arguments neither adds nor clears this call's ask.
         if outcome.ask_reason is None:
-            self._asks.pop(key, None)
+            self._asks.pop(call_id, None)
         else:
-            self._asks[key] = outcome.ask_reason
+            self._asks[call_id] = outcome.ask_reason
         return prepared
 
-    def ask_reason(self, arguments: Mapping[str, JsonValue]) -> str | None:
-        """Why a hook asked to confirm the call that runs with ``arguments``,
-        or None when no hook asked."""
-        return self._asks.get(_arguments_key(arguments))
-
-
-def _arguments_key(arguments: Mapping[str, JsonValue]) -> str:
-    return json.dumps(arguments, sort_keys=True, default=str)
+    def ask_reason(self, call_id: str) -> str | None:
+        """Why a hook asked to confirm the call ``call_id``, or None when no
+        hook asked."""
+        return self._asks.get(call_id)
