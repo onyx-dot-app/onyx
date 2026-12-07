@@ -39,7 +39,7 @@ from onyx.llm.models import (
 from onyx.llm.utils import check_number_of_tokens
 from onyx.prompts.memory_dreaming import DREAMING_SYSTEM_PROMPT, DREAMING_USER_PROMPT
 from onyx.secondary_llm_flows.models import DreamPlan, DreamResult
-from onyx.tools.models import MemoryArguments
+from onyx.tools.models import MemoryArguments, MemoryRequest
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryToolError,
     apply_memory_command,
@@ -254,7 +254,7 @@ def _apply(
         if _entries(command.content) is None:
             return "an append must add whole `- ` entries"
         try:
-            apply_memory_command(command, edit)
+            apply_memory_command(command.request(), edit)
         except MemoryToolError as error:
             return str(error)
         return None
@@ -296,7 +296,7 @@ def _replace_line(edit: MemoryEdit, path: str, line: str, new: str) -> None:
         replacement = new.split("\n") if new else []
         old, new = text, "\n".join([*lines[:index], *replacement, *lines[index + 1 :]])
     apply_memory_command(
-        MemoryArguments(command="str_replace", path=path, old_str=old, new_str=new),
+        MemoryRequest(command="str_replace", path=path, old_str=old, new_str=new),
         edit,
     )
 

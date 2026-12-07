@@ -19,7 +19,7 @@ from onyx.db.models import User
 from onyx.db.user_preferences import upsert_user_preferences__no_commit
 from onyx.llm.utils import check_number_of_tokens
 from onyx.secondary_llm_flows.memory_dreaming import dream_user_memory
-from onyx.tools.models import MemoryArguments
+from onyx.tools.models import MemoryRequest
 from onyx.tools.tool_implementations.memory.memory_tool import run_memory_command
 from shared_configs.contextvars import get_current_user_id
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -381,7 +381,7 @@ def test_a_merge_keeps_every_entrys_chats_and_marks_the_dream(
         (bun, "- Prefers bun over npm"),
     ):
         run_memory_command(
-            MemoryArguments(command="append", path="MEMORY.md", content=line),
+            MemoryRequest(command="append", path="MEMORY.md", content=line),
             user.id,
             chat,
             None,
@@ -475,7 +475,7 @@ def test_a_dream_reads_when_each_entry_was_saved(
 ) -> None:
     chat = create_chat(db_session, user.id, "I use bun.")
     run_memory_command(
-        MemoryArguments(command="append", path="MEMORY.md", content="- Uses bun"),
+        MemoryRequest(command="append", path="MEMORY.md", content="- Uses bun"),
         user.id,
         chat,
         None,
