@@ -8,6 +8,8 @@ Tools are offered while a harness backend can serve a new sandbox:
   a compatible template for `SANDBOX_FC_TEMPLATE`. The check reads only the
   shared cache (no agent call), and each process reuses its answer for
   `SANDBOX_FC_AVAILABILITY_CACHE_SECONDS`.
+Ops can turn the tools off for one tenant, or limit it to the container
+backend (`server/features/sandbox/tenant_mode.py`).
 The backend of each sandbox is `harness_factory.harness_backend_for`.
 """
 
@@ -41,7 +43,12 @@ from onyx.microvm.registry import (
     list_registered_nodes,
     node_reports_stopped,
 )
+from onyx.server.features.sandbox.tenant_mode import (
+    TenantSandboxMode,
+    tenant_sandbox_mode,
+)
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -251,10 +258,22 @@ def browser_tools_available(*, resumed: bool) -> bool:
     """Whether chat sandboxes can have the browser: only Firecracker reaches
     the browser service. A resumed run skips the node check, like
     `sandbox_tools_configured`."""
-    return STATIC_OFF_REASON is None if resumed else firecracker_available()
+    if resumed:
+        return STATIC_OFF_REASON is None
+    return (
+        firecracker_available()
+        and tenant_sandbox_mode(get_current_tenant_id()) is TenantSandboxMode.ON
+    )
 
 
 def sandbox_tools_available() -> bool:
-    """Whether this deployment offers chat sandbox tools now, on either
+    """Whether the current tenant gets chat sandbox tools now, on either
     backend."""
+    if not sandbox_tools_configured():
+        return False
+    mode = tenant_sandbox_mode(get_current_tenant_id())
+    if mode is TenantSandboxMode.OFF:
+        return False
+    if mode is TenantSandboxMode.CONTAINER:
+        return CONTAINER_HARNESS_ENABLED
     return CONTAINER_HARNESS_ENABLED or firecracker_available()

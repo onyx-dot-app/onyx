@@ -8,6 +8,7 @@ import { Divider, ShadowDiv } from "@opal/components";
 import type { ContextualMenuWidth, Spacing, WithoutStyles } from "@opal/types";
 import { Section } from "@opal/layouts";
 import { ModalPortalContext } from "@opal/components/modal/context";
+import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
 /**
  * Popover Root Component
@@ -133,32 +134,34 @@ function PopoverContent({
     // focus scope. Popups inside it portal to the body too, so they paint
     // above it.
     <ModalPortalContext.Provider value={null}>
-      <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content
-          ref={ref}
-          align={align}
-          sideOffset={sideOffset}
-          collisionPadding={collisionPadding}
-          className={cn(
-            "bg-background-neutral-00 z-popover rounded-12 border shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
-            "flex flex-col",
-            "max-h-(--radix-popover-content-available-height)",
-            "max-w-(--radix-popover-content-available-width)",
-            "overflow-hidden",
-            width === "fit" && "w-fit",
-            width === "trigger" && "w-(--radix-popover-trigger-width)"
-          )}
-          style={{
-            padding: spacingToRem(padding),
-            gap: spacingToRem(gap),
-            width:
-              typeof width === "number"
-                ? contextualMenuWidthToCss(width)
-                : undefined,
-          }}
-          {...props}
-        />
-      </PopoverPrimitive.Portal>
+      <AncestorDimsBoundary>
+        <PopoverPrimitive.Portal>
+          <PopoverPrimitive.Content
+            ref={ref}
+            align={align}
+            sideOffset={sideOffset}
+            collisionPadding={collisionPadding}
+            className={cn(
+              "bg-background-neutral-00 z-popover rounded-12 border shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+              "flex flex-col",
+              "max-h-(--radix-popover-content-available-height)",
+              "max-w-(--radix-popover-content-available-width)",
+              "overflow-hidden",
+              width === "fit" && "w-fit",
+              width === "trigger" && "w-(--radix-popover-trigger-width)"
+            )}
+            style={{
+              padding: spacingToRem(padding),
+              gap: spacingToRem(gap),
+              width:
+                typeof width === "number"
+                  ? contextualMenuWidthToCss(width)
+                  : undefined,
+            }}
+            {...props}
+          />
+        </PopoverPrimitive.Portal>
+      </AncestorDimsBoundary>
     </ModalPortalContext.Provider>
   );
 }

@@ -48,7 +48,8 @@ With a `rail`, the sidebar always folds, and folding hides it fully while the
 rail stays. Folded: the desktop column and the small-screen spacer are as wide
 as the rail (`--sidebar-width-folded`); on mobile the rail and the sidebar
 slide out together. Tabs in the rail are always folded: icons with label
-tooltips. Under a rail, `Header` shows the `logo` and the `wordmark` together
+tooltips. The panel's own contents never fold: the column clips the panel
+away whole, so nothing in it fades or hides on its own. Under a rail, `Header` shows the `logo` and the `wordmark` together
 with no fold button: the rail holds it.
 
 **Peek.** With `onPeekChange`, a folded desktop sidebar peeks: hovering a rail

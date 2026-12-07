@@ -1,5 +1,6 @@
 """Pydantic models for sandbox module communication."""
 
+from datetime import datetime
 from enum import Enum
 from typing import Literal, TypeAlias
 from uuid import UUID
@@ -168,3 +169,14 @@ class TenantSandboxPlan(BaseModel):
     tier: SandboxTier
     # The subscription's seats; None when unknown (no billing).
     seats: int | None = None
+
+
+class RunningSandbox(BaseModel):
+    """One running sandbox instance that a metering pass saw."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tenant_id: str
+    # Unique for this run of the VM or container; a restart gets a new key.
+    instance_key: str
+    started_at: datetime | None

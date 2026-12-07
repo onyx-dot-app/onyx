@@ -351,7 +351,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the VM's facts (prompts/sandbox_tools.py:
                                         ENVIRONMENT_SECTION): the working directory
                                         (SandboxTurn.workdir), the shell, what a save
-                                        keeps, what an idle stop loses, the chat files'
+                                        keeps, what an idle stop loses, the Python
+                                        libraries and missing CJK fonts of both sandbox
+                                        images, the chat files'
                                         layout in attachments/ and that long results go
                                         to a file. It is the only text that names one
                                         chat. `# Tools` has the file tools' line

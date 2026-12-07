@@ -21,12 +21,12 @@ from onyx.db.connector_credential_pair import associate_default_cc_pair
 from onyx.db.credentials import create_initial_public_credential
 from onyx.db.engine.async_sql_engine import abandon_async_engines
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.enums import AccountType, LLMModelFlowType, UserFileStatus
+from onyx.db.enums import AccountType, ModelRole, UserFileStatus
 from onyx.db.llm import (
-    fetch_default_model,
     fetch_existing_llm_provider,
+    fetch_role_model,
     remove_llm_provider,
-    update_default_model,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.db.models import (
@@ -48,6 +48,13 @@ from onyx.db.models import (
     UserProject,
 )
 from onyx.db.search_settings import get_current_search_settings
+from onyx.db.usage import (
+    UsageType,
+    current_calendar_period,
+    delete_usage,
+    get_usage,
+    increment_usage,
+)
 from onyx.db.users import assign_user_to_default_groups__no_commit
 from onyx.document_index.opensearch import pre_swap_warmup
 from onyx.file_store.file_store import get_default_file_store
@@ -156,6 +163,31 @@ def db_session(
     """Create a database session for testing using the actual PostgreSQL database"""
     with get_session_with_current_tenant() as session:
         yield session
+
+
+class SandboxSecondsDelta(Protocol):
+    def __call__(self) -> float: ...
+
+
+@pytest.fixture
+def sandbox_seconds_delta(
+    db_session: Session,
+) -> Generator[SandboxSecondsDelta, None, None]:
+    """The tenant's sandbox seconds added during the test, in the current
+    calendar period. Restores the amount from before the test afterwards."""
+    period = current_calendar_period()
+    before = get_usage(db_session, UsageType.SANDBOX_SECONDS, period)
+
+    def delta() -> float:
+        db_session.expire_all()
+        return get_usage(db_session, UsageType.SANDBOX_SECONDS, period) - before
+
+    yield delta
+    with get_session_with_current_tenant() as session:
+        delete_usage(session, UsageType.SANDBOX_SECONDS, period)
+        if before:
+            increment_usage(session, UsageType.SANDBOX_SECONDS, before, period)
+        session.commit()
 
 
 @pytest.fixture
@@ -413,9 +445,7 @@ def ensure_default_llm_provider(
         ),
         db_session=db_session,
     )
-    update_default_model(
-        db_session, provider.id, CI_OPENAI_MODEL, LLMModelFlowType.CHAT
-    )
+    set_role_model(db_session, ModelRole.CHAT, provider.id, CI_OPENAI_MODEL)
 
 
 @contextmanager
@@ -423,7 +453,7 @@ def temporary_default_llm_provider(
     db_session: Session, api_key: str
 ) -> Generator[None, None, None]:
     """Use a private test provider and restore the previous chat default."""
-    previous = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    previous = fetch_role_model(db_session, ModelRole.CHAT)
     previous_default = (
         None if previous is None else (previous.llm_provider_id, previous.name)
     )
@@ -434,8 +464,8 @@ def temporary_default_llm_provider(
     finally:
         db_session.rollback()
         if previous_default is not None:
-            update_default_model(db_session, *previous_default, LLMModelFlowType.CHAT)
-        # Removing the temporary provider also removes its default-flow rows.
+            set_role_model(db_session, ModelRole.CHAT, *previous_default)
+        # Removing the temporary provider also empties the roles its models held.
         provider = fetch_existing_llm_provider(provider_name, db_session)
         if provider is not None:
             remove_llm_provider(db_session, provider.id)

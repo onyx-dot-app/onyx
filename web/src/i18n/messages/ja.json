@@ -323,33 +323,8 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "言語モデルでチャット設定を管理",
       "decisionModel": {
-        "title": "判断モデル",
-        "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)",
-        "description": "社内検索はこのモデルを使って結果を順位付けし、追加するコンテキストの量を決めます。チャット設定でも設定できます。",
-        "clear": "解除",
-        "notConfigured": "未設定",
-        "saveFailed": "判断モデルを更新できませんでした"
-      },
-      "header": {
-        "title": "判断モデル",
-        "description": "判断モデルのプロバイダーを管理し、必要に応じてモデルを選択します。"
-      },
-      "providers": {
-        "title": "プロバイダー",
-        "description": "プロバイダーを接続するか、判断モデルを管理します。",
-        "clearBeforeRemoval": "このプロバイダーを削除する前に、選択した判断モデルを解除してください。",
-        "connect": "接続"
-      },
-      "loadFailed": "判断モデルを読み込めませんでした。",
-      "retry": "再試行",
-      "zoom": {
-        "title": "Zoom AI Services に接続",
-        "description": "Zoom Scribe と Zoom AI Decisions に同じ接続を使用します。変更は両方に適用されます。",
-        "connection": "Zoom 接続",
-        "selectConnection": "Zoom 接続を選択",
-        "removeDescription": "音声と決定モデルから共有 Zoom 接続を削除します。"
+        "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
       }
     },
     "addConnector": {
@@ -1304,17 +1279,13 @@
         "title": "チャット命名モデル"
       },
       "searchDecisionModel": {
-        "description": "取得したドキュメントを選び、追加するコンテキストの量を決めます。判断モデルは1回の呼び出しで順位付けします。言語モデルは従来どおり選択します。",
-        "title": "検索判断モデル",
-        "decisionSection": "判断モデル"
+        "description": "回答に使う取得済みドキュメントと、追加するコンテキストの量を選びます。",
+        "title": "検索選択モデル"
       },
       "taskModels": {
         "loadFailed": "タスクモデルを読み込めませんでした",
         "retry": {
           "label": "再試行"
-        },
-        "addProvider": {
-          "label": "プロバイダーを追加"
         },
         "chatDefault": {
           "label": "チャットのデフォルト"
@@ -1441,7 +1412,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "チャット名の生成モデルの更新に失敗しました",
         "providerResolveFailed": "プロバイダーを解決できませんでした",
-        "searchDecisionUpdateFailed": "検索判断モデルを更新できませんでした",
+        "searchDecisionUpdateFailed": "検索選択モデルを更新できませんでした",
         "settingsUpdateFailed": "設定の更新に失敗しました",
         "systemPromptUpdateFailed": "システムプロンプトの更新に失敗しました",
         "toolsUpdateFailed": "ツールの更新に失敗しました",
@@ -3971,6 +3942,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "言語モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "label": "オーバーライドを追加"
         },
         "description": "モデルごとの交渉済み単価を **100 万 tokens あたりの USD** で設定します。この単価は、使用コストの計算で組み込みの価格表より優先されます。",
@@ -5415,222 +5387,6 @@
         "endpointUrl": "https://api-endopointo.com"
       }
     },
-    "imageGeneration": {
-      "availableModels": {
-        "description": "接続済みの LLM プロバイダーの画像モデルです。チャットで使うには接続してください。",
-        "title": "利用可能なモデル"
-      },
-      "configureSuccess": {
-        "message": "プロバイダーを設定しました"
-      },
-      "connectButton": {
-        "label": "接続"
-      },
-      "connectedModels": {
-        "title": "接続済みモデル"
-      },
-      "deselectError": {
-        "message": "選択を解除できませんでした"
-      },
-      "disconnectButton": {
-        "ariaLabel": "{title} を切断"
-      },
-      "disconnectError": {
-        "message": "接続を解除できませんでした"
-      },
-      "disconnectModal": {
-        "connectAnother": {
-          "description": "画像生成を続けて使用するには、別のプロバイダーを接続してください。"
-        },
-        "defaultNoReplacement": {
-          "description": "現在、**{title}** がデフォルトの画像生成モデルです。"
-        },
-        "defaultWithReplacement": {
-          "description": "現在、**{title}** がデフォルトの画像生成モデルです。セッション履歴は保持されます。"
-        },
-        "header": {
-          "description": "このプロバイダーに保存されている認証情報を削除します。",
-          "title": "*{title}* の接続を解除"
-        },
-        "linkedHeader": {
-          "description": "LLMプロバイダーとその認証情報は接続されたままです。"
-        },
-        "noDefaultOption": {
-          "description": "(画像生成を無効にする)",
-          "label": "デフォルトなし"
-        },
-        "nonDefault": {
-          "description": "**{title}** のモデルは画像生成に使用されなくなります。"
-        },
-        "replacement": {
-          "label": "新しいデフォルトを設定",
-          "placeholder": "代わりのモデルを選択"
-        },
-        "sessionHistory": {
-          "description": "セッション履歴は保持されます。"
-        },
-        "submitButton": {
-          "label": "接続を解除"
-        }
-      },
-      "disconnectSuccess": {
-        "message": "{title} の接続を解除しました"
-      },
-      "editButton": {
-        "ariaLabel": "{title} を編集"
-      },
-      "emptyState": {
-        "title": "チャットで使用する画像生成モデルを接続してください。"
-      },
-      "form": {
-        "apiKey": {
-          "idle": "API キーを入力してください。",
-          "label": "API キー",
-          "placeholder": "API キーを入力",
-          "required": "API キーは必須です"
-        },
-        "apiKeyTest": {
-          "error": "API キーが無効です",
-          "loading": "{title} で API キーをテストしています...",
-          "success": "API キーは有効です。設定を保存しました。"
-        },
-        "apiKeyValidationFailed": {
-          "message": "API キーの検証に失敗しました"
-        },
-        "authMethod": {
-          "idle": "{appName} が Google Vertex AI に認証する方法を選択してください。",
-          "label": "認証方法",
-          "required": "認証方法は必須です",
-          "serviceAccount": {
-            "description": "GCP サービスアカウントキーの JSON ファイルをアップロード",
-            "label": "サービスアカウント JSON"
-          },
-          "workloadIdentity": {
-            "description": "Pod に付与された GCP 認証情報を使用 (GKE Workload Identity)",
-            "label": "Workload Identity (GKE)"
-          }
-        },
-        "azureApiKey": {
-          "idle": "モデルにアクセスするには、Azure OpenAI の <link>API キー</link> を貼り付けてください。"
-        },
-        "connectHeader": {
-          "title": "{title} を接続"
-        },
-        "credentials": {
-          "idle": "Google Cloud の <link>サービスアカウント認証情報</link> をアップロードするか貼り付けてください。",
-          "label": "認証情報ファイル",
-          "placeholder": "認証情報をアップロードまたは貼り付け",
-          "required": "認証情報ファイルは必須です"
-        },
-        "credentialsTest": {
-          "error": "認証情報が無効です",
-          "loading": "{title} で認証情報をテストしています...",
-          "success": "認証情報は有効です。設定を保存しました。"
-        },
-        "editHeader": {
-          "title": "{title} を編集"
-        },
-        "loading": {
-          "placeholder": "読み込んでいます..."
-        },
-        "location": {
-          "idle": "Vertex AI モデルを使用する Google Cloud リージョンです。利用できるリージョンは <link>Google のドキュメント</link> を参照してください。",
-          "label": "リージョン",
-          "required": "リージョンは必須です"
-        },
-        "projectId": {
-          "idle": "Vertex AI を有効にした GCP プロジェクトです。{appName} は Pod にバインドされたサービスアカウント (GKE Workload Identity) で認証します。",
-          "label": "GCP プロジェクト ID",
-          "required": "プロジェクト ID は必須です"
-        },
-        "targetUri": {
-          "idle": "<link>Azure OpenAI</link> のエンドポイントターゲット URI を貼り付けてください (API エンドポイントのベース、デプロイ名、API バージョンを含む)。",
-          "invalid": "ターゲット URI は api-version とデプロイ名を含む有効な URL である必要があります",
-          "label": "ターゲット URI",
-          "required": "ターゲット URI は必須です"
-        },
-        "unknownError": {
-          "message": "不明なエラーが発生しました"
-        }
-      },
-      "header": {
-        "description": "チャット内の画像生成に関する設定です。",
-        "title": "画像生成"
-      },
-      "linkError": {
-        "message": "モデルを接続できませんでした"
-      },
-      "linkSuccess": {
-        "message": "{title} を接続しました"
-      },
-      "linkedModel": {
-        "description": "{provider} から"
-      },
-      "loadError": {
-        "message": "設定を読み込めませんでした。ページを再読み込みしてください。"
-      },
-      "model": {
-        "description": "チャットで画像を生成するモデルを選択してください。",
-        "placeholder": "デフォルトのモデルを選択",
-        "title": "画像生成モデル"
-      },
-      "modelFilter": {
-        "all": "すべて",
-        "recommended": "おすすめ"
-      },
-      "noImageModels": {
-        "description": "言語モデルページで、画像モデルを提供する LLM プロバイダーを接続してください。接続済みプロバイダーのすべてのモデルを表示するには、[すべて] タブを開いてください。",
-        "title": "利用できる画像モデルがありません"
-      },
-      "providers": {
-        "azureGptImage1": {
-          "description": "Microsoft Azure でホストされる GPT Image 1 画像生成モデルです。"
-        },
-        "azureGptImage15": {
-          "description": "Microsoft Azure でホストされる GPT Image 1.5 画像生成モデルです。"
-        },
-        "azureGptImage2": {
-          "description": "Microsoft Azure でホストされる GPT Image 2 画像生成モデルです。"
-        },
-        "azureGptImage25Flare": {
-          "description": "Microsoft Azure でホストされる GPT Image 2.5 Flare 画像生成モデルです。"
-        },
-        "azureGptImage25Sunburst": {
-          "description": "Microsoft Azure でホストされる GPT Image 2.5 Sunburst 画像生成モデルです。"
-        },
-        "gemini25FlashImage": {
-          "description": "Gemini 2.5 Flash Image (Nano Banana) は速度と効率を重視して設計されたモデルです。"
-        },
-        "gemini3ProImage": {
-          "description": "Gemini 3 Pro Image (Nano Banana Pro) はプロ向けのアセット制作を想定して設計されています。"
-        },
-        "gemini3ProImagePreview": {
-          "description": "Google Cloud により 2026 年 7 月 17 日に提供終了となります。Gemini 3 Pro Image に切り替えてください。"
-        },
-        "openaiGptImage1": {
-          "description": "プロンプトへの忠実度が高い、OpenAI の高性能な画像生成モデルです。"
-        },
-        "openaiGptImage15": {
-          "description": "OpenAI の従来のフラッグシップ画像生成モデルです。"
-        },
-        "openaiGptImage2": {
-          "description": "プロンプト忠実度が高い、OpenAI の前世代の画像生成モデルです。"
-        },
-        "openaiGptImage25Flare": {
-          "description": "高品質かつ高速な、OpenAI の最新の画像生成モデルです。"
-        },
-        "openaiGptImage25Sunburst": {
-          "description": "最も精密な編集に対応する、OpenAI のプレミアム画像生成モデルです。"
-        }
-      },
-      "retiredModelWarning": {
-        "description": "別のモデルを接続してデフォルトに設定してから、{title} の接続を解除してください。",
-        "title": "{title} は利用できなくなりました"
-      },
-      "setDefaultError": {
-        "message": "デフォルトに設定できませんでした"
-      }
-    },
     "indexSettings": {
       "advanced": {
         "title": "詳細オプション",
@@ -6308,6 +6064,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "下からプロバイダーを接続すると、そのモデルを {appName} で使用できます。",
+          "title": "接続されているプロバイダーはありません。"
+        },
         "title": "利用可能なプロバイダー"
       },
       "configurationDisabled": {
@@ -6316,7 +6076,7 @@
       },
       "defaultModel": {
         "description": "新しいセッションで既定で使用されます。",
-        "title": "デフォルトモデル"
+        "title": "チャットモデル"
       },
       "deleteModal": {
         "defaultProviderWarning": "デフォルトのプロバイダーは削除できません。削除する前に、別のプロバイダーをデフォルトに設定してください。",
@@ -6337,6 +6097,12 @@
         },
         "selfHosted": {
           "title": "セルフホストとカスタム"
+        },
+        "decisions": {
+          "title": "判断"
+        },
+        "voice": {
+          "title": "音声"
         }
       },
       "hideProviderGrouping": {
@@ -6387,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "Azure OpenAI のエンドポイントターゲット URI を貼り付けてください（API エンドポイントのベース、デプロイ名、API バージョンを含む）。",
-            "title": "ターゲット URI"
+            "description": "Azure OpenAI のエンドポイントターゲット URI を貼り付けてください（API エンドポイントのベース、デプロイ名、API バージョンを含む）。"
           },
           "toasts": {
             "targetUriParseFailed": "ターゲット URI を解析できませんでした。元の値を使用します。"
           },
           "validation": {
-            "targetUriInvalid": "ターゲット URI は有効な URL である必要があります: /openai/v1/ の URL、または api-version クエリパラメータを含み、パスにデプロイ名または /openai/responses を含む URL",
-            "targetUriRequired": "ターゲット URI は必須です"
+            "targetUriInvalid": "ターゲット URI は有効な URL である必要があります: /openai/v1/ の URL、または api-version クエリパラメータを含み、パスにデプロイ名または /openai/responses を含む URL"
           }
         },
         "bedrock": {
@@ -6462,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "モデルを追加"
-          },
           "apiKeyField": {
             "description": "モデルプロバイダーが認証を必要とする場合は、API キーを貼り付けてください。"
           },
@@ -6507,13 +6268,6 @@
             "name": {
               "header": "モデル名"
             }
-          },
-          "models": {
-            "description": "このプロバイダーで使用する LLM モデルとその設定を一覧に追加してください。モデルの全一覧は LiteLLM で確認できます。",
-            "empty": {
-              "title": "モデルがまだ追加されていません。"
-            },
-            "title": "モデル"
           },
           "providerField": {
             "description": "対応する LLM プロバイダーの全一覧は [LiteLLM](https://docs.litellm.ai/docs/providers) を参照してください。",
@@ -6582,40 +6336,39 @@
             "placeholder": "モデル名を入力"
           },
           "autoUpdate": {
-            "description": "新しいモデルがリリースされたときに、利用可能なモデルを更新します。",
+            "description": "新しくリリースされたチャットモデルを自動で追加し、提供終了のモデルを削除します。",
             "title": "自動更新"
           },
           "deselectAllButton": {
             "label": "すべて選択解除"
           },
           "empty": {
-            "title": "利用可能なモデルがありません。"
+            "description": "プロバイダーの情報を入力すると、そのモデルを読み込みます。",
+            "filteredDescription": "選択したフィルターに一致するモデルはありません。",
+            "addDescription": "下でモデル名を入力して追加してください。"
           },
+          "item": "モデル",
           "field": {
-            "description": "このプロバイダーで利用可能にするモデルを選択してください。",
+            "description": "アプリ全体で使用できるモデルを選択します。",
             "title": "モデル"
           },
-          "foldButton": {
-            "label": "モデルを折りたたむ"
+          "filter": {
+            "label": "機能で絞り込む"
           },
-          "moreButton": {
-            "label": "モデルをもっと見る"
+          "search": {
+            "placeholder": "モデルを検索"
           },
           "refetch": {
             "label": "モデルを更新",
             "errorToast": "モデルを取得できませんでした"
           },
           "row": {
-            "defaultLabel": "デフォルトモデル",
             "decisionTag": {
               "decisionOnly": "判断モデルです。チャットのモデル選択には表示されません。",
               "chatAndDecision": "チャットと判断の両方のタスクに対応しています。"
             },
             "renameButton": {
               "tooltip": "名前を変更"
-            },
-            "setDefaultButton": {
-              "label": "デフォルトに設定"
             }
           },
           "selectAllButton": {
@@ -6689,12 +6442,21 @@
           "description": "Portkey ゲートウェイに接続し、互換モデルを設定します。",
           "models": {
             "empty": {
-              "title": "利用可能なモデルがありません。有効なベース URL とキーを入力してください。"
+              "description": "モデルを読み込むには、有効なベース URL を入力してください。ゲートウェイでキーが必要な場合はキーも追加してください。"
             }
           },
           "restoreDefaultButton": {
             "ariaLabel": "デフォルトの API ベース URL を復元",
             "tooltip": "デフォルトに戻す"
+          }
+        },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "TrueFoundry ゲートウェイのエンドポイントを使用するか、セルフホストしたゲートウェイのベース URL を貼り付けてください。",
+            "placeholder": "TrueFoundry ゲートウェイのベース URL"
+          },
+          "apiKeyField": {
+            "description": "[TrueFoundry](https://www.truefoundry.com/) の Personal Access Token または Virtual Account Token を貼り付けると、トークンでアクセスできるモデルを読み込みます。"
           }
         },
         "vercelAiGateway": {
@@ -6733,23 +6495,24 @@
           },
           "submitButton": {
             "invalidTooltip": "必須項目をすべて入力してください。",
-            "pristineTooltip": "保存する変更はありません。"
+            "pristineTooltip": "保存する変更はありません。",
+            "noModelsTooltip": "チャットモデルまたは画像モデルを 1 つ以上選択してください",
+            "noModelSelectedTooltip": "モデルを 1 つ以上選択してください。"
           },
           "title": {
             "configure": "*{provider}* を設定",
-            "create": "{product} を設定"
+            "create": "{product} を構成"
           },
           "updateButton": {
             "label": "更新"
+          },
+          "targetUriField": {
+            "title": "ターゲット URI"
           }
         },
         "toasts": {
           "providerEnableFailed": "プロバイダーを有効にできませんでした：{message}",
-          "providerEnabled": "プロバイダーを有効にしました。",
           "providerUpdateFailed": "プロバイダーを更新できませんでした：{message}",
-          "providerUpdated": "プロバイダーを更新しました。",
-          "setDefaultFailed": "プロバイダーをデフォルトに設定できませんでした",
-          "setNewDefaultFailed": "新しいプロバイダーをデフォルトに設定できませんでした",
           "testApiKeyFailed": "API キーのテスト中にエラーが発生しました。",
           "testCustomProviderFailed": "カスタムプロバイダーのテスト中にエラーが発生しました。",
           "testProviderFailed": "プロバイダーのテスト中にエラーが発生しました。"
@@ -6757,7 +6520,9 @@
         "validation": {
           "apiBaseRequired": "API ベース URL は必須です",
           "apiKeyRequired": "API キーは必須です",
-          "modelNameRequired": "モデル名は必須です"
+          "modelNameRequired": "モデル名は必須です",
+          "targetUriRequired": "ターゲット URI は必須です",
+          "apiSecretRequired": "API シークレットは必須です"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6807,8 +6572,13 @@
           "label": "接続"
         }
       },
-      "noProviders": {
-        "title": "チャットを開始するには、LLM プロバイダーを設定してください。"
+      "pages": {
+        "aiProviders": {
+          "description": "モデルをホストするサービスを接続し、そのキーとアクセスを管理します。"
+        },
+        "defaultModels": {
+          "description": "{appName} がデフォルトで使用するモデルを選択し、利用コストの計算に使う料金を設定します。"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6816,7 +6586,8 @@
         },
         "editButton": {
           "ariaLabel": "{provider} を編集"
-        }
+        },
+        "defaultsFor": "次のデフォルトプロバイダー:"
       },
       "toasts": {
         "providerDeleteFailed": "プロバイダーを削除できませんでした：{message}",
@@ -6827,14 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "オートモード",
-          "description": "各メッセージに最適なモデルを選ぶ Auto 項目をモデルピッカーに追加します。",
-          "noRoutersTooltip": "ルーターモデルが見つかりません。先にゲートウェイプロバイダーでルーターモデルを有効にしてください。",
-          "noRoutersError": "ルーターモデルが見つからないため、ユーザーは Auto を選べません。ゲートウェイプロバイダーでルーターモデルを有効にしてください。"
+          "noRoutersTooltip": "ルーターモデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
+          "noRoutersError": "ルーターモデルが見つからないため、ユーザーは Auto を選べません。ゲートウェイプロバイダーでルーターモデルを有効にしてください。",
+          "disable": {
+            "label": "自動モードを無効にする"
+          }
         },
         "target": {
-          "title": "ルーターモデル",
-          "description": "Auto モードのモデルルーティングを担当します。",
+          "title": "自動ルーターモデル",
+          "description": "モデル選択に「自動」オプションを追加し、メッセージごとに最適なモデルを選びます。",
           "error": "ルーターモデルを読み込めませんでした。",
           "retry": "再試行",
           "missing": "ユーザーが自動ルーティングモードを使えるように、ルーターモデルを選択してください。"
@@ -6857,6 +6629,57 @@
       "temperature": {
         "description": "ユーザーがセッションごとにモデルの既定の温度を上書きできるようにします。",
         "title": "Temperature の制御"
+      },
+      "imageGeneration": {
+        "defaultModel": {
+          "title": "画像モデル",
+          "description": "セッションで画像を生成するために使用されます。",
+          "error": "デフォルトの画像モデルを変更できませんでした",
+          "noDefault": {
+            "label": "画像生成を無効にする"
+          }
+        }
+      },
+      "defaultChanges": {
+        "back": "戻る",
+        "title": "新しいデフォルトを選択",
+        "description": "この変更により、デフォルトのモデルが外れます。それぞれの代わりになるモデルを選択してください。",
+        "deleteDescription": "このプロバイダーにはデフォルトのモデルがあります。それぞれの代わりになるモデルを選択してください。",
+        "confirm": "続行",
+        "flows": {
+          "chat": {
+            "lost": "ほかに選択されたチャットモデルがありません。チャットは無効になります。"
+          },
+          "imageGeneration": {
+            "lost": "ほかに接続されている画像モデルがありません。画像生成はオフになります。"
+          },
+          "imageProcessing": {
+            "lost": "ほかに選択されているビジョンモデルがありません。画像キャプションはオフになります。"
+          },
+          "stt": {
+            "lost": "他の音声テキスト変換モデルが選択されていません。音声入力はオフになります。"
+          },
+          "tts": {
+            "lost": "他のテキスト読み上げモデルが選択されていません。読み上げはオフになります。"
+          }
+        }
+      },
+      "search": {
+        "item": "プロバイダー"
+      },
+      "sections": {
+        "chat": {
+          "empty": "チャットモデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
+          "title": "チャット"
+        },
+        "imageGeneration": {
+          "empty": "画像モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
+          "title": "画像生成"
+        },
+        "voice": {
+          "empty": "音声モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
+          "title": "音声"
+        }
       }
     },
     "mcpActions": {
@@ -9308,90 +9131,11 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "**{label}** のモデルは音声テキスト変換やテキスト読み上げに使用されなくなり、デフォルトからも外れます。セッション履歴は保持されます。"
-        },
-        "connectAnother": {
-          "description": "音声機能を引き続き使用するには、別のプロバイダーを接続してください。"
-        },
-        "disconnectError": {
-          "message": "プロバイダーの接続解除に失敗しました。"
-        },
-        "disconnectSuccess": {
-          "message": "{label} の接続を解除しました"
-        },
-        "header": {
-          "description": "このプロバイダーに保存された認証情報を削除します。",
-          "title": "{label} の接続を解除"
-        },
-        "submitButton": {
-          "label": "接続を解除"
-        }
-      },
-      "header": {
-        "description": "音声入力と読み上げ応答のために、音声テキスト変換とテキスト読み上げのプロバイダーを設定します。",
-        "title": "音声"
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Microsoft Foundry Tools の音声テキスト変換。"
-        },
-        "azureSpeechTts": {
-          "subtitle": "Microsoft Foundry Tools のテキスト読み上げ。"
-        },
-        "elevenlabsStt": {
-          "subtitle": "ElevenLabs の音声テキスト変換 API。"
-        },
-        "elevenlabsTts": {
-          "subtitle": "ElevenLabs のテキスト読み上げ API。"
-        },
-        "zoomScribe": {
-          "subtitle": "Zoom Scribe のリアルタイム音声テキスト変換 API。"
-        },
-        "tts1": {
-          "subtitle": "速度に最適化された OpenAI のテキスト読み上げモデル。"
-        },
-        "tts1Hd": {
-          "subtitle": "品質に最適化された OpenAI のテキスト読み上げモデル。"
-        },
-        "whisper": {
-          "subtitle": "OpenAI の汎用音声認識モデル。"
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "モデルにアクセスするには、{provider} の [API キー]({url}) を貼り付けてください。",
-          "label": "API キー",
-          "placeholder": "API キー",
-          "required": "API キーは必須です"
-        },
         "apiSecret": {
           "description": "{provider} の [API シークレット]({url}) を貼り付けて Zoom AI Services にアクセスします。",
           "label": "API シークレット",
-          "placeholder": "API シークレット",
-          "required": "API シークレットは必須です"
-        },
-        "cancelButton": {
-          "label": "キャンセル"
-        },
-        "connectButton": {
-          "label": "接続"
-        },
-        "connectionTestFailed": {
-          "message": "接続テストに失敗しました"
-        },
-        "createHeader": {
-          "title": "{provider} をセットアップ"
-        },
-        "editHeader": {
-          "title": "{provider} を設定"
-        },
-        "header": {
-          "description": "{provider} に接続して、音声モデルをセットアップします。"
-        },
-        "saveError": {
-          "message": "プロバイダーの保存に失敗しました"
+          "placeholder": "API シークレット"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure は音声言語を最大 {cap} 個までサポートします",
@@ -9406,47 +9150,35 @@
           "label": "音声言語",
           "required": "音声言語は必須です"
         },
-        "sttModel": {
-          "label": "STT モデル"
-        },
         "targetUri": {
-          "description": "[Azure Portal（キーとエンドポイント）]({portalUrl}) に表示されるエンドポイントを貼り付けてください。{appName} はこの URL から音声リージョンを抽出します。例：`https://westus.api.cognitive.microsoft.com/` または `https://westus.tts.speech.microsoft.com/`。",
-          "label": "ターゲット URI",
-          "required": "ターゲット URI は必須です"
-        },
-        "ttsModel": {
-          "description": "このモデルが、{appName} のテキスト読み上げでデフォルトとして使用されます。",
-          "label": "デフォルトモデル"
-        },
-        "updateButton": {
-          "label": "更新"
+          "description": "[Azure Portal（キーとエンドポイント）]({portalUrl}) に表示されるエンドポイントを貼り付けてください。{appName} はこの URL から音声リージョンを抽出します。例：`https://westus.api.cognitive.microsoft.com/` または `https://westus.tts.speech.microsoft.com/`。"
         },
         "voice": {
           "description": "このボイスが読み上げ応答に使用されます。対応する言語とボイスの一覧は [{docsLabel}]({docsUrl}) を参照してください。",
           "label": "ボイス",
           "loadingPlaceholder": "ボイスを読み込んでいます...",
-          "placeholder": "ボイスを選択するか、ボイス ID を入力"
+          "placeholder": "ボイスを選択"
         }
-      },
-      "speechToText": {
-        "description": "チャットで音声をテキストに文字起こしするモデルを選択します。",
-        "emptyState": {
-          "title": "チャットで使用する音声テキスト変換プロバイダーを接続してください。"
-        },
-        "title": "音声テキスト変換"
-      },
-      "textToSpeech": {
-        "description": "チャットの応答を読み上げるモデルを選択します。",
-        "emptyState": {
-          "title": "チャットで使用するテキスト読み上げプロバイダーを接続してください。"
-        },
-        "title": "テキスト読み上げ"
-      },
-      "unexpectedError": {
-        "message": "予期しないエラーが発生しました。"
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "defaultModels": {
+        "error": "デフォルトの音声モデルを変更できませんでした。",
+        "stt": {
+          "description": "チャットの音声をテキストに変換します。",
+          "noDefault": {
+            "label": "音声認識を無効にする"
+          },
+          "title": "音声認識モデル"
+        },
+        "tts": {
+          "description": "チャットの応答を読み上げます。",
+          "noDefault": {
+            "label": "音声合成を無効にする"
+          },
+          "title": "音声合成モデル"
+        }
       }
     },
     "webSearch": {
@@ -11923,7 +11655,10 @@
           "waitHint": "応答が終わるまでお待ちください。",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。"
+        "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
+        "noModels": {
+          "askAdminTooltip": "チャットはまだ準備ができていません。管理者に AI モデルの接続を依頼すれば、すぐに使い始められます。"
+        }
       },
       "baseInputBar": {
         "input": {
@@ -12309,6 +12044,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "これはプレイグラウンドの制限です。ご自身の Onyx にはありません。<link>営業に相談</link>"
+        },
         "defaultError": {
           "text": "使用量の上限に達しました。"
         },
@@ -13341,7 +13079,7 @@
         "tooltip": "このモデルでは、この設定の変更に対応していません。"
       },
       "autoItem": {
-        "label": "オート",
+        "label": "自動モデル",
         "description": "各メッセージに最適なモデルを選択します"
       }
     },
@@ -14396,6 +14134,19 @@
       "availableFor": "{plan}で利用可能"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "プレイグラウンドのコネクタ上限に達しました。1 件削除するか、営業に相談してください。",
+        "title": "プレイグラウンドの制限",
+        "connectors": "コネクタ: {limit} 件中 {used} 件を設定済み。ご自身の Onyx にはこの制限はありません。[営業に相談]({salesUrl})",
+        "connectorsReached": "チームはプレイグラウンドのコネクタ上限 {limit} 件に達しました。1 件削除するか、[営業に相談]({salesUrl})して上限を引き上げてください。",
+        "sitemapPages": "プレイグラウンドでは、Web コネクタのサイトマップに記載できるページは最大 {limit} 件です。ご自身の Onyx にはこの制限はありません。",
+        "connectorFileSize": "プレイグラウンドでは、アップロードする各ファイルは最大 {limit} MB までで、zip 内のファイルはそれぞれ個別に数えます。ご自身の Onyx にはこの制限はありません。",
+        "mcpServers": "MCP サーバー: {limit} 件中 {used} 件を追加済み。",
+        "customApis": "カスタム API (OpenAPI または GraphQL): {limit} 件中 {used} 件を追加済み。",
+        "integrationsFooter": "上限に達したら、1 件削除すると別の 1 件を追加できます。ご自身の Onyx にはこれらの制限はありません。[営業に相談]({salesUrl})",
+        "mcpServersTooltip": "プレイグラウンドの MCP サーバーの上限に達しました。1 件削除するか、営業にご相談ください。",
+        "customApisTooltip": "プレイグラウンドのカスタム API の上限に達しました。1 件削除するか、営業にご相談ください。"
+      },
       "restricted": {
         "enterprise": {
           "description": "これはEnterprise機能です。プレイグラウンドでは利用できません。ご自身のOnyxでは利用できます。[営業に相談]({salesUrl})"
@@ -14470,9 +14221,22 @@
       "labels": {
         "default": "デフォルト"
       },
-      "modelTypes": {
+      "defaultRoles": {
+        "chat": "デフォルトのチャット",
+        "imageGeneration": "デフォルトの画像",
+        "imageProcessing": "デフォルトの画像処理",
+        "chatNaming": "デフォルトのチャット命名",
+        "searchSelection": "デフォルトの検索選択",
+        "stt": "デフォルトの STT",
+        "tts": "デフォルトの TTS"
+      },
+      "capabilities": {
+        "chat": "チャット",
         "decision": "判断",
-        "vision": "画像対応"
+        "image": "画像",
+        "vision": "画像対応",
+        "stt": "音声認識",
+        "tts": "音声合成"
       }
     },
     "payloadView": {
@@ -14791,28 +14555,6 @@
         "settingsLoadError": "このプロバイダーの設定を読み込めませんでした。もう一度お試しください。"
       },
       "title": "LLM モデルを接続"
-    },
-    "nameStep": {
-      "description": "この名前をアプリ内に表示します。",
-      "edit": {
-        "ariaLabel": "表示名を編集",
-        "tooltip": "編集"
-      },
-      "input": {
-        "placeholder": "お名前"
-      },
-      "title": "{appName} はあなたを何と呼べばよいですか？"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "準備が完了しました！"
-      },
-      "save": {
-        "label": "保存"
-      },
-      "toasts": {
-        "saveNameFailed": "名前を保存できませんでした。もう一度お試しください。"
-      }
     },
     "steps": {
       "llmSetup": {
@@ -15381,7 +15123,7 @@
       "workRole": {
         "description": "役割を入力すると、応答をより適切に調整できます。",
         "placeholder": "役割を選択",
-        "title": "あなたの仕事に最も近いものは？",
+        "title": "役割",
         "other": {
           "placeholder": "役割を入力",
           "title": "あなたの仕事"
@@ -15441,7 +15183,7 @@
       "preferredName": {
         "description": "{appName} はこの名前であなたに話しかけます。",
         "placeholder": "名前を入力",
-        "title": "{appName} にどう呼ばれたいですか？"
+        "title": "ニックネーム"
       }
     },
     "promptShortcuts": {
@@ -15616,17 +15358,11 @@
         "hookExtensions": {
           "label": "フック拡張"
         },
-        "imageGeneration": {
-          "label": "画像生成"
-        },
         "indexSettings": {
           "label": "インデックス設定"
         },
         "languageModels": {
-          "label": "言語モデル"
-        },
-        "decisionModels": {
-          "label": "判断モデル"
+          "label": "デフォルトモデル"
         },
         "llmGateway": {
           "label": "LLM ゲートウェイ"
@@ -15661,9 +15397,6 @@
         "users": {
           "label": "ユーザー"
         },
-        "voice": {
-          "label": "音声"
-        },
         "webSearch": {
           "label": "Web 検索"
         },
@@ -15690,6 +15423,9 @@
         },
         "sandboxStatus": {
           "label": "サンドボックスの状態"
+        },
+        "aiProviders": {
+          "label": "AI プロバイダー"
         }
       },
       "sections": {

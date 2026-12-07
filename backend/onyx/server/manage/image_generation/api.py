@@ -1,6 +1,3 @@
-import hashlib
-import re
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -8,12 +5,17 @@ from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.image_generation import (
+    add_image_generation_flow__no_commit,
     create_image_generation_config__no_commit,
     delete_image_generation_config__no_commit,
+    fetch_default_image_model_configuration_id,
     get_all_image_generation_configs,
     get_image_generation_config,
-    is_usable_for_image_generation,
+    is_model_used_for_image_generation,
     link_image_generation_model__no_commit,
+    linked_image_provider_id,
+    move_default_image_model__no_commit,
+    rename_image_generation_model__no_commit,
     set_default_image_generation_config,
     unlink_image_generation_model__no_commit,
     unset_default_image_generation_config,
@@ -47,6 +49,7 @@ from onyx.llm.utils import collect_credential_values
 from onyx.server.manage.image_generation.models import (
     ImageGenerationConfigCreate,
     ImageGenerationConfigLink,
+    ImageGenerationConfigRename,
     ImageGenerationConfigUpdate,
     ImageGenerationConfigView,
     ImageGenerationCredentials,
@@ -191,7 +194,7 @@ def _create_image_gen_llm_provider__no_commit(
 @admin_router.post("/test")
 def test_image_generation(
     test_request: TestImageGenerationRequest,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
 ) -> None:
     """Test if an API key is valid for image generation.
 
@@ -254,7 +257,7 @@ def test_image_generation(
 @admin_router.post("/config")
 def create_config(
     config_create: ImageGenerationConfigCreate,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> ImageGenerationConfigView:
     """Create a new image generation configuration.
@@ -301,25 +304,22 @@ def create_config(
         db_session.commit()
         invalidate_provider_listing_cache()
         db_session.refresh(config)
-        return ImageGenerationConfigView.from_model(config)
+        return ImageGenerationConfigView.from_model(
+            config, fetch_default_image_model_configuration_id(db_session)
+        )
     except (HTTPException, OnyxError):
         raise
     except Exception as e:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
 
-def _linked_image_provider_id(llm_provider_id: int, model_name: str) -> str:
-    slug = re.sub(r"[^a-z0-9._-]+", "-", model_name.lower()).strip("-")
-    digest = hashlib.sha256(model_name.encode()).hexdigest()[:8]
-    return f"llm-{llm_provider_id}-{slug}-{digest}"
-
-
 @admin_router.get("/llm-providers")
 def list_llm_provider_image_models(
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> list[ImageGenerationLLMProvider]:
-    """Connected unrestricted LLM providers with every model they can serve. Catalog image
+    """Connected LLM providers with every model they can serve. A provider's
+    groups and agents also limit who can use its image models. Catalog image
     models are listed even when the provider's model list omits them, and are
     marked recommended."""
     connected_by_model_id = {
@@ -331,8 +331,6 @@ def list_llm_provider_image_models(
     for llm_provider in fetch_existing_llm_providers(
         db_session=db_session, flow_type_filter=[]
     ):
-        if not is_usable_for_image_generation(llm_provider):
-            continue
         catalog_models = set(
             iter_image_generation_models(llm_provider.provider, recommended_only=False)
         )
@@ -368,10 +366,30 @@ def list_llm_provider_image_models(
     return result
 
 
+@admin_router.get("/catalog/{provider}")
+def list_catalog_image_models(
+    provider: str,
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+) -> list[ImageGenerationProviderModel]:
+    """The catalog's image models for a provider type (e.g. "openai"), for a
+    provider that is not saved yet. None of them is connected."""
+    return [
+        ImageGenerationProviderModel(
+            name=name,
+            display_name=None,
+            is_recommended=is_recommended_image_model(provider, name),
+            image_provider_id=None,
+        )
+        for name in sorted(
+            set(iter_image_generation_models(provider, recommended_only=False))
+        )
+    ]
+
+
 @admin_router.post("/config/link")
 def link_config(
     config_link: ImageGenerationConfigLink,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> ImageGenerationConfigView:
     """Use a model on an existing LLM provider for image generation."""
@@ -387,15 +405,11 @@ def link_config(
             OnyxErrorCode.NOT_FOUND,
             f"LLM provider {config_link.llm_provider_id} not found",
         )
-    if not is_usable_for_image_generation(llm_provider):
-        raise OnyxError(
-            OnyxErrorCode.VALIDATION_ERROR,
-            "Only public LLM providers without agent restrictions can be used "
-            "for image generation",
-        )
 
-    image_provider_id = _linked_image_provider_id(llm_provider.id, model_name)
-    if get_image_generation_config(db_session, image_provider_id):
+    image_provider_id = linked_image_provider_id(llm_provider.id, model_name)
+    if get_image_generation_config(
+        db_session, image_provider_id
+    ) or is_model_used_for_image_generation(db_session, llm_provider.id, model_name):
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             f"{model_name} is already connected for image generation",
@@ -407,27 +421,62 @@ def link_config(
         llm_provider_id=llm_provider.id,
         model_name=model_name,
         is_default=config_link.is_default,
+        custom_display_name=config_link.custom_display_name,
     )
     db_session.commit()
     invalidate_provider_listing_cache()
     db_session.refresh(config)
-    return ImageGenerationConfigView.from_model(config)
+    return ImageGenerationConfigView.from_model(
+        config, fetch_default_image_model_configuration_id(db_session)
+    )
+
+
+@admin_router.patch("/config/{image_provider_id}")
+def rename_config(
+    image_provider_id: str,
+    rename: ImageGenerationConfigRename,
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> ImageGenerationConfigView:
+    """Rename a connected image model."""
+    config = get_image_generation_config(db_session, image_provider_id)
+    if config is None:
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND,
+            f"ImageGenerationConfig with image_provider_id {image_provider_id} not found",
+        )
+    name = rename.custom_display_name
+    rename_image_generation_model__no_commit(
+        config, name.strip() if name and name.strip() else None
+    )
+    db_session.commit()
+    invalidate_provider_listing_cache()
+    db_session.refresh(config)
+    return ImageGenerationConfigView.from_model(
+        config, fetch_default_image_model_configuration_id(db_session)
+    )
 
 
 @admin_router.get("/config")
 def get_all_configs(
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> list[ImageGenerationConfigView]:
     """Get all image generation configurations."""
     configs = get_all_image_generation_configs(db_session)
-    return [ImageGenerationConfigView.from_model(config) for config in configs]
+    default_model_configuration_id = fetch_default_image_model_configuration_id(
+        db_session
+    )
+    return [
+        ImageGenerationConfigView.from_model(config, default_model_configuration_id)
+        for config in configs
+    ]
 
 
 @admin_router.get("/config/{image_provider_id}/credentials")
 def get_config_credentials(
     image_provider_id: str,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> ImageGenerationCredentials:
     """Get the credentials for an image generation config (for edit mode).
@@ -454,7 +503,7 @@ def get_config_credentials(
 def update_config(
     image_provider_id: str,
     config_update: ImageGenerationConfigUpdate,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> ImageGenerationConfigView:
     """Update an image generation configuration.
@@ -533,8 +582,14 @@ def update_config(
             model_name=config_update.model_name,
         )
 
-        # 4. Update the ImageGenerationConfig to point to new model config
+        # 4. Update the ImageGenerationConfig to point to new model config.
+        # The default moves with it; deleting the old model would clear it.
+        old_model_config_id = existing_config.model_configuration_id
         existing_config.model_configuration_id = new_model_config_id
+        add_image_generation_flow__no_commit(db_session, new_model_config_id)
+        move_default_image_model__no_commit(
+            db_session, old_model_config_id, new_model_config_id
+        )
 
         # 5. Delete old LLM provider (safe now - nothing references it)
         remove_llm_provider(db_session, old_llm_provider_id, commit=False)
@@ -542,7 +597,9 @@ def update_config(
         db_session.commit()
         invalidate_provider_listing_cache()
         db_session.refresh(existing_config)
-        return ImageGenerationConfigView.from_model(existing_config)
+        return ImageGenerationConfigView.from_model(
+            existing_config, fetch_default_image_model_configuration_id(db_session)
+        )
 
     except (HTTPException, OnyxError):
         raise
@@ -553,7 +610,7 @@ def update_config(
 @admin_router.delete("/config/{image_provider_id}")
 def delete_config(
     image_provider_id: str,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> None:
     """Delete an image generation configuration and its associated LLM provider."""
@@ -591,7 +648,7 @@ def delete_config(
 @admin_router.post("/config/{image_provider_id}/default")
 def set_config_as_default(
     image_provider_id: str,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> None:
     """Set a configuration as the default for image generation."""
@@ -604,7 +661,7 @@ def set_config_as_default(
 @admin_router.delete("/config/{image_provider_id}/default")
 def unset_config_as_default(
     image_provider_id: str,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> None:
     """Unset a configuration as the default for image generation."""

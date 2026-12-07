@@ -19,6 +19,9 @@ import { useGridNavigation, useHotkey } from "@opal/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import { FederatedConnectorDetail } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
+import { capReached } from "@/lib/playground/caps";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { ConnectorSourceCard } from "@/lib/connectors/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
@@ -41,9 +44,13 @@ const SOURCE_CARD_GRID =
 function SourceTile({
   sourceMetadata,
   federatedConnectors,
+  disabled,
+  disabledReason,
 }: {
   sourceMetadata: SourceMetadata;
   federatedConnectors?: FederatedConnectorDetail[];
+  disabled?: boolean;
+  disabledReason?: string;
 }) {
   const t = useTranslations("admin.addConnector");
   const description = t(SOURCE_DESCRIPTION_KEYS[sourceMetadata.internalName]);
@@ -66,6 +73,11 @@ function SourceTile({
       sourceMetadata={sourceMetadata}
       description={description}
       navigationUrl={navigationUrl}
+      // A federated connection adds no pair, and a source that offers one
+      // links to its setup from its own form, which refuses an indexed
+      // connector at the cap. So such a source stays open.
+      disabled={disabled && !sourceMetadata.federated}
+      disabledReason={disabledReason}
     />
   );
 }
@@ -80,6 +92,10 @@ export default function ConnectorsPage() {
 
   const { data: federatedConnectors } = useFederatedConnectors();
   const settings = useSettings();
+  const { caps, isLoading: capsLoading } = usePlaygroundCaps();
+  const capsT = useTranslations("common.playground.caps");
+  // At the playground's cap, the cards lead nowhere; the notice says why.
+  const connectorCapReached = capReached(caps.connectors);
   const { appName } = settings;
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -192,7 +208,7 @@ export default function ConnectorsPage() {
   }
 
   return (
-    <SettingsLayouts.Root width="lg">
+    <SettingsLayouts.Root width="lg" loading={capsLoading}>
       <SettingsLayouts.Header icon={route.icon} title={adminRouteTitle(route)}>
         <InputTypeIn
           icon="search"
@@ -202,6 +218,7 @@ export default function ConnectorsPage() {
           onChange={(event) => setSearchTerm(event.target.value)}
           onKeyDown={handleSearchKeyDown}
         />
+        <PlaygroundCapsNotice caps={caps} />
       </SettingsLayouts.Header>
       <SettingsLayouts.Body>
         <div
@@ -238,6 +255,8 @@ export default function ConnectorsPage() {
                         key={source.internalName}
                         sourceMetadata={source}
                         federatedConnectors={federatedConnectors}
+                        disabled={connectorCapReached}
+                        disabledReason={capsT("connectorsTooltip")}
                       />
                     ))}
                   </div>
@@ -265,6 +284,8 @@ export default function ConnectorsPage() {
                           key={source.internalName}
                           sourceMetadata={source}
                           federatedConnectors={federatedConnectors}
+                          disabled={connectorCapReached}
+                          disabledReason={capsT("connectorsTooltip")}
                         />
                       ))}
                     </div>

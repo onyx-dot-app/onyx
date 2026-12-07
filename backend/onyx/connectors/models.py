@@ -599,6 +599,14 @@ class ConnectorCheckpoint(BaseModel):
 class DocumentFailure(BaseModel):
     document_id: str
     document_link: str | None = None
+    # Users known to have read access to the document, in the order to try
+    # them. A connector that impersonates users tries them when it fetches
+    # the document again. None: no user is known.
+    reader_hints: list[str] | None = None
+    # The connector's own listing or indexing found the document, so it is in
+    # the connector's scope. Only then may a connector read it as users other
+    # than its admin: a retry can name any document id.
+    in_connector_scope: bool = False
 
 
 class EntityFailure(BaseModel):
