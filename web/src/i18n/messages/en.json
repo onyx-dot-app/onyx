@@ -14630,6 +14630,7 @@
           "description": "We found this from your email domain.",
           "detail": "{industry} · {size} people",
           "no": "No, let me pick",
+          "size": "{size} people",
           "title": "Is this your company?",
           "yes": "Yes, that's right"
         },

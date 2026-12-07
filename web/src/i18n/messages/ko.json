@@ -14630,6 +14630,7 @@
           "description": "이메일 도메인으로 찾았습니다.",
           "detail": "{industry} · {size}명",
           "no": "아니요, 직접 고를게요",
+          "size": "{size}명",
           "title": "이 회사가 맞나요?",
           "yes": "네, 맞아요"
         },

@@ -14630,6 +14630,7 @@
           "description": "我们根据你的邮箱域名找到了它。",
           "detail": "{industry} · {size} 人",
           "no": "不是，我来选",
+          "size": "{size} 人",
           "title": "这是你的公司吗？",
           "yes": "是的，没错"
         },
