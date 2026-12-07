@@ -3,7 +3,7 @@
 import { IconContainer, SelectCard, Text } from "@opal/components";
 import { ContentAction, Section } from "@opal/layouts";
 import { SvgArrowUpRight, SvgOrganization, SvgServer } from "@opal/icons";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { markdown } from "@opal/utils";
 import {
   CONTACT_SALES_URL,
@@ -26,7 +26,7 @@ const LONG_TERM_LINKS: LongTermLink[] = [
 
 interface PlaygroundLongTermLinksProps {
   /** A line under the title. */
-  note?: string;
+  note?: string | RichStr;
 }
 
 /** "Need Onyx long term?": the ways to run Onyx after the trial. */

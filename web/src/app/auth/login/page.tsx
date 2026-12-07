@@ -80,7 +80,8 @@ export default async function Page(props: PageProps) {
     }
   }
 
-  if (authTypeMetadata?.isPlayground) {
+  // The card offers only Google and the email link, so it needs the link on.
+  if (authTypeMetadata?.isPlayground && authTypeMetadata.magicLinkEnabled) {
     return (
       <PlaygroundSignInCard>
         <PlaygroundSignInForm
