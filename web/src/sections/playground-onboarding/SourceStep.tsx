@@ -64,9 +64,12 @@ export default function SourceStep({
   const tSources = useTranslations("admin.addConnector");
   const navigation = useNavigation();
   const { caps } = usePlaygroundCaps();
-  const { ccPairs } = useCCPairs();
-  const { data: federated } = useFederatedConnectors();
+  const { ccPairs, isLoading: loadingPairs } = useCCPairs();
+  const { data: federated, isLoading: loadingFederated } =
+    useFederatedConnectors();
   const hasConnector = ccPairs.length > 0 || (federated?.length ?? 0) > 0;
+  // Skip waits for both lists, so it is never recorded with a connector.
+  const connectorsLoading = loadingPairs || loadingFederated;
   // Moves on by itself once, when no other save runs; "Continue" retries.
   const movedOn = useRef(false);
   useEffect(() => {
@@ -131,7 +134,11 @@ export default function SourceStep({
             {t("continue.label")}
           </Button>
         ) : (
-          <Button prominence="tertiary" disabled={disabled} onClick={onSkip}>
+          <Button
+            prominence="tertiary"
+            disabled={disabled || connectorsLoading}
+            onClick={onSkip}
+          >
             {t("skip.label")}
           </Button>
         )}
