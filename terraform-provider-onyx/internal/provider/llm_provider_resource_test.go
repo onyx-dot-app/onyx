@@ -61,7 +61,7 @@ resource "onyx_llm_provider" "test" {
     {
       name                = "gpt-6-sol"
       is_visible          = false
-      custom_display_name = "Cheap GPT-6 Astra"
+      display_name        = "Cheap GPT-6 Astra"
 
       reasoning_effort_max     = "high"
       reasoning_effort_default = "low"

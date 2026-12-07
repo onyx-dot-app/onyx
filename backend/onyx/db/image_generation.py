@@ -354,13 +354,17 @@ def link_image_generation_model__no_commit(
     model_name: str,
     is_default: bool = False,
     display_name: str | None = None,
+    rename_existing: bool = False,
 ) -> ImageGenerationConfig:
     """Point a new image generation config at a model on an existing LLM
     provider. The provider's own credentials are used at call time. A model
-    row created here takes `display_name`; an existing row keeps its name."""
+    row created here takes `display_name`; an existing row takes it only with
+    `rename_existing`, and keeps its name otherwise."""
     model_configuration = fetch_model_configuration_by_provider_id_and_name(
         db_session, llm_provider_id, model_name
     )
+    if model_configuration is not None and rename_existing:
+        model_configuration.display_name = display_name
     if model_configuration is None:
         model_configuration = ModelConfiguration(
             llm_provider_id=llm_provider_id,

@@ -27,8 +27,8 @@ resource "onyx_llm_provider" "openai" {
   model_configurations = [
     { name = "gpt-6-sol" },
     {
-      name                = "gpt-6-luna"
-      custom_display_name = "GPT-6 Luna (cheap tier)"
+      name         = "gpt-6-luna"
+      display_name = "GPT-6 Luna (cheap tier)"
     },
     {
       name       = "gpt-6-astra"
@@ -79,8 +79,8 @@ Required:
 
 Optional:
 
-- `custom_display_name` (String) Admin-specified display-name override.
-- `display_name` (String) Source-API display name (dynamic providers such as OpenRouter/Ollama).
+- `custom_display_name` (String, Deprecated) Deprecated: use `display_name`. Sets the same name.
+- `display_name` (String) The name the model shows. Unset, Onyx keeps the saved name, or gives a new model its suggested name.
 - `is_visible` (Boolean) Whether the model is selectable in the UI.
 - `max_input_tokens` (Number) Override for the model's max input tokens; unset uses the model's known default.
 - `reasoning_effort_default` (String) Reasoning effort for this model when the user does not select one. Must not be higher than `reasoning_effort_max`. Same values. Unset, Onyx keeps the stored value.

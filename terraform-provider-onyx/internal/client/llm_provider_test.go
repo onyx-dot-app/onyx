@@ -27,8 +27,7 @@ const llmProviderListJSON = `{
 			"max_input_tokens": 272000,
 			"supports_image_input": true,
 			"supports_reasoning": true,
-			"display_name": "GPT-6 Luna",
-			"custom_display_name": null
+			"display_name": "GPT-6 Luna"
 		}]
 	}],
 	"default_text": {"provider_id": 3, "model_name": "gpt-6-luna"},
@@ -87,11 +86,15 @@ func TestUpsertLLMProviderCreate(t *testing.T) {
 	mc := modelConfigs[0].(map[string]any)
 	for _, field := range []string{
 		"name", "is_visible", "max_input_tokens", "supports_image_input",
-		"supports_reasoning", "display_name", "custom_display_name",
+		"supports_reasoning",
 	} {
 		if _, present := mc[field]; !present {
 			t.Errorf("model_configurations field %q missing: %s", field, captured.Body)
 		}
+	}
+	// An unset name is omitted, so Onyx keeps the saved one.
+	if _, present := mc["display_name"]; present {
+		t.Errorf("unset display_name should be omitted: %s", captured.Body)
 	}
 }
 

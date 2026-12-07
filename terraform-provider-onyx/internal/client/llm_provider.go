@@ -14,8 +14,9 @@ type ModelConfigurationUpsert struct {
 	MaxInputTokens     *int64  `json:"max_input_tokens"`
 	SupportsImageInput *bool   `json:"supports_image_input"`
 	SupportsReasoning  *bool   `json:"supports_reasoning"`
-	DisplayName        *string `json:"display_name"`
-	CustomDisplayName  *string `json:"custom_display_name"`
+	// The name the model shows. Omitted when unset: Onyx then keeps the saved
+	// name, or gives a new model its starter name.
+	DisplayName *string `json:"display_name,omitempty"`
 	// Omitted when unset: Onyx then keeps the stored value.
 	ReasoningEffortMax     *string  `json:"reasoning_effort_max,omitempty"`
 	ReasoningEffortDefault *string  `json:"reasoning_effort_default,omitempty"`
@@ -29,7 +30,6 @@ type ModelConfigurationView struct {
 	ID                 *int64  `json:"id"`
 	MaxInputTokens     *int64  `json:"max_input_tokens"`
 	DisplayName        *string `json:"display_name"`
-	CustomDisplayName  *string `json:"custom_display_name"`
 	IsVisible          bool    `json:"is_visible"`
 	SupportsImageInput bool    `json:"supports_image_input"`
 	SupportsReasoning  bool    `json:"supports_reasoning"`

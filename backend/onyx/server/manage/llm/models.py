@@ -419,10 +419,34 @@ class ModelConfigurationUpsertRequest(BaseModel):
     # The name the model shows; null shows its `name`. Omitted keeps a saved
     # model's name, and gives a new model its starter name.
     display_name: str | None = None
+    # Deprecated: Terraform providers before the display_name contract send
+    # the admin's name here. See `_accept_legacy_custom_display_name`.
+    custom_display_name: str | None = None
     is_router: bool = False
     reasoning_effort_max: ReasoningEffort | None = None
     reasoning_effort_default: ReasoningEffort | None = None
     temperature_default: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_legacy_custom_display_name(cls, data: Any) -> Any:
+        """Older clients send the admin's name as `custom_display_name`, and a
+        `display_name` (usually null) that meant something else. Their custom
+        name, when set, is the name; otherwise their `display_name` is
+        ignored, so the saved name stays."""
+        if not isinstance(data, dict) or "custom_display_name" not in data:
+            return data
+        data = dict(data)
+        custom = data.get("custom_display_name")
+        if isinstance(custom, str) and custom.strip():
+            data["display_name"] = custom
+        else:
+            data.pop("display_name", None)
+        return data
+
+    @property
+    def legacy_custom_name_sent(self) -> bool:
+        return "custom_display_name" in self.model_fields_set
 
     @field_validator("reasoning_effort_max", "reasoning_effort_default", mode="before")
     @classmethod
@@ -495,6 +519,9 @@ class ModelConfigurationView(BaseModel):
     is_recommended_default: bool = False
     # The stored name the model shows, or null to show `name`. Sent as stored.
     display_name: str | None = None
+    # Deprecated: the name older Terraform providers last saved, which they
+    # read back. Newer clients use `display_name`.
+    custom_display_name: str | None = None
     # The suggested name for a model with no saved row (a catalog or discovered
     # model), which the rename field starts from. Saved models never carry it.
     starter_display_name: str | None = None
@@ -536,6 +563,7 @@ class ModelConfigurationView(BaseModel):
                 max_input_tokens=None,
                 supports_image_input=False,
                 display_name=model_configuration_model.display_name,
+                custom_display_name=model_configuration_model.custom_display_name,
             )
 
         if (
@@ -599,6 +627,7 @@ class ModelConfigurationView(BaseModel):
                 temperature_default=model_configuration_model.temperature_default,
                 is_router=model_configuration_model.is_router,
                 display_name=model_configuration_model.display_name,
+                custom_display_name=model_configuration_model.custom_display_name,
                 vendor=vendor,
                 version=None,
                 region=None,
@@ -665,6 +694,7 @@ class ModelConfigurationView(BaseModel):
             temperature_default=model_configuration_model.temperature_default,
             is_router=model_configuration_model.is_router,
             display_name=model_configuration_model.display_name,
+            custom_display_name=model_configuration_model.custom_display_name,
             vendor=parsed.vendor,
             version=parsed.version,
             region=parsed.region,

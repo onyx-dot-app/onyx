@@ -4622,8 +4622,9 @@ class ModelConfiguration(Base):
     # admin.
     display_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    # Deprecated: folded into display_name by migration 7c2e9b1d4f60. No longer
-    # read or written; a later migration drops it.
+    # Deprecated: folded into display_name by migration 7c2e9b1d4f60. Only
+    # older Terraform providers read and write it, through the API's
+    # `custom_display_name` alias; it drops once they are gone.
     custom_display_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # Never store AUTO in either column, an unset value already means AUTO.

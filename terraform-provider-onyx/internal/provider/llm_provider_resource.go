@@ -244,12 +244,14 @@ func (r *llmProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 							MarkdownDescription: "Override for reasoning-model classification; unset lets Onyx infer it.",
 						},
 						"display_name": schema.StringAttribute{
-							Optional:            true,
-							MarkdownDescription: "Source-API display name (dynamic providers such as OpenRouter/Ollama).",
+							Optional: true,
+							MarkdownDescription: "The name the model shows. Unset, Onyx keeps the saved name, " +
+								"or gives a new model its suggested name.",
 						},
 						"custom_display_name": schema.StringAttribute{
 							Optional:            true,
-							MarkdownDescription: "Admin-specified display-name override.",
+							DeprecationMessage:  "Use display_name instead.",
+							MarkdownDescription: "Deprecated: use `display_name`. Sets the same name.",
 						},
 						"reasoning_effort_max": schema.StringAttribute{
 							Optional: true,
@@ -334,8 +336,7 @@ func (r *llmProviderResource) buildUpsertRequest(ctx context.Context, plan llmPr
 			MaxInputTokens:     mc.MaxInputTokens.ValueInt64Pointer(),
 			SupportsImageInput: mc.SupportsImageInput.ValueBoolPointer(),
 			SupportsReasoning:  mc.SupportsReasoning.ValueBoolPointer(),
-			DisplayName:        mc.DisplayName.ValueStringPointer(),
-			CustomDisplayName:  mc.CustomDisplayName.ValueStringPointer(),
+			DisplayName:        configuredDisplayName(mc),
 
 			ReasoningEffortMax:     mc.ReasoningEffortMax.ValueStringPointer(),
 			ReasoningEffortDefault: mc.ReasoningEffortDefault.ValueStringPointer(),
@@ -423,8 +424,20 @@ func (r *llmProviderResource) Read(ctx context.Context, req resource.ReadRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
+// configuredDisplayName is the name a model configuration sets: display_name,
+// else the deprecated custom_display_name, else nil to keep Onyx's.
+func configuredDisplayName(mc modelConfigurationModel) *string {
+	if !mc.DisplayName.IsNull() && !mc.DisplayName.IsUnknown() {
+		return mc.DisplayName.ValueStringPointer()
+	}
+	if !mc.CustomDisplayName.IsNull() && !mc.CustomDisplayName.IsUnknown() {
+		return mc.CustomDisplayName.ValueStringPointer()
+	}
+	return nil
+}
+
 // reconcileModelConfigurations refreshes membership (by name) and the
-// persisted fields (is_visible, custom_display_name); the other per-model
+// persisted fields (is_visible, and the name when configured); the other per-model
 // fields are server-enriched resolved values that would show phantom drift,
 // so prior state is kept for them.
 func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, prior types.Set, remote []client.ModelConfigurationView, diags *diag.Diagnostics) types.Set {
@@ -446,8 +459,13 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 	for _, mc := range priorConfigs {
 		if remoteMC, exists := remoteNames[mc.Name.ValueString()]; exists {
 			mc.IsVisible = types.BoolValue(remoteMC.IsVisible)
-			mc.CustomDisplayName = types.StringPointerValue(remoteMC.CustomDisplayName)
 			// Null means unmanaged, so only refresh the values in configuration.
+			if !mc.DisplayName.IsNull() {
+				mc.DisplayName = types.StringPointerValue(remoteMC.DisplayName)
+			}
+			if !mc.CustomDisplayName.IsNull() {
+				mc.CustomDisplayName = types.StringPointerValue(remoteMC.DisplayName)
+			}
 			if !mc.ReasoningEffortMax.IsNull() {
 				mc.ReasoningEffortMax = types.StringPointerValue(remoteMC.ReasoningEffortMax)
 			}
@@ -472,7 +490,7 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 			SupportsImageInput: types.BoolValue(mc.SupportsImageInput),
 			SupportsReasoning:  types.BoolValue(mc.SupportsReasoning),
 			DisplayName:        types.StringPointerValue(mc.DisplayName),
-			CustomDisplayName:  types.StringPointerValue(mc.CustomDisplayName),
+			CustomDisplayName:  types.StringNull(),
 
 			ReasoningEffortMax:     types.StringPointerValue(mc.ReasoningEffortMax),
 			ReasoningEffortDefault: types.StringPointerValue(mc.ReasoningEffortDefault),
@@ -552,7 +570,6 @@ func modelConfigUpsertsFromViews(views []client.ModelConfigurationView) []client
 			SupportsImageInput: &mc.SupportsImageInput,
 			SupportsReasoning:  &mc.SupportsReasoning,
 			DisplayName:        mc.DisplayName,
-			CustomDisplayName:  mc.CustomDisplayName,
 		})
 	}
 	return out

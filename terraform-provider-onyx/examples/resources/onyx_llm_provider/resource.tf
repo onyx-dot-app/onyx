@@ -12,8 +12,8 @@ resource "onyx_llm_provider" "openai" {
   model_configurations = [
     { name = "gpt-6-sol" },
     {
-      name                = "gpt-6-luna"
-      custom_display_name = "GPT-6 Luna (cheap tier)"
+      name         = "gpt-6-luna"
+      display_name = "GPT-6 Luna (cheap tier)"
     },
     {
       name       = "gpt-6-astra"

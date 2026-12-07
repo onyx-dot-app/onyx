@@ -173,7 +173,7 @@ def test_create_llm_provider(
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in model_configurations
             ],
             "is_public": True,
@@ -268,7 +268,7 @@ def test_update_model_configurations(
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in model_configurations
             ],
             "is_public": True,
@@ -302,7 +302,7 @@ def test_update_model_configurations(
             "provider": created_provider["provider"],
             "api_key": "sk-000000000000000000000000000000000000000000000001",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in updated_model_configurations
             ],
             "is_public": True,
@@ -335,7 +335,7 @@ def test_update_model_configurations(
             "provider": created_provider["provider"],
             "api_key": "sk-000000000000000000000000000000000000000000000001",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in updated_model_configurations
             ],
             "is_public": True,
@@ -379,7 +379,7 @@ def test_delete_llm_provider(
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                model_configuration.model_dump()
+                model_configuration.model_dump(exclude_unset=True)
                 for model_configuration in model_configurations
             ],
             "is_public": True,
@@ -416,7 +416,7 @@ def test_delete_default_llm_provider_rejected(
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
                     name="gpt-6-luna", is_visible=True
-                ).model_dump()
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -463,7 +463,7 @@ def test_delete_non_default_llm_provider_with_default_set(
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
                     name="gpt-6-luna", is_visible=True
-                ).model_dump()
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -482,7 +482,7 @@ def test_delete_non_default_llm_provider_with_default_set(
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
                     name="gpt-6-sol", is_visible=True
-                ).model_dump()
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -532,7 +532,7 @@ def test_force_delete_default_llm_provider(
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
                     name="gpt-6-luna", is_visible=True
-                ).model_dump()
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -586,7 +586,7 @@ def test_delete_default_vision_provider_clears_vision_default(
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
                     name="gpt-6-luna", is_visible=True
-                ).model_dump()
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -608,7 +608,7 @@ def test_delete_default_vision_provider_clears_vision_default(
                     name="gpt-6-sol",
                     is_visible=True,
                     supports_image_input=True,
-                ).model_dump()
+                ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
             "groups": [],
@@ -660,7 +660,7 @@ def test_duplicate_provider_name_allowed(reset: None) -> None:  # noqa: ARG001
         "model_configurations": [
             ModelConfigurationUpsertRequest(
                 name="gpt-6-luna", is_visible=True
-            ).model_dump()
+            ).model_dump(exclude_unset=True)
         ],
         "is_public": True,
         "groups": [],
@@ -698,7 +698,7 @@ def test_rename_provider_allowed(reset: None) -> None:  # noqa: ARG001
         "model_configurations": [
             ModelConfigurationUpsertRequest(
                 name="gpt-6-luna", is_visible=True
-            ).model_dump()
+            ).model_dump(exclude_unset=True)
         ],
         "is_public": True,
         "groups": [],
@@ -772,7 +772,9 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             "name": "test-visibility-provider",
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [config.model_dump() for config in model_configs],
+            "model_configurations": [
+                config.model_dump(exclude_unset=True) for config in model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -820,7 +822,8 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                config.model_dump() for config in edit_configs_all_visible
+                config.model_dump(exclude_unset=True)
+                for config in edit_configs_all_visible
             ],
             "is_public": True,
             "groups": [],
@@ -867,7 +870,8 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                config.model_dump() for config in edit_configs_one_visible
+                config.model_dump(exclude_unset=True)
+                for config in edit_configs_one_visible
             ],
             "is_public": True,
             "groups": [],
@@ -914,7 +918,8 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                config.model_dump() for config in edit_configs_none_visible
+                config.model_dump(exclude_unset=True)
+                for config in edit_configs_none_visible
             ],
             "is_public": True,
             "groups": [],
@@ -1147,7 +1152,9 @@ def test_default_model_persistence_and_update(
             "name": provider_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [config.model_dump() for config in model_configs],
+            "model_configurations": [
+                config.model_dump(exclude_unset=True) for config in model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1218,7 +1225,9 @@ def test_default_model_persistence_and_update(
             "name": provider_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [config.model_dump() for config in model_configs],
+            "model_configurations": [
+                config.model_dump(exclude_unset=True) for config in model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1395,7 +1404,9 @@ def test_multiple_providers_default_switching(
             "name": provider_1_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000001",
-            "model_configurations": [c.model_dump() for c in provider_1_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_1_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1413,7 +1424,9 @@ def test_multiple_providers_default_switching(
             "name": provider_2_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
-            "model_configurations": [c.model_dump() for c in provider_2_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_2_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1497,7 +1510,9 @@ def test_multiple_providers_default_switching(
             "name": provider_2_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
-            "model_configurations": [c.model_dump() for c in provider_2_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_2_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1578,7 +1593,9 @@ def test_multiple_providers_default_switching(
             "name": provider_2_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
-            "model_configurations": [c.model_dump() for c in provider_2_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_2_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1740,7 +1757,9 @@ def test_default_provider_and_vision_provider_selection(
             "name": provider_1_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000001",
-            "model_configurations": [c.model_dump() for c in provider_1_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_1_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1757,7 +1776,9 @@ def test_default_provider_and_vision_provider_selection(
             "name": provider_2_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
-            "model_configurations": [c.model_dump() for c in provider_2_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in provider_2_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -1921,7 +1942,9 @@ def test_default_provider_is_not_default_vision_provider(
             "name": provider_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [c.model_dump() for c in model_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -2072,7 +2095,9 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
             "name": regular_provider_name,
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000001",
-            "model_configurations": [c.model_dump() for c in regular_model_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in regular_model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],
@@ -2091,7 +2116,9 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000002",
             "default_model_name": "gpt-4-vision-preview",
-            "model_configurations": [c.model_dump() for c in vision_model_configs],
+            "model_configurations": [
+                c.model_dump(exclude_unset=True) for c in vision_model_configs
+            ],
             "is_public": True,
             "groups": [],
             "personas": [],

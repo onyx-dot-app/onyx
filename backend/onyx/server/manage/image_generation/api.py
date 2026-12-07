@@ -27,6 +27,7 @@ from onyx.db.llm import (
     fetch_existing_llm_providers,
     get_llm_provider_by_pk,
     remove_llm_provider,
+    stored_display_name,
 )
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.db.models import ModelConfiguration, User
@@ -375,6 +376,7 @@ def list_catalog_image_models(
         ImageGenerationProviderModel(
             name=name,
             display_name=None,
+            starter_display_name=starter_display_name(provider, name),
             is_recommended=is_recommended_image_model(provider, name),
             image_provider_id=None,
         )
@@ -419,11 +421,14 @@ def link_config(
         llm_provider_id=llm_provider.id,
         model_name=model_name,
         is_default=config_link.is_default,
+        # A name sent, even null, is the admin's; an omitted one keeps a saved
+        # model's name and gives a new one its starter name.
         display_name=(
-            (config_link.display_name or "").strip() or None
+            stored_display_name(model_name, config_link.display_name)
             if "display_name" in config_link.model_fields_set
             else starter_display_name(llm_provider.provider, model_name)
         ),
+        rename_existing="display_name" in config_link.model_fields_set,
     )
     db_session.commit()
     invalidate_provider_listing_cache()
