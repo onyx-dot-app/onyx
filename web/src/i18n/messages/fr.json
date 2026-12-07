@@ -1449,7 +1449,7 @@
       },
       "memory": {
         "title": "Mémoire",
-        "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Les utilisateurs peuvent voir et annuler chaque modification."
+        "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Les utilisateurs voient leur mémoire dans leurs paramètres."
       },
       "searchPastChats": {
         "title": "Rechercher dans les anciens chats",
@@ -15190,7 +15190,7 @@
         "description": "Ce dont {appName} se souvient à votre sujet. Pour le modifier, demandez-le à {appName} dans un chat.",
         "updated": "Mis à jour le {date}",
         "missing": {
-          "description": "Une modification ultérieure l'a supprimé. L'historique affiche chaque modification et peut l'annuler.",
+          "description": "Une modification ultérieure l'a supprimé.",
           "title": "{path} n'existe plus"
         }
       },
@@ -15214,21 +15214,6 @@
       "viewAll": {
         "description": "{count, plural, one {# fichier} other {# fichiers}}",
         "title": "Tout afficher"
-      },
-      "history": {
-        "title": "Historique",
-        "description": "Chaque modification que vos chats ont apportée à votre mémoire. Annulez une modification pour la retirer ; les modifications ultérieures restent.",
-        "empty": "Aucune modification pour l'instant. {appName} enregistre vos préférences et corrections pendant vos chats.",
-        "heading": "{source, select, chat {Depuis un chat} dream {Rangement nocturne} other {Annulation}} · {date}",
-        "loadFailed": "Impossible de charger l'historique.",
-        "undone": "Annulé",
-        "undoButton": {
-          "label": "Annuler"
-        },
-        "toasts": {
-          "undoFailed": "Impossible d'annuler la modification",
-          "undone": "Modification annulée"
-        }
       }
     },
     "personalPreferences": {

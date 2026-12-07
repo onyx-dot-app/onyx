@@ -1449,7 +1449,7 @@
       },
       "memory": {
         "title": "Memória",
-        "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Os usuários podem ver e desfazer cada alteração."
+        "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Os usuários podem ver sua memória nas configurações."
       },
       "searchPastChats": {
         "title": "Pesquisar conversas anteriores",
@@ -15190,7 +15190,7 @@
         "description": "O que o {appName} lembra sobre você. Para alterar, peça ao {appName} em um chat.",
         "updated": "Atualizado em {date}",
         "missing": {
-          "description": "Uma mudança posterior o excluiu. O histórico mostra cada mudança e pode desfazê-la.",
+          "description": "Uma alteração posterior o excluiu.",
           "title": "{path} não existe mais"
         }
       },
@@ -15214,21 +15214,6 @@
       "viewAll": {
         "description": "{count, plural, one {# arquivo} other {# arquivos}}",
         "title": "Ver tudo"
-      },
-      "history": {
-        "title": "Histórico",
-        "description": "Cada mudança que seus chats fizeram na sua memória. Desfaça uma mudança para revertê-la; as mudanças posteriores permanecem.",
-        "empty": "Ainda não há mudanças. {appName} salva suas preferências e correções enquanto você conversa.",
-        "heading": "{source, select, chat {De um chat} dream {Organização noturna} other {Desfazer}} · {date}",
-        "loadFailed": "Não foi possível carregar o histórico.",
-        "undone": "Desfeito",
-        "undoButton": {
-          "label": "Desfazer"
-        },
-        "toasts": {
-          "undoFailed": "Não foi possível desfazer a mudança",
-          "undone": "Mudança desfeita"
-        }
       }
     },
     "personalPreferences": {

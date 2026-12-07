@@ -10,7 +10,7 @@ import {
   Text,
   useModalClose,
 } from "@opal/components";
-import { SvgBrain, SvgEdit, SvgFileText, SvgHistory } from "@opal/icons";
+import { SvgBrain, SvgEdit, SvgFileText } from "@opal/icons";
 import { SvgEmpty } from "@opal/illustrations";
 import { IllustrationContent, Section, SplitCard } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
@@ -18,11 +18,8 @@ import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import type { MemoryFile } from "@/lib/types";
-import MemoryHistory from "@/sections/settings/MemoryHistory";
 
 const MEMORY_INDEX = "MEMORY.md";
-// The aside entry for the history; no file path starts with a space.
-const HISTORY = " history";
 
 /** MEMORY.md first, then the other files by path. */
 export function sortMemoryFiles(files: MemoryFile[]): MemoryFile[] {
@@ -100,7 +97,6 @@ export default function MemoriesModal({
           onClose={close}
         />
         <Modal.Body padding={2}>
-          {/* History stays open with no files left, so a deletion can be undone. */}
           <SplitCard
             minHeight={28}
             aside={
@@ -111,28 +107,15 @@ export default function MemoriesModal({
                     icon={SvgFileText}
                     title={file.path}
                     titleMaxLines={1}
-                    state={
-                      selected !== HISTORY && file.path === shown?.path
-                        ? "selected"
-                        : "empty"
-                    }
+                    state={file.path === shown?.path ? "selected" : "empty"}
                     selectVariant="select-heavy"
                     onClick={() => setSelected(file.path)}
                   />
                 ))}
-                <LineItemButton
-                  icon={SvgHistory}
-                  title={t("history.title")}
-                  state={selected === HISTORY ? "selected" : "empty"}
-                  selectVariant="select-heavy"
-                  onClick={() => setSelected(HISTORY)}
-                />
               </Section>
             }
           >
-            {selected === HISTORY ? (
-              <MemoryHistory />
-            ) : !shown ? (
+            {!shown ? (
               <IllustrationContent
                 size="md"
                 illustration={SvgEmpty}

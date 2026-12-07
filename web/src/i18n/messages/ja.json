@@ -1449,7 +1449,7 @@
       },
       "memory": {
         "title": "メモリ",
-        "description": "エージェントがチャットをまたいで各ユーザーの情報を記憶します。ユーザーは各変更を確認して元に戻せます。"
+        "description": "エージェントがチャットをまたいで各ユーザーの情報を記憶します。ユーザーは設定で自分のメモリを確認できます。"
       },
       "searchPastChats": {
         "title": "過去のチャットを検索",
@@ -15190,7 +15190,7 @@
         "description": "{appName} があなたについて覚えている内容です。変更するには、チャットで {appName} に依頼してください。",
         "updated": "{date} に更新",
         "missing": {
-          "description": "後の変更で削除されました。履歴で各変更を確認し、元に戻せます。",
+          "description": "後の変更で削除されました。",
           "title": "{path} はもう存在しません"
         }
       },
@@ -15214,21 +15214,6 @@
       "viewAll": {
         "description": "{count, plural, one {# 個のファイル} other {# 個のファイル}}",
         "title": "すべて表示"
-      },
-      "history": {
-        "title": "履歴",
-        "description": "チャットによる記憶へのすべての変更です。変更を元に戻せます。その後の変更は残ります。",
-        "empty": "まだ変更はありません。{appName} はチャット中にあなたの好みや訂正を保存します。",
-        "heading": "{source, select, chat {チャットから} dream {夜間の整理} other {元に戻す}} · {date}",
-        "loadFailed": "履歴を読み込めませんでした。",
-        "undone": "元に戻しました",
-        "undoButton": {
-          "label": "元に戻す"
-        },
-        "toasts": {
-          "undoFailed": "変更を元に戻せませんでした",
-          "undone": "変更を元に戻しました"
-        }
       }
     },
     "personalPreferences": {

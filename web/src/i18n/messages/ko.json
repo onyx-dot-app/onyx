@@ -1449,7 +1449,7 @@
       },
       "memory": {
         "title": "메모리",
-        "description": "에이전트가 채팅 간에 각 사용자에 대한 사실을 기억합니다. 사용자는 각 변경 사항을 확인하고 실행 취소할 수 있습니다."
+        "description": "에이전트가 채팅 간에 각 사용자에 대한 사실을 기억합니다. 사용자는 설정에서 자신의 메모리를 볼 수 있습니다."
       },
       "searchPastChats": {
         "title": "이전 채팅 검색",
@@ -15190,7 +15190,7 @@
         "description": "{appName}가 사용자에 대해 기억하는 내용입니다. 변경하려면 채팅에서 {appName}에게 요청하세요.",
         "updated": "{date}에 업데이트됨",
         "missing": {
-          "description": "이후 변경으로 삭제되었습니다. 기록에서 각 변경을 보고 실행 취소할 수 있습니다.",
+          "description": "이후 변경으로 삭제되었습니다.",
           "title": "{path}이(가) 더 이상 없습니다"
         }
       },
@@ -15214,21 +15214,6 @@
       "viewAll": {
         "description": "{count, plural, one {파일 #개} other {파일 #개}}",
         "title": "모두 보기"
-      },
-      "history": {
-        "title": "기록",
-        "description": "채팅으로 생긴 메모리의 모든 변경 사항입니다. 변경을 실행 취소할 수 있으며 이후 변경은 유지됩니다.",
-        "empty": "아직 변경 사항이 없습니다. {appName}은(는) 채팅하는 동안 선호와 수정 사항을 저장합니다.",
-        "heading": "{source, select, chat {채팅에서} dream {야간 정리} other {실행 취소}} · {date}",
-        "loadFailed": "기록을 불러오지 못했습니다.",
-        "undone": "실행 취소됨",
-        "undoButton": {
-          "label": "실행 취소"
-        },
-        "toasts": {
-          "undoFailed": "변경을 실행 취소하지 못했습니다",
-          "undone": "변경을 실행 취소했습니다"
-        }
       }
     },
     "personalPreferences": {

@@ -11,11 +11,6 @@ jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ appName: "Onyx" }),
 }));
 
-jest.mock("@/sections/settings/MemoryHistory", () => ({
-  __esModule: true,
-  default: () => null,
-}));
-
 function renderModal(enableMemoryTool: boolean) {
   mockUseUser.mockReturnValue({
     user: {
@@ -26,15 +21,13 @@ function renderModal(enableMemoryTool: boolean) {
   render(<MemoriesModal />);
 }
 
-test("History stays open after the last file is deleted", () => {
+test("With no files, the window explains memory and offers Edit Memory", () => {
   renderModal(true);
-  expect(screen.getByText("History")).toBeInTheDocument();
   expect(screen.getByText("Edit Memory")).toBeInTheDocument();
 });
 
 test("Edit Memory is hidden while the memory tool is off", () => {
   renderModal(false);
-  expect(screen.getByText("History")).toBeInTheDocument();
   expect(screen.queryByText("Edit Memory")).not.toBeInTheDocument();
 });
 

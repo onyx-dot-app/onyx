@@ -59,22 +59,6 @@ export interface MemoryFile {
   updated_at: string;
 }
 
-export interface MemoryRevisionChange {
-  path: string;
-  removed: string[];
-  added: string[];
-}
-
-/** One change to the user's memory: from a chat, a dream or an undo. */
-export interface MemoryRevision {
-  id: number;
-  created_at: string;
-  source: "chat" | "dream" | "undo";
-  chat_session_id: string | null;
-  undone_at: string | null;
-  changes: MemoryRevisionChange[];
-}
-
 export interface UserPersonalization {
   /** Full name. SCIM provisioning keeps it in sync with the IdP. */
   name: string;

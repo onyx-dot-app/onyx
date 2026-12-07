@@ -1449,7 +1449,7 @@
       },
       "memory": {
         "title": "Memory",
-        "description": "Let the agent remember facts about each user across chats. Users can see and undo each change."
+        "description": "Let the agent remember facts about each user across chats. Users can see their memory in their settings."
       },
       "searchPastChats": {
         "title": "Search Past Chats",
@@ -15190,7 +15190,7 @@
         "description": "What {appName} remembers about you. To change it, ask {appName} in a chat.",
         "updated": "Updated {date}",
         "missing": {
-          "description": "A later change deleted it. History shows each change and can undo it.",
+          "description": "A later change deleted it.",
           "title": "{path} no longer exists"
         }
       },
@@ -15214,21 +15214,6 @@
       "viewAll": {
         "description": "{count, plural, one {# file} other {# files}}",
         "title": "View All"
-      },
-      "history": {
-        "title": "History",
-        "description": "Every change your chats made to your memory. Undo a change to take it back; later changes stay.",
-        "empty": "No changes yet. {appName} saves your preferences and corrections as you chat.",
-        "heading": "{source, select, chat {From a chat} dream {Nightly tidy-up} other {Undo}} · {date}",
-        "loadFailed": "Could not load the history.",
-        "undone": "Undone",
-        "undoButton": {
-          "label": "Undo"
-        },
-        "toasts": {
-          "undoFailed": "Could not undo the change",
-          "undone": "Change undone"
-        }
       }
     },
     "personalPreferences": {

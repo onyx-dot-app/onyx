@@ -1449,7 +1449,7 @@
       },
       "memory": {
         "title": "Gedächtnis",
-        "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Benutzer können jede Änderung sehen und rückgängig machen."
+        "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
       },
       "searchPastChats": {
         "title": "Frühere Chats durchsuchen",
@@ -15190,7 +15190,7 @@
         "description": "Was sich {appName} über Sie merkt. Um es zu ändern, bitten Sie {appName} in einem Chat darum.",
         "updated": "Aktualisiert am {date}",
         "missing": {
-          "description": "Eine spätere Änderung hat die Datei gelöscht. Der Verlauf zeigt jede Änderung und kann sie rückgängig machen.",
+          "description": "Eine spätere Änderung hat sie gelöscht.",
           "title": "{path} existiert nicht mehr"
         }
       },
@@ -15214,21 +15214,6 @@
       "viewAll": {
         "description": "{count, plural, one {# Datei} other {# Dateien}}",
         "title": "Alle ansehen"
-      },
-      "history": {
-        "title": "Verlauf",
-        "description": "Jede Änderung, die Ihre Chats an Ihrem Gedächtnis vorgenommen haben. Machen Sie eine Änderung rückgängig; spätere Änderungen bleiben.",
-        "empty": "Noch keine Änderungen. {appName} speichert Ihre Vorlieben und Korrekturen, während Sie chatten.",
-        "heading": "{source, select, chat {Aus einem Chat} dream {Nächtliches Aufräumen} other {Rückgängig}} · {date}",
-        "loadFailed": "Der Verlauf konnte nicht geladen werden.",
-        "undone": "Rückgängig gemacht",
-        "undoButton": {
-          "label": "Rückgängig"
-        },
-        "toasts": {
-          "undoFailed": "Die Änderung konnte nicht rückgängig gemacht werden",
-          "undone": "Änderung rückgängig gemacht"
-        }
       }
     },
     "personalPreferences": {
