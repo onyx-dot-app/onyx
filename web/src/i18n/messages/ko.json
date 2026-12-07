@@ -14360,7 +14360,7 @@
         "imageGeneration": "기본 이미지",
         "imageProcessing": "기본 이미지 처리",
         "chatNaming": "기본 채팅 이름 지정",
-        "searchSelection": "기본 검색 선택",
+        "searchSelection": "기본 검색 결정",
         "memoryDreaming": "기본 메모리",
         "stt": "기본 STT",
         "tts": "기본 TTS"

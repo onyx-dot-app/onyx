@@ -14360,7 +14360,7 @@
         "imageGeneration": "默认图像",
         "imageProcessing": "默认图像处理",
         "chatNaming": "默认聊天命名",
-        "searchSelection": "默认搜索选择",
+        "searchSelection": "默认搜索决策",
         "memoryDreaming": "默认记忆",
         "stt": "默认 STT",
         "tts": "默认 TTS"

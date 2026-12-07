@@ -14360,7 +14360,7 @@
         "imageGeneration": "デフォルトの画像",
         "imageProcessing": "デフォルトの画像処理",
         "chatNaming": "デフォルトのチャット命名",
-        "searchSelection": "デフォルトの検索選択",
+        "searchSelection": "デフォルトの検索判定",
         "memoryDreaming": "デフォルトのメモリ",
         "stt": "デフォルトの STT",
         "tts": "デフォルトの TTS"
