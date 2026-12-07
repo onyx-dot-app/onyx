@@ -1593,7 +1593,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
 
 - `investigate-python-not-run` **Investigate "the model never runs Python".** Python runs only
   through the sandbox shell tool. Check that the turn has the sandbox tools: a harness sandbox
-  runtime is on, and the turn is not anonymous, incognito, multi-model, deep research or a bot
+  runtime is on, and the turn is not anonymous, incognito, multi-model or a bot
   turn (`chat/execution.py:construct_chat_tools`). The agent and per-message gates are in
   [[tools-framework#investigate-tool-not-called]].
 

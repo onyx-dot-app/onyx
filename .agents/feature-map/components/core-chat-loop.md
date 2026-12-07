@@ -57,9 +57,11 @@
   error shows for that model only, and the others finish. A response worker that
   crashes or ends without an outcome cancels all models
   ([[#persist-once-per-model]]).
-- **Deep research** runs with one model only, not in a project chat, and only
-  with a model that accepts at least 50,000 input tokens. The backend refuses a
-  multi-model deep research request. The other cases end the turn with an error.
+- **Deep research** is a chat turn with the deep research skill. The request
+  option `deep_research` picks the skill, as the mention `onyx:deep-research:run`
+  does, and a request whose pick cannot run is refused. The backend also
+  refuses the option in an incognito chat, in a project chat and in a
+  multi-model send ([[skills]]).
 - **When the turn fails** in setup (no access to a document set, a bad model
   setting, a Query Processing hook that rejects the message), the user sees one
   error, and no response row is reserved. A saved question always has its
@@ -70,7 +72,7 @@
   reservation is saved
   per model: a launch failure adds one `CHAT_STARTUP_ERROR` packet, then each
   model streams and saves its own error. Agent construction errors (preferred tool
-  missing, deep research in a project or with a small model) and failures during
+  missing) and failures during
   the run are also saved on that model's reserved row. An incognito session
   that does not keep content stores a generic error text instead, because
   provider errors can echo the prompt. When a save fails or takes longer than
@@ -196,10 +198,11 @@ registers each saved child agent and the root, then runs
 `Agent.start(background=False)` until the root completes or suspends. A
 suspended root resumes later on a runtime thread, so the control loop waits for
 a terminal, idle run, not for the response thread. Child agents and
-parallel tools use more threads ([[agent-runtime]]). Deep research
-(`deep_research/agent.py:DeepResearchFeature`) replaces `ChatFeature` for a
-single-model deep research request. The research step starts a child agent
-(`deep_research/research_agent.py:ResearchFeature`) through the runtime's child API.
+parallel tools use more threads ([[agent-runtime]]). No request starts the Deep Research agent
+(`deep_research/agent.py:DeepResearchFeature`), which replaced `ChatFeature`
+and ran its research step as a child agent
+(`deep_research/research_agent.py:ResearchFeature`). A saved run of it is
+still restored (`chat/restoration.py:restore_chat_agent`).
 
 **Delivery.** All responses share one `chat/stream_buffer.py:ChatDelivery`. One
 event-dispatch thread renders runtime events into packets
@@ -251,7 +254,9 @@ response, which pauses the queue. A turn the server starts uses the chat's
 saved tool options (NULL means the agent's tools). A saved
 preferred tool that this turn cannot build is dropped, and the turn runs
 without it. Deep Research and the model are choices of each message: a queued
-or interrupting message stores `chat_input.deep_research` and
+or interrupting message stores its mentions, which hold the web's Deep
+Research pick, `chat_input.deep_research` for an API client that sets the
+flag, which its turn reads as the same pick ([[skills]]), and
 `chat_input.llm_override`, the model the picker showed. A message without a
 model uses `current_alternate_model`, the model the web last sent with. The
 composer does not queue during a multi-model comparison.

@@ -860,7 +860,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
                   delivery,
                   target_response_id: pendingInputTarget(session?.messageTree)
                     .targetResponseId,
-                  deep_research: turn.deepResearch,
                   llm_override: turn.llmOverride,
                   mentions: requestMentions(mentions),
                 }),
@@ -931,8 +930,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
 interface UseSendChatMessageFromURLProps {
   /** From `useChatController`, which needs more than this hook can see. */
   onSubmit: (props: OnSubmitProps) => void;
-  /** Resolved against the active project, so the page decides it, not this. */
-  deepResearch: boolean;
   /** Where the filters a URL names are written: the chat's own configuration. */
   toolConfiguration: ToolConfigurationHandle;
 }
@@ -964,12 +961,10 @@ interface UseSendChatMessageFromURLProps {
  *
  * Everything reachable from context is read here — the filters, the project's
  * files, and the sources, sets and tags a name resolves against. Only the
- * submit itself and the deep-research flag come from the caller, because
- * neither is context.
+ * submit itself comes from the caller, because it is not context.
  */
 export function useSendChatMessageFromURL({
   onSubmit,
-  deepResearch,
   toolConfiguration,
 }: UseSendChatMessageFromURLProps) {
   const navigation = useNavigation();
@@ -1163,9 +1158,8 @@ export function useSendChatMessageFromURL({
     onSubmit({
       ...pendingMessage,
       currentMessageFiles: [],
-      deepResearch,
     });
-  }, [pendingMessage, onSubmit, deepResearch]);
+  }, [pendingMessage, onSubmit]);
 }
 
 export interface PublishedFilesSource {

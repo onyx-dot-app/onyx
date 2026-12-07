@@ -11859,11 +11859,6 @@
         "attachFilesButton": {
           "tooltip": "Dateien anhängen"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "Deep Research ist im Multi-Modell-Modus deaktiviert",
-          "incognitoTooltip": "Deep Research ist im Inkognito-Modus nicht verfügbar",
-          "label": "Deep Research"
-        },
         "incognitoNotice": {
           "text": "Dieser Chat erscheint nicht in Ihrem Verlauf und wird nicht für die Memory-Funktion verwendet."
         },

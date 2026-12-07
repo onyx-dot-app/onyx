@@ -11859,11 +11859,6 @@
         "attachFilesButton": {
           "tooltip": "附加文件"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "多模型模式下无法使用深度研究",
-          "incognitoTooltip": "无痕模式下无法使用深度研究",
-          "label": "深度研究"
-        },
         "incognitoNotice": {
           "text": "此聊天不会出现在您的历史记录中，也不会用于记忆。"
         },

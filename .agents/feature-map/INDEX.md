@@ -119,7 +119,7 @@ The sandbox runtimes, the egress proxy and the external apps it gates, scheduled
 | [craft-sandboxes](components/craft-sandboxes.md) | The sandbox runtimes of chat's agent harness: Firecracker microVMs and container sandboxes (Kubernetes pods or Docker containers), the guest daemon, session saves, and the network lockdown that sends all traffic to the egress proxy. |
 | [craft-external-apps](components/craft-external-apps.md) | The egress proxy that every outbound request from a sandbox goes through, and the external apps it gates. A request to a connected app or MCP server gets an action policy check, an approval wait for Ask actions, and the real credential; other public traffic goes out with no policy check. |
 | [craft-scheduled-tasks](components/craft-scheduled-tasks.md) | A user schedules a prompt to run on a timer. Each fire creates a new hidden chat owned by the user, runs one chat turn of the default agent with nobody watching, and records a run row that the user opens later as a chat. |
-| [skills](components/skills.md) | Agent Skills: instruction bundles that chat agents list and read (custom skills, and on a deployment with chat VMs the chat built-ins). This component owns skill sharing, installation policy, the per-user write limit, the files a chat VM loads, and the chat skill tools. |
+| [skills](components/skills.md) | Agent Skills: instruction bundles that chat agents list and read (custom skills and the chat built-ins, of which the ones that need the sandbox are only on a deployment with chat VMs). This component owns skill sharing, installation policy, the per-user write limit, the files a chat VM loads, and the chat skill tools. |
 
 ---
 

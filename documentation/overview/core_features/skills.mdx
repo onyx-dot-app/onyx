@@ -37,7 +37,7 @@ The filter row under the title has **Discover** and **Created by you**.
 | **From your organization** | The skills that are published to the organization, and the skills that other people shared with you or your group |
 | One section for each company marketplace, with the marketplace name | The skills of a GitHub marketplace that your organization added |
 | **From your plugins** | The skills of the plugins that you installed. Each card names its plugin. Click **View plugins** next to the title to open the **Plugins** page. |
-| **From Onyx** | The skills that Onyx maintains, such as Presentations and one skill for each App that you have. Chat uses only the ones that run in the sandbox. |
+| **From Onyx** | The skills that Onyx maintains, such as Presentations and one skill for each App that you have. Chat uses Presentations and Deep research. |
 
 Each section shows 8 skills. Click **Show all (N)** under a section to see all its skills,
 and **Show less** to show 8 again. Search by name, description, plugin, marketplace, owner, or group. During a search,
@@ -57,8 +57,10 @@ Click a card to open the skill. The right end of a card shows your state:
 
 Click a skill from Onyx to open its read-only page, with its source and its instructions.
 
-Chat offers skills from Onyx only in a chat that has sandbox tools. These chats have none: a chat with several models,
-deep research, an incognito chat, a chat from Slack or Discord, and a chat of another user.
+Chat offers Presentations only in a chat that has sandbox tools. These chats have none: a chat with several models,
+an incognito chat, a chat from Slack or Discord, and a chat of another user. Deep research needs no sandbox.
+Onyx can load it without a pick when you ask for a researched report.
+The **@** menu leaves it out in a chat with several models and in an incognito chat.
 
 A skill of a plugin installs and uninstalls with its plugin, so its page has **Install plugin** or **Uninstall plugin**.
 Click its card to read the skill under the **Plugins > eng-onboarding > skill** path.
@@ -81,7 +83,8 @@ The page has these tabs:
 
 A published skill that you did not install shows **Install**. Click it to install the skill for you.
 
-The built-in skill covers presentations (`pptx`). It runs in the chat sandbox.
+The built-in skills cover presentations (`pptx`), which runs in the chat sandbox,
+and deep research (`onyx:deep-research:run`).
 
 <Tip>
   A skill's description tells the agent when to use it. If the agent repeatedly misses a custom skill,

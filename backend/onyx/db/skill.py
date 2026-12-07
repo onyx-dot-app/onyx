@@ -436,30 +436,39 @@ def list_chat_built_in_skills(db_session: Session) -> list[RuntimeSkill]:
     ]
 
 
+def _built_in_chat_skills(skill_id: UUID, built_in_skill_id: str) -> list[ChatSkill]:
+    """The chat skills of one built-in, whose id is ``skill_id``."""
+    chat_skills: list[ChatSkill] = []
+    for plugin_skill in BUILT_IN_SKILLS[built_in_skill_id].skills:
+        address = built_in_skill_address(
+            built_in_skill_id, plugin_skill.path, plugin_skill.name
+        )
+        chat_skills.append(
+            ChatSkill(
+                name=address.name,
+                folder=address.folder,
+                description=plugin_skill.description,
+                version_id=skill_id,
+                path=plugin_skill.path,
+                built_in_skill_id=built_in_skill_id,
+            )
+        )
+    return chat_skills
+
+
 def list_chat_skills(
     db_session: Session, user: User, *, with_sandbox: bool
 ) -> list[ChatSkill]:
-    """Built-ins only ``with_sandbox``: when the turn has the sandbox tools."""
+    """Without the sandbox tools (``with_sandbox`` False), only the built-ins
+    that need none."""
     if user.is_anonymous:
         return []
     selection = _user_skill_selection(user, db_session)
     skills: list[ChatSkill] = []
-    for built_in in list_chat_built_in_skills(db_session) if with_sandbox else ():
+    for built_in in list_chat_built_in_skills(db_session):
         built_in_skill_id = built_in.built_in_skill_id or ""
-        for plugin_skill in BUILT_IN_SKILLS[built_in_skill_id].skills:
-            address = built_in_skill_address(
-                built_in_skill_id, plugin_skill.path, plugin_skill.name
-            )
-            skills.append(
-                ChatSkill(
-                    name=address.name,
-                    folder=address.folder,
-                    description=plugin_skill.description,
-                    version_id=built_in.id,
-                    path=plugin_skill.path,
-                    built_in_skill_id=built_in_skill_id,
-                )
-            )
+        if with_sandbox or not BUILT_IN_SKILLS[built_in_skill_id].needs_sandbox:
+            skills += _built_in_chat_skills(built_in.id, built_in_skill_id)
     plugin_by_version = {
         state.version_id: state.plugin_id for state in selection.loaded()
     }

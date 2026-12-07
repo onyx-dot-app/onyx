@@ -29,7 +29,6 @@ import type {
   MessageEdit,
   UnsentMessage,
 } from "@/lib/chat/types";
-import useDeepResearchToggle from "@/hooks/useDeepResearchToggle";
 import { useToolConfiguration } from "@/lib/tools/hooks";
 import useChatController from "@/hooks/useChatController";
 import useChatSessionController from "@/hooks/useChatSessionController";
@@ -157,15 +156,8 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   const toolConfiguration = useToolConfiguration();
 
-  const { deepResearchEnabled, toggleDeepResearch } = useDeepResearchToggle({
-    chatSessionId: existingChatSessionId,
-    agentId: activeAgent?.id,
-    toolConfiguration,
-  });
   // A side panel chat with Chrome reads the user's tab itself, so the panel
-  // offers "Read this tab" only without Chrome or to multi-model turns. Deep
-  // Research does not count: the input bar shows this button in place of the
-  // Deep Research button, which must stay to turn Deep Research off.
+  // offers "Read this tab" only without Chrome or to multi-model turns.
   const tabReading =
     isSidePanel && (!chrome_browser_available || multiModel.isMultiModelActive);
 
@@ -391,7 +383,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
         onSubmit({
           ...composed,
           currentMessageFiles: currentMessageFiles,
-          deepResearch: deepResearchEnabled && !multiModel.isMultiModelActive,
           additionalContext,
           selectedModels,
         });
@@ -415,7 +406,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       hasMessages,
       onSubmit,
       currentMessageFiles,
-      deepResearchEnabled,
       submitQuery,
       tabReading,
       tabReadingEnabled,
@@ -439,17 +429,9 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       message: lastUserMsg.message,
       mentions: lastUserMsg.mentions ?? [],
       currentMessageFiles: resendFiles(lastUserMsg, currentMessageFiles),
-      deepResearch: deepResearchEnabled && !multiModel.isMultiModelActive,
       messageIdToResend: lastUserMsg.messageId,
     });
-  }, [
-    messageHistory,
-    onSubmit,
-    currentMessageFiles,
-    deepResearchEnabled,
-    multiModel.isMultiModelActive,
-    t,
-  ]);
+  }, [messageHistory, onSubmit, currentMessageFiles, t]);
 
   const handleNewChat = useCallback(() => {
     setCurrentSession(null);
@@ -557,7 +539,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                         onMessageSelection={() => {}}
                         stopGenerating={stopGenerating}
                         onResubmit={handleResubmitLastMessage}
-                        deepResearchEnabled={deepResearchEnabled}
                         anchorNodeId={anchorNodeId}
                         onEditMessage={editMessage}
                       />
@@ -624,8 +605,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                     queue={queue}
                     toolConfiguration={toolConfiguration}
                     ref={chatInputBarRef}
-                    deepResearchEnabled={deepResearchEnabled}
-                    toggleDeepResearch={toggleDeepResearch}
                     isMultiModelActive={multiModel.isMultiModelActive}
                     llmManager={llmManager}
                     initialContent={linkContent}

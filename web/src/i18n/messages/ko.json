@@ -11859,11 +11859,6 @@
         "attachFilesButton": {
           "tooltip": "파일 첨부"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "다중 모델 모드에서는 Deep Research를 사용할 수 없습니다",
-          "incognitoTooltip": "시크릿 모드에서는 Deep Research를 사용할 수 없습니다",
-          "label": "Deep Research"
-        },
         "incognitoNotice": {
           "text": "이 채팅은 기록에 표시되지 않으며 메모리에도 사용되지 않습니다."
         },
