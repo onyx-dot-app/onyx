@@ -12,6 +12,7 @@ from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo, SearchDoc
 from onyx.file_store.models import (
+    SessionFile,
     install_lazy_content_loader,
     maybe_materialize_lazy_content,
 )
@@ -243,6 +244,8 @@ class IntegrationChatRequest(BaseModel):
     approval_mode: ApprovalMode
     chat_session_id: UUID | None = None
     message_id: int | None = None
+    # The files of the chat that its agent can use.
+    session_files: list[SessionFile] = []
     additional_headers: dict[str, str] = {}
     mcp_headers: dict[str, str] | None = None
     # From the tool options: the integrations to use, each with the action

@@ -12,8 +12,6 @@ from onyx.chat.models import (
     PlacedChatFiles,
     PromptMetadata,
     SearchParams,
-    SessionFile,
-    SessionFileSource,
 )
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.chat_configs import (
@@ -37,6 +35,8 @@ from onyx.file_store.models import (
     FileDescriptor,
     FileToolMetadata,
     InMemoryChatFile,
+    SessionFile,
+    SessionFileSource,
     UserFileMetadata,
 )
 from onyx.file_store.utils import (

@@ -12,10 +12,15 @@ from onyx.chat.files import (
     collect_available_file_ids,
     list_session_files,
 )
-from onyx.chat.models import ContextUserFiles, SessionFile, SessionFileSource
+from onyx.chat.models import ContextUserFiles
 from onyx.configs.constants import MessageType
 from onyx.db.models import ChatMessage, ChatSession, Persona, User, UserFile
-from onyx.file_store.models import ChatFileType, FileDescriptor
+from onyx.file_store.models import (
+    ChatFileType,
+    FileDescriptor,
+    SessionFile,
+    SessionFileSource,
+)
 
 
 def _message(*descriptors: FileDescriptor) -> ChatMessage:

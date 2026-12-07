@@ -1108,6 +1108,7 @@ def create_integration__no_commit(
             owner_email=user.email,
             server_url=config.server_url,
             transport=config.transport,
+            sends_chat_file_ids=bool(config.sends_chat_file_ids),
             db_session=db_session,
         ).id
     elif openapi is not None:
@@ -1224,6 +1225,8 @@ def _apply_config(
         )
         server.server_url = config.server_url
         server.transport = config.transport
+        if config.sends_chat_file_ids is not None:
+            server.sends_chat_file_ids = config.sends_chat_file_ids
         return changed
     if isinstance(config, OpenApiConfigInput):
         stored = get_api_app_for_integration(integration.id, db_session)
@@ -1768,6 +1771,7 @@ def _config_view(
         return McpServerConfigInput(
             server_url=server.server_url,
             transport=server.transport or MCPTransport.STREAMABLE_HTTP,
+            sends_chat_file_ids=server.sends_chat_file_ids,
         )
     if shape is IntegrationShape.OPENAPI:
         api_app = get_api_app_for_integration(integration.id, db_session)

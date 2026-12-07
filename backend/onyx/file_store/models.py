@@ -8,8 +8,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 from typing_extensions import TypedDict  # noreorder
 
+from onyx.configs.chat_configs import SESSION_FILE_NAME_MAX_CHARS
 from onyx.configs.constants import FileOrigin
 from onyx.db.enums import UserFileStatus
+from onyx.prompts.chat_prompts import SESSION_FILE_LINE
 
 
 class _LazyContent:
@@ -297,3 +299,30 @@ class PendingPresignedUpload(BaseModel):
     object_key: str
     size: int
     sha256: str
+
+
+class SessionFileSource(str, Enum):
+    CHAT = "chat"
+    PROJECT = "project"
+    AGENT = "agent"
+
+
+class SessionFile(BaseModel):
+    """A file that a chat's agent can use. `file_id` is the ID that
+    `GET /chat/file/{file_id}` accepts: the user file's ID, or the stored
+    file's ID for a chat attachment without a user file."""
+
+    model_config = ConfigDict(frozen=True)
+
+    file_id: str
+    filename: str
+    source: SessionFileSource
+
+    def prompt_line(self) -> str:
+        # A name with line breaks would break the one-line format.
+        filename = " ".join(self.filename.split())
+        if len(filename) > SESSION_FILE_NAME_MAX_CHARS:
+            filename = filename[: SESSION_FILE_NAME_MAX_CHARS - 1] + "…"
+        return SESSION_FILE_LINE.format(
+            file_id=self.file_id, filename=filename, source=self.source.value
+        )

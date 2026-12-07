@@ -1146,6 +1146,7 @@ def construct_chat_tools(
             custom_tool_config=CustomToolConfig(
                 chat_session_id=setup.chat_session_id,
                 message_id=setup.user_message_id,
+                session_files=setup.session_files,
                 additional_headers=setup.custom_tool_additional_headers,
                 mcp_headers=setup.mcp_headers,
             ),
