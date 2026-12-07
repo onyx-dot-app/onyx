@@ -280,7 +280,12 @@ the error type on purpose in auth code.
    `IndexingMetadata.doc_id_to_chunk_cnt_diff`. The write is not atomic, so the
    per-document retry in
    `indexing/vector_db_insertion.py:write_chunks_to_vector_db_with_backoff`
-   groups by document. An embedding failure in a later sub-batch makes
+   groups by document. `indexing/indexing_pipeline.py:index_doc_batch` and
+   `index_doc_batch_with_handler` keep the first occurrence of each document ID
+   in input order, before filters and ingestion hooks. This matches document
+   upserts, so metadata and chunks use the same occurrence. The handler retries
+   this unique list, so a failed batch cannot replay a dropped duplicate or
+   count its result twice. An embedding failure in a later sub-batch makes
    `indexing/chunk_batch_store.py:ChunkBatchStore.scrub_failed_docs` remove the
    document's earlier chunks, so a document is written whole or not at all.
 3. `staged-batch-reissue` **A checkpoint records what was staged, not what was

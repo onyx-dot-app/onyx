@@ -197,6 +197,48 @@ def test_filter_documents_empty_batch() -> None:
     assert len(failures) == 0
 
 
+@pytest.mark.parametrize(
+    "document_ids, expected_indices",
+    [
+        pytest.param(("a", "b", "a"), (0, 1), id="non-contiguous-duplicate"),
+        pytest.param(("a", "a", "b"), (0, 2), id="contiguous-duplicate"),
+        pytest.param(("a", "b"), (0, 1), id="unique-documents"),
+    ],
+)
+def test_index_batch_prepares_each_document_once(
+    document_ids: tuple[str, ...], expected_indices: tuple[int, ...]
+) -> None:
+    documents = [
+        create_test_document(doc_id=doc_id, title=f"Occurrence {index}")
+        for index, doc_id in enumerate(document_ids)
+    ]
+    adapter = MagicMock(spec=DocumentIndexingBatchAdapter)
+    adapter.connector_id = 1
+    adapter.credential_id = 2
+    adapter.index_attempt_metadata = None
+    adapter.prepare.return_value = None
+
+    with (
+        patch(f"{_PATCH_PREFIX}.execute_hook", return_value=HookSkipped()),
+        patch(f"{_PATCH_PREFIX}.get_session_with_current_tenant"),
+    ):
+        index_doc_batch(
+            document_batch=documents,
+            chunker=MagicMock(),
+            embedder=MagicMock(),
+            document_index=MagicMock(),
+            request_id=None,
+            tenant_id="tenant",
+            adapter=adapter,
+            written_search_settings_id=1,
+        )
+
+    adapter.prepare.assert_called_once()
+    assert adapter.prepare.call_args.args[0] == [
+        documents[index] for index in expected_indices
+    ]
+
+
 @patch("onyx.llm.model_capabilities.GEN_AI_MAX_TOKENS", 4096)
 @pytest.mark.parametrize("enable_contextual_rag", [True, False])
 def test_contextual_rag(
@@ -633,6 +675,34 @@ def test_batch_handler_passes_a_clean_batch_through() -> None:
     assert result.new_docs == 2
     assert result.failures == []
     assert index_doc_batch_mock.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "doc_ids, expected_batches, expected_new_docs",
+    [
+        pytest.param(
+            ["a", "bad", "a"],
+            [["a", "bad"], ["a"], ["bad"]],
+            1,
+            id="non-contiguous-duplicate",
+        ),
+        pytest.param(["bad", "bad"], [["bad"]], 0, id="one-unique-failed-document"),
+    ],
+)
+def test_batch_handler_retries_each_document_once(
+    doc_ids: list[str], expected_batches: list[list[str]], expected_new_docs: int
+) -> None:
+    index = MagicMock(side_effect=_raise_for_bad_doc)
+
+    result = _index_batch_with_handler(index, doc_ids)
+
+    assert [
+        [doc.id for doc in call.kwargs["document_batch"]]
+        for call in index.call_args_list
+    ] == expected_batches
+    assert result.new_docs == expected_new_docs
+    assert result.total_docs == len(expected_batches[0])
+    assert _failed_ids(result) == ["bad"]
 
 
 # ---------------------------------------------------------------------------

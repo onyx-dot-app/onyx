@@ -537,6 +537,14 @@ def get_docs_to_update(
     return _DocsToUpdateResult(updatable_docs, doc_id_to_content_hash)
 
 
+def _dedupe_documents_by_id(documents: list[Document]) -> list[Document]:
+    """Keep the first occurrence, as document upserts do."""
+    documents_by_id: dict[str, Document] = {}
+    for document in documents:
+        documents_by_id.setdefault(document.id, document)
+    return list(documents_by_id.values())
+
+
 def index_doc_batch_with_handler(
     *,
     chunker: Chunker,
@@ -560,6 +568,7 @@ def index_doc_batch_with_handler(
     stamp_content_hash: bool = True,
     on_indexable_batch: Callable[[], None] | None = None,
 ) -> IndexingPipelineResult:
+    document_batch = _dedupe_documents_by_id(document_batch)
     # Documents whose prepare() committed before the batch raised. Their change
     # gates would now see nothing to do, so a retry of them forces the update.
     prepared: set[str] = set()
@@ -1604,6 +1613,8 @@ def index_doc_batch(
 
     Returns a tuple where the first element is the number of new docs and the
     second element is the number of chunks."""
+
+    document_batch = _dedupe_documents_by_id(document_batch)
 
     # Log connector info for debugging OOM issues
     logger.debug(
