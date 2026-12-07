@@ -18,9 +18,6 @@ from onyx.connectors.interfaces import GenerateSlimDocumentOutput
 from onyx.connectors.models import HierarchyNode
 from onyx.db.models import ConnectorCredentialPair
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
-from onyx.utils.logger import setup_logger
-
-logger = setup_logger()
 
 
 def _get_slim_doc_generator(
@@ -48,12 +45,9 @@ def gmail_doc_sync(
     fetch_all_existing_docs_ids_fn: FetchAllDocumentsIdsFunction,  # noqa: ARG001
     callback: IndexingHeartbeatInterface | None,
 ) -> Generator[ElementExternalAccess, None, None]:
-    """
-    Adds the external permissions to the documents and hierarchy nodes in postgres.
-    If the document doesn't already exist in postgres, we create
-    it in postgres so that when it gets created later, the permissions are
-    already populated.
-    """
+    """Yields the access of each listed document and hierarchy node. The
+    caller also stores access for a document that is not indexed yet, so a
+    listed id with no access is skipped."""
     gmail_connector = GmailConnector(
         **build_connector_kwargs(
             cc_pair.connector.source, cc_pair.connector.connector_specific_config
@@ -82,8 +76,9 @@ def gmail_doc_sync(
                         source=DocumentSource.GMAIL.value,
                     )
                 continue
+            # No access marks a thread listed only for pruning. Storing access
+            # would create a row for a document the crawl never builds.
             if slim_doc.external_access is None:
-                logger.warning("No permissions found for document %s", slim_doc.id)
                 continue
 
             yield DocExternalAccess(

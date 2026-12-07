@@ -643,27 +643,93 @@ def test_slim_listing_lists_group_documents_and_keeps_every_thread(
         threads_by_id={
             "18f0aaaa": {"id": "18f0aaaa", "messages": [_message("m1")]},
             "18f0bbbb": {"id": "18f0bbbb", "messages": [_message("m2", group=None)]},
+            "18f0cccc": {
+                "id": "18f0cccc",
+                "messages": [
+                    _message("m3", rfc_message_id="def@mail.example.com"),
+                    _message("m4", group=None),
+                ],
+            },
+        },
+        group_thread_ids=["18f0aaaa", "18f0cccc"],
+    )
+
+    slim_documents = _list_slim_documents(_group_mail_connector(), gmail)
+
+    # Pruning deletes a thread document that is not listed. A thread of only
+    # group mail has no document, so it carries no access and the permission
+    # sync skips it.
+    assert [(slim.id, slim.external_access) for slim in slim_documents] == [
+        ("18f0bbbb", _owner_access(_MEMBER)),
+        (f"{_GROUP}:abc@mail.example.com", _GROUP_ACCESS),
+        ("18f0aaaa", None),
+        (f"{_GROUP}:def@mail.example.com", _GROUP_ACCESS),
+        ("18f0cccc", _owner_access(_MEMBER)),
+    ]
+    assert (
+        gmail.get_kwargs
+        == [
+            {
+                "userId": _MEMBER,
+                "fields": "id, messages(id, payload(headers))",
+                "format": "metadata",
+                "metadataHeaders": ["X-BeenThere", "Message-ID"],
+            }
+        ]
+        * 2
+    )
+
+
+def test_slim_listing_keeps_access_for_a_thread_with_a_message_the_crawl_keeps(
+    group_api: MagicMock,  # noqa: ARG001
+) -> None:
+    """A group message with no Message-ID stays in the thread document, so the
+    thread keeps its owner's access."""
+    gmail = _FakeGmail(
+        threads_by_id={
+            "18f0aaaa": {
+                "id": "18f0aaaa",
+                "messages": [_message("m1"), _message("m2", rfc_message_id=None)],
+            }
         },
         group_thread_ids=["18f0aaaa"],
     )
 
     slim_documents = _list_slim_documents(_group_mail_connector(), gmail)
 
-    # A thread document indexed before the group was listed must stay listed,
-    # or pruning deletes it.
     assert [(slim.id, slim.external_access) for slim in slim_documents] == [
-        ("18f0aaaa", _owner_access(_MEMBER)),
-        ("18f0bbbb", _owner_access(_MEMBER)),
         (f"{_GROUP}:abc@mail.example.com", _GROUP_ACCESS),
+        ("18f0aaaa", _owner_access(_MEMBER)),
     ]
-    assert gmail.get_kwargs == [
-        {
-            "userId": _MEMBER,
-            "fields": "id, messages(id, payload(headers))",
-            "format": "metadata",
-            "metadataHeaders": ["X-BeenThere", "Message-ID"],
-        }
-    ]
+
+
+def test_slim_listing_lists_every_thread_once_across_group_mail_batches(
+    group_api: MagicMock,  # noqa: ARG001
+) -> None:
+    """Pruning deletes a document that the listing leaves out."""
+    thread_ids = ["18f0aaaa", "18f0bbbb", "18f0cccc", "18f0dddd"]
+    gmail = _FakeGmail(
+        threads_by_id={
+            thread_id: {
+                "id": thread_id,
+                "messages": [
+                    _message("m1", rfc_message_id=f"{thread_id}@mail.example.com")
+                ],
+            }
+            for thread_id in thread_ids
+        },
+        group_thread_ids=thread_ids[:3],
+    )
+
+    with patch.object(gmail_connector_module, "SLIM_BATCH_SIZE", 1):
+        slim_documents = _list_slim_documents(_group_mail_connector(), gmail)
+
+    assert sorted(slim.id for slim in slim_documents) == sorted(
+        [
+            *thread_ids,
+            *(f"{_GROUP}:{thread_id}@mail.example.com" for thread_id in thread_ids[:3]),
+        ]
+    )
 
 
 def test_slim_listing_finds_group_mail_older_than_the_listed_range(
@@ -683,8 +749,8 @@ def test_slim_listing_finds_group_mail_older_than_the_listed_range(
     )
 
     assert [slim.id for slim in slim_documents] == [
-        "18f0aaaa",
         f"{_GROUP}:abc@mail.example.com",
+        "18f0aaaa",
     ]
     group_search, thread_listing = gmail.list_kwargs
     assert group_search["q"] == f"list:{_GROUP}"
@@ -705,8 +771,8 @@ def test_slim_listing_reads_only_the_group_threads_it_listed(
     slim_documents = _list_slim_documents(_group_mail_connector(), gmail)
 
     assert [slim.id for slim in slim_documents] == [
-        "18f0aaaa",
         f"{_GROUP}:abc@mail.example.com",
+        "18f0aaaa",
     ]
     assert len(gmail.get_kwargs) == 1
 
