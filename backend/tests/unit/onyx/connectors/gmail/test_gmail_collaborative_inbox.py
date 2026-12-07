@@ -18,6 +18,7 @@ from googleapiclient.errors import HttpError
 
 from onyx.access.models import ExternalAccess
 from onyx.access.utils import build_ext_group_names_for_storage
+from onyx.cache.interface import CacheLockLostError
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
@@ -1018,6 +1019,33 @@ def test_discovery_wait_stops_at_the_deadline(discovery_lock: MagicMock) -> None
             "admin@example.com",
             check_deadline,
         )
+
+
+def test_discovery_stores_its_answer_when_the_lock_lease_is_lost(
+    discovery_lock: MagicMock,
+) -> None:
+    """Slow reads of one group can outlast the lease. The reads are made, so
+    the answer is stored and the next run does not repeat them."""
+    kv_store = _FakeKvStore()
+    discovery_lock.extend.side_effect = CacheLockLostError("lease expired")
+
+    with (
+        patch.object(collaborative_inbox, "get_kv_store", return_value=kv_store),
+        patch.object(collaborative_inbox, "is_collaborative_inbox", return_value=True),
+        patch.object(
+            collaborative_inbox,
+            "has_member_with_each_email_delivery",
+            return_value=True,
+        ),
+    ):
+        discovered = discover_collaborative_inbox_groups(
+            MagicMock(),
+            _directory_with_groups([_GROUP, _OTHER_GROUP]),
+            "admin@example.com",
+        )
+
+    assert discovered.group_emails == [_GROUP, _OTHER_GROUP]
+    assert len(kv_store.values) == 1
 
 
 def test_discovery_stores_nothing_past_its_group_limit() -> None:

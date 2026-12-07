@@ -11,7 +11,7 @@ from google.oauth2.service_account import Credentials as ServiceAccountCredentia
 from googleapiclient.errors import HttpError
 
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CacheLock
+from onyx.cache.interface import CacheLock, CacheLockLostError
 from onyx.connectors.gmail.models import DiscoveredGroups, GroupMembers, GroupRole
 from onyx.connectors.google_utils.google_utils import (
     execute_paginated_retrieval,
@@ -59,7 +59,8 @@ _DISCOVERED_GROUPS_KV_KEY_PREFIX = "gmail_collaborative_inbox_groups:"
 _DISCOVERED_GROUPS_MAX_AGE = timedelta(days=1)
 _DISCOVERY_LOCK_PREFIX = "gmail_collaborative_inbox_discovery:"
 # Renewed for each group that discovery reads, so a dead run frees the lock.
-_DISCOVERY_LOCK_LEASE_SECONDS = 300
+# Long enough for the reads of one group when Google slows them down.
+_DISCOVERY_LOCK_LEASE_SECONDS = 15 * 60
 _DISCOVERY_LOCK_WAIT_SECONDS = 5
 _GROUP_MEMBER_FIELDS = "nextPageToken, members(email, role, type)"
 _USER_MEMBER_TYPE = "USER"
@@ -214,7 +215,7 @@ def _read_collaborative_inbox_groups(
     ):
         if check_deadline is not None:
             check_deadline()
-        lock.extend(_DISCOVERY_LOCK_LEASE_SECONDS)
+        _renew_discovery_lock(lock)
         group_email = group["email"].lower()
         if not is_collaborative_inbox(settings_service, group_email):
             continue
@@ -238,6 +239,17 @@ def _read_collaborative_inbox_groups(
     return DiscoveredGroups(
         group_emails=group_emails, discovered_at=datetime.now(timezone.utc)
     )
+
+
+def _renew_discovery_lock(lock: CacheLock) -> None:
+    """A lost lease lets a second run discover too. This run still finishes
+    and stores its answer, or the reads it made are wasted."""
+    if not lock.owned():
+        return
+    try:
+        lock.extend(_DISCOVERY_LOCK_LEASE_SECONDS)
+    except CacheLockLostError:
+        logger.warning("Lost the group discovery lock, finishing without it")
 
 
 def _get_mailbox_domain(primary_admin_email: str) -> str:
