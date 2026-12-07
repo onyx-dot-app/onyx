@@ -293,20 +293,24 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     add(decisionProviders, DECISION_SELECT_PREFIX);
     return byValue;
   }, [providers, decisionProviders]);
-  const describeRow = (row: SelectOption): SelectOption => {
-    const rowCapabilities = capabilitiesByValue.get(row.value) ?? [];
-    // The same badges as the model rows on AI Providers, as the description.
-    return rowCapabilities.length > 0
-      ? {
-          ...row,
-          description: richNodes(
-            <CapabilityBadges capabilities={rowCapabilities} />
-          ),
-        }
-      : row;
-  };
-  const shownModelRows = mapRows(models, describeRow);
-  const shownDecisionRows = decisionRows.map(describeRow);
+  const { shownModelRows, shownDecisionRows } = useMemo(() => {
+    const describeRow = (row: SelectOption): SelectOption => {
+      const rowCapabilities = capabilitiesByValue.get(row.value) ?? [];
+      // The same badges as the model rows on AI Providers, as the description.
+      return rowCapabilities.length > 0
+        ? {
+            ...row,
+            description: richNodes(
+              <CapabilityBadges capabilities={rowCapabilities} />
+            ),
+          }
+        : row;
+    };
+    return {
+      shownModelRows: mapRows(models, describeRow),
+      shownDecisionRows: decisionRows.map(describeRow),
+    };
+  }, [models, decisionRows, capabilitiesByValue]);
   const fallbackRow =
     selectedFallback?.value === toSelectValue(value) &&
     !hasOptionValue(models, selectedFallback.value)

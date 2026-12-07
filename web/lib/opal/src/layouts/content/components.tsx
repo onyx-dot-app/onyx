@@ -334,8 +334,14 @@ function ContentDescription({
   return (
     <div className="opal-content-description">
       {isRichNodes(description) ? (
-        // Rich nodes have no plain text for the overflow tooltip.
-        <Text font="secondary-body" color="inherit" as="p" maxLines={maxLines}>
+        // Rich nodes have no plain text for the overflow tooltip. A div,
+        // since they may hold block elements such as badges.
+        <Text
+          font="secondary-body"
+          color="inherit"
+          as="div"
+          maxLines={maxLines}
+        >
           {description}
         </Text>
       ) : (

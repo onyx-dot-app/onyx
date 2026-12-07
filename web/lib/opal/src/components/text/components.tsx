@@ -12,7 +12,7 @@ import { TooltipText } from "@opal/components/text/TooltipText";
  * within. `span` is deliberately absent: it is inline, and aligning an inline
  * element is the parent's job, not its own.
  */
-type BlockTag = "p" | "li" | "h1" | "h2" | "h3";
+type BlockTag = "p" | "div" | "li" | "h1" | "h2" | "h3";
 
 interface TextBaseProps extends WithoutStyles<
   Omit<HTMLAttributes<HTMLElement>, "color" | "children">
