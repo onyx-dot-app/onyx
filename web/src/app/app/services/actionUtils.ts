@@ -57,8 +57,3 @@ export function getIconForAction(
   if (isOpenUrlTool(action)) return SvgLink;
   return SvgCpu;
 }
-
-// Check if the agent has either search tool or web search tool available
-export function hasSearchToolsAvailable(tools: ToolSnapshot[]): boolean {
-  return tools.some((tool) => isSearchTool(tool) || isWebSearchTool(tool));
-}
