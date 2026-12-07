@@ -85,13 +85,23 @@ def hook_matches(hook: PluginHook, value: str | None) -> bool:
         return hook.matcher == value
 
 
-def plugin_root_folder(plugin_id: UUID) -> str:
-    """The sandbox folder name of a plugin's files, next to the skills."""
-    return f"plugin.{plugin_id.hex}"
+def plugin_root_folder(hook: ActivePluginHook) -> str:
+    """The sandbox folder name of a plugin version's files, next to the
+    skills. Each version has its own folder, so a turn that installs a new
+    version does not change the files of a turn that still runs the old one."""
+    return f"plugin.{hook.plugin_id.hex}.{hook.version_id.hex}"
 
 
-def plugin_root(plugin_id: UUID) -> str:
-    return chat_skill_folder(plugin_root_folder(plugin_id))
+def plugin_root(hook: ActivePluginHook) -> str:
+    return chat_skill_folder(plugin_root_folder(hook))
+
+
+def _is_json(text: str) -> bool:
+    try:
+        json.loads(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _install_plugin(
@@ -99,7 +109,7 @@ def _install_plugin(
 ) -> None:
     """Put the plugin version's files in the sandbox, read-only, unless the
     sandbox already has that version."""
-    folder = plugin_root_folder(hook.plugin_id)
+    folder = plugin_root_folder(hook)
     bundle = load_stored_custom_skill_bundle(
         hook.bundle_file_id, get_default_file_store(), PLUGIN_BUNDLE_LAYOUT
     )
@@ -127,7 +137,7 @@ def _run_one(
             command,
             stdin=payload,
             env={
-                "CLAUDE_PLUGIN_ROOT": plugin_root(hook.plugin_id),
+                "CLAUDE_PLUGIN_ROOT": plugin_root(hook),
                 "CLAUDE_PROJECT_DIR": session_workspace(ref.session_id),
             },
             timeout_seconds=hook.hook.timeout_seconds or DEFAULT_HOOK_TIMEOUT_SECONDS,
@@ -152,8 +162,14 @@ def _run_one(
             else f"The hook ended with {result.completion}."
         )
     )
-    if error is None and result.truncated and result.stdout.lstrip().startswith("{"):
-        # Cut JSON is neither output nor context.
+    if (
+        error is None
+        and result.truncated
+        and result.stdout.lstrip().startswith("{")
+        and not _is_json(result.stdout)
+    ):
+        # Cut JSON is neither output nor context. The flag also covers stderr,
+        # so JSON that still parses was not cut.
         error = (
             f"The hook's output was longer than {HOOK_OUTPUT_MAX_BYTES // 1024} KiB."
         )

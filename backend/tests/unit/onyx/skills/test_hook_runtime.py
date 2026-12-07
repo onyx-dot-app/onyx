@@ -155,7 +155,8 @@ def test_runs_each_matching_hook_with_the_event_on_stdin(
     ]
     assert runs[1].blocks and runs[1].block_reason == "No."
     # One install per plugin, keyed by the version.
-    assert sandbox.installs == [(f"plugin.{plugin_id.hex}", str(hooks[0].version_id))]
+    folder = f"plugin.{plugin_id.hex}.{hooks[0].version_id.hex}"
+    assert sandbox.installs == [(folder, str(hooks[0].version_id))]
     stdin = json.loads(sandbox.calls[0]["stdin"])
     assert stdin == {
         "session_id": str(_REF.session_id),
@@ -166,7 +167,7 @@ def test_runs_each_matching_hook_with_the_event_on_stdin(
         "tool_input": {"command": "ls"},
     }
     assert sandbox.calls[0]["env"] == {
-        "CLAUDE_PLUGIN_ROOT": f"/var/lib/onyx/skills/plugin.{plugin_id.hex}",
+        "CLAUDE_PLUGIN_ROOT": f"/var/lib/onyx/skills/{folder}",
         "CLAUDE_PROJECT_DIR": f"/home/onyx/workspaces/{_REF.session_id}",
     }
     assert sandbox.calls[0]["timeout_seconds"] == 60
@@ -220,3 +221,24 @@ def test_cut_json_output_is_an_error_not_context(
     )
     assert run.error == "The hook's output was longer than 64 KiB."
     assert run.output is None and run.context is None
+
+
+def test_json_output_counts_when_only_stderr_was_cut(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hook_runtime, "load_stored_custom_skill_bundle", MagicMock())
+    monkeypatch.setattr(hook_runtime, "open_bundle_zip", MagicMock())
+    decision = '{"decision": "block", "reason": "No."}'
+    long_logs = HookCommandResult(
+        completion="exited",
+        exit_code=0,
+        stdout=decision,
+        stderr="log line\n" * 10_000,
+        truncated=True,
+    )
+    sandbox = _FakeSandbox({"check.sh": long_logs})
+    (run,) = run_plugin_hooks(
+        cast(HarnessSandbox, sandbox), _REF, [_active()], "PreToolUse", {}
+    )
+    assert run.error is None
+    assert run.output == json.loads(decision)
