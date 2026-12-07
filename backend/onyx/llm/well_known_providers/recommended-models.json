@@ -1,5 +1,5 @@
 {
-  "version": "1.34",
+  "version": "1.35",
   "updated_at": "2026-12-07T00:00:00Z",
   "providers": {
     "openai": {
@@ -7,9 +7,6 @@
       "additional_visible_models": [
         {
           "name": "gpt-6.2-sol"
-        },
-        {
-          "name": "gpt-6.2-sol-pro"
         },
         {
           "name": "gpt-6.2-astra"
@@ -57,10 +54,6 @@
         {
           "name": "gemini-4-neon",
           "display_name": "Gemini 4 Neon"
-        },
-        {
-          "name": "gemini-4-carbon",
-          "display_name": "Gemini 4 Carbon"
         }
       ]
     },
@@ -76,8 +69,8 @@
           "display_name": "GLM 5.3 Flash"
         },
         {
-          "name": "deepseek/deepseek-v4.1-flash",
-          "display_name": "DeepSeek V4.1 Flash"
+          "name": "deepseek/deepseek-v4.1-flash-1017",
+          "display_name": "DeepSeek V4.1 Flash 1017"
         },
         {
           "name": "qwen/qwen4-max",
