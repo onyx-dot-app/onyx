@@ -44,6 +44,7 @@ from onyx.utils.variable_functionality import fetch_versioned_implementation
 logger = setup_logger()
 
 _ANCESTOR_SEED_BATCH_SIZE = 1000
+_PARENT_UPDATE_BATCH_SIZE = 1000
 
 # Sources where hierarchy nodes can also be documents.
 # For these sources, pages/items can be both a hierarchy node (with children)
@@ -775,23 +776,25 @@ def update_document_parent_hierarchy_nodes(
     if not doc_parent_map:
         return 0
 
-    doc_ids = list(doc_parent_map.keys())
-    existing = get_document_parent_hierarchy_node_ids(db_session, doc_ids)
-
-    by_parent: dict[int | None, list[str]] = defaultdict(list)
-    for doc_id, desired_parent_id in doc_parent_map.items():
-        current = existing.get(doc_id)
-        if current == desired_parent_id or doc_id not in existing:
-            continue
-        by_parent[desired_parent_id].append(doc_id)
-
     updated = 0
-    for desired_parent_id, ids in by_parent.items():
-        db_session.query(Document).filter(Document.id.in_(ids)).update(
-            {Document.parent_hierarchy_node_id: desired_parent_id},
-            synchronize_session=False,
-        )
-        updated += len(ids)
+    # A prune passes every document of the connector; one IN over 1M ids
+    # costs the worker far more memory than batches do.
+    for doc_ids in batch_generator(doc_parent_map, _PARENT_UPDATE_BATCH_SIZE):
+        existing = get_document_parent_hierarchy_node_ids(db_session, doc_ids)
+
+        by_parent: dict[int | None, list[str]] = defaultdict(list)
+        for doc_id in doc_ids:
+            desired_parent_id = doc_parent_map[doc_id]
+            if doc_id not in existing or existing[doc_id] == desired_parent_id:
+                continue
+            by_parent[desired_parent_id].append(doc_id)
+
+        for desired_parent_id, ids in by_parent.items():
+            db_session.query(Document).filter(Document.id.in_(ids)).update(
+                {Document.parent_hierarchy_node_id: desired_parent_id},
+                synchronize_session=False,
+            )
+            updated += len(ids)
 
     if commit:
         db_session.commit()
