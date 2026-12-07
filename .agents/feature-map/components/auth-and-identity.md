@@ -147,7 +147,7 @@ copies (`EMAIL_ARCHIVE_BCC_ADDRESSES`), because the link is a credential. The
 sign-in and sign-up pages ask for the link
 (`web/src/app/auth/login/MagicLinkSignIn.tsx`); on multi-tenant it takes the
 password form's place. On the playground, `GET /auth/type` reports `is_playground`;
-with the link on, the login page is one card (`web/src/sections/auth/playground/`): Google and
+with the link on, the login and sign-up pages are one card (`web/src/sections/auth/playground/`): Google and
 the link beside a panel with the trial facts, its limits and the ways to run
 Onyx long term. Below the `lg` breakpoint the panel hides and the form shows a
 short facts line and the long-term links. The link opens a web page

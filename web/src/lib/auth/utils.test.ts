@@ -2,6 +2,7 @@ import {
   isSessionEndedResponse,
   sessionEndReasonFromErrorCode,
   shouldAutoStartSso,
+  showsPlaygroundCard,
 } from "@/lib/auth/utils";
 import {
   type AuthTypeMetadata,
@@ -117,5 +118,27 @@ describe("session rejection", () => {
     expect(sessionEndReasonFromErrorCode(undefined)).toBeNull();
     expect(sessionEndReasonFromErrorCode("")).toBeNull();
     expect(sessionEndReasonFromErrorCode("UNAUTHORIZED")).toBeNull();
+  });
+});
+
+describe("showsPlaygroundCard", () => {
+  const playground = { multiTenant: true, isPlayground: true };
+
+  test("shows on the multi-tenant playground with the email link on", () => {
+    expect(
+      showsPlaygroundCard(
+        ssoOnlyMetadata({ ...playground, magicLinkEnabled: true })
+      )
+    ).toBe(true);
+  });
+
+  test("keeps the usual page without the link, off the playground, or without metadata", () => {
+    expect(showsPlaygroundCard(ssoOnlyMetadata(playground))).toBe(false);
+    expect(
+      showsPlaygroundCard(
+        ssoOnlyMetadata({ multiTenant: true, magicLinkEnabled: true })
+      )
+    ).toBe(false);
+    expect(showsPlaygroundCard(null)).toBe(false);
   });
 });

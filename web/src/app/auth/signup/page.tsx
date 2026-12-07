@@ -4,11 +4,14 @@ import { getCurrentUserSS } from "@/lib/users/svcSS";
 import { getAuthTypeMetadataSS, getAuthUrlSS } from "@/lib/auth/svcSS";
 import { START_NEW_TEAM_PARAM } from "@/lib/auth/paths";
 import { AuthTypeMetadata } from "@/lib/auth/types";
+import { showsPlaygroundCard } from "@/lib/auth/utils";
 import { EmailPasswordForm, SignInButton } from "@/lib/auth/components";
 import MagicLinkSignIn from "@/app/auth/login/MagicLinkSignIn";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import ReferralSourceSelector from "./ReferralSourceSelector";
 import AuthErrorDisplay from "@/components/auth/AuthErrorDisplay";
+import PlaygroundSignInCard from "@/sections/auth/playground/PlaygroundSignInCard";
+import PlaygroundSignInForm from "@/sections/auth/playground/PlaygroundSignInForm";
 import { Text } from "@opal/components";
 import { AuthLayouts } from "@opal/layouts";
 import { cn } from "@opal/utils";
@@ -73,6 +76,23 @@ const Page = async (props: {
       startNewTeam
     );
   }
+
+  if (showsPlaygroundCard(authTypeMetadata)) {
+    return (
+      <PlaygroundSignInCard>
+        <AuthErrorDisplay searchParams={searchParams} />
+        <PlaygroundSignInForm
+          authUrl={authUrl}
+          nextUrl={nextUrl ?? null}
+          startNewTeam={startNewTeam}
+          defaultEmail={defaultEmail}
+        >
+          <ReferralSourceSelector />
+        </PlaygroundSignInForm>
+      </PlaygroundSignInCard>
+    );
+  }
+
   const appName = await fetchAppName();
 
   return (
@@ -120,9 +140,9 @@ const Page = async (props: {
             </>
           )}
 
-          {/* The playground signs up with a link, not a password, and the link
-              carries the "start a new team" choice. Self-hosted offers the
-              link next to the password form, as on the login page. */}
+          {/* Cloud with the link on signs up with a link, not a password.
+              Self-hosted offers the link next to the password form, as on
+              the login page. */}
           {cloud && magicLinkEnabled ? (
             <MagicLinkSignIn
               nextUrl={nextUrl ?? null}
