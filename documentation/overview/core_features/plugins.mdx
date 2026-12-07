@@ -106,7 +106,9 @@ You can upload a Claude Code or Codex plugin. Onyx uses these parts of the plugi
 - the skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
 - the commands in `commands/`. Each command becomes a skill with the name of its file, and its `description` and
   `argument-hint`. In the command text, `$ARGUMENTS` is the text that you give with the request.
-  A skill of the plugin with the same name wins over the command,
+  A skill of the plugin with the same name wins over the command.
+  Onyx skips a command that uses `${CLAUDE_PLUGIN_ROOT}`,
+  because a command skill cannot read the other files of the plugin,
 - the hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`. See [Plugin hooks](#plugin-hooks),
 - the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`. Onyx does not run local (stdio) MCP servers.
 
@@ -216,7 +218,7 @@ Onyx reads the hook config of the Claude Code plugin format and runs `command` h
 | `SessionStart` | Before the first answer of a chat (`source: "startup"`) | Add context for the agent |
 | `UserPromptSubmit` | When you send a message, before the agent answers | Block the message, or add context for the agent |
 | `PreToolUse` | Before a tool call, before an approval card | Allow, block, or ask for approval, and change the call's input |
-| `PostToolUse` | After a tool call that succeeded | Tell the agent about the result |
+| `PostToolUse` | After a tool call that succeeded | Tell the agent about the result. In a code mode program, the hook runs, and the program gets the tool's own result. |
 | `Stop` | When the agent ends its answer | Make the agent keep working, with a reason |
 
 ### Where hooks run
@@ -250,7 +252,8 @@ For `PreToolUse`, `hookSpecificOutput.permissionDecision` is `allow`, `deny` or 
 `updatedInput` changes the call's input. When several hooks run for one event,
 they run at the same time and the strictest decision wins: `deny`, then `ask`, then `allow`.
 If two hooks change the input of one call, Onyx blocks the call and names the plugins.
-`ask` shows an approval card for an action that has the **Ask** policy. For a tool that cannot ask,
+`ask` shows an approval card with the hook's reason for an action that has the **Ask** policy.
+The card asks about this call only: an earlier approval for the whole chat does not skip it. For a tool that cannot ask,
 Onyx blocks the call with the hook's reason. The approval card and the call use the input after the hooks.
 The agent's own history keeps the input that the agent sent.
 
@@ -304,7 +307,7 @@ An entry that Onyx can add shows no state. An entry that Onyx cannot add has one
 | State | What it means |
 | --- | --- |
 | **Cannot install** | Onyx cannot add the entry, for example because its folder is missing or its plugin is not valid. The entry shows the reason. |
-| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run, such as agents, LSP servers, local MCP servers or hooks that Onyx skips. The entry says why. |
+| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run, such as agents, LSP servers or hooks that Onyx skips. The entry says why. |
 
 The confirm step also lists entries that it did not build, without a state: entries from another GitHub repository, and,
 in a very large marketplace, the entries past what the confirm step builds.
@@ -367,7 +370,8 @@ The **...** menu of a row has these actions:
 | **Uninstall** | Uninstalls the marketplace and its plugins. The dialog names each plugin that it uninstalls before you confirm. |
 
 Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login.
-Onyx also syncs each marketplace once a day. One sync of a marketplace runs at a time. A sync applies these changes:
+Onyx also syncs each marketplace once a day, except on Onyx Lite, which has no scheduled syncs.
+One sync of a marketplace runs at a time. A sync applies these changes:
 
 - A new entry adds a plugin. The plugin has the name of the entry in `marketplace.json`.
 - A changed entry adds a version to its plugin. An entry with the same files adds nothing.
