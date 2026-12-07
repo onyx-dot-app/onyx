@@ -86,7 +86,8 @@ export default function MemoryFileLines({
         .split("\n")
         .filter((line) => line.trim())
         .map((line, index) => {
-          const sources = byLine.get(line);
+          // Only entries cite their chats; headings do not.
+          const sources = line.startsWith("- ") ? byLine.get(line) : undefined;
           return (
             <Section
               key={index}
