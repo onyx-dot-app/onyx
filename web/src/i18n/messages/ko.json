@@ -16198,7 +16198,6 @@
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
           "readFailed": "이 스킬을 읽을 수 없습니다.",
-          "kind": "스킬",
           "sourceUploaded": "{plugin}의 일부 · 업로드한 플러그인",
           "sourceSynced": "{plugin}의 일부 · GitHub에서 동기화됨",
           "editUploaded": "{plugin}의 일부입니다. 변경하려면 {plugin}의 새 버전을 업로드하세요.",
@@ -16361,6 +16360,7 @@
     },
     "upload": {
       "title": "플러그인 업로드",
+      "versionTitle": "새 버전 업로드",
       "description": "Claude Code 또는 Codex 플러그인을 업로드하세요. .zip 파일을 선택하거나 플러그인 폴더를 여기로 끌어오세요.",
       "reading": "읽는 중…",
       "requirements": {
@@ -16903,10 +16903,6 @@
       }
     },
     "search": "검색",
-    "drawer": {
-      "create": "만들기",
-      "backTo": "{name}(으)로 돌아가기"
-    },
     "installed": {
       "link": "설치됨 ({count})",
       "empty": "아직 설치된 항목이 없습니다.",

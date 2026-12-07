@@ -1,10 +1,9 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
-import { SvgGitHub } from "@opal/logos";
 import { AddMarketplaceForm } from "@/sections/marketplaces/AddMarketplaceForm";
 
-const page = { trail: [], icon: SvgGitHub };
+const page = { trail: [] };
 import {
   detailFixture,
   previewFixture,

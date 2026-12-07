@@ -41,14 +41,17 @@
   are on the skill page. The Customize sidebar lists the first 10 installed
   items of the open tab, then View all
   (`sections/customize/CustomizeSidebarContent.tsx`), from the same SWR hooks as the pages, so it adds no requests. Add has Upload skill and Create a
-  skill. Both are subpages under a Skills > Create breadcrumb
+  skill. Both are subpages under a Skills > <form title> trail
   (`sections/customize/CustomizePanel.tsx:CreatePage`, through
   `sections/customize/SkillCreatePages.tsx`): `/app/customize/skills/new`
   is the editor, and `?upload=` the upload form
   (`CreateSkillForm`), whose Continue opens the editor with `?draft=`. Every
-  subpage is a `CustomizePanel` with a trail of `Crumb`s back to the pages
-  above it; the editor's `canLeave` makes a breadcrumb click with unsaved
-  changes ask first. GitHub skills come in through a
+  subpage is a `CustomizePanel` whose title row is its trail
+  (`SettingsLayouts.Header`'s `trail` of `SettingsTrailItem`s, which navigate
+  themselves): links back to the pages above it, then the page's name as the
+  h1, with no icons. An entry whose page has a URL is a link (`href`), so it
+  also opens in a new tab. `CustomizePanel` adds only the `canLeave` guard: the
+  editor's makes a trail click with unsaved changes ask first. GitHub skills come in through a
   marketplace ([[#github-marketplaces]]). A row opens on
   a single click only, so the second click of a double-click on Install does
   not open it (`sections/customize/CustomizeList.tsx:openOnSingleClick`). A skill
@@ -91,7 +94,7 @@
   header gear opens `/admin/plugins` for an admin) and routed by the `marketplaces` search parameter
   (`lib/customize/paths.ts:marketplacesHref`): empty is the list, `new` the
   add form (`AddMarketplaceForm` in a `CreatePage`), an id one marketplace
-  (Overview and Entries tabs under a Plugins > Marketplaces > name breadcrumb; an entry
+  (Overview and Entries tabs under a Plugins > Marketplaces > name trail; an entry
   that became a plugin opens it). After an add the page shows the new
   marketplace. Admin Panel → Plugins uses the same subpages at
   `/admin/plugins?marketplaces=`, with the same button in its header. The page holds the one `useMarketplaces`
@@ -107,7 +110,7 @@
   in its marketplace's source in the catalog, and in "From marketplaces" with
   "from <marketplace>" on the Installed view, and a manager sees another
   user's unshared plugin as "private to <email>", not shared. The plugin page
-  sits under its marketplace in the breadcrumb (Plugins > marketplace > plugin); the marketplace crumb opens it. For `content_locked` the web offers no
+  sits under its marketplace in the trail (Plugins > marketplace > plugin); the marketplace link opens it. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the
   versions tab, and no organization access or ownership transfer in the share
   dialog (`lib/skills/sharing.ts:canChangeOrganizationAccess`); each says
@@ -123,7 +126,7 @@
   plugin.json (`lib/plugins/upload.ts:pluginUploadKind`) goes on to the skill
   flow. Upload New Version on a plugin page
   (`sections/plugins/MemberPluginDetailPage.tsx`) opens the same form at
-  `?upload=` with `pluginId`, under a plugin > Upload New Version breadcrumb, and takes plugin zips only: the form refuses a skill zip, and
+  `?upload=` with `pluginId`, under a Plugins > plugin > Upload New Version trail, and takes plugin zips only: the form refuses a skill zip, and
   the server refuses a SKILL.md or a zip with no plugin.json. A dropped folder is zipped in the browser when it has SKILL.md or a
   plugin.json at its top level (`lib/skills/bundleUpload.ts:prepareSkillBundleUpload`
   with `allowPlugin`).
@@ -243,7 +246,7 @@
   the create pages at `/admin/skills/new` (`sections/customize/SkillCreatePages.tsx`,
   shared with the Customize tab). The skill, integration and plugin pages share
   `sections/customize/CustomizeDetailLayout.tsx` (header, underline tabs, the
-  breadcrumb subpage through `CustomizePanel`, and `DetailOverview`: the description beside
+  trail subpage through `CustomizePanel`, and `DetailOverview`: the description beside
   a `FactsCard`).
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts

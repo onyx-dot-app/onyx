@@ -45,7 +45,7 @@ Group or user restriction needs EE.
   Each opens the two-step
   add form: a name and a URL, then the detected sign-in, which posts to
   `POST /admin/integrations`. On both lists the form is a subpage
-  under an Integrations > Create breadcrumb, at
+  under an Integrations > <form title> trail, at
   `/app/customize/integrations/new` or `/admin/integrations/new` (`?kind=api`,
   `?preset=<id>`, or the prefill of a plugin link;
   `lib/customize/paths.ts:addIntegrationHref`). Both lists render
@@ -121,7 +121,7 @@ Group or user restriction needs EE.
   source or group is empty or unknown (a search, or data still loading), All
   shows; the choice stays, so it opens again when it has items. The open
   source is in the URL (`?source=`, `lib/customize/paths.ts:customizeTabHref`),
-  so it survives a visit to an item and the browser's Back. A subpage's list
+  so it survives a visit to an item and the browser's Back. The title trail's list
   link (`sections/customize/useListCrumb.ts`) always opens the tab root; the
   browser's Back returns to the open source. The catalog has one section per source (its title opens the source; at most 9 cards,
   or 8 and a View more card that opens the source),
@@ -140,9 +140,9 @@ Group or user restriction needs EE.
   marketplace, with no Create a skill. On the tab, Upload plugin opens the
   upload form (`sections/plugins/UploadPluginForm.tsx` through `sections/plugins/UploadPluginFlow.tsx`) as a
   subpage at `?create=` (`lib/customize/paths.ts:createPluginHref`) under a
-  Plugins > Create breadcrumb, on both panels. Upload New Version opens the
-  same form at the plugin's `?upload=`, under a plugin > Upload New
-  Version breadcrumb. The list leaves out skill-kind entries (one
+  Plugins > <form title> trail, on both panels. Upload New Version opens the
+  same form at the plugin's `?upload=`, under a Plugins > plugin > Upload New
+  Version trail. The list leaves out skill-kind entries (one
   SKILL.md at the bundle root; they are on Skills), and an admin's list
   leaves out the plugins that are not `member_visible`. A card or row opens the plugin
   as a subpage: `web/src/app/app/customize/plugins/layout.tsx` keeps the page
@@ -230,7 +230,7 @@ Group or user restriction needs EE.
   (`PUT /admin/integrations/{id}/installation-policy` with `AVAILABLE`, off
   without global manage:actions). A row opens
   `/app/customize/integrations/[id]` (`sections/customize/CustomizeIntegrationPage.tsx`)
-  as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the logo, name,
+  as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the name,
   server URL (MCP only) and status line, one fixed control (Install, Uninstall, or a
   Required badge, so nothing shifts) with the "..." menu, then the description beside the
   facts (type, sign-in, owner) in `sections/customize/CustomizeDetailLayout.tsx:DetailOverview`,
@@ -317,7 +317,7 @@ integrations available" (the list row shows the description); a `kind: plugin` p
 (`lib/plugins/hooks.ts:usePluginDetail`) for its Skills and Integrations tabs
 and does not redirect to the skill page. A skill row sets
 `?skill=<path>`, and the page shows that skill under a Plugins > plugin >
-skill breadcrumb, in both panels, with the skill page's tabs read-only:
+skill trail, in both panels, with the skill page's tabs read-only:
 Overview (its description beside the plugin's audience facts) and Contents
 (`?tab=contents`, its SKILL.md from `GET /plugins/{id}/skill` in
 `SkillContentsTab`, after where it changes). The admin skills table leaves out

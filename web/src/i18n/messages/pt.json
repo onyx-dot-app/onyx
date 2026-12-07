@@ -16198,7 +16198,6 @@
         "skills": {
           "readAriaLabel": "Ler a habilidade {name}",
           "readFailed": "Não foi possível ler esta habilidade.",
-          "kind": "Habilidade",
           "sourceUploaded": "Parte de {plugin} · Plugin enviado",
           "sourceSynced": "Parte de {plugin} · Sincronizado do GitHub",
           "editUploaded": "Parte de {plugin}. Para alterar, envie uma nova versão de {plugin}.",
@@ -16361,6 +16360,7 @@
     },
     "upload": {
       "title": "Enviar Plugin",
+      "versionTitle": "Enviar nova versão",
       "description": "Envie um plugin do Claude Code ou Codex. Escolha um arquivo .zip ou arraste a pasta do plugin para cá.",
       "reading": "Lendo…",
       "requirements": {
@@ -16903,10 +16903,6 @@
       }
     },
     "search": "Pesquisar",
-    "drawer": {
-      "create": "Criar",
-      "backTo": "Voltar para {name}"
-    },
     "installed": {
       "link": "Instalados ({count})",
       "empty": "Nada instalado ainda.",

@@ -16,10 +16,9 @@ import {
   useCreateModal,
   type DropdownMenuItem,
 } from "@opal/components";
-import { Section } from "@opal/layouts";
+import { Section, type SettingsTrailItem } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgBlocks, SvgShare, SvgTrash, SvgUploadCloud } from "@opal/icons";
-import { SvgGitHub } from "@opal/logos";
+import { SvgShare, SvgTrash, SvgUploadCloud } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import { skillIcon } from "@/sections/customize/skillIcon";
@@ -73,7 +72,6 @@ import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import CustomizePanel, {
-  type Crumb,
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
@@ -423,36 +421,29 @@ export default function MemberPluginDetailPage({
   // Plugins > marketplace > plugin: a synced plugin sits under its
   // marketplace. Opened from the Skills list, it sits under Skills.
   const marketplace = entry?.marketplace;
-  const pluginTrail: Crumb[] = [
+  const pluginTrail: SettingsTrailItem[] = [
     listCrumb,
     ...(marketplace && !fromSkills
       ? [
           {
             label: marketplaceTitle(marketplace),
-            icon: SvgGitHub,
-            onClick: () =>
-              navigation.go(marketplacesHref(panel, marketplace.id)),
+            href: marketplacesHref(panel, marketplace.id),
           },
         ]
       : []),
   ];
-  const pluginCrumb = (target: typeof base): Crumb => ({
+  const pluginCrumb = (target: typeof base): SettingsTrailItem => ({
     label: entry?.name ?? t("title"),
-    icon: entry ? skillIcon(entry.skill) : SvgBlocks,
-    onClick: () => navigation.go(target),
+    href: target,
   });
 
-  // A new version uploads on its own page, under plugin > Upload.
+  // A new version uploads on its own page, after the plugin in the trail.
   if (entry && canEdit && searchParams.has("upload"))
     return (
       <UploadPluginFlow
         pluginId={pluginId}
         onClose={() => navigation.go(base)}
-        page={{
-          trail: [...pluginTrail, pluginCrumb(base)],
-          label: t("actions.uploadVersion"),
-          icon: SvgUploadCloud,
-        }}
+        page={{ trail: [...pluginTrail, pluginCrumb(base)] }}
       />
     );
 
@@ -466,8 +457,6 @@ export default function MemberPluginDetailPage({
     return (
       <CustomizePanel
         trail={[...pluginTrail, pluginCrumb(`${base}?tab=skills`)]}
-        current={{ label: openSkill.name, kind: skillCopy("kind") }}
-        icon={skillIcon({ id: openSkill.path, ...openSkill })}
         title={openSkill.name}
         badge={requiredBadge}
         status={
@@ -540,7 +529,6 @@ export default function MemberPluginDetailPage({
   return (
     <CustomizePanel
       trail={pluginTrail}
-      icon={entry ? skillIcon(entry.skill) : SvgBlocks}
       title={entry?.name ?? t("title")}
       badge={requiredBadge}
       loading={loading || skillOnlyId !== undefined}

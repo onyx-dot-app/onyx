@@ -16198,7 +16198,6 @@
         "skills": {
           "readAriaLabel": "Den Skill {name} lesen",
           "readFailed": "Dieser Skill konnte nicht gelesen werden.",
-          "kind": "Skill",
           "sourceUploaded": "Teil von {plugin} · Hochgeladenes Plugin",
           "sourceSynced": "Teil von {plugin} · Von GitHub synchronisiert",
           "editUploaded": "Teil von {plugin}. Laden Sie zum Ändern eine neue Version von {plugin} hoch.",
@@ -16361,6 +16360,7 @@
     },
     "upload": {
       "title": "Plugin hochladen",
+      "versionTitle": "Neue Version hochladen",
       "description": "Laden Sie ein Claude Code- oder Codex-Plugin hoch. Wählen Sie eine .zip-Datei oder ziehen Sie den Plugin-Ordner hierher.",
       "reading": "Wird gelesen…",
       "requirements": {
@@ -16903,10 +16903,6 @@
       }
     },
     "search": "Suchen",
-    "drawer": {
-      "create": "Erstellen",
-      "backTo": "Zurück zu {name}"
-    },
     "installed": {
       "link": "Installiert ({count})",
       "empty": "Noch nichts installiert.",

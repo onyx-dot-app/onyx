@@ -472,6 +472,13 @@ describe("the page of a plugin's skill", () => {
     expect(screen.getByRole("button", { name: "Install" })).toBeVisible();
   });
 
+  test("the trail links back to the plugin's Skills tab", async () => {
+    openSkill();
+    expect(
+      await screen.findByRole("link", { name: "review-kit" })
+    ).toHaveAttribute("href", `/app/customize/plugins/${PLUGIN_ID}?tab=skills`);
+  });
+
   test("an installed plugin says Uninstall removes the whole plugin, and Uninstall shows no install toast", async () => {
     const toastSuccess = jest.spyOn(toast, "success");
     const fetchMock = openSkill({ enabled: true });
@@ -574,7 +581,7 @@ test("a synced plugin says it changes in GitHub and hides restore and publish", 
   ).not.toBeInTheDocument();
 });
 
-test("a synced plugin names its marketplace, which opens in the drawer", async () => {
+test("a synced plugin names its marketplace in the trail, which opens its page", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -598,14 +605,18 @@ test("a synced plugin names its marketplace, which opens in the drawer", async (
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  // The breadcrumb names the marketplace and whose it is, so no Location
+  // The title's trail names the marketplace and whose it is, so no Location
   // fact repeats it.
-  const back = await screen.findByRole("button", {
-    name: "Back to acme-tools (personal)",
+  const marketplace = await screen.findByRole("link", {
+    name: "acme-tools (personal)",
   });
+  expect(marketplace).toHaveAttribute(
+    "href",
+    "/app/customize/plugins?marketplaces=22222222-2222-4222-8222-222222222222"
+  );
   expect(screen.queryByText("Location")).toBeNull();
   expect(screen.queryByText("My uploads")).not.toBeInTheDocument();
-  await setupUser().click(back);
+  await setupUser().click(marketplace);
   expect(window.location.pathname + window.location.search).toBe(
     "/app/customize/plugins?marketplaces=22222222-2222-4222-8222-222222222222"
   );
@@ -636,15 +647,13 @@ test("a personal synced plugin offers neither Share nor Upload New Version", asy
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
   expect(
-    await screen.findByRole("button", {
-      name: "Back to acme-tools (personal)",
-    })
+    await screen.findByRole("link", { name: "acme-tools (personal)" })
   ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
   expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
 });
 
-test("in the admin panel a skill of the plugin opens in the admin drawer", async () => {
+test("in the admin panel a skill of the plugin opens on an admin page", async () => {
   window.history.replaceState(
     null,
     "",

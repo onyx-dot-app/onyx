@@ -252,7 +252,7 @@ test("the empty state offers add marketplace only once the marketplaces load", a
   ).not.toBeInTheDocument();
 });
 
-test("Manage marketplaces opens the marketplaces page under a Plugins breadcrumb", async () => {
+test("Manage marketplaces opens the marketplaces page under a Plugins trail", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
     "/api/plugins": { builtins: [], customs: [] },
@@ -272,7 +272,7 @@ test("Manage marketplaces opens the marketplaces page under a Plugins breadcrumb
   );
   expect(window.location.search).toBe("?marketplaces=");
   expect(
-    await screen.findByRole("link", { name: "Back to Plugins" })
+    await screen.findByRole("link", { name: "Plugins" })
   ).toBeInTheDocument();
   const table = await screen.findByRole("table", { name: "Marketplaces" });
   expect(within(table).getByText("acme/plugins (company)")).toBeVisible();
@@ -309,7 +309,7 @@ test("the Add menu opens the add marketplace page and has no Create a skill", as
   ).toBeInTheDocument();
 });
 
-test("a marketplace opens on its own page under a Marketplaces breadcrumb", async () => {
+test("a marketplace opens on its own page under a Marketplaces trail", async () => {
   window.history.replaceState(
     null,
     "",
@@ -327,9 +327,7 @@ test("a marketplace opens on its own page under a Marketplaces breadcrumb", asyn
       name: `${detailFixture().name} (personal)`,
     })
   ).toBeInTheDocument();
-  await setupUser().click(
-    screen.getByRole("button", { name: "Back to Marketplaces" })
-  );
+  await setupUser().click(screen.getByRole("button", { name: "Marketplaces" }));
   expect(window.location.search).toBe("?marketplaces=");
 });
 
@@ -456,7 +454,7 @@ test("in the catalog, each marketplace is its own source and says whether it is 
 });
 
 describe("admin page", () => {
-  test("lists every plugin, leaves skills out and opens plugins in the admin drawer", async () => {
+  test("lists every plugin, leaves skills out and opens plugins on admin pages", async () => {
     window.history.replaceState(null, "", "/admin/plugins");
     mockFetch({
       "/api/plugins": {
@@ -477,7 +475,7 @@ describe("admin page", () => {
     expect(await screen.findByText("my-kit")).toBeInTheDocument();
     expect(screen.getByText("their-kit")).toBeInTheDocument();
     expect(screen.queryByText("lone-skill")).not.toBeInTheDocument();
-    // The marketplaces open in the drawer, as on the Customize tab.
+    // The marketplaces open on their own page, as on the Customize tab.
     expect(
       await screen.findByRole("button", { name: "Manage marketplaces" })
     ).toBeInTheDocument();

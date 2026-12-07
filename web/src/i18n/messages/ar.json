@@ -16198,7 +16198,6 @@
         "skills": {
           "readAriaLabel": "قراءة المهارة {name}",
           "readFailed": "تعذّرت قراءة هذه المهارة.",
-          "kind": "مهارة",
           "sourceUploaded": "جزء من {plugin} · إضافة مرفوعة",
           "sourceSynced": "جزء من {plugin} · متزامن من GitHub",
           "editUploaded": "جزء من {plugin}. لتغييره، ارفع إصدارًا جديدًا من {plugin}.",
@@ -16361,6 +16360,7 @@
     },
     "upload": {
       "title": "رفع إضافة",
+      "versionTitle": "تحميل إصدار جديد",
       "description": "ارفع مكونًا إضافيًا لـ Claude Code أو Codex. اختر ملف .zip أو اسحب مجلد المكون الإضافي إلى هنا.",
       "reading": "جارٍ القراءة…",
       "requirements": {
@@ -16903,10 +16903,6 @@
       }
     },
     "search": "بحث",
-    "drawer": {
-      "create": "إنشاء",
-      "backTo": "العودة إلى {name}"
-    },
     "installed": {
       "link": "المثبتة ({count})",
       "empty": "لم يتم تثبيت أي شيء بعد.",

@@ -31,7 +31,7 @@ import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { skillIcon, skillItemLink } from "@/sections/customize/skillIcon";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 
-export const CUSTOMIZE_TAB_ICONS = {
+const CUSTOMIZE_TAB_ICONS = {
   skills: SvgBlocks,
   integrations: SvgLink,
   plugins: SvgPlug,

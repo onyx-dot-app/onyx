@@ -3,14 +3,12 @@
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { SvgPlug } from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { integrationGroup } from "@/lib/customize/integrations";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
@@ -37,7 +35,6 @@ export default function CustomizeIntegrationPage({
   return (
     <CustomizePanel
       trail={[listCrumb]}
-      icon={integration ? integrationLogo(integration) : SvgPlug}
       title={integration?.name ?? t("title")}
       badge={
         integration?.access.installation_policy === "REQUIRED"

@@ -2,10 +2,9 @@ import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import type { PluginUploadPreview } from "@/lib/plugins/types";
 import type { PreparedSkillBundle } from "@/lib/skills/bundleUpload";
-import { SvgPlug, SvgUploadCloud } from "@opal/icons";
 import { UploadPluginForm } from "@/sections/plugins/UploadPluginForm";
 
-const page = { trail: [], icon: SvgUploadCloud };
+const page = { trail: [] };
 
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
@@ -368,4 +367,50 @@ test("a skill zip for a new version of a plugin says it needs a plugin zip", asy
   expect(screen.queryByText("This upload is a skill")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test.each([
+  [undefined, "Upload Plugin"],
+  ["11111111-1111-4111-8111-111111111111", "Upload New Version"],
+])("the upload page of plugin %s is titled %s", (pluginId, title) => {
+  render(
+    <UploadPluginForm
+      page={page}
+      pluginId={pluginId}
+      onClose={jest.fn()}
+      onSaved={jest.fn()}
+      onContinueSkill={jest.fn()}
+    />
+  );
+  expect(screen.getByRole("heading", { level: 1, name: title })).toBeVisible();
+});
+
+test("a new version saved as a new plugin is titled Upload Plugin", async () => {
+  mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": preview(),
+  });
+  render(
+    <UploadPluginForm
+      page={page}
+      pluginId="11111111-1111-4111-8111-111111111111"
+      onClose={jest.fn()}
+      onSaved={jest.fn()}
+      onContinueSkill={jest.fn()}
+    />
+  );
+  const user = await choose(zip("review-kit.zip"));
+  const saveAsNew = await screen.findByRole("checkbox", {
+    name: "Save as a New Plugin",
+  });
+
+  await user.click(saveAsNew);
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Upload Plugin" })
+  ).toBeVisible();
+
+  await user.click(saveAsNew);
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Upload New Version" })
+  ).toBeVisible();
 });

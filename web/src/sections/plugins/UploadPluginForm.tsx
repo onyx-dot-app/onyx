@@ -333,7 +333,10 @@ export function UploadPluginForm({
       {...page}
       canLeave={() => !disabled}
       parts={{
-        title: t("title"),
+        title:
+          pluginId && !(state.step === "plugin" && state.saveAsNew)
+            ? t("versionTitle")
+            : t("title"),
         description: t("description"),
         body: (
           <>

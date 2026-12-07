@@ -47,7 +47,6 @@ import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import MoreMenu from "@/sections/customize/MoreMenu";
-import { skillIcon } from "@/sections/customize/skillIcon";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
@@ -385,7 +384,6 @@ export default function CustomizeSkillPage({
   return (
     <CustomizePanel
       trail={[skillsCrumb]}
-      icon={skill ? skillIcon(skill) : undefined}
       title={skill?.name ?? t("title")}
       description={skill?.source === "builtin" ? sourceCopy("builtin") : meta}
       badge={requiredBadge}

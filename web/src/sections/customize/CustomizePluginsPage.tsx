@@ -211,7 +211,7 @@ export default function CustomizePluginsPage() {
     return (
       <UploadPluginFlow
         onClose={() => navigation.go(pluginsHref(panel))}
-        page={{ trail: [pluginsCrumb], icon: SvgUploadCloud }}
+        page={{ trail: [pluginsCrumb] }}
       />
     );
   if (marketplacesView)

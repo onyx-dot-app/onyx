@@ -16198,7 +16198,6 @@
         "skills": {
           "readAriaLabel": "Lire la compétence {name}",
           "readFailed": "Impossible de lire cette compétence.",
-          "kind": "Compétence",
           "sourceUploaded": "Fait partie de {plugin} · Plugin importé",
           "sourceSynced": "Fait partie de {plugin} · Synchronisé depuis GitHub",
           "editUploaded": "Fait partie de {plugin}. Pour le modifier, importez une nouvelle version de {plugin}.",
@@ -16361,6 +16360,7 @@
     },
     "upload": {
       "title": "Importer un Plugin",
+      "versionTitle": "Importer une nouvelle version",
       "description": "Importez un plugin Claude Code ou Codex. Choisissez un fichier .zip ou glissez ici le dossier du plugin.",
       "reading": "Lecture…",
       "requirements": {
@@ -16903,10 +16903,6 @@
       }
     },
     "search": "Rechercher",
-    "drawer": {
-      "create": "Créer",
-      "backTo": "Retour à {name}"
-    },
     "installed": {
       "link": "Installés ({count})",
       "empty": "Rien n'est encore installé.",

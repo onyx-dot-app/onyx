@@ -24,6 +24,9 @@ type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
     /** Anchor `target` attribute (e.g. `"_blank"`). Only meaningful with `href`. */
     target?: string;
 
+    /** `false` keeps the scroll position when the link opens. Only meaningful with `href`. */
+    scroll?: boolean;
+
     /** Applies disabled styling and suppresses clicks/navigation. */
     disabled?: boolean;
 
@@ -57,6 +60,7 @@ function TextButton({
   passive,
   href,
   target,
+  scroll,
   children,
   ...rest
 }: TextButtonProps) {
@@ -85,6 +89,7 @@ function TextButton({
         <NavLink
           href={href as Route}
           target={target}
+          scroll={scroll}
           rel={target === "_blank" ? "noopener noreferrer" : undefined}
           className="opal-text-label interactive-foreground"
         >

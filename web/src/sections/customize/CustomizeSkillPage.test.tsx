@@ -723,7 +723,7 @@ test("leaving edits by a tab asks first", async () => {
   expect(window.location.search).toBe("?edit=1");
 });
 
-test("leaving edits by the breadcrumb asks first", async () => {
+test("leaving edits by the title trail asks first", async () => {
   ownerRoutes({});
   window.history.replaceState(
     null,
@@ -732,7 +732,7 @@ test("leaving edits by the breadcrumb asks first", async () => {
   );
   render(<CustomizeSkillPage skillId="custom-1" />);
   const user = await editDescription("Changed.");
-  await user.click(screen.getByRole("link", { name: /^Back to Skills/ }));
+  await user.click(screen.getByRole("link", { name: "Skills" }));
 
   expect(await screen.findByRole("dialog")).toBeVisible();
   expect(window.location.pathname).toBe("/app/customize/skills/custom-1");

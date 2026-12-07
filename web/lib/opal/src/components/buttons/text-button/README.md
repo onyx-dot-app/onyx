@@ -48,6 +48,7 @@ Interactive.Stateless              <- always variant="default" / prominence="ter
 | `children` | `string \| RichStr \| RichNodes` | —                | Label text (required); `richNodes()` for inline elements such as `<bdi>`                 |
 | `href`     | `string`                         | —                | URL; renders as a link                                                                   |
 | `target`   | `string`                         | —                | Anchor target (e.g. `"_blank"`). Only meaningful with `href`                             |
+| `scroll`   | `boolean`                        | Next's           | `false` keeps the scroll position when the link opens. Only meaningful with `href`       |
 | `disabled` | `boolean`                        | `false`          | Applies disabled styling + suppresses clicks/navigation                                  |
 
 `passive` keeps resting colors and removes hover and pressed styles. Click handlers remain enabled.

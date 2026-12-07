@@ -1,23 +1,13 @@
 "use client";
 
-import { Fragment, type MouseEvent, type ReactNode } from "react";
-import type { Route } from "next";
-import { useNavigation } from "@opal/navigation";
-import { useTranslations } from "next-intl";
-import { Badge, Button, Tabs, Text, type BadgeProps } from "@opal/components";
-import { SvgBlocks, SvgChevronRight } from "@opal/icons";
-import { Section, SettingsLayouts } from "@opal/layouts";
+import type { ReactNode } from "react";
+import { Badge, Tabs, Text, type BadgeProps } from "@opal/components";
+import {
+  Section,
+  SettingsLayouts,
+  type SettingsTrailItem,
+} from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-
-/** One page above the open one in the breadcrumb, such as Plugins. */
-export interface Crumb {
-  label: string;
-  icon?: IconFunctionComponent;
-  /** A link, so the unsaved-changes guard, which watches links, can ask
-   * before it leaves; or `onClick`. */
-  href?: Route;
-  onClick?: () => void;
-}
 
 export interface DetailTab<T extends string> {
   value: T;
@@ -30,12 +20,12 @@ export interface DetailTab<T extends string> {
 }
 
 interface CustomizePanelProps<T extends string> {
-  /** The pages above this one, outermost first, such as Plugins > GitHub. */
-  trail?: Crumb[];
-  /** In place of a breadcrumb, a link back to the parent page. */
+  /** The pages above this one, outermost first, such as Plugins > GitHub.
+   * The title row reads Plugins > GitHub > title. */
+  trail?: SettingsTrailItem[];
+  /** In place of a trail, a link back to the parent page. */
   back?: ReactNode;
-  /** The last breadcrumb, when it differs from the title. */
-  current?: { label: string | RichStr; kind?: string };
+  /** Beside the title of a page with `back`; a trail shows no icons. */
   icon?: IconFunctionComponent;
   title: string | RichStr;
   description?: string | RichStr;
@@ -56,12 +46,11 @@ interface CustomizePanelProps<T extends string> {
   children?: ReactNode;
 }
 
-/** A Customize subpage: a breadcrumb back to its list, then the item. */
+/** A Customize subpage: its title continues the trail from its list. */
 export default function CustomizePanel<T extends string = string>({
   trail,
   back,
-  current,
-  icon: Icon = SvgBlocks,
+  icon,
   title,
   description,
   badge,
@@ -81,25 +70,26 @@ export default function CustomizePanel<T extends string = string>({
   const shown = tabs?.some((candidate) => candidate.value === tab)
     ? tab
     : tabs?.[0]?.value;
-  // The same settings header as the list pages: the breadcrumb above the
+  // The same settings header as the list pages: the trail leading into the
   // title, the actions at its end, and the source and status under it.
   return (
     <SettingsLayouts.Root width="lg" loading={loading} error={error}>
       <SettingsLayouts.Header
-        icon={Icon}
         title={title}
         description={description}
-        back={
-          trail ? (
-            <Breadcrumb
-              trail={trail}
-              current={current ?? { label: title }}
-              canLeave={canLeave}
-            />
-          ) : (
-            back
-          )
-        }
+        back={back}
+        // A trail page asks `canLeave` before it opens.
+        {...(trail
+          ? {
+              trail: trail.map((item) => ({
+                ...item,
+                onClick: (event: React.MouseEvent<HTMLElement>) => {
+                  if (canLeave?.() === false) event.preventDefault();
+                  else item.onClick?.(event);
+                },
+              })),
+            }
+          : { icon })}
         actions={
           actions || badge
             ? [
@@ -177,60 +167,6 @@ export default function CustomizePanel<T extends string = string>({
   );
 }
 
-interface BreadcrumbProps {
-  trail: Crumb[];
-  current: { label: string | RichStr; kind?: string };
-  canLeave?: () => boolean;
-}
-
-/** Plugins > GitHub: each page above is a link back to it. */
-function Breadcrumb({ trail, current, canLeave }: BreadcrumbProps) {
-  const t = useTranslations("customize.drawer");
-  const navigation = useNavigation();
-  return (
-    <Section
-      flexDirection="row"
-      justifyContent="start"
-      alignItems="center"
-      height="auto"
-      gap={0.5}
-      wrap
-    >
-      {trail.map((crumb, index) => {
-        const link =
-          crumb.href && navigation.linkTo(crumb.href, { scroll: false });
-        return (
-          <Fragment key={index}>
-            <Button
-              size="sm"
-              prominence="tertiary"
-              icon={crumb.icon}
-              aria-label={t("backTo", { name: crumb.label })}
-              href={link ? link.href : undefined}
-              onClick={(event: MouseEvent<HTMLElement>) => {
-                if (canLeave?.() === false) event.preventDefault();
-                else if (link) link.onClick(event);
-                else crumb.onClick?.();
-              }}
-            >
-              {crumb.label}
-            </Button>
-            <SvgChevronRight size={12} className="stroke-text-02" />
-          </Fragment>
-        );
-      })}
-      <Text font="main-ui-action" color="text-04" maxLines={1}>
-        {current.label}
-      </Text>
-      {current.kind && (
-        <Text font="secondary-body" color="text-03">
-          {current.kind}
-        </Text>
-      )}
-    </Section>
-  );
-}
-
 interface PanelSectionProps {
   title: string | RichStr;
   action?: ReactNode;
@@ -258,10 +194,7 @@ export function PanelSection({ title, action, children }: PanelSectionProps) {
 
 /** Where a create form's page sits: the pages above it. */
 export interface CreatePageChrome {
-  trail: Crumb[];
-  /** The last breadcrumb. @default "Create" */
-  label?: string;
-  icon: IconFunctionComponent;
+  trail: SettingsTrailItem[];
   canLeave?: () => boolean;
 }
 
@@ -274,21 +207,12 @@ interface CreatePageProps extends CreatePageChrome {
   };
 }
 
-/** An add or upload form on its own page, under a List > Create breadcrumb,
- * with its buttons below the fields. */
-export function CreatePage({
-  trail,
-  label,
-  icon,
-  parts,
-  canLeave,
-}: CreatePageProps) {
-  const t = useTranslations("customize.drawer");
+/** An add or upload form on its own page, under a List > form trail, with
+ * its buttons below the fields. */
+export function CreatePage({ trail, parts, canLeave }: CreatePageProps) {
   return (
     <CustomizePanel
       trail={trail}
-      current={{ label: label ?? t("create") }}
-      icon={icon}
       title={parts.title}
       description={parts.description}
       canLeave={canLeave}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Button } from "@opal/components";
-import { SvgPlug, SvgShare } from "@opal/icons";
+import { SvgShare } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { isNotFoundError } from "@/lib/fetcher";
@@ -13,7 +13,6 @@ import {
   parseIntegrationTab,
   type IntegrationDetailTab,
 } from "@/lib/integrations/utils";
-import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
@@ -90,17 +89,6 @@ export default function IntegrationDetailPage({
   return (
     <CustomizePanel
       trail={[listCrumb]}
-      icon={
-        data
-          ? integrationLogo({
-              ...data,
-              server_url:
-                data.config.shape === "mcp_server"
-                  ? data.config.server_url
-                  : null,
-            })
-          : SvgPlug
-      }
       title={data?.name ?? t("title")}
       description={data ? labels.shape(data) : undefined}
       loading={isLoading}

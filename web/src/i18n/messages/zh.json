@@ -16198,7 +16198,6 @@
         "skills": {
           "readAriaLabel": "阅读技能 {name}",
           "readFailed": "无法读取此技能。",
-          "kind": "技能",
           "sourceUploaded": "属于 {plugin} · 已上传的插件",
           "sourceSynced": "属于 {plugin} · 从 GitHub 同步",
           "editUploaded": "属于 {plugin}。如需更改，请上传 {plugin} 的新版本。",
@@ -16361,6 +16360,7 @@
     },
     "upload": {
       "title": "上传插件",
+      "versionTitle": "上传新版本",
       "description": "上传 Claude Code 或 Codex 插件。选择 .zip 文件，或将插件文件夹拖到此处。",
       "reading": "正在读取…",
       "requirements": {
@@ -16903,10 +16903,6 @@
       }
     },
     "search": "搜索",
-    "drawer": {
-      "create": "创建",
-      "backTo": "返回{name}"
-    },
     "installed": {
       "link": "已安装（{count}）",
       "empty": "尚未安装任何内容。",
