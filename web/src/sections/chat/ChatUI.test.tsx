@@ -354,7 +354,7 @@ test.each([false, true])(
   "accepted instructions remain visible after loading a response (multi-model: %s)",
   async (multiModel) => {
     const restored = processRawChatHistory(
-      [saved],
+      [{ ...saved, is_multi_model_response: multiModel }],
       [
         [
           {
@@ -411,6 +411,8 @@ test.each([false, true])(
       screen.queryByText("Sent during this response")
     ).not.toBeInTheDocument();
     const input = await screen.findByText("Use the latest report");
+    // The comparison case renders both answers as panels.
+    expect(screen.queryAllByText("Other model").length > 0).toBe(multiModel);
     expect(
       screen.getByText("Earlier answer").compareDocumentPosition(input) &
         Node.DOCUMENT_POSITION_FOLLOWING
