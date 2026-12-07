@@ -13,7 +13,7 @@ The backfill runs after the column commits, so chat reads and writes continue
 while it scans chat_message. A retry after a failed backfill finds the column.
 
 Revision ID: b7d4e9a1c2f3
-Revises: a466739e2e2a
+Revises: c4a1e7d92b3f
 Create Date: 2026-12-07 12:00:00.000000
 
 """
@@ -27,7 +27,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "b7d4e9a1c2f3"
-down_revision = "a466739e2e2a"
+down_revision = "c4a1e7d92b3f"
 branch_labels = None
 depends_on = None
 
