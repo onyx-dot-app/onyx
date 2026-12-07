@@ -72,6 +72,22 @@ function failure(status: number): Response {
   return new Response(JSON.stringify({ detail: "No" }), { status });
 }
 
+// The file's first render loads the form's whole module tree, about ten times
+// a warm test's cost. Under CI load that pushed the first test past its 5 s
+// limit, so it is paid once here instead.
+beforeAll(() => {
+  mockFetch({ "/api/admin/integrations": [], "/api/integrations": [] });
+  const { unmount } = render(
+    <AddIntegrationForm
+      from="customize"
+      start={{ kind: "mcp_server" }}
+      onClose={() => {}}
+    />
+  );
+  unmount();
+  jest.restoreAllMocks();
+});
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/admin/integrations");
   mockProbe.mockReset();
