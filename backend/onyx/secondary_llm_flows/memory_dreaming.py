@@ -285,15 +285,16 @@ def _apply(
 
 
 def _replace_line(edit: MemoryEdit, path: str, line: str, new: str) -> None:
-    """Replace the whole entry `line` through the memory tool. An entry that
-    is also part of a longer line is matched with its line break."""
+    """Replace the whole entry `line` through the memory tool. When its text
+    also appears inside a longer line, the change names the whole file,
+    which matches once, since line breaks cannot mark the file's end."""
     text = edit.files.get(path) or ""
     old = line
     if text.count(line) > 1:
-        if f"\n{line}\n" in f"\n{text}\n" and not text.endswith(line):
-            old, new = f"{line}\n", f"{new}\n" if new else ""
-        else:
-            old, new = f"\n{line}", f"\n{new}" if new else ""
+        lines = text.split("\n")
+        index = next(i for i, part in enumerate(lines) if part == line)
+        replacement = new.split("\n") if new else []
+        old, new = text, "\n".join([*lines[:index], *replacement, *lines[index + 1 :]])
     apply_memory_command(
         MemoryArguments(command="str_replace", path=path, old_str=old, new_str=new),
         edit,

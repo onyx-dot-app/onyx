@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
+import pytest
 from sqlalchemy.orm import Session
 
 from onyx.db.chat_search import users_with_recent_chats
@@ -436,10 +437,20 @@ def test_a_merge_that_fails_changes_nothing(user: User, db_session: Session) -> 
     assert memory_content(user.id, "MEMORY.md", db_session) == text
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("- Uses bun\n- Uses bun for tests", "- Uses bun daily\n- Uses bun for tests"),
+        # Last in the file, after the longer entry.
+        (
+            "## Tools\n- Uses bun for tests\n- Uses bun",
+            "## Tools\n- Uses bun for tests\n- Uses bun daily",
+        ),
+    ],
+)
 def test_an_entry_that_is_part_of_a_longer_one_updates(
-    user: User, db_session: Session
+    user: User, db_session: Session, text: str, expected: str
 ) -> None:
-    text = "- Uses bun\n- Uses bun for tests"
     write_memory_file(user.id, "MEMORY.md", text, None, db_session)
     create_chat(db_session, user.id, "Hi")
     result = dream_user_memory(
@@ -456,10 +467,7 @@ def test_an_entry_that_is_part_of_a_longer_one_updates(
         ),
     )
     assert len(result.applied) == 1
-    assert (
-        memory_content(user.id, "MEMORY.md", db_session)
-        == "- Uses bun daily\n- Uses bun for tests"
-    )
+    assert memory_content(user.id, "MEMORY.md", db_session) == expected
 
 
 def test_a_dream_reads_when_each_entry_was_saved(
