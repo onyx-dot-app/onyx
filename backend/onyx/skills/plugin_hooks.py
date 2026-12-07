@@ -11,7 +11,6 @@ Every entry is kept. An entry that Onyx does not run (another event or type)
 carries the reason, so people can see what Onyx skips.
 """
 
-import math
 from collections.abc import Callable
 from typing import Final
 
@@ -60,7 +59,8 @@ def _timeout(value: JsonValue) -> float | None:
     # Compare before converting: a huge JSON integer overflows float().
     if value >= MAX_HOOK_TIMEOUT_SECONDS:
         return float(MAX_HOOK_TIMEOUT_SECONDS)
-    if math.isnan(value) or value <= 0:
+    # NaN compares false to everything, so it also fails `> 0`.
+    if not value > 0:
         return None
     return float(value)
 

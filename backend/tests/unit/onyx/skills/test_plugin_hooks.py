@@ -317,13 +317,14 @@ def test_huge_and_nan_timeouts_do_not_fail_the_upload() -> None:
     hooks = (
         '{"hooks": {"Stop": [{"hooks": ['
         '{"type": "command", "command": "a", "timeout": 1' + "0" * 400 + "},"
-        '{"type": "command", "command": "b", "timeout": NaN}'
+        '{"type": "command", "command": "b", "timeout": NaN},'
+        '{"type": "command", "command": "c", "timeout": -1' + "0" * 400 + "}"
         "]}]}}"
     )
     bundle = read_plugin_bundle(
         _zip({".claude-plugin/plugin.json": _plugin(), "hooks/hooks.json": hooks})
     )
-    assert [hook.timeout_seconds for hook in bundle.hooks] == [600, None]
+    assert [hook.timeout_seconds for hook in bundle.hooks] == [600, None, None]
 
 
 def test_bidi_controls_are_removed_from_commands_and_matchers() -> None:
