@@ -74,8 +74,10 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 } {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
   const { user, isAdmin } = useUser();
-  const { is_playground, isLoading: isLoadingSettings } = useSettings();
+  const { is_playground } = useSettings();
   const isPlayground = is_playground === true;
+  // Unknown until the settings arrive, also after a failed request.
+  const isLoadingSettings = is_playground === undefined;
 
   // Get provider data from ProviderContext instead of duplicating the call
   const {
@@ -87,7 +89,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 
   // Only fetch persona-specific providers (different endpoint)
   const { refetch: refreshPersonaProviders } = useLanguageModelsForAgent(
-    activeAgent?.id,
+    activeAgent?.id
   );
 
   const userName = getUserAddressedName(user);
@@ -218,7 +220,7 @@ export function useShowOnboarding({
   // Keyed by user, so an account switch cannot carry one user's dismissal or
   // decision over to the next user.
   const [dismissedUserId, setDismissedUserId] = useState<string | undefined>(
-    undefined,
+    undefined
   );
   const onboardingDismissed =
     !DEBUG_FORCE_ONBOARDING &&
@@ -227,7 +229,7 @@ export function useShowOnboarding({
   // The user whose onboarding decision is final. Until it matches `userId`,
   // `showOnboarding` and `onboardingDismissed` can still change.
   const [resolvedUserId, setResolvedUserId] = useState<string | undefined>(
-    undefined,
+    undefined
   );
   const { isAdmin, user } = useUser();
   // Everyone sets a name: a user without one gets onboarding, in their own
@@ -415,7 +417,7 @@ export function useOnboardingInputLock({
   stepIndex,
 }: UseOnboardingInputLockParams): boolean {
   const [lockedUserId, setLockedUserId] = useState<string | undefined>(
-    undefined,
+    undefined
   );
   if (visible && noProvider && userId !== undefined && lockedUserId !== userId)
     setLockedUserId(userId);
