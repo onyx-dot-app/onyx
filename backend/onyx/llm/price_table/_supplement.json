@@ -122,6 +122,30 @@
       }
     }
   },
+  "openrouter": {
+    "models": {
+      "z-ai/glm-5.4": {
+        "name": "GLM-5.4",
+        "family": "glm",
+        "cost": {
+          "input": 1.4,
+          "output": 4.4,
+          "cache_read": 0.26
+        },
+        "limit": {
+          "context": 1048576,
+          "output": 131072
+        },
+        "modalities": {"input": ["text", "image", "video"], "output": ["text"]},
+        "open_weights": true,
+        "reasoning": true,
+        "release_date": "2026-12-02",
+        "structured_output": true,
+        "temperature": true,
+        "tool_call": true
+      }
+    }
+  },
   "vertex_ai": {
     "models": {
       "gemini-3-pro-image-preview": {
