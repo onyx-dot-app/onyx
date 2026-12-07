@@ -9,7 +9,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import NoSuchTableError
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from onyx.db.engine.migration_catalog import column_names
+from onyx.db.engine.migration_catalog import column_names, column_types, table_exists
 
 
 @pytest.fixture
@@ -48,3 +48,28 @@ def test_missing_table_raises(isolated_engine: Engine, schema: str) -> None:
     with isolated_engine.connect() as conn:
         with pytest.raises(NoSuchTableError):
             column_names(conn, "absent", schema)
+
+
+def test_column_types_match_inspector(isolated_engine: Engine, schema: str) -> None:
+    with isolated_engine.connect() as conn:
+        conn.execute(text(f'ALTER TABLE "{schema}"."user" ADD COLUMN token uuid'))
+        types = column_types(conn, "user", schema)
+        for column in inspect(conn).get_columns("user", schema=schema):
+            assert ("uuid" in str(column["type"]).lower()) == (
+                "uuid" in types[column["name"]]
+            )
+        assert types["token"] == "uuid"
+        assert types["id"] == "integer"
+
+
+def test_table_exists_matches_get_table_names(
+    isolated_engine: Engine, schema: str
+) -> None:
+    with isolated_engine.connect() as conn:
+        conn.execute(text(f'CREATE VIEW "{schema}".user_view AS SELECT 1 AS id'))
+        conn.execute(text(f'SET LOCAL search_path TO "{schema}"'))
+        listed = set(inspect(conn).get_table_names())
+        for name in ("user", "user_view", "absent", "pg_class"):
+            assert table_exists(conn, name) == (name in listed)
+            assert table_exists(conn, name, schema) == (name in listed)
+        assert table_exists(conn, "user")

@@ -46,12 +46,21 @@ _FIXES = {
         "'# migration-design: allow blocking-index - <expected table size and its writers>'."
     ),
     "reflect-columns": (
-        "Read column names with column_names from onyx.db.engine.migration_catalog. "
+        "Read column names with column_names, or column types with column_types, "
+        "from onyx.db.engine.migration_catalog. "
         "To read one enum or domain, query pg_type or pg_enum for that type name. "
         "Column, enum, domain and table reflection loads every domain and enum in "
         "the database from pg_type, once per tenant schema."
     ),
+    "list-tables": (
+        "Check one table with table_exists from onyx.db.engine.migration_catalog. "
+        "A list of tables, views or sequences reads every row of pg_class in the "
+        "database, once per tenant schema."
+    ),
 }
+# These rules also apply to the revisions at and before the marker, because a
+# new tenant schema runs every revision.
+_EVERY_REVISION_RULES = {"reflect-columns", "list-tables"}
 _ALLOW = re.compile(r"# migration-design: allow ([a-z-]+) - (\S.*)")
 _CONSTRAINTS = {
     "create_check_constraint": ("table_name", "schema"),
@@ -65,6 +74,15 @@ _REFLECTS_COLUMNS = {
     "get_domains",
     "reflect",
     "reflect_table",
+}
+# Inspector methods that read every row of pg_class.
+_LISTS_TABLES = {
+    "get_table_names",
+    "get_view_names",
+    "get_materialized_view_names",
+    "get_foreign_table_names",
+    "get_sequence_names",
+    "get_sorted_table_and_fkc_names",
 }
 _SA_CONSTRAINTS = {
     "CheckConstraint",
@@ -146,6 +164,8 @@ def _operation_rules(
         keyword.arg == "autoload_with" for keyword in call.keywords
     ):
         yield "reflect-columns"
+    if _call_name(call) in _LISTS_TABLES:
+        yield "list-tables"
     name = _op_name(call)
     if name in _CONSTRAINTS:
         table_name, schema_name = _CONSTRAINTS[name]
@@ -343,9 +363,10 @@ def check_chain(directory: Path, marker: str) -> Iterator[str]:
             yield f"{path}:{line}: single-head: Rebase the new revision onto the current head or add a merge revision. Heads: {', '.join(sorted(heads))}."
 
     exempt = _ancestors(parents, marker)
-    for revision in files.keys() - exempt:
-        path, tree, source = files[revision]
+    for revision, (path, tree, source) in files.items():
         for line, rule in find_violations(tree, source):
+            if revision in exempt and rule not in _EVERY_REVISION_RULES:
+                continue
             yield f"{path}:{line}: {rule}: {_FIXES[rule]}"
 
 
