@@ -161,11 +161,12 @@ def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
     assert {m.name: m.is_visible for m in cloud} == {"cheap": True, "pricey": True}
 
 
-def test_seeded_chat_provider_leaves_out_voice_models() -> None:
-    """A chat provider save refuses voice models, so seeding them would drop
-    the whole provider."""
+def test_seeded_voice_models_go_on_their_own_row() -> None:
+    """A chat provider save refuses voice models, so the chat row leaves them
+    out and a voice row of their own takes them."""
     from ee.onyx.server.tenants.provisioning import (
         _build_model_configuration_upsert_requests,
+        _build_voice_model_upsert_requests,
     )
 
     models = []
@@ -187,9 +188,14 @@ def test_seeded_chat_provider_leaves_out_voice_models() -> None:
         ),
         patch(f"{_PROVISIONING_MODULE}.IS_PLAYGROUND", False),
     ):
-        requests = _build_model_configuration_upsert_requests("openai", MagicMock())
+        chat = _build_model_configuration_upsert_requests("openai", MagicMock())
+        voice = _build_voice_model_upsert_requests("openai", MagicMock())
 
-    assert [m.name for m in requests] == ["gpt-chat"]
+    assert [m.name for m in chat] == ["gpt-chat"]
+    assert [(m.name, m.supports_stt, m.supports_tts) for m in voice] == [
+        ("whisper-1", True, False),
+        ("tts-1", False, True),
+    ]
 
 
 @pytest.mark.parametrize("playground", [True, False])

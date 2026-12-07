@@ -956,7 +956,11 @@ def _assign_unset_voice_roles__no_commit(
 def upsert_llm_provider(
     llm_provider_upsert_request: LLMProviderUpsertRequest,
     db_session: Session,
+    fill_unset_voice_defaults: bool = True,
 ) -> LLMProviderView:
+    """Create or update a provider row. A new voice row fills the speech
+    defaults nothing holds yet, unless `fill_unset_voice_defaults` is off
+    (tenant seeding connects voice models without picking defaults)."""
     existing_llm_provider: LLMProviderModel | None = None
     if llm_provider_upsert_request.id:
         existing_llm_provider = fetch_existing_llm_provider_by_id(
@@ -1217,7 +1221,11 @@ def upsert_llm_provider(
             )
     # Only a new provider fills an unset voice default. Later saves keep an
     # admin's "No Default" choice.
-    if purpose == LLMProviderPurpose.VOICE and llm_provider_upsert_request.id is None:
+    if (
+        fill_unset_voice_defaults
+        and purpose == LLMProviderPurpose.VOICE
+        and llm_provider_upsert_request.id is None
+    ):
         _assign_unset_voice_roles__no_commit(
             db_session,
             existing_llm_provider.id,
