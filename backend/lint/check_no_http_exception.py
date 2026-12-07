@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a file gains an `HTTPException` or a `fastapi`/`starlette` status constant.
 
-API code raises `OnyxError` with an `OnyxErrorCode` (backend/AGENTS.md, "Error
-Handling"). Violations that predate the check are recorded per file in the
+Violations that predate the check are recorded per file in the
 baseline. A file fails when its count is not the baseline count: above it, the
 change added a violation; below it, the baseline must be lowered to keep the gain.
 
@@ -53,14 +52,15 @@ _SIMPLE_STATEMENTS = (ast.Assign, ast.AnnAssign, ast.Expr, ast.Raise, ast.Return
 _BASELINE_HEADER = """\
 # Per-file counts of HTTPException and fastapi/starlette status-constant uses that
 # predate the check in backend/lint/check_no_http_exception.py. Do not add
-# entries or raise a count: raise OnyxError instead (backend/AGENTS.md, "Error
-# Handling"). After you remove violations, regenerate with:
+# entries or raise a count: raise OnyxError instead. After you remove
+# violations, regenerate with:
 #   python3 backend/lint/check_no_http_exception.py --write-baseline
 """
 _FIX = (
     "Raise `OnyxError(OnyxErrorCode.X, detail)` from `onyx.error_handling.exceptions`. "
     "For an upstream status code, pass `status_code_override=`. "
-    'See "Error Handling" in backend/AGENTS.md. A deliberate exception carries '
+    "If no existing category fits, add one to `onyx/error_handling/error_codes.py`. A global handler "
+    'returns `{"error_code", "detail"}`. A deliberate exception carries '
     f"`# {ALLOW_MARKER} <reason>` on or directly above the line."
 )
 

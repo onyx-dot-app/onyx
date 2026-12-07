@@ -13,7 +13,10 @@ export interface SquareButtonProps extends Omit<
 }
 
 const SquareButton = React.forwardRef<HTMLButtonElement, SquareButtonProps>(
-  ({ transient = false, icon: Icon, className, ...props }, ref) => {
+  function SquareButton(
+    { transient = false, icon: Icon, className, ...props },
+    ref
+  ) {
     return (
       <button
         ref={ref}

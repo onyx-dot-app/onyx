@@ -20,6 +20,12 @@ _MARKERS = {
     _BACKEND / "alembic" / "versions": "ff11c4042c42",
     _BACKEND / "alembic_tenants" / "versions": "af8d808d89dd",
 }
+_INDEX_QUESTIONS = (
+    "Answer in the migration docstring: (1) How many rows can the table hold on the "
+    "largest deployment? (2) Who writes to it, and does a user notice when those "
+    "writes stop for the build? (3) Does the migration run once per tenant schema, "
+    "where a concurrent build waits for the transactions of every schema?"
+)
 _FIXES = {
     "not-valid": (
         "Use postgresql_not_valid=True. For a foreign key in add_column, add the "
@@ -27,15 +33,16 @@ _FIXES = {
         "op.create_foreign_key(..., postgresql_not_valid=True). "
         "Commit, then validate. See 9d8f310ac672. Only on a small table, add it "
         "valid in the migration transaction, in with_bounded_lock_wait from "
-        "onyx.db.engine.migration_lock_wait. Answer the questions in backend/AGENTS.md in the "
-        "migration docstring, and add "
-        "'# migration-design: allow not-valid - <expected table size and its writers>'."
+        "onyx.db.engine.migration_lock_wait, and add "
+        "'# migration-design: allow not-valid - <expected table size and its writers>'. "
+        + _INDEX_QUESTIONS
     ),
     "deferrable": "Remove deferrable=True and initially=DEFERRED. Check the constraint immediately.",
     "not-null": "Set a server_default or add a nullable column, backfill it, then set NOT NULL.",
     "blocking-index": (
-        "Decide whether to build this index concurrently, and answer the questions in "
-        "backend/AGENTS.md in the migration docstring. Only for a large table whose "
+        "Decide whether to build this index concurrently. "
+        + _INDEX_QUESTIONS
+        + " Only for a large table whose "
         "blocked writes users notice, commit and build the index CONCURRENTLY on an "
         "AUTOCOMMIT connection, as in 9d8f310ac672. For a unique or primary key constraint, "
         "add the constraint after the build with ADD CONSTRAINT ... USING INDEX in "

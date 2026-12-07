@@ -14,7 +14,9 @@ export interface NameStepProps {
 
 /** The profile step: the same Full Name, Nickname and Role rows as account
  *  settings. Next needs a Full Name. */
-const NameStep = React.memo(({ actions: onboardingActions }: NameStepProps) => {
+const NameStep = React.memo(function NameStep({
+  actions: onboardingActions,
+}: NameStepProps) {
   const { user } = useUser();
   // The typed Full Name, so Next turns on as soon as it is filled. It saves
   // on blur, which pressing Next also causes.
