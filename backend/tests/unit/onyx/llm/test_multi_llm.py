@@ -1539,6 +1539,42 @@ def test_bedrock_model_passes_isolated_client(model_provider: str) -> None:
         assert isinstance(kwargs["client"], HTTPHandler)
 
 
+def test_openrouter_model_passes_isolated_client() -> None:
+    """OpenRouter gets a per-call HTTPHandler so abandoned streams can't exhaust
+    litellm's shared module_level_client pool (see _uses_isolated_client)."""
+    from litellm import HTTPHandler
+
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=LlmProviderNames.OPENROUTER,
+        model_name="anthropic/claude-3.5-sonnet",
+        max_input_tokens=200000,
+    )
+
+    with patch("litellm.completion") as mock_completion:
+        mock_stream_chunks = [
+            litellm.ModelResponse(
+                id="chatcmpl-123",
+                choices=[
+                    litellm.Choices(
+                        delta=_create_delta(role="assistant", content="Hello"),
+                        finish_reason="stop",
+                        index=0,
+                    )
+                ],
+                model="anthropic/claude-3.5-sonnet",
+            ),
+        ]
+        mock_completion.return_value = litellm.stream_chunk_builder(mock_stream_chunks)
+
+        messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
+        llm.invoke_raw(messages)
+
+        mock_completion.assert_called_once()
+        kwargs = mock_completion.call_args.kwargs
+        assert isinstance(kwargs["client"], HTTPHandler)
+
+
 def test_azure_openai_model_uses_httphandler_client() -> None:
     """Test that Azure OpenAI models get an HTTPHandler client passed.
 
