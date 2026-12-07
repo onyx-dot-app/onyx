@@ -61,7 +61,6 @@ from onyx.llm.models import (
     Message,
     NamedToolChoice,
     ReasoningEffort,
-    SystemMessage,
     ToolChoiceOptions,
     ToolResult,
     ToolResultMessage,
@@ -224,10 +223,10 @@ class ChatFeature(AgentFeature):
             )
         self.custom_agent_prompt = custom_agent_prompt
         self.session_files_prompt = session_files_prompt
+        # A user message, like the custom prompt before it: some chat
+        # templates refuse a system message after a user message.
         self.session_files_message = (
-            SystemMessage(content=session_files_prompt)
-            if session_files_prompt
-            else None
+            UserMessage(content=session_files_prompt) if session_files_prompt else None
         )
         self.additional_context = additional_context
         self.context_files = context_files.model_copy(deep=True)

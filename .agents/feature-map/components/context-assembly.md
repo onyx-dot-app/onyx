@@ -89,7 +89,7 @@ compaction candidate. The list on each model call:
 [user information]          SYSTEM message: per-user block                                stable
 [skills catalog]            SYSTEM message: the user's chat skills                        stable
 [custom agent prompt]       USER message, fixed before conversation history               stable
-[chat files]                SYSTEM message: chat session ID and the chat's file IDs        stable
+[chat files]                USER message: chat session ID and the chat's file IDs          stable
 [project files and images]  USER message, JSON documents and image content blocks          stable
 [conversation summary]      SYSTEM message, when a compaction checkpoint applies          stable
 [chronological history]     questions, attachments, assistant messages, full tool results stable
@@ -143,8 +143,11 @@ a change to the user's skills changes the prefix from the catalog on.
 The chat files message gives the chat session ID and lists the files the
 agent can use, with the ID that `GET /chat/file/{file_id}` accepts: the
 chat's attachments, the project's files and the agent's
-(`chat/files.py:list_session_files`). Above `SESSION_FILE_LIST_MAX_FILES` it
-gives only their count. Tools that take a chat session ID or a file ID get
+(`chat/files.py:list_session_files`). It is a user message, because some
+chat templates refuse a system message after the custom agent prompt. Above
+`SESSION_FILE_LIST_MAX_FILES` files or `SESSION_FILE_LIST_MAX_CHARS` of list
+it gives only their count. The FileReader accepts an attachment's user file
+ID as well as its stored file ID. Tools that take a chat session ID or a file ID get
 their values from it. It is built once per turn, so a new file changes the
 prefix from this message on.
 Mentioned skills are recorded history. When a message is accepted, each

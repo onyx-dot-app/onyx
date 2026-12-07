@@ -993,7 +993,10 @@ def prepare_chat_turn(
                 chat_history, context_user_files
             )
             session_files_prompt = build_session_files_prompt(
-                chat_session.id, list_session_files(chat_history, context_files)
+                chat_session.id,
+                list_session_files(
+                    chat_history, context_files, new_msg_req.file_descriptors
+                ),
             )
             memory = keep_chat_memory_prompt(
                 chat_session.id, get_memories(user, preferences, db_session)

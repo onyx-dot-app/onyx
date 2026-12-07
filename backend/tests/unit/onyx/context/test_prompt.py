@@ -114,7 +114,7 @@ def test_session_files_follow_the_instructions_and_precede_context_files() -> No
         system_prompt=SystemMessage(content="System instructions"),
         custom_agent_prompt=UserMessage(content="Task instructions"),
         agent_instructions="Agent role",
-        session_files_message=SystemMessage(content="Files in this chat"),
+        session_files_message=UserMessage(content="Files in this chat"),
         messages=[UserMessage(content="Question")],
         reminder_message=None,
         context_files=context,

@@ -16,7 +16,11 @@ from onyx.chat.models import (
     SessionFileSource,
 )
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.chat_configs import SESSION_FILE_LIST_MAX_FILES
+from onyx.configs.chat_configs import (
+    SESSION_FILE_LIST_MAX_CHARS,
+    SESSION_FILE_LIST_MAX_FILES,
+    SESSION_FILE_NAME_MAX_CHARS,
+)
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
@@ -86,6 +90,13 @@ def collect_available_file_ids(
                 chat_file_ids.add(UUID(fd["id"]))
             except (ValueError, KeyError):
                 pass
+            # The session file list gives an attachment's user file ID.
+            user_file_id = fd.get("user_file_id")
+            if user_file_id:
+                try:
+                    user_file_ids.add(UUID(user_file_id))
+                except ValueError:
+                    pass
 
     user_file_ids.update(file.id for file in context_user_files)
 
@@ -95,21 +106,49 @@ def collect_available_file_ids(
     )
 
 
+def _canonical_id(file_id: str) -> str:
+    """A UUID in its canonical form, so that one file has one key."""
+    try:
+        return str(UUID(file_id))
+    except ValueError:
+        return file_id
+
+
 def list_session_files(
-    chat_history: Sequence[ChatMessage], context_files: ContextUserFiles
+    chat_history: Sequence[ChatMessage],
+    context_files: ContextUserFiles,
+    live_descriptors: Sequence[FileDescriptor] = (),
 ) -> list[SessionFile]:
     """The files that a chat's agent can use, each once: the attachments of
-    the chat's messages, then the project's files, then the agent's."""
+    the chat's messages, then the project's files, then the agent's.
+    `live_descriptors`: the current request's attachments, whose names a
+    content-free turn does not store."""
+    context_user_files = [*context_files.project, *context_files.agent]
+    # An attachment can name a project or agent file by its stored file ID.
+    user_file_ids_by_stored_id = {
+        user_file.file_id: str(user_file.id) for user_file in context_user_files
+    }
+    live_names = {
+        descriptor["id"]: descriptor["name"]
+        for descriptor in live_descriptors
+        if descriptor.get("name")
+    }
     files: dict[str, SessionFile] = {}
     for message in chat_history:
         for descriptor in message.files or []:
-            file_id = descriptor.get("user_file_id") or descriptor["id"]
+            file_id = _canonical_id(
+                descriptor.get("user_file_id")
+                or user_file_ids_by_stored_id.get(descriptor["id"])
+                or descriptor["id"]
+            )
             files.setdefault(
                 file_id,
                 SessionFile(
                     file_id=file_id,
                     # A content-free turn keeps no file names.
-                    filename=descriptor.get("name") or file_id,
+                    filename=descriptor.get("name")
+                    or live_names.get(descriptor["id"])
+                    or file_id,
                     source=SessionFileSource.CHAT,
                 ),
             )
@@ -133,22 +172,34 @@ def build_session_files_prompt(
     files, or gives only their count when there are too many to list."""
     if not files:
         return None
-    if len(files) > SESSION_FILE_LIST_MAX_FILES:
+    file_lines = _session_file_lines(files)
+    if file_lines is None:
         return SESSION_FILES_OVER_LIMIT_PROMPT.format(
             chat_session_id=chat_session_id, file_count=len(files)
         )
-    file_lines = "\n".join(
-        SESSION_FILE_LINE.format(
-            file_id=file.file_id,
-            # A name with line breaks would break the one-line format.
-            filename=" ".join(file.filename.split()),
-            source=file.source.value,
-        )
-        for file in files
-    )
     return SESSION_FILES_PROMPT.format(
         chat_session_id=chat_session_id, file_lines=file_lines
     )
+
+
+def session_file_line(file: SessionFile) -> str:
+    """One file's line in the session file list."""
+    # A name with line breaks would break the one-line format.
+    filename = " ".join(file.filename.split())
+    if len(filename) > SESSION_FILE_NAME_MAX_CHARS:
+        filename = filename[: SESSION_FILE_NAME_MAX_CHARS - 1] + "…"
+    return SESSION_FILE_LINE.format(
+        file_id=file.file_id, filename=filename, source=file.source.value
+    )
+
+
+def _session_file_lines(files: Sequence[SessionFile]) -> str | None:
+    """The list of `files` for the prompt, or None when it is over the file
+    count or character budget."""
+    if len(files) > SESSION_FILE_LIST_MAX_FILES:
+        return None
+    file_lines = "\n".join(session_file_line(file) for file in files)
+    return file_lines if len(file_lines) <= SESSION_FILE_LIST_MAX_CHARS else None
 
 
 def convert_loaded_files_to_chat_files(
