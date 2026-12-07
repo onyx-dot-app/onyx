@@ -25,9 +25,10 @@ import {
   Text,
   useCreateModal,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { Disabled, Hoverable } from "@opal/core";
 import { SvgPlus, SvgSettings, SvgTrash, SvgWallet, SvgX } from "@opal/icons";
 import { escapeMarkdown, markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { CurrencyPrecision } from "@opal/types";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import { getModelIcon, getProvider } from "@/lib/languageModels/utils";
@@ -46,6 +47,10 @@ import {
   useCostOverrides,
 } from "@/lib/languageModels/costOverrides";
 import type { CostOverride } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
+
+/** Costs apply to every model that runs requests: chat and decision models. */
+const CHAT_AND_DECISION: readonly ModelCapability[] = ["chat", "decision"];
 
 /**
  * The provider's own name, else its brand name, as the provider cards show it.
@@ -111,7 +116,7 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
   );
   const providers = filterModelConfigurations(llmProviders ?? [], {
     keep: existing?.model_configuration_id ?? null,
-    includeDecisionOnly: true,
+    capabilities: CHAT_AND_DECISION,
   }).map((provider) => ({
     ...provider,
     model_configurations: provider.model_configurations.filter(
@@ -204,7 +209,7 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
                     />
                   ) : (
                     <SimpleModelSelector
-                      includeDecisionOnly
+                      capabilities={CHAT_AND_DECISION}
                       nullable={!isEdit}
                       providers={providers}
                       value={values.modelConfigId}
@@ -472,6 +477,23 @@ function OverrideRow({ override }: OverrideRowProps) {
 export default function CostOverridesPanel() {
   const t = useTranslations("admin.costOverrides");
   const { costOverrides, isLoading, error } = useCostOverrides();
+  const { llmProviders, modelPaging } = useAdminLanguageModels();
+  // A model the add form can offer: listed in the picker, with no override
+  // yet. While loading, or while the picker can page in more models, the
+  // button stays enabled.
+  const takenIds = new Set(
+    (costOverrides ?? []).map((o) => o.model_configuration_id)
+  );
+  const hasModels =
+    llmProviders === undefined ||
+    modelPaging.hasMore ||
+    filterModelConfigurations(llmProviders, {
+      capabilities: CHAT_AND_DECISION,
+    }).some((provider) =>
+      provider.model_configurations.some(
+        (mc) => mc.id == null || !takenIds.has(mc.id)
+      )
+    );
   const addModal = useCreateModal();
 
   return (
@@ -483,13 +505,23 @@ export default function CostOverridesPanel() {
         padding={0}
         center
         rightChildren={
-          <Button
-            icon={SvgPlus}
-            prominence="secondary"
-            onClick={() => addModal.toggle(true)}
+          <Disabled
+            disabled={!hasModels}
+            tooltip={markdown(
+              t("panel.addButton.disabledTooltip", {
+                url: ADMIN_ROUTES.AI_PROVIDERS.path,
+              })
+            )}
+            tooltipAlign="follow"
           >
-            {t("panel.addButton.label")}
-          </Button>
+            <Button
+              icon={SvgPlus}
+              prominence="secondary"
+              onClick={() => addModal.toggle(true)}
+            >
+              {t("panel.addButton.label")}
+            </Button>
+          </Disabled>
         }
       />
 

@@ -5,6 +5,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cn } from "@opal/utils";
 import { guardPortalClick } from "@opal/core/interactive/utils";
 import type { ButtonType, WithoutStyles } from "@opal/types";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -145,6 +146,7 @@ function InteractiveStateful({
   passive,
   ...props
 }: InteractiveStatefulProps) {
+  const ancestorDims = useAncestorDims();
   const isDisabled = !!disabled;
 
   // onClick/href are always passed directly — Stateful is the outermost Slot,
@@ -162,7 +164,7 @@ function InteractiveStateful({
     "data-interactive-state": state,
     "data-passive": passive ? "true" : undefined,
     "data-interaction": interaction !== "rest" ? interaction : undefined,
-    "data-disabled": isDisabled ? "true" : undefined,
+    "data-disabled": isDisabled && !ancestorDims ? "true" : undefined,
     "aria-disabled": isDisabled || undefined,
   };
 

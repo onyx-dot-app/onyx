@@ -1,65 +1,52 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import { useTranslations } from "next-intl";
-import { Card, InputTypeIn } from "@opal/components";
+import React, { useEffect, useRef, useState } from "react";
+import { Card } from "@opal/components";
+import { Section } from "@opal/layouts";
 import { OnboardingState, OnboardingActions } from "@/lib/onboarding/types";
-import { SvgUser } from "@opal/icons";
-import { InputHorizontal } from "@opal/layouts";
-import { useSettings } from "@/lib/settings/hooks";
+import { useUser } from "@/providers/UserProvider";
+import { ProfileFields } from "@/lib/users/components";
 
 export interface NameStepProps {
   state: OnboardingState;
   actions: OnboardingActions;
 }
 
-const NameStep = React.memo(
-  ({ state: onboardingState, actions: onboardingActions }: NameStepProps) => {
-    const t = useTranslations("onboarding");
-    const { appName } = useSettings();
-    const { userName } = onboardingState.data;
-    const { updateName, nextStep } = onboardingActions;
+/** The profile step: the same Full Name, Nickname and Role rows as account
+ *  settings. Next needs a Full Name. */
+const NameStep = React.memo(({ actions: onboardingActions }: NameStepProps) => {
+  const { user } = useUser();
+  // The typed Full Name, so Next turns on as soon as it is filled. It saves
+  // on blur, which pressing Next also causes.
+  const [fullName, setFullName] = useState(user?.personalization?.name ?? "");
+  const hasFullName = fullName.trim() !== "";
+  const { setButtonActive } = onboardingActions;
 
-    // The step's only control: ready to type as soon as the step appears.
-    const inputRef = useRef<HTMLInputElement>(null);
-    useEffect(() => {
-      inputRef.current?.focus();
-    }, []);
+  useEffect(() => {
+    setButtonActive(hasFullName);
+  }, [hasFullName, setButtonActive]);
 
-    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter" && userName && userName.trim().length > 0) {
-        e.preventDefault();
-        nextStep();
-      }
-    };
+  // Full Name is ready to type in as soon as the step appears.
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    cardRef.current?.querySelector("input")?.focus();
+  }, []);
 
-    return (
-      <Card
-        border="solid"
-        padding={3}
-        rounding={4}
-        role="group"
-        aria-label="onboarding-name-step"
-      >
-        <InputHorizontal
-          withLabel
-          fillInput
-          icon={SvgUser}
-          title={t("nameStep.title", { appName })}
-          description={t("nameStep.description")}
-        >
-          <InputTypeIn
-            ref={inputRef}
-            placeholder={t("nameStep.input.placeholder")}
-            value={userName || ""}
-            onChange={(e) => updateName(e.target.value)}
-            onKeyDown={handleKeyDown}
-          />
-        </InputHorizontal>
-      </Card>
-    );
-  }
-);
+  return (
+    <Card
+      ref={cardRef}
+      border="solid"
+      padding={3}
+      rounding={4}
+      role="group"
+      aria-label="onboarding-name-step"
+    >
+      <Section alignItems="stretch" gap={1} height="fit">
+        <ProfileFields onFullNameChange={setFullName} />
+      </Section>
+    </Card>
+  );
+});
 NameStep.displayName = "NameStep";
 
 export default NameStep;

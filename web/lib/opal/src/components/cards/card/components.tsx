@@ -14,6 +14,7 @@ import {
   CardFold,
   type CardFoldHeight,
 } from "@opal/components/cards/fold/components";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -230,6 +231,7 @@ type CardProps = CardPlainProps | CardExpandableProps;
  * ```
  */
 function Card(props: CardProps) {
+  const ancestorDims = useAncestorDims();
   const {
     padding: paddingProp = 4,
     rounding: roundingProp = 3,
@@ -259,7 +261,7 @@ function Card(props: CardProps) {
         data-border={border}
         data-opal-status-border={borderColor}
         data-shadow={shadow}
-        data-disabled={disabled || undefined}
+        data-disabled={(disabled && !ancestorDims) || undefined}
       >
         {children}
       </div>
@@ -290,7 +292,7 @@ function Card(props: CardProps) {
       {...domProps}
       className={cn("opal-card-expandable", className)}
       data-shadow={shadow}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
     >
       <div
         className="opal-card-expandable-header"

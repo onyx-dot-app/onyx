@@ -8,6 +8,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -60,6 +61,7 @@ function InputCheckbox({
   ref,
   ...props
 }: InputCheckboxProps) {
+  const ancestorDims = useAncestorDims();
   const disabled = useInputDisabled(disabledProp);
   const [uncontrolledChecked, setUncontrolledChecked] = useState(
     defaultChecked ?? false
@@ -139,7 +141,7 @@ function InputCheckbox({
           aria-disabled={disabled || undefined}
           tabIndex={disabled ? -1 : 0}
           data-state={state}
-          data-disabled={disabled || undefined}
+          data-disabled={(disabled && !ancestorDims) || undefined}
           className="opal-checkbox-surface"
           onClick={(e) => {
             if (!disabled && inputRef.current) {

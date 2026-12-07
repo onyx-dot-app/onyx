@@ -1,50 +1,38 @@
 "use client";
 
+import { SvgSlash } from "@opal/icons";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
-import { useLabelBadge } from "@/lib/badges/components";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
-  useAdminLanguageModel,
   useAdminLanguageModels,
+  useAdminLanguageModelsWithImageModels,
 } from "@/lib/languageModels/hooks";
-import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { DropdownLoader } from "@opal/loaders";
 import {
-  CardGrid,
   Content,
-  ContentAction,
   InputHorizontal,
   toast,
   useErrorToast,
   Section,
 } from "@opal/layouts";
-import {
-  Button,
-  Divider,
-  MessageCard,
-  SelectCard,
-  InputSwitch,
-  Text,
-  Card,
-} from "@opal/components";
-import { Hoverable, Disabled } from "@opal/core";
-import { SvgArrowExchange, SvgSettings, SvgTrash } from "@opal/icons";
+import { Divider, InputSwitch, Card } from "@opal/components";
+import { Disabled } from "@opal/core";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { getProvider } from "@/lib/languageModels/utils";
+import { markdown } from "@opal/utils";
 import {
   refreshLlmProviderCaches,
   setDefaultLlmModelAndRefresh,
 } from "@/lib/languageModels/cache";
-import {
-  deleteLlmProvider,
-  updateModelRouting,
-} from "@/lib/languageModels/svc";
+import { updateModelRouting } from "@/lib/languageModels/svc";
 import { buildLlmOptions, groupLlmOptions } from "@/lib/languageModels/options";
-import { findProviderOwningModelConfig } from "@/lib/languageModels/utils";
+import {
+  findProviderOwningModelConfig,
+  providerPurpose,
+} from "@/lib/languageModels/utils";
 import {
   filterModelConfigurations,
   findLlmOptionById,
@@ -53,12 +41,15 @@ import { useSettings } from "@/lib/settings/hooks";
 import { updateAdminSettings } from "@/lib/settings/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
-import { ConfirmationModalLayout } from "@opal/layouts";
-import { useCreateModal } from "@opal/components";
-import { LLMProviderName, LLMProviderView } from "@/lib/languageModels/types";
-import { markdown } from "@opal/utils";
-import { usePHFeatureFlag, PHFeatureFlag } from "@/lib/analytics/hooks";
+import { LLMProviderView } from "@/lib/languageModels/types";
 import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
+import { DefaultVoiceModelSetting } from "@/lib/voice/components";
+import {
+  ChatNamingModelSetting,
+  SearchSelectionModelSetting,
+} from "@/views/admin/ChatTaskModelSettings";
+import { DefaultImageModelSetting } from "@/lib/imageGeneration/components";
+import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 
 // Settings toggles that gate per-chat model controls in the model picker.
 type ChatControlKey =
@@ -68,325 +59,12 @@ type ChatControlKey =
 const route = ADMIN_ROUTES.LLM_MODELS;
 
 // ============================================================================
-// Provider grouping (keyed by provider name from the API)
-// ============================================================================
-
-// The "Add Provider" area is split into labeled groups. Provider names must
-// match the backend's WELL_KNOWN_PROVIDER_NAMES (minus any that lack a
-// dedicated modal); order within each group controls display order.
-interface ProviderGroup {
-  // Stable React key, independent of the translated title.
-  id: string;
-  title: string;
-  description?: string;
-  // Emphasized (main-content) header vs. a lighter secondary sub-header.
-  emphasis?: boolean;
-  providerNames: string[];
-  // Append the custom-provider card to this group.
-  includeCustom?: boolean;
-}
-
-// ============================================================================
-// ExistingProviderCard — card for configured (existing) providers
-// ============================================================================
-
-interface ExistingProviderCardProps {
-  provider: LLMProviderView;
-  isDefault: boolean;
-  isLastProvider: boolean;
-}
-
-function ExistingProviderCard({
-  provider,
-  isDefault,
-  isLastProvider,
-}: ExistingProviderCardProps) {
-  const t = useTranslations("admin.languageModels");
-  const defaultBadge = useLabelBadge("default");
-  const { mutate } = useSWRConfig();
-  const providerModal = useCreateModal();
-  const setIsOpen = providerModal.toggle;
-  const deleteModal = useCreateModal();
-  // The listing holds one page of models and the edit modal needs them all,
-  // so a provider with more is loaded whole before the modal opens.
-  const isPaged = provider.next_model_configuration_offset != null;
-  const { llmProvider: fetchedProvider, error: fullProviderError } =
-    useAdminLanguageModel(
-      providerModal.isPresent && isPaged ? provider.id : null
-    );
-  const fullProvider = isPaged ? fetchedProvider : provider;
-  useEffect(() => {
-    if (!fullProviderError) return;
-    toast.error(
-      t("toasts.providerLoadFailed", {
-        message:
-          fullProviderError instanceof Error
-            ? fullProviderError.message
-            : t("toasts.unknownError"),
-      })
-    );
-    setIsOpen(false);
-    // Drop the cached failure so the next open fetches again instead of
-    // replaying it.
-    void mutate(SWR_KEYS.adminLlmProvider(provider.id), undefined, {
-      revalidate: false,
-    });
-  }, [fullProviderError, provider.id, mutate, t]);
-
-  const handleDelete = async () => {
-    try {
-      await deleteLlmProvider(provider.id, isLastProvider);
-      await refreshLlmProviderCaches(mutate);
-      deleteModal.toggle(false);
-    } catch (e) {
-      const message = e instanceof Error ? e.message : t("toasts.unknownError");
-      toast.error(t("toasts.providerDeleteFailed", { message }));
-    }
-  };
-
-  const providerEntry = getProvider(provider.provider, provider);
-  const { icon, Modal } = providerEntry;
-  const providerNames = useProviderNames()(providerEntry);
-  const { companyName } = providerNames;
-  const displayName = provider.name || providerNames.productName;
-
-  return (
-    <>
-      <providerModal.Provider>
-        {fullProvider && (
-          <Modal existingLlmProvider={fullProvider} onOpenChange={setIsOpen} />
-        )}
-      </providerModal.Provider>
-
-      <deleteModal.Provider>
-        <ConfirmationModalLayout
-          icon={SvgTrash}
-          title={markdown(t("deleteModal.title", { provider: displayName }))}
-          onClose={() => deleteModal.toggle(false)}
-          submit={
-            <Button
-              variant="danger"
-              onClick={handleDelete}
-              disabled={isDefault && !isLastProvider}
-            >
-              {t("deleteModal.submit.label")}
-            </Button>
-          }
-        >
-          <Section alignItems="start" gap={2}>
-            {isDefault && !isLastProvider ? (
-              <Text font="main-ui-body" color="text-03">
-                {t("deleteModal.defaultProviderWarning")}
-              </Text>
-            ) : (
-              <>
-                <Text font="main-ui-body" color="text-03">
-                  {markdown(
-                    t("deleteModal.description", {
-                      provider: displayName,
-                    })
-                  )}
-                </Text>
-                {isLastProvider && (
-                  <Text font="main-ui-body" color="text-03">
-                    {t("deleteModal.lastProviderNote")}
-                  </Text>
-                )}
-              </>
-            )}
-          </Section>
-        </ConfirmationModalLayout>
-      </deleteModal.Provider>
-
-      <Hoverable.Root
-        group="ExistingProviderCard"
-        interaction={deleteModal.isOpen ? "hover" : "rest"}
-      >
-        <SelectCard
-          state="filled"
-          padding={2}
-          rounding={4}
-          // A name to select the card by. The Edit and Delete buttons inside
-          // are labelled "Edit <name>" / "Delete <name>", so an exact match on
-          // the bare name reaches the card alone.
-          aria-label={displayName}
-          onClick={() => setIsOpen(true)}
-        >
-          <ContentAction
-            font="main-ui-action"
-            icon={icon}
-            title={displayName}
-            description={companyName}
-            titleMaxLines={1}
-            descriptionMaxLines={1}
-            padding={2}
-            badge={isDefault ? defaultBadge : undefined}
-            rightChildren={
-              <div className="flex flex-row">
-                <Hoverable.Item
-                  group="ExistingProviderCard"
-                  variant="appear-on-hover"
-                >
-                  <Button
-                    icon={SvgTrash}
-                    prominence="tertiary"
-                    aria-label={t("providerCard.deleteButton.ariaLabel", {
-                      provider: displayName,
-                    })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteModal.toggle(true);
-                    }}
-                  />
-                </Hoverable.Item>
-                <Button
-                  icon={SvgSettings}
-                  prominence="tertiary"
-                  aria-label={t("providerCard.editButton.ariaLabel", {
-                    provider: displayName,
-                  })}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsOpen(true);
-                  }}
-                />
-              </div>
-            }
-          />
-        </SelectCard>
-      </Hoverable.Root>
-    </>
-  );
-}
-
-// ============================================================================
-// NewProviderCard — card for the "Add Provider" list
-// ============================================================================
-
-interface NewProviderCardProps {
-  providerName: string;
-  isFirstProvider: boolean;
-}
-
-function NewProviderCard({
-  providerName,
-  isFirstProvider,
-}: NewProviderCardProps) {
-  const t = useTranslations("admin.languageModels");
-  const providerModal = useCreateModal();
-  const setIsOpen = providerModal.toggle;
-  const providerEntry = getProvider(providerName);
-  const { icon, Modal } = providerEntry;
-  const { productName, companyName } = useProviderNames()(providerEntry);
-
-  return (
-    <SelectCard
-      state="empty"
-      padding={2}
-      rounding={4}
-      // A name to select the card by. It carries the company as well as the
-      // product, because the card reads "GPT" with "OpenAI" underneath and
-      // callers look for the company.
-      aria-label={t("newProviderCard.ariaLabel", {
-        company: companyName,
-        product: productName,
-      })}
-      onClick={() => setIsOpen(true)}
-    >
-      <ContentAction
-        font="main-ui-action"
-        icon={icon}
-        title={productName}
-        description={companyName}
-        titleMaxLines={1}
-        descriptionMaxLines={1}
-        padding={2}
-        rightChildren={
-          <Button
-            rightIcon={SvgArrowExchange}
-            prominence="tertiary"
-            onClick={(e) => {
-              e.stopPropagation();
-              setIsOpen(true);
-            }}
-          >
-            {/* A provider without a brand (OpenAI-compatible) is set up,
-                like the custom card, rather than connected. */}
-            {providerEntry.copyKey
-              ? t("newCustomProviderCard.setUpButton.label")
-              : t("newProviderCard.connectButton.label")}
-          </Button>
-        }
-      />
-      <providerModal.Provider>
-        <Modal shouldMarkAsDefault={isFirstProvider} onOpenChange={setIsOpen} />
-      </providerModal.Provider>
-    </SelectCard>
-  );
-}
-
-// ============================================================================
-// NewCustomProviderCard — card for adding a custom LLM provider
-// ============================================================================
-
-interface NewCustomProviderCardProps {
-  isFirstProvider: boolean;
-}
-
-function NewCustomProviderCard({
-  isFirstProvider,
-}: NewCustomProviderCardProps) {
-  const t = useTranslations("admin.languageModels");
-  const providerModal = useCreateModal();
-  const setIsOpen = providerModal.toggle;
-  const providerEntry = getProvider("custom");
-  const { icon, Modal } = providerEntry;
-  const { productName, companyName } = useProviderNames()(providerEntry);
-
-  return (
-    <>
-      <providerModal.Provider>
-        <Modal shouldMarkAsDefault={isFirstProvider} onOpenChange={setIsOpen} />
-      </providerModal.Provider>
-
-      <SelectCard
-        state="empty"
-        padding={2}
-        rounding={4}
-        onClick={() => setIsOpen(true)}
-      >
-        <ContentAction
-          font="main-ui-action"
-          icon={icon}
-          title={productName}
-          description={companyName}
-          titleMaxLines={1}
-          descriptionMaxLines={1}
-          padding={2}
-          rightChildren={
-            <Button
-              rightIcon={SvgArrowExchange}
-              prominence="tertiary"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsOpen(true);
-              }}
-            >
-              {t("newCustomProviderCard.setUpButton.label")}
-            </Button>
-          }
-        />
-      </SelectCard>
-    </>
-  );
-}
-
-// ============================================================================
 // LanguageModelsPage — main page component
 // ============================================================================
 
 export default function LanguageModelsPage() {
   const t = useTranslations("admin.languageModels");
+  const tModelSelector = useTranslations("chat.modelSelector");
   const adminRouteTitle = useAdminRouteTitle();
   const { mutate } = useSWRConfig();
   const settings = useSettings();
@@ -395,13 +73,6 @@ export default function LanguageModelsPage() {
   const [pendingHideGrouping, setPendingHideGrouping] = useState<
     boolean | null
   >(null);
-  const [pendingRoutingEnabled, setPendingRoutingEnabled] = useState<
-    boolean | null
-  >(null);
-  // The router being saved, wrapped so clearing it (id null) still counts.
-  const [pendingRoutingTarget, setPendingRoutingTarget] = useState<{
-    id: number | null;
-  } | null>(null);
   const [pendingChatControls, setPendingChatControls] = useState<
     Partial<Record<ChatControlKey, boolean>>
   >({});
@@ -410,9 +81,22 @@ export default function LanguageModelsPage() {
     defaultText,
     modelPaging,
   } = useAdminLanguageModels();
-  const isConfigurationDisabled = usePHFeatureFlag(
-    PHFeatureFlag.LANGUAGE_MODEL_CONFIGURATION_DISABLED
-  );
+  const { configs: imageConfigs } = useImageGenerationConfigs();
+  // Voice models can sit past the paged listing's page, so the voice
+  // section reads the full listing. While loading, it stays enabled rather
+  // than flash disabled.
+  const { llmProviders: allLlmProviders } =
+    useAdminLanguageModelsWithImageModels();
+  const hasVoiceModels =
+    allLlmProviders === undefined ||
+    allLlmProviders.some((provider) =>
+      provider.model_configurations.some(
+        (model) =>
+          model.is_visible && (model.supports_stt || model.supports_tts)
+      )
+    );
+  // While loading, the sections stay enabled rather than flash disabled.
+  const hasImageModels = imageConfigs?.length !== 0;
 
   // Hide the toggle unless the selector would group: several providers, or
   // one aggregator provider whose models span several vendors.
@@ -455,88 +139,24 @@ export default function LanguageModelsPage() {
   // Resolve the current default to a model_configuration_id for the select
   const defaultModelConfigId = useMemo(() => {
     if (!defaultText || !existingLlmProviders) return null;
-    const provider = existingLlmProviders.find(
-      (p) => p.id === defaultText.provider_id
-    );
-    return (
-      provider?.model_configurations.find(
-        (m) => m.name === defaultText.model_name
-      )?.id ?? null
-    );
-  }, [defaultText, existingLlmProviders]);
-
-  const providerGroups = useMemo<ProviderGroup[]>(
-    () => [
-      {
-        id: "addProvider",
-        title: t("groups.addProvider.title"),
-        description: t("groups.addProvider.description", {
-          appName: settings.appName,
-        }),
-        emphasis: true,
-        providerNames: [
-          LLMProviderName.OPENAI,
-          LLMProviderName.ANTHROPIC,
-          LLMProviderName.VERTEX_AI,
-          LLMProviderName.BEDROCK,
-          LLMProviderName.AZURE,
-        ],
-      },
-      {
-        id: "gateways",
-        title: t("groups.gateways.title"),
-        providerNames: [
-          LLMProviderName.OPENROUTER,
-          LLMProviderName.LITELLM_PROXY,
-          LLMProviderName.PORTKEY,
-          LLMProviderName.VERCEL_AI_GATEWAY,
-          LLMProviderName.TRUEFOUNDRY,
-          LLMProviderName.NEBIUS_TOKENFACTORY,
-          LLMProviderName.BIFROST,
-        ],
-      },
-      {
-        id: "selfHosted",
-        title: t("groups.selfHosted.title"),
-        providerNames: [
-          LLMProviderName.OLLAMA_CHAT,
-          LLMProviderName.LM_STUDIO,
-          LLMProviderName.OPENAI_COMPATIBLE,
-        ],
-        includeCustom: true,
-      },
-    ],
-    [t, settings.appName]
-  );
+    // The router can be the chat default (Auto Model) while hidden from the
+    // paged listing, so each list is searched for the model on its own: a
+    // provider in both lists may page out the router in the first.
+    for (const providers of [existingLlmProviders, routerProviders ?? []]) {
+      const id = providers
+        .find((p) => p.id === defaultText.provider_id)
+        ?.model_configurations.find(
+          (m) => m.name === defaultText.model_name
+        )?.id;
+      if (id !== undefined) return id;
+    }
+    return null;
+  }, [defaultText, existingLlmProviders, routerProviders]);
 
   const chatProviders = (existingLlmProviders ?? []).filter(
-    (provider) => !getProvider(provider.provider).decisionOnly
+    (provider) => providerPurpose(provider) === "chat"
   );
   const hasProviders = chatProviders.length > 0;
-  const chatProviderCount = chatProviders.length;
-  const isFirstProvider = chatProviderCount === 0;
-
-  // Pre-sort providers so the default appears first
-  const sortedProviders = [...chatProviders].sort((a, b) => {
-    const aIsDefault = defaultText?.provider_id === a.id;
-    const bIsDefault = defaultText?.provider_id === b.id;
-    if (aIsDefault && !bIsDefault) return -1;
-    if (!aIsDefault && bIsDefault) return 1;
-    return 0;
-  });
-
-  // Pre-filter to providers that have at least one visible model
-  const providersWithVisibleModels = chatProviders
-    .map((provider) => ({
-      provider,
-      visibleModels: provider.model_configurations.filter((m) => m.is_visible),
-    }))
-    .filter(({ visibleModels }) => visibleModels.length > 0);
-
-  // Default model logic — use the global default from the API response
-  const currentDefaultValue = defaultText
-    ? `${defaultText.provider_id}:${defaultText.model_name}`
-    : undefined;
 
   async function handleDefaultModelChange(compositeValue: string) {
     const separatorIndex = compositeValue.indexOf(":");
@@ -582,8 +202,7 @@ export default function LanguageModelsPage() {
     }
   }
 
-  const routingEnabled =
-    pendingRoutingEnabled ?? settings.model_routing_enabled ?? false;
+  const routingEnabled = settings.model_routing_enabled ?? false;
   // Auto Mode needs a router. Turning it off stays possible, so a router
   // removed after the fact cannot lock it on.
   const noRouterModels = routerProviders?.length === 0;
@@ -592,9 +211,8 @@ export default function LanguageModelsPage() {
   const routersUnknown =
     routerProviders === undefined || !!routerProvidersError;
   const autoModeLocked = (routersUnknown || noRouterModels) && !routingEnabled;
-  const routingTargetId: number | null = pendingRoutingTarget
-    ? pendingRoutingTarget.id
-    : (settings.model_routing_model_configuration_id ?? null);
+  const routingTargetId: number | null =
+    settings.model_routing_model_configuration_id ?? null;
   // On without a router that exists (none chosen, cleared, or deleted since):
   // the chat picker offers no Auto option, so the admin is told.
   const routingTargetMissing =
@@ -604,30 +222,18 @@ export default function LanguageModelsPage() {
       provider.model_configurations.some((mc) => mc.id === routingTargetId)
     );
 
-  async function handleRoutingEnabledChange(checked: boolean) {
-    if (pendingRoutingEnabled !== null) return;
-    setPendingRoutingEnabled(checked);
+  // One call sets both: a router turns Auto Mode on with it, null turns it
+  // off and keeps the stored router.
+  async function handleRoutingChange(modelConfigurationId: number | null) {
     try {
-      await updateModelRouting({ model_routing_enabled: checked });
-      await mutate(SWR_KEYS.settings);
-    } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : t("toasts.settingsUpdateFailed")
+      await updateModelRouting(
+        modelConfigurationId === null
+          ? { model_routing_enabled: false }
+          : {
+              model_routing_enabled: true,
+              model_routing_model_configuration_id: modelConfigurationId,
+            }
       );
-    } finally {
-      setPendingRoutingEnabled(null);
-    }
-  }
-
-  async function handleRoutingTargetChange(
-    modelConfigurationId: number | null
-  ) {
-    if (pendingRoutingTarget !== null) return;
-    setPendingRoutingTarget({ id: modelConfigurationId });
-    try {
-      await updateModelRouting({
-        model_routing_model_configuration_id: modelConfigurationId,
-      });
       // The backend may have flipped the router's visibility.
       await Promise.all([
         mutate(SWR_KEYS.settings),
@@ -637,8 +243,6 @@ export default function LanguageModelsPage() {
       toast.error(
         e instanceof Error ? e.message : t("toasts.settingsUpdateFailed")
       );
-    } finally {
-      setPendingRoutingTarget(null);
     }
   }
 
@@ -647,273 +251,314 @@ export default function LanguageModelsPage() {
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}
+        description={t("pages.defaultModels.description", {
+          appName: settings.appName,
+        })}
         divider
       />
 
       <SettingsLayouts.Body>
-        {hasProviders ? (
-          <Card border="solid" rounding={4}>
-            <Section alignItems="stretch">
-              <InputHorizontal
-                title={t("defaultModel.title")}
-                description={t("defaultModel.description")}
-                center
-                withLabel
-              >
-                <SimpleModelSelector
-                  providers={filterModelConfigurations(
-                    existingLlmProviders ?? [],
-                    { keep: defaultModelConfigId }
-                  )}
-                  value={defaultModelConfigId}
-                  grouped={
-                    !(pendingHideGrouping ?? settings.hide_provider_grouping)
-                  }
-                  modelPaging={modelPaging}
-                  onChange={(modelConfigurationId) => {
-                    const opt = findLlmOptionById(
-                      existingLlmProviders,
-                      modelConfigurationId
-                    );
-                    // Keyed on the model configuration id. Matching on provider
-                    // type plus display name picks the first of several
-                    // same-named providers — and nameless providers are the
-                    // common case, so `!p.name && !opt.name` matched any of
-                    // them. The backend accepts the wrong provider whenever it
-                    // also hosts a model of that name, so this failed silently.
-                    const provider = findProviderOwningModelConfig(
-                      existingLlmProviders,
-                      modelConfigurationId
-                    );
-                    if (provider && opt) {
-                      void handleDefaultModelChange(
-                        `${provider.id}:${opt.modelName}`
-                      );
-                    }
-                  }}
-                />
-              </InputHorizontal>
-              <InputHorizontal
-                title={t("modelRouting.autoMode.title")}
-                description={t("modelRouting.autoMode.description")}
-                // On with no router model at all: the Router Model row is
-                // hidden, so the error sits here.
-                error={
-                  routingEnabled && noRouterModels
-                    ? t("modelRouting.autoMode.noRoutersError")
-                    : undefined
-                }
-                withLabel
-                disabled={autoModeLocked}
-                // Only once the list is known to be empty; while it loads the
-                // switch is locked without a reason to give.
-                disabledTooltip={
-                  noRouterModels
-                    ? t("modelRouting.autoMode.noRoutersTooltip")
-                    : undefined
-                }
-              >
-                <InputSwitch
-                  checked={routingEnabled}
-                  disabled={pendingRoutingEnabled !== null}
-                  onCheckedChange={(checked) => {
-                    void handleRoutingEnabledChange(checked);
-                  }}
-                />
-              </InputHorizontal>
-              {routingEnabled && !noRouterModels && (
-                <InputHorizontal
-                  title={t("modelRouting.target.title")}
-                  description={t("modelRouting.target.description")}
-                  error={
-                    routingTargetMissing
-                      ? t("modelRouting.target.missing")
-                      : undefined
-                  }
-                  withLabel
-                  disabled={!!routerProvidersError}
-                  // The loader spans the input column; the select hugs.
-                  fillInput={routerProvidersLoading}
-                >
-                  {routerProvidersLoading ? (
-                    <DropdownLoader />
-                  ) : (
+        <>
+          {/* Each section always shows; one with nothing to choose from is
+                disabled, and its tooltip says what to set up. */}
+          {/* ── Chat: the chat defaults, then the task models ── */}
+          <Section
+            gap={3}
+            height="fit"
+            alignItems="stretch"
+            justifyContent="start"
+          >
+            <Content
+              font="main-content-emphasis"
+              title={t("sections.chat.title")}
+            />
+            <Disabled
+              disabled={!hasProviders}
+              tooltip={markdown(
+                t("sections.chat.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
+              tooltipAlign="follow"
+            >
+              <Card border="solid" rounding={4}>
+                <Section alignItems="stretch">
+                  <InputHorizontal
+                    title={t("defaultModel.title")}
+                    description={t("defaultModel.description")}
+                    center
+                    withLabel
+                    fillInput
+                  >
                     <SimpleModelSelector
-                      // Clearable: re-picking the chosen router unsets it.
-                      nullable
-                      providers={routerProviders ?? []}
-                      isError={
-                        routerProvidersError || routingTargetMissing
-                          ? true
-                          : undefined
-                      }
-                      value={routingTargetId}
-                      disabled={
-                        pendingRoutingTarget !== null || !!routerProvidersError
-                      }
+                      providers={filterModelConfigurations(
+                        existingLlmProviders ?? [],
+                        { keep: defaultModelConfigId }
+                      )}
+                      value={defaultModelConfigId}
                       grouped={
                         !(
                           pendingHideGrouping ?? settings.hide_provider_grouping
                         )
                       }
+                      modelPaging={modelPaging}
+                      disabled={!hasProviders}
+                      // Only once the router list confirms the target: a
+                      // pick needs the router's provider to save.
+                      autoOption={
+                        routingEnabled &&
+                        routingTargetId !== null &&
+                        routerProviders !== undefined &&
+                        !routingTargetMissing
+                          ? {
+                              modelConfigurationId: routingTargetId,
+                              label: tModelSelector("autoItem.label"),
+                              description: tModelSelector(
+                                "autoItem.description"
+                              ),
+                            }
+                          : undefined
+                      }
                       onChange={(modelConfigurationId) => {
-                        void handleRoutingTargetChange(modelConfigurationId);
+                        // Auto Model: the router becomes the chat default.
+                        const router =
+                          modelConfigurationId === routingTargetId
+                            ? routerProviders?.find((p) =>
+                                p.model_configurations.some(
+                                  (mc) => mc.id === modelConfigurationId
+                                )
+                              )
+                            : undefined;
+                        const routerModel = router?.model_configurations.find(
+                          (mc) => mc.id === modelConfigurationId
+                        );
+                        if (router && routerModel) {
+                          return handleDefaultModelChange(
+                            `${router.id}:${routerModel.name}`
+                          );
+                        }
+                        const opt = findLlmOptionById(
+                          existingLlmProviders,
+                          modelConfigurationId
+                        );
+                        // Keyed on the model configuration id. Matching on provider
+                        // type plus display name picks the first of several
+                        // same-named providers — and nameless providers are the
+                        // common case, so `!p.name && !opt.name` matched any of
+                        // them. The backend accepts the wrong provider whenever it
+                        // also hosts a model of that name, so this failed silently.
+                        const provider = findProviderOwningModelConfig(
+                          existingLlmProviders,
+                          modelConfigurationId
+                        );
+                        if (provider && opt) {
+                          return handleDefaultModelChange(
+                            `${provider.id}:${opt.modelName}`
+                          );
+                        }
                       }}
                     />
-                  )}
-                </InputHorizontal>
-              )}
-              <Divider paddingParallel={0} paddingPerpendicular={0} />
-              <InputHorizontal
-                title={t("reasoning.title")}
-                description={t("reasoning.description")}
-                withLabel
-              >
-                <InputSwitch
-                  id="reasoning_override_enabled"
-                  checked={
-                    pendingChatControls.reasoning_override_enabled ??
-                    settings.reasoning_override_enabled ??
-                    true
-                  }
-                  disabled={
-                    pendingChatControls.reasoning_override_enabled !== undefined
-                  }
-                  onCheckedChange={(checked) => {
-                    void handleChatControlChange(
-                      "reasoning_override_enabled",
-                      checked
-                    );
-                  }}
-                />
-              </InputHorizontal>
-              <InputHorizontal
-                title={t("temperature.title")}
-                description={t("temperature.description")}
-                withLabel
-              >
-                <InputSwitch
-                  checked={
-                    pendingChatControls.temperature_override_enabled ??
-                    settings.temperature_override_enabled ??
-                    true
-                  }
-                  disabled={
-                    pendingChatControls.temperature_override_enabled !==
-                    undefined
-                  }
-                  onCheckedChange={(checked) => {
-                    void handleChatControlChange(
-                      "temperature_override_enabled",
-                      checked
-                    );
-                  }}
-                />
-              </InputHorizontal>
-              {hasProviderGrouping && (
-                <InputHorizontal
-                  title={t("hideProviderGrouping.title")}
-                  description={t("hideProviderGrouping.description")}
-                  withLabel
-                >
-                  <InputSwitch
-                    checked={
-                      pendingHideGrouping ??
-                      settings.hide_provider_grouping ??
-                      false
+                  </InputHorizontal>
+                  <ChatNamingModelSetting disabled={!hasProviders} />
+                  <SearchSelectionModelSetting disabled={!hasProviders} />
+                  {/* Router Model: picking a router turns Auto Mode on; the
+                      null row turns it off. */}
+                  <InputHorizontal
+                    title={t("modelRouting.target.title")}
+                    description={t("modelRouting.target.description")}
+                    error={
+                      routingEnabled && noRouterModels
+                        ? t("modelRouting.autoMode.noRoutersError")
+                        : routingTargetMissing
+                          ? t("modelRouting.target.missing")
+                          : undefined
                     }
-                    disabled={pendingHideGrouping !== null}
-                    onCheckedChange={(checked) => {
-                      void handleHideProviderGroupingChange(checked);
-                    }}
-                  />
-                </InputHorizontal>
-              )}
-            </Section>
-          </Card>
-        ) : (
-          <MessageCard variant="info" title={t("noProviders.title")} />
-        )}
-
-        {/* ── Available Providers (only when providers exist) ── */}
-        {hasProviders && (
-          <>
-            <Section
-              gap={3}
-              height="fit"
-              alignItems="stretch"
-              justifyContent="start"
-            >
-              <Content
-                font="main-content-emphasis"
-                title={t("availableProviders.title")}
-              />
-
-              <div className="flex flex-col gap-2">
-                {sortedProviders.map((provider) => (
-                  <ExistingProviderCard
-                    key={provider.id}
-                    provider={provider}
-                    isDefault={defaultText?.provider_id === provider.id}
-                    isLastProvider={chatProviderCount === 1}
-                  />
-                ))}
-              </div>
-            </Section>
-
-            <Divider paddingParallel={0} paddingPerpendicular={0} />
-          </>
-        )}
-
-        {/* ── LLM configuration disablement notice ── */}
-        {isConfigurationDisabled && (
-          <MessageCard
-            title={t("configurationDisabled.title")}
-            description={t("configurationDisabled.description")}
-          />
-        )}
-
-        {/* ── Add Provider groups (always visible) ── */}
-        <Disabled disabled={isConfigurationDisabled}>
-          <div className="flex flex-col gap-8">
-            {providerGroups.map((group) => (
-              <Section
-                key={group.id}
-                gap={3}
-                height="fit"
-                alignItems="stretch"
-                justifyContent="start"
-              >
-                {group.emphasis ? (
-                  <Content
-                    font="main-content-emphasis"
-                    title={group.title}
-                    description={group.description}
-                  />
-                ) : (
-                  <Text font="main-ui-action" color="text-03">
-                    {group.title}
-                  </Text>
-                )}
-
-                <CardGrid>
-                  {group.providerNames.map((name) => (
-                    <NewProviderCard
-                      key={name}
-                      providerName={name}
-                      isFirstProvider={isFirstProvider}
+                    withLabel
+                    disabled={autoModeLocked}
+                    // Only once the list is known to be empty; while it loads
+                    // the row is locked without a reason to give.
+                    disabledTooltip={
+                      noRouterModels
+                        ? markdown(
+                            t("modelRouting.autoMode.noRoutersTooltip", {
+                              url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                            })
+                          )
+                        : undefined
+                    }
+                    fillInput
+                  >
+                    {/* While Auto Mode is on, the select stays so that
+                        "Disable Auto Mode" is always there. */}
+                    {routerProvidersLoading && !routingEnabled ? (
+                      <DropdownLoader />
+                    ) : (
+                      <SimpleModelSelector
+                        nullable
+                        globalDefault={{
+                          icon: SvgSlash,
+                          label: t("modelRouting.autoMode.disable.label"),
+                        }}
+                        providers={routerProviders ?? []}
+                        isError={
+                          routerProvidersError || routingTargetMissing
+                            ? true
+                            : undefined
+                        }
+                        value={routingEnabled ? routingTargetId : null}
+                        // On without a router, "Disable Auto Mode" still
+                        // turns it off.
+                        emitNullWhenEmpty={routingEnabled}
+                        // A router list error still leaves "Disable Auto Mode";
+                        // without the list there is nothing else to pick.
+                        disabled={autoModeLocked}
+                        grouped={
+                          !(
+                            pendingHideGrouping ??
+                            settings.hide_provider_grouping
+                          )
+                        }
+                        onChange={(modelConfigurationId) =>
+                          handleRoutingChange(modelConfigurationId)
+                        }
+                      />
+                    )}
+                  </InputHorizontal>
+                  <Divider paddingParallel={0} paddingPerpendicular={0} />
+                  <InputHorizontal
+                    title={t("reasoning.title")}
+                    description={t("reasoning.description")}
+                    withLabel
+                  >
+                    <InputSwitch
+                      id="reasoning_override_enabled"
+                      checked={
+                        pendingChatControls.reasoning_override_enabled ??
+                        settings.reasoning_override_enabled ??
+                        true
+                      }
+                      disabled={
+                        pendingChatControls.reasoning_override_enabled !==
+                        undefined
+                      }
+                      onCheckedChange={(checked) => {
+                        void handleChatControlChange(
+                          "reasoning_override_enabled",
+                          checked
+                        );
+                      }}
                     />
-                  ))}
-                  {group.includeCustom && (
-                    <NewCustomProviderCard isFirstProvider={isFirstProvider} />
+                  </InputHorizontal>
+                  <InputHorizontal
+                    title={t("temperature.title")}
+                    description={t("temperature.description")}
+                    withLabel
+                  >
+                    <InputSwitch
+                      checked={
+                        pendingChatControls.temperature_override_enabled ??
+                        settings.temperature_override_enabled ??
+                        true
+                      }
+                      disabled={
+                        pendingChatControls.temperature_override_enabled !==
+                        undefined
+                      }
+                      onCheckedChange={(checked) => {
+                        void handleChatControlChange(
+                          "temperature_override_enabled",
+                          checked
+                        );
+                      }}
+                    />
+                  </InputHorizontal>
+                  {hasProviderGrouping && (
+                    <InputHorizontal
+                      title={t("hideProviderGrouping.title")}
+                      description={t("hideProviderGrouping.description")}
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={
+                          pendingHideGrouping ??
+                          settings.hide_provider_grouping ??
+                          false
+                        }
+                        disabled={pendingHideGrouping !== null}
+                        onCheckedChange={(checked) => {
+                          void handleHideProviderGroupingChange(checked);
+                        }}
+                      />
+                    </InputHorizontal>
                   )}
-                </CardGrid>
-              </Section>
-            ))}
-          </div>
-        </Disabled>
+                </Section>
+              </Card>
+            </Disabled>
+          </Section>
 
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
+          {/* ── Image Generation: the default image model ── */}
+          <Section
+            gap={3}
+            height="fit"
+            alignItems="stretch"
+            justifyContent="start"
+          >
+            <Content
+              font="main-content-emphasis"
+              title={t("sections.imageGeneration.title")}
+            />
+            <Disabled
+              disabled={!hasImageModels}
+              tooltip={markdown(
+                t("sections.imageGeneration.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
+              tooltipAlign="follow"
+            >
+              <Card border="solid" rounding={4}>
+                <DefaultImageModelSetting />
+              </Card>
+            </Disabled>
+          </Section>
+
+          {/* ── Voice: the default speech-to-text and text-to-speech models ── */}
+          <Section
+            gap={3}
+            height="fit"
+            alignItems="stretch"
+            justifyContent="start"
+          >
+            <Content
+              font="main-content-emphasis"
+              title={t("sections.voice.title")}
+            />
+            <Disabled
+              disabled={!hasVoiceModels}
+              tooltip={markdown(
+                t("sections.voice.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
+              tooltipAlign="follow"
+            >
+              <Card border="solid" rounding={4}>
+                <Section alignItems="stretch">
+                  <DefaultVoiceModelSetting direction="stt" />
+                  <DefaultVoiceModelSetting direction="tts" />
+                </Section>
+              </Card>
+            </Disabled>
+          </Section>
+
+          <Divider paddingParallel={0} paddingPerpendicular={0} />
+        </>
 
         {/* ── Cost Overrides — negotiated per-model rates for usage costing ── */}
         <CostOverridesPanel />
