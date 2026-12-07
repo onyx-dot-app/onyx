@@ -7969,6 +7969,10 @@
         "removedDocumentSets": {
           "toast": "Nous avons retiré un ou plusieurs ensembles de documents de votre sélection car ils ne sont plus valides. Veuillez vérifier et mettre à jour votre configuration."
         },
+        "requireTagInThreads": {
+          "label": "Exiger @OnyxBot dans les fils",
+          "tooltip": "Si activé, les réponses dans un fil où OnyxBot a répondu doivent le mentionner. Sinon, OnyxBot répond à chaque réponse dans ses fils."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "Désactivé tant que l'option 'Répondre à l'utilisateur dans un message privé (éphémère)' est active — les réponses éphémères ne ciblent qu'un seul utilisateur."

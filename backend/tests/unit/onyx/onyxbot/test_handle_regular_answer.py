@@ -3,18 +3,20 @@
 from collections.abc import Callable, Generator
 from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from slack_sdk.errors import SlackApiError
 
 from onyx.chat.models import ChatFullResponse, ToolCallResponse
+from onyx.configs.constants import MessageType
 from onyx.context.search.models import Tag
 from onyx.onyxbot.slack.constants import SLACK_CHANNEL_REF_PATTERN
 from onyx.onyxbot.slack.handlers.handle_regular_answer import (
     SLACK_PERSONA_ACCESS_DENIED_MESSAGE,
     handle_regular_answer,
     resolve_channel_references,
+    thread_messages_since_last_answer,
 )
 from onyx.onyxbot.slack.models import (
     ChannelType,
@@ -34,6 +36,18 @@ def _no_token_budgets() -> Generator[None, None, None]:
     tests/external_dependency_unit/server/test_llm_entrypoint_budgets.py."""
     with patch(f"{_HANDLE_REGULAR_ANSWER}.check_token_rate_limits"):
         yield
+
+
+_SESSION_ID = UUID("00000000-0000-0000-0000-00000000abcd")
+
+
+@pytest.fixture(autouse=True)
+def _mock_session_resolution() -> Generator[MagicMock, None, None]:
+    with patch(
+        f"{_HANDLE_REGULAR_ANSWER}._resolve_chat_session",
+        return_value=(_SESSION_ID, True),
+    ) as mock_resolve:
+        yield mock_resolve
 
 
 def _mock_client_with_channels(
@@ -568,7 +582,7 @@ def test_private_channel_non_ephemeral_attributes_usage(
 
     stream_call_kwargs = mock_run_chat_turn.call_args.kwargs
     assert stream_call_kwargs["user"] is anonymous_user
-    assert stream_call_kwargs["new_msg_req"].chat_session_info.persona_id == 123
+    assert stream_call_kwargs["new_msg_req"].chat_session_id == _SESSION_ID
     assert observed_user_ids == [str(usage_user.id)]
     assert get_current_user_id() is None
 
@@ -750,3 +764,12 @@ def test_search_availability_error_takes_the_answer_error_path() -> None:
     assert "db down" in mock_respond.call_args.kwargs["text"]
     mock_update_react.assert_called_once()
     assert mock_update_react.call_args.kwargs["remove"] is True
+
+
+def test_thread_messages_since_last_answer() -> None:
+    first = ThreadMessage(message="q1", sender="A")
+    answer = ThreadMessage(message="a1", role=MessageType.ASSISTANT)
+    later = ThreadMessage(message="side note", sender="B")
+    assert thread_messages_since_last_answer([first, answer, later]) == [later]
+    assert thread_messages_since_last_answer([first, answer]) == []
+    assert thread_messages_since_last_answer([first]) == [first]

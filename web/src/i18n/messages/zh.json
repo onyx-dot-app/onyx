@@ -7969,6 +7969,10 @@
         "removedDocumentSets": {
           "toast": "我们已从您的选择中移除了一个或多个文档集，因为它们不再有效。请检查并更新您的配置。"
         },
+        "requireTagInThreads": {
+          "label": "在线程中需要 @OnyxBot",
+          "tooltip": "如果启用，在 OnyxBot 已回答的线程中回复时需要提及它。否则，OnyxBot 会回答其线程中的每条回复。"
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "启用“以私密（临时）消息回复用户”时不可用，因为临时回复只针对单个用户。"

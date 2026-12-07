@@ -7969,6 +7969,10 @@
         "removedDocumentSets": {
           "toast": "一部のドキュメントセットが無効になったため、選択から削除しました。設定を確認して更新してください。"
         },
+        "requireTagInThreads": {
+          "label": "スレッドで @OnyxBot を必須にする",
+          "tooltip": "オンにすると、OnyxBot が回答したスレッドでの返信にはメンションが必要です。オフの場合、OnyxBot は自分のスレッドのすべての返信に回答します。"
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "「プライベート(エフェメラル)メッセージでユーザーに応答する」が有効な間は使用できません。エフェメラル応答は 1 人のユーザーのみを対象とします。"

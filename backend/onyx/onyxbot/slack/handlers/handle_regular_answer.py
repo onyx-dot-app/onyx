@@ -1,10 +1,12 @@
 import functools
 from collections.abc import Callable
 from typing import Any, Optional, TypeVar
+from uuid import UUID
 
 from slack_sdk import WebClient
 
 from onyx.auth.users import get_anonymous_user
+from onyx.chat.chat_utils import create_chat_session_from_request
 from onyx.chat.models import ChatFullResponse
 from onyx.chat.process_message import run_chat_turn
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
@@ -15,6 +17,7 @@ from onyx.configs.onyxbot_configs import (
     ONYX_BOT_REACT_EMOJI,
 )
 from onyx.context.search.models import BaseFilters, Tag
+from onyx.db.chat import get_slack_thread_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import Persona, SlackChannelConfig, User
 from onyx.db.persona import get_persona_by_id
@@ -139,6 +142,46 @@ def build_slack_context_str(
         message_strs.append(message_text)
 
     return slack_context_str + "\n\n".join(message_strs)
+
+
+def thread_messages_since_last_answer(
+    history_messages: list[ThreadMessage],
+) -> list[ThreadMessage]:
+    """The thread messages after the bot's last answer. The session already
+    holds the earlier turns."""
+    for index in range(len(history_messages) - 1, -1, -1):
+        if history_messages[index].role == MessageType.ASSISTANT:
+            return history_messages[index + 1 :]
+    return history_messages
+
+
+def _resolve_chat_session(
+    message_info: SlackMessageInfo,
+    persona_id: int,
+    search_user: User,
+) -> tuple[UUID, bool]:
+    """The session for this answer and whether it is new. A Slack thread keeps
+    one session for each search identity, so follow-ups continue it."""
+    slack_thread_id = (
+        None if message_info.is_slash_command else message_info.thread_to_respond
+    )
+    with get_session_with_current_tenant() as db_session:
+        if slack_thread_id is not None:
+            existing = get_slack_thread_chat_session(
+                slack_thread_id=slack_thread_id,
+                user_id=search_user.id,
+                persona_id=persona_id,
+                db_session=db_session,
+            )
+            if existing is not None:
+                return existing.id, False
+        created = create_chat_session_from_request(
+            ChatSessionCreationRequest(persona_id=persona_id),
+            search_user,
+            db_session,
+            slack_thread_id=slack_thread_id,
+        )
+        return created.id, True
 
 
 def handle_regular_answer(
@@ -303,10 +346,10 @@ def handle_regular_answer(
         channel_id=channel,
     )
 
-    # NOTE: only the message history will contain the person asking. This is likely
-    # fine since the most common use case for this info is when referring to a user
-    # who previously posted in the thread.
-    slack_context_str = build_slack_context_str(history_messages, channel_name)
+    # In a DM or an ephemeral answer, search with the asker's access. Anywhere
+    # else, search public documents ONLY, so nothing private reaches the channel.
+    can_search_over_private_docs = message_info.is_bot_dm or send_as_ephemeral
+    search_user = user if can_search_over_private_docs else get_anonymous_user()
 
     if not message_ts_to_respond_to and not is_slash_command:
         raise RuntimeError(
@@ -394,6 +437,23 @@ def handle_regular_answer(
             if not search_available:
                 preferred_search_tool_id = None
 
+        chat_session_id, is_new_session = _resolve_chat_session(
+            message_info=message_info,
+            persona_id=persona.id,
+            search_user=search_user,
+        )
+        # A new session gets the whole thread as context. A continued session
+        # already holds the earlier turns, so it gets only the messages that
+        # people posted after the bot's last answer.
+        # NOTE: the history never contains the asker's current message, which
+        # is the user message of the turn.
+        slack_context_str = build_slack_context_str(
+            history_messages
+            if is_new_session
+            else thread_messages_since_last_answer(history_messages),
+            channel_name,
+        )
+
         new_message_request = SendMessageRequest(
             message=user_message.message,
             tool_options=ToolOptions(
@@ -405,17 +465,12 @@ def handle_regular_answer(
             file_descriptors=[],
             deep_research=False,
             origin=MessageOrigin.SLACKBOT,
-            chat_session_info=ChatSessionCreationRequest(
-                persona_id=persona.id,
-            ),
+            chat_session_id=chat_session_id,
         )
 
-        # if it's a DM or ephemeral message, answer based on private documents.
-        # otherwise, answer based on public documents ONLY as to not leak information.
-        can_search_over_private_docs = message_info.is_bot_dm or send_as_ephemeral
         answer = _get_slack_answer(
             new_message_request=new_message_request,
-            onyx_user=user if can_search_over_private_docs else get_anonymous_user(),
+            onyx_user=search_user,
             slack_context_str=slack_context_str,
         )
 
@@ -487,6 +542,7 @@ def handle_regular_answer(
         only_respond_if_citations
         and not answer.citation_info
         and not message_info.bypass_filters
+        and not message_info.is_thread_follow_up
         and not channel_tags
     ):
         logger.error(

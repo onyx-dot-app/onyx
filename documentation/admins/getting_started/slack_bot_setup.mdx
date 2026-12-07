@@ -142,6 +142,10 @@ For the default configuration and for each channel, you can set:
   Use an Agent with a narrow knowledge scope so the bot does not answer from private data.
 - **Document Sets**: limit the search to selected [Document Sets](/admins/managing_features/document_sets).
 - **Respond to tags only**: answer only when a user tags @OnyxBot or sends a DM, instead of every message.
+- **Require @OnyxBot in threads**: by default, the bot answers every reply in a thread where it has already answered.
+  Each thread is one conversation, so the bot remembers the earlier questions and answers.
+  Turn this on if replies in those threads must tag @OnyxBot. In a channel that answers in private (ephemeral) messages,
+  replies always need a tag.
 - **Only respond if citations found**: stay silent when the answer has no supporting documents.
 - **Respond to user in a private (ephemeral) message**: show the answer only to the person who asked.
   They can click **Show everyone** to share it.

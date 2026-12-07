@@ -7969,6 +7969,10 @@
         "removedDocumentSets": {
           "toast": "Removemos um ou mais conjuntos de documentos da sua seleção porque eles não são mais válidos. Revise e atualize sua configuração."
         },
+        "requireTagInThreads": {
+          "label": "Exigir @OnyxBot em threads",
+          "tooltip": "Se ativado, respostas em uma thread que o OnyxBot respondeu precisam mencioná-lo. Caso contrário, o OnyxBot responde a cada resposta em suas threads."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "Desativado enquanto 'Responder ao usuário em uma mensagem privada (efêmera)' estiver ativo — as respostas efêmeras vão para um único usuário."

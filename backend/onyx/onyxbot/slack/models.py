@@ -41,6 +41,8 @@ class SlackMessageInfo(BaseModel):
     bypass_filters: bool  # User has tagged @OnyxBot
     is_slash_command: bool  # User is using /OnyxBot
     is_bot_dm: bool  # User is direct messaging to OnyxBot
+    # An untagged reply in a channel thread that the bot has answered
+    is_thread_follow_up: bool = False
     slack_context: SlackContext | None = None
 
 

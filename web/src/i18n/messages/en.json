@@ -7969,6 +7969,10 @@
         "removedDocumentSets": {
           "toast": "We removed one or more document sets from your selection because they are no longer valid. Please review and update your configuration."
         },
+        "requireTagInThreads": {
+          "label": "Require @OnyxBot in Threads",
+          "tooltip": "If set, replies in a thread that OnyxBot answered need a tag. If not set, OnyxBot answers every reply in its threads."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "Disabled while 'Respond to user in a private (ephemeral) message' is on — ephemeral responses target a single user only."

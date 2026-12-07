@@ -124,8 +124,16 @@ budget cannot silence the bot for every unmapped sender
 ([[rate-and-usage-limits#shared-principals-global-only]]).
 [[#public-channel-anonymous-search]] is the trap.
 
-**Context.** Earlier thread messages go to the turn as `additional_context`
-(`build_slack_context_str`), which the chat loop does not persist. The message
+**Sessions and context.** A Slack thread keeps one `ChatSession` for each
+search identity and persona (`onyxbot/slack/handlers/handle_regular_answer.py:_resolve_chat_session`,
+`db/chat.py:get_slack_thread_chat_session`). The session stores the thread ts
+in `slack_thread_id` and sets `onyxbot_flow`, so it stays out of the web
+sidebar. The owner must match exactly: a public-channel answer (anonymous)
+never continues a session that ran with a user's access. A slash command gets
+a new session with no thread. A new session gets the earlier thread messages as
+`additional_context` (`build_slack_context_str`), which the chat loop does not
+persist. A continued session gets only the messages posted after the bot's last
+answer. The message
 carries `slack_context`, which lets the search tool run federated Slack search
 when the persona's document sets link a Slack federated connector
 (`tools/tool_implementations/search/search_tool.py:SearchTool._prefetch_slack_data`).
@@ -210,9 +218,13 @@ prefix. Deleting the channel config marks that persona deleted.
    `respond_in_thread_or_channel` retries once without blocks that contain URLs
    when Slack rejects a payload. A change to `onyxbot/slack/blocks.py` must
    keep both paths working.
-10. `root-messages-only` **Only root messages start a turn in a channel.**
-    `onyxbot/slack/listener.py:prefilter_requests` drops a thread reply unless it tags the bot or is in a
-    DM. A follow-up in a channel thread therefore needs a tag.
+10. `thread-follow-ups` **An untagged channel thread reply reaches the bot
+    only in a thread it answered.** `onyxbot/slack/listener.py:prefilter_requests`
+    passes it when `db/chat.py:slack_thread_has_bot_session` finds a bot session
+    for the thread ts, and sets `is_thread_follow_up`. `handle_message` drops it
+    when the channel sets `require_tag_in_threads` or `is_ephemeral`. Otherwise
+    the tag-only and question-mark filters, and the citation postfilter, do not
+    apply to it. The allowlist still does.
 11. `share-with-everyone-publishes` **"Share with Everyone" posts the asker's
     private answer publicly.** An ephemeral reply to one receiver searches with
     the asker's ACL ([[#public-channel-anonymous-search]]) and offers the button
@@ -221,17 +233,17 @@ prefix. Deleting the channel config marks that persona deleted.
     rebuilds the answer and its sources from the saved `ChatMessage` and posts
     them with `receiver_ids=None`. No access check runs for the channel
     audience. The asker's click is the only gate.
-12. `answer-retry-reruns-turn` **Each retry is a new chat turn in a new
-    session.** `_get_slack_answer` in `handle_regular_answer` retries on any
+12. `answer-retry-reruns-turn` **Each retry is a new chat turn in the
+    thread's session.** `_get_slack_answer` in `handle_regular_answer` retries on any
     exception, up to `ONYX_BOT_NUM_RETRIES` (5) times. It raises whenever
     `run_chat_turn` returns an `error_msg`, including execution and
     persistence failures. Exceptions raised while consuming the stream also
-    reach this retry. Every attempt sends `chat_session_info`, so the prepare
-    step creates a new `ChatSession` and runs the LLM and tools again. A
+    reach this retry. Every attempt continues the same session, so it adds
+    another user message and runs the LLM and tools again. A
     `RESPONSE_SAVE_ERROR` after a complete answer
     (`chat/persistence.py:ChatResponsePersistence`) and a `QUERY_REJECTED` hook
     rejection both cause retries. An unconfirmed save can still finish, so one
-    question can leave up to five sessions and five billed turns. A new error
+    question can leave up to five turns and five billed turns. A new error
     type in the chat runtime reaches this retry with no change here. To stop
     the retry for an error, pass `retry_if` to the `retry_builder` on
     `_get_slack_answer`.
@@ -303,7 +315,8 @@ prefix. Deleting the channel config marks that persona deleted.
 - `investigate-no-answer` **Investigate "the bot did not answer".** Read the `slack_bot` process log.
   A `process_message prefiltered` line means `prefilter_requests` dropped the
   event: check for a disabled bot, a thread reply with no tag
-  ([[#root-messages-only]]), or the message limit. A "not in
+  in a thread the bot has not answered ([[#thread-follow-ups]]), or the
+  message limit. A "not in
   respond_member_group_list" line is the allowlist gate
   ([[#allowlist-gates-and-receives]]). A raise from
   `get_slack_channel_config_for_bot_and_channel` means the default config is

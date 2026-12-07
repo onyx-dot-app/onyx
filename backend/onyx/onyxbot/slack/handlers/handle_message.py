@@ -181,6 +181,18 @@ def handle_message(
         else None
     )
 
+    if (
+        message_info.is_thread_follow_up
+        and channel_conf is not None
+        and (
+            channel_conf.get("require_tag_in_threads")
+            or channel_conf.get("is_ephemeral")
+        )
+    ):
+        logger.info("Skipping message: thread follow-ups need a tag in this channel")
+        return False
+    skip_question_filters = bypass_filters or message_info.is_thread_follow_up
+
     allowed_user_ids, missing_allowlist_entries = _resolve_allowlist_user_ids(
         channel_conf, client
     )
@@ -214,7 +226,7 @@ def handle_message(
     respond_tag_only = False
 
     if channel_conf:
-        if not bypass_filters and "answer_filters" in channel_conf:
+        if not skip_question_filters and "answer_filters" in channel_conf:
             if (
                 "questionmark_prefilter" in channel_conf["answer_filters"]
                 and "?" not in messages[-1].message
@@ -238,7 +250,7 @@ def handle_message(
         return False
 
     # If bot should only respond to tags and is not tagged nor in a DM, skip message
-    if respond_tag_only and not bypass_filters and not is_bot_dm:
+    if respond_tag_only and not skip_question_filters and not is_bot_dm:
         logger.info("Skipping message: OnyxBot only responds to tags in this channel")
         return False
 

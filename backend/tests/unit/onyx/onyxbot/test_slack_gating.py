@@ -65,6 +65,7 @@ def _make_message_info(email: str = "user@test.com") -> MagicMock:
     info.bypass_filters = False
     info.is_slash_command = False
     info.is_bot_dm = False
+    info.is_thread_follow_up = False
     info.email = email
     info.msg_to_respond = "1234.5678"
     return info
@@ -685,3 +686,54 @@ class TestHandleMessageInvocationAllowlist:
         assert result is False
         mock_answer.assert_not_called()
         mock_add_user.assert_not_called()
+
+
+class TestHandleMessageThreadFollowUp:
+    """An untagged reply in a thread the bot answered gets an answer unless
+    the channel requires a tag in threads or answers ephemerally."""
+
+    @pytest.fixture(autouse=True)
+    def _common_patches(self) -> Any:
+        with (
+            patch(f"{_HANDLE_MSG}.send_msg_ack_to_user"),
+            patch(f"{_HANDLE_MSG}.handle_standard_answers", return_value=False),
+            patch(f"{_HANDLE_MSG}.add_slack_user_if_not_exists"),
+            patch(f"{_HANDLE_MSG}.get_user_by_email", return_value=MagicMock()),
+            patch(f"{_HANDLE_MSG}.fetch_ee_implementation_or_noop") as mock_fetch_ee,
+        ):
+            mock_fetch_ee.return_value = lambda **_kw: MagicMock(available=True)
+            yield
+
+    def _call(self, **channel_config: Any) -> bool:
+        from onyx.onyxbot.slack.handlers.handle_message import handle_message
+
+        message_info = _make_message_info()
+        message_info.is_thread_follow_up = True
+        message_info.thread_messages = [MagicMock(message="and the second one")]
+        config = MagicMock()
+        config.persona = None
+        config.channel_config = {"channel_name": "general", **channel_config}
+        return handle_message(
+            message_info=message_info,
+            slack_channel_config=config,
+            client=MagicMock(),
+            feedback_reminder_id=None,
+        )
+
+    @pytest.mark.usefixtures("db_session")
+    @patch(f"{_HANDLE_MSG}.handle_regular_answer", return_value=False)
+    def test_follow_up_skips_question_filters(self, mock_answer: MagicMock) -> None:
+        self._call(respond_tag_only=True, answer_filters=["questionmark_prefilter"])
+        mock_answer.assert_called_once()
+
+    @pytest.mark.parametrize(
+        "channel_config",
+        [{"require_tag_in_threads": True}, {"is_ephemeral": True}],
+    )
+    @pytest.mark.usefixtures("db_session")
+    @patch(f"{_HANDLE_MSG}.handle_regular_answer", return_value=False)
+    def test_follow_up_needs_tag(
+        self, mock_answer: MagicMock, channel_config: dict[str, bool]
+    ) -> None:
+        assert self._call(**channel_config) is False
+        mock_answer.assert_not_called()

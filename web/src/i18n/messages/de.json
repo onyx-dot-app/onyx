@@ -7969,6 +7969,10 @@
         "removedDocumentSets": {
           "toast": "Wir haben einen oder mehrere Dokumentensätze aus Ihrer Auswahl entfernt, weil sie nicht mehr gültig sind. Bitte prüfen und aktualisieren Sie Ihre Konfiguration."
         },
+        "requireTagInThreads": {
+          "label": "@OnyxBot in Threads erforderlich",
+          "tooltip": "Wenn aktiviert, müssen Antworten in einem Thread, in dem OnyxBot geantwortet hat, OnyxBot markieren. Andernfalls beantwortet OnyxBot jede Antwort in seinen Threads."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "Deaktiviert, solange „Dem Benutzer in einer privaten (kurzlebigen) Nachricht antworten“ aktiv ist — kurzlebige Antworten richten sich nur an einen einzelnen Benutzer."

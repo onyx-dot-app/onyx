@@ -29,6 +29,7 @@ from onyx.configs.constants import MessageType, OnyxRedisLocks
 from onyx.configs.onyxbot_configs import NOTIFY_SLACKBOT_NO_ANSWER
 from onyx.configs.slack_configs import SLACK_API_URL
 from onyx.connectors.slack.utils import expert_info_from_slack_id
+from onyx.db.chat import slack_thread_has_bot_session
 from onyx.db.engine.sql_engine import (
     SqlEngine,
     get_session_with_current_tenant,
@@ -876,10 +877,15 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             and event_type != "app_mention"
             and event.get("channel_type") != "im"
         ):
-            channel_specific_logger.debug(
-                "Skipping message since it is not the root of a thread"
-            )
-            return False
+            with get_session_with_current_tenant() as db_session:
+                is_bot_thread = slack_thread_has_bot_session(
+                    slack_thread_id=thread_ts, db_session=db_session
+                )
+            if not is_bot_thread:
+                channel_specific_logger.debug(
+                    "Skipping message since it is not the root of a thread"
+                )
+                return False
 
         msg = cast(str, event.get("text", ""))
         if not msg:
@@ -1040,6 +1046,14 @@ def build_request_details(
             bypass_filters=tagged,
             is_slash_command=False,
             is_bot_dm=event.get("channel_type") == "im",
+            # prefilter_requests passes an untagged channel thread reply only
+            # when the bot has answered in that thread.
+            is_thread_follow_up=(
+                not tagged
+                and thread_ts is not None
+                and thread_ts != message_ts
+                and event.get("channel_type") != "im"
+            ),
             slack_context=slack_context,  # Add Slack context for federated search
         )
 

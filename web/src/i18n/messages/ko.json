@@ -7969,6 +7969,10 @@
         "removedDocumentSets": {
           "toast": "일부 문서 세트가 더 이상 유효하지 않아 선택 항목에서 제거했습니다. 구성을 검토하고 업데이트하세요."
         },
+        "requireTagInThreads": {
+          "label": "스레드에서 @OnyxBot 필수",
+          "tooltip": "설정하면 OnyxBot이 답변한 스레드의 답글에 태그가 필요합니다. 설정하지 않으면 OnyxBot이 자신의 스레드에 달린 모든 답글에 답변합니다."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "'비공개(임시) 메시지로 사용자에게 응답'이 켜져 있는 동안에는 비활성화됩니다. 임시 응답은 한 명의 사용자에게만 전달됩니다."
