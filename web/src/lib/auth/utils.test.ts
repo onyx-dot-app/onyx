@@ -36,6 +36,7 @@ function ssoOnlyMetadata(
     oauthEnabled: false,
     passwordAuthEnabled: false,
     magicLinkEnabled: false,
+    isPlayground: false,
     ssoProviders: [provider("okta")],
     ...overrides,
   };
