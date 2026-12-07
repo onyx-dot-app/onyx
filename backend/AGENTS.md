@@ -283,8 +283,14 @@ at and before `ff11c4042c42` in `alembic/versions` and `af8d808d89dd` in
 - `reflect-columns` flags Inspector `get_columns`, `get_enums` and `get_domains`, and table
   reflection. Each call loads every domain and enum in the database from `pg_type`, which has a row
   for each table in every schema, and a multi-tenant deployment runs it once per tenant schema.
-  Use `column_names` from `onyx/db/engine/migration_catalog.py` for column names. To read one enum
-  or domain, query `pg_type` or `pg_enum` for that type name.
+  Use `column_names` or `column_types` from `onyx/db/engine/migration_catalog.py` for columns. To
+  read one enum or domain, query `pg_type` or `pg_enum` for that type name.
+- `list-tables` flags Inspector `get_table_names` and the other lists of tables, views and
+  sequences. Each call reads every row of `pg_class`. Use `table_exists` from
+  `onyx/db/engine/migration_catalog.py` to check one table.
+
+`reflect-columns` and `list-tables` also apply at and before the marker, because a new tenant
+schema runs every revision. They do not check `downgrade`.
 
 For the table exemptions, create the literal table in the same function before
 the operation. The check reads Python call shapes. Review raw SQL and dynamic DDL,

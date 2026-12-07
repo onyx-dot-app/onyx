@@ -96,6 +96,15 @@ _CASES = [
         'chat_input = sa.Table("chat_input", sa.MetaData(), autoload_with=op.get_bind())',
         'chat_input = sa.table("chat_input", sa.column("id"))',
     ),
+    # 9b66d3156fc6
+    (
+        "list-tables",
+        'exists = "user_project" in sa.inspect(op.get_bind()).get_table_names()',
+        'exists = table_exists(op.get_bind(), "user_project")',
+    ),
+]
+_CATALOG_CASES = [
+    case for case in _CASES if case[0] in ("reflect-columns", "list-tables")
 ]
 
 
@@ -119,8 +128,9 @@ def test_new_revision(
     clean: str,
 ) -> None:
     monkeypatch.setattr(check_migration_design, "_MARKERS", {tmp_path: "marker"})
-    _revision(tmp_path, "base", None, bad)
-    _revision(tmp_path, "marker", "base", bad)
+    old = clean if (rule, bad, clean) in _CATALOG_CASES else bad
+    _revision(tmp_path, "base", None, old)
+    _revision(tmp_path, "marker", "base", old)
     assert check_migration_design.main() == 0
     path = _revision(tmp_path, "new", "marker", bad)
     assert check_migration_design.main() == 1
@@ -136,6 +146,21 @@ def test_new_revision(
         bad + f"  # migration-design: allow {rule} - Intentional test",
     )
     assert check_migration_design.main() == 0
+
+
+@pytest.mark.parametrize(("rule", "bad", "clean"), _CATALOG_CASES)
+def test_catalog_scan_in_old_revision(
+    tmp_path: Path, rule: str, bad: str, clean: str
+) -> None:
+    """A new tenant schema runs every revision, so the marker does not exempt
+    catalog scans."""
+    path = _revision(tmp_path, "base", None, bad)
+    _revision(tmp_path, "marker", "base", clean)
+    failures = list(check_migration_design.check_chain(tmp_path, "marker"))
+    assert len(failures) == 1
+    assert failures[0].startswith(f"{path}:4: {rule}:")
+    _revision(tmp_path, "base", None, clean)
+    assert list(check_migration_design.check_chain(tmp_path, "marker")) == []
 
 
 def test_blocking_index_offers_both_build_methods(tmp_path: Path) -> None:

@@ -8,6 +8,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
+from onyx.db.engine.migration_catalog import column_names
+
 revision = "9d8f310ac672"
 down_revision = "6b4e821c0a93"
 branch_labels = None
@@ -32,10 +34,7 @@ def upgrade() -> None:
     bind = op.get_bind()
     schema: str = bind.execute(sa.text("SELECT current_schema()")).scalar_one()
     # The metadata phase commits together; the invocation column identifies a retry.
-    if "invoking_tool_call_id" not in {
-        column["name"]
-        for column in sa.inspect(bind).get_columns("chat_message", schema=schema)
-    }:
+    if "invoking_tool_call_id" not in column_names(bind, "chat_message", schema):
         _add_execution_metadata()
     # Release DDL locks and our snapshot before concurrent index construction.
     # env.py owns the transaction, so Alembic's autocommit_block cannot be used.
