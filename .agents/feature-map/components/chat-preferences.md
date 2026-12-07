@@ -31,8 +31,8 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   a chat when it decides to, and the answer shows a diff of the change. A call
   that removes entries (a file delete, or an edit that leaves fewer entries)
   waits for the user's approval ([[#memory-removals-need-approval]]).
-  Settings > Chat Preferences shows the files read-only, and a History of
-  every change with an Undo. To change memory, the
+  Settings > Chat Preferences shows the files read-only, each with its last
+  update time. There is no change history or undo. To change memory, the
   user asks the assistant; "Edit Memory" opens a new chat with a prefilled
   message.
 - **A user** asks about an earlier chat. Every signed-in user's turn has the
@@ -267,8 +267,8 @@ paths read it; find them with `git grep -n load_settings backend`.
    writer needs the same check and the explicit error result, so the model
    does not claim it saved something.
 5. `memory-read-only-outside-chat` **Every memory write goes through
-   `db/memory.py:edit_memory`.** It holds the user's lock and records one
-   `file_revision`. The memory tool and undo are the only writers;
+   `db/memory.py:edit_memory`.** It holds the user's advisory lock, so
+   concurrent writers lose no change. The memory tool is the only writer;
    `PATCH /user/personalization` takes no memories. A new writer must apply
    changes with `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`, so limits and path
    rules hold.
@@ -321,13 +321,10 @@ paths read it; find them with `git grep -n load_settings backend`.
 
 ## Decisions
 
-- **Memory history is a shared Postgres layer, not git.** `db/file_revision.py`
-  keeps each change's file text before and after (the latest
-  `MAX_KEPT_REVISIONS`), the per-owner write lock, and line-based undo
-  (`revert_lines`, which keeps later changes and refuses when a later change
-  replaced the lines it would revert). Memory is its first user; the
-  Projects library can use it. `memory.revision` comes from one sequence, so a
-  re-created file never repeats a revision ([[#memory-edit-by-text]]).
+- **No memory history or undo**, as in Devin and the other memory products
+  (decided 2026-12-07). `memory.revision` exists only for the tool's
+  latest-version check, and comes from one sequence, so a re-created file
+  never repeats a revision ([[#memory-edit-by-text]]).
 - **Memories are written without a confirmation**, as in Devin. The answer
   shows the diff. The `MEMORY.md` limit keeps the prompt section small; detail
   goes in topic files that load only when read.

@@ -9,7 +9,6 @@ from typing_extensions import override
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import FileRevisionSource
 from onyx.db.memory import (
     MAX_MEMORY_FILES,
     MEMORY_INDEX_PATH,
@@ -261,7 +260,7 @@ def run_memory_command(
             command="view", path=path
         )
 
-    with edit_memory(user_id, FileRevisionSource.CHAT, chat_session_id) as edit:
+    with edit_memory(user_id, chat_session_id) as edit:
         if seen is not None:
             _check_latest(args, path, edit, seen, can_read)
         text, details = apply_memory_command(args, edit)

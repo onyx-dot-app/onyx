@@ -99,8 +99,6 @@ from onyx.db.enums import (
     ConnectorManageRole,
     DefaultAppMode,
     ExternalAppType,
-    FileRevisionSource,
-    FileSetKind,
     GatedAppKind,
     GrantSource,
     HierarchyNodeType,
@@ -775,45 +773,6 @@ class Memory(Base):
     user: Mapped["User"] = relationship("User", back_populates="memories")
 
     __table_args__ = (Index("uq_memory_user_id_path", "user_id", "path", unique=True),)
-
-
-class FileRevision(Base):
-    """One change to a group of files (such as a user's memory), like a git
-    commit: the text of each file it changed, before and after. None means the
-    file did not exist. Undo applies the reverse change; see
-    `db/file_revision.py`."""
-
-    __tablename__ = "file_revision"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    file_set_kind: Mapped[FileSetKind] = mapped_column(
-        Enum(FileSetKind, native_enum=False), nullable=False
-    )
-    # The owner of the file set.
-    user_id: Mapped[UUID] = mapped_column(
-        PGUUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), nullable=False
-    )
-    source: Mapped[FileRevisionSource] = mapped_column(
-        Enum(FileRevisionSource, native_enum=False), nullable=False
-    )
-    # The chat that made the change, for a CHAT revision.
-    chat_session_id: Mapped[UUID | None] = mapped_column(
-        PGUUID(as_uuid=True), nullable=True
-    )
-    # [{"path", "before", "after"}], one entry per file.
-    changes: Mapped[list[dict[str, str | None]]] = mapped_column(
-        postgresql.JSONB(), nullable=False
-    )
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    undone_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-
-    __table_args__ = (
-        Index("ix_file_revision_file_set", "file_set_kind", "user_id", "created_at"),
-    )
 
 
 class ApiKey(Base):

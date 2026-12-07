@@ -1,6 +1,5 @@
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from datetime import datetime, timezone
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -13,16 +12,8 @@ from onyx.auth.login_claims_capture import get_idp_profile
 from onyx.cache.factory import get_cache_backend
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import FileRevisionSource, FileSetKind, SupportedLanguage
-from onyx.db.file_revision import (
-    RevertConflict,
-    get_revision_to_undo,
-    list_file_revisions,
-    lock_file_set,
-    record_file_revision__no_commit,
-    revert_lines,
-)
-from onyx.db.models import FileRevision, Memory, User, UserPreferences
+from onyx.db.enums import SupportedLanguage
+from onyx.db.models import Memory, User, UserPreferences
 from onyx.server.settings.store import resolve_user_language
 from onyx.utils.logger import setup_logger
 
@@ -189,7 +180,7 @@ def write_memory_file(
 class MemoryEdit:
     """A user's memory files inside one transaction that holds their write
     lock, so no other writer changes them meanwhile. Change `files`;
-    `edit_memory` writes the changes as one revision when its block ends."""
+    `edit_memory` writes the changes when its block ends."""
 
     def __init__(self, user_id: UUID, db_session: Session) -> None:
         self.user_id = user_id
@@ -203,9 +194,8 @@ class MemoryEdit:
         self.new_revisions: dict[str, int | None] = {}
         self._before = dict(self.files)
 
-    def _write(self, source: FileRevisionSource, chat_session_id: UUID | None) -> None:
-        changes: list[dict[str, str | None]] = []
-        for path in sorted(self._before.keys() | self.files.keys()):
+    def _write(self, chat_session_id: UUID | None) -> None:
+        for path in self._before.keys() | self.files.keys():
             before, after = self._before.get(path), self.files.get(path)
             if after == before:
                 continue
@@ -215,86 +205,30 @@ class MemoryEdit:
                         Memory.user_id == self.user_id, Memory.path == path
                     )
                 )
-            self.new_revisions[path] = (
-                None
-                if after is None
-                else _upsert_memory_file__no_commit(
+                self.new_revisions[path] = None
+            else:
+                self.new_revisions[path] = _upsert_memory_file__no_commit(
                     self.user_id, path, after, chat_session_id, self.db_session
                 )
-            )
-            changes.append({"path": path, "before": before, "after": after})
-        if changes:
-            record_file_revision__no_commit(
-                FileSetKind.MEMORY,
-                self.user_id,
-                source,
-                changes,
-                chat_session_id,
-                self.db_session,
-            )
+
+
+# The first key of the advisory lock, so these locks never meet other ones.
+_MEMORY_LOCK_NAMESPACE = 0x0F11E5
 
 
 @contextmanager
-def edit_memory(
-    user_id: UUID, source: FileRevisionSource, chat_session_id: UUID | None
-) -> Iterator[MemoryEdit]:
+def edit_memory(user_id: UUID, chat_session_id: UUID | None) -> Iterator[MemoryEdit]:
     """Change a user's memory files under their write lock. The changes are
-    written and recorded as one revision when the block ends without an
-    error, and dropped when it raises."""
+    written when the block ends without an error, and dropped when it raises."""
     with get_session_with_current_tenant() as db_session:
-        lock_file_set(FileSetKind.MEMORY, user_id, db_session)
+        db_session.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    _MEMORY_LOCK_NAMESPACE, func.hashtext(str(user_id))
+                )
+            )
+        )
         edit = MemoryEdit(user_id, db_session)
         yield edit
-        edit._write(source, chat_session_id)
+        edit._write(chat_session_id)
         db_session.commit()
-
-
-def list_memory_revisions(user_id: UUID, db_session: Session) -> Sequence[FileRevision]:
-    return list_file_revisions(FileSetKind.MEMORY, user_id, db_session)
-
-
-class MemoryUndoError(Exception):
-    """Undo would revive replaced entries or break a memory limit."""
-
-
-def undo_memory_revision(user_id: UUID, revision_id: int) -> bool:
-    """Take back one revision of the user's memory, keeping later changes.
-    False when there is no such revision that is not undone yet. Raises
-    MemoryUndoError when a later change edited the same entries, or when the
-    result would break a limit."""
-    with edit_memory(user_id, FileRevisionSource.UNDO, None) as edit:
-        revision = get_revision_to_undo(
-            FileSetKind.MEMORY, user_id, revision_id, edit.db_session
-        )
-        if revision is None:
-            return False
-        for change in reversed(revision.changes):
-            path = change["path"]
-            if path is None:
-                continue
-            try:
-                restored = revert_lines(
-                    change["before"], change["after"], edit.files.get(path)
-                )
-            except RevertConflict:
-                raise MemoryUndoError(
-                    f"A later change edited the same entries of {path}. "
-                    "Undo that change first."
-                )
-            limit = memory_char_limit(path)
-            if restored is not None and len(restored) > limit:
-                raise MemoryUndoError(
-                    f"Undoing this would make {path} longer than its limit of "
-                    f"{limit:,} characters. Ask in a chat to shorten it first."
-                )
-            if restored is None:
-                edit.files.pop(path, None)
-            else:
-                edit.files[path] = restored
-        if len(edit.files) > MAX_MEMORY_FILES:
-            raise MemoryUndoError(
-                f"Undoing this would make more than {MAX_MEMORY_FILES} memory "
-                "files. Ask in a chat to merge or delete some first."
-            )
-        revision.undone_at = datetime.now(timezone.utc)
-    return True

@@ -4,7 +4,6 @@ import pytest
 from pydantic import JsonValue, TypeAdapter
 
 from onyx.db.models import StoredToolResult, ToolCall
-from onyx.server.manage.models import MemoryRevisionChange
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.session_loading import (
     _saved_memory_delta,
@@ -116,11 +115,6 @@ def test_a_call_of_the_earlier_tool_replays_what_it_saved() -> None:
     assert _saved_memory_delta(call) == MemoryToolDelta(
         command="str_replace", path="MEMORY.md", added="Prefers tea"
     )
-
-
-def test_a_revision_shows_an_added_copy_of_a_repeated_line() -> None:
-    change = MemoryRevisionChange.from_texts("MEMORY.md", "- a", "- a\n- a\n- b")
-    assert (change.removed, change.added) == ([], ["- a", "- b"])
 
 
 def test_a_saved_result_of_the_earlier_tool_replays_what_it_saved() -> None:

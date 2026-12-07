@@ -1,4 +1,4 @@
-"""memory rows become files, with revisions and a past-chat search switch
+"""memory rows become files, and a past-chat search switch
 
 Revision ID: 6f3e2a9c1b7d
 Revises: a466739e2e2a
@@ -8,7 +8,6 @@ Create Date: 2026-12-02 12:00:00.000000
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
@@ -93,32 +92,6 @@ def upgrade() -> None:
     with_bounded_lock_wait(
         bind, lambda: _set_tool_name("Memory"), "Renaming the memory tool"
     )
-    op.create_table(
-        "file_revision",
-        sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("file_set_kind", sa.String(), nullable=False),
-        sa.Column(
-            "user_id",
-            postgresql.UUID(as_uuid=True),
-            sa.ForeignKey("user.id", ondelete="CASCADE"),
-            nullable=False,
-        ),
-        sa.Column("source", sa.String(), nullable=False),
-        sa.Column("chat_session_id", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("changes", postgresql.JSONB(), nullable=False),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=False,
-        ),
-        sa.Column("undone_at", sa.DateTime(timezone=True), nullable=True),
-    )
-    op.create_index(
-        "ix_file_revision_file_set",
-        "file_revision",
-        ["file_set_kind", "user_id", "created_at"],
-    )
     with_bounded_lock_wait(
         bind, _add_search_past_chats, "Adding user_preferences.search_past_chats"
     )
@@ -149,9 +122,6 @@ def downgrade() -> None:
         bind,
         lambda: op.drop_column("user_preferences", "search_past_chats"),
         "Dropping user_preferences.search_past_chats",
-    )
-    with_bounded_lock_wait(
-        bind, lambda: op.drop_table("file_revision"), "Dropping file_revision"
     )
     with_bounded_lock_wait(
         bind, lambda: _set_tool_name("Add Memory"), "Renaming the memory tool"

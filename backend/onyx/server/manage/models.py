@@ -1,5 +1,4 @@
 import re
-from collections import Counter
 from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any
@@ -13,7 +12,6 @@ from onyx.context.search.models import CCPairAccessMode, SavedSearchSettings
 from onyx.db.enums import (
     AccountType,
     DefaultAppMode,
-    FileRevisionSource,
     InterfaceFont,
     MotionPreference,
     PopupDismissal,
@@ -222,46 +220,6 @@ class MemoryFile(BaseModel):
     path: str
     content: str
     updated_at: datetime
-
-
-def _lines_not_in(lines: list[str], other: list[str]) -> list[str]:
-    """The lines of `lines` that `other` lacks, counting repeats, in order."""
-    left = Counter(other)
-    kept: list[str] = []
-    for line in lines:
-        if left[line]:
-            left[line] -= 1
-        else:
-            kept.append(line)
-    return kept
-
-
-class MemoryRevisionChange(BaseModel):
-    path: str
-    removed: list[str]
-    added: list[str]
-
-    @classmethod
-    def from_texts(
-        cls, path: str, before: str | None, after: str | None
-    ) -> "MemoryRevisionChange":
-        old = [line for line in (before or "").splitlines() if line.strip()]
-        new = [line for line in (after or "").splitlines() if line.strip()]
-        # Counted, so adding or removing a copy of a repeated line shows.
-        return cls(
-            path=path,
-            removed=_lines_not_in(old, new),
-            added=_lines_not_in(new, old),
-        )
-
-
-class MemoryRevisionView(BaseModel):
-    id: int
-    created_at: datetime
-    source: FileRevisionSource
-    chat_session_id: UUID | None
-    undone_at: datetime | None
-    changes: list[MemoryRevisionChange]
 
 
 class UserPersonalization(BaseModel):
