@@ -1,0 +1,59 @@
+export type OnboardingRole =
+  | "head_of_it_engineering_or_knowledge"
+  | "manager_or_team_lead"
+  | "individual_contributor"
+  | "other";
+
+export type TeamSize =
+  | "just_me"
+  | "two_to_ten"
+  | "eleven_to_fifty"
+  | "fifty_one_to_two_hundred"
+  | "more_than_two_hundred";
+
+export type UseCase = "hr" | "engineering" | "support" | "sales" | "other";
+
+export type OnboardingStep =
+  | "role"
+  | "team_size"
+  | "use_case"
+  | "industry"
+  | "source"
+  | "indexing"
+  | "done";
+
+export interface CompanyInfo {
+  company_name: string;
+  industry: string | null;
+  employee_count: number | null;
+  size: string | null;
+}
+
+/** The workspace creator's onboarding, one per playground workspace. */
+export interface PlaygroundOnboarding {
+  owner_user_id: string;
+  role: OnboardingRole | null;
+  team_size: TeamSize | null;
+  use_case: UseCase | null;
+  industry: string | null;
+  company_confirmed: boolean | null;
+  company: CompanyInfo | null;
+  lookup_done: boolean;
+  step: OnboardingStep;
+  source_skipped: boolean;
+  completed_at: string | null;
+}
+
+/** A PATCH: the fields it sets. Fields left out keep their value. */
+export type OnboardingUpdate = Partial<
+  Pick<
+    PlaygroundOnboarding,
+    | "role"
+    | "team_size"
+    | "use_case"
+    | "industry"
+    | "company_confirmed"
+    | "step"
+    | "source_skipped"
+  >
+>;

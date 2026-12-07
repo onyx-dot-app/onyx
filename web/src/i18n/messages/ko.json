@@ -14859,6 +14859,64 @@
       },
       "title": "LLM 모델 연결"
     },
+    "playground": {
+      "back": {
+        "label": "뒤로"
+      },
+      "progress": {
+        "text": "{total}단계 중 {step}단계"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "IT, 엔지니어링 또는 지식 관리 책임자",
+          "manager_or_team_lead": "매니저 또는 팀 리더",
+          "individual_contributor": "실무 담당자",
+          "other": "기타"
+        },
+        "description": "관련 있는 부분을 보여 드리기 위해서입니다.",
+        "title": "어떤 역할을 맡고 계신가요?"
+      },
+      "saveFailed": {
+        "error": "답변을 저장하지 못했습니다. 다시 시도하세요."
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "나만",
+          "two_to_ten": "2~10명",
+          "eleven_to_fifty": "11~50명",
+          "fifty_one_to_two_hundred": "51~200명",
+          "more_than_two_hundred": "200명 초과"
+        },
+        "description": "함께 Onyx를 사용할 사람 수입니다.",
+        "title": "팀 규모는 어떻게 되나요?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“육아휴직 정책은 무엇인가요?”",
+            "title": "정책 및 HR"
+          },
+          "engineering": {
+            "example": "“결제 서비스는 어떻게 재시도하나요?”",
+            "title": "엔지니어링 문서"
+          },
+          "support": {
+            "example": "“Globex 환불은 어떻게 처리했나요?”",
+            "title": "고객 지원"
+          },
+          "sales": {
+            "example": "“Initech에 가격으로 무엇을 약속했나요?”",
+            "title": "영업"
+          },
+          "other": {
+            "example": "어떤 소스로든 시작합니다.",
+            "title": "기타"
+          }
+        },
+        "description": "이에 맞춰 첫 번째 소스를 설정합니다. 나중에 무엇이든 추가할 수 있습니다.",
+        "title": "Onyx가 무엇에 답하길 원하세요?"
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "모델을 연결해 채팅을 시작하세요."

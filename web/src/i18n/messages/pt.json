@@ -14859,6 +14859,64 @@
       },
       "title": "Conecte seus modelos de LLM"
     },
+    "playground": {
+      "back": {
+        "label": "Voltar"
+      },
+      "progress": {
+        "text": "Etapa {step} de {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Responsável por TI, engenharia ou conhecimento",
+          "manager_or_team_lead": "Gerente ou líder de equipe",
+          "individual_contributor": "Colaborador individual",
+          "other": "Outra coisa"
+        },
+        "description": "Para mostrarmos o que importa para você.",
+        "title": "Qual é a sua função?"
+      },
+      "saveFailed": {
+        "error": "Não foi possível salvar sua resposta. Tente novamente."
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Só eu",
+          "two_to_ten": "2 a 10",
+          "eleven_to_fifty": "11 a 50",
+          "fifty_one_to_two_hundred": "51 a 200",
+          "more_than_two_hundred": "Mais de 200"
+        },
+        "description": "As pessoas que usariam o Onyx com você.",
+        "title": "Qual o tamanho da sua equipe?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“Qual é a nossa política de licença parental?”",
+            "title": "Políticas e RH"
+          },
+          "engineering": {
+            "example": "“Como o serviço de cobrança faz novas tentativas?”",
+            "title": "Documentação de engenharia"
+          },
+          "support": {
+            "example": "“Como lidamos com reembolsos da Globex?”",
+            "title": "Suporte ao cliente"
+          },
+          "sales": {
+            "example": "“O que prometemos à Initech sobre preço?”",
+            "title": "Vendas"
+          },
+          "other": {
+            "example": "Comece com qualquer fonte.",
+            "title": "Outra coisa"
+          }
+        },
+        "description": "Configuramos sua primeira fonte para isso. Você pode adicionar qualquer coisa depois.",
+        "title": "O que você quer que o Onyx responda?"
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "Conecte um modelo para começar a conversar."

@@ -16,6 +16,7 @@ import {
 } from "@/lib/onboarding/types";
 import { getUserAddressedName } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
+import { useSettings } from "@/lib/settings/hooks";
 import { MinimalAgent } from "@/lib/agents/types";
 import { useLanguageModelsForAgent } from "@/lib/languageModels/hooks";
 import { useProviderStatus } from "@/components/chat/ProviderContext";
@@ -73,6 +74,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 } {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
   const { user, isAdmin } = useUser();
+  const isPlayground = useSettings().is_playground === true;
 
   // Get provider data from ProviderContext instead of duplicating the call
   const {
@@ -84,7 +86,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 
   // Only fetch persona-specific providers (different endpoint)
   const { refetch: refreshPersonaProviders } = useLanguageModelsForAgent(
-    activeAgent?.id
+    activeAgent?.id,
   );
 
   const userName = getUserAddressedName(user);
@@ -95,9 +97,9 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   useEffect(() => {
     dispatch({
       type: OnboardingActionType.SET_STEPS,
-      steps: onboardingSteps(isAdmin),
+      steps: onboardingSteps(isAdmin, isPlayground),
     });
-  }, [isAdmin]);
+  }, [isAdmin, isPlayground]);
 
   // Initialize onboarding to the earliest incomplete step — runs once per user
   // after both user data and provider data have loaded.  After initialization,
@@ -115,7 +117,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       return;
     }
     hasInitializedForUserRef.current = user.id;
-    const steps = onboardingSteps(isAdmin);
+    const steps = onboardingSteps(isAdmin, isPlayground);
 
     if (userName) {
       dispatch({
@@ -135,7 +137,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     }
     // Otherwise the flow starts at its first step: no step is skipped, even
     // one that is already done.
-  }, [llmProviders, isLoadingProviders, userName, user, isAdmin]);
+  }, [llmProviders, isLoadingProviders, userName, user, isAdmin, isPlayground]);
 
   const nextStep = useCallback(() => {
     if (state.currentStep === OnboardingStep.LlmSetup) {
@@ -204,7 +206,7 @@ export function useShowOnboarding({
   // Keyed by user, so an account switch cannot carry one user's dismissal or
   // decision over to the next user.
   const [dismissedUserId, setDismissedUserId] = useState<string | undefined>(
-    undefined
+    undefined,
   );
   const onboardingDismissed =
     !DEBUG_FORCE_ONBOARDING &&
@@ -213,7 +215,7 @@ export function useShowOnboarding({
   // The user whose onboarding decision is final. Until it matches `userId`,
   // `showOnboarding` and `onboardingDismissed` can still change.
   const [resolvedUserId, setResolvedUserId] = useState<string | undefined>(
-    undefined
+    undefined,
   );
   const { isAdmin, user } = useUser();
   // Everyone sets a name: a user without one gets onboarding, in their own
@@ -401,7 +403,7 @@ export function useOnboardingInputLock({
   stepIndex,
 }: UseOnboardingInputLockParams): boolean {
   const [lockedUserId, setLockedUserId] = useState<string | undefined>(
-    undefined
+    undefined,
   );
   if (visible && noProvider && userId !== undefined && lockedUserId !== userId)
     setLockedUserId(userId);

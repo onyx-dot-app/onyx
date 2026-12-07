@@ -14859,6 +14859,64 @@
       },
       "title": "Connect your LLM models"
     },
+    "playground": {
+      "back": {
+        "label": "Back"
+      },
+      "progress": {
+        "text": "Step {step} of {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Head of IT, engineering or knowledge",
+          "manager_or_team_lead": "Manager or team lead",
+          "individual_contributor": "Individual contributor",
+          "other": "Something else"
+        },
+        "description": "So we can show you the parts that matter to you.",
+        "title": "What is your role?"
+      },
+      "saveFailed": {
+        "error": "Could not save your answer. Try again."
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Just me",
+          "two_to_ten": "2 to 10",
+          "eleven_to_fifty": "11 to 50",
+          "fifty_one_to_two_hundred": "51 to 200",
+          "more_than_two_hundred": "More than 200"
+        },
+        "description": "The people who would use Onyx with you.",
+        "title": "How big is your team?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“What's our policy on parental leave?”",
+            "title": "Policies and HR"
+          },
+          "engineering": {
+            "example": "“How does the billing service retry?”",
+            "title": "Engineering docs"
+          },
+          "support": {
+            "example": "“How did we handle refunds for Globex?”",
+            "title": "Customer support"
+          },
+          "sales": {
+            "example": "“What did we promise Initech on pricing?”",
+            "title": "Sales"
+          },
+          "other": {
+            "example": "Start from any source.",
+            "title": "Something else"
+          }
+        },
+        "description": "We set up your first source for this. You can add anything later.",
+        "title": "What do you want Onyx to answer?"
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "Connect a model to start chatting."

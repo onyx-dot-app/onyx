@@ -14859,6 +14859,64 @@
       },
       "title": "Verbinden Sie Ihre LLM-Modelle"
     },
+    "playground": {
+      "back": {
+        "label": "Zurück"
+      },
+      "progress": {
+        "text": "Schritt {step} von {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Leitung IT, Engineering oder Wissensmanagement",
+          "manager_or_team_lead": "Manager oder Teamleitung",
+          "individual_contributor": "Fachkraft",
+          "other": "Etwas anderes"
+        },
+        "description": "Damit wir Ihnen die Bereiche zeigen, die für Sie wichtig sind.",
+        "title": "Was ist Ihre Rolle?"
+      },
+      "saveFailed": {
+        "error": "Ihre Antwort konnte nicht gespeichert werden. Versuchen Sie es erneut."
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Nur ich",
+          "two_to_ten": "2 bis 10",
+          "eleven_to_fifty": "11 bis 50",
+          "fifty_one_to_two_hundred": "51 bis 200",
+          "more_than_two_hundred": "Mehr als 200"
+        },
+        "description": "Die Personen, die Onyx mit Ihnen nutzen würden.",
+        "title": "Wie groß ist Ihr Team?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "„Wie lautet unsere Regelung zur Elternzeit?“",
+            "title": "Richtlinien und HR"
+          },
+          "engineering": {
+            "example": "„Wie wiederholt der Abrechnungsdienst Anfragen?“",
+            "title": "Engineering-Dokumentation"
+          },
+          "support": {
+            "example": "„Wie haben wir Erstattungen für Globex gehandhabt?“",
+            "title": "Kundensupport"
+          },
+          "sales": {
+            "example": "„Was haben wir Initech beim Preis zugesagt?“",
+            "title": "Vertrieb"
+          },
+          "other": {
+            "example": "Mit einer beliebigen Quelle beginnen.",
+            "title": "Etwas anderes"
+          }
+        },
+        "description": "Dafür richten wir Ihre erste Quelle ein. Sie können später alles hinzufügen.",
+        "title": "Worauf soll Onyx antworten?"
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "Verbinden Sie ein Modell, um zu chatten."

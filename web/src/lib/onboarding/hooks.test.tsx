@@ -3,6 +3,11 @@ import { renderHook, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useShowOnboarding } from "@/lib/onboarding/hooks";
 import { OnboardingStep } from "@/lib/onboarding/types";
+import {
+  ADMIN_STEPS,
+  MEMBER_STEPS,
+  onboardingSteps,
+} from "@/lib/onboarding/constants";
 
 interface MockUser {
   id: string;
@@ -35,6 +40,10 @@ jest.mock("@/lib/languageModels/hooks", () => ({
   useLanguageModelsForAgent: () => ({
     refetch: jest.fn(),
   }),
+}));
+
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({ is_playground: false }),
 }));
 
 jest.mock("@/lib/users/svc", () => ({
@@ -405,5 +414,13 @@ describe("useShowOnboarding isOnboardingResolved", () => {
     expect(result.current.isOnboardingResolved).toBe(true);
     expect(result.current.onboardingDismissed).toBe(false);
     expect(result.current.showOnboarding).toBe(true);
+  });
+});
+
+describe("onboardingSteps", () => {
+  test("an admin sets up models, except on the playground", () => {
+    expect(onboardingSteps(true, false)).toBe(ADMIN_STEPS);
+    expect(onboardingSteps(true, true)).toBe(MEMBER_STEPS);
+    expect(onboardingSteps(false, false)).toBe(MEMBER_STEPS);
   });
 });

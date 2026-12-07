@@ -1293,7 +1293,8 @@ snapping. When `web/src/lib/onboarding/constants.ts:DEBUG_FORCE_ONBOARDING` is t
 load for debugging.
 There are two fixed sequences in `web/src/lib/onboarding/constants.ts`:
 `ADMIN_STEPS` (intro, name, connect LLM, optional setup, finish) and
-`MEMBER_STEPS` (intro, name, finish). Unless it was finished or dismissed, a
+`MEMBER_STEPS` (intro, name, finish). On the playground an admin gets the member
+steps too, since models come set up (`onboardingSteps`). Unless it was finished or dismissed, a
 user without a name always gets onboarding; otherwise, an admin with saved
 progress, or with no provider and no chat sessions, does.
 Without saved progress, either flow starts at the intro: a step is never skipped

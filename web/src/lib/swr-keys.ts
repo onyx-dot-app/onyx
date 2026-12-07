@@ -18,7 +18,7 @@ import type {
 /** The query string a runs feed takes, for one pair or the fleet. */
 function runsQueryParams(
   query: CCPairRunsQuery,
-  ccPairIds: readonly number[] = []
+  ccPairIds: readonly number[] = [],
 ): string {
   const params = new URLSearchParams({
     page_num: String(query.pageNum),
@@ -45,7 +45,7 @@ function runsQueryParams(
 function throughputParams(
   window: CCPairThroughputWindow,
   bins: number,
-  tzOffsetMinutes: number
+  tzOffsetMinutes: number,
 ): string {
   return new URLSearchParams({
     window,
@@ -69,7 +69,7 @@ function resolvableCountParams(
   since: string | null,
   until: string | null,
   statusGroups: readonly CCPairRunStatusGroup[] | null,
-  ccPairIds: readonly number[] = []
+  ccPairIds: readonly number[] = [],
 ): string {
   const params = new URLSearchParams();
   if (level !== null) params.set("level", level);
@@ -93,6 +93,8 @@ export const SWR_KEYS = {
 
   suggestedQuestions: (agentId: number, seed: number) =>
     `/api/chat/suggested-questions?agent_id=${agentId}&seed=${seed}`,
+
+  playgroundOnboarding: "/api/playground/onboarding",
 
   settings: "/api/settings",
   enterpriseSettings: "/api/enterprise-settings",
@@ -197,7 +199,7 @@ export const SWR_KEYS = {
   connectorCheckPlan: (
     source: string,
     accessType: string | null,
-    form: string
+    form: string,
   ) => ["connector-check-plan", source, accessType, form],
   connectorCheckRun: (runId: string) =>
     `/api/manage/admin/connector-checks/runs/${runId}`,
@@ -207,7 +209,7 @@ export const SWR_KEYS = {
   googleConnectorPublicCredential: (service: "gmail" | "google-drive") =>
     `/api/manage/admin/connector/${service}/public-credential`,
   googleConnectorServiceAccountCredential: (
-    service: "gmail" | "google-drive"
+    service: "gmail" | "google-drive",
   ) => `/api/manage/admin/connector/${service}/service-account-credential`,
 
   currentSearchSettings: "/api/search-settings/get-current-search-settings",
@@ -401,21 +403,21 @@ export const SWR_KEYS = {
     q: string,
     since: string | null,
     until: string | null,
-    statusGroups: readonly CCPairRunStatusGroup[] | null
+    statusGroups: readonly CCPairRunStatusGroup[] | null,
   ) =>
     `${SWR_KEYS.ccPairResolvableRunsCountPrefix(ccPairId)}${resolvableCountParams(level, q, since, until, statusGroups)}`,
   ccPairThroughput: (
     ccPairId: number,
     window: CCPairThroughputWindow,
     bins: number,
-    tzOffsetMinutes: number
+    tzOffsetMinutes: number,
   ) =>
     `/api/manage/admin/cc-pair/${ccPairId}/throughput?${throughputParams(window, bins, tzOffsetMinutes)}`,
 
   indexMonitoringOverview: (
     window: CCPairThroughputWindow,
     bins: number,
-    tzOffsetMinutes: number
+    tzOffsetMinutes: number,
   ) =>
     `/api/manage/admin/index-monitoring/overview?${throughputParams(window, bins, tzOffsetMinutes)}`,
   indexMonitoringConnectorsPrefix:
@@ -438,7 +440,7 @@ export const SWR_KEYS = {
     since: string | null,
     until: string | null,
     statusGroups: readonly CCPairRunStatusGroup[] | null,
-    ccPairIds: readonly number[]
+    ccPairIds: readonly number[],
   ) =>
     `${SWR_KEYS.indexMonitoringResolvableRunsCountPrefix}${resolvableCountParams(level, q, since, until, statusGroups, ccPairIds)}`,
   indexMonitoringRuns: (query: CCPairRunsQuery, ccPairIds: readonly number[]) =>
@@ -467,7 +469,7 @@ export const SWR_KEYS = {
       q: string;
       pageNum: number;
       pageSize: number;
-    }
+    },
   ) => {
     const params = new URLSearchParams({
       index_attempt_id: String(query.indexAttemptId),
@@ -488,7 +490,7 @@ export const SWR_KEYS = {
       q: string;
       pageNum: number;
       pageSize: number;
-    }
+    },
   ) => {
     const params = new URLSearchParams({
       attempt_id: String(query.attemptId),
@@ -516,7 +518,7 @@ export const SWR_KEYS = {
   chatScheduledTaskRunsPage: (
     taskId: string,
     limit: number,
-    cursor: string | null = null
+    cursor: string | null = null,
   ) =>
     `/api/scheduled-tasks/${taskId}/runs?limit=${limit}` +
     (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""),
