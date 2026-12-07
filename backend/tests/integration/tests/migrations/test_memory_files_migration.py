@@ -98,11 +98,9 @@ def test_memory_rows_merge_into_one_memory_file_per_user(
             (
                 first,
                 "MEMORY.md",
-                "- Keeps bees [added: 2026-03-01]\n"
-                "- Works on billing [added: 2026-01-15]\n"
-                "- Prefers short answers [added: 2026-05-20]",
+                "- Keeps bees\n- Works on billing\n- Prefers short answers",
             ),
-            (second, "MEMORY.md", "- Likes tea [added: 2026-04-02]"),
+            (second, "MEMORY.md", "- Likes tea"),
         ]
     )
 

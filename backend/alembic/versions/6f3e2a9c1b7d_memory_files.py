@@ -37,8 +37,7 @@ def _memory_rows_to_files() -> None:
                 user_id,
                 MIN(id) AS keep_id,
                 string_agg(
-                    '- ' || regexp_replace(trim(memory_text), '\\s*\\n\\s*', ' ', 'g')
-                        || ' [added: ' || to_char(created_at, 'YYYY-MM-DD') || ']',
+                    '- ' || regexp_replace(trim(memory_text), '\\s*\\n\\s*', ' ', 'g'),
                     E'\\n' ORDER BY id
                 ) AS content
             FROM memory
@@ -124,7 +123,7 @@ def _memory_files_to_rows() -> None:
         SELECT
             user_id,
             '',
-            regexp_replace(substring(line FROM 3), '\s*\[[^\]]*\]\s*$', '')
+            substring(line FROM 3)
         FROM memory, regexp_split_to_table(memory_text, E'\n') AS line
         WHERE path = 'MEMORY.md' AND line LIKE '- %'
         """)

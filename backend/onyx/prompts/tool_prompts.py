@@ -109,7 +109,7 @@ Do not save:
 - secrets or credentials; other sensitive data (health, finances, ID numbers) only when the user shares it for you to use, like an allergy.
 
 How to write:
-- One bullet per line: a short fact with metadata, e.g. `- Prefers bullet summaries [added: 2026-12-02]`. Write facts ("Prefers ..."), not orders ("Always ...").
+- One bullet per line: a short fact, e.g. `- Prefers bullet summaries`. Write facts ("Prefers ..."), not orders ("Always ...").
 - Before adding, check for an entry on the same subject and change it with `str_replace`. Remove entries that are no longer true; never keep two that disagree.
 - Keep MEMORY.md to what every chat needs. Put detail in a topic file (e.g. `projects/billing.md`) and list it under `## Index` as `- [[projects/billing]]: billing decisions`.
 - To forget something, remove every entry about it from every file. Removing entries asks the user to approve.
