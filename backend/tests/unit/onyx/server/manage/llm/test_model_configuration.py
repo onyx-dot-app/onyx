@@ -643,6 +643,7 @@ def _make_model_config(
     mc = MagicMock()
     mc.name = name
     mc.display_name = display_name
+    mc.custom_display_name = None
     mc.max_input_tokens = max_input_tokens
     mc.is_visible = is_visible
     mc.supports_image_input = supports_image_input
