@@ -21,9 +21,11 @@ from onyx.configs.chat_configs import (
     SESSION_FILE_LIST_MAX_FILES,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.db.access import user_can_access_persona_attached_file
+from onyx.db.chat import get_chat_session_file_descriptors
 from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
-from onyx.db.models import ChatMessage, Persona, UserFile
+from onyx.db.models import ChatMessage, ChatSession, Persona, UserFile
 from onyx.db.projects import get_user_files_from_project
 from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_store.models import (
@@ -165,6 +167,36 @@ def list_session_files(
                 SessionFile(file_id=file_id, filename=user_file.name, source=source),
             )
     return list(files.values())
+
+
+def chat_session_stored_file_ids(
+    chat_session: ChatSession, db_session: Session, *, attachments_only: bool
+) -> set[str]:
+    """The stored file IDs of the files of a chat that its agent can use, on
+    every branch: the same sources as `list_session_files`. An agent file
+    counts only while the chat's owner can read the agent.
+    `attachments_only` leaves out the project's and the agent's files."""
+    attachment_ids = {
+        descriptor["id"]
+        for descriptor in get_chat_session_file_descriptors(chat_session.id, db_session)
+    }
+    owner_id = chat_session.user_id
+    if attachments_only or owner_id is None:
+        return attachment_ids
+    context_files = resolve_context_user_files(
+        chat_session.persona, chat_session.project_id, owner_id, db_session
+    )
+    return (
+        attachment_ids
+        | {user_file.file_id for user_file in context_files.project}
+        | {
+            user_file.file_id
+            for user_file in context_files.agent
+            if user_can_access_persona_attached_file(
+                db_session, user_file.file_id, owner_id
+            )
+        }
+    )
 
 
 def build_session_files_prompt(
