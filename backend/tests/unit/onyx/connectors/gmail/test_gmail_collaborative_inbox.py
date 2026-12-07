@@ -30,7 +30,7 @@ from onyx.connectors.gmail.collaborative_inbox import (
     CollaborativeInboxLookup,
     build_groups_settings_service,
     discover_collaborative_inbox_groups,
-    get_delivering_group,
+    get_delivering_groups,
     get_group_members,
     get_rfc_message_id,
     has_member_with_each_email_delivery,
@@ -150,35 +150,59 @@ def _http_error(status: int) -> HttpError:
     )
 
 
-def test_delivering_group_needs_both_headers_to_name_a_listed_group() -> None:
+def test_delivering_groups_are_the_listed_groups_in_x_beenthere() -> None:
     groups = frozenset({_GROUP})
 
-    assert get_delivering_group(_message("m1"), groups) == _GROUP
-    assert get_delivering_group(_message("m1", group=None), groups) is None
-    assert get_delivering_group(_message("m1", group=_OTHER_GROUP), groups) is None
+    assert get_delivering_groups(_message("m1"), groups) == [_GROUP]
+    assert get_delivering_groups(_message("m1", group=None), groups) == []
+    assert get_delivering_groups(_message("m1", group=_OTHER_GROUP), groups) == []
 
-    display_name_list_id = _message("m1")
-    display_name_list_id["payload"]["headers"][-2]["value"] = (
-        "Support Desk <support.example.com>"
-    )
-    assert get_delivering_group(display_name_list_id, groups) == _GROUP
-
-    other_list = _message("m1")
-    other_list["payload"]["headers"][-2]["value"] = "<legal.example.com>"
-    assert get_delivering_group(other_list, groups) is None
     no_been_there = _message("m1")
     no_been_there["payload"]["headers"].pop()
-    assert get_delivering_group(no_been_there, groups) is None
+    assert get_delivering_groups(no_been_there, groups) == []
 
 
-def test_delivering_group_reads_the_address_before_a_header_parameter() -> None:
+def test_delivering_groups_read_the_address_before_a_header_parameter() -> None:
     """Google Groups sends `X-BeenThere: group@example.com; h="..."`."""
     message = _message("m1")
     message["payload"]["headers"][-1]["value"] = (
         'Support@example.com; h="ATskLdeGXp4vGnh3CQhAnDoQxPXAbRi3Sd4roGt/N8j+QPc5Zg=="'
     )
 
-    assert get_delivering_group(message, frozenset({_GROUP})) == _GROUP
+    assert get_delivering_groups(message, frozenset({_GROUP})) == [_GROUP]
+
+
+def _nested_delivery_message() -> dict[str, Any]:
+    """A copy that the nested group delivered for its parent, as Google sends
+    it: one X-BeenThere for each group, and the List-ID of the nested group."""
+    message = _message("m1", group=_OTHER_GROUP)
+    message["payload"]["headers"].append(
+        {"name": "X-BeenThere", "value": f'{_GROUP}; h="ATskLdfe5OyXXJXOLMGBQ=="'}
+    )
+    return message
+
+
+def test_delivering_groups_include_the_parent_of_a_nested_group() -> None:
+    message = _nested_delivery_message()
+
+    assert get_delivering_groups(message, frozenset({_GROUP})) == [_GROUP]
+    assert get_delivering_groups(message, frozenset({_GROUP, _OTHER_GROUP})) == [
+        _OTHER_GROUP,
+        _GROUP,
+    ]
+
+
+def test_a_copy_from_a_nested_group_is_a_document_of_each_group(
+    group_api: MagicMock,  # noqa: ARG001
+) -> None:
+    thread = {"id": "18f0aaaa", "messages": [_nested_delivery_message()]}
+
+    documents = thread_to_documents(thread, _MEMBER, _lookup([_GROUP, _OTHER_GROUP]))
+
+    assert [document.id for document in documents] == [
+        f"{_OTHER_GROUP}:abc@mail.example.com",
+        f"{_GROUP}:abc@mail.example.com",
+    ]
 
 
 def test_lookup_returns_the_group_only_for_a_member_mailbox(
@@ -186,9 +210,9 @@ def test_lookup_returns_the_group_only_for_a_member_mailbox(
 ) -> None:
     lookup = _lookup()
 
-    assert lookup.get_group(_message("m1"), _MEMBER) == _GROUP
-    assert lookup.get_group(_message("m2"), "Member@Example.com") == _GROUP
-    assert lookup.get_group(_message("m3"), _OUTSIDER) is None
+    assert lookup.get_groups(_message("m1"), _MEMBER) == [_GROUP]
+    assert lookup.get_groups(_message("m2"), "Member@Example.com") == [_GROUP]
+    assert lookup.get_groups(_message("m3"), _OUTSIDER) == []
     # One settings read and one member listing serve the whole run.
     assert group_api.is_collaborative_inbox.call_count == 1
     assert group_api.get_group_members.call_count == 1
@@ -199,7 +223,7 @@ def test_lookup_matches_a_group_address_in_any_letter_case(
 ) -> None:
     lookup = _lookup(["Support@Example.com"])
 
-    assert lookup.get_group(_message("m1"), _MEMBER) == _GROUP
+    assert lookup.get_groups(_message("m1"), _MEMBER) == [_GROUP]
 
 
 def test_lookup_counts_every_mailbox_when_the_group_holds_the_whole_account(
@@ -210,7 +234,7 @@ def test_lookup_counts_every_mailbox_when_the_group_holds_the_whole_account(
     )
     lookup = _lookup()
 
-    assert lookup.get_group(_message("m1"), _OUTSIDER) == _GROUP
+    assert lookup.get_groups(_message("m1"), _OUTSIDER) == [_GROUP]
     assert lookup.get_groups_of_member(_OUTSIDER) == [_GROUP]
 
 
@@ -280,7 +304,7 @@ def test_lookup_ignores_a_group_without_collaborative_inbox(
     group_api.is_collaborative_inbox.return_value = False
     lookup = _lookup()
 
-    assert lookup.get_group(_message("m1"), _MEMBER) is None
+    assert lookup.get_groups(_message("m1"), _MEMBER) == []
     assert lookup.get_groups_without_collaborative_inbox() == [_GROUP]
     group_api.get_group_members.assert_not_called()
 
@@ -290,7 +314,7 @@ def test_lookup_makes_no_google_call_when_it_indexes_no_group(
 ) -> None:
     lookup = _lookup(group_emails=[])
 
-    assert lookup.get_group(_message("m1"), _MEMBER) is None
+    assert lookup.get_groups(_message("m1"), _MEMBER) == []
     assert lookup.get_groups_of_member(_MEMBER) == []
     group_api.build_groups_settings_service.assert_not_called()
 
@@ -614,7 +638,7 @@ def test_slim_listing_lists_group_documents_and_keeps_every_thread(
             "userId": _MEMBER,
             "fields": "id, messages(id, payload(headers))",
             "format": "metadata",
-            "metadataHeaders": ["List-ID", "X-BeenThere", "Message-ID"],
+            "metadataHeaders": ["X-BeenThere", "Message-ID"],
         }
     ]
 
@@ -1269,8 +1293,8 @@ def test_lookup_without_a_list_uses_every_discovered_group(
         "discover_collaborative_inbox_groups",
         return_value=_discovered([_GROUP]),
     ) as discover:
-        assert lookup.get_group(_message("m1"), _MEMBER) == _GROUP
-        assert lookup.get_group(_message("m2", group=_OTHER_GROUP), _MEMBER) is None
+        assert lookup.get_groups(_message("m1"), _MEMBER) == [_GROUP]
+        assert lookup.get_groups(_message("m2", group=_OTHER_GROUP), _MEMBER) == []
         assert lookup.get_groups_of_member(_MEMBER) == [_GROUP]
 
     assert discover.call_count == 1
@@ -1289,7 +1313,7 @@ def test_lookup_drops_a_discovered_group_that_was_deleted(
         "discover_collaborative_inbox_groups",
         return_value=_discovered([_GROUP]),
     ):
-        assert lookup.get_group(_message("m1"), _MEMBER) is None
+        assert lookup.get_groups(_message("m1"), _MEMBER) == []
 
 
 def test_lookup_fails_when_the_members_of_a_discovered_group_are_denied(

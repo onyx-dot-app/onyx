@@ -65,6 +65,7 @@ Onyx indexes the group's conversations: the messages that the group delivers to 
 - The document links to a Gmail search that opens the reader's own copy of the message.
   A reader who holds no copy gets an empty search. That reader can open the conversation in Google Groups.
 - Onyx uses a copy only when its mailbox belongs to the group.
+- A copy that a member got through a nested group counts as mail of the group.
 
 Onyx does not index these as group mail:
 
@@ -74,7 +75,6 @@ Onyx does not index these as group mail:
 - A message that only its sender holds. Google does not deliver a member's own message back to that member,
   so a message from the only member that gets each email is not indexed as group mail.
 - A copy that Gmail put in Spam or Trash.
-- A copy that a member got through a nested group. Onyx indexes that copy with the member's mailbox.
 - A reply that a person sent to one person and not to the group.
   It stays in the thread document of the member's mailbox, and only that member can find it.
 - The assignee, the resolved status, and the labels that Google Groups shows for a conversation.

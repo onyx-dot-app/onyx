@@ -90,7 +90,7 @@ _CRAWL_EXCLUDED_LABELS = frozenset({"SPAM", "TRASH"})
 # Every header that picks the group and the document id. A header missing
 # here drops the document from the listing, and pruning deletes it.
 _GROUP_MAIL_THREAD_FIELDS = "id, messages(id, payload(headers))"
-_GROUP_MAIL_HEADERS = ["List-ID", "X-BeenThere", "Message-ID"]
+_GROUP_MAIL_HEADERS = ["X-BeenThere", "Message-ID"]
 # Bounds the length of one threads.list query for a member of many groups.
 _GROUPS_PER_SEARCH_QUERY = 20
 # The most threads Gmail returns in one threads.list page.
@@ -335,18 +335,18 @@ def thread_to_documents(
     personal_messages: list[dict[str, Any]] = []
     for message in full_thread.get("messages", []):
         group_mail_ids = _get_group_mail_ids(message, user_email, inbox_lookup)
-        if group_mail_ids is None:
+        if not group_mail_ids:
             personal_messages.append(message)
             continue
-        group_email, rfc_message_id = group_mail_ids
-        group_document = _messages_to_document(
-            document_id=_build_group_mail_document_id(group_email, rfc_message_id),
-            all_messages=[message],
-            external_access=get_group_mail_access(group_email),
-            section_link=_build_group_mail_link(rfc_message_id),
-        )
-        if group_document is not None:
-            group_documents.append(group_document)
+        for group_email, rfc_message_id in group_mail_ids:
+            group_document = _messages_to_document(
+                document_id=_build_group_mail_document_id(group_email, rfc_message_id),
+                all_messages=[message],
+                external_access=get_group_mail_access(group_email),
+                section_link=_build_group_mail_link(rfc_message_id),
+            )
+            if group_document is not None:
+                group_documents.append(group_document)
 
     personal_document = thread_to_document(
         {**full_thread, "messages": personal_messages}, user_email
@@ -360,16 +360,17 @@ def _get_group_mail_ids(
     message: dict[str, Any],
     user_email: str,
     inbox_lookup: CollaborativeInboxLookup,
-) -> tuple[str, str] | None:
-    """The group and the Message-ID that name the group document of this copy.
-    None when the copy is not Collaborative Inbox mail, or has no Message-ID."""
-    group_email = inbox_lookup.get_group(message, user_email)
-    if group_email is None:
-        return None
+) -> list[tuple[str, str]]:
+    """The group and the Message-ID that name each group document of this
+    copy. Empty when the copy is not Collaborative Inbox mail, or has no
+    Message-ID."""
     rfc_message_id = get_rfc_message_id(message)
     if rfc_message_id is None:
-        return None
-    return group_email, rfc_message_id
+        return []
+    return [
+        (group_email, rfc_message_id)
+        for group_email in inbox_lookup.get_groups(message, user_email)
+    ]
 
 
 def _messages_to_document(
@@ -1081,18 +1082,15 @@ class GmailConnector(
             slim_doc_batch: list[SlimDocument | HierarchyNode] = []
             for thread in threads.values():
                 for message in thread.get("messages", []):
-                    group_mail_ids = _get_group_mail_ids(
-                        message, user_email, self.inbox_lookup
-                    )
-                    if group_mail_ids is None:
-                        continue
-                    group_email, rfc_message_id = group_mail_ids
-                    slim_doc_batch.append(
+                    slim_doc_batch.extend(
                         SlimDocument(
                             id=_build_group_mail_document_id(
                                 group_email, rfc_message_id
                             ),
                             external_access=get_group_mail_access(group_email),
+                        )
+                        for group_email, rfc_message_id in _get_group_mail_ids(
+                            message, user_email, self.inbox_lookup
                         )
                     )
             if slim_doc_batch:

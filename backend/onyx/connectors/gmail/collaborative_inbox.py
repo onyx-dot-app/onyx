@@ -1,4 +1,3 @@
-import re
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
@@ -69,8 +68,6 @@ _ACCOUNT_MEMBER_TYPE = "CUSTOMER"
 # Upper bound on the member addresses held for one group. An address measures
 # about 125 bytes in the set, so this holds it near 60 MB.
 _MAX_GROUP_MEMBERS = 500_000
-# A List-ID value is an optional phrase, then the id in angle brackets.
-_LIST_ID_RE = re.compile(r"<([^<>\s]+)>\s*$")
 
 
 def build_groups_settings_service(
@@ -380,23 +377,20 @@ def get_rfc_message_id(message: dict[str, Any]) -> str | None:
     return None
 
 
-def get_delivering_group(
+def get_delivering_groups(
     message: dict[str, Any], group_emails: frozenset[str]
-) -> str | None:
+) -> list[str]:
     """Which of the lowercase `group_emails` delivered this copy. Google Groups
-    puts the group's address in X-BeenThere and its dotted form in List-ID. The
-    dotted form alone is ambiguous: a.b@example.com and a@b.example.com share it."""
-    list_ids = {
-        match.group(1).lower()
-        for value in _header_values(message, "list-id")
-        if (match := _LIST_ID_RE.search(value))
-    }
+    adds one X-BeenThere header for each group the copy passed through, so a
+    copy that a nested group delivered names that group and its parent. List-ID
+    names only the last of them."""
+    delivering_groups: list[str] = []
     for value in _header_values(message, "x-beenthere"):
         # Google can add a parameter after the address: `group@x.com; h="..."`.
         group_email = value.partition(";")[0].strip().lower()
-        if group_email in group_emails and group_email.replace("@", ".") in list_ids:
-            return group_email
-    return None
+        if group_email in group_emails and group_email not in delivering_groups:
+            delivering_groups.append(group_email)
+    return delivering_groups
 
 
 class CollaborativeInboxLookup:
@@ -463,16 +457,15 @@ class CollaborativeInboxLookup:
             ]
         )
 
-    def get_group(self, message: dict[str, Any], mailbox_email: str) -> str | None:
-        """The Collaborative Inbox group that delivered this copy of the
-        message, when the mailbox belongs to the group. Any sender can set the
+    def get_groups(self, message: dict[str, Any], mailbox_email: str) -> list[str]:
+        """The Collaborative Inbox groups that delivered this copy of the
+        message and that the mailbox belongs to. Any sender can set the
         headers, so they alone do not make a copy group mail."""
-        if not self.group_emails:
-            return None
-        group_email = get_delivering_group(message, self.group_emails)
-        if group_email is None:
-            return None
-        return group_email if self._is_member(group_email, mailbox_email) else None
+        return [
+            group_email
+            for group_email in get_delivering_groups(message, self.group_emails)
+            if self._is_member(group_email, mailbox_email)
+        ]
 
     def get_groups_of_member(self, mailbox_email: str) -> list[str]:
         return [
