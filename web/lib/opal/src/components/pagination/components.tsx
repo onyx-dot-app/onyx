@@ -19,6 +19,7 @@ import {
 } from "react";
 import useFocusOnMount from "@opal/hooks/useFocusOnMount";
 import { useOpalStrings } from "@opal/strings";
+import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -224,44 +225,46 @@ function GoToPagePopup({ totalPages, onSubmit, children }: GoToPagePopupProps) {
       }}
     >
       <PopoverPrimitive.Trigger asChild>{children}</PopoverPrimitive.Trigger>
-      <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content
-          className={cn(
-            "flex items-center gap-1 p-1",
-            "bg-background-neutral-00 rounded-12 border border-border-01 shadow-md z-popover",
-            "data-[state=open]:animate-in data-[state=closed]:animate-out",
-            "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-            "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
-          )}
-          sideOffset={4}
-        >
-          {/* TODO(@raunakab): migrate this input to the opal Input component once inputs have been migrated into Opal */}
-          <input
-            type="text"
-            inputMode="numeric"
-            value={value}
-            onChange={handleChange}
-            onKeyDown={handleKeyDown}
-            placeholder={strings.goToPage}
-            ref={focusOnMount}
+      <AncestorDimsBoundary>
+        <PopoverPrimitive.Portal>
+          <PopoverPrimitive.Content
             className={cn(
-              "w-28 bg-transparent px-1.5 py-1 rounded-08",
-              containerSizeVariants.lg.height,
-              "border border-border-02 focus:outline-hidden focus:border-border-04",
-              "font-main-ui-body",
-              "text-text-04 placeholder:text-text-02"
+              "flex items-center gap-1 p-1",
+              "bg-background-neutral-00 rounded-12 border border-border-01 shadow-md z-popover",
+              "data-[state=open]:animate-in data-[state=closed]:animate-out",
+              "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+              "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
             )}
-          />
-          <Disabled disabled={!isValid}>
-            <Button
-              icon={SvgArrowRight}
-              size="lg"
-              onClick={handleSubmit}
-              tooltip={strings.goToPage}
+            sideOffset={4}
+          >
+            {/* TODO(@raunakab): migrate this input to the opal Input component once inputs have been migrated into Opal */}
+            <input
+              type="text"
+              inputMode="numeric"
+              value={value}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              placeholder={strings.goToPage}
+              ref={focusOnMount}
+              className={cn(
+                "w-28 bg-transparent px-1.5 py-1 rounded-08",
+                containerSizeVariants.lg.height,
+                "border border-border-02 focus:outline-hidden focus:border-border-04",
+                "font-main-ui-body",
+                "text-text-04 placeholder:text-text-02"
+              )}
             />
-          </Disabled>
-        </PopoverPrimitive.Content>
-      </PopoverPrimitive.Portal>
+            <Disabled disabled={!isValid}>
+              <Button
+                icon={SvgArrowRight}
+                size="lg"
+                onClick={handleSubmit}
+                tooltip={strings.goToPage}
+              />
+            </Disabled>
+          </PopoverPrimitive.Content>
+        </PopoverPrimitive.Portal>
+      </AncestorDimsBoundary>
     </PopoverPrimitive.Root>
   );
 }

@@ -71,33 +71,6 @@ export function useModelDisplayName(): (model: DisplayNameFields) => string {
 }
 
 // ---------------------------------------------------------------------------
-// Decision model
-// ---------------------------------------------------------------------------
-
-export function useDecisionModel() {
-  const labels = useModelDisplayNameLabels();
-  const { data, error, mutate } = useSWR<
-    {
-      model: DefaultModel | null;
-      providers: RawLLMProviderView[];
-      supported_providers: string[];
-    },
-    Error
-  >(SWR_KEYS.decisionModel, errorHandlingFetcher);
-  const providers = useMemo(
-    () => (data ? enrichViews(data.providers, labels) : undefined),
-    [data, labels]
-  );
-  return {
-    model: data?.model ?? null,
-    providers,
-    supportedProviders: data?.supported_providers ?? [],
-    error,
-    refetch: mutate,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Raw API shapes — local to this module, never exposed to consumers.
 // The enrichment step below populates `effectiveDisplayName` before anything
 // leaves this file, so consumers always receive the full `ModelConfiguration`.
@@ -396,6 +369,8 @@ function useLanguageModelsRequest(agentId?: number) {
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
+    defaultStt: data?.default_stt ?? null,
+    defaultTts: data?.default_tts ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,
@@ -468,8 +443,8 @@ export function useLanguageModelsForCurrentAgent() {
  * or need to display admin-only metadata. **Do not use in user-facing UI**
  * — use `useLanguageModels` instead.
  *
- * Pass `revalidateIfStale` on pages whose providers other pages can delete
- * (Voice removes linked Zoom providers), so a cached list refetches on mount.
+ * Pass `revalidateIfStale` on pages whose providers other pages can delete,
+ * so a cached list refetches on mount.
  *
  * @returns
  * - `llmProviders`: Provider views carrying only each provider's first page
@@ -490,7 +465,7 @@ export function useAdminLanguageModels({
     data: raw,
     error,
     mutate,
-  } = useSWR<LLMProviderResponse<RawLLMProviderView>>(
+  } = useSWR<LLMProviderResponse<RawLLMProviderView>, Error>(
     SWR_KEYS.adminLlmProvidersPaged,
     errorHandlingFetcher,
     {
@@ -512,11 +487,29 @@ export function useAdminLanguageModels({
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
+    defaultStt: data?.default_stt ?? null,
+    defaultTts: data?.default_tts ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,
     refetch: mutate,
   };
+}
+
+/** Every provider with every model, image models included, for a setting
+ *  that picks an image model (`capabilities={["image"]}`). */
+export function useAdminLanguageModelsWithImageModels() {
+  const { data, error, mutate } = useSWR<
+    LLMProviderResponse<RawLLMProviderView>,
+    Error
+  >(SWR_KEYS.adminLlmProvidersWithImageModels, errorHandlingFetcher, {
+    revalidateOnFocus: false,
+  });
+  const llmProviders = useMemo(
+    () => (data ? enrichViews(data.providers) : undefined),
+    [data]
+  );
+  return { llmProviders, error, refetch: mutate };
 }
 
 /** One provider with every model, for the edit modals whose PUT replaces

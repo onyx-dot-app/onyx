@@ -42,6 +42,8 @@ import type {
   McpTransport,
 } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
+import { capReached } from "@/lib/playground/caps";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import { streamMCPServerProbe } from "@/lib/mcp/svc";
 import type { MCPSetupProbeResult } from "@/lib/mcp/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -180,6 +182,12 @@ export default function AddIntegrationForm({
   // action manager can choose the organization from either panel.
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
+  const capsT = useTranslations("common.playground.caps");
+  const { caps, isLoading: capsLoading } = usePlaygroundCaps();
+  // A link can open a kind the menu greys out at its cap.
+  const flowAtCap =
+    (flow === "mcp_server" && capReached(caps.mcp_servers)) ||
+    (flow === "api" && capReached(caps.custom_apis));
 
   // A link with a bad URL opens the form with the URL error.
   const badPrefillUrl = prefill !== null && !normalizedUrl(prefill.serverUrl);
@@ -222,13 +230,31 @@ export default function AddIntegrationForm({
   // Null after a failed check, so Continue checks again.
   const detectedFrom = useRef<DetectionInputs | null>(null);
 
+  // The prefill's server is checked once the caps are known: when the form
+  // opens below the MCP cap, or later if the cap clears while it is open.
+  const prefillChecked = useRef(false);
   useEffect(() => {
-    if (prefill && !badPrefillUrl) {
+    if (
+      prefill &&
+      !badPrefillUrl &&
+      !capsLoading &&
+      !flowAtCap &&
+      !prefillChecked.current
+    ) {
+      prefillChecked.current = true;
       void probeMcp(prefill.name, prefill.serverUrl);
     }
+    // Only the caps can change: the prefill is where this form starts.
+  }, [capsLoading, flowAtCap]);
+  useEffect(() => {
     if (start.kind === "preset") pickPreset(start.preset);
-    return () => run.current?.abort();
-    // Runs once: the prefill is where this form starts.
+    return () => {
+      run.current?.abort();
+      // An aborted check did not happen: development's Strict Mode replays
+      // the setup after this cleanup, and the replay must check again.
+      prefillChecked.current = false;
+    };
+    // Runs once: the preset is where this form starts.
   }, []);
 
   const shape: Exclude<IntegrationShape, "custom"> =
@@ -803,7 +829,15 @@ export default function AddIntegrationForm({
     step !== "setup" && flow !== "preset"
       ? t(`modal.${flow}.description`)
       : undefined;
-  const body = (
+  const body = flowAtCap ? (
+    <MessageCard
+      variant="warning"
+      title={capsT("title")}
+      description={capsT(
+        flow === "mcp_server" ? "mcpServersTooltip" : "customApisTooltip"
+      )}
+    />
+  ) : (
     <>
       {prefill && normalizedUrl(url) === normalizedUrl(prefill.serverUrl) && (
         <UseExistingSuggestion
@@ -836,7 +870,15 @@ export default function AddIntegrationForm({
       {step === "setup" && detection && setupStep(detection)}
     </>
   );
-  const footer = (
+  const footer = flowAtCap ? (
+    <BasicModalFooter
+      cancel={
+        <Button prominence="secondary" onClick={onClose}>
+          {t("cancel")}
+        </Button>
+      }
+    />
+  ) : (
     <BasicModalFooter
       cancel={backButton}
       submit={

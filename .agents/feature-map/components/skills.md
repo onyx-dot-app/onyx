@@ -181,7 +181,12 @@
   `/admin/skills/[id]` opens it in the admin panel): a header with the owner, the
   current and published versions, Share, a menu (Edit) and
   Install or Uninstall (`SkillInstallButton`); tabs
-  Overview, Contents and Versions (owners and editors only). Contents
+  Overview, Contents and Versions (owners and editors only). Versions is a
+  table; a row opens Contents at `?tab=contents&version=<id>`, and Contents has a
+  version picker for owners and editors. An older version shows read-only, from
+  `GET /plugins/{id}/versions/{version_id}`, with no Edit. The download button
+  gets that version's stored ZIP from `GET /plugins/{id}/versions/{version_id}/bundle`
+  (owners, editors and plugin managers, like the other version routes). Contents
   (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files beside a viewer; Edit, or `?edit=1`,
   edits SKILL.md as text (frontmatter `name` and `description`, then the
   instructions) and stages added and removed files. Save Version sends a PATCH,
@@ -213,7 +218,9 @@
   Version hidden by default, Audience with the group names, row menu with Share and
   Uninstall, which deletes) above which a publish request banner stays (its
   Review opens the requests in a dialog, and a request's Review swaps it for
-  the review dialog); a row opens
+  the review dialog: the version's files in a `SplitCard`, each opening its
+  text or its diff from `/plugins/{id}/versions/{version_id}/file`, with the
+  changed paths from `.../changes`); a row opens
   the same skill page at `/admin/skills/[id]` in place of the inventory
   (`web/src/app/admin/skills/layout.tsx` keeps the page mounted), and Create opens
   the create pages at `/admin/skills/new` (`sections/customize/SkillCreatePages.tsx`,
@@ -907,8 +914,19 @@ the app from the same rule
     (`GET /plugins/review-requests`, approve, deny) need global
     `MANAGE_PLUGINS`; the list shows the plugin author and the version's
     `created_at`, and the admin approves or denies from a view of the version
-    preview. The web hook `usePublishAction` mirrors the setting for the
-    share dialog and the Versions tab.
+    preview. `GET /plugins/{id}/versions/{version_id}/changes` lists the
+    paths an update adds, removes or modifies by the `file_manifest` SHA-256s
+    (`backend/onyx/skills/bundle.py:diff_file_manifests`, through
+    `backend/onyx/skills/content.py:read_version_manifest`,
+    which opens the bundle only for a legacy version without a manifest).
+    `.../file?path=` returns one file's text and the published version's text
+    when it differs; the browser diffs them with the chat's
+    `lib/timeline/components/bodies/DiffBody`. The web hook `usePublishAction` mirrors the setting for the
+    share dialog and the Versions tab. A blue dot marks a waiting request:
+    `lib/skills/sharing.ts:awaitsReview` (the managers of the skill) for the
+    Customize sidebar row and the Versions tab (`Tabs.Trigger` `marker`), and
+    `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
+    banner) for **Skills** in the admin sidebar.
     The **Skill Publishing** card on Admin Panel → Skills
     (`web/src/sections/skills/SkillPublishingCard.tsx`) also
     holds **Default Access**, saved with

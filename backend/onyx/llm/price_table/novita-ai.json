@@ -2151,7 +2151,7 @@
       "family": "qwen-max",
       "limit": {
         "context": 1000000,
-        "output": 262144
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -2836,7 +2836,7 @@
       "name": "GLM 5.3 FlashX",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-08-26",
+      "release_date": "2026-09-18",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

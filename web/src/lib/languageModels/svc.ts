@@ -108,22 +108,6 @@ export async function deleteDefaultChatNamingModel(): Promise<void> {
   }
 }
 
-export async function saveDecisionModel(
-  model: DefaultModel | null
-): Promise<void> {
-  const response = await fetch("/api/admin/llm/decision-model", {
-    method: model ? "POST" : "DELETE",
-    ...(model && {
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(model),
-    }),
-  });
-  if (!response.ok) {
-    const errorData: ErrorResponseBody = await response.json();
-    throw new Error(errorData.detail);
-  }
-}
-
 export async function setDefaultSearchSelectionModel(
   providerId: number,
   modelName: string
@@ -148,6 +132,24 @@ export async function deleteDefaultSearchSelectionModel(): Promise<void> {
     method: "DELETE",
   });
 
+  if (!response.ok) {
+    const errorData: ErrorResponseBody = await response.json();
+    throw new Error(errorData.detail);
+  }
+}
+
+/**
+ * Moves (a model) or clears (null) several deployment defaults at once, by
+ * the backend's `ModelRole`, e.g. before deleting the provider that holds them.
+ */
+export async function updateDefaults(
+  defaultChanges: Record<string, DefaultModel | null>
+): Promise<void> {
+  const response = await fetch("/api/admin/llm/defaults", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ default_changes: defaultChanges }),
+  });
   if (!response.ok) {
     const errorData: ErrorResponseBody = await response.json();
     throw new Error(errorData.detail);
@@ -228,6 +230,7 @@ export const fetchBedrockModels = async (
         aws_external_id: params.aws_external_id,
         provider_id: params.provider_id,
       }),
+      signal: params.signal,
     });
 
     if (!response.ok) {
@@ -369,6 +372,7 @@ export const fetchOpenRouterModels = async (
         api_key: apiKey,
         provider_id: params.provider_id,
       }),
+      signal: params.signal,
     });
 
     if (!response.ok) {
@@ -692,6 +696,7 @@ export const fetchModels = async (
         aws_role_name: customConfig.AWS_ROLE_NAME,
         aws_external_id: customConfig.AWS_EXTERNAL_ID,
         provider_id: formValues.id,
+        signal,
       });
     case LLMProviderName.OLLAMA_CHAT:
       return fetchOllamaModels({
@@ -712,6 +717,7 @@ export const fetchModels = async (
         api_base: formValues.api_base,
         api_key: formValues.api_key,
         provider_id: formValues.id,
+        signal,
       });
     case LLMProviderName.LITELLM_PROXY:
       return fetchLiteLLMProxyModels({

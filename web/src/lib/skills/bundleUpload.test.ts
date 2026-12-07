@@ -35,6 +35,44 @@ async function zipFile(entries: Record<string, string>): Promise<FileWithPath> {
   }) as FileWithPath;
 }
 
+/** A stored ZIP of empty files, written directly: building thousands of
+ * entries through ZipWriter one at a time takes seconds. */
+function emptyFilesZip(names: readonly string[]): FileWithPath {
+  const encoded = names.map((name) => new TextEncoder().encode(name));
+  const nameBytes = encoded.reduce((sum, name) => sum + name.length, 0);
+  const centralSize = 46 * names.length + nameBytes;
+  const centralOffset = 30 * names.length + nameBytes;
+  const bytes = new Uint8Array(centralOffset + centralSize + 22);
+  const view = new DataView(bytes.buffer);
+  const dosDate = (1 << 5) | 1;
+  let local = 0;
+  let central = centralOffset;
+  for (const name of encoded) {
+    view.setUint32(local, 0x04034b50, true);
+    view.setUint16(local + 4, 20, true);
+    view.setUint16(local + 12, dosDate, true);
+    view.setUint16(local + 26, name.length, true);
+    bytes.set(name, local + 30);
+    view.setUint32(central, 0x02014b50, true);
+    view.setUint16(central + 4, 20, true);
+    view.setUint16(central + 6, 20, true);
+    view.setUint16(central + 14, dosDate, true);
+    view.setUint16(central + 28, name.length, true);
+    view.setUint32(central + 42, local, true);
+    bytes.set(name, central + 46);
+    local += 30 + name.length;
+    central += 46 + name.length;
+  }
+  view.setUint32(central, 0x06054b50, true);
+  view.setUint16(central + 8, names.length, true);
+  view.setUint16(central + 10, names.length, true);
+  view.setUint32(central + 12, centralSize, true);
+  view.setUint32(central + 16, centralOffset, true);
+  return new File([bytes], "files.zip", {
+    type: "application/zip",
+  }) as FileWithPath;
+}
+
 describe("skill bundle upload preparation", () => {
   it("passes through one ZIP file", async () => {
     const zip = fileAt("./example.zip", "zip bytes");
@@ -254,9 +292,8 @@ describe("merging skill file uploads", () => {
   });
 
   it("stops before unpacking a ZIP past the server's file limit", async () => {
-    const many: Record<string, string> = {};
-    for (let index = 0; index <= 5_000; index += 1) many[`f${index}.md`] = "";
-    const upload = await prepareSkillFilesUpload([await zipFile(many)]);
+    const names = Array.from({ length: 5_001 }, (_, index) => `f${index}.md`);
+    const upload = await prepareSkillFilesUpload([emptyFilesZip(names)]);
     await expect(
       mergeSkillFilesUploads([upload], new Set())
     ).rejects.toMatchObject({ limit: "files", max: 5_000 });

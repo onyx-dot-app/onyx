@@ -110,7 +110,7 @@ describe("SkillVersionsTab", () => {
   it("lists versions with their author and offers Restore for every older version", async () => {
     renderTab();
 
-    expect(await screen.findByText("Version 3")).toBeVisible();
+    expect(await screen.findByText("v3")).toBeVisible();
     expect(screen.getByText("Current")).toBeVisible();
     expect(screen.getAllByText(/owner@example\.com/)).toHaveLength(3);
     expect(
@@ -122,6 +122,24 @@ describe("SkillVersionsTab", () => {
     expect(
       screen.getByRole("button", { name: "Restore version 1" })
     ).toBeVisible();
+  });
+
+  it("opens a version when its row is clicked, but not from its Restore button", async () => {
+    mockFetch.mockResolvedValue(VERSIONS);
+    const onOpenVersion = jest.fn();
+    const user = setupUser();
+    renderTab({ onOpenVersion });
+
+    await user.click(await screen.findByText("v2"));
+    expect(onOpenVersion).toHaveBeenCalledWith("version-2");
+
+    onOpenVersion.mockClear();
+    mockRestoreSkillVersion.mockResolvedValue({
+      current_version_id: "version-4",
+      current_version_number: 4,
+    });
+    await user.click(screen.getByRole("button", { name: "Restore version 1" }));
+    expect(onOpenVersion).not.toHaveBeenCalled();
   });
 
   it("shows the stale-version message when another save came first", async () => {
@@ -187,7 +205,7 @@ describe("SkillVersionsTab", () => {
       canPublish: false,
     });
 
-    await screen.findByText("Version 3");
+    await screen.findByText("v3");
     expect(
       screen.queryByRole("button", { name: "Publish update" })
     ).not.toBeInTheDocument();
@@ -216,10 +234,7 @@ describe("SkillVersionsTab", () => {
     });
     expect(button).toBeVisible();
     // It sits in the current version's row.
-    expect(button.closest('[role="listitem"]')).toHaveAttribute(
-      "aria-label",
-      "Version 3"
-    );
+    expect(button.closest("tr")).toHaveTextContent("v3");
   });
 
   it("hides the button while the current version is pending", async () => {
