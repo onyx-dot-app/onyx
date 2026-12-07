@@ -698,7 +698,11 @@ def _provider_model_capabilities(
                 )
             if sent is True:
                 merged.add(capability_flow)
-            elif sent is False:
+            elif sent is False or not provider_supports_voice_direction(
+                request.provider, direction
+            ):
+                # An omitted flag keeps the stored flow, except one the
+                # provider type cannot serve (e.g. after a type change).
                 merged.discard(capability_flow)
         # A provider save never changes an image model's capability.
         if LLMModelFlowType.IMAGE_GENERATION in stored_flows:

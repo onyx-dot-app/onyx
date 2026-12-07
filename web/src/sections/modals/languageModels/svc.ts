@@ -356,25 +356,39 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   // The backend makes it the chat default only if it can serve chat.
   const chatDefaultCandidate =
     shouldMarkAsDefault && testModelName !== "" ? testModelName : undefined;
-  const response = requests
-    ? await requests.save(connection, defaultChanges ?? {})
-    : await fetch(
-        `${SWR_KEYS.adminLlmProviders}${
-          existingLlmProvider ? "" : "?is_creation=true"
-        }`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            provider: providerName,
-            ...finalValues,
-            id: existingLlmProvider?.id,
-            default_changes: defaultChanges ?? {},
-            chat_default_candidate: chatDefaultCandidate,
-            image_models: imageModelsRequest(imageModelChanges),
-          }),
-        }
-      );
+  // A request that never gets a response (e.g. offline) fails like a
+  // rejected save, so the modal does not hang in its saving state.
+  let response: Response;
+  try {
+    response = requests
+      ? await requests.save(connection, defaultChanges ?? {})
+      : await fetch(
+          `${SWR_KEYS.adminLlmProviders}${
+            existingLlmProvider ? "" : "?is_creation=true"
+          }`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              provider: providerName,
+              ...finalValues,
+              id: existingLlmProvider?.id,
+              default_changes: defaultChanges ?? {},
+              chat_default_candidate: chatDefaultCandidate,
+              image_models: imageModelsRequest(imageModelChanges),
+            }),
+          }
+        );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    toast.error(
+      existingLlmProvider
+        ? t("toasts.providerUpdateFailed", { message })
+        : t("toasts.providerEnableFailed", { message })
+    );
+    setSubmitting(false);
+    return;
+  }
 
   if (!response.ok) {
     const errorMsg = (await response.json().catch(() => ({}))).detail;

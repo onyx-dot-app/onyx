@@ -6442,7 +6442,7 @@
           "description": "连接到您的 Portkey 网关并设置兼容的模型。",
           "models": {
             "empty": {
-              "description": "提供有效的基础 URL 和密钥以加载其模型。"
+              "description": "请提供有效的基础 URL 以加载其模型。如果你的网关需要密钥，请同时添加密钥。"
             }
           },
           "restoreDefaultButton": {

@@ -6442,7 +6442,7 @@
           "description": "Connect to your Portkey gateway and set up compatible models.",
           "models": {
             "empty": {
-              "description": "Provide a valid base URL and key to load its models."
+              "description": "Provide a valid base URL to load its models. Add a key if your gateway requires one."
             }
           },
           "restoreDefaultButton": {

@@ -33,6 +33,7 @@ from onyx.db.llm import (
     mark_model_configuration_visible,
     remove_llm_provider,
     require_router_model_configuration,
+    resolve_upsert_purpose,
     set_role_model,
     sync_model_configurations,
     update_default_vision_provider,
@@ -649,9 +650,13 @@ def _validate_voice_config(
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
 
 
-def _is_voice_test(provider: str, model: str) -> bool:
+def _is_voice_test(
+    provider: str, model: str, purpose: LLMProviderPurpose | None
+) -> bool:
+    """A voice row's models, custom names included, test as voice models."""
     return (
-        provider == LlmProviderNames.ZOOM_AI
+        purpose == LLMProviderPurpose.VOICE
+        or provider == LlmProviderNames.ZOOM_AI
         or provider in VOICE_ONLY_PROVIDER_NAMES
         or voice_catalog_model(provider, model) is not None
     )
@@ -790,7 +795,10 @@ def test_llm_configuration(
         test_llm_request.provider, test_llm_request.api_base, test_custom_config
     )
 
-    if _is_voice_test(test_llm_request.provider, test_llm_request.model):
+    test_purpose = test_llm_request.purpose or (
+        existing_provider.purpose if existing_provider else None
+    )
+    if _is_voice_test(test_llm_request.provider, test_llm_request.model, test_purpose):
         _test_voice_connection(
             provider=test_llm_request.provider,
             model=test_llm_request.model,
@@ -1308,11 +1316,11 @@ def put_llm_provider(
             )
         llm_provider_upsert_request.personas = list(dict.fromkeys(persona_ids))
         # Voice runs outside agents, so an agent restriction would turn voice
-        # off for everyone.
-        purpose = llm_provider_upsert_request.purpose or (
-            existing_provider.purpose if existing_provider else None
-        )
-        if purpose == LLMProviderPurpose.VOICE:
+        # off for everyone. The purpose the save writes, inferred if omitted.
+        if (
+            resolve_upsert_purpose(llm_provider_upsert_request, existing_provider)
+            == LLMProviderPurpose.VOICE
+        ):
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,
                 "Voice providers cannot be limited to agents.",

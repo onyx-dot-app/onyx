@@ -127,6 +127,8 @@ class TestLLMRequest(BaseModel):
     api_version: str | None = None
     custom_config: dict[str, str] | None = None
     voice_config: dict[str, Any] | None = None
+    # The section the provider serves. Unset, a saved provider's own is used.
+    purpose: LLMProviderPurpose | None = None
 
     # model level
     deployment_name: str | None = None

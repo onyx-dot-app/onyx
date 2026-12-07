@@ -6442,7 +6442,7 @@
           "description": "Connectez-vous à votre passerelle Portkey et configurez des modèles compatibles.",
           "models": {
             "empty": {
-              "description": "Indiquez une URL de base et une clé valides pour charger ses modèles."
+              "description": "Indiquez une URL de base valide pour charger ses modèles. Ajoutez une clé si votre passerelle en exige une."
             }
           },
           "restoreDefaultButton": {

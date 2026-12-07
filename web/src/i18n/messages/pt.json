@@ -6442,7 +6442,7 @@
           "description": "Conecte-se ao seu gateway Portkey e configure modelos compatíveis.",
           "models": {
             "empty": {
-              "description": "Forneça uma URL base e uma chave válidas para carregar seus modelos."
+              "description": "Informe uma URL base válida para carregar os modelos. Adicione uma chave se o seu gateway exigir uma."
             }
           },
           "restoreDefaultButton": {

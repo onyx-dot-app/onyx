@@ -45,6 +45,8 @@ def db_session() -> Generator[Session, None, None]:
                 for name in (
                     "llm_provider",
                     "model_configuration",
+                    # A decision save keeps a deselected model with an override.
+                    "model_cost_override",
                     "llm_model_flow",
                     "model_role",
                     "image_generation_config",

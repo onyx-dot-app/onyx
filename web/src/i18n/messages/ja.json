@@ -6442,7 +6442,7 @@
           "description": "Portkey ゲートウェイに接続し、互換モデルを設定します。",
           "models": {
             "empty": {
-              "description": "有効なベース URL とキーを入力すると、そのモデルを読み込みます。"
+              "description": "モデルを読み込むには、有効なベース URL を入力してください。ゲートウェイでキーが必要な場合はキーも追加してください。"
             }
           },
           "restoreDefaultButton": {

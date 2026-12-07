@@ -6442,7 +6442,7 @@
           "description": "Portkey 게이트웨이에 연결하고 호환 모델을 설정합니다.",
           "models": {
             "empty": {
-              "description": "유효한 기본 URL과 키를 입력하면 해당 모델을 불러옵니다."
+              "description": "모델을 불러오려면 유효한 기본 URL을 입력하세요. 게이트웨이에 키가 필요하면 키도 추가하세요."
             }
           },
           "restoreDefaultButton": {
