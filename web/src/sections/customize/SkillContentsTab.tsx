@@ -148,7 +148,7 @@ export default function SkillContentsTab({
   const viewingOlder = shownVersionId !== null;
 
   function versionName(version: SkillVersion): string {
-    return version.is_current
+    return version.id === detail?.current_version_id
       ? t("currentVersion", { number: version.version_number })
       : versionsCopy("versionLabel", { number: version.version_number });
   }

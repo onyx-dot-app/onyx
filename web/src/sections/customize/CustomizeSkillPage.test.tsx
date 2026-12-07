@@ -65,7 +65,12 @@ jest.mock("@/providers/UserProvider", () => ({
 
 function detail(over: Partial<CustomSkill>): SkillEditableDetail {
   return {
-    ...customFixture({ id: "custom-1", name: "report-writer", ...over }),
+    ...customFixture({
+      id: "custom-1",
+      name: "report-writer",
+      current_version_id: "version-2",
+      ...over,
+    }),
     instructions_markdown: "# Report writer\n\nWrite the report.",
     files: [{ path: "references/guide.md", size: 40 }],
   };
@@ -386,6 +391,47 @@ test("a stale list cannot show the current contents under another version", asyn
 
   expect(await screen.findByText("The first instructions.")).toBeVisible();
   expect(screen.queryByText("Write the report.")).not.toBeInTheDocument();
+});
+
+test("selecting a version that a stale list marks current keeps its URL", async () => {
+  ownerRoutes({
+    "/api/plugins/custom-1/versions": [
+      {
+        id: "version-2",
+        version_number: 2,
+        created_at: "2026-11-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: false,
+        review_status: "draft",
+      },
+      {
+        id: "version-1",
+        version_number: 1,
+        created_at: "2026-10-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: true,
+        review_status: "draft",
+      },
+    ],
+    "/api/plugins/custom-1/versions/version-1": {
+      description: "The first description",
+      instructions_markdown: "# Report writer\n\nThe first instructions.",
+      files: [],
+      plugin: null,
+    },
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?tab=versions"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+  await setupUser().click(
+    await screen.findByRole("row", { name: "Open version 1" })
+  );
+
+  expect(await screen.findByText("The first instructions.")).toBeVisible();
+  expect(window.location.search).toBe("?tab=contents&version=version-1");
 });
 
 function ownerRoutes(extra: Record<string, unknown>) {

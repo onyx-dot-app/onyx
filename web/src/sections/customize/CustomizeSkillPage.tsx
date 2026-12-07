@@ -201,9 +201,8 @@ export default function CustomizeSkillPage({
   }
 
   function showVersion(versionId: string): void {
-    const current = versions.data?.find((version) => version.is_current);
     navigation.go(
-      versionId === current?.id
+      versionId === detail.data?.current_version_id
         ? `${pageHref}?tab=contents`
         : `${pageHref}?tab=contents&version=${versionId}`,
       { replace: true, scroll: false }
