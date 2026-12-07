@@ -1,8 +1,8 @@
 # Backend
 
-Rules for `backend/`. Pre-commit lints enforce the mechanical rules (asserts, timeouts, datetimes,
-models, database access, Redis, routes, errors, imports, Celery tasks and queues, migrations), and
-each failure message gives the fix and the allow marker. This file holds what they cannot check.
+Rules for `backend/`. Pre-commit lints enforce the mechanical rules (asserts, direct `requests` and
+`httpx` timeouts, datetimes, models, database access, Redis, routes, errors, imports, Celery tasks
+and queues, migrations). This file holds what they cannot check.
 
 ## Code
 
@@ -10,6 +10,8 @@ each failure message gives the fix and the allow marker. This file holds what th
   for an internal invariant, `ValueError` for a bad argument or configuration,
   `OnyxError(OnyxErrorCode.INVALID_INPUT, ...)` on a request path, and
   `ConnectorMissingCredentialError` for missing connector credentials.
+- Give every HTTP call a finite timeout. Ruff `S113` does not see calls on a `requests.Session`
+  or a client object, and Celery cannot stop a worker thread that waits forever.
 - Declare owned protocol implementations through explicit inheritance.
 - A value that depends only on startup configuration is a module-level constant, not a
   zero-argument function. If the configuration can be invalid, the loader returns `None` and logs,
@@ -35,14 +37,21 @@ Run `uv run alembic ...` from `backend/`. Add `-n schema_private` for the multi-
 `uv run alembic revision -m "<description>"` creates the file; write the migration by hand.
 
 - A deploy runs all pending revisions in one transaction. Run DDL that locks an existing table in
-  `with_bounded_lock_wait` from `onyx/db/engine/migration_lock_wait.py`. The change must not commit.
+  `with_bounded_lock_wait` from `onyx/db/engine/migration_lock_wait.py`. The change inside it must
+  not commit, because a retry rolls back to its savepoint.
+- A new CHECK or foreign key on an existing table uses `postgresql_not_valid=True`. Commit, then
+  `VALIDATE CONSTRAINT`, as `9d8f310ac672` does. The lint does not check that the validation
+  happens. On a small table, add it valid inside `with_bounded_lock_wait` and record the table size
+  and its writers in the allow marker.
 - Add a CHECK constraint only when a race or another writer can break the rule that application
   code keeps. Name that case in a comment.
 - Test a backfill with seeded rows and one upgrade to `head`, as
   `tests/integration/tests/migrations/test_plugin_backfill_single_run_upgrade.py` does.
 - Use a concurrent index build when blocked writes would affect users on a large table. Commit
-  first and use a separate AUTOCOMMIT connection, as in `9d8f310ac672`. A concurrent build
-  waits for old snapshots across all tenant schemas and can leave an INVALID index on failure.
+  the deploy transaction first and use a separate AUTOCOMMIT connection, as in `9d8f310ac672`.
+  The commit makes the earlier revisions permanent, so the revision must be safe to retry. A
+  concurrent build waits for old snapshots across all tenant schemas and can leave an INVALID
+  index on failure.
 - For a plain index build, use `with_bounded_lock_wait`. Record the expected table size and
   its writers in the blocking-index allow marker.
 - For a unique or primary key constraint on a large table, build the unique index concurrently

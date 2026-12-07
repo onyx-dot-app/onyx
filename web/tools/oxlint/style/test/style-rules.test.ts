@@ -195,3 +195,37 @@ function Unrelated(React) {
     "11 style/component-function-declaration",
   ]);
 });
+
+test("sees through type wrappers and ignores values that cannot render", () => {
+  expect(
+    lint(
+      "src/Example.tsx",
+      `import React from "react";
+const asserted = "bg-red-500" as const;
+const replaced = "bg-white".replace("bg-white", "bg-background-neutral-01");
+const fallback = "bg-red-500";
+export function Example({ extra }: { extra: string }) {
+  return (
+    <>
+      <div className={asserted} />
+      <div className={replaced} />
+      <div className={fallback && "text-text-01"} />
+      <div className={(\`text-text-01 \${extra}\` as string)} />
+      <div className={("text-text-01" as string)} />
+    </>
+  );
+}
+const Card = React.memo(React.forwardRef(() => <div />));
+const Named = React.memo(React.forwardRef(function Named() {
+  return <div />;
+}));
+const Options = (rows: { id: number }[]) =>
+  rows.map((row) => ({ label: <span />, value: row.id }));
+`
+    )
+  ).toEqual([
+    "8 opal/no-theme-bypass-classes",
+    "11 opal/no-template-class-name",
+    "16 style/component-function-declaration",
+  ]);
+});

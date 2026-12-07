@@ -8,8 +8,8 @@ const SPACING_KEYS = Object.keys(spacing);
 
 const DARK_VARIANT = "/(^|\\s)([\\w-]+:)*dark:/";
 const BUILTIN_COLOR =
-  "/(^|\\s)([\\w-]+:)*-?(bg|text|border|ring|fill|stroke|from|via|to|shadow)-((slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(50|[1-9]00|950)|black|white)(\\/\\S+)?(\\s|$)/";
-const OFF_SCALE_SPACING = `/(^|\\s)([\\w-]+:)*-?(p|px|py|pt|pb|pl|pr|ps|pe|m|mx|my|mt|mb|ml|mr|ms|me|gap|gap-x|gap-y|space-x|space-y|w|h|size|min-w|min-h|max-w|max-h|top|bottom|left|right|start|end|inset|inset-x|inset-y|translate-x|translate-y)-(?!(${SPACING_KEYS.join("|")})(\\s|$)|\\d+\\/\\d+(\\s|$))\\d/`;
+  "/(^|\\s)([\\w-]+:)*!?-?(bg|text|border|ring|fill|stroke|from|via|to|shadow)-((slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(50|[1-9]00|950)|black|white)(\\/\\S+)?!?(\\s|$)/";
+const OFF_SCALE_SPACING = `/(^|\\s)([\\w-]+:)*!?-?(p|px|py|pt|pb|pl|pr|ps|pe|m|mx|my|mt|mb|ml|mr|ms|me|gap|gap-x|gap-y|space-x|space-y|w|h|size|min-w|min-h|max-w|max-h|top|bottom|left|right|start|end|inset|inset-x|inset-y|translate-x|translate-y)-(?!(${SPACING_KEYS.join("|")})!?(\\s|$)|\\d+\\/\\d+!?(\\s|$))\\d/`;
 const DARK_MESSAGE =
   "Onyx color classes resolve per theme through `vars()`. Do not add a `dark:` variant.";
 const COLOR_MESSAGE =

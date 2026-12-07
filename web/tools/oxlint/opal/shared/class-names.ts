@@ -1,6 +1,9 @@
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
+import { unwrapExpression } from "../../shared/expressions.ts";
 import { resolveConstantInitializer } from "../../shared/resolve-variable.ts";
+
+const CLASS_FUNCTIONS = new Set(["cn", "clsx", "cx", "classNames", "twMerge"]);
 
 /**
  * Static class names in a `className` value: string literals, template literal
@@ -14,8 +17,9 @@ export function staticClassNames(
 ): string[] {
   const strings: string[] = [];
   const visited = new Set<ESTree.Expression>();
-  const visit = (node: ESTree.Node | null | undefined): void => {
-    if (!node) return;
+  const visit = (wrapped: ESTree.Node | null | undefined): void => {
+    if (!wrapped) return;
+    const node = unwrapExpression(wrapped);
     switch (node.type) {
       case "Identifier": {
         if (!sourceCode) return;
@@ -36,14 +40,19 @@ export function staticClassNames(
         visit(node.expression);
         return;
       case "CallExpression":
-        node.arguments.forEach(visit);
+        if (
+          node.callee.type === "Identifier" &&
+          CLASS_FUNCTIONS.has(node.callee.name)
+        ) {
+          node.arguments.forEach(visit);
+        }
         return;
       case "ConditionalExpression":
         visit(node.consequent);
         visit(node.alternate);
         return;
       case "LogicalExpression":
-        visit(node.left);
+        if (node.operator !== "&&") visit(node.left);
         visit(node.right);
         return;
       case "ArrayExpression":
