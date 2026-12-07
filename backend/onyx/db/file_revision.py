@@ -8,7 +8,6 @@ calls `record_file_revision__no_commit` in the same transaction."""
 
 from collections import Counter
 from collections.abc import Sequence
-from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
@@ -94,10 +93,6 @@ def get_revision_to_undo(
         )
         .with_for_update()
     ).one_or_none()
-
-
-def mark_undone__no_commit(revision: FileRevision) -> None:
-    revision.undone_at = datetime.now(timezone.utc)
 
 
 class RevertConflict(Exception):

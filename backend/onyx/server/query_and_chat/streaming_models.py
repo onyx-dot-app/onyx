@@ -8,7 +8,13 @@ from onyx.chat.mention_models import RecordedMention
 from onyx.context.search.models import SearchDoc
 from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.models import CustomToolErrorInfo, GeneratedImage, MemoryStepCommand
+from onyx.tools.models import (
+    CustomToolErrorInfo,
+    GeneratedImage,
+    LegacyMemoryResult,
+    MemoryResult,
+    MemoryStepCommand,
+)
 from onyx.tools.tool_implementations.code_mode.models import CodeModeStatus
 from onyx.tools.tool_implementations.question.models import (
     ToolQuestion,
@@ -414,6 +420,28 @@ class MemoryToolDelta(BaseObj):
     removed: str | None = None
     added: str | None = None
     query: str | None = None
+
+    @classmethod
+    def from_details(
+        cls, details: MemoryResult | LegacyMemoryResult
+    ) -> "MemoryToolDelta | None":
+        """The step's change from a memory call's result; the earlier
+        single-entry tool saved only the text it stored in MEMORY.md."""
+        if isinstance(details, MemoryResult):
+            return cls(
+                command=details.command,
+                path=details.path,
+                removed=details.removed,
+                added=details.added,
+                query=details.query,
+            )
+        if not details.memory_text:
+            return None
+        return cls(
+            command="str_replace" if details.operation == "update" else "append",
+            path="MEMORY.md",
+            added=details.memory_text,
+        )
 
 
 class MemoryToolNoAccess(BaseObj):

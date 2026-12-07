@@ -1,5 +1,6 @@
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import Sequence as DbSequence
@@ -16,7 +17,6 @@ from onyx.db.file_revision import (
     get_revision_to_undo,
     list_file_revisions,
     lock_file_set,
-    mark_undone__no_commit,
     record_file_revision__no_commit,
     revert_lines,
 )
@@ -33,6 +33,12 @@ MAX_MEMORY_INDEX_CHARS = 4_000
 MAX_MEMORY_FILE_CHARS = 20_000
 MAX_MEMORY_FILES = 50
 MEMORY_REVISION_SEQUENCE = "memory_revision_seq"
+
+
+def memory_char_limit(path: str) -> int:
+    return (
+        MAX_MEMORY_INDEX_CHARS if path == MEMORY_INDEX_PATH else MAX_MEMORY_FILE_CHARS
+    )
 
 
 def supported_language_or_none(code: str | None) -> SupportedLanguage | None:
@@ -238,11 +244,7 @@ def undo_memory_revision(user_id: UUID, revision_id: int) -> bool:
                     f"A later change edited the same entries of {path}. "
                     "Undo that change first."
                 )
-            limit = (
-                MAX_MEMORY_INDEX_CHARS
-                if path == MEMORY_INDEX_PATH
-                else MAX_MEMORY_FILE_CHARS
-            )
+            limit = memory_char_limit(path)
             if restored is not None and len(restored) > limit:
                 raise MemoryUndoError(
                     f"Undoing this would make {path} longer than its limit of "
@@ -257,5 +259,5 @@ def undo_memory_revision(user_id: UUID, revision_id: int) -> bool:
                 f"Undoing this would make more than {MAX_MEMORY_FILES} memory "
                 "files. Ask in a chat to merge or delete some first."
             )
-        mark_undone__no_commit(revision)
+        revision.undone_at = datetime.now(timezone.utc)
     return True

@@ -11,14 +11,13 @@ from onyx.agents.tools import ToolExecutionMode, ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import FileRevisionSource
 from onyx.db.memory import (
-    MAX_MEMORY_FILE_CHARS,
     MAX_MEMORY_FILES,
-    MAX_MEMORY_INDEX_CHARS,
     MEMORY_INDEX_PATH,
     MemoryEdit,
     edit_memory,
     get_memory_file,
     list_memory_files,
+    memory_char_limit,
 )
 from onyx.llm.cancellation import check_cancelled
 from onyx.llm.models import ToolDefinition, ToolResult
@@ -80,9 +79,7 @@ def normalize_memory_path(path: str | None) -> str:
 
 
 def _check_size(path: str, content: str) -> None:
-    limit = (
-        MAX_MEMORY_INDEX_CHARS if path == MEMORY_INDEX_PATH else MAX_MEMORY_FILE_CHARS
-    )
+    limit = memory_char_limit(path)
     if len(content) <= limit:
         return
     if path == MEMORY_INDEX_PATH:

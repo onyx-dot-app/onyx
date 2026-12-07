@@ -1096,26 +1096,9 @@ class ToolRenderer:
                     preview_end=details.preview_end,
                 )
             )
-        elif isinstance(details, MemoryResult):
-            objects.append(
-                packets.MemoryToolDelta(
-                    command=details.command,
-                    path=details.path,
-                    removed=details.removed,
-                    added=details.added,
-                    query=details.query,
-                )
-            )
-        elif isinstance(details, LegacyMemoryResult) and details.memory_text:
-            objects.append(
-                packets.MemoryToolDelta(
-                    command="str_replace"
-                    if details.operation == "update"
-                    else "append",
-                    path="MEMORY.md",
-                    added=details.memory_text,
-                )
-            )
+        elif isinstance(details, (MemoryResult, LegacyMemoryResult)):
+            if delta := packets.MemoryToolDelta.from_details(details):
+                objects.append(delta)
         elif isinstance(details, LlmPythonExecutionResult):
             # Saved results of the removed Python tool.
             stderr = details.stderr

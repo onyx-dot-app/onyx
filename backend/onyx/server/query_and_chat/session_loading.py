@@ -378,20 +378,8 @@ def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
     if failed or tool_call.tool_call_response.startswith("Error:"):
         return None
     details = tool_call.result.details if tool_call.result else None
-    if isinstance(details, MemoryResult):
-        return MemoryToolDelta(
-            command=details.command,
-            path=details.path,
-            removed=details.removed,
-            added=details.added,
-            query=details.query,
-        )
-    if isinstance(details, LegacyMemoryResult) and details.memory_text:
-        return MemoryToolDelta(
-            command="str_replace" if details.operation == "update" else "append",
-            path="MEMORY.md",
-            added=details.memory_text,
-        )
+    if isinstance(details, (MemoryResult, LegacyMemoryResult)):
+        return MemoryToolDelta.from_details(details)
     legacy = args.get("memory")
     if isinstance(legacy, str):
         # The earlier tool saved what it stored, and whether it added or
