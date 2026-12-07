@@ -11876,12 +11876,6 @@
         "createPromptItem": {
           "title": "新しいプロンプトを作成"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "マルチモデルモードでは Deep Research を使用できません",
-          "incognitoTooltip": "シークレットモードでは Deep Research を使用できません",
-          "label": "Deep Research",
-          "mentionLimitTooltip": "Deep Research を使うには、メッセージからスキルを 1 つ削除してください"
-        },
         "incognitoNotice": {
           "text": "このチャットは履歴に表示されず、メモリにも使用されません。"
         },
