@@ -8,7 +8,7 @@ The new nullable column needs an ACCESS EXCLUSIVE lock on plugin_version.
 A bounded lock wait keeps the stall short.
 
 Revision ID: b3e8f1c27a94
-Revises: a466739e2e2a
+Revises: 3cf78418e86f
 Create Date: 2026-12-07 14:05:00.000000
 
 """
@@ -21,7 +21,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "b3e8f1c27a94"
-down_revision = "a466739e2e2a"
+down_revision = "3cf78418e86f"
 branch_labels = None
 depends_on = None
 
