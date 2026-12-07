@@ -106,7 +106,10 @@ def _unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
 # Where a hook command reads a path from the plugin's files, and the shell
 # characters that end that path in a command word.
 _PLUGIN_ROOT: Final = re.compile(r"\$\{?CLAUDE_PLUGIN_ROOT\}?/")
-_PATH_END: Final = re.compile(r"[;|&<>()`$]")
+_PATH_END: Final = re.compile(r"[;|&<>()`$\"']")
+# A word with spaces or quotes, such as the script of ``bash -c '...'``, is a
+# shell string: its own words are read too, this many levels deep.
+_MAX_SHELL_DEPTH: Final = 3
 # Hook configs nest event, group and hook; deeper values are not hooks.
 _MAX_HOOK_CONFIG_DEPTH: Final = 16
 _NESTED_TOO_DEEPLY: Final = "The marketplace files are nested too deeply."
@@ -673,15 +676,26 @@ def _plugin_root_paths(hook_configs: Sequence[JsonValue]) -> set[str]:
         elif isinstance(value, list):
             stack += [(item, depth + 1) for item in value]
     paths: set[str] = set()
-    for command in commands:
+    words: list[str] = []
+    strings = [(command, 0) for command in commands]
+    while strings:
+        text, depth = strings.pop()
         try:
-            words = shlex.split(command)
+            split = shlex.split(text)
         except ValueError:
-            words = command.split()
-        for word in words:
-            for match in _PLUGIN_ROOT.finditer(word):
-                path = _PATH_END.split(word[match.end() :], maxsplit=1)[0]
-                with suppress(ValueError):
-                    paths.add(relative_bundle_path(path))
+            split = text.split()
+        words += split
+        if depth < _MAX_SHELL_DEPTH:
+            strings += [
+                (word, depth + 1)
+                for word in split
+                if word != text and any(char in word for char in " \t'\"")
+            ]
+    # A path that a word gives but the plugin lacks copies nothing.
+    for word in words:
+        for match in _PLUGIN_ROOT.finditer(word):
+            path = _PATH_END.split(word[match.end() :], maxsplit=1)[0]
+            with suppress(ValueError):
+                paths.add(relative_bundle_path(path))
     paths.discard("")
     return paths

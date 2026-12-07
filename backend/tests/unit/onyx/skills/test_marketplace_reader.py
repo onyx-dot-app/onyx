@@ -973,6 +973,14 @@ def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
                                 "type": "command",
                                 "command": 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/my café.sh"',
                             },
+                            {
+                                "type": "command",
+                                "command": "bash -c 'python3 \"$CLAUDE_PLUGIN_ROOT/hooks/nested.py\"'",
+                            },
+                            {
+                                "type": "command",
+                                "command": "bash -c 'sh ${CLAUDE_PLUGIN_ROOT}/bin/plain.sh --fast'",
+                            },
                         ]
                     }
                 ]
@@ -1010,6 +1018,8 @@ def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
         "hooks/hooks.json": hooks,
         "hooks/check.py": b"print('ok')",
         "hooks/my café.sh": b"true",
+        "hooks/nested.py": b"true",
+        "bin/plain.sh": b"true",
         "bin/stop": b"true",
         "docs/notes.md": b"not kept",
         "scripts/lint/run.sh": b"true",
@@ -1018,10 +1028,12 @@ def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
     entry = _ready(_complete(files), "kit")
     assert _bundle_paths(entry) == [
         ".claude-plugin/plugin.json",
+        "bin/plain.sh",
         "bin/stop",
         "hooks/check.py",
         "hooks/hooks.json",
         "hooks/my café.sh",
+        "hooks/nested.py",
         "scripts/lint/run.sh",
         "skills/kit/SKILL.md",
     ]
