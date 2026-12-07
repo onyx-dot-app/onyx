@@ -432,9 +432,7 @@ for (const theme of THEMES) {
         }
 
         // Regenerate renders only where the answer has a question to resend.
-        const regenerateButton = aiMessage.getByTestId(
-          "AgentMessage/regenerate"
-        );
+        const regenerateButton = chat.regenerateButton();
         if (await regenerateButton.isVisible()) {
           await regenerateButton.hover();
           await expectElementScreenshot(toolbar, {

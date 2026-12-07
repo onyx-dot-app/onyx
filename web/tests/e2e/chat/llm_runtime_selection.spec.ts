@@ -292,15 +292,12 @@ test.describe("LLM Runtime Selection", () => {
 
     await chatPage.switchModel(regenerateModelName);
 
-    const aiMessage = page.locator('[data-testid="onyx-ai-message"]').first();
-    await aiMessage.hover();
-
     const regenerateRequestPromise = page.waitForRequest(
       (request) =>
         request.url().includes("/api/chat/send-chat-message") &&
         request.method() === "POST"
     );
-    await aiMessage.getByTestId("AgentMessage/regenerate").click();
+    await chatPage.regenerateAnswer();
 
     const regeneratePayload = (await regenerateRequestPromise.then((request) =>
       request.postDataJSON()
