@@ -196,6 +196,14 @@ def test_well_known_descriptor_lists_chat_models_then_voice_models(
         "onyx.llm.well_known_providers.llm_provider_options.fetch_models_for_provider",
         lambda _provider_name: ["model-a", "whisper-1"],
     )
+    monkeypatch.setattr(
+        "onyx.llm.well_known_providers.llm_provider_options.get_max_input_tokens",
+        lambda _model_name, _provider_name: None,
+    )
+    monkeypatch.setattr(
+        "onyx.llm.well_known_providers.llm_provider_options.model_supports_image_input",
+        lambda _model_name, _provider_name: False,
+    )
 
     openai = next(
         descriptor

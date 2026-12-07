@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import datetime, timezone
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -16,9 +17,11 @@ from onyx.db.models import Base, LLMProvider
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_catalog import voice_models_for_provider
-from onyx.llm.well_known_providers.llm_provider_options import (
-    _load_bundled_recommendations,
+from onyx.llm.well_known_providers.auto_update_models import (
+    LLMProviderRecommendation,
+    LLMRecommendations,
 )
+from onyx.llm.well_known_providers.models import SimpleKnownModel
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
@@ -70,7 +73,16 @@ def tenant_engine() -> Generator[Engine, None, None]:
 def test_new_tenant_gets_openai_chat_models_and_chat_default(
     tenant_engine: Engine,
 ) -> None:
-    recommendations = _load_bundled_recommendations()
+    recommendations = LLMRecommendations(
+        version="test",
+        updated_at=datetime.now(timezone.utc),
+        providers={
+            LlmProviderNames.OPENAI: LLMProviderRecommendation(
+                default_model=SimpleKnownModel(name="gpt-6.2-sol"),
+                additional_visible_models=[SimpleKnownModel(name="gpt-6-luna")],
+            )
+        },
+    )
     with (
         patch(f"{_PROVISIONING_MODULE}.IS_PLAYGROUND", False),
         patch(f"{_PROVISIONING_MODULE}.AUTO_PROVISION_DEFAULT_LLM_PROVIDERS", True),
@@ -111,24 +123,40 @@ def test_new_tenant_gets_openai_chat_models_and_chat_default(
         assert chat_default.name == default_model.name
 
 
-def test_failed_provider_save_leaves_no_row(tenant_engine: Engine) -> None:
-    provider_name = f"refused-{uuid4().hex}"
+@pytest.mark.parametrize(
+    ("model_names", "persona_ids", "error", "match"),
+    [
+        # Validation refuses a voice model on a chat provider.
+        (["gpt-6-luna", "whisper-1"], [], OnyxError, "is a voice model"),
+        # The database refuses a persona that does not exist.
+        (["gpt-6-luna"], [2_000_000_000], ValueError, "Failed to save LLM provider"),
+    ],
+)
+def test_failed_provider_save_rolls_back_only_its_own_writes(
+    tenant_engine: Engine,
+    model_names: list[str],
+    persona_ids: list[int],
+    error: type[Exception],
+    match: str,
+) -> None:
+    refused_name = f"refused-{uuid4().hex}"
+    kept_name = f"kept-{uuid4().hex}"
     with Session(tenant_engine) as db_session:
-        with pytest.raises(OnyxError, match="is a voice model"):
+        # Work the caller has pending before the save.
+        db_session.add(LLMProvider(name=kept_name, provider=LlmProviderNames.OPENAI))
+        db_session.flush()
+        with pytest.raises(error, match=match):
             upsert_llm_provider(
                 LLMProviderUpsertRequest(
-                    name=provider_name,
+                    name=refused_name,
                     provider=LlmProviderNames.OPENAI,
                     api_key="sk-test-refused",
                     api_key_changed=True,
                     model_configurations=[
-                        ModelConfigurationUpsertRequest(
-                            name="gpt-6-luna", is_visible=True
-                        ),
-                        ModelConfigurationUpsertRequest(
-                            name="whisper-1", is_visible=True
-                        ),
+                        ModelConfigurationUpsertRequest(name=name, is_visible=True)
+                        for name in model_names
                     ],
+                    personas=persona_ids,
                 ),
                 db_session,
             )
@@ -136,9 +164,11 @@ def test_failed_provider_save_leaves_no_row(tenant_engine: Engine) -> None:
         db_session.commit()
 
     with Session(tenant_engine) as db_session:
-        assert (
-            db_session.scalar(
-                select(LLMProvider).where(LLMProvider.name == provider_name)
+        saved_names = set(
+            db_session.scalars(
+                select(LLMProvider.name).where(
+                    LLMProvider.name.in_([refused_name, kept_name])
+                )
             )
-            is None
         )
+        assert saved_names == {kept_name}

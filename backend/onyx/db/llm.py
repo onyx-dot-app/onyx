@@ -3,6 +3,7 @@ from enum import Enum, auto
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, load_only, selectinload
 
 from onyx.auth.permissions import Permission, has_global_permission
@@ -1028,9 +1029,8 @@ def upsert_llm_provider(
             llm_provider_upsert_request.deployment_name
         )
 
-        if not existing_llm_provider.id:
-            # If its not already in the db, we need to generate an ID by flushing
-            db_session.flush()
+        # Flush so a new provider gets its id.
+        db_session.flush()
 
         # Build a lookup of existing model configurations by name (single iteration)
         existing_by_name = {
@@ -1265,6 +1265,12 @@ def upsert_llm_provider(
             llm_provider_id=existing_llm_provider.id,
             persona_ids=llm_provider_upsert_request.personas,
         )
+        # Flush here so a write the database refuses rolls back the savepoint
+        # and reaches callers as a ValueError, as a failed commit does.
+        try:
+            db_session.flush()
+        except SQLAlchemyError as e:
+            raise ValueError(f"Failed to save LLM provider: {str(e)}") from e
 
     try:
         db_session.commit()
