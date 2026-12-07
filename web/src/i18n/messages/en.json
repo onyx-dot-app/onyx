@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "Failed to update settings",
         "systemPromptUpdateFailed": "Failed to update system prompt",
         "toolsUpdateFailed": "Failed to update tools",
-        "unknownError": "An unknown error occurred"
+        "unknownError": "An unknown error occurred",
+        "memoryDreamingModelUpdateFailed": "Failed to update memory model"
       },
       "tools": {
         "description": "Tools and capabilities available for chat to use. This does not apply to agents.",
@@ -1449,7 +1450,11 @@
       },
       "memory": {
         "title": "Memory",
-        "description": "Let the agent remember facts about each user across chats. Users can see their memory in their settings."
+        "description": "Let the agent remember facts about each user across chats. Each night, it tidies the memory of each user who chatted: it adds missed facts, merges duplicates and removes stale notes. Users can see their memory in their settings."
+      },
+      "memoryDreamingModel": {
+        "description": "Tidies each user's memory each night. Use a small model such as Haiku or Luna: a frontier model costs 40 to 80 times more.",
+        "title": "Memory Model"
       }
     },
     "connector": {

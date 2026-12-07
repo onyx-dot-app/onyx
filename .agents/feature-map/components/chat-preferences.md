@@ -298,7 +298,7 @@ paths read it; find them with `git grep -n load_settings backend`.
    does not claim it saved something.
 5. `memory-read-only-outside-chat` **Every memory write goes through
    `db/memory.py:edit_memory`.** It holds the user's advisory lock, so
-   concurrent writers lose no change. The memory tool is the only writer;
+   concurrent writers lose no change. The memory tool and dreams are the only writers;
    `PATCH /user/personalization` takes no memories. A new writer must apply
    changes with `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`, so limits and path
    rules hold.
@@ -308,7 +308,8 @@ paths read it; find them with `git grep -n load_settings backend`.
    `rename` remove none). The turn's
    approval mode picks `removals` in `tools/tool_constructor.py`: interactive
    asks, an eval run allows, and a run with nobody to ask (bots, anonymous)
-   refuses the call. Adds and one-for-one updates never ask. A client that
+   refuses the call. Adds and one-for-one updates never ask. Nightly dreams
+   remove without asking; the user undoes the change from the history instead. A client that
    sends chat messages through the API must answer the approval, or the
    removal never runs.
 7. `prompt-section-explicit-position` **A new prompt section needs an explicit
@@ -352,6 +353,36 @@ paths read it; find them with `git grep -n load_settings backend`.
 
 ## Decisions
 
+- **Dreaming tidies memory without approval.** Each night
+  `background/celery/tasks/memory_dreaming/tasks.py:check_for_memory_dreaming` queues a
+  `dream_user_memory` for each user who chatted in the last 25 hours with the
+  memory tool on, while the admin's `memory_enabled` setting is on. Dreaming
+  has no switch of its own: without it, memory only grows. Both tasks check
+  the setting with `load_memory_enabled`, which fails closed; the dream also
+  checks the user's memory tool again. Beat runs
+  the checker hourly and a cache key (`_LAST_RUN_KEY`, 23 hours) lets one run
+  a day queue dreams: cloud multiplies each beat interval, so a daily entry
+  would dream only every few days and miss the chats between. Onyx Lite has
+  no Celery, so `background/periodic_poller.py` starts
+  `run_memory_dreaming_inline` once a day on its own thread, off the
+  recovery loop. One model call reads the day's
+  chats next to the memory files
+  (`secondary_llm_flows/memory_dreaming.py:dream_user_memory`) and returns
+  `add`, `update`, `merge` and `remove` operations on whole bullet lines,
+  applied in one locked edit through `apply_memory_command`, so every write
+  check applies. It first drops repeats of an
+  exact bullet line, which `str_replace` cannot remove. It skips each operation on a
+  file whose revision changed after it read the files. As in
+  Devin, it catches facts the chat missed, rewrites entries that time or a
+  newer chat made wrong, merges duplicates and removes stale or transient
+  entries, so memory does not only grow. It skips the chat's removal approval
+  ([[#memory-removals-need-approval]]); the user sees the result in Settings.
+  The call runs inside a trace with the user's id in
+  `CURRENT_USER_ID_CONTEXTVAR`: without both, `user_usage` records nothing.
+  The task skips a user over a rate, spend or provider limit.
+  The model is the admin's MEMORY_DREAMING designation, else the chat model.
+  The admin row recommends a small model: a frontier model costs 40 to 80
+  times more per dream (real dreams: median 2,993 input tokens).
 - **No memory history or undo**, as in Devin and the other memory products
   (decided 2026-12-07).
 - **The latest-version check compares a hash of the text, not a stored

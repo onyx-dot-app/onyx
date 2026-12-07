@@ -247,6 +247,7 @@ export interface LLMProviderResponse<T> {
   default_chat_naming: DefaultModel | null;
   default_stt?: DefaultModel | null;
   default_tts?: DefaultModel | null;
+  default_memory_dreaming: DefaultModel | null;
 }
 
 export type LLMModalVariant = "onboarding" | "llm-configuration";

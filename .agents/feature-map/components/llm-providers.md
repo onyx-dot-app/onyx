@@ -124,7 +124,7 @@ the search settings ([[document-index]]).
 |---|---|
 | `get_default_llm` (CHAT) | raises `ValueError` |
 | `get_default_llm_with_vision` (IMAGE_PROCESSING) | returns `None`; image summarization is off |
-| `get_default_utility_llm` (CHAT_NAMING, SEARCH_SELECTION) | returns `None`; caller uses its own model |
+| `get_default_utility_llm` (CHAT_NAMING, SEARCH_SELECTION, MEMORY_DREAMING) | returns `None`; caller uses its own model |
 | `get_search_selection_llm` | returns the caller's `fallback`, never the naming model |
 | `get_contextual_rag_llm_for_search_settings` | not a role; returns `None` when neither these nor the PRESENT search settings name a model |
 

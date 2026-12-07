@@ -108,6 +108,36 @@ export async function deleteDefaultChatNamingModel(): Promise<void> {
   }
 }
 
+export async function setDefaultMemoryDreamingModel(
+  providerId: number,
+  modelName: string
+): Promise<void> {
+  const response = await fetch("/api/admin/llm/default-memory-dreaming", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      provider_id: providerId,
+      model_name: modelName,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorData: ErrorResponseBody = await response.json();
+    throw new Error(errorData.detail);
+  }
+}
+
+export async function deleteDefaultMemoryDreamingModel(): Promise<void> {
+  const response = await fetch("/api/admin/llm/default-memory-dreaming", {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    const errorData: ErrorResponseBody = await response.json();
+    throw new Error(errorData.detail);
+  }
+}
+
 export async function setDefaultSearchSelectionModel(
   providerId: number,
   modelName: string

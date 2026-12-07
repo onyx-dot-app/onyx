@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "Falha ao atualizar as configurações",
         "systemPromptUpdateFailed": "Falha ao atualizar o prompt de sistema",
         "toolsUpdateFailed": "Falha ao atualizar as ferramentas",
-        "unknownError": "Ocorreu um erro desconhecido"
+        "unknownError": "Ocorreu um erro desconhecido",
+        "memoryDreamingModelUpdateFailed": "Falha ao atualizar o modelo de memória"
       },
       "tools": {
         "description": "Ferramentas e recursos disponíveis para o chat usar. Isso não se aplica aos agentes.",
@@ -1449,7 +1450,11 @@
       },
       "memory": {
         "title": "Memória",
-        "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Os usuários podem ver sua memória nas configurações."
+        "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Toda noite, ele organiza a memória de cada usuário que conversou: adiciona fatos que faltam, junta duplicatas e remove notas desatualizadas. Os usuários podem ver sua memória nas configurações."
+      },
+      "memoryDreamingModel": {
+        "description": "Organiza a memória de cada usuário toda noite. Use um modelo pequeno como Haiku ou Luna: um modelo de ponta custa de 40 a 80 vezes mais.",
+        "title": "Modelo de memória"
       }
     },
     "connector": {

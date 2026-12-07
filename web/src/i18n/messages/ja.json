@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "設定の更新に失敗しました",
         "systemPromptUpdateFailed": "システムプロンプトの更新に失敗しました",
         "toolsUpdateFailed": "ツールの更新に失敗しました",
-        "unknownError": "不明なエラーが発生しました"
+        "unknownError": "不明なエラーが発生しました",
+        "memoryDreamingModelUpdateFailed": "メモリモデルを更新できませんでした"
       },
       "tools": {
         "description": "チャットで使用できるツールと機能です。エージェントには適用されません。",
@@ -1449,7 +1450,11 @@
       },
       "memory": {
         "title": "メモリ",
-        "description": "エージェントがチャットをまたいで各ユーザーの情報を記憶します。ユーザーは設定で自分のメモリを確認できます。"
+        "description": "エージェントがチャットをまたいで各ユーザーの情報を記憶します。毎晩、その日にチャットした各ユーザーのメモリを整理します。抜けている情報を追加し、重複をまとめ、古いメモを削除します。ユーザーは設定で自分のメモリを確認できます。"
+      },
+      "memoryDreamingModel": {
+        "description": "毎晩、各ユーザーのメモリを整理します。Haiku や Luna などの小さなモデルを使ってください。最先端モデルは 40〜80 倍のコストがかかります。",
+        "title": "メモリモデル"
       }
     },
     "connector": {
