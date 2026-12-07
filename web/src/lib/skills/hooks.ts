@@ -503,8 +503,8 @@ export interface PluginEnablement {
   enabledOf: (item: PluginToggleTarget) => boolean;
 }
 
-/** Turns skills on and off. `onEnabled` gets the skill as the server returns
- * it after a turn on. */
+/** Turns skills on and off, and confirms each plugin install. `onEnabled`
+ * gets the skill as the server returns it after a turn on. */
 export function usePluginEnablement(
   refresh: KeyedMutator<SkillsList>,
   onEnabled?: (skill: Skill) => void
@@ -525,6 +525,9 @@ export function usePluginEnablement(
     setOptimistic((current) => new Map(current).set(item.id, enabled));
     try {
       const updated = await setSkillEnabled(item.id, enabled);
+      // Every successful plugin install shows a toast that names the plugin.
+      if (enabled && updated.kind === "plugin")
+        toast.success(t("page.toasts.pluginInstalled", { name: updated.name }));
       if (enabled) onEnabled?.(updated);
       await refresh(
         (current) => {

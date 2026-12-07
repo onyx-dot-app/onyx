@@ -5,11 +5,12 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import { toast } from "@opal/layouts";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { PluginNeed } from "@/lib/plugins/types";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
-import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import messages from "@/i18n/messages/en.json";
 
 const PLUGIN_ID = "11111111-1111-4111-8111-111111111111";
@@ -390,6 +391,125 @@ test("the plugin's Overview shows its description beside its facts", async () =>
   ).toBeVisible();
   expect(within(panel).getByText("Reviews pull requests.")).toBeVisible();
   expect(screen.getAllByText("Reviews pull requests.")).toHaveLength(1);
+});
+
+describe("the page of a plugin's skill", () => {
+  const notice =
+    "This skill installs and uninstalls with the whole review-kit plugin.";
+
+  function openSkill(overrides: Parameters<typeof customFixture>[0] = {}) {
+    window.history.replaceState(
+      null,
+      "",
+      `/app/customize/plugins/${PLUGIN_ID}?skill=skills%2Fplan`
+    );
+    let plugin = customFixture({
+      id: PLUGIN_ID,
+      name: "review-kit",
+      kind: "plugin",
+      enabled: false,
+      plugin: {
+        manifest: null,
+        skills: [{ path: "skills/plan", name: "plan", description: "Plan." }],
+        needs: [],
+      },
+      ...overrides,
+    });
+    const fetchMock = mockFetch({
+      "/api/plugins": () => ({
+        builtins: [],
+        customs: [{ ...plugin, plugin: null }],
+      }),
+      [`/api/plugins/${PLUGIN_ID}`]: () => plugin,
+      [`/api/plugins/${PLUGIN_ID}/skill?path=skills%2Fplan`]: {
+        instructions_markdown: "Write the plan first.",
+      },
+      "/api/integrations": [],
+      [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: (init?: RequestInit) => {
+        const { enabled } = JSON.parse(String(init?.body)) as {
+          enabled: boolean;
+        };
+        plugin = { ...plugin, enabled };
+        return plugin;
+      },
+    });
+    render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+    return fetchMock;
+  }
+
+  test("says Install acts on the whole plugin, and installs it", async () => {
+    const fetchMock = openSkill();
+    expect(await screen.findByText(notice)).toBeVisible();
+
+    await setupUser().click(screen.getByRole("button", { name: "Install" }));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/plugins/${PLUGIN_ID}/enabled`,
+      expect.objectContaining({ method: "PUT" })
+    );
+    expect(
+      await screen.findByRole("button", { name: "Uninstall" })
+    ).toBeVisible();
+    expect(screen.getByText(notice)).toBeVisible();
+  });
+
+  test("a failed install shows no install toast and keeps the notice", async () => {
+    const toastSuccess = jest.spyOn(toast, "success");
+    const toastError = jest.spyOn(toast, "error");
+    openSkill();
+    await screen.findByText(notice);
+    // The PUT that installs the plugin fails.
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [] },
+      [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: () =>
+        new Response(JSON.stringify({ detail: "" }), { status: 500 }),
+    });
+
+    await setupUser().click(screen.getByRole("button", { name: "Install" }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Install" })).toBeVisible();
+  });
+
+  test("an installed plugin says Uninstall removes the whole plugin, and Uninstall shows no install toast", async () => {
+    const toastSuccess = jest.spyOn(toast, "success");
+    const fetchMock = openSkill({ enabled: true });
+    await screen.findByText("Plan.");
+    expect(screen.getByText(notice)).toBeVisible();
+
+    await setupUser().click(screen.getByRole("button", { name: "Uninstall" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Install" })
+    ).toBeVisible();
+    expect(
+      requestBody(fetchMock, "PUT", `/api/plugins/${PLUGIN_ID}/enabled`)
+    ).toEqual({ enabled: false });
+    expect(toastSuccess).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^Installed/)
+    );
+  });
+
+  test("a plugin the user cannot install shows why, and no Install or notice", async () => {
+    openSkill({ can_toggle: false, required_for_user: false });
+    expect(
+      await screen.findByText(messages.plugins.member.detail.switch.unavailable)
+    ).toBeVisible();
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Install" })
+    ).not.toBeInTheDocument();
+  });
+
+  test("shows Required for a required plugin, and no Install or notice", async () => {
+    openSkill({ can_toggle: false, required_for_user: true });
+    expect(await screen.findByText("Required")).toBeVisible();
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Install" })
+    ).not.toBeInTheDocument();
+  });
 });
 
 test("a synced plugin says it changes in GitHub and hides restore and publish", async () => {

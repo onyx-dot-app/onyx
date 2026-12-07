@@ -152,7 +152,10 @@ export default function CustomizeSkillsPage() {
           ? skillCard(item.skill, false)
           : pluginSkillCard(item, true)),
         add: {
-          label: catalogCopy("install", { name: target.name }),
+          label: catalogCopy(
+            item.type === "skill" ? "install" : "installPlugin",
+            { name: target.name }
+          ),
           disabled: !target.can_toggle || enablement.isPending(target.id),
           onClick: () => void enablement.setEnabled(target, true),
         },

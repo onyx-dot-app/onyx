@@ -15974,6 +15974,7 @@
       "toasts": {
         "disableFailed": "{name} konnte nicht deaktiviert werden",
         "enableFailed": "{name} konnte nicht aktiviert werden",
+        "pluginInstalled": "Plugin {name} installiert",
         "refreshFailed": "{name} wurde aktualisiert, aber die Skill-Liste konnte nicht aktualisiert werden.",
         "listRefreshFailed": "Die Skill-Liste konnte nicht aktualisiert werden. Laden Sie die Seite neu, um die Änderung zu sehen."
       }
@@ -16201,7 +16202,8 @@
           "sourceUploaded": "Teil von {plugin} · Hochgeladenes Plugin",
           "sourceSynced": "Teil von {plugin} · Von GitHub synchronisiert",
           "editUploaded": "Teil von {plugin}. Laden Sie zum Ändern eine neue Version von {plugin} hoch.",
-          "editSynced": "Von {repository} auf GitHub synchronisiert. Ändern Sie es dort."
+          "editSynced": "Von {repository} auf GitHub synchronisiert. Ändern Sie es dort.",
+          "installNotice": "Dieser Skill wird mit dem ganzen Plugin {plugin} installiert und deinstalliert."
         },
         "switch": {
           "title": "Dieses Plugin verwenden",
@@ -16928,7 +16930,8 @@
         "private": "Privat für andere Benutzer",
         "plugins": "Aus Plugins",
         "onyx": "Onyx"
-      }
+      },
+      "installPlugin": "Plugin {name} installieren"
     }
   },
   "scheduledTasks": {

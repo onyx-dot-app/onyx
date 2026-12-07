@@ -15974,6 +15974,7 @@
       "toasts": {
         "disableFailed": "Échec de la désactivation de {name}",
         "enableFailed": "Échec de l'activation de {name}",
+        "pluginInstalled": "Plugin {name} installé",
         "refreshFailed": "{name} a été mise à jour, mais la liste des compétences n'a pas pu être actualisée.",
         "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification."
       }
@@ -16201,7 +16202,8 @@
           "sourceUploaded": "Fait partie de {plugin} · Plugin importé",
           "sourceSynced": "Fait partie de {plugin} · Synchronisé depuis GitHub",
           "editUploaded": "Fait partie de {plugin}. Pour le modifier, importez une nouvelle version de {plugin}.",
-          "editSynced": "Synchronisé depuis {repository} sur GitHub. Modifiez-le là-bas."
+          "editSynced": "Synchronisé depuis {repository} sur GitHub. Modifiez-le là-bas.",
+          "installNotice": "Cette compétence s'installe et se désinstalle avec tout le plugin {plugin}."
         },
         "switch": {
           "title": "Utiliser ce plugin",
@@ -16928,7 +16930,8 @@
         "private": "Privés à d'autres utilisateurs",
         "plugins": "Des plugins",
         "onyx": "Onyx"
-      }
+      },
+      "installPlugin": "Installer le plugin {name}"
     }
   },
   "scheduledTasks": {

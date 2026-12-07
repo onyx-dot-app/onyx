@@ -15974,6 +15974,7 @@
       "toasts": {
         "disableFailed": "No se pudo desactivar {name}",
         "enableFailed": "No se pudo activar {name}",
+        "pluginInstalled": "Se instaló el plugin {name}",
         "refreshFailed": "{name} se actualizó, pero no se pudo actualizar la lista de habilidades.",
         "listRefreshFailed": "No se pudo actualizar la lista de habilidades. Vuelve a cargar la página para ver el cambio."
       }
@@ -16201,7 +16202,8 @@
           "sourceUploaded": "Parte de {plugin} · Plugin subido",
           "sourceSynced": "Parte de {plugin} · Sincronizado desde GitHub",
           "editUploaded": "Parte de {plugin}. Para cambiarlo, sube una nueva versión de {plugin}.",
-          "editSynced": "Sincronizado desde {repository} en GitHub. Cámbialo allí."
+          "editSynced": "Sincronizado desde {repository} en GitHub. Cámbialo allí.",
+          "installNotice": "Esta habilidad se instala y se desinstala con todo el plugin {plugin}."
         },
         "switch": {
           "title": "Usar este plugin",
@@ -16928,7 +16930,8 @@
         "private": "Privados de otros usuarios",
         "plugins": "De plugins",
         "onyx": "Onyx"
-      }
+      },
+      "installPlugin": "Instalar el plugin {name}"
     }
   },
   "scheduledTasks": {

@@ -15974,6 +15974,7 @@
       "toasts": {
         "disableFailed": "فشل تعطيل {name}",
         "enableFailed": "فشل تفعيل {name}",
+        "pluginInstalled": "تم تثبيت المكوّن الإضافي {name}",
         "refreshFailed": "تم تحديث {name}، لكن تعذّر تحديث قائمة المهارات.",
         "listRefreshFailed": "تعذّر تحديث قائمة المهارات. أعد تحميل الصفحة لرؤية التغيير."
       }
@@ -16201,7 +16202,8 @@
           "sourceUploaded": "جزء من {plugin} · إضافة مرفوعة",
           "sourceSynced": "جزء من {plugin} · متزامن من GitHub",
           "editUploaded": "جزء من {plugin}. لتغييره، ارفع إصدارًا جديدًا من {plugin}.",
-          "editSynced": "متزامن من {repository} على GitHub. غيّره هناك."
+          "editSynced": "متزامن من {repository} على GitHub. غيّره هناك.",
+          "installNotice": "تُثبَّت هذه المهارة ويُلغى تثبيتها مع المكوّن الإضافي {plugin} بالكامل."
         },
         "switch": {
           "title": "استخدام هذا المكوّن الإضافي",
@@ -16928,7 +16930,8 @@
         "private": "خاصة بمستخدمين آخرين",
         "plugins": "من المكونات الإضافية",
         "onyx": "Onyx"
-      }
+      },
+      "installPlugin": "تثبيت المكوّن الإضافي {name}"
     }
   },
   "scheduledTasks": {

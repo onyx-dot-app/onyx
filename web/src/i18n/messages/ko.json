@@ -15974,6 +15974,7 @@
       "toasts": {
         "disableFailed": "{name}을(를) 비활성화하지 못했습니다",
         "enableFailed": "{name}을(를) 활성화하지 못했습니다",
+        "pluginInstalled": "{name} 플러그인을 설치했습니다",
         "refreshFailed": "{name}이(가) 업데이트되었지만 스킬 목록을 새로고침할 수 없습니다.",
         "listRefreshFailed": "스킬 목록을 새로고침할 수 없습니다. 페이지를 다시 불러와 변경 사항을 확인하세요."
       }
@@ -16201,7 +16202,8 @@
           "sourceUploaded": "{plugin}의 일부 · 업로드한 플러그인",
           "sourceSynced": "{plugin}의 일부 · GitHub에서 동기화됨",
           "editUploaded": "{plugin}의 일부입니다. 변경하려면 {plugin}의 새 버전을 업로드하세요.",
-          "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요."
+          "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요.",
+          "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다."
         },
         "switch": {
           "title": "이 플러그인 사용",
@@ -16928,7 +16930,8 @@
         "private": "다른 사용자 전용",
         "plugins": "플러그인에서",
         "onyx": "Onyx"
-      }
+      },
+      "installPlugin": "{name} 플러그인 설치"
     }
   },
   "scheduledTasks": {

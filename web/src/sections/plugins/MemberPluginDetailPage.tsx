@@ -65,7 +65,10 @@ import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
-import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
+import {
+  DetailOverview,
+  type DetailFact,
+} from "@/sections/customize/CustomizeDetailLayout";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import MoreMenu from "@/sections/customize/MoreMenu";
@@ -83,17 +86,31 @@ interface OverviewTabProps extends PluginTabProps {
   plugin: PluginDetail | null;
 }
 
+/** Why the user cannot install the plugin, or which plugin keeps the name
+ * of one of its skills: the first fact on the plugin's page and on the pages
+ * of its skills. */
+function usePluginSwitchFact() {
+  const switchCopy = useTranslations("plugins.member.detail.switch");
+  const nameInUseCopy = useNameInUseCopy();
+  return (entry: MemberPluginEntry): DetailFact | null => {
+    const { blocked } = pluginSwitch(entry);
+    const nameInUse = entry.skill.name_in_use;
+    if (blocked)
+      return { label: switchCopy("title"), value: switchCopy(blocked) };
+    return nameInUse
+      ? { label: switchCopy("title"), value: nameInUseCopy(nameInUse) }
+      : null;
+  };
+}
+
 /** The description beside the plugin's facts, with why the switch is
  * disabled or the plugin is off. The tabs count the skills. */
 function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const t = useTranslations("plugins.member.detail.overview");
   const skillPageCopy = useTranslations("customize.skillPage.overview");
-  const switchCopy = useTranslations("plugins.member.detail.switch");
   const customizeCopy = useTranslations("customize");
-  const nameInUseCopy = useNameInUseCopy();
+  const switchFact = usePluginSwitchFact();
   const audience = useSkillAudience();
-  const { blocked } = pluginSwitch(entry);
-  const nameInUse = entry.skill.name_in_use;
   const sections = useTranslations("plugins.member.sections");
   const unusedCopy = useTranslations("plugins.upload.unusedParts");
   const manifest = plugin?.manifest ?? null;
@@ -106,12 +123,7 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
         text: entry.description || skillPageCopy("noDescription"),
       }}
       facts={[
-        blocked
-          ? { label: switchCopy("title"), value: switchCopy(blocked) }
-          : nameInUse && {
-              label: switchCopy("title"),
-              value: nameInUseCopy(nameInUse),
-            },
+        switchFact(entry),
         // The managed card names the marketplace of a synced plugin.
         !entry.marketplace && {
           label: t("location"),
@@ -242,6 +254,7 @@ export default function MemberPluginDetailPage({
   const skillCopy = useTranslations("plugins.member.detail.skills");
   const skillPageCopy = useTranslations("customize.skillPage");
   const audience = useSkillAudience();
+  const switchFact = usePluginSwitchFact();
   const locale = useLocale();
   const marketplaceTitle = useMarketplaceTitle();
   const navigation = useNavigation();
@@ -443,7 +456,12 @@ export default function MemberPluginDetailPage({
       />
     );
 
-  // A plugin's skill has the skill page's Overview and Contents, read-only.
+  const turnOnModal = turnedOn && (
+    <PluginTurnOnModal plugin={turnedOn} onClose={() => setTurnedOn(null)} />
+  );
+
+  // A plugin's skill has the skill page's Overview and Contents, read-only,
+  // and the plugin's Install or Uninstall, which acts on the whole plugin.
   if (entry && openSkill)
     return (
       <CustomizePanel
@@ -451,12 +469,23 @@ export default function MemberPluginDetailPage({
         current={{ label: openSkill.name, kind: skillCopy("kind") }}
         icon={skillIcon({ id: openSkill.path, ...openSkill })}
         title={openSkill.name}
+        badge={requiredBadge}
         status={
-          <Text as="p" font="secondary-body" color="text-03">
-            {entry.marketplace
-              ? skillCopy("sourceSynced", { plugin: entry.name })
-              : skillCopy("sourceUploaded", { plugin: entry.name })}
-          </Text>
+          <>
+            <Text as="p" font="secondary-body" color="text-03">
+              {entry.marketplace
+                ? skillCopy("sourceSynced", { plugin: entry.name })
+                : skillCopy("sourceUploaded", { plugin: entry.name })}
+            </Text>
+            {entry.skill.can_toggle && (
+              <Text as="p" font="secondary-body" color="text-03">
+                {skillCopy("installNotice", { plugin: entry.name })}
+              </Text>
+            )}
+          </>
+        }
+        actions={
+          <SkillInstallButton skill={entry.skill} enablement={enablement} />
         }
         loading={false}
         error={false}
@@ -472,7 +501,7 @@ export default function MemberPluginDetailPage({
                     openSkill.description ||
                     skillPageCopy("overview.noDescription"),
                 }}
-                facts={audience.facts(entry.skill)}
+                facts={[switchFact(entry), ...audience.facts(entry.skill)]}
               />
             ),
           },
@@ -503,7 +532,9 @@ export default function MemberPluginDetailPage({
             scroll: false,
           })
         }
-      />
+      >
+        {turnOnModal}
+      </CustomizePanel>
     );
 
   return (
@@ -577,12 +608,7 @@ export default function MemberPluginDetailPage({
           />
         )}
       </removeModal.Provider>
-      {turnedOn && (
-        <PluginTurnOnModal
-          plugin={turnedOn}
-          onClose={() => setTurnedOn(null)}
-        />
-      )}
+      {turnOnModal}
     </CustomizePanel>
   );
 }

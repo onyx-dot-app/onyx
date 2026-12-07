@@ -1,4 +1,11 @@
-import { render, screen, setupUser, within } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
+import { toast } from "@opal/layouts";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import CustomizeSkillsPage from "@/sections/customize/CustomizeSkillsPage";
 import messages from "@/i18n/messages/en.json";
@@ -122,6 +129,7 @@ test("the + button on a catalog item installs the skill in one click", async () 
 
 test("a skill of a plugin to install is in the catalog, and + installs the plugin", async () => {
   window.history.replaceState(null, "", "/app/customize/skills");
+  const toastSuccess = jest.spyOn(toast, "success");
   const plugin = customFixture({
     id: "guide-plugin",
     name: "academy-guide",
@@ -161,15 +169,17 @@ test("a skill of a plugin to install is in the catalog, and + installs the plugi
   ).toBeInTheDocument();
   await setupUser().click(
     within(marketplace).getByRole("button", {
-      name: messages.customize.catalog.install.replace(
-        "{name}",
-        "academy-guide"
-      ),
+      name: "Install the academy-guide plugin",
     })
   );
   expect(fetchMock).toHaveBeenCalledWith(
     "/api/plugins/guide-plugin/enabled",
     expect.objectContaining({ method: "PUT" })
+  );
+  await waitFor(() =>
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Installed the academy-guide plugin"
+    )
   );
 });
 

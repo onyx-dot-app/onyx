@@ -30,7 +30,11 @@
   it has more). A card has the icon, name, description and a + button
   that installs in one click. Each skill of a plugin the user has not
   installed is a card under the plugin's source group ("from <plugin>"), and
-  its + installs the whole plugin; the Plugins page still lists the plugin. The Installed pill and View all in the sidebar open
+  its + ("Install the <plugin> plugin") installs the whole plugin; the Plugins page still lists the plugin.
+  The skill's page (`MemberPluginDetailPage`, `?skill=<path>`) has the plugin's Install or Uninstall and
+  says that both act on the whole plugin. When the user cannot install it, its Overview
+  shows the plugin page's reason (`usePluginSwitchFact`, one owner for both pages). `usePluginEnablement`
+  toasts each successful plugin install ("Installed the <plugin> plugin"), not a failed one or an uninstall. The Installed pill and View all in the sidebar open
   `/app/customize/skills/installed` (`lib/customize/paths.ts:installedHref`):
   the installed skills as cards in groups, with the header search and a group
   filter. An installed marketplace card also names its marketplace. Share and Uninstall

@@ -15974,6 +15974,7 @@
       "toasts": {
         "disableFailed": "{name}を無効にできませんでした",
         "enableFailed": "{name}を有効にできませんでした",
+        "pluginInstalled": "{name} プラグインをインストールしました",
         "refreshFailed": "{name}は更新されましたが、スキル一覧を更新できませんでした。",
         "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。"
       }
@@ -16201,7 +16202,8 @@
           "sourceUploaded": "{plugin} の一部 · アップロードしたプラグイン",
           "sourceSynced": "{plugin} の一部 · GitHub から同期",
           "editUploaded": "{plugin} の一部です。変更するには、{plugin} の新しいバージョンをアップロードしてください。",
-          "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。"
+          "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。",
+          "installNotice": "このスキルは {plugin} プラグイン全体と一緒にインストールおよびアンインストールされます。"
         },
         "switch": {
           "title": "このプラグインを使用",
@@ -16928,7 +16930,8 @@
         "private": "他のユーザー専用",
         "plugins": "プラグインから",
         "onyx": "Onyx"
-      }
+      },
+      "installPlugin": "{name} プラグインをインストール"
     }
   },
   "scheduledTasks": {

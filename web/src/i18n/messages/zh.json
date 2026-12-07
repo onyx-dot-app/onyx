@@ -15974,6 +15974,7 @@
       "toasts": {
         "disableFailed": "停用 {name} 失败",
         "enableFailed": "启用 {name} 失败",
+        "pluginInstalled": "已安装 {name} 插件",
         "refreshFailed": "{name} 已更新，但技能列表无法刷新。",
         "listRefreshFailed": "技能列表无法刷新。请重新加载页面以查看更改。"
       }
@@ -16201,7 +16202,8 @@
           "sourceUploaded": "属于 {plugin} · 已上传的插件",
           "sourceSynced": "属于 {plugin} · 从 GitHub 同步",
           "editUploaded": "属于 {plugin}。如需更改，请上传 {plugin} 的新版本。",
-          "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。"
+          "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。",
+          "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。"
         },
         "switch": {
           "title": "使用此插件",
@@ -16928,7 +16930,8 @@
         "private": "其他用户私有",
         "plugins": "来自插件",
         "onyx": "Onyx"
-      }
+      },
+      "installPlugin": "安装 {name} 插件"
     }
   },
   "scheduledTasks": {

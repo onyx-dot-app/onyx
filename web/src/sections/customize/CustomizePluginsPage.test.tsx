@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
+import { toast } from "@opal/layouts";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import CustomizePluginsPage from "@/sections/customize/CustomizePluginsPage";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
@@ -122,6 +123,29 @@ test("a plugin that is not installed is a tile under Available that opens it", a
   );
 
   expect(window.location.pathname).toBe("/app/customize/plugins/kit");
+});
+
+test("+ on a catalog plugin installs it and says so", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  const toastSuccess = jest.spyOn(toast, "success");
+  const kit = plugin("kit", "my-kit", { enabled: false });
+  const fetchMock = mockFetch({
+    "/api/plugins": { builtins: [], customs: [kit] },
+    "PUT /api/plugins/kit/enabled": { ...kit, enabled: true },
+  });
+  render(<CustomizePluginsPage />);
+
+  await setupUser().click(
+    await screen.findByRole("button", { name: "Install my-kit" })
+  );
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/plugins/kit/enabled",
+    expect.objectContaining({ method: "PUT" })
+  );
+  await waitFor(() =>
+    expect(toastSuccess).toHaveBeenCalledWith("Installed the my-kit plugin")
+  );
 });
 
 test("the catalog keeps organization and shared plugins apart, in the order of the Skills tab", async () => {
